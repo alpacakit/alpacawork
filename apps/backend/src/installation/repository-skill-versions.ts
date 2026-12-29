@@ -29,7 +29,10 @@ export class RepositorySkillVersions {
   /** Installation reads a fresh revision and pins the download to the commit whose date it records. */
   refresh(offer: RepositorySkillOffer): Promise<Revision | null> {
     const revision = this.load(offer);
-    this.cache.set(offer.name, { until: Date.now() + CACHE_MS, revision });
+    const entry = { until: Date.now() + CACHE_MS, revision };
+    this.cache.set(offer.name, entry);
+    // A day that could not be read is not kept, so asking again reads it again.
+    void revision.then(read => { if (!read && this.cache.get(offer.name) === entry) this.cache.delete(offer.name); });
     return revision;
   }
 

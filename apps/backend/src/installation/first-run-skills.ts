@@ -1,16 +1,17 @@
 /** One screen installation job, using the same root-scoped lock as deploy and skills update. */
 import { defaultUiLocale } from '@alpacawork/core/ui-language';
 import { randomUUID } from 'node:crypto';
-import { mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { lstatSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { REPOSITORY_SKILL_OFFERS, SKILL_OFFERS, skillInstallRequestSchema, skillNameSchema, skillTool, type RepositorySkillOffer, type SkillInstallRequest, type SkillJob, type SkillName, type SkillTool, type SkillStatus, type SkillsResponse } from '@alpacawork/contract';
 import { platform, Problem, PROBLEM_CODE, parseInput, redactSecrets, hasCode, executableCandidates } from '@alpacawork/core';
 import { serverText, type ServerLocale } from '@alpacawork/i18n/server';
-import { BUNDLED_SKILL_NAMES, REQUIRED_MANAGED_SKILL, InstalledSkillsStore, SkillsRefused } from '@alpacawork/core/installed-skills';
+import { BUNDLED_SKILL_NAMES, REQUIRED_MANAGED_SKILL, bundledSkillSelection, InstalledSkillsStore, SkillsRefused, type ManagedSkillName } from '@alpacawork/core/installed-skills';
 import { appRoot } from '../app-paths.js';
 import { installationSkillsRoot } from './setup.js';
 import { ManagedSkillsWriter } from './skills.js';
+import { sameTree } from './skill-files.js';
 import { inspectAgentSkillLinks, syncAgentSkillLinks } from './agent-skill-links.js';
 import { detectSetupAgents } from './setup-ai.js';
 import { FirstRunCommandFailure, runFirstRunCommand, type FirstRunCommand } from './first-run-command.js';
@@ -31,6 +32,9 @@ export class FirstRunSkills {
   private job: SkillJob | null = null;
   private work: Promise<void> | undefined;
   private request: { opId: string; asked: SkillInstallRequest } | undefined;
+  /** The placed skill whose files the job is replacing: its folder is empty for a moment, yet it is still installed. */
+  private replacing: SkillName | null = null;
+  private adoption: Promise<void> | undefined;
   private readonly abort = new AbortController();
   readonly root: string;
   private readonly env: NodeJS.ProcessEnv;
@@ -61,8 +65,8 @@ export class FirstRunSkills {
   isInstalledAddon(name: string): boolean {
     return name !== REQUIRED_MANAGED_SKILL && BUNDLED_SKILL_NAMES.some(bundled => bundled === name) && this.placed(name);
   }
-  private links(name: SkillName) { return inspectAgentSkillLinks(this.root, [name], detectSetupAgents(platform.user.home(this.env), this.env)); }
-  private linkStatus(name: SkillName): SkillStatus['claudeLink'] {
+  private links(name: SkillName | ManagedSkillName) { return inspectAgentSkillLinks(this.root, [name], detectSetupAgents(platform.user.home(this.env), this.env)); }
+  private linkStatus(name: SkillName | ManagedSkillName): SkillStatus['claudeLink'] {
     const links = this.links(name);
     return links.some(link => link.action === 'conflict') ? 'conflict' : links.length === 0 ? 'none'
       : links.every(link => link.action === 'keep') ? 'ok' : 'missing';
@@ -76,12 +80,40 @@ export class FirstRunSkills {
     try { return new Set(new InstalledSkillsStore(this.root).read()?.receipt.skills.map(skill => skill.name)); }
     catch (error) { if (error instanceof SkillsRefused) return new Set(); throw error; }
   }
+  private readonly release = () => this.input.release ?? appRoot(import.meta.url);
+  /**
+   * A bundled skill placed by hand joins alpacawork's updates by itself when its files are the ones this release carries:
+   * recording it then loses nothing. One that differs may hold the person's edits, so it waits for their press, as do one
+   * linked from elsewhere (a working copy) and one whose link is not in place.
+   */
+  private adoptable(): ManagedSkillName[] {
+    if (this.job && !this.job.finished || this.abort.signal.aborted) return [];
+    const recorded = this.recorded();
+    if (!recorded.has(REQUIRED_MANAGED_SKILL) || !this.placed(REQUIRED_MANAGED_SKILL)) return [];
+    return bundledSkillSelection(BUNDLED_SKILL_NAMES.filter(name => !recorded.has(name) && this.placed(name)
+      && !lstatSync(join(this.root, name)).isSymbolicLink() && ['ok', 'none'].includes(this.linkStatus(name))
+      && sameTree(join(this.release(), 'skills', name), join(this.root, name))));
+  }
+  /** Run as the server starts and on each read of the list. It never fails either: a skill left out keeps its press. */
+  adopt(): Promise<void> {
+    return this.adoption ??= (async () => {
+      if (this.adoptable().length === 0) return;
+      // Whoever holds the lock is writing these same folders, so a read does not wait it out; the next one looks again.
+      const signal = AbortSignal.any([this.abort.signal, AbortSignal.timeout(1000)]);
+      await new InstalledSkillsStore(this.root).session(async session => {
+        const place = this.adoptable();
+        if (place.length > 0 && session.current?.receipt.state === 'complete') await new ManagedSkillsWriter({ root: this.root }).install(
+          { version: 2, operationId: randomUUID(), release: this.release(), intent: { place, remove: [] } }, session);
+      }, { signal });
+    })().catch(() => {}).finally(() => { this.adoption = undefined; });
+  }
   async status(): Promise<SkillsResponse> {
+    await this.adopt();
     const versions = this.installedVersions.read(), recorded = this.recorded();
     const skills = SKILL_OFFERS.map(({ name, from }): SkillStatus => {
-      const installed = this.installed(name);
+      const installed = this.installed(name) || this.replacing === name;
       return { name, installed, installedAt: installed && from.kind === 'repo' ? versions[name] ?? null : null,
-        available: from.kind === 'bundled' ? statSync(join(this.input.release ?? appRoot(import.meta.url), 'skills', name, 'SKILL.md'), { throwIfNoEntry: false })?.isFile() ? 'yes' : 'no' : 'unknown',
+        available: from.kind === 'bundled' ? statSync(join(this.release(), 'skills', name, 'SKILL.md'), { throwIfNoEntry: false })?.isFile() ? 'yes' : 'no' : 'unknown',
         claudeLink: this.linkStatus(name), updatesWithApp: from.kind === 'bundled' && recorded.has(name) };
     });
     return { skills, place: this.root, job: this.job ? structuredClone(this.job) : null };
@@ -98,7 +130,7 @@ export class FirstRunSkills {
       { reason: { kind: 'skill_installation_running' } });
     if (this.abort.signal.aborted) throw new Problem(PROBLEM_CODE.unavailable, 'Server is closing', undefined,
       { reason: { kind: 'server_closing' } });
-    this.job = { id: randomUUID(), press, items: names.map(name => ({ name, state: 'waiting' })), finished: false };
+    this.job = { id: randomUUID(), press, items: names.map((name, at) => ({ name, state: at === 0 ? 'installing' : 'waiting' })), finished: false };
     this.request = opId ? { opId, asked } : undefined;
     const response = { job: structuredClone(this.job) };
     this.work = this.perform(this.job).catch(() => {
@@ -125,6 +157,7 @@ export class FirstRunSkills {
             job.items[at] = { name, state: 'failed', reason: 'link_conflict' }; continue;
           }
           const placed = this.placed(name), replaces = job.press === 'update' || job.press === 'takeOver';
+          if (replaces && this.installed(name)) this.replacing = name;
           if (!placed && !replaces && this.occupied(name)) {
             job.items[at] = { name, state: 'failed', reason: 'folder_in_use' }; continue;
           }
@@ -154,7 +187,7 @@ export class FirstRunSkills {
               throw new WordedFailure(this.words()('server:setup.skills.baseMissing'));
             }
             if (bundled) await new ManagedSkillsWriter({ root: this.root }).install({ version: 2,
-              operationId: randomUUID(), release: this.input.release ?? appRoot(import.meta.url), intent: { place: [bundled], remove: [] } }, session);
+              operationId: randomUUID(), release: this.release(), intent: { place: [bundled], remove: [] } }, session);
           }
           if (!this.placed(name)) throw new WordedFailure(this.words()('server:setup.skills.notPlaced'));
           syncAgentSkillLinks(this.root, { place: [name], remove: [] }, detectSetupAgents(platform.user.home(this.env), this.env));
@@ -171,10 +204,11 @@ export class FirstRunSkills {
           const detail = error instanceof WordedFailure ? error.message : this.words()('server:setup.skills.error',
             { message: redactSecrets(error instanceof Error ? `${error.message}${error.cause instanceof Error ? ': ' + error.cause.message : ''}` : String(error)) });
           job.items[at] = { name, state: 'failed', reason: 'other', detail: detail.slice(0, 4000) };
-        }
+        } finally { this.replacing = null; }
       }
+      // With its last item, not once the lock is let go: a read in between would see every item over and the job not.
+      job.finished = true;
     }, { signal: this.abort.signal });
-    job.finished = true;
   }
   /**
    * The command first, installed or brought up to date by its own package, so the skill is never placed without what
@@ -191,5 +225,5 @@ export class FirstRunSkills {
     if (executableCandidates(tool.command, platform.commands.path(this.env), platform.user.home(this.env)).length === 0)
       throw new WordedFailure(t('server:setup.skills.toolMissing', { step, command: tool.command }));
   }
-  async close() { this.abort.abort(); await this.work; }
+  async close() { this.abort.abort(); await Promise.all([this.work, this.adoption]); }
 }

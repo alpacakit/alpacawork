@@ -745,17 +745,13 @@
     },
     "skills": {
       "bulk": {
-        "allFailed_one": "Não foi possível atualizar 1 skill",
-        "allFailed_many": "Não foi possível atualizar {{count}} skills",
-        "allFailed_other": "Não foi possível atualizar {{count}} skills",
-        "partialFailed": "Atualização incompleta: {{done}} em dia, {{failed}} com falha",
         "retryFailed_one": "Tentar novamente (1 com falha)",
         "retryFailed_many": "Tentar novamente ({{count}} com falha)",
         "retryFailed_other": "Tentar novamente ({{count}} com falha)",
         "updated_one": "1 skill atualizada",
         "updated_many": "{{count}} skills atualizadas",
         "updated_other": "{{count}} skills atualizadas",
-        "updating": "Atualizando skills ({{done}} / {{total}} concluídas)"
+        "updating": "Atualizando {{done}} / {{total}}"
       },
       "retry": "Tentar novamente",
       "updateAll": "Atualizar tudo",
@@ -775,18 +771,20 @@
       },
       "waiting": "Aguardando",
       "loadError": "Não foi possível carregar as skills recomendadas.",
-      "groups": {
-        "update": "Atualizações disponíveis",
-        "install": "Não instaladas",
-        "installed": "Instaladas"
+      "sections": {
+        "own": {
+          "title": "Skills do alpacawork",
+          "note": "Ao atualizar o alpacawork, as que você instalou também são atualizadas."
+        },
+        "thirdParty": {
+          "title": "Skills de terceiros"
+        }
       },
       "details": {
         "open": "Mostrar os detalhes de {{name}}",
         "close": "Ocultar os detalhes de {{name}}",
         "source": "Origem",
         "version": "Versão",
-        "tool": "Ferramenta adicional",
-        "update": "Atualização",
         "remove": "Como remover"
       },
       "press": {
@@ -812,20 +810,19 @@
           "notStarted": "Não foi possível iniciar a atualização."
         },
         "takeOver": {
-          "label": "Incluir nas atualizações",
-          "running": "Incluindo nas atualizações",
-          "finished": "“{{name}}” agora é atualizada com o alpacawork",
-          "failed": "Não foi possível incluir nas atualizações. {{reason}}",
-          "notStarted": "Não foi possível começar a incluir nas atualizações."
+          "label": "Usar a versão incluída",
+          "running": "Substituindo",
+          "finished": "“{{name}}” foi substituída pela versão incluída",
+          "failed": "Não foi possível substituir pela versão incluída. {{reason}}",
+          "notStarted": "Não foi possível começar a substituição."
         }
       },
       "standing": {
-        "conflict": "Há outro item com o mesmo nome na pasta de skills do Claude Code (~/.claude/skills). Mova-o para outro lugar e abra esta tela novamente.",
+        "conflict": "Há outro item com o mesmo nome na pasta de skills do Claude Code (~/.claude/skills). Mova-o para outro lugar e clique em “Verificar novamente”.",
         "unlinked": "Não conectada ao Claude Code",
         "unread": "Não foi possível verificar a mais recente",
-        "undated": "Sem registro de quando foi instalada",
-        "apart": "Não é atualizada com o alpacawork",
-        "withApp": "Atualizada com o alpacawork"
+        "undated": "Não é possível saber se está atualizada",
+        "apart": "Não é atualizada com o alpacawork"
       },
       "remove": {
         "notAlone": "Depois de instalada, esta skill não pode ser removida separadamente.",
@@ -835,10 +832,10 @@
       "replace": {
         "cancel": "Cancelar",
         "takeOver": {
-          "title": "Incluir “{{name}}” nas atualizações?",
-          "body": "Ao atualizar o alpacawork, esta skill também será atualizada. Depois de incluída, ela não pode ser removida separadamente.",
+          "title": "Substituir “{{name}}” pela versão incluída?",
+          "body": "Ao atualizar o alpacawork, esta skill também será atualizada. Depois de substituída, ela não pode ser removida separadamente.",
           "replaces": "O conteúdo de <folder>{{folder}}</folder> é substituído pela versão que acompanha o alpacawork. As alterações feitas ali são perdidas.",
-          "confirm": "Substituir e incluir"
+          "confirm": "Substituir"
         },
         "update": {
           "title": "Atualizar “{{name}}”?",
@@ -848,7 +845,8 @@
         }
       },
       "lead": "Skills recomendadas para usar com o alpacawork. Instalar uma altera a forma como a IA trabalha e o que ela consegue fazer.",
-      "busy": "Disponível quando a skill em andamento terminar"
+      "busy": "Disponível quando a skill em andamento terminar",
+      "recheck": "Verificar novamente"
     },
     "snippets": {
       "add": "Adicionar um trecho",

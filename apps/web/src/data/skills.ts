@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { skillInstallRequestSchema, skillInstallResponseSchema, skillJobSchema, skillsLatestResponseSchema, skillsResponseSchema,
-  type SkillInstallRequest, type SkillJob, type SkillPress } from "@alpacawork/contract";
+  type SkillInstallRequest, type SkillJob } from "@alpacawork/contract";
 import { ApiError, retryOf } from "./client";
 import { workspaceWriteBasis } from "./connection";
 import { useWorkspaceInfo } from "./queries";
@@ -37,9 +37,11 @@ export type SkillInstall =
   /** Asked, its answer not come yet: nothing else is asked meanwhile. */
   | { phase: "sending"; asked: SkillInstallRequest }
   | { phase: "running" | "finished"; job: SkillJob }
-  | { phase: "failed"; error: unknown; press: SkillPress };
+  | { phase: "failed"; error: unknown; asked: SkillInstallRequest };
 
 const POLL_MS = 1000;
+/** Reads in a row that may fail while a job is followed: the server restarting does not end what it was asked for. */
+const MISSED_READS = 10;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -58,18 +60,22 @@ export function useSkillInstall() {
 
   const follow = async (first: SkillJob) => {
     let job = first;
-    let refreshed = false;
+    let refreshed = false, missed = 0;
     while (live.current && !job.finished) {
       setInstall({ phase: "running", job });
       await wait(POLL_MS);
       try {
         const read = await api.request("skills", skillsResponseSchema);
         client.setQueryData(["skills", root], read);
-        refreshed = true;
+        refreshed = true; missed = 0;
         // The job is gone (the server restarted): what it had done stands, the rest did not finish.
         job = read.job?.id === job.id ? read.job : { ...job, finished: true, items: job.items.map(item => item.state === "done" || item.state === "failed"
           ? item : { name: item.name, state: "failed" as const, reason: "other" as const }) };
-      } catch (error) { if (live.current) setInstall({ phase: "failed", error, press: job.press }); return; }
+      } catch (error) {
+        if (++missed < MISSED_READS) continue;
+        if (live.current) setInstall({ phase: "failed", error, asked: { press: job.press, names: job.items.map(item => item.name) } });
+        return;
+      }
     }
     if (live.current && !refreshed) {
       try {
@@ -94,7 +100,7 @@ export function useSkillInstall() {
       if (!running || !running.success) {
         // Only an answer that never came is sent again as it was; a refusal starts afresh.
         if (retryOf(error) !== "check") sent.current = null;
-        if (live.current) setInstall({ phase: "failed", error, press: asked.press });
+        if (live.current) setInstall({ phase: "failed", error, asked });
         return;
       }
       job = running.data;

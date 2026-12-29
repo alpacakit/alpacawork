@@ -733,11 +733,9 @@
     },
     "skills": {
       "bulk": {
-        "allFailed_other": "{{count}} 个技能更新失败",
-        "partialFailed": "已更新 {{done}} 个，{{failed}} 个失败",
         "retryFailed_other": "重试失败的 {{count}} 个",
         "updated_other": "已更新 {{count}} 个技能",
-        "updating": "正在更新技能（已完成 {{done}} / {{total}}）"
+        "updating": "正在更新 {{done}} / {{total}}"
       },
       "retry": "重试",
       "updateAll": "全部更新",
@@ -757,18 +755,20 @@
       },
       "waiting": "等待中",
       "loadError": "无法加载推荐技能。",
-      "groups": {
-        "update": "有可用更新",
-        "install": "未安装",
-        "installed": "已安装"
+      "sections": {
+        "own": {
+          "title": "alpacawork 的技能",
+          "note": "更新 alpacawork 时，已安装的技能也会一起更新。"
+        },
+        "thirdParty": {
+          "title": "第三方技能"
+        }
       },
       "details": {
         "open": "显示{{name}}的详情",
         "close": "隐藏{{name}}的详情",
         "source": "来源",
         "version": "版本",
-        "tool": "附加工具",
-        "update": "更新",
         "remove": "移除方法"
       },
       "press": {
@@ -794,20 +794,19 @@
           "notStarted": "无法开始更新。"
         },
         "takeOver": {
-          "label": "纳入更新",
-          "running": "正在纳入更新",
-          "finished": "“{{name}}”将随 alpacawork 一起更新",
-          "failed": "无法纳入更新。{{reason}}",
-          "notStarted": "无法开始纳入更新。"
+          "label": "替换为附带的版本",
+          "running": "正在替换",
+          "finished": "已将“{{name}}”替换为附带的版本",
+          "failed": "无法替换为附带的版本。{{reason}}",
+          "notStarted": "无法开始替换。"
         }
       },
       "standing": {
-        "conflict": "Claude Code 的技能文件夹（~/.claude/skills）中有同名的其他内容。请将其移到别处，然后重新打开此页面。",
+        "conflict": "Claude Code 的技能文件夹（~/.claude/skills）中有同名的其他内容。请将其移到别处，然后点击“重新检查”。",
         "unlinked": "未连接到 Claude Code",
         "unread": "无法检查最新版本",
-        "undated": "没有安装时间的记录",
-        "apart": "不随 alpacawork 一起更新",
-        "withApp": "随 alpacawork 一起更新"
+        "undated": "无法判断是否为最新",
+        "apart": "不随 alpacawork 一起更新"
       },
       "remove": {
         "notAlone": "安装后，无法单独移除此技能。",
@@ -817,10 +816,10 @@
       "replace": {
         "cancel": "取消",
         "takeOver": {
-          "title": "要将“{{name}}”纳入更新吗？",
-          "body": "更新 alpacawork 时，此技能也会一起更新。纳入后，无法单独移除此技能。",
+          "title": "要将“{{name}}”替换为附带的版本吗？",
+          "body": "更新 alpacawork 时，此技能也会一起更新。替换后，无法单独移除此技能。",
           "replaces": "<folder>{{folder}}</folder> 的内容将替换为 alpacawork 附带的版本。您在其中所做的修改会丢失。",
-          "confirm": "替换并纳入"
+          "confirm": "替换"
         },
         "update": {
           "title": "要更新“{{name}}”吗？",
@@ -830,7 +829,8 @@
         }
       },
       "lead": "推荐与 alpacawork 一起使用的技能。安装后，AI 的工作方式和能做的事会改变。",
-      "busy": "正在处理的技能完成后可用"
+      "busy": "正在处理的技能完成后可用",
+      "recheck": "重新检查"
     },
     "snippets": {
       "add": "添加快捷短语",

@@ -32,7 +32,7 @@ async function finished(service: FirstRunSkills) {
   throw new Error('Skill job did not finish');
 }
 
-test('latest checks GitHub skill paths only and caches readable and unavailable dates', async t => {
+test('latest checks GitHub skill paths only and keeps the dates it could read, not the ones it could not', async t => {
   const f = fixture(t);
   const paths: string[] = [];
   const service = new FirstRunSkills({ ...f, fetchCommit: async input => {
@@ -52,10 +52,14 @@ test('latest checks GitHub skill paths only and caches readable and unavailable 
   assert.deepEqual(reads.map(read => skillsLatestResponseSchema.parse(read).skills), Array.from({ length: 2 }, () =>
     REPOSITORY_SKILL_OFFERS.map(({ name }) => ({ name, latestAt: name === 'agent-desktop' ? first.date : null }))));
   assert.deepEqual(paths.sort(), REPOSITORY_SKILL_OFFERS.map(offer => `skills/${offer.name}`).sort());
+  paths.length = 0;
+  await service.latest();
+  assert.deepEqual(paths, ['skills/agent-browser']);
+  paths.length = 0;
   const later = Date.now() + 10 * 60_000 + 1;
   t.mock.method(Date, 'now', () => later);
   await service.latest();
-  assert.equal(paths.length, 2 * REPOSITORY_SKILL_OFFERS.length);
+  assert.equal(paths.length, REPOSITORY_SKILL_OFFERS.length);
 });
 
 test('reinstall records the freshly installed GitHub revision without changing the bundled receipt', async t => {

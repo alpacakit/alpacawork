@@ -262,6 +262,45 @@ test('files placed by hand stay out of the app\'s updates until they are taken o
   assert.equal((await read()).updatesWithApp, false);
 });
 
+test('files placed by hand that are the ones of this release join its updates without a press; anything else is left alone', async t => {
+  const f = await fixture(t), name = 'alpacawork-betterquality', folder = join(f.root, name);
+  const service = () => { const made = new FirstRunSkills({ ...f, run: async () => { throw new Error('No process is needed'); } }); t.after(() => made.close()); return made; };
+  const joined = async () => (await service().status()).skills.find(skill => skill.name === name)!.updatesWithApp;
+  mkdirSync(folder); writeFileSync(join(folder, 'SKILL.md'), name); writeFileSync(join(folder, 'notes.md'), 'mine');
+  assert.equal(await joined(), false, 'a file of the person is a difference');
+  assert.equal(readFileSync(join(folder, 'notes.md'), 'utf8'), 'mine');
+  // A working copy linked in is not turned into a copy.
+  rmSync(folder, { recursive: true }); symlinkSync(join(f.release, 'skills', name), folder, 'dir');
+  assert.equal(await joined(), false);
+  assert.ok(lstatSync(folder).isSymbolicLink());
+  rmSync(folder); mkdirSync(folder); writeFileSync(join(folder, 'SKILL.md'), name);
+  // A writer that holds the folders does not hold the list up.
+  let release!: () => void, locked!: () => void;
+  const held = new Promise<void>(resolve => { locked = resolve; });
+  const holder = new InstalledSkillsStore(f.root).session(async () => { locked(); await new Promise<void>(resolve => { release = resolve; }); });
+  await held;
+  try { assert.equal(await joined(), false); } finally { release(); await holder; }
+  assert.deepEqual(await Promise.all([joined(), joined()]), [true, true]);
+  assert.deepEqual(new InstalledSkillsStore(f.root).read()!.receipt.skills.map(skill => skill.name), ['alpacawork', name]);
+});
+
+test('a job is under way from its first answer, and a skill whose files it replaces stays installed', async t => {
+  const f = await fixture(t), file = join(f.root, 'agent-browser/SKILL.md');
+  mkdirSync(join(f.root, 'agent-browser')); writeFileSync(file, 'old');
+  let emptied!: () => void, go!: () => void;
+  const empty = new Promise<void>(resolve => { emptied = resolve; }), proceed = new Promise<void>(resolve => { go = resolve; });
+  const service = new FirstRunSkills({ ...f, run: async command => {
+    if (command === 'npx') { rmSync(join(f.root, 'agent-browser'), { recursive: true }); emptied(); await proceed; mkdirSync(join(f.root, 'agent-browser')); writeFileSync(file, 'new'); }
+    return '';
+  } });
+  t.after(() => service.close());
+  const { job } = service.install({ press: 'update', names: ['agent-browser', 'agent-desktop'] });
+  assert.deepEqual(job.items.map(item => item.state), ['installing', 'waiting']);
+  await empty;
+  try { assert.equal((await service.status()).skills.find(skill => skill.name === 'agent-browser')!.installed, true); } finally { go(); }
+  await settled(service);
+});
+
 test('installing or reconnecting a GitHub skill keeps the files already there; a failed first install leaves none', async t => {
   const f = await fixture(t); mkdirSync(join(f.home, '.claude'));
   const file = join(f.root, 'agent-browser/SKILL.md'), tools = join(f.base, 'tools'), calls: string[] = [];

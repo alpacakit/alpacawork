@@ -733,11 +733,9 @@
     },
     "skills": {
       "bulk": {
-        "allFailed_other": "{{count}}件の更新に失敗しました",
-        "partialFailed": "{{done}}件を更新、{{failed}}件が失敗しました",
         "retryFailed_other": "失敗した{{count}}件を再試行",
         "updated_other": "{{count}}件のスキルを更新しました",
-        "updating": "スキルを更新中（{{done}} / {{total}}件完了）"
+        "updating": "更新中 {{done}} / {{total}}件"
       },
       "retry": "再試行",
       "updateAll": "すべて更新",
@@ -757,18 +755,20 @@
       },
       "waiting": "待機中",
       "loadError": "推奨スキルを読み込めませんでした。",
-      "groups": {
-        "update": "更新あり",
-        "install": "未インストール",
-        "installed": "インストール済み"
+      "sections": {
+        "own": {
+          "title": "alpacawork のスキル",
+          "note": "alpacawork を更新すると、インストールしたスキルも一緒に新しくなります。"
+        },
+        "thirdParty": {
+          "title": "他社製のスキル"
+        }
       },
       "details": {
         "open": "{{name}} の詳細を開く",
         "close": "{{name}} の詳細を閉じる",
         "source": "入手元",
         "version": "版",
-        "tool": "追加ツール",
-        "update": "更新",
         "remove": "消し方"
       },
       "press": {
@@ -794,20 +794,19 @@
           "notStarted": "更新を始められませんでした。"
         },
         "takeOver": {
-          "label": "更新の対象に入れる",
-          "running": "更新の対象に入れる処理中",
-          "finished": "「{{name}}」を更新の対象に入れました",
-          "failed": "更新の対象に入れられませんでした。{{reason}}",
-          "notStarted": "更新の対象に入れる処理を始められませんでした。"
+          "label": "付属の版に置き換える",
+          "running": "置き換え中",
+          "finished": "「{{name}}」を付属の版に置き換えました",
+          "failed": "付属の版に置き換えられませんでした。{{reason}}",
+          "notStarted": "置き換えを始められませんでした。"
         }
       },
       "standing": {
-        "conflict": "Claude Code のスキルフォルダ（~/.claude/skills）に、同じ名前の別の物があります。別の場所へ移してから、この画面を開き直してください。",
+        "conflict": "Claude Code のスキルフォルダ（~/.claude/skills）に、同じ名前の別の物があります。別の場所へ移してから、「もう一度確認」を押してください。",
         "unlinked": "Claude Code につながっていません",
         "unread": "最新版を確認できませんでした",
-        "undated": "入れた時期の記録がありません",
-        "apart": "alpacawork と一緒には更新されません",
-        "withApp": "alpacawork と一緒に更新"
+        "undated": "最新かどうか分かりません",
+        "apart": "alpacawork と一緒には更新されません"
       },
       "remove": {
         "notAlone": "入れた後は、このスキルだけを外すことはできません。",
@@ -817,10 +816,10 @@
       "replace": {
         "cancel": "キャンセル",
         "takeOver": {
-          "title": "「{{name}}」を更新の対象に入れますか？",
-          "body": "alpacawork を更新すると、このスキルも一緒に新しくなります。入れた後は、このスキルだけを外すことはできません。",
+          "title": "「{{name}}」を付属の版に置き換えますか？",
+          "body": "置き換えると、alpacawork を更新したときに一緒に新しくなります。置き換えた後は、このスキルだけを外すことはできません。",
           "replaces": "<folder>{{folder}}</folder> の中身を、alpacawork に付属する物に置き換えます。手で直した内容は消えます。",
-          "confirm": "置き換えて入れる"
+          "confirm": "置き換える"
         },
         "update": {
           "title": "「{{name}}」を更新しますか？",
@@ -830,7 +829,8 @@
         }
       },
       "lead": "alpacawork で使うことを勧めるスキルです。インストールすると、AI の進め方やできることが変わります。",
-      "busy": "処理中のスキルが終わると押せます"
+      "busy": "処理中のスキルが終わると押せます",
+      "recheck": "もう一度確認"
     },
     "snippets": {
       "add": "スニペットを追加",

@@ -739,14 +739,11 @@
     },
     "skills": {
       "bulk": {
-        "allFailed_one": "Could not update 1 skill",
-        "allFailed_other": "Could not update {{count}} skills",
-        "partialFailed": "Updated {{done}}, {{failed}} failed",
         "retryFailed_one": "Retry 1 failed skill",
         "retryFailed_other": "Retry {{count}} failed skills",
         "updated_one": "Updated 1 skill",
         "updated_other": "Updated {{count}} skills",
-        "updating": "Updating skills ({{done}} / {{total}} done)"
+        "updating": "Updating {{done}} / {{total}}"
       },
       "retry": "Retry",
       "updateAll": "Update all",
@@ -766,18 +763,20 @@
       },
       "waiting": "Waiting",
       "loadError": "Could not load the recommended skills.",
-      "groups": {
-        "update": "Updates available",
-        "install": "Not installed",
-        "installed": "Installed"
+      "sections": {
+        "own": {
+          "title": "alpacawork skills",
+          "note": "Updating alpacawork also updates the ones you have installed."
+        },
+        "thirdParty": {
+          "title": "Third-party skills"
+        }
       },
       "details": {
         "open": "Show details of {{name}}",
         "close": "Hide details of {{name}}",
         "source": "Source",
         "version": "Version",
-        "tool": "Added tool",
-        "update": "Updates",
         "remove": "Removal"
       },
       "press": {
@@ -803,20 +802,19 @@
           "notStarted": "Could not start the update."
         },
         "takeOver": {
-          "label": "Include in updates",
-          "running": "Including in updates",
-          "finished": "“{{name}}” now updates with alpacawork",
-          "failed": "Could not include it in updates. {{reason}}",
-          "notStarted": "Could not start including it in updates."
+          "label": "Replace with bundled version",
+          "running": "Replacing",
+          "finished": "Replaced “{{name}}” with the bundled version",
+          "failed": "Could not replace it with the bundled version. {{reason}}",
+          "notStarted": "Could not start replacing it."
         }
       },
       "standing": {
-        "conflict": "Another item with the same name is in the Claude Code skills folder (~/.claude/skills). Move it elsewhere, then open this screen again.",
+        "conflict": "Another item with the same name is in the Claude Code skills folder (~/.claude/skills). Move it elsewhere, then press “Check again”.",
         "unlinked": "Not connected to Claude Code",
         "unread": "Could not check for the latest",
-        "undated": "No record of when it was installed",
-        "apart": "Not updated with alpacawork",
-        "withApp": "Updated with alpacawork"
+        "undated": "Cannot tell if it is up to date",
+        "apart": "Not updated with alpacawork"
       },
       "remove": {
         "notAlone": "Once installed, this skill cannot be removed on its own.",
@@ -826,10 +824,10 @@
       "replace": {
         "cancel": "Cancel",
         "takeOver": {
-          "title": "Include “{{name}}” in updates?",
-          "body": "Updating alpacawork will then update this skill too. Once included, it cannot be removed on its own.",
+          "title": "Replace “{{name}}” with the bundled version?",
+          "body": "Updating alpacawork will then update this skill too. Once replaced, it cannot be removed on its own.",
           "replaces": "The contents of <folder>{{folder}}</folder> are replaced with the version that comes with alpacawork. Any edits you made there are lost.",
-          "confirm": "Replace and include"
+          "confirm": "Replace"
         },
         "update": {
           "title": "Update “{{name}}”?",
@@ -839,7 +837,8 @@
         }
       },
       "lead": "Skills recommended for use with alpacawork. Installing one changes how the AI works and what it can do.",
-      "busy": "Available once the skill in progress is done"
+      "busy": "Available once the skill in progress is done",
+      "recheck": "Check again"
     },
     "snippets": {
       "add": "Add a snippet",
