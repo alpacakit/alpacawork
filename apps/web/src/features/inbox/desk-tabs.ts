@@ -8,7 +8,7 @@ import { layerName } from "@/features/analysis/place";
 import { reducedMotion, duration, easing } from "@/lib/motion";
 import type { ViewerPosition } from "@/state/history-step";
 import { faceOf, isNarrow, readerOn, screenNavigation, useViewStore, type Navigation } from "@/state/view-store";
-import { closeTab, columnOf, defaultAnalysisLayout, defaultLayout, defaultResourceLayout, deskFromStep, deskStepOf, drawnAt, drawnDesk, emptyTabs, maxLastUsed, moveTab, openTab, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, slots, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots, type DeskArrangement, type DeskStep, type DrawnDesk, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
+import { closeTab, columnOf, defaultAnalysisLayout, defaultLayout, defaultResourceLayout, deskFromStep, deskStepOf, drawnAt, drawnDesk, emptyTabs, maxLastUsed, moveTab, openTab, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, shownIn, slots, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots, type DeskArrangement, type DeskStep, type DrawnDesk, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
 import { analysisDeskLayout, deskLayout, resourceDeskLayout } from "./desk-preferences";
 import { ANALYSIS_DESK, addressAnalysisTab, analysisDeskTab, analysisLayerTabs } from "./analysis-desk-address";
 import { roomForNewColumn, startNewColumn } from "./column-width";
@@ -92,6 +92,8 @@ export function useDeskTabReading(desk: string | null, id: string) {
 
 let tick = 0;
 let focusedSlot: Slot | undefined;
+/** The tick at which the person was last in a slot: a tab opened or chosen since is newer than that. */
+let focusedAt = 0;
 
 function syncTick(items: readonly { lastUsed?: number }[]) {
   tick = Math.max(tick, maxLastUsed(items));
@@ -236,6 +238,25 @@ export function closeDeskTab(task: string, tab: Entry) {
   }, { bound: true, write: tab.ref.kind === "task" || tab.maximizedFrom !== undefined ? "close" : "over" });
 }
 
+/**
+ * Closes the tab in front: the one in the pane the person is in, or one opened or chosen since they went there. Where
+ * that one never closes (History), the newest other tab in view. False when no tab in view closes.
+ */
+export function closeFrontDeskTab(): boolean {
+  const key = deskTask(screenNavigation());
+  if (!key) return false;
+  const { layout, tabs } = deskInView(key);
+  const visible = visibleSlots(layout, tabs);
+  const shown = shownIn(layout, tabs, visible).sort((a, b) => b.lastUsed - a.lastUsed);
+  // The document hears no focus event as the focus enters a frame.
+  const held = document.activeElement;
+  const inFrame = held instanceof HTMLIFrameElement ? slotOf(held) : undefined;
+  const at = inFrame ?? (shown[0] && shown[0].lastUsed > focusedAt ? undefined : focusedSlot);
+  const here = at && visible.includes(at) ? shownAt(layout, tabs, at) : undefined;
+  const front = [here, ...shown].find(tab => tab && !isFixedKind(tab.ref.kind));
+  return !!front && closeDeskTabById(key, front.id);
+}
+
 /** Closes the tabs beside `keep` in its pane, in one step. `keep` comes forward where one of them was shown. */
 export function closeDeskTabsBeside(task: string, keep: Entry, closing: readonly Entry[]) {
   navigate(() => {
@@ -377,7 +398,7 @@ export function useDeskPlacement(task: string | null, oneColumn: boolean) {
   useLayoutEffect(() => {
     const listeners = new AbortController();
     const options = { capture: true, signal: listeners.signal };
-    const note = (event: Event) => { focusedSlot = slotOf(event.target); };
+    const note = (event: Event) => { focusedSlot = slotOf(event.target); focusedAt = tick; };
     document.addEventListener("pointerdown", note, options);
     document.addEventListener("focusin", note, options);
     return () => { listeners.abort(); focusedSlot = undefined; };

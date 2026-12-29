@@ -105,6 +105,7 @@ export const e2eAreas = {
     "projects",
     "read-scope-cut",
     "row-time-tip",
+    "tooltips",
     "running-runs",
     "task-classification",
     "task-links",

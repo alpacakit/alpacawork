@@ -55,6 +55,8 @@ Aparecem na linha em “Requer atenção”. O que fazer está em [Solução de 
 | Tab depois de inserir um trecho | Selecionar a próxima parte `{{…}}` a preencher (Shift+Tab volta) |
 | ⌘/Ctrl+K | Buscar |
 | ⌘/Ctrl+, | Abrir as configurações |
+| ⌘/Ctrl+W | Fechar a aba que está na frente. Em um navegador, fecha a aba do próprio navegador; use o app para computador |
+| ⌘/Ctrl+[ e ⌘/Ctrl+] | Voltar e avançar, como `<` e `>` no canto superior esquerdo |
 | Esc | Sair do campo de mensagem, fechar a tarefa aberta |
 | H | Adiar a tarefa aberta |
 
