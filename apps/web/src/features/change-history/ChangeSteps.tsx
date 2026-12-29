@@ -15,7 +15,7 @@ export function ChangeSteps({ dayGroups, narrowed, group, seq, onStep }: {
   const { t } = useTranslation("changes");
   const lines = useMemo(() => listedLines(dayGroups, foldsRuns(narrowed, group)), [dayGroups, narrowed, group]);
   const at = lines.findIndex(({ line }) => line.seqs.has(seq));
-  if (at === -1) return null;
+  if (at === -1 || lines.length === 1) return null;
   const step = (by: -1 | 1) => {
     const to = lines[at + by]?.line.entry.seq, label = t(by === -1 ? "list.above" : "list.below");
     return <Button type="button" variant="quiet" size="icon" data-change-step={by === -1 ? "above" : "below"} aria-label={label} title={label}

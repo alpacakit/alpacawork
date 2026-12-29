@@ -17,7 +17,7 @@
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
 
-要在自己的终端里安装时，先装好 Node.js 24.16 或更高版本，再依次执行下面两行，出现提示时按 Enter。
+要在自己的终端里安装时，先装好 Node.js 24.24 或更高版本，再依次执行下面两行，出现提示时按 Enter。
 
 ```sh
 npm install -g alpacawork

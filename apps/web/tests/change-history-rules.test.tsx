@@ -54,7 +54,7 @@ function makeEntry(overrides: Partial<HistoryEntry> & { seq: number; at: number 
     minor: false,
     unread: null,
     check: null,
-    workCopy: null,
+    workCopy: null, git: null,
     files: null, fileNames: [], reason: null,
     ...overrides,
   };
@@ -302,6 +302,13 @@ describe("change history grouping, folding, and pagination", () => {
     expect(lines[0]!.at).toBe(9000);
     expect(lines[0]!.refs.map((ref) => ref.target.id)).toEqual(["https://github.com/example/app/pull/12", commit]);
     expect([...lines[0]!.seqs].sort()).toEqual([2, 5, 7, 9]);
+  });
+
+  test("a reference leads to the deliverable any record of it that day came from", () => {
+    const pull = (seq: number, deliverable: { id: string; version: number; part: string } | null) => makeEntry({ seq, at: seq * 1000, task: "T1",
+      target: { kind: "git", id: "https://github.com/example/app/pull/12" }, git: { url: null, merged: false, titled: true, branch: null, deliverable } });
+    const from = { id: "D1", version: 2, part: "pr" };
+    expect(historyLines([pull(3, null), pull(2, from), pull(1, { ...from, version: 1 })])[0]!.refs.map(({ seq, git }) => [seq, git?.deliverable])).toEqual([[3, from]]);
   });
 
   test("detects restore conflicts from code or HTTP 409", () => {
