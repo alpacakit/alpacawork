@@ -226,6 +226,7 @@ export type GuideStep = {
   /**
    * The kind of thing whose Task this step has the person finish. Finished by Done pressed on this page, the page's own
    * screen is shown again, once: neither another tab nor a later load of the page puts away what is read there.
+   * A report open beside the automations stays until the end step is put away: the reader keeps no Done pressed there.
    */
   closes?: RecordKind;
   /** What the screen does as the step is put away with its own button. */
