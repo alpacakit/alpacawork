@@ -412,16 +412,20 @@ export function settleRecoveredFolderWrites(db: DatabaseSync): void {
 
 export function closeRehearsalBundleRuns(db: DatabaseSync, at: Date): void {
   const finishedAt = at.toISOString();
-  db.prepare("UPDATE automation_runs SET phase=NULL,attempt=NULL,version=version+1,reason_kind='background_interrupted' WHERE finished_at IS NOT NULL AND phase IS NOT NULL").run();
+  const ids = new Map<string, string>(), externalId = db.prepare('SELECT external_id FROM automations WHERE id=?');
+  const idOf = (uuid: string) => {
+    const id = ids.get(uuid) ?? String(externalId.get(uuid)!.external_id);
+    ids.set(uuid, id);
+    return id;
+  };
+  for (const row of db.prepare(`UPDATE automation_runs SET phase=NULL,attempt=NULL,version=version+1,reason_kind='background_interrupted'
+    WHERE finished_at IS NOT NULL AND phase IS NOT NULL RETURNING automation_id,number`).all())
+    touchBundleRun(db, { id: idOf(String(row.automation_id)) }, Number(row.number));
   const rows = db.prepare(`UPDATE automation_runs SET state=CASE WHEN run_started_at IS NULL THEN 'skipped' ELSE 'stopped' END,
     phase=NULL,attempt=NULL,finished_at=?,version=version+1,reason_kind='off',reason='Preserved from the stopped workspace'
     WHERE state='running' RETURNING automation_id,number,mode,count,started_at`).all(finishedAt);
-  const ids = new Map<string, string>();
-  const externalId = db.prepare('SELECT external_id FROM automations WHERE id=?');
   for (const row of rows) {
     const uuid = String(row.automation_id);
-    const id = ids.get(uuid) ?? String(externalId.get(uuid)!.external_id);
-    ids.set(uuid, id);
     const number = Number(row.number);
     if (row.mode === 'live') {
       const startedAt = typeof row.started_at === 'string' ? Date.parse(row.started_at) : NaN;
@@ -429,7 +433,7 @@ export function closeRehearsalBundleRuns(db: DatabaseSync, at: Date): void {
       addAutomationStats(db, { uuid }, { calls: Number(row.count), durationMs });
     }
     settleBundleSignalReceipts(db, { uuid, number }, finishedAt);
-    touchBundleRun(db, { id }, number);
+    touchBundleRun(db, { id: idOf(uuid) }, number);
   }
   db.prepare('UPDATE automation_previews SET attempt=NULL WHERE attempt IS NOT NULL').run();
   failRunningOperations(db);
@@ -906,7 +910,8 @@ export function pruneBundleHistory(db: DatabaseSync, now: Date) {
     WHERE c.op_id=r.op_id AND c.committed_at<?
   )`).run(week);
   // What became of a value outlives the runs it went through, so the words it held can still be compared.
-  db.prepare('UPDATE automation_runs SET pass_id=NULL WHERE pass_id IN (SELECT id FROM automation_passes WHERE finished_at<?)').run(quarter);
+  mark(db.prepare(`UPDATE automation_runs SET pass_id=NULL WHERE pass_id IN (SELECT id FROM automation_passes WHERE finished_at<?)
+    RETURNING automation_id,number`).all(quarter), 'run');
   for (const { id } of db.prepare('DELETE FROM automation_passes WHERE finished_at<? RETURNING id').all(quarter))
     touch(db, { kind: 'automation_pass', id: String(id) });
   mark(db.prepare(`DELETE FROM automation_runs AS r WHERE r.finished_at IS NOT NULL AND r.phase IS NULL AND (r.state<>'failed' OR r.resolved_at IS NOT NULL)

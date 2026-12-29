@@ -28,7 +28,7 @@ CREATE TABLE automation_pass_steps (
   outcome TEXT CHECK(outcome IN ('changed','unchanged','declined','skipped','failed','rejected')),
   reason_kind TEXT,
   PRIMARY KEY(pass_id,ordinal)
-) STRICT, WITHOUT ROWID;
+) STRICT;
 --> statement-breakpoint
 CREATE TABLE "automation_runs_new" (
   automation_id TEXT NOT NULL REFERENCES automations(id),

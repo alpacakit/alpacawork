@@ -3,6 +3,7 @@
  * answer to a question, and the user's words to the coordinator. The prompt was fixed when each was accepted, so only
  * these words in it change, at the last moment before the AI gets them.
  */
+import { touch } from '@alpacawork/db';
 import type { DatabaseSync } from 'node:sqlite';
 import type { ProgramBeforeEvent, ProgramValue } from '@alpacawork/contract/automation-program';
 import { isCoordinatorRun, isTaskRun, runNumber, type RuntimeRunRecord } from '@alpacawork/contract/run';
@@ -95,7 +96,9 @@ export function passRequestWords(db: DatabaseSync, root: string, run: RuntimeRun
     if (isCoordinatorRun(run)) changeCoordinatorBody(db, run, at, words.text, changed);
     else {
       const next = prompt.slice(0, at) + changed + prompt.slice(at + words.text.length);
-      if (Buffer.byteLength(next) <= PROTOCOL_LIMITS.prompt) db.prepare('UPDATE runs SET prompt=? WHERE id=?').run(next, runNumber(run.id));
+      if (Buffer.byteLength(next) > PROTOCOL_LIMITS.prompt) continue;
+      db.prepare('UPDATE runs SET prompt=? WHERE id=?').run(next, runNumber(run.id));
+      touch(db, { kind: 'run', id: run.id });
     }
   }
   return ready;

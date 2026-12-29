@@ -1,3 +1,4 @@
+import { touch } from '@alpacawork/db';
 import { changedReplyNote } from '../automations/reply-pass.js';
 import { zonedTimes } from '@alpacawork/contract/zoned-time';
 import type { DatabaseSync } from 'node:sqlite';
@@ -153,6 +154,8 @@ export function changeCoordinatorBody(db: DatabaseSync, run: CoordinatorRunRecor
     ...(input.skillBody && { skillBody: { ...input.skillBody, text: changed } }) }), run.requestId);
   db.prepare('UPDATE runs SET prompt=? WHERE id=?')
     .run(coordinatorInputText(coordinatorInput(db, run.requestId), run.launch.adapter), runNumber(run.id));
+  touch(db, { kind: 'request', id: run.requestId });
+  touch(db, { kind: 'run', id: run.id });
 }
 
 export function coordinatorInputText(input: CapturedInput, adapter: string): string {
