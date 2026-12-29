@@ -9,7 +9,7 @@ The alpacawork desktop app is an Electron app that opens the alpacawork web UI i
 
 ## Prerequisites
 
-- Node.js `24.16.0` (listed in [`.nvmrc`](../../.nvmrc); with nvm, run `nvm use`).
+- Node.js `24.24.0` (listed in [`.nvmrc`](../../.nvmrc); with nvm, run `nvm use`).
 - pnpm `11.6.0` (with Corepack, run `corepack enable`).
 - See [Development environment](../../CONTRIBUTING.md#development-environment) for setup details.
 - On Linux, a graphical desktop session (X11 or Wayland) is required to open the app window.
@@ -53,9 +53,9 @@ On startup, the desktop app checks three conditions in order and opens the first
    - If the local server is running, the app opens the local alpacawork UI.
    - If the local server is stopped, the app stays on the **Starting alpacawork** waiting screen until the server starts:
      - If you installed alpacawork from a terminal (`alpacawork` is on your shell `PATH`), run `alpacawork start`.
-     - If the desktop app installed alpacawork (`$XDG_DATA_HOME/alpacawork/desktop-node/` exists, default `~/.local/share/alpacawork/desktop-node/`), `alpacawork` is not on your shell `PATH`. Start the server with its full path, replacing `<platform>` with `linux-x64` on Linux x64 or `darwin-arm64` on Apple silicon Mac:
+     - If the desktop app installed alpacawork (`$XDG_DATA_HOME/alpacawork/desktop-node/` exists, default `~/.local/share/alpacawork/desktop-node/`), `alpacawork` is not on your shell `PATH`. Start the server with its full path, replacing `<node folder>` with the `node-v…` folder in the `nodeExecutable` path of `installation.json`:
        ```sh
-       "${XDG_DATA_HOME:-$HOME/.local/share}/alpacawork/desktop-node/node-v24.16.0-<platform>/bin/alpacawork" start
+       "${XDG_DATA_HOME:-$HOME/.local/share}/alpacawork/desktop-node/<node folder>/bin/alpacawork" start
        ```
    - Once the local server starts, the desktop app opens the UI automatically.
 3. **No remote server address is saved, and alpacawork is not installed for your user**: The app opens the **Welcome to alpacawork** window with two choices:
@@ -86,7 +86,7 @@ What clicking **Run AI on this PC** does depends on whether `$XDG_CONFIG_HOME/al
 - **If `installation.json` does not exist** (because alpacawork is not installed for your user, or because a temporary `XDG_CONFIG_HOME` hides `installation.json`):
   - On any platform other than Linux x64 or Apple silicon Mac, nothing is installed and the window shows **Can’t run AI on this PC**.
   - On Linux x64 or Apple silicon Mac, the app runs [`installers/unix.sh`](installers/unix.sh), even when launched from source. Setup requires internet access and at least 512 MB of free disk space, and writes outside the desktop app's own folder:
-    1. Downloads Node `24.16.0` from `nodejs.org` into `$XDG_DATA_HOME/alpacawork/desktop-node/node-v24.16.0-<platform>/` (default `~/.local/share/alpacawork/desktop-node/node-v24.16.0-<platform>/`, where `<platform>` is `linux-x64` or `darwin-arm64`).
+    1. Downloads Node `24.24.0` from `nodejs.org` into `$XDG_DATA_HOME/alpacawork/desktop-node/node-v24.24.0-<platform>/` (default `~/.local/share/alpacawork/desktop-node/node-v24.24.0-<platform>/`, where `<platform>` is `linux-x64` or `darwin-arm64`).
     2. Installs the latest `alpacawork` package from npm (not your local repository build) into the `desktop-node` folder, without adding `alpacawork` to your shell `PATH`.
     3. Runs `alpacawork setup --yes --lang <lang> --no-open` (where `<lang>` is the desktop app's UI language—`en`, `ja`, `zh-CN`, `es`, or `pt-BR`), which makes four changes:
        - Initializes the data folder (default `~/alpacawork`).
