@@ -234,8 +234,6 @@
   }
   /* The graph's inks, also for the legend that draws its shapes in a box over the page (FlowLegend). */
   .turn-lines, .flow-legend {
-    --flow-working: var(--working);
-    --flow-still: var(--muted);
     --flow-adopted: var(--done);
     --flow-sentback: var(--sent-back);
     --flow-dropped: var(--soft);
@@ -329,9 +327,9 @@
     gap: --spacing(1);
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
-    color: color-mix(in oklab, var(--working) 75%, var(--ink));
+    color: color-mix(in oklab, var(--flow-working) 75%, var(--ink));
   }
-  .flow-working-bar { height: 10px; width: 3px; border-radius: var(--radius-mark); background: var(--working); }
+  .flow-working-bar { height: 10px; width: 3px; border-radius: var(--radius-mark); background: var(--flow-working); }
   .flow-gap, .flow-now {
     display: flex;
     align-items: center;

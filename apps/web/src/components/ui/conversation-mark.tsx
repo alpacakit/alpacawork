@@ -5,7 +5,8 @@ export type ConversationChangeKind = "compacted" | "new";
 /**
  * The mark for a conversation turn change, drawn the same wherever it appears (History flow tooltip and details,
  * running context meter, checklist timeline): a horizontal cap for a new conversation, a pinched stem for a compaction,
- * in grey, as it says what happened, not that someone is at work.
+ * in grey, as it says what happened, not that someone is at work. On a turn's flow graph it takes the graph's own blue,
+ * which draws the line of work in one colour.
  */
 export function ConversationMark({ kind, className }: { kind: ConversationChangeKind; className?: string }) {
   return (
