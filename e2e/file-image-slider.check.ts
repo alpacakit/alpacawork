@@ -24,6 +24,11 @@ test("History slides follow the report body across embedded and linked images", 
   const details = reader.getByRole("link", { name: "Details", exact: true });
   const modal = page.locator("[data-image-slider-modal]");
   const slide = modal.locator("[data-image-slider-current] img");
+  // The picture (1000 x 100) stands in a room of its own shape, with nothing left empty above and under it.
+  const first = reader.getByRole("img", { name: "First", exact: true });
+  await expect.poll(() => first.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1000);
+  const room = (await first.boundingBox())!;
+  expect(room.width / room.height).toBeCloseTo(10, 0);
   await reader.getByRole("button", { name: "First", exact: true }).click();
   await expect(slide).toHaveAttribute("alt", "First");
   await modal.getByRole("button", { name: "Next image" }).click();

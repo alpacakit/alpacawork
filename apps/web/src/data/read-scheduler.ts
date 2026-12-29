@@ -3,10 +3,13 @@ import { create } from 'zustand';
 import { whenIdle } from '@/lib/later';
 import { userTurn } from '@alpacawork/contract';
 import { turnRecord, type TaskRowDTO } from '@alpacawork/contract/control';
-import { deliverableReference } from '@alpacawork/contract/report-media';
+import { deliverableReference, reportEmbed } from '@alpacawork/contract/report-media';
 import { markdownMedia } from '@/domain/markdown';
 import { FRAMES_WAIT_MS, frameDrawable, readFrame, type ParsedDeliverableRef } from '@/features/reader/deliverable-data';
+import { measureMedia, mediaMeasured } from '@/features/reader/media-size';
 import { taskDeliverablesOptions } from './deliverables';
+import { taskFileUrl } from './task-file-url';
+import type { TaskFile } from '@/domain/task-files';
 import { historyWindow, type HistoryData, type HistoryWindow } from './history-window';
 import { readIndex, readQuery } from './read-model';
 import { cancelResourceRead, heldReadIsCurrent, onReadEvent, recheckHeldRead, resources, taskShownOptions } from './resources';
@@ -15,8 +18,8 @@ import { useConnection } from './connection';
 
 // At most one batched read for the newest worked turns of the opened History.
 const OPENING_TURNS_PREFETCH_MAX = 8;
-// The deliverable frames of the report that stands open, as many as its first screens hold.
-const OPENING_FRAMES_PREFETCH_MAX = 4;
+// The pictures, videos and deliverable frames of the report that stands open, as many as its first screens hold.
+const OPENING_MEDIA_PREFETCH_MAX = 4;
 
 // Tasks read before anyone opens them (a new turn of the user's, the next card): how many at once, and how many wait.
 const AHEAD_READS_MAX = 2;
@@ -25,7 +28,7 @@ const AHEAD_QUEUE_MAX = 8;
 const NEXT_IDLE_LIMIT_MS = 2000;
 
 /**
- * The opened Task its reader does not draw yet: the frames of its newest report are still on their way (drawn now,
+ * The opened Task its reader does not draw yet: the media of its newest report are still on their way (drawn now,
  * they would move what is under them), or, with `stale`, what is held here was read before the turn the list says is
  * the user's, so neither its view nor its History stands for the Task now.
  */
@@ -45,12 +48,20 @@ type ReadScheduler = {
 const schedulers = new WeakMap<QueryClient, ReadScheduler>();
 export const readScheduler = (client: QueryClient): ReadScheduler | undefined => schedulers.get(client);
 
-/** The deliverables embedded in what stands open when the Task opens: its newest report, and a question still asked. */
-function openingFrames({ events }: HistoryWindow) {
+/** A deliverable embedded in a text, or a file of the opened Task's folder. */
+type OpeningMedium = { ref: ParsedDeliverableRef } | { path: string };
+
+/** What is embedded in what stands open when the Task opens: its newest report, and a question still asked. */
+function openingMedia({ events }: HistoryWindow, task: string): OpeningMedium[] {
   const newest = events.find(event => event.state && event.summary && event.author?.kind !== 'member');
   return events.filter(event => event === newest || event.open)
-    .flatMap(event => markdownMedia(event.summary ?? ''))
-    .flatMap(medium => 'path' in medium ? deliverableReference(medium.path) ?? [] : []).slice(0, OPENING_FRAMES_PREFETCH_MAX);
+    .flatMap(event => markdownMedia(event.summary ?? '').flatMap((medium): OpeningMedium[] => {
+      if (medium.kind !== 'file') return [];
+      const ref = deliverableReference(medium.path);
+      if (ref) return [{ ref }];
+      const embed = event.taskId === task ? reportEmbed(medium.path) : null;
+      return embed ? [{ path: embed.path }] : [];
+    })).slice(0, OPENING_MEDIA_PREFETCH_MAX);
 }
 
 /**
@@ -61,15 +72,17 @@ function openingFrames({ events }: HistoryWindow) {
 export function startReadScheduler(client: QueryClient): () => void {
   type Opening = {
     root: string; id: string; pending: Set<QueryKey>;
-    /** Whether the frames its text holds have their size, or are no longer waited for. */
+    /** Whether the media its text holds have their size, or are no longer waited for. */
     framed: boolean; giveUp?: ReturnType<typeof setTimeout>;
     /** What was held when it opened predates the user's turn, and its view and History are not read again yet. */
     stale: boolean;
+    /** The list of its folder's files has been answered, or failed. */
+    files: Promise<unknown>;
     /** Its view and History have been answered, or failed. */
     settled: Promise<unknown>;
   };
   const begin = (root: string, id: string, history: boolean): Opening =>
-    ({ root, id, pending: new Set(), framed: !history, stale: false, settled: Promise.resolve() });
+    ({ root, id, pending: new Set(), framed: !history, stale: false, files: Promise.resolve(), settled: Promise.resolve() });
   let shown: Opening | null = null, pointed: Opening | null = null;
   /** Those read ahead of any opening, and the Tasks waiting for their turn to be. */
   const ahead = new Set<Opening>(), queued = new Set<string>();
@@ -106,12 +119,29 @@ export function startReadScheduler(client: QueryClient): () => void {
   /** An embedded frame's reads (its version, then what that version calls for), then the size of what it shows. */
   const followFrame = (opening: Opening, ref: ParsedDeliverableRef) =>
     readFrame(ref, { root: opening.root, queryClient: client }, () => wanted(opening), options => follow(opening, options));
-  /** Its text is here: nothing is waited for when its frames are too, and only so long when they are not. */
-  const awaitFrames = (opening: Opening) => {
+  /** A file its text embeds, at the address the text draws it from; null while the folder's list does not hold it. */
+  const embeddedFile = ({ root, id }: Opening, path: string) => {
+    const held = readQuery(client, resources.taskFiles(root, id).queryKey)?.state.data as { files: TaskFile[] } | undefined;
+    const file = held?.files.find(file => file.name === path);
+    return file && file.readable !== false ? { path, src: taskFileUrl(id, path, file.revision) } : null;
+  };
+  const mediumDrawable = (opening: Opening, medium: OpeningMedium) => {
+    if ('ref' in medium) return frameDrawable(medium.ref, { root: opening.root, queryClient: client });
+    const file = embeddedFile(opening, medium.path);
+    return !!file && mediaMeasured(file);
+  };
+  /** What tells the size of an embedded medium: a frame's reads, or the file itself once the folder's list names it. */
+  const followMedium = async (opening: Opening, medium: OpeningMedium) => {
+    if ('ref' in medium) return followFrame(opening, medium.ref);
+    await opening.files;
+    const file = wanted(opening) && embeddedFile(opening, medium.path);
+    if (file) await measureMedia(file);
+  };
+  /** Its text is here: nothing is waited for when the media in it are too, and only so long when they are not. */
+  const awaitMedia = (opening: Opening) => {
     const window = historyWindow(readQuery(client, resources.history(opening.root, opening.id).queryKey)?.state.data as HistoryData | undefined);
     if (opening.framed || !window) return;
-    const from = { root: opening.root, queryClient: client };
-    opening.framed = openingFrames(window).every(ref => frameDrawable(ref, from));
+    opening.framed = openingMedia(window, opening.id).every(medium => mediumDrawable(opening, medium));
     if (!opening.framed) opening.giveUp ??= setTimeout(framed, FRAMES_WAIT_MS, opening);
   };
   const followView = (opening: Opening) => {
@@ -122,7 +152,7 @@ export function startReadScheduler(client: QueryClient): () => void {
   };
   /**
    * As soon as the Task's History arrives, read what it and the Overview draw besides: the checklist, the Task's
-   * figures, the newest worked turns (one batched `task/turns` read) and the frames of the report standing open. Each
+   * figures, the newest worked turns (one batched `task/turns` read) and the media of the report standing open. Each
    * would otherwise wait for the feed or a card to mount, and move what is already drawn when it came.
    */
   const followHistory = (opening: Opening) => {
@@ -130,7 +160,7 @@ export function startReadScheduler(client: QueryClient): () => void {
     const query = readQuery(client, resources.history(root, id).queryKey);
     const window = query?.state.status === 'error' ? undefined : historyWindow(query?.state.data as HistoryData | undefined);
     if (!wanted(opening) || !window) return framed(opening);
-    if (shown === opening) awaitFrames(opening);
+    if (shown === opening) awaitMedia(opening);
     if (window.checklist !== undefined)
       followVersion<{ of: string }>(opening, turnResources.checklist(root, id, window.checklist), held => held.of, window.checklist);
     if (window.figures)
@@ -141,7 +171,7 @@ export function startReadScheduler(client: QueryClient): () => void {
       .slice(0, OPENING_TURNS_PREFETCH_MAX);
     for (const [turnKey, head] of top)
       followVersion<{ work?: { version?: string } | null }>(opening, turnResources.work(root, id, turnKey), held => held.work?.version ?? '', head.version);
-    void Promise.all(openingFrames(window).map(frame => followFrame(opening, frame))).then(() => framed(opening), () => framed(opening));
+    void Promise.all(openingMedia(window, id).map(medium => followMedium(opening, medium))).then(() => framed(opening), () => framed(opening));
   };
   /** The Task's turns, which its Overview lists its checks by: they wait for no other read. One held is kept up by its reader. */
   const readTurnIndex = (opening: Opening) => {
@@ -152,7 +182,7 @@ export function startReadScheduler(client: QueryClient): () => void {
   const start = (opening: Opening, history: boolean) => {
     const { root, id } = opening;
     const view = read(opening, resources.taskView(root, id).queryKey).then(() => followView(opening), () => {});
-    void read(opening, resources.taskFiles(root, id).queryKey).catch(() => {});
+    opening.files = read(opening, resources.taskFiles(root, id).queryKey).catch(() => {});
     if (history) readTurnIndex(opening);
     const past = history && read(opening, resources.history(root, id).queryKey).then(() => followHistory(opening), () => framed(opening));
     opening.settled = Promise.allSettled([view, past]);
@@ -257,7 +287,7 @@ export function startReadScheduler(client: QueryClient): () => void {
         clearTimeout(shown.giveUp);
         shown.framed = false;
         shown.giveUp = undefined;
-      } else awaitFrames(shown);
+      } else awaitMedia(shown);
       sayWait();
       start(shown, history);
       const opening = shown;
