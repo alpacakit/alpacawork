@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
@@ -18,7 +18,6 @@ import { Textarea } from '@/components/ui/textarea';
 import { SettingLinkRow } from '@/components/settings/SettingLinkRow';
 import { SettingList } from '@/components/settings/SettingList';
 import { AddButton } from '@/components/settings/AddButton';
-import { SettingGroupLabel } from '@/components/settings/SettingGroupLabel';
 import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
 import { SettingSection } from '@/components/settings/SettingSection';
 import { ApiError, errorText } from '@/data/client';
@@ -29,7 +28,7 @@ import { useHoldReload } from '@/features/update/reload-holds';
 import { useSettingsDraft, useSettingsLeave } from '@/features/panels/settings-leave';
 import { notify, offerBack } from '@/lib/notify';
 import { cn } from '@/lib/utils';
-import { SNIPPET_COLUMNS, SnippetFace, useSnippetExample } from './SnippetFace';
+import { SnippetFace, useSnippetExample } from './SnippetFace';
 
 type Words = { key: string; text: string; category: string };
 /** `before` is the snippet as it was read (null: a new one), `opened` what its page began with. */
@@ -91,24 +90,28 @@ function SnippetList({ list }: { list: Snippet[] }) {
       <Rows>{row(example, () => openPage(null, wordsOf(example)))}</Rows>
     </SettingSection>}
     {list.length > 0 && !found.length && <Message tone="empty" icon="search" title={t('settings.snippets.noMatches')} />}
-    {groups.length > 0 && <Rows>
-      {groups.map(({ category, own }) => <Fragment key={category ?? ''}>
-        {/* Without any category there is nothing to head. */}
-        {categories.length > 0 && <SettingGroupLabel as="li" className="col-span-full">{category ?? t('settings.snippets.uncategorized')}</SettingGroupLabel>}
-        {own.map(each => row(each))}
-      </Fragment>)}
-    </Rows>}
+    {/* Without any category there is nothing to head. */}
+    {groups.map(({ category, own }, at) => categories.length === 0 ? <Rows key="">{own.map(each => row(each))}</Rows>
+      : <SettingSection key={category ?? ''} id={`snippet-category-${at}`} title={category ?? t('settings.snippets.uncategorized')} spaced>
+        <Rows>{own.map(each => row(each))}</Rows>
+      </SettingSection>)}
   </div>;
 }
-/** The snippets as one list, the keys and texts of its rows in columns. */
+/** One category's snippets. */
 function Rows({ children }: { children: ReactNode }) {
-  return <SettingList as="ul" className={cn("grid gap-x-3", SNIPPET_COLUMNS)}>{children}</SettingList>;
+  return <SettingList as="ul">{children}</SettingList>;
 }
+/**
+ * The key's column is one width in every category, so all texts start on one line down the page; in a narrow list the
+ * text stands under its key. A row is as high as its words, lower than a setting's, as there is no control in it.
+ */
 function SnippetRow({ snippet, open, shown }: { snippet: Snippet; open: () => void; shown: (id: string) => void }) {
-  return <li className="col-span-full grid grid-cols-subgrid">
+  return <li>
     <SettingLinkRow data-snippet={snippet.id} onClick={open} end={snippet.auto && <AiAddedMark />}
-      className="col-span-full grid grid-cols-subgrid focus:[--row-ground:var(--hover)]">
-      <SnippetFace snippet={snippet} shown={shown} />
+      className="min-h-10 focus:[--row-ground:var(--hover)]">
+      <span className="grid min-w-0 flex-1 grid-cols-[7.5rem_minmax(0,1fr)] items-baseline gap-x-3 @max-[32rem]/setting-list:flex @max-[32rem]/setting-list:flex-col @max-[32rem]/setting-list:items-stretch">
+        <SnippetFace snippet={snippet} shown={shown} wraps />
+      </span>
     </SettingLinkRow>
   </li>;
 }
