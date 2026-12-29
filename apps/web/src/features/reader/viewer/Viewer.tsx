@@ -509,7 +509,7 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
   const ordered = useMemo(() => groupFiles(pages).flatMap(group => group.files), [pages]);
   const [viewed, setViewed] = useViewed(address);
   const position = useViewerReading();
-  const attach = useViewerScroll(position, doc.looks.source && fileReading(pages[0]!.path) === "document");
+  const attach = useViewerScroll(position);
   const [commitsOpen, setCommitsOpen] = useState(position.initial?.commits ?? false);
   const toggleCommits = () => {
     setCommitsOpen(!commitsOpen);

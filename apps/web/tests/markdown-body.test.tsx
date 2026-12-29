@@ -27,19 +27,24 @@ function show(text: string, { urlOwner = false } = {}) {
   return { ...view, follow, data };
 }
 
-test("a picture is left to its own shape only once it has loaded: Safari gives one with nothing loaded none", () => {
-  const data = screenData(tree({ tasks: [dto({ files: [{ name: "shaped.png", size: 8, revision: "rev1", at: "2026-09-24T09:00:00Z" }] })] }));
+test("a picture is drawn in the shape the file list tells before it has loaded, and in its own once it has", () => {
+  const files = [{ name: "told.png", size: 8, revision: "rev1", at: "2026-09-24T09:00:00Z", pixels: [640, 160] as [number, number] },
+    { name: "untold.png", size: 8, revision: "rev1", at: "2026-09-24T09:00:00Z" }];
+  const data = screenData(tree({ tasks: [dto({ files })] }));
   const drawn = () => {
-    render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!} text="![shaped](shaped.png)" onFollow={() => {}} /></TestWorkspace>);
-    return screen.getByRole<HTMLImageElement>("img", { name: "shaped" });
+    render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!} text={"![told](told.png)\n\n![untold](untold.png)"} onFollow={() => {}} /></TestWorkspace>);
+    return ["told", "untold"].map(name => screen.getByRole<HTMLImageElement>("img", { name }));
   };
-  const image = drawn();
-  expect(image.style.aspectRatio).not.toContain("auto");
-  Object.defineProperties(image, { naturalWidth: { value: 640 }, naturalHeight: { value: 160 } });
-  fireEvent.load(image);
-  expect(image.style.aspectRatio).toContain("auto");
+  const shapes = (images: HTMLImageElement[]) => images.map(image => Number.parseFloat(image.style.aspectRatio).toFixed(2));
+  const images = drawn();
+  expect(shapes(images)).toEqual(["4.00", "1.33"]);
+  for (const image of images) {
+    Object.defineProperties(image, { naturalWidth: { value: 300 }, naturalHeight: { value: 200 } });
+    fireEvent.load(image);
+  }
+  expect(shapes(images)).toEqual(["1.50", "1.50"]);
   cleanup();
-  expect(drawn().style.aspectRatio).toMatch(/^4\b/);
+  expect(shapes(drawn())).toEqual(["1.50", "1.50"]);
 });
 
 test("Markdown keeps the approved headings, lists, quotes, tables, bold and code blocks", () => {

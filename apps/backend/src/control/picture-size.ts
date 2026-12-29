@@ -1,0 +1,77 @@
+import { closeSync, readSync } from 'node:fs';
+import { fileFormat } from '@alpacawork/contract/file-formats';
+import { platform } from '@alpacawork/core';
+
+/** Width and height in pixels, as a browser gives them once it has loaded the picture. */
+export type PictureSize = [width: number, height: number];
+/** The bytes at `offset`, or fewer where the file ends. */
+type Read = (offset: number, length: number) => Buffer;
+
+/** As far as any format read here states its size, a JPEG's aside. */
+const HEAD = 30;
+
+/** EXIF orientations 5 to 8 lay a picture on its side, and browsers draw it upright. */
+function exifOnSide(segment: Buffer): boolean {
+  if (segment.toString('latin1', 0, 6) !== 'Exif\0\0') return false;
+  const tiff = segment.subarray(6), little = tiff.toString('latin1', 0, 2) === 'II';
+  const short = (at: number) => little ? tiff.readUInt16LE(at) : tiff.readUInt16BE(at);
+  const directory = little ? tiff.readUInt32LE(4) : tiff.readUInt32BE(4);
+  for (let entry = directory + 2, end = entry + short(directory) * 12; entry < end; entry += 12)
+    if (short(entry) === 0x0112) return short(entry + 8) >= 5 && short(entry + 8) <= 8;
+  return false;
+}
+
+/** The size stands in the frame header, after segments of any length (a profile, a thumbnail), which are stepped over. */
+function jpegSize(_head: Buffer, read: Read): PictureSize | undefined {
+  let onSide = false;
+  for (let offset = 2; ;) {
+    const segment = read(offset, 9);
+    if (segment[0] !== 0xff) return;
+    const marker = segment[1]!;
+    if (marker === 0xff) { offset++; continue; }
+    const length = segment.readUInt16BE(2);
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      const height = segment.readUInt16BE(5), width = segment.readUInt16BE(7);
+      return onSide ? [height, width] : [width, height];
+    }
+    if (marker === 0xda || length < 2) return;
+    if (marker === 0xe1) onSide ||= exifOnSide(read(offset + 4, length - 2));
+    offset += 2 + length;
+  }
+}
+
+function webpSize(head: Buffer): PictureSize | undefined {
+  switch (head.toString('latin1', 12, 16)) {
+    case 'VP8 ': return [head.readUInt16LE(26) & 0x3fff, head.readUInt16LE(28) & 0x3fff];
+    case 'VP8L': { const bits = head.readUInt32LE(21); return [(bits & 0x3fff) + 1, (bits >>> 14 & 0x3fff) + 1]; }
+    case 'VP8X': return [head.readUIntLE(24, 3) + 1, head.readUIntLE(27, 3) + 1];
+  }
+}
+
+const pngSize = (head: Buffer): PictureSize | undefined =>
+  head.toString('latin1', 12, 16) === 'IHDR' ? [head.readUInt32BE(16), head.readUInt32BE(20)] : undefined;
+
+const sizeIn: Partial<Record<string, (head: Buffer, read: Read) => PictureSize | undefined>> = {
+  png: pngSize, apng: pngSize, jpeg: jpegSize, webp: webpSize,
+  gif: head => head.toString('latin1', 0, 3) === 'GIF' ? [head.readUInt16LE(6), head.readUInt16LE(8)] : undefined,
+  bmp: head => head.toString('latin1', 0, 2) === 'BM' ? [head.readInt32LE(18), Math.abs(head.readInt32LE(22))] : undefined,
+};
+
+/**
+ * The size a picture's own header states, read without decoding it. Undefined for a format whose header is not read
+ * here, and for a file that is not what its name says or cannot be read: a browser then finds out as it loads it.
+ */
+export function pictureSize(path: string): PictureSize | undefined {
+  const sizeOf = sizeIn[fileFormat(path)?.id ?? ''];
+  if (!sizeOf) return;
+  let fd = -1;
+  try {
+    fd = platform.files.openReadOnly(path);
+    const read: Read = (offset, length) => {
+      const bytes = Buffer.alloc(length);
+      return bytes.subarray(0, readSync(fd, bytes, 0, length, offset));
+    };
+    const size = sizeOf(read(0, HEAD), read);
+    return size?.every(side => side >= 1) ? size : undefined;
+  } catch { return undefined; } finally { if (fd >= 0) closeSync(fd); }
+}

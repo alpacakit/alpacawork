@@ -49,26 +49,6 @@ function stubLayout() {
   return scroll;
 }
 
-test("a text read further down in a long report stays where it stands as a picture above it in the same report gets its size", async () => {
-  const scroll = stubLayout();
-  scroll.top = 500;
-  let picture = 600;
-  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) { return this.dataset.block === "text" ? picture : 0; });
-  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
-    return this.matches("li") ? picture + 400 : this.dataset.block === "text" ? 400 : this.dataset.block ? picture : 0;
-  });
-  function LongReport() {
-    const content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
-    useReaderReportPosition(content, "T1", placing, rebase);
-    return <div ref={content} data-reader-content><ul data-report-feed><li data-report-key="a" data-motion-key="a">
-      <div data-markdown-body><figure data-block="picture" /><p data-block="text" /></div></li></ul></div>;
-  }
-  const { container } = render(<LongReport />);
-  // The text stands 100px down the screen, and still does once the picture over it is 400px less tall.
-  await act(async () => { picture = 200; container.querySelector("figure")!.append(document.createElement("img")); await Promise.resolve(); });
-  expect(scroll.top).toBe(100);
-});
-
 test("a held report that goes, drawn on only as it fades out, leaves the next report in view held", async () => {
   const scroll = stubLayout();
   const { container } = render(<Column rows={["a", "b", "c", "d", "e"]} />);

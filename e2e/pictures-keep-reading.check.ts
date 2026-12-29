@@ -48,6 +48,24 @@ for (const where of ["a task's context", "a file"] as const) test(`reading back 
   expect(drifts.filter(by => Math.abs(by) > 2)).toEqual([]);
 });
 
+test("a report opened before its pictures have come stands from the first as it does with them", async ({ page, runtime }) => {
+  seedReview(runtime.root, "T112", { title: "Pictures", description: pictures });
+  await page.route(/file\?path=.*\.png/, async route => { await new Promise(done => setTimeout(done, 800)); await route.continue(); });
+  // Every height the report was painted at, from the frame it first shows.
+  await page.addInitScript(() => {
+    const heights = Object.assign(window, { heights: new Set<number>() }).heights;
+    const look = () => {
+      const line = [...document.querySelectorAll("[data-report-feed] p")].find(each => each.textContent === "Line 15 read under it.");
+      if (line) heights.add(Math.round((line as HTMLElement).getBoundingClientRect().top - line.closest("[data-markdown-body]")!.getBoundingClientRect().top));
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await open(page, runtime, "?agent=1&task=T112");
+  await expect.poll(() => page.getByRole("img", { name: "Picture 0", exact: true }).evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(1000);
+  expect(await page.evaluate(() => [...(window as unknown as { heights: Set<number> }).heights])).toHaveLength(1);
+});
+
 for (const holding of ["pictures", "pictures under a compared document"] as const) test(`reading History back up without a stop, a report's ${holding} coming late leave the words where they stand`, async ({ page, runtime }) => {
   let description = pictures;
   if (holding !== "pictures") {

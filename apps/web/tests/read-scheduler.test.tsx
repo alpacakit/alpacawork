@@ -6,7 +6,6 @@ import { readScheduler, startReadScheduler, useOpeningWait } from '../src/data/r
 import { applyConnection, useConnection } from '../src/data/connection';
 import { observeReadProofs } from '../src/data/read-model';
 import { indexKey, receiveFullIndex, receivePatch, recheckHeldRead, recheckShownReads, resources } from '../src/data/resources';
-import { mediaSize } from '../src/features/reader/media-size';
 import { useViewStore } from '../src/state/view-store';
 import { at, dto, historyFixture, homeFixture, indexOf, taskFixture, tree, userBall, viewsOf } from './fixtures';
 
@@ -20,7 +19,7 @@ function setVisible(visible: boolean) { visibility = visible ? 'visible' : 'hidd
 const ids = ['T1', 'T2', 'T3', 'T4'];
 const plain = tree({ tasks: ids.map(id => dto({ id })) });
 
-function screen(value = plain, navigationReady = true, turnsByTask: Record<string, Record<string, TurnHead>> = {}, checklists: Record<string, string> = {}, events: unknown[] = [], files: unknown[] = []) {
+function screen(value = plain, navigationReady = true, turnsByTask: Record<string, Record<string, TurnHead>> = {}, checklists: Record<string, string> = {}, events: unknown[] = []) {
   useViewStore.setState({ navigationReady, project: null, query: '', analysis: null });
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity } } });
   clients.push(client); observeReadProofs(client);
@@ -39,7 +38,7 @@ function screen(value = plain, navigationReady = true, turnsByTask: Record<strin
     const sourcePv = (client.getQueryData<ProjectedIndexDTO>(indexKey)?.sourcePv ?? 0) as number;
     const taskTurns = turnsByTask[id];
     const body = kind === 'view' ? { ...viewsOf(value, sourcePv).find(each => each.task.id === id)! }
-      : kind === 'files' ? { generation: 'a', sourcePv, files }
+      : kind === 'files' ? { generation: 'a', sourcePv, files: [] }
       : kind === 'checklist' ? { summary: { unchecked: 0, ok: 1, ng: 0, excluded: 0 }, senders: {}, groups: [] }
       : kind === 'turn-index' ? { turns: {}, nextBefore: null }
       : kind === 'turns' ? { turns: Object.fromEntries(turnKeys.map(key => [key, { version: taskTurns?.[key]?.version ?? 'v1', ms: 100, tokens: 10, toResult: true, seats: [], jobs: [], notes: [], working: [], verdicts: [] }])) }
@@ -253,21 +252,6 @@ test('the opened Task waits for the frames of its open report, no longer than th
   await vi.waitFor(() => expect(waiting()).toBeNull(), { interval: 1, timeout: 200 });
   s.scheduler.opened('T1', true);
   expect(waiting()).toBeNull();
-});
-
-test('the opened Task waits for a picture its open report shows from the folder, so the text under it does not move', async () => {
-  let arrive!: () => void;
-  vi.stubGlobal('Image', class { naturalWidth = 824; naturalHeight = 200; onload?: () => void;
-    set src(_: string) { arrive = () => this.onload?.(); } });
-  onTestFinished(() => { vi.unstubAllGlobals(); });
-  const s = screen(plain, true, {}, {}, historyFixture([{ id: 'e1', taskId: 'T1', kind: 'question', open: true, summary: '![Screen](wide.png)' }]),
-    [{ name: 'wide.png', size: 8, revision: 'rev1', at }]);
-  s.scheduler.opened('T1', true);
-  await eventually(() => expect(arrive).toBeTypeOf('function'));
-  expect(useOpeningWait.getState().task).toBe('T1');
-  arrive();
-  await vi.waitFor(() => expect(useOpeningWait.getState().task).toBeNull(), { interval: 1, timeout: 200 });
-  expect(mediaSize('/api/tasks/T1/file?path=wide.png&v=rev1')).toEqual({ w: 824, h: 200 });
 });
 
 test('a Task whose turn becomes the user\'s is read before it is opened, two at a time, and not while the screen is hidden', async () => {

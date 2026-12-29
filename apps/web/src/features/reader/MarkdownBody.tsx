@@ -171,7 +171,7 @@ const FLOW = {
     inlineFigure: "my-2 flex w-fit max-w-full flex-col",
     frameInText: "mt-type-block",
     frameAfter: "mb-type-section",
-    image: "[--picture-h:var(--note-image-h,10rem)] rounded-control border border-line",
+    image: "[--picture-h:var(--note-image-h,10rem)] rounded-control outline outline-1 -outline-offset-1 outline-line",
     diagram: "block h-auto max-h-80 max-w-full object-contain object-left",
     video: "max-h-40 max-w-full rounded-control border border-line",
     audio: "min-w-56",

@@ -3,7 +3,6 @@ import { drillWords, listTitle } from "@/features/analysis/lists";
 import { memo, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useTranslation } from "react-i18next";
-import { fileReading } from "@/features/reader/viewer/FilePages";
 import { ViewerEntryId, ViewerReadingScope, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
 import { deliverableFrame, type TaskChecklistView } from "@alpacawork/contract";
 import { DetailBar, PaneBar } from "@/components/ui/detail-bar";
@@ -15,7 +14,6 @@ import { openCheckKey, TurnCheckIndexList } from "@/features/reader/turns/TurnCh
 import { NewsList } from "@/components/ui/news-list";
 import { useComposedRefs } from "radix-ui/internal";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
-import { useKeptReading } from "@/lib/kept-reading";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import { addInboxTab, jumpFromInboxTurns, openInboxCheck, showInboxHistory, useInboxStore, type AddedTab } from "./state";
@@ -643,7 +641,6 @@ function ContextTab({ task }: { task: ContextTask }) {
   const placing = useRef<string | null>(null);
   const { noteScroll } = useReaderRestoration(content, true, task.id, "about", null, task.id, true, fixedHeader, fixedHeader, placing);
   const scroller = useComposedRefs<HTMLDivElement>(content, measureScrollGutter);
-  useKeptReading(content);
   return (
     <div ref={scroller} data-sheet-scroll data-widget-page="context" data-reader-content className="min-h-0 flex-1 overflow-auto scroll-gutter"
       onScroll={event => noteScroll(event.currentTarget.scrollTop)}>
@@ -739,7 +736,7 @@ function CenterFileViewer({
   const { body, failed, file, canToggleSource, takes } = useTabFile(owner, path, showSource);
   const showPath = path !== tabLabel;
   const narrow = useNarrow();
-  const attachScroll = useViewerScroll(useViewerReading(), !showSource && fileReading(path) === "document");
+  const attachScroll = useViewerScroll(useViewerReading());
   const fileScroll = useComposedRefs<HTMLDivElement>(attachScroll, measureScrollGutter);
   const date = file && formatLogTime(file.at, i18n.language);
   const hasTools = canToggleSource || takes.text !== null || !!takes.save;

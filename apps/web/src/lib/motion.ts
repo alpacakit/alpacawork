@@ -276,7 +276,7 @@ export function findScrollContainer(element: HTMLElement, stopAtScope?: HTMLElem
 }
 
 /** Resolves the scroll container listening target for `root` (itself when scrollable, else scroll ancestor or `window`). */
-export function scrollHostOf(root: HTMLElement): HTMLElement | Window {
+function scrollHostOf(root: HTMLElement): HTMLElement | Window {
   const own = getComputedStyle(root).overflowY;
   if (own === "auto" || own === "scroll" || own === "overlay") return root;
   const scroller = findScrollContainer(root);

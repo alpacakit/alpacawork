@@ -54,17 +54,16 @@ const UNKNOWN_SHAPE = 4 / 3;
 
 /**
  * A picture in its own shape, never larger than it is, within the width around it and the height `--picture-h` sets.
- * Its room depends on its size alone, so one whose size is known keeps the same room before and after it loads.
- * Once loaded, the shape is that of the picture inside its border (`auto`), so a border leaves no room beside it either.
- * Not before: Safari gives an image with nothing loaded yet no shape at all under `auto`, and a picture just come would be
- * drawn in its own shape at the unknown one's width.
+ * Its room depends on its size alone, so one whose size is known keeps the same room before and after it loads. Its own
+ * line, if it has one, is an outline laid over its edge: a border would take room out of that shape.
  */
 export function ShapedImage({ src, className, ...props }: { src: string } & Pick<ComponentProps<"img">, "alt" | "className" | "onError">) {
-  const [loaded, setLoaded] = useState(false);
+  // Drawn again once loaded, with the size that told.
+  const [, setLoaded] = useState<string>();
   const size = mediaSize(src);
   const shape = size ? size.w / size.h : UNKNOWN_SHAPE;
   const byHeight = `var(--picture-h) * ${shape}`;
   return <ViewportImage src={src} {...props} className={cn("block h-auto max-w-full object-contain", className)}
-    style={{ aspectRatio: loaded ? `auto ${shape}` : shape, width: size ? `min(${size.w}px, ${byHeight})` : `calc(${byHeight})` }}
-    onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => { noteMediaSize(src, naturalWidth, naturalHeight); setLoaded(true); }} />;
+    style={{ aspectRatio: shape, width: size ? `min(${size.w}px, ${byHeight})` : `calc(${byHeight})` }}
+    onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => { noteMediaSize(src, naturalWidth, naturalHeight); setLoaded(src); }} />;
 }
