@@ -235,6 +235,13 @@ const FRAME_SCRIPT = `<script>(()=>{try{localStorage}catch(e){const m=new Map();
   let queued=false;
   const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;measure()});};
   addEventListener("resize",schedule);
+  // The screen's keys for closing a tab and going back or forward (HtmlFrame.tsx takes them), unless the page used them.
+  addEventListener("keydown",(event)=>{
+    const {metaKey,ctrlKey,altKey,shiftKey,repeat}=event,key=event.key?.toLowerCase();
+    if(event.defaultPrevented||!(metaKey||ctrlKey)||altKey||shiftKey||!["w","[","]"].includes(key))return;
+    event.preventDefault();
+    parent.postMessage({alpacaworkFrame:1,shortcut:{key,metaKey,ctrlKey,repeat}},"*");
+  });
   // Interactive CSS can move content without mutating the DOM or resizing the body.
   for(const event of ["load","input","change","focusin","focusout","pointerover","pointerout","pointerdown","pointerup","transitionend","animationend"]){
     addEventListener(event,schedule,true);

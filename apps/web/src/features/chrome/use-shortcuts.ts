@@ -2,10 +2,13 @@ import { countUse } from '@/features/telemetry/count';
 import { useEffect } from "react";
 import { isComposingKey } from "@/components/ui/composing";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
-import { isSearchShown, useViewStore } from "@/state/view-store";
+import { isNarrow, isSearchShown, useViewStore } from "@/state/view-store";
 import { closeReaderStep, closeView } from "@/state/history-step";
 import { focusCoordinator as focusComposer, leaveCoordinator as leaveComposer, focusReader } from "@/features/coordinator/editor/draft";
-import { useEscapeLayer } from "@/lib/escape-layer";
+import { closeFrontDeskTab } from "@/features/inbox/desk-tabs";
+import { closeShownPhoneTab } from "@/features/inbox/phone-tabs";
+import { ESCAPE_LAYER, escapeLayerOver, useEscapeLayer } from "@/lib/escape-layer";
+import { stepBack, stepForward } from "@/state/reader-position";
 import { dismissSearch, focusSearchInput, openSearchAndFocus } from "./search-ref";
 
 /** Page-wide shortcuts; the shared Escape listener calls the lowest reading layer here. */
@@ -45,6 +48,22 @@ export function useGlobalShortcuts() {
         if (!dialogs.dialog) return openSettings();
         // As below: open after the closing dialog has handed focus back to its opener.
         dialogs.close(() => setTimeout(() => setTimeout(() => openSettings())));
+        return;
+      }
+      const plain = (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
+      // The browser's own keys for these on a Mac. Handled here, the step keeps the reading position as the buttons do.
+      if (plain && (event.key === "[" || event.key === "]")) {
+        event.preventDefault();
+        if (event.repeat) return;
+        if (event.key === "[") { countUse('reader.back'); stepBack(); }
+        else { countUse('history.forward'); stepForward(); }
+        return;
+      }
+      // Reaches the page in the desktop app and an installed window; a browser closes its own tab first.
+      if (plain && event.key.toLowerCase() === "w") {
+        // A held key, or one over a dialog or a menu, closes nothing, the window included.
+        if (event.repeat || dialogs.dialog || escapeLayerOver(ESCAPE_LAYER.popup - 1, document)) event.preventDefault();
+        else if (isNarrow() ? closeShownPhoneTab() : closeFrontDeskTab()) event.preventDefault();
         return;
       }
       if ((event.metaKey || event.ctrlKey) && event.key === "k") {

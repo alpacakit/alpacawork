@@ -127,6 +127,19 @@ export function activatePhoneTab(task: string, id: string) {
   }, { bound: true });
 }
 
+/** Closes the tab the panel shows; false when none is open over the page. */
+export function closeShownPhoneTab(): boolean {
+  const state = useViewStore.getState();
+  const task = storedReaderTask(state), face = faceOf(state);
+  const path = state.filePath?.taskId === task ? state.filePath?.path : undefined;
+  const key = task ?? face;
+  const id = task ? tabFromView(task, state.reader.pane, state.view, path, "phone")?.id
+    : state.beside ? usePhoneTabs.getState().tasks[key]?.active.id : undefined;
+  if (!id || !usePhoneTabs.getState().tasks[key]?.tabs.some(tab => tab.id === id)) return false;
+  closePhoneTab(key, id);
+  return true;
+}
+
 export function closePhoneTab(task: string, id: string) {
   navigate(() => {
     if (!isOpenContext(task)) return;
