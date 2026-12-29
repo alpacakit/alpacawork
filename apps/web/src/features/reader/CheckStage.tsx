@@ -1,7 +1,7 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath, type TaskChecklistTimeline, type TaskChecklistView } from "@alpacawork/contract";
-import { Button } from "@/components/ui/button";
+import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { NewsList } from "@/components/ui/news-list";
 import { ReadFailure, useReadAppearance, useTabWaited } from "@/components/ui/loadable";
@@ -59,12 +59,15 @@ export function CheckStage({
   projectId,
   presentation = "pane",
   showTitle = presentation !== "panel",
+  gear,
 }: {
   target: ChecklistViewerTarget & { item: string };
   checklist: CheckStageChecklist;
   projectId?: string;
   presentation?: "pane" | "panel";
   showTitle?: boolean;
+  /** On to the checks to reuse, at the head's end. */
+  gear?: ReactNode;
 }) {
   const { t, i18n } = useTranslation("reader");
   const narrow = useNarrow();
@@ -159,13 +162,13 @@ export function CheckStage({
   const inPanel = presentation === "panel";
   const useHistoryRail = !narrow && !inPanel && fitsRail;
   const wide = !!activeSubject;
-  const showHeader = !!historyRead.data && (showTitle || hasHistory);
+  const showHeader = !!gear || !!historyRead.data && (showTitle || hasHistory);
   const displayStatus = shownStatus ?? status;
 
   return (
     <div ref={stage} data-check-stage={`${target.task}/${target.item}`} className="flex min-h-0 flex-1 flex-col bg-surface text-ink">
       {/* Header stays full pane width (reading-column.ts) so the history toggle never shifts horizontally.
-          When the surrounding sheet already shows this check's title, omit the header unless history is available. */}
+          When the surrounding sheet already shows this check's title, omit the header unless it has marks to hold. */}
       {showHeader && (
         <header
           data-check-header=""
@@ -177,25 +180,28 @@ export function CheckStage({
         >
           {/* The history button stays beside the title and the title wraps. On a phone the title takes its width first. */}
           <div className={cn("flex items-center gap-x-2 gap-y-1 narrow:flex-wrap", showTitle && "min-h-9")}>
-            {showTitle && (
+            {showTitle && historyRead.data && (
               <h2 className="m-0 min-w-0 text-base font-semibold text-ink text-balance wrap-anywhere narrow:text-sm">
                 {title}
               </h2>
             )}
 
-            {hasHistory && (
-              <Button
-                variant="quiet"
-                data-check-history-toggle=""
-                aria-expanded={historyOpen}
-                onClick={() => setHistoryOpen(prev => !prev)}
-                className={cn("touch-target-y ms-auto shrink-0", OPEN_TINT)}
-              >
-                <Icon name="history" className="size-3.5" />
-                <span>{t("entries.history")}</span>
-                <span className="tabular-nums text-muted">{verdicts.length}</span>
-              </Button>
-            )}
+            {(hasHistory || gear) && <span className={cn("ms-auto flex shrink-0 items-center", HEAD_MARK_GAP)}>
+              {hasHistory && (
+                <Button
+                  variant="quiet"
+                  data-check-history-toggle=""
+                  aria-expanded={historyOpen}
+                  onClick={() => setHistoryOpen(prev => !prev)}
+                  className={cn("touch-target-y", OPEN_TINT)}
+                >
+                  <Icon name="history" className="size-3.5" />
+                  <span>{t("entries.history")}</span>
+                  <span className="tabular-nums text-muted">{verdicts.length}</span>
+                </Button>
+              )}
+              {gear}
+            </span>}
           </div>
         </header>
       )}

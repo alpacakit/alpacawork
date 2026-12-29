@@ -18,12 +18,8 @@ export function AutomationChanges({ automation, scope, empty, change, onOpen, on
   const dayGroups = useMemo(() => groupEntriesByDay(entries), [entries]);
   useDetailEscape(change !== undefined, onClose);
   // No task stands beside this window, so what a change points at opens in the change history.
-  return <>
-    {change !== undefined && <div className={cn("flex items-center justify-end empty:hidden", HEAD_MARK_GAP)}>
-      <ChangeSteps dayGroups={dayGroups} narrowed seq={change} onStep={onOpen} />
-    </div>}
-    <ChangeHistoryList listQuery={listQuery} dayGroups={dayGroups} openSeq={change ?? null} onOpen={onOpen}
+  return <ChangeHistoryList listQuery={listQuery} dayGroups={dayGroups} openSeq={change ?? null} onOpen={onOpen}
     onOpenView={openViewBeside} shownTarget={scope.target} shownAutomation={automation}
-    narrowed empty={{ title: empty }} />
-  </>;
+    steps={change !== undefined && <span className={cn("flex flex-none items-center empty:hidden", HEAD_MARK_GAP)}><ChangeSteps dayGroups={dayGroups} narrowed seq={change} onStep={onOpen} /></span>}
+    narrowed empty={{ title: empty }} />;
 }

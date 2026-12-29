@@ -494,7 +494,8 @@ const TabBody = memo(function TabBody({
   if (activeTab.kind === "turns") {
     const owner = tabOwner(task, activeTab);
     return <>
-      {task !== ANALYSIS_DESK && <CheckTabBar owner={owner} />}
+      {/* On to the checks to reuse. */}
+      {task !== ANALYSIS_DESK && <PaneBar className="pane-side"><div className="flex justify-end"><CheckCatalogButton taskId={owner} /></div></PaneBar>}
       <DeskTabReading key={`${task}:${owner}`} desk={desk} tabId={tabId(activeTab)}><OpenTaskTurnsBody taskId={owner} focusedTurn={activeTab.turnKey} /></DeskTabReading>
     </>;
   }
@@ -535,8 +536,8 @@ const TabBody = memo(function TabBody({
 
   const owner = tabOwner(task, activeTab);
   return <DeskTabReading key={id} desk={desk} tabId={id}>
-    {task !== ANALYSIS_DESK && <CheckTabBar owner={owner} />}
-    <OpenTaskChecklistBody taskId={owner} itemId={activeTab.itemId} seq={activeTab.seq} inPanel={inPanel} showTitle={!inPanel || owner !== task} />
+    <OpenTaskChecklistBody taskId={owner} itemId={activeTab.itemId} seq={activeTab.seq} inPanel={inPanel} showTitle={!inPanel || owner !== task}
+      gear={task !== ANALYSIS_DESK && <CheckCatalogButton taskId={owner} />} />
   </DeskTabReading>;
 });
 
@@ -544,10 +545,6 @@ const TabBody = memo(function TabBody({
 function AutomationTab({ task, tab, inPanel, onDeleted }: { task: string; tab: TabRef<"automation">; inPanel: boolean; onDeleted: () => void }) {
   return <LazyAutomationWindow id={tab.automationId} mode="embedded" tab={useAutomationTab(task, tab, inPanel)} onDeleted={onDeleted} />;
 }
-
-/** Over a task's checks, and over one of them: on to the checks to reuse. */
-const CheckTabBar = ({ owner }: { owner: string }) =>
-  <PaneBar className="pane-side"><div className="flex justify-end"><CheckCatalogButton taskId={owner} /></div></PaneBar>;
 
 /** Keeps a desk tab's place in its reading; a phone's panel keeps its own. */
 function DeskTabReading({ desk, tabId, children: body }: { desk: string | null; tabId: string; children: ReactNode }) {
@@ -652,7 +649,7 @@ function useOpenedCheck(taskId: string, named: string) {
   return { checklist, itemId: named || (checklist.state === "ready" ? checklist.item?.id : undefined) };
 }
 
-function OpenTaskChecklistBody({ taskId, itemId, seq, inPanel, showTitle }: { taskId: string; itemId: string; seq?: number; inPanel: boolean; showTitle: boolean }) {
+function OpenTaskChecklistBody({ taskId, itemId, seq, inPanel, showTitle, gear }: { taskId: string; itemId: string; seq?: number; inPanel: boolean; showTitle: boolean; gear: ReactNode }) {
   const { t } = useTranslation(["ui", "reader"]);
   const task = useReaderTask(taskId);
   const { task: readTask } = useReferenceTask(taskId, !task);
@@ -668,6 +665,7 @@ function OpenTaskChecklistBody({ taskId, itemId, seq, inPanel, showTitle }: { ta
         projectId={projectId}
         presentation={inPanel ? "panel" : "pane"}
         showTitle={showTitle}
+        gear={gear}
       />
     );
   }
