@@ -1,6 +1,7 @@
 import { Fragment, useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
+import { ROW_COVER } from "@/components/ui/list-row";
 import { taskLook } from "@/components/ui/tone";
 import { useWorkspaceSelector } from "@/data/workspace-store";
 import type { Task } from "@/data/types";
@@ -9,7 +10,6 @@ import { formatCalendarDate, formatClock } from "@/domain/time";
 import { type Listed, waitingAt } from "@/features/tree/waiting";
 import { MadeByMark } from "@/features/tree/MadeByMark";
 import { RowProjectTile } from "@/features/tree/RowProjectTile";
-import { ROW_COVER } from "@/features/automations/AutomationMark";
 import { cn } from "@/lib/utils";
 
 const ASKED = ["failed", "question", "review", "other"] as const;

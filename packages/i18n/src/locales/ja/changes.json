@@ -31,10 +31,7 @@
     "uncommitted": "コミット前"
   },
   "gitStatus": {
-    "merged": "マージ済み",
-    "open": "オープン",
-    "closed": "クローズ",
-    "unknown": "状態不明"
+    "merged": "マージ済み"
   },
   "field": {
     "title": "タイトル",
@@ -55,7 +52,6 @@
     "summary": "概要",
     "cwd": "作業フォルダ",
     "fields": "コンテキストの項目",
-    "status": "状態",
     "branch": "ブランチ",
     "files": "ファイル",
     "version": "版",
@@ -184,8 +180,6 @@
     "openProjectSettings": "プロジェクト設定を開く",
     "openDeliverable": "成果物を開く",
     "openGeneralSettings": "一般設定を開く",
-    "openOnGitHub": "GitHub で開く",
-    "openOnHost": "{{host}} で開く",
     "gitRefs": "このタスクの PR とコミット",
     "day": "1日分",
     "updates": "変更",

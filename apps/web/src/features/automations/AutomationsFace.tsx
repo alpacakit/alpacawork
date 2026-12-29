@@ -1,6 +1,8 @@
 import { Fragment, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type ComponentProps } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
+import type { TFunction } from "i18next";
+import { LIST_ROW, ROW_COVER } from "@/components/ui/list-row";
 import { useWriteDisabled } from "@/data/queries";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -23,7 +25,7 @@ import { automationAttention } from "./attention";
 import { AutomationCalendar } from "./AutomationCalendar";
 import { AutomationFilters, isFiltering } from "./AutomationFilters";
 import { AutomationLifecycle } from "./AutomationLifecycle";
-import { AttentionLabel, AutomationMark, AutomationScopeTile, isCompact, LIST_ROW, ROW_COVER, shownMarks } from "./AutomationMark";
+import { AttentionLabel, AutomationMark, AutomationScopeTile, isCompact, shownMarks } from "./AutomationMark";
 import { AutomationsEmpty } from "./AutomationsEmpty";
 import { AutomationToggle } from "./AutomationToggle";
 import { useAllResults, useUpcoming } from "./data";

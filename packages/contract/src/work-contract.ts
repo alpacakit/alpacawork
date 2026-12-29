@@ -85,7 +85,7 @@ const commitSha = z.string().regex(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/);
 const stepGitSchema = z.object({
   commits: z.array(z.object({ sha: commitSha, /** The commit it amended. */ previous: commitSha.optional(), at: z.iso.datetime({ offset: true }),
     branch: z.string().nullable(), subject: z.string(), /** Where its repository is hosted. */ remote: z.string().nullable() }).strict()),
-  merged: z.array(z.object({ url: z.string(), sha: commitSha, at: z.iso.datetime({ offset: true }) }).strict()),
+  merged: z.array(z.object({ url: z.string(), sha: commitSha, at: z.iso.datetime({ offset: true }), title: z.string().optional() }).strict()),
 }).strict();
 export type StepGit = z.infer<typeof stepGitSchema>;
 /**
