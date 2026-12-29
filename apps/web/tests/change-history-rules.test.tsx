@@ -103,7 +103,7 @@ test("a line says who or what did it, and leaves out the task or automation whos
   const madeBy = { automationId: "A1", revision: 1, runNumber: 2, name: "Nightly review" };
   const said = (entries: HistoryEntry[], props?: Parameters<typeof renderList>[1]) => {
     const words = [...renderList(entries, props).querySelectorAll("[data-change-line]")]
-      .map((row) => [...row.querySelectorAll("[data-change-effect], [data-change-live], [data-change-from], [data-change-maker], [data-change-others]")].map((part) => part.textContent).join(" · "));
+      .map((row) => [...row.querySelectorAll("[data-change-effect], [data-change-from], [data-change-maker], [data-change-others]")].map((part) => part.textContent).join(" · "));
     cleanup();
     return words;
   };
@@ -128,8 +128,9 @@ test("a line says who or what did it, and leaves out the task or automation whos
   expect(told([{ ...both, ...sweep, action: "created" }])).toBe("File created · Created by · T1Tidy up · +1 more");
   expect(told([{ ...both, ...sweep, action: "removed" }])).toBe("File removed · Removed by · Nightly review · +1 more");
   expect(told([{ target: file, ...tidy, writers: [writer(sweep), writer(tidy)] }])).toBe("File updated · Updated by · Nightly review · +1 more");
-  expect(told([{ target: file, ...tidy, writers: [writer(sweep), writer(tidy)] }], undefined, Date.now())).toBe("File changing · Updated by · T1Tidy up · +1 more");
-  expect(told([{ target: { kind: "git", id: "/work/shop" }, title: "shop", action: "uncommitted", task: null, taskTitle: null }], undefined, Date.now())).toBe("Uncommitted changes underway · Changed by · you");
+  // Made moments ago, it is said as it will be from then on.
+  expect(told([{ ...both, ...sweep, action: "removed" }], undefined, Date.now())).toBe("File removed · Removed by · Nightly review · +1 more");
+  expect(told([{ target: { kind: "git", id: "/work/shop" }, title: "shop", action: "uncommitted", task: null, taskTitle: null }], undefined, Date.now())).toBe("Uncommitted changes · Changed by · you");
   // It is the user's own only where nobody else changed it.
   const human = { target: file, actor: "human", task: null, taskTitle: null };
   expect(told([{ ...human, writers: [writer({ actor: "human" })] }])).toBeUndefined();
@@ -226,7 +227,7 @@ describe("change history grouping, folding, and pagination", () => {
     expect(isDayBoundaryTruncated(groups, "2026-12-18", false)).toBe(false);
   });
 
-  test("a group shows one line for each thing changed in a day, what is changing first and the user's own apart", () => {
+  test("a group shows one line for each thing changed in a day, newest first, and the user's own apart", () => {
     const now = new Date(2026, 11, 19, 12, 0, 0).getTime(), minute = 60_000;
     const skill = { kind: "skill" as const, id: "/skills/a" }, git = (id: string) => ({ kind: "git" as const, id });
     const entries = [
@@ -238,7 +239,7 @@ describe("change history grouping, folding, and pagination", () => {
       makeEntry({ seq: 1, at: now - 40 * minute, target: git("a".repeat(40)), action: "committed", actor: "run", task: "T2", files: 2, fileNames: [] }),
     ];
     const [day] = groupEntriesByDay(entries, now, true);
-    expect(day!.lines.map((line) => line.entries.map(({ seq }) => seq))).toEqual([[4, 1], [5, 2], [3]]);
+    expect(day!.lines.map((line) => line.entries.map(({ seq }) => seq))).toEqual([[5, 2], [4, 1], [3]]);
     expect(day!.ownLines.map((line) => line.entry.seq)).toEqual([6]);
   });
 
@@ -439,7 +440,7 @@ test("a task has a line of its own only where no name on the change opens it", (
   expect(tasksUnnamed([byTask, { ...byTask, writers: [byAutomation] }])).toEqual([{ id: "T6", title: "Review" }]);
 
   const links = (ui: ReactElement) => { cleanup(); return [...render(ui).container.querySelectorAll("[data-change-task-link]")].map((link) => link.textContent); };
-  const told = (entry: HistoryEntry) => <Makers line={historyLines([entry])[0]!} changing={false} linked listedFor={{}} />;
+  const told = (entry: HistoryEntry) => <Makers line={historyLines([entry])[0]!} linked listedFor={{}} />;
   expect(links(told(byTask))).toEqual(["T4 Sort results"]);
   expect(links(told(byAutomation)), "an automation's name does not lead to a task").toEqual([]);
 });

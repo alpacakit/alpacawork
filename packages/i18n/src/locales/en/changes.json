@@ -295,8 +295,7 @@
       "merged": "{{thing}} merged",
       "referenced": "{{thing}} referenced",
       "committed": "{{thing}} added",
-      "uncommitted": "Uncommitted changes",
-      "changing": "Uncommitted changes underway"
+      "uncommitted": "Uncommitted changes"
     }
   },
   "live": {
@@ -379,8 +378,7 @@
       "removed": "{{thing}} removed",
       "restored": "{{thing}} change undone",
       "activated": "{{thing}} activated",
-      "deactivated": "{{thing}} deactivated",
-      "changing": "{{thing}} changing"
+      "deactivated": "{{thing}} deactivated"
     },
     "times_one": "{{count}} change",
     "times_other": "{{count}} changes"
