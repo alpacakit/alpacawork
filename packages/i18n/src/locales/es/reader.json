@@ -365,11 +365,11 @@
   },
   "overview": {
     "contextHelpLabel": "Sobre el contexto",
-    "contextHelpLead": "La IA reúne aquí automáticamente el objetivo, la política y el estado actual de la tarea, de modo que el trabajo continúa sin tropiezos incluso al cambiar de IA o de modelo, o al empezar una conversación nueva.",
+    "contextHelpLead": "La IA reúne automáticamente el objetivo, la política y el estado actual de la tarea, de modo que el trabajo continúa sin tropiezos incluso al cambiar de IA o de modelo, o al empezar una conversación nueva.",
     "contextHelpOthersBody": "Se pasa al empezar un trabajo nuevo. Las subtareas lo reciben como contexto de la tarea superior.",
     "contextHelpOthersTitle": "Miembros (IA de apoyo) y subtareas",
     "contextHelpOwnerBody": "Se incluye con su contenido actual cada vez que se envía una solicitud.",
-    "contextHelpOwnerTitle": "IA responsable de esta tarea",
+    "contextHelpOwnerTitle": "IA responsable de la tarea",
     "contextHelpUserNote": "Las «Instrucciones del usuario» de la tarea de primer nivel se pasan a las IA de todas sus subtareas.",
     "createdAt": "Creada {{time}}",
     "empty": "Aún no tiene contenido.",

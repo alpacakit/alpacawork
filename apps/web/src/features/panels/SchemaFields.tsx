@@ -38,7 +38,7 @@ type Props = {
   inherited: string[] | undefined;
   onChange: (fields: string[], own: boolean) => void;
   /** The group's heading line, which the add press stands at the end of. */
-  heading: { id: string; title: string; note: ReactNode };
+  heading: { id: string; title: string; help: ReactNode; note: ReactNode };
 };
 
 /**

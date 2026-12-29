@@ -370,7 +370,7 @@
     "creating": "正在创建…",
     "cwd": "工作文件夹",
     "description": "把任务、目标和智能体归在一起。",
-    "fieldsNote": "任务中填写的字段。智能体会按此顺序收到它们。",
+    "fieldsNote": "AI 在每个任务中写下、并传给执行任务的 AI 的内容。在这里决定要写哪些字段以及顺序。",
     "gone": "此项目已不在列表中。",
     "inherited": "从上级继承的准则和简介（有冲突时，以离此项目最近的准则为准）",
     "locationInherits": "留空时，智能体使用父项目的 {{path}}。",
@@ -869,7 +869,7 @@
     "tabs": {
       "ai": "AI",
       "apps": "手机",
-      "fields": "字段",
+      "fields": "上下文",
       "general": "通用",
       "host": "资源",
       "notifications": "通知",

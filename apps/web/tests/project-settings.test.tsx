@@ -100,6 +100,14 @@ test("name, colour and summary are saved with one task update, the policy agains
   expect(reasonField()).toBeNull();
 });
 
+test("the context's fields say what context is for, from the mark beside their heading", async () => {
+  serve([refusal(404)]);
+  await openProject();
+  const section = within(await screen.findByRole("region", { name: "Context" }));
+  fireEvent.click(section.getByRole("button", { name: "About context" }));
+  expect(await screen.findByText("The task's owner AI")).toBeTruthy();
+});
+
 test("initial setup can save a project policy with a blank reason", async () => {
   const fetcher = serve([refusal(404)], () => goalView("", OPEN));
   const onFinish = vi.fn(async () => {});

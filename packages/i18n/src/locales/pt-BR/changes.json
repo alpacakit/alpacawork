@@ -54,7 +54,7 @@
     "policy": "Política",
     "summary": "Resumo",
     "cwd": "Pasta de trabalho",
-    "fields": "Campos",
+    "fields": "Campos do contexto",
     "status": "Status",
     "branch": "Branch",
     "files": "Arquivos",
