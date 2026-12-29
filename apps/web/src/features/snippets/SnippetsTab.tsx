@@ -101,17 +101,12 @@ function SnippetList({ list }: { list: Snippet[] }) {
 function Rows({ children }: { children: ReactNode }) {
   return <SettingList as="ul">{children}</SettingList>;
 }
-/**
- * The key's column is one width in every category, so all texts start on one line down the page; in a narrow list the
- * text stands under its key. With no control in it, a row on a computer is lower than a setting's.
- */
+/** The text stands under its key at every width, as a setting's hint does under its name. */
 function SnippetRow({ snippet, open, shown }: { snippet: Snippet; open: () => void; shown: (id: string) => void }) {
   return <li>
     <SettingLinkRow data-snippet={snippet.id} onClick={open} end={snippet.auto && <AiAddedMark />}
-      className="min-h-10 pointer-coarse:min-h-11 focus:[--row-ground:var(--hover)]">
-      <span className="grid min-w-0 flex-1 grid-cols-[7.5rem_minmax(0,1fr)] items-baseline gap-x-3 @max-[32rem]/setting-list:flex @max-[32rem]/setting-list:flex-col @max-[32rem]/setting-list:items-stretch">
-        <SnippetFace snippet={snippet} shown={shown} wraps />
-      </span>
+      className="focus:[--row-ground:var(--hover)]">
+      <span className="flex min-w-0 flex-1 flex-col"><SnippetFace snippet={snippet} shown={shown} wraps /></span>
     </SettingLinkRow>
   </li>;
 }

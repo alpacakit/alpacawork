@@ -10,16 +10,16 @@ export const SNIPPET_COLUMNS = 'grid-cols-[fit-content(9rem)_minmax(0,1fr)_auto]
  * A snippet's words, in the input's list and Settings' alike: what calls it leads, in ink. In a grid row they are two
  * cells: the texts of keyed ones line up, and one without a key takes both. A new one is unread (readInk): its words are
  * bold and in ink; once seen, its text steps back and its key keeps leading. `wraps`: its words run on to a second line,
- * and the text beside a key is a size smaller.
+ * and the two look as a setting's name and the hint under it do.
  */
 export function SnippetFace({ snippet, shown, wraps = false }: { snippet: Snippet; shown: (id: string) => void; wraps?: boolean }) {
   const { key, text, unseen } = snippet, line = snippetLine(text), face = useSeen(snippet, shown), { t } = useTranslation('ui');
   const words = wraps ? 'line-clamp-2 text-pretty wrap-anywhere' : 'truncate';
   return <>
     <span ref={face} dir="auto" data-snippet-new={unseen || undefined}
-      className={cn('min-w-0', words, key === null && 'col-span-2', key !== null && !unseen ? 'font-medium' : readInk(!!unseen))}>
+      className={cn('min-w-0', words, key === null && 'col-span-2', key !== null && !unseen ? !wraps && 'font-medium' : readInk(!!unseen))}>
       {key ?? line}{unseen && <span className="sr-only"> {t('input.snippetNew')}</span>}</span>
-    {key !== null && <span dir="auto" className={cn('min-w-0', words, wraps && 'text-sm', readInk(!!unseen))}>{line}</span>}
+    {key !== null && <span dir="auto" className={cn('min-w-0', words, wraps && 'mt-type-close text-sm', readInk(!!unseen))}>{line}</span>}
   </>;
 }
 /** How long a new row stays in sight before it counts as seen. */
