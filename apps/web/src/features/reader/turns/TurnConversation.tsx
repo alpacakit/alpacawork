@@ -32,7 +32,7 @@ export function ConversationEvents({ events }: { events: readonly Event[] }) {
   return <ul className="m-0 list-none space-y-1 p-0">{events.map((event, index) => {
     const { title, detail } = eventWords(event, words);
     return <li key={`${event.at}:${index}`} className="flex min-w-0 items-start gap-1.5">
-      <span className="flex h-lh flex-none items-center"><ConversationMark kind={event.change.change} /></span>
+      <span className="flex h-lh flex-none items-center"><ConversationMark kind={event.change.change} className="text-(--flow-working)" /></span>
       <span className="min-w-0 wrap-anywhere tabular-nums">{title}{detail && <span className="block text-soft">{detail}</span>}</span>
     </li>;
   })}</ul>;

@@ -1,5 +1,5 @@
 
-import { test, expect, open, openCoordinator, writeCoordinator, settleMotion as settled } from './fixtures.ts';
+import { test, expect, open, openCoordinator, writeCoordinator, saveInboxWidths, settleMotion as settled } from './fixtures.ts';
 import { configureCoordinator, readyCoordinator } from './coordinator-fixture.ts';
 import { patchTask, seedQuestion } from './fixture/task-state.ts';
 import { decideValues } from '../tests/helpers/task-values.ts';
@@ -80,9 +80,9 @@ test('the phone composer and saved sheet height follow a visual viewport change'
   await expect(input).toHaveText('Keep this draft within reach');
 });
 
-// On a phone the open conversation's foot has what closes it where a computer has its maximize, and no maximize;
-// pressed, the conversation closes as it does any other way and the input stays. A computer keeps its maximize.
-test('a phone closes the conversation from its foot and has no maximize; a computer keeps both in its head', async ({ page, runtime }) => {
+// The open conversation's foot has what closes it at its left, on a phone and on a computer; pressed, the conversation
+// closes as it does any other way and the input stays. A computer has its maximize in the head, a phone has none.
+test('the conversation closes from its foot; only a computer has a maximize, in its head', async ({ page, runtime }) => {
   configureCoordinator(runtime.root);
   await readyCoordinator(page, runtime);
   await page.setViewportSize({ width: 412, height: 915 });
@@ -99,11 +99,16 @@ test('a phone closes the conversation from its foot and has no maximize; a compu
   await page.setViewportSize({ width: 1280, height: 900 });
   await openCoordinator(page);
   await expect(page.locator('[data-coordinator-phone]')).toHaveCount(0);
-  // On a computer the pane's own controls stand in its head, clear of the thread and its end row.
+  // On a computer the pane's own controls stand in its head, clear of the thread; what closes it stands in its foot alone, before the end row.
   const head = page.locator('[data-coordinator-panel] [data-coordinator-panel-head]');
   const maximize = head.locator('[data-coordinator-maximize]');
   await expect(maximize).toBeVisible();
-  await expect(head.locator('[data-coordinator-fold]')).toBeVisible();
+  const close = page.locator('[data-coordinator-panel] [data-coordinator-fold]');
+  await expect(close).toHaveCount(1);
+  await settled(page);
+  const [closeBox, endBox, headBox] = await Promise.all([close, page.locator('[data-coordinator-end]'), head].map(part => part.boundingBox()));
+  expect(closeBox!.y).toBeGreaterThan(headBox!.y + headBox!.height);
+  expect(closeBox!.x + closeBox!.width).toBeLessThanOrEqual(endBox!.x);
   // Maximized, the same button names the way back, and pressing it brings the first height back.
   const height = () => page.locator('[data-coordinator-panel]').evaluate(element => (element as HTMLElement).offsetHeight);
   await settled(page);
@@ -114,6 +119,9 @@ test('a phone closes the conversation from its foot and has no maximize; a compu
   await maximize.click();
   await expect(maximize).toHaveAttribute('aria-label', name);
   expect(await height()).toBe(first);
+  await close.click();
+  await expect(close).toHaveCount(0);
+  await expect(page.locator('[data-one-input]')).toBeVisible();
 
   // On a phone the task sheet leaves the list in reach and the conversation can still open.
   await page.setViewportSize({ width: 390, height: 844 });
@@ -154,6 +162,27 @@ test('Done has its words back on a phone once the keyboard has gone', async ({ p
   await expect(words).toHaveCount(0);
   await page.evaluate(() => document.documentElement.removeAttribute('data-keyboard-up'));
   await expect(words).toBeVisible();
+});
+
+// Narrowed at once from room for every word to room for marks alone, the foot's tools give up their words step by step
+// until nothing there covers anything else: Done, which keeps its words longest, too.
+test.describe('in a language whose Done is long', () => {
+  test.use({ locale: 'ja-JP' });
+  test('a conversation narrowed at once keeps the tools of its foot apart', async ({ page, runtime }) => {
+    configureCoordinator(runtime.root);
+    patchTask(runtime.root, 'T112', { state: 'doing', values: decideValues(['Approach', ['Proceed', 'Now'], ['Wait', 'Later']]) });
+    seedQuestion(runtime.root, 'T112', { to: 'user' });
+    await page.setViewportSize({ width: 2200, height: 900 });
+    await open(page, runtime, '?agent=1&task=T112');
+    await openCoordinator(page); await settled(page);
+    const foot = page.locator('[data-coordinator-end]');
+    await expect(foot.locator('[data-task-state] span')).toBeVisible();
+    await page.evaluate(saveInboxWidths, { left: 296 });
+    await expect.poll(() => foot.evaluate(row => {
+      const tools = [...row.querySelectorAll('[data-coordinator-to-latest], [data-task-action-slot] button')].map(tool => tool.getBoundingClientRect());
+      return { narrow: row.clientWidth < 260, tools: tools.length > 2, apart: tools.every((box, at) => !at || box.left >= tools[at - 1]!.right) };
+    })).toEqual({ narrow: true, tools: true, apart: true });
+  });
 });
 
 // The folded row's pill and the open conversation's fold button take each other's place: the focus on the one pressed

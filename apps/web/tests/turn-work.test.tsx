@@ -218,7 +218,7 @@ test("newest first, a lane working now runs unbroken from its mark over the work
   }
 });
 
-test("only work still going is in the working colour: finished bars and the marks of a conversation are grey, in the graph and its legend", async () => {
+test("the flow graph, its legend and a conversation's popup draw every bar and conversation mark in the graph's own colour, finished work too", async () => {
   const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     const box = (top: number, height: number, width = 400) => ({ top, bottom: top + height, left: 0, right: width, width, height, x: 0, y: top, toJSON() {} });
     if (this.tagName === "OL") return box(100, 600);
@@ -228,26 +228,25 @@ test("only work still going is in the working colour: finished bars and the mark
     return box(0, 0, 0);
   });
   try {
-    const changed = (change: "new" | "compacted", minute: number) => ({ at: at(minute), change: change === "new" ? { change, because: "asked" as const }
-      : { change, beforeTokens: null, afterTokens: null, windowTokens: null } });
-    const value = { ...work([{ ...job("1", 1), runs: ["R1" as never], conversation: [changed("new", 1), changed("compacted", 2)] }, job("9", 9)]),
+    const conversation = [{ at: at(1), change: { change: "new" as const, because: "asked" as const } },
+      { at: at(2), change: { change: "compacted" as const, beforeTokens: null, afterTokens: null, windowTokens: null } }];
+    const value = { ...work([{ ...job("1", 1), runs: ["R1" as never], conversation }, job("9", 9)]),
       working: [{ seat: "o", run: "R2", from: at(1), to: at(4) }, { seat: "m", run: "R1", from: at(1), to: null }] };
     const { container } = render(page(client(), <Flow work={value} records={records} named={null} task={task} taskId="T1" turnKey="t" onFollow={none} />));
-    const inks = (root: ParentNode, selector: string, paint: "stroke" | "fill" = "stroke") =>
-      [...new Set([...root.querySelectorAll(selector)].map(mark => mark.getAttribute(paint)))];
+    // What a mark is painted in: `currentColor` is the colour set on its group.
+    const inks = (root: ParentNode) => [...new Set([...root.querySelectorAll("[data-flow-bar], [data-flow-bar] ~ circle, [data-flow-cap], [data-flow-pinch] path, [data-flow-live], [data-flow-head-link]")].map(mark => {
+      const paint = mark.getAttribute(mark.matches("circle:not([data-flow-live])") ? "fill" : "stroke");
+      return paint === "currentColor" ? mark.closest<SVGElement>("[style]")?.style.color : paint;
+    }))];
     const graph = container.querySelector("[data-flow-graph]")!;
-    const finished = graph.querySelector('[data-flow-lane="o"]')!, running = graph.querySelector('[data-flow-lane="m"]')!;
-    expect([inks(finished, "[data-flow-bar]"), inks(finished, "[data-flow-bar] ~ circle", "fill")]).toEqual([["var(--flow-still)"], ["var(--flow-still)"]]);
-    expect([inks(running, "[data-flow-bar]"), inks(running, "[data-flow-bar] ~ circle", "fill")]).toEqual([["var(--flow-working)"], ["var(--flow-working)"]]);
-    expect([inks(running, "[data-flow-cap]"), inks(running, "[data-flow-pinch] path")]).toEqual([["var(--flow-still)"], ["var(--flow-still)"]]);
-    expect([inks(running, "[data-flow-live]"), inks(running, "[data-flow-head-link]")]).toEqual([["var(--flow-working)"], ["var(--flow-working)"]]);
+    expect(["bar", "cap", "pinch", "live", "head-link"].map(part => graph.querySelectorAll(`[data-flow-${part}]`).length)).toEqual([2, 1, 1, 1, 1]);
+    expect(inks(graph)).toEqual(["var(--flow-working)"]);
     fireEvent.click(container.querySelector("[data-flow-legend-open]")!);
-    const legend = await waitFor(() => document.querySelector("[data-flow-legend]")!);
-    const drawn = (key: string, selector: string) => inks([...legend.children].find(line => line.textContent === key)!, selector);
-    expect(drawn("turns.legend.working", "[data-flow-bar]")).toEqual(["var(--flow-still)"]);
-    expect([drawn("turns.legend.compacted", "[data-flow-bar], [data-flow-pinch] path"), drawn("turns.legend.anew", "[data-flow-bar], [data-flow-cap]")])
-      .toEqual([["var(--flow-still)"], ["var(--flow-still)"]]);
-    expect(drawn("turns.legend.live", "[data-flow-bar], [data-flow-live]")).toEqual(["var(--flow-working)"]);
+    expect(inks(await waitFor(() => document.querySelector("[data-flow-legend]")!))).toEqual(["var(--flow-working)"]);
+    fireEvent.click(container.querySelector("[data-flow-conversation]")!);
+    const marked = [...document.querySelectorAll("[data-conversation-mark]")].map(mark => mark.classList);
+    expect(marked.length).toBeGreaterThan(0);
+    for (const classes of marked) expect([classes.contains("text-(--flow-working)"), classes.contains("text-muted")]).toEqual([true, false]);
   } finally {
     rectSpy.mockRestore();
   }

@@ -7,7 +7,7 @@ import { layoutTurnFlow, workingAmong, LIVE_COMPACTION_SPACE, type FlowSize, typ
 import { useClockValue } from "@/state/clock";
 import { useStagedCount } from "../staged-count";
 import { ConversationHit, type ConversationGroup } from "./TurnConversation";
-import { FlowBar, FlowCap, FlowLiveDot, FlowPinch, FlowTransfer, WaitDots, WaitPattern } from "./flow-marks";
+import { FlowBar, FlowCap, FlowLiveDot, FlowPinch, FlowTransfer, WaitDots, WaitPattern, WORKING_INK } from "./flow-marks";
 import { seatModel } from "./turn-words";
 
 export type FlowColumn = { seat: TurnSeat; label: string; number?: number; since?: string; last?: string };
@@ -211,7 +211,7 @@ const TurnFlowGraph = memo(function TurnFlowGraph({ rows, columns, geometry, coo
           {waits.get(seat.key)!.length > 0 && paths(<g transform={`translate(${x} 0)`}>
             {waits.get(seat.key)!.map(([first, last]) => <WaitDots key={first} first={first} last={last} size={size} pattern={dots} />)}
           </g>)}
-          {lane.bars.map((bar, index) => <g key={index}>
+          {lane.bars.map((bar, index) => <g key={index} style={WORKING_INK}>
             {paths(<FlowBar x={x} {...bar} later={later} size={size} />)}
             {bar.pinches.map(({ y, events }) => <FlowPinch key={events[0]?.id} x={x} y={y} size={size}
               className={limit && (y < from || y > to) ? "flow-dim" : undefined} />)}

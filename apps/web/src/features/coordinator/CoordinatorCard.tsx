@@ -168,8 +168,8 @@ function ThreadEnd({ area, active, phone }: { area: React.RefObject<HTMLDivEleme
 
 /**
  * A conversation surface is its area (its head over its thread) over its foot. The head holds the pane's own controls
- * at its right end; the foot holds the end row's tools at the right, and on a phone the sheet's own (SheetControls) at
- * the left. Lower than both, the thread gives way first and the foot stays whole, with what closes the surface. The
+ * at its right end; the foot holds what closes the surface at the left (FootControls) and the end row's tools at the
+ * right. Lower than both, the thread gives way first and the foot stays whole, with what closes the surface. The
  * foot's inset is the pane's corner less a control's (--foot-inset), so controls sit concentric with the outer corner.
  * What passes under the head or the foot fades (parts.css pane-head-fade, pane-foot-fade). The end row's tools say their words on a computer
  * while they fit (ThreadEnd).
@@ -211,58 +211,52 @@ function HeadControls({ children }: { children: React.ReactNode }) {
   return <div data-coordinator-pane-controls className={cn("pointer-events-auto flex flex-none items-center", HEAD_MARK_GAP)}>{children}</div>;
 }
 
-function HeadButton({ icon, label, title = label, expanded, onPress, ...data }: { icon: IconName; label: string; title?: string;
-  expanded?: boolean; onPress: () => void; [data: `data-${string}`]: unknown }) {
-  return <Button variant="quiet" size="icon" {...data} aria-expanded={expanded} aria-label={label} title={title} onClick={onPress}><Icon name={icon} /></Button>;
+function HeadButton({ icon, label, title = label, onPress, ...data }: { icon: IconName; label: string; title?: string;
+  onPress: () => void; [data: `data-${string}`]: unknown }) {
+  return <Button variant="quiet" size="icon" {...data} aria-label={label} title={title} onClick={onPress}><Icon name={icon} /></Button>;
 }
 
-/** What folds the conversation into its input: ∨ where the input is under it, ∧ where it is over it. */
-function useFold(sheet?: boolean) {
-  const { t } = useTranslation("ui");
-  return {
-    label: t("coordinatorCard.fold"), title: t("coordinatorCard.foldHint"),
-    press: () => {
-      countUse('coord.fold');
-      foldConversation(!!sheet);
-    },
-  };
-}
-
-/** Desktop controls for popping out the conversation, changing its height, and folding it. */
+/** Desktop controls for popping out the conversation and changing its height. */
 function PaneHeadControls({ popOut, maximize }: { popOut?: () => void; maximize: CoordinatorColumn["maximize"] }) {
   const { t } = useTranslation("ui");
-  const fold = useFold();
   const { maximized } = maximize;
   return <div className={HEAD_ROW}>
   <HeadControls>
     {popOut && <HeadButton data-coordinator-pop-out icon="popOut" label={t("coordinatorCard.popOut")} title={t("coordinatorCard.popOutHint")} onPress={popOut} />}
     <HeadButton data-coordinator-maximize icon={maximized ? "minimize" : "maximize"} label={t(maximized ? "coordinatorCard.restore" : "coordinatorCard.maximize")}
       onPress={() => { if (!maximized) countUse('coord.max'); maximize.toggle(); }} />
-    <HeadButton data-coordinator-fold icon="down" label={fold.label} title={fold.title} expanded onPress={fold.press} />
   </HeadControls>
   </div>;
 }
 
 /**
- * A phone's sheet controls, at its bottom left under the thumb, as the end row's tools are at its bottom right, and of
- * their size and shape (conversationTool, a mark alone). The corner is a place to hold (data-card-grab, as the whole
- * foot and the head are): the sheet's one hand sizes it up or down from there, and let go flicked up it is tallest,
- * flicked down it closes (PhoneSheet, sheetRelease). Beside it stands what closes it; a phone has no ↗↙, its height
- * is the hand's alone. They stay whole when the pane is low (PANE_FOOT).
+ * The surface's controls at its foot's bottom left, as the end row's tools are at its bottom right, and of their size and
+ * shape (conversationTool, a mark alone): what closes the conversation into its input, on every screen, and on a phone's
+ * sheet the place to hold before it (SheetGrip). They stay whole when the pane is low (PANE_FOOT).
  */
-function SheetControls() {
+function FootControls({ sheet = false }: { sheet?: boolean }) {
   const { t } = useTranslation("ui");
-  const fold = useFold(true);
   return <div data-coordinator-pane-controls className="flex flex-none items-center gap-2 pb-(--foot-inset) pl-(--foot-inset)">
-    {/* Wider than a mark, so a thumb finds it, yet narrow enough that a Task's actions fit beside it on a 360px phone;
-        of the other tools' own edge and ground; its two lines, the place-to-hold sign, a step softer than their marks,
-        as it is no press. Held (the sheet in the hand, from anywhere), it takes the pressed step, so the hand sees it has
-        it. The foot stays under the finger, so it sizes the sheet twice the finger's way (data-grab-gain). */}
-    <span data-coordinator-size-area data-card-grab data-sheet-tip aria-hidden="true" title={t("coordinatorCard.heightHint")}
-      className={cn(conversationTool, "w-14 cursor-ns-resize touch-none justify-center px-0 text-soft [[data-sheet-sizing]_&]:border-press-line [[data-sheet-sizing]_&]:bg-press [[data-sheet-sizing]_&]:text-ink")}><Icon name="dragHandle" className="size-7" /></span>
-    <button type="button" data-coordinator-fold aria-label={fold.label} title={fold.title} aria-expanded onClick={fold.press}
+    {sheet && <SheetGrip />}
+    <button type="button" data-coordinator-fold aria-label={t("coordinatorCard.fold")} title={t("coordinatorCard.foldHint")} aria-expanded
+      onClick={() => { countUse('coord.fold'); foldConversation(sheet); }}
       className={cn(conversationTool, markTool)}><Icon name="down" className="size-4" /></button>
   </div>;
+}
+
+/**
+ * The place to hold a phone's sheet, in its corner under the thumb (data-card-grab, as the whole foot and the head are):
+ * the sheet's one hand sizes it up or down from there, and let go flicked up it is tallest, flicked down it closes
+ * (PhoneSheet, sheetRelease). A phone has no ↗↙, its height is the hand's alone.
+ * Wider than a mark, so a thumb finds it, yet narrow enough that a Task's actions fit beside it on a 360px phone;
+ * of the other tools' own edge and ground; its two lines, the place-to-hold sign, a step softer than their marks,
+ * as it is no press. Held (the sheet in the hand, from anywhere), it takes the pressed step, so the hand sees it has
+ * it. The foot stays under the finger, so it sizes the sheet twice the finger's way (data-grab-gain).
+ */
+function SheetGrip() {
+  const { t } = useTranslation("ui");
+  return <span data-coordinator-size-area data-card-grab data-sheet-tip aria-hidden="true" title={t("coordinatorCard.heightHint")}
+    className={cn(conversationTool, "w-14 cursor-ns-resize touch-none justify-center px-0 text-soft [[data-sheet-sizing]_&]:border-press-line [[data-sheet-sizing]_&]:bg-press [[data-sheet-sizing]_&]:text-ink")}><Icon name="dragHandle" className="size-7" /></span>;
 }
 
 /* Hallmark · component: coordinator card · genre: modern-minimal · theme: the app's own tokens (the hover card's paper)
@@ -545,7 +539,7 @@ function Card({ column, foldedAccessory }: CardProps) {
         <div ref={holdArea} className={cn(AREA_UNDER_HEAD, "min-h-(--pane-head)")}>
           <div data-card-scroll className={cn(PANE_SCROLL, emptyConversation && "[container-type:size]")}><PanelHead /><div ref={drawn.holdBody} /></div>
         </div>
-        <div data-card-grab data-grab-gain="2" className={cn(PANE_FOOT, "touch-none")}><SheetControls /><div ref={drawn.holdEnd} className={END_ROW} /></div>
+        <div data-card-grab data-grab-gain="2" className={cn(PANE_FOOT, "touch-none")}><FootControls sheet /><div ref={drawn.holdEnd} className={END_ROW} /></div>
       </PhoneSheet></> : column && <div ref={attachPanel} role="dialog" aria-label={t("coordinatorCard.title")} data-coordinator-panel
         inert={!expanded}
         className={cn("relative col-start-1 row-start-1 z-(--layer-coordinator) flex min-h-0 w-full self-end origin-bottom flex-col text-base text-ink transition-opacity duration-(--motion-fast)", !expanded && "pointer-events-none")}>
@@ -555,7 +549,7 @@ function Card({ column, foldedAccessory }: CardProps) {
           <div ref={holdArea} className={AREA_UNDER_HEAD}>
             <div data-card-scroll className={cn(PANE_SCROLL, emptyConversation && "[container-type:size]", HEAD_WITH_CONTROLS)}><div data-card-content><PanelHead><PaneHeadControls maximize={column.maximize} popOut={documentPip() ? () => void popOut() : undefined} /></PanelHead><div ref={drawn.holdBody} /></div></div>
           </div>
-          <div className={PANE_FOOT}><div ref={drawn.holdEnd} className={END_ROW} /></div>
+          <div className={PANE_FOOT}><FootControls /><div ref={drawn.holdEnd} className={END_ROW} /></div>
         </div>
       </div>)}
     </>}
