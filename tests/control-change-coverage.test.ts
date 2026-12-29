@@ -5,7 +5,8 @@ import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle
 import { BundleEngine } from '@alpacawork/backend/test-dist/automations/bundle-engine.js';
 import { bundleRunsPage, closeRehearsalBundleRuns, enqueueBundleRun, pruneBundleHistory, settleBundleRun, settleFolderWrite } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { BundleRuntime, stopBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
-import { PassEngine, passOf, startPass } from '@alpacawork/backend/test-dist/automations/passes.js';
+import { passOf, startPass } from '@alpacawork/backend/test-dist/automations/passes.js';
+import { PassEngine } from '@alpacawork/backend/test-dist/automations/pass-engine.js';
 import { passRecordWords, recordWordsProblem, sentBackEnough } from '@alpacawork/backend/test-dist/automations/record-pass.js';
 import { replyLanding, startReplyPass } from '@alpacawork/backend/test-dist/automations/reply-pass.js';
 import { passRequestWords } from '@alpacawork/backend/test-dist/automations/request-pass.js';

@@ -21,7 +21,7 @@ const PASS = "018f0000-0000-7000-8000-000000000001";
 type Step = AutomationPassMark["steps"][number];
 const step = (id: string, outcome: Step["outcome"], reasonKind: string | null = null): Step =>
   ({ automation: { id, name: `Name ${id}` }, run: 7, outcome, reasonKind });
-const pass = (steps: Step[], extra: Partial<AutomationPassMark> = {}): AutomationPassMark => ({ id: PASS, kind: "request", action: "sent", of: "L1", passing: false, asIs: false,
+const pass = (steps: Step[], extra: Partial<AutomationPassMark> = {}): AutomationPassMark => ({ id: PASS, kind: "request", action: "sent", of: "L1", ref: "REQ1", passing: false, asIs: false,
   changed: steps.some(({ outcome }) => outcome === "changed"), at: "2026-12-13T00:00:00.000Z", steps, ...extra });
 const shown = (passes: AutomationPassMark[]) => render(<TestWorkspace data={screenData(tree({ tasks: [dto()] }))}><PassMarks passes={passes} /></TestWorkspace>);
 
@@ -71,15 +71,16 @@ test("a wait shows once it is long enough to notice, and can be cut short", asyn
 });
 
 test("a task's marks stand under the record they belong to, and nothing is asked while no words ever went through one", async () => {
-  const request = vi.spyOn(api, "request").mockResolvedValue({ passes: [pass([step("A1", "changed")]), pass([step("A2", "failed", "value_invalid")], { id: PASS.replace(/1$/, "2"), of: "L2" })] });
+  const request = vi.spyOn(api, "request").mockResolvedValue({ passes: [pass([step("A1", "changed")]), pass([step("A2", "failed", "value_invalid")], { id: PASS.replace(/1$/, "2"), of: "L2", ref: "REQ2" })] });
   const data = screenData(tree({ tasks: [dto()] }));
   const history = (version: string | null) => <TestWorkspace data={{ ...data, info: { ...data.info, automationPassesVersion: version } }}><TaskPassMarks task="T1">
-    <div id="one"><RecordPassMarks record="L1" /></div><div id="two"><RecordPassMarks record="L2" /></div><div id="waiting"><UnrecordedPassMarks /></div>
+    <div id="one"><RecordPassMarks record="L1" /></div><div id="sent"><RecordPassMarks record="REQ1" /></div><div id="two"><RecordPassMarks record="L2" /></div><div id="waiting"><UnrecordedPassMarks /></div>
   </TaskPassMarks></TestWorkspace>;
   const view = render(history(null));
   expect(request).not.toHaveBeenCalled();
   view.rerender(history("4"));
   await waitFor(() => expect(text("#one")).toContain("Changed by A1"));
+  expect(text("#sent")).toContain("Changed by A1");
   expect(text("#two")).toContain("A2 Name A2 could not change this");
   expect(text("#waiting")).toBe("");
   expect(request).toHaveBeenCalledTimes(1);

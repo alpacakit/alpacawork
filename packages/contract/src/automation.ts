@@ -100,6 +100,8 @@ export const automationPassMarkSchema = z.strictObject({
   action: z.enum(['sent', 'asked', 'answered', 'progress', 'done', 'sent_back', 'added']),
   /** The History record, or the Run of a reply, that the words belong to; null while a command still waits to record them. */
   of: z.string().nullable(),
+  /** What the words were sent as: the request, the command or the Run that gave them. */
+  ref: z.string(),
   passing: z.boolean(), asIs: z.boolean(), changed: z.boolean(), at: date,
   steps: z.array(z.strictObject({
     automation: z.strictObject({ id: automationIdSchema, name: z.string() }), run: revision.nullable(),

@@ -69,15 +69,11 @@ export function TaskPassMarks({ task, children }: { task: string; children: Reac
   return <TaskPasses.Provider value={useTaskPasses(task) ?? NONE}>{children}</TaskPasses.Provider>;
 }
 const NONE: readonly AutomationPassMark[] = [];
-/** The marks under one record of the task, by the record's own ID. */
-export function RecordPassMarks({ record, className }: { record: string; className?: string }) {
-  return <PassMarks passes={useContext(TaskPasses).filter(({ of }) => of === record)} className={className} />;
+/** The marks under one record of the task, by its own ID or that of the request or the Run its words came in. */
+export function RecordPassMarks({ record, className }: { record: string | undefined; className?: string }) {
+  return <PassMarks passes={useContext(TaskPasses).filter(({ of, ref }) => of !== null && (of === record || ref === record))} className={className} />;
 }
 /** What an AI's command still waits to record: it has no record to stand under yet. */
 export function UnrecordedPassMarks({ className }: { className?: string }) {
   return <PassMarks passes={useContext(TaskPasses).filter(({ of }) => of === null)} className={className} />;
-}
-/** The marks under a member's result, by the Run that gave it. */
-export function ResultPassMarks({ task, run, className }: { task: string; run: string; className?: string }) {
-  return <PassMarks passes={useTaskPasses(task)?.filter(({ of }) => of === run)} className={className} />;
 }

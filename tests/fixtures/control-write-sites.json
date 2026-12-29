@@ -612,49 +612,49 @@
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "UPDATE automations SET name=?,latest_digest=?,live_digest=?,edit_approval=?,activation_revision=?,activation_epoch=?,disabled_reason=?,deleted=?, next_at=?,event_after=?,revision=revision+1 WHERE id=?",
     "table": "automations",
-    "line": 578,
+    "line": 579,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "UPDATE automation_runs SET state='skipped',phase=NULL,version=version+1,expires_at=NULL,finished_at=?, reason_kind=?,reason=? WHERE automation_id=? AND state IN ('waiting','running') AND (?=1 OR mode='live') AND attempt IS NULL RETURNING number",
     "table": "automation_runs",
-    "line": 583,
+    "line": 584,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "DELETE FROM automation_pending_skill_events WHERE automation_id=?",
     "table": "automation_pending_skill_events",
-    "line": 591,
+    "line": 592,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "UPDATE automation_previews SET attempt=json_set(attempt,'$.phase','stopping') WHERE automation_id=? AND result IS NULL AND attempt IS NOT NULL",
     "table": "automation_previews",
-    "line": 595,
+    "line": 596,
     "status": "unobserved"
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "DELETE FROM automation_secrets WHERE automation_id=?",
     "table": "automation_secrets",
-    "line": 727,
+    "line": 728,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "INSERT INTO automation_secrets VALUES (?,?) ON CONFLICT(automation_id) DO UPDATE SET hook_token=excluded.hook_token",
     "table": "automation_secrets",
-    "line": 732,
+    "line": 733,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/bundle-store.ts",
     "sql": "UPDATE automations SET revision=revision+1 WHERE id=?",
     "table": "automations",
-    "line": 735,
+    "line": 736,
     "status": "touch"
   },
   {
@@ -665,87 +665,87 @@
     "status": "unobserved"
   },
   {
+    "file": "apps/backend/src/automations/pass-engine.ts",
+    "sql": "UPDATE automation_passes SET state=?,reason=?,finished_at=? WHERE id=? AND state='passing'",
+    "table": "automation_passes",
+    "line": 15,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/automations/pass-engine.ts",
+    "sql": "UPDATE automation_pass_steps SET outcome='skipped',reason_kind=? WHERE pass_id=? AND outcome IS NULL",
+    "table": "automation_pass_steps",
+    "line": 21,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/automations/pass-engine.ts",
+    "sql": "DELETE FROM automation_pass_steps WHERE pass_id=? AND ordinal=?",
+    "table": "automation_pass_steps",
+    "line": 25,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/automations/pass-engine.ts",
+    "sql": "UPDATE automation_pass_steps SET outcome='skipped',reason_kind=? WHERE pass_id=? AND (outcome IS NULL OR outcome='changed')",
+    "table": "automation_pass_steps",
+    "line": 105,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/automations/pass-engine.ts",
+    "sql": "UPDATE automation_passes SET as_is=1,value=? WHERE id=?",
+    "table": "automation_passes",
+    "line": 106,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/automations/pass-engine.ts",
+    "sql": "UPDATE automation_pass_steps SET run_number=?,at=? WHERE pass_id=? AND ordinal=?",
+    "table": "automation_pass_steps",
+    "line": 151,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/automations/pass-engine.ts",
+    "sql": "UPDATE automation_pass_steps SET outcome=?,reason_kind=? WHERE pass_id=? AND ordinal=?",
+    "table": "automation_pass_steps",
+    "line": 169,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/automations/pass-engine.ts",
+    "sql": "UPDATE automation_passes SET value=? WHERE id=?",
+    "table": "automation_passes",
+    "line": 171,
+    "status": "touch"
+  },
+  {
+    "file": "apps/backend/src/automations/pass-engine.ts",
+    "sql": "DELETE FROM automation_pass_steps WHERE pass_id=? AND outcome IS NULL",
+    "table": "automation_pass_steps",
+    "line": 174,
+    "status": "touch"
+  },
+  {
     "file": "apps/backend/src/automations/passes.ts",
     "sql": "INSERT INTO automation_passes(id,ref,kind,action,task_id,writer_run_id,event,value,state,at) VALUES (?,?,?,?,?,?,?,?,'passing',?)",
     "table": "automation_passes",
-    "line": 78,
+    "line": 74,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/passes.ts",
     "sql": "INSERT INTO automation_pass_steps(pass_id,ordinal,automation_id) VALUES (?,?,?)",
     "table": "automation_pass_steps",
-    "line": 80,
-    "status": "touch"
-  },
-  {
-    "file": "apps/backend/src/automations/passes.ts",
-    "sql": "UPDATE automation_passes SET state=?,reason=?,finished_at=? WHERE id=? AND state='passing'",
-    "table": "automation_passes",
-    "line": 87,
-    "status": "touch"
-  },
-  {
-    "file": "apps/backend/src/automations/passes.ts",
-    "sql": "UPDATE automation_pass_steps SET outcome='skipped',reason_kind=? WHERE pass_id=? AND outcome IS NULL",
-    "table": "automation_pass_steps",
-    "line": 93,
-    "status": "touch"
-  },
-  {
-    "file": "apps/backend/src/automations/passes.ts",
-    "sql": "DELETE FROM automation_pass_steps WHERE pass_id=? AND ordinal=?",
-    "table": "automation_pass_steps",
-    "line": 97,
-    "status": "touch"
-  },
-  {
-    "file": "apps/backend/src/automations/passes.ts",
-    "sql": "UPDATE automation_pass_steps SET outcome='skipped',reason_kind=? WHERE pass_id=? AND (outcome IS NULL OR outcome='changed')",
-    "table": "automation_pass_steps",
-    "line": 177,
-    "status": "touch"
-  },
-  {
-    "file": "apps/backend/src/automations/passes.ts",
-    "sql": "UPDATE automation_passes SET as_is=1,value=? WHERE id=?",
-    "table": "automation_passes",
-    "line": 178,
-    "status": "touch"
-  },
-  {
-    "file": "apps/backend/src/automations/passes.ts",
-    "sql": "UPDATE automation_pass_steps SET run_number=?,at=? WHERE pass_id=? AND ordinal=?",
-    "table": "automation_pass_steps",
-    "line": 223,
-    "status": "touch"
-  },
-  {
-    "file": "apps/backend/src/automations/passes.ts",
-    "sql": "UPDATE automation_pass_steps SET outcome=?,reason_kind=? WHERE pass_id=? AND ordinal=?",
-    "table": "automation_pass_steps",
-    "line": 241,
-    "status": "touch"
-  },
-  {
-    "file": "apps/backend/src/automations/passes.ts",
-    "sql": "UPDATE automation_passes SET value=? WHERE id=?",
-    "table": "automation_passes",
-    "line": 243,
-    "status": "touch"
-  },
-  {
-    "file": "apps/backend/src/automations/passes.ts",
-    "sql": "DELETE FROM automation_pass_steps WHERE pass_id=? AND outcome IS NULL",
-    "table": "automation_pass_steps",
-    "line": 246,
+    "line": 76,
     "status": "touch"
   },
   {
     "file": "apps/backend/src/automations/record-pass.ts",
     "sql": "UPDATE automation_passes SET ref=?,event=json_set(event,'$.ref',?) WHERE id=?",
     "table": "automation_passes",
-    "line": 62,
+    "line": 63,
     "status": "touch"
   },
   {
@@ -759,7 +759,7 @@
     "file": "apps/backend/src/automations/request-pass.ts",
     "sql": "UPDATE runs SET prompt=? WHERE id=?",
     "table": "runs",
-    "line": 100,
+    "line": 101,
     "status": "touch"
   },
   {

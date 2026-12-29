@@ -12,7 +12,7 @@ function markOf(db: DatabaseSync, pass: Pass, of: string | null): AutomationPass
   const passing = pass.state === 'passing', changed = !passing && !sameValue(pass.value, pass.event.value);
   const steps = passSteps(db, pass.id).filter(({ outcome }) => outcome !== 'declined' && outcome !== 'unchanged');
   if (!passing && !steps.length) return null;
-  return { id: pass.id, kind: pass.event.kind, action: pass.event.action, of, passing, asIs: pass.asIs, changed, at: pass.at,
+  return { id: pass.id, kind: pass.event.kind, action: pass.event.action, of, ref: pass.ref, passing, asIs: pass.asIs, changed, at: pass.at,
     steps: steps.map(({ automation, run, outcome, reasonKind }) => ({ automation, run, outcome, reasonKind })) };
 }
 const present = <T>(value: T | null): value is T => value !== null;

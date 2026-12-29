@@ -24,8 +24,8 @@ test('a changed request is marked under its record, with what was written and wh
   await given(f);
   const [mark, ...others] = await marks(f, seat.id), record = (await f.get(seat.id)).meta.log.find(entry => entry.kind === 'request_accepted')!;
   assert.equal(others.length, 0);
-  assert.deepEqual({ ...mark, id: null, at: null, steps: mark!.steps.map(({ automation, outcome }) => [automation.id, outcome]) },
-    { id: null, at: null, kind: 'request', action: 'sent', of: record.id, passing: false, asIs: false, changed: true, steps: [[adds.id, 'changed']] });
+  assert.deepEqual({ ...mark, id: null, at: null, ref: mark!.ref === requestOf(f, seat.runId), steps: mark!.steps.map(({ automation, outcome }) => [automation.id, outcome]) },
+    { id: null, at: null, kind: 'request', action: 'sent', of: record.id, ref: true, passing: false, asIs: false, changed: true, steps: [[adds.id, 'changed']] });
   const { written, arrived } = await read(f, 'get', { pass: mark!.id }, automationPassViewSchema);
   assert.equal(arrived, `${written} [checked]`);
 });
