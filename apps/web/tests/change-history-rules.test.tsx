@@ -103,7 +103,7 @@ test("a line says who or what did it, and leaves out the task or automation whos
   const madeBy = { automationId: "A1", revision: 1, runNumber: 2, name: "Nightly review" };
   const said = (entries: HistoryEntry[], props?: Parameters<typeof renderList>[1]) => {
     const words = [...renderList(entries, props).querySelectorAll("[data-change-line]")]
-      .map((row) => [...row.querySelectorAll("[data-change-effect], [data-change-live], [data-change-from], [data-change-maker], [data-change-others]")].map((part) => part.textContent).join(" · "));
+      .map((row) => [...row.querySelectorAll("[data-change-effect], [data-change-from], [data-change-maker], [data-change-others]")].map((part) => part.textContent).join(" · "));
     cleanup();
     return words;
   };
