@@ -13,7 +13,8 @@ import { FIRST_GUIDE, firstRequest, GUIDES } from "../src/features/guide/guides"
 import { Welcome } from "../src/features/tree/Welcome";
 import { NARROW_QUERY } from "../src/state/view-store";
 import { SERVED, setConversationState } from "./conversation-fixture";
-import { dto, homeFixture, screenData, TestWorkspace, tree } from "./fixtures";
+import { SAMPLE_PROJECT_NAME } from "@alpacawork/contract";
+import { dto, homeFixture, project, screenData, TestWorkspace, tree } from "./fixtures";
 
 const PHONE_GUIDE = GUIDES.find(guide => guide.id === "phone")!;
 beforeAll(() => startI18n());
@@ -147,3 +148,18 @@ test("a word said in passing does not follow a walkthrough on the same load of t
   expect(guideStage(PHONE_GUIDE).get()).toEqual(phone);
 });
 
+
+test("a snippet's mark with nothing chosen yet is not something to send: the step that says what to choose stays", { timeout: 20_000 }, async () => {
+  await import("../src/features/guide/Guide");
+  const snippet = guideStage(GUIDES.find(guide => guide.id === "snippet")!);
+  const at = async (words: string) => {
+    act(() => snippet.set({ stage: "started", at: Date.now(), cursor: "snippet-2-ask", seen: ["snippet-intro", "snippet-ask", "snippet-send", "snippet-wait"], known: [], made: { snippet: { key: "S1", id: "S1" } } }));
+    const { unmount } = render(<TestWorkspace data={screenData(tree({ tasks: [project({ id: "P100", title: SAMPLE_PROJECT_NAME })] }))}><GuideHost /></TestWorkspace>);
+    openInput({ doc: JSON.stringify(textDocument(words)), phase: "composing" });
+    await act(() => new Promise(resolve => setTimeout(resolve, 400)));
+    const { cursor } = snippet.get() as { cursor?: string };
+    unmount();
+    return cursor;
+  };
+  expect([await at(";"), await at("Show the status")]).toEqual(["snippet-2-ask", "snippet-2-send"]);
+});

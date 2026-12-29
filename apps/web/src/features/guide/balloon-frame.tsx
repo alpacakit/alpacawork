@@ -367,8 +367,12 @@ export function keepRoom(before: HTMLElement | null, balloon: DOMRect | null): H
 export const roomUnder = (box: Pick<DOMRect, "top" | "bottom">, balloon: Pick<DOMRect, "top" | "bottom">) =>
   balloon.bottom > box.top && balloon.top < box.bottom ? Math.round(box.bottom - balloon.top) : 0;
 
+/** What the person does on the page that may move it. */
+const ACTS = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+
 /**
- * Tracks a target element matching `selector`, scrolls it into view once if outside its scroll pane,
+ * Tracks a target element matching `selector`, scrolls it into view if outside its scroll pane (again when
+ * what arrives later pushes it out, until the person moves the page),
  * places the balloon clear of `clear` selectors, reserves scroll room under the balloon, and keeps following
  * layout, scroll, resize, and animations until unmounted or paused.
  */
@@ -406,9 +410,10 @@ export function useBalloonPlacement({
     // Not looked at yet for this step: its first look is always kept, so a step whose part is not on the screen never
     // stands where the step before it stood.
     let last: Placed | null | undefined;
-    // A part not wholly in its pane is brought into view once, when its step begins and the part is there; after that
-    // the person scrolls.
+    // A part not wholly in its pane is brought into view, also as what arrives later pushes it out (a report landing
+    // over it), until the person does something on the page themselves, or it cannot be brought in.
     let settled = false;
+    const settle = () => { settled = true; };
     // The box the balloon stands over and scrolls (keepRoom).
     let roomed: HTMLElement | null = null;
     let over = false;
@@ -422,8 +427,7 @@ export function useBalloonPlacement({
       const carried = away ?? target;
       const moves = carried ? movesOf(carried) : [];
       if (moves.length) { void Promise.allSettled(moves.map(each => each.finished)).then(update); return; }
-      if (away) { bringIn(away); target = shownPart(selector); }
-      settled ||= !!away || !!target;
+      if (away) { bringIn(away); target = shownPart(selector); settled = outOfPane(selector) === away; }
       const own = balloonRef.current?.getBoundingClientRect();
       // Each part stood clear of is the one holding the part pointed at, else those of its kind seen beside it.
       const clearBoxes = target ? (latest.current.clear ?? []).flatMap(item => {
@@ -447,12 +451,14 @@ export function useBalloonPlacement({
     const timer = setInterval(update, 250);
     addEventListener("resize", update);
     addEventListener("scroll", update, true);
+    for (const act of ACTS) addEventListener(act, settle, { capture: true, passive: true });
     document.addEventListener("visibilitychange", update);
     return () => {
       over = true;
       clearInterval(timer);
       removeEventListener("resize", update);
       removeEventListener("scroll", update, true);
+      for (const act of ACTS) removeEventListener(act, settle, true);
       document.removeEventListener("visibilitychange", update);
       keepRoom(roomed, null);
     };

@@ -15,7 +15,7 @@ import { useDeviceValue } from "@/lib/device-storage";
 import { useNarrow, useCurrentReader, useViewStore } from "@/state/view-store";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { currentInputDraftValues, inputSetAside, returnSetAside, useInputDraftKey, useInputDraftSelector } from "@/features/coordinator/editor/draft";
-import { hasContent } from "@/features/coordinator/editor/document";
+import { hasContent, serialize } from "@/features/coordinator/editor/document";
 import { givenBack, guideAsked, holdsTheirs } from "@/features/coordinator/editor/lifecycle";
 import { outgoing } from "@/features/coordinator/editor/outbox";
 import { graceReady } from "@/data/send-grace";
@@ -30,12 +30,15 @@ import { usePracticeProject } from "./practice";
 import { advanceGuide, hasClose, stillReads, finishedHere, guideScreen, partSelector, startsGuide, turnKind, type GuideDefinition,
   type GuideFacts, type GuideRead, type GuideScreen } from "./guide-definition";
 import { GUIDES } from "./guides";
-import { RECORDS, type RecordKind } from "./records";
+import { PASSING, RECORDS, type RecordKind } from "./records";
 
 const NO_TURNS: readonly CoordinatorTurn[] = [];
 const NO_TASKS: readonly string[] = [];
 /** A message of the conversation not answered yet: waiting its turn, being handed over, or being worked on. */
 const UNDER_WAY = new Set(["queued", "sending", "joined", "running"]);
+
+/** A mark (#, / or ;) with nothing chosen from its list yet, at the end of the input's words: not something to send. */
+const CHOOSING = /(?:^|\s)[#/;；]\s*$/;
 
 /** What the guide reads of one message of the conversation: when it was sent, and how far it has gone. */
 export type CoordinatorTurn = { id: string; at: string; status: string };
@@ -45,16 +48,15 @@ export type CoordinatorTurn = { id: string; at: string; status: string };
  * request ID, its grace included):
  * - `sent`: a message is in the conversation from after `since` (the guide's start), or is still being sent;
  * - `busy`: a message is still being sent, or one in the conversation is not answered yet (a request, an answer, or
- *   one more alike);
- * - `talked`: the conversation holds messages.
+ *   one more alike).
  */
 export function coordinatorFacts({ since, turns, sending }: {
   since: number | null; turns: readonly CoordinatorTurn[]; sending: readonly string[];
-}): Pick<GuideFacts, "sent" | "busy" | "talked"> {
+}): Pick<GuideFacts, "sent" | "busy"> {
   const busy = sending.length > 0 || turns.some(turn => UNDER_WAY.has(turn.status));
   return {
     sent: since !== null && (sending.length > 0 || turns.some(turn => Date.parse(turn.at) >= since)),
-    busy, talked: turns.length > 0,
+    busy,
   };
 }
 
@@ -240,8 +242,8 @@ export function useGuideStart() {
 
 /**
  * What the guide's request made or changed, by kind: the first thing of it that was not there before (`known`, noted as
- * the guide begins), kept in the stage from then on (`made`) and `gone` once it is not there any more. A question is the
- * person's turn only while it stands, so it is not kept. Gone through in one `project`, only what is there counts. The balloon is mounted per guide, so the readers, and the hooks
+ * the guide begins), kept in the stage from then on (`made`) and `gone` once it is not there any more. What is
+ * the person's turn (PASSING) is not kept. Gone through in one `project`, only what is there counts. The balloon is mounted per guide, so the readers, and the hooks
  * they are, stay the same ones for its whole life.
  */
 export function useMade(makes: readonly RecordKind[], stage: GoingStage, tasks: ReadonlyMap<string, Task>, project?: string | null) {
@@ -262,7 +264,7 @@ export function useMade(makes: readonly RecordKind[], stage: GoingStage, tasks: 
     }
     const first = known && records ? records.find(each => !each.pending && !known.includes(`${kind}:${each.key}`)) ?? null : undefined;
     made[kind] = first;
-    if (first && kind !== "question") found[kind] = first;
+    if (first && !PASSING.has(kind)) found[kind] = first;
   }
   return {
     /** What to note as already there, once, as the guide begins. */
@@ -365,7 +367,7 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
     const current = doc();
     const same = foundDraft(stage, values.doc ?? "", baseline)?.same ?? false;
     return {
-      drafting: hasContent(current) && !same,
+      drafting: hasContent(current) && !same && !CHOOSING.test(serialize(current)),
       theirs: holdsTheirs(values),
       asked: guideAsked(values, current),
     };

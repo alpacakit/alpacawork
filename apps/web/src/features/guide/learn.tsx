@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { DisclosureBody, DisclosureRow } from "@/components/ui/disclosure";
 import { Sentences } from "@/components/ui/sentences";
 import { Tag } from "@/components/ui/tag";
+import { useProjects } from "@/data/queries";
+import { useDialogStore } from "@/state/dialog-store";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
 import { GUIDE_LEVELS, saidOn, type GuideDefinition, type GuideLevel, type GuideOffer } from "./guide-definition";
@@ -37,7 +39,7 @@ export function useGuideRows(before: () => void = () => {}, guides = GUIDES): Le
     const stage = useGuideStage(guide), offered = !useShown || !!useShown(), here = saidOn(guide, screen);
     const done = !!stage?.read;
     // Put aside or still going, it goes on where it is; from its start only where that is asked for.
-    const begun = here && !!stage && stage.stage !== "done";
+    const begun = here && !!stage && stage.stage !== "done" && stage.seen.length > 0;
     const start = (afresh?: boolean) => () => { before(); startGuide(guide.id, guides, afresh); };
     const ask = (words: (t: TFunction) => string, of?: GuideDefinition) => () => { before(); askApartFromGuides(words(t), of); };
     return { shown: offered && (here || !!request), key: guide.id, level, title: trouble(t), lead: (done ? cleared : gain)(t), minutes, done,
@@ -48,10 +50,11 @@ export function useGuideRows(before: () => void = () => {}, guides = GUIDES): Le
 }
 
 /** What to go on to: the first guide not cleared yet after the last one that is (`ended` counts as such), or else before it. */
-export const useNextRow = (ended?: string) => {
-  const rows = useGuideRows(), over = (row: LearnRow) => row.done || row.key === ended;
+const nextOf = (rows: readonly LearnRow[], ended?: string) => {
+  const over = (row: LearnRow) => row.done || row.key === ended;
   return rows.slice(rows.map(over).lastIndexOf(true) + 1).concat(rows).find(row => !over(row));
 };
+export const useNextRow = (ended?: string) => nextOf(useGuideRows(), ended);
 
 /**
  * Rows of things to learn: each one's trouble (marked once cleared) and what takes it away, then in a column of one width,
@@ -82,7 +85,7 @@ export function LearnList({ rows, primary }: { rows: readonly LearnRow[]; primar
  */
 export function LearnLevels({ rows }: { rows: readonly LearnRow[] }) {
   const { t } = useTranslation("chrome");
-  const next = rows.find(row => !row.done);
+  const next = nextOf(rows);
   const [open, setOpen] = useState<GuideLevel | null>(next?.level ?? null);
   const id = useId();
   return <div className="flex flex-col divide-y divide-line">{GUIDE_LEVELS.map(level => {
@@ -110,6 +113,18 @@ export function LearnLevels({ rows }: { rows: readonly LearnRow[] }) {
   })}</div>;
 }
 
+/**
+ * On from the practice project, once something was set there: what to carry over is asked where there is a project of
+ * their own to carry it to; until then, one is made. None before.
+ */
+export function useOwnProject(rows: readonly LearnRow[], before: () => void = () => {}): LearnAction | null {
+  const t = useTranslation(["chrome", "tree"]).t as TFunction;
+  const own = useProjects().some(project => project.title !== SAMPLE_PROJECT_NAME);
+  if (!rows.some(row => row.done && row.level !== "first")) return null;
+  return own ? { label: t("chrome:howItWorks.own"), run: () => { before(); askApartFromGuides(t("tree:guide.ownRequest", { project: SAMPLE_PROJECT_NAME })); } }
+    : { label: t("chrome:howItWorks.ownFirst"), run: () => { before(); useDialogStore.getState().openProject(); } };
+}
+
 /** Whether this browser put the next steps away. */
 export const nextStepsHidden = deviceValue<boolean>("alpacawork.nextSteps", {
   read: raw => raw === "hidden" ? true : null,
@@ -128,10 +143,10 @@ export function useNextSteps(): boolean {
   return !hidden && left && !busy && rows.some(row => row.done);
 }
 
-/** What to try next, in an empty part of the screen: one thing at a time, the rest under How to use. */
+/** What to try next, in an empty part of the screen: one thing at a time, or taking what was tried to their own work; the rest under How to use. */
 export function NextSteps({ className }: { className?: string }) {
   const { t } = useTranslation("chrome");
-  const next = useNextRow();
+  const rows = useGuideRows(), next = nextOf(rows), own = useOwnProject(rows);
   if (!next) return null;
   return <section data-next-steps className={cn("flex w-full max-w-130 flex-col gap-3 text-left text-sm", className)}>
     <div className="flex items-center gap-3">
@@ -139,5 +154,6 @@ export function NextSteps({ className }: { className?: string }) {
       <Button variant="quiet" data-next-steps-hide className="flex-none" onClick={() => nextStepsHidden.set(true)}>{t("howItWorks.nextHide")}</Button>
     </div>
     <LearnList rows={[next]} primary={next.key} />
+    {own && <div><Button variant="ref" data-next-own className="touch-target-y text-start" onClick={own.run}>{own.label}</Button></div>}
   </section>;
 }

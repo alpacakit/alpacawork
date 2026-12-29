@@ -1,6 +1,9 @@
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 
+/** Kana right after a closing quote or a Latin word (「…」を, AI も) is the end of its phrase, which the browser does not see: kept on its line. */
+const heldKana = (text: string) => text.replace(/([」』）A-Za-z0-9]) ?(?=[ぁ-ん])/g, held => held.trimEnd() + (held.endsWith(" ") ? "\u00a0" : "\u2060"));
+
 /** Words by sentence (`gap`: a space follows it); a bold mark's end right after a sentence's end stays with it. A mark inside a name or a number (`AGENTS.md`, `1.5`) ends none. */
 export const sentences = (words: string) => [...words.matchAll(/((?:[^。！？.!?]|[.!?]+(?=[A-Za-z0-9]))+(?:[。！？.!?]+(?:<\/b>)?[)）」』”’"»]*|$))(\s*)/g)]
   .map(([, sentence = "", gap = ""]) => ({ sentence, gap: gap.length > 0 }));
@@ -13,8 +16,8 @@ export const sentences = (words: string) => [...words.matchAll(/((?:[^。！？.
  * not miss. A sentence bold as a whole is marked `data-bold`, so a place can set it apart as the words' lead.
  */
 export function Sentences({ words }: { words: string }) {
-  const chinese = !!useTranslation().i18n.language?.startsWith("zh");
-  return <>{sentences(words).map(({ sentence, gap }, at) =>
+  const { language } = useTranslation().i18n, chinese = !!language?.startsWith("zh");
+  return <>{sentences(language?.startsWith("ja") ? heldKana(words) : words).map(({ sentence, gap }, at) =>
     <Fragment key={at}><span data-bold={/^<b>.*<\/b>$/.test(sentence.trim()) || undefined}
       className={chinese ? "inline-block max-w-full text-balance wrap-break-word [word-break:keep-all]" : "inline-block text-balance [word-break:auto-phrase]"}>
       {marked(sentence, chinese)}</span>{gap && " "}</Fragment>)}</>;

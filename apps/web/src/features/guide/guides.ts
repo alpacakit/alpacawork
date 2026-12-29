@@ -48,7 +48,7 @@ export const FIRST_GUIDE: GuideDefinition = {
   on: "computer",
   starts: at => at.welcome && at.tasks === 0,
   offer: { level: "first", trouble: t => t("chrome:howItWorks.request"), gain: t => t("chrome:howItWorks.requestLead"),
-    cleared: t => t("chrome:howItWorks.requestCleared", { section: turnSection(t) }), minutes: 5, request: firstRequest },
+    cleared: t => t("chrome:howItWorks.requestCleared", { section: turnSection(t) }), minutes: 4, request: firstRequest },
   steps: [
   { id: "send", part: "input", ...AT_INPUT, align: "end", fresh: true,
     completed: f => f.drafting || f.sent, past: existingWork,
@@ -57,8 +57,6 @@ export const FIRST_GUIDE: GuideDefinition = {
     say: (t, f) => withDraftKept(t, t("tree:guide.say.send"), f.theirs || f.aside) },
   { id: "send-ready", part: "send", clear: ["words", "overInput", "panel"], side: "right", completed: f => f.sent, past: f => existingWork(f) && !f.drafting, repeatWhen: f => f.drafting, when: f => f.drafting,
     say: (t, f) => withDraftKept(t, t("tree:guide.say.sendReady"), f.aside), again: t => t("tree:guide.say.sendReady") },
-  { id: "received", part: "coordinator", clear: ["foot", "overInput"], side: "top", next: true, past: f => hasRow(f) && !f.sent && !f.talked && !f.busy, when: f => f.sent || f.busy || f.talked,
-    say: t => t("tree:guide.say.received") },
   { id: "unfold", part: "doingFolded", side: "bottom", until: "workingRow", past: f => f.reading || f.questions > 0 || f.results > 0,
     when: f => f.on("doingFolded"), say: t => t("tree:guide.say.unfold") },
   { id: "open-row", part: "workingRow", side: "bottom", completed: f => f.reading, repeatWhen: f => f.stage.stage === "started" && hasRow(f) && !rowsFolded(f) && !f.reading && !f.busy, when: f => hasRow(f) && !rowsFolded(f),
@@ -88,13 +86,12 @@ const PHONE_GUIDE: GuideDefinition = {
   on: "phone",
   starts: at => at.screen === "phone",
   steps: [
-  // Under the grip, past the sheet's head: its close button stays seen.
-  { id: "phone-grip", part: "grip", side: "bottom", clear: ["sheetClose"], next: true,
-    when: f => f.open === "question" || f.open === "result",
-    say: t => t("tree:guide.say.phoneGrip") },
-  { id: "phone-swipe", part: "taskButtons", clear: ["foot", "coordinator", "asked"], side: "top", align: "end", next: true, nextLabel: close,
-    picture: f => f.open === "question" ? "send" : "done", when: f => f.open === "question" || f.open === "result",
-    say: (t, f) => t(f.open === "question" ? "tree:guide.say.phoneQuestion" : "tree:guide.say.phoneResult", swipeWords(t)) },
+  // Said once a choice is made: until then the question is what is read.
+  { id: "phone-swipe", part: "taskButtons", clear: ["foot", "coordinator", "asked"], side: "top", align: "end", next: true, nextLabel: close, swipe: true,
+    past: f => f.open === "result", when: f => f.open === "question" && f.drafting,
+    say: t => t("tree:guide.say.phoneQuestion", swipeWords(t)) },
+  { id: "phone-accept", part: "finish", side: "top", align: "end", next: true, nextLabel: close, when: f => f.open === "result" && !f.drafting,
+    say: t => t("tree:guide.say.phoneResult", swipeWords(t)) },
   { id: "phone-notify", part: "settingsOverList", side: "bottom", align: "end", next: true, nextLabel: close, reads: ["push"],
     past: f => f.pushOff === false, when: f => !!f.pushOff && !f.reading,
     action: { label: t => t("tree:guide.openNotifications"), run: () => openSettings("notifications") },
@@ -107,6 +104,8 @@ const thrice = (card: StoryCard): readonly StoryCard[] => [card, card, card];
 
 /** Opening the Task a round made, once its report is in. */
 const MADE_REPORT = { part: "madeTask", until: "openTask", side: "bottom", align: "start", say: (t: TFunction) => t("tree:guide.tour.taskOpen") } as const;
+/** What a report that came shows, and how it is put away, so what was tried does not pile up. */
+const reported = (say: (t: TFunction) => string) => (t: TFunction) => t("tree:guide.tour.reported", { words: say(t) });
 /** Work every walkthrough can ask for: it reads the practice project and shows what it made as a page. */
 const status = (t: TFunction) => t("tree:guide.statusRequest");
 
@@ -124,7 +123,7 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
         wait: t => t("tree:guide.tour.snippetWait"), makes: ["snippet"] },
       { ask: { part: "snippetMark", align: "start", say: t => t("tree:guide.tour.snippetUse", { mark: SNIPPET_MARK }) },
         wait: t => t("tree:guide.tour.taskWait"), makes: ["task"], open: MADE_REPORT,
-        looks: [{ id: "snippet-report", part: "report", side: "left", align: "start", next: true, say: t => t("tree:guide.tour.snippetReport", { mark: SNIPPET_MARK }) }] },
+        looks: [{ id: "snippet-report", part: "report", side: "left", align: "start", next: true, say: reported(t => t("tree:guide.tour.snippetReport", { mark: SNIPPET_MARK })) }] },
     ],
     end: { say: t => t("tree:guide.tour.snippetEnd") },
   }),
@@ -138,7 +137,7 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
     beats: [
       { request: t => t("tree:guide.policyRequest"), ask: { say: t => t("tree:guide.tour.policyAsk") }, wait: t => t("tree:guide.tour.policyWait"), makes: ["policy"] },
       { request: t => t("tree:guide.countRequest"), ask: { say: t => t("tree:guide.tour.policyUse") }, wait: t => t("tree:guide.tour.taskWait"), makes: ["task"], open: MADE_REPORT,
-        looks: [{ id: "policy-report", part: "report", side: "left", align: "start", next: true, say: t => t("tree:guide.tour.policyReport") }] },
+        looks: [{ id: "policy-report", part: "report", side: "left", align: "start", next: true, say: reported(t => t("tree:guide.tour.policyReport")) }] },
     ],
     end: { say: t => t("tree:guide.tour.policyEnd") },
   }),
@@ -155,7 +154,7 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
       looks: [
         { id: "checks-list", part: "checkList", until: "evidence", clear: ["foot", "overInput"], side: "left",
           when: f => f.on("openTask") && f.on("checkList"), say: t => t("tree:guide.tour.checksList") },
-        { id: "checks-evidence", part: "evidence", side: "left", align: "start", next: true, say: t => t("tree:guide.tour.checksEvidence") },
+        { id: "checks-evidence", part: "evidence", side: "left", align: "start", next: true, say: reported(t => t("tree:guide.tour.checksEvidence")) },
       ],
     }],
     end: { say: (t, f) => t(f.made.check ? "tree:guide.tour.checksEnd" : "tree:guide.tour.checksEndNone") },
@@ -188,7 +187,7 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
     beats: [
       { request: t => t("tree:guide.reviewRequest"), ask: { say: t => t("tree:guide.tour.reviewAsk") }, wait: t => t("tree:guide.tour.reviewWait"), makes: ["policy"] },
       { request: t => t("tree:guide.reviewedRequest"), ask: { say: t => t("tree:guide.tour.reviewUse") }, wait: t => t("tree:guide.tour.reviewedWait"), makes: ["task"], open: MADE_REPORT,
-        looks: [{ id: "review-names", part: "report", side: "left", align: "start", next: true, say: t => t("tree:guide.tour.reviewReport") }] },
+        looks: [{ id: "review-names", part: "report", side: "left", align: "start", next: true, say: reported(t => t("tree:guide.tour.reviewReport")) }] },
     ],
     end: { say: t => t("tree:guide.tour.reviewEnd") },
   }),
@@ -200,13 +199,13 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
     story: t => ({ flow: [t("tree:guide.story.pastTalk"), t("tree:guide.story.candidates"), t("tree:guide.story.pick"), t("tree:guide.story.check")] }),
     intro: t => t("tree:guide.tour.conversationsIntro"),
     beats: [{ request: conversationRequest, ask: { say: t => t("tree:guide.tour.conversationsAsk") }, wait: t => t("tree:guide.tour.conversationsWait"), makes: ["task"], open: MADE_REPORT,
-      looks: [{ id: "conversations-report", part: "report", side: "left", align: "start", next: true, say: t => t("tree:guide.tour.conversationsReport") }] }],
+      looks: [{ id: "conversations-report", part: "report", side: "left", align: "start", next: true, say: reported(t => t("tree:guide.tour.conversationsReport")) }] }],
     end: { say: t => t("tree:guide.tour.conversationsEnd") },
   }),
   tour({
     id: "automation", practice: true,
     offer: { level: "hands-off", trouble: t => t("chrome:howItWorks.automation"), gain: t => t("chrome:howItWorks.automationLead"),
-      cleared: t => t("chrome:howItWorks.automationCleared"), minutes: 5,
+      cleared: t => t("chrome:howItWorks.automationCleared"), minutes: 4,
       tips: [{ label: t => t("chrome:howItWorks.failures"), request: t => t("tree:guide.failuresRequest") },
         { label: t => t("chrome:howItWorks.handOn"), request: t => t("tree:guide.handOnRequest") }] },
     screen: openAutomationsList,
@@ -228,7 +227,7 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
           action: { label: t => t("tree:guide.open"), run: (_t, f) => { if (f.made.delivered) useViewStore.getState().openReader(f.made.delivered.id); } },
           say: t => t("tree:guide.tour.automationSent") },
         { id: "automation-report", of: "delivered", part: "report", side: "left", align: "start", next: true, when: f => f.on("openSent") && f.on("report"),
-          say: t => t("tree:guide.tour.automationReport") },
+          say: reported(t => t("tree:guide.tour.automationReport")) },
       ],
     }],
     end: { say: t => t("tree:guide.tour.automationEnd") },
@@ -241,7 +240,7 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
       tips: [{ label: t => t("chrome:howItWorks.weekly"), request: t => t("tree:guide.weeklyRequest") },
         { label: t => t("chrome:howItWorks.conflicts"), request: t => t("tree:guide.conflictsRequest") },
         { label: t => t("chrome:howItWorks.upkeep"), request: t => t("tree:guide.upkeepRequest") }] },
-    story: t => ({ flow: [t("tree:guide.story.records"), t("tree:guide.story.proposal"), t("tree:guide.story.attempt"), t("tree:guide.story.automation")] }),
+    story: t => ({ flow: [t("tree:guide.story.records"), t("tree:guide.story.proposal"), t("tree:guide.story.fix")] }),
     intro: t => t("tree:guide.tour.analysisIntro"),
     beats: [{
       request: t => t("tree:guide.analysisRequest"), ask: { say: t => t("tree:guide.tour.analysisAsk") }, wait: t => t("tree:guide.tour.analysisWait"), makes: ["reply"],

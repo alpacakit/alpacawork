@@ -51,8 +51,6 @@ export const PARTS = {
   settingsOverList: 'body:not(:has(:is([data-inbox-center-pane]:not([data-empty]), [data-reader-mode=sheet]))) [data-guide-part="settings"]',
   /** The open Task's own buttons in the row over the input (auto-swipe, Change state, Done), while the conversation is folded. */
   taskButtons: "[data-coordinator-fold-row] [data-task-action-slot]",
-  /** A phone's Task sheet's grip: the short bar at its top. */
-  grip: '[data-guide-part="grip"]',
   /** The row of what a walkthrough's request made: an automation, or a Task. */
   madeAutomation: '[data-automation-row="{automation}"]',
   madeTask: '[data-row="{task}"]',
@@ -61,6 +59,8 @@ export const PARTS = {
   /** The row of a Task a walkthrough's request made that asks the person, and, with it open, its questions' box. */
   askingRow: '[data-row="{question}"]',
   askingBox: '[data-reader-task="{question}"] [data-waiting-report-actions]',
+  /** The row of a Task its request made whose work stopped on a failure, in the list or in the automation open over it. */
+  failedRow: '[data-row="{failed}"], [data-automation-window] [data-run-task="{failed}"]',
   /** The open Task's checks, and what the AI wrote with its OK or NG on the open one. */
   checkList: "[data-turn-check-list]",
   evidence: "[data-verdict-note]",
@@ -83,8 +83,6 @@ export const PARTS = {
   openSent: '[data-reader-task="{delivered}"]',
   /** The list a mark typed in that box opens, while something is chosen from it. */
   choosing: "[data-trigger-list]",
-  /** An open Task's close button, at the head of a phone's sheet of it. */
-  sheetClose: "[data-reader-frame-close]",
   /** The analysis face's figures, under its tabs. */
   figures: "[data-analysis-tab]",
   /** In settings: the model order the request changed. */
@@ -114,8 +112,6 @@ export type GuideFacts = {
   doneHere: boolean | undefined;
   /** Listed review rows whose projection has not arrived yet. */
   unknownReviews: boolean;
-  /** The conversation with the coordinator holds messages (it has not been cleared). */
-  talked: boolean;
   /** A request went to the coordinator after the guide started. */
   sent: boolean;
   /** The coordinator is still on what the person sent (about to send, handing over, or working on it). */
@@ -143,7 +139,7 @@ export type GuideFacts = {
   pushOff: boolean | undefined;
   /**
    * What the guide's request made or changed, by kind (the definition's `makes`): undefined until read, null while nothing
-   * new. Once made it stays, `gone` when it is not there any more; a question only while it stands.
+   * new. Once made it stays, `gone` when it is not there any more; what awaits the person (PASSING) only while it does.
    */
   made: Partial<Record<RecordKind, GuideRecord | null>>;
   /** The reply has ended, with no work begun by it still under way, long enough ago for what it changed to be read. */
@@ -230,7 +226,8 @@ export type GuideStep = {
   say: (t: TFunction, facts: GuideFacts) => string;
   again?: (t: TFunction) => string;
   reads?: readonly GuideRead[];
-  picture?: (facts: GuideFacts) => GuidePicture;
+  /** Its picture of answering on a phone by a swipe (PhoneSwipePicture). */
+  swipe?: true;
 };
 
 /** How the lists (How to use, the next steps) offer a guide, and start it. */
@@ -280,12 +277,6 @@ export type GuideDefinition = {
   /** In the order they are said. */
   steps: readonly GuideStep[];
 };
-
-/**
- * A picture a step can show under its words (`picture`): answering on a phone by a swipe, which sends a question's
- * answer or finishes a report's Task.
- */
-export type GuidePicture = "send" | "done";
 
 /**
  * What a walkthrough changes for the person, as a picture (StoryPicture): what they do again and again `now`, and the
@@ -403,7 +394,7 @@ export function tour({ id, offer, screen, practice, story, intro, beats, end }: 
       ...open ? [opening(open)] : [],
       // The last look, put away, goes back to where the next round is asked for.
       ...looks.map(({ of = kind, when = (f: GuideFacts) => f.on(look.part), ...look }, index): GuideStep => ({ ...look, when: f => !redoing(f) && when(f),
-        past: f => nothing(f) || gone(of, f) || !!look.past?.(f), ...index === looks.length - 1 && { leave: showHome } })),
+        past: f => nothing(f) || gone(of, f) || !!look.past?.(f), ...index === looks.length - 1 && { nextLabel: (t: TFunction) => t("tree:guide.closeLook"), leave: showHome } })),
     ];
     function opening({ run, ...pointed }: NonNullable<Beat["open"]>): GuideStep {
       return { id: `${name}-open`, ...pointed, past: f => nothing(f) || gone(kind, f), when: f => !!f.made[kind] && !gone(kind, f) && !redoing(f),
@@ -420,11 +411,13 @@ export function tour({ id, offer, screen, practice, story, intro, beats, end }: 
     { id: `${id}-asked`, anytime: true, anywhere: true, say: t => t("tree:guide.tour.asked"), part: "askingBox", clear: ["detail", "foot", "overInput"], side: "left", align: "start",
       when: f => !f.busy && f.on("askingBox") },
     { id: `${id}-asking`, anytime: true, say: t => t("tree:guide.tour.asking"), part: "askingRow", side: "bottom", align: "start", when: f => !f.busy && !!f.made.question },
+    // Work that stopped waits for the person too, and goes on once they have asked for it again.
+    { id: `${id}-failed`, anytime: true, say: t => t("tree:guide.tour.failed"), part: "failedRow", side: "bottom", align: "start", when: f => !f.busy && !!f.made.failed },
     ...beats.flatMap(round),
     { id: `${id}-end`, part: "input", ...AT_INPUT, align: "end", past: cameToNothing(beats.length), when: () => true, last: true, anywhere: true, leave: showHome, ...end },
   ];
   return { id, kind: "course", offer, screen, practice: practice && away, achieved: f => !!f.made[target],
-    makes: [...new Set([...beats.flatMap(beat => beat.makes), "question" as const])], steps };
+    makes: [...new Set([...beats.flatMap(beat => beat.makes), "question" as const, "failed" as const])], steps };
 }
 
 /**

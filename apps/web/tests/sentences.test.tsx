@@ -39,4 +39,12 @@ describe("Sentences", () => {
     expect(runs.length).toBeGreaterThan(5);
     expect(runs.filter(run => /^[，。”]/.test(run) || /[“]$/.test(run))).toEqual([]);
   });
+
+  it("keeps the kana that ends a phrase on the line of the quote or the Latin word before it in Japanese", async () => {
+    if (!i18n.isInitialized) startI18n();
+    const japaneseUi = i18n.cloneInstance();
+    await japaneseUi.changeLanguage("ja");
+    const { container } = render(<I18nextProvider i18n={japaneseUi}><p><Sentences words="「方針」に書けば、<b>どの AI も守ります。</b>" /></p></I18nextProvider>);
+    expect(container.textContent).toBe("「方針」\u2060に書けば、どの AI\u00a0も守ります。");
+  });
 });

@@ -8,6 +8,7 @@ import { queryClient } from '../src/data/query-client';
 import { receiveFullIndex } from '../src/data/resources';
 import { SAMPLE_PROJECT_NAME } from '@alpacawork/contract';
 import { GUIDES } from '../src/features/guide/guides';
+import { NextSteps } from '../src/features/guide/learn';
 import { guideStage } from '../src/features/guide/guide-state';
 import { useDialogStore } from '../src/state/dialog-store';
 import { indexOf, project, screenData, tree, TestWorkspace } from './fixtures';
@@ -37,6 +38,21 @@ test('the card hides its own menu row, which stays hidden until settings shows i
   fireEvent.click(settingsSwitch);
   fireEvent.click(menu);
   expect(row()).not.toBeNull();
+});
+
+test('the card leads to the same next step as the empty screen does: the one after the last cleared, not one passed over', async () => {
+  const cleared = ['snippet', 'checks'].map(id => guideStage(GUIDES.find(guide => guide.id === id)!));
+  for (const stage of cleared) stage.set({ stage: 'done', read: true });
+  try {
+    render(<TestWorkspace data={screenData(tree({ tasks: [project({ id: 'P100', title: SAMPLE_PROJECT_NAME })] }))}><ProjectMenu /><NextSteps /></TestWorkspace>);
+    expect(document.querySelector('[data-next-steps] [data-next-own]')).not.toBeNull();
+    fireEvent.click(document.querySelector('[data-project-trigger]')!);
+    fireEvent.click(document.querySelector('[data-bar-menu-how-it-works]')!);
+    const card = await screen.findByRole('dialog', { name: i18n.getFixedT('en')('chrome:howItWorks.button') });
+    const offered = document.querySelector('[data-next-steps] [data-how-to-row]')!, leading = offered.querySelector('[data-how-to-action]')!.className;
+    const led = [...card.querySelectorAll('[data-how-to-row]')].filter(each => each.querySelector('[data-how-to-action]')!.className === leading);
+    expect([offered, ...led].map(each => each.getAttribute('data-how-to-row'))).toEqual(['model', 'model']);
+  } finally { for (const stage of cleared) stage.set(null); }
 });
 
 test('taking what was tried to a project of their own asks for it, or first makes one where the sample is the only one', async () => {

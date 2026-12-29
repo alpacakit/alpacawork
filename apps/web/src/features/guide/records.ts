@@ -12,7 +12,7 @@ import { useSubmittedTurns } from "@/features/reader/submitted-turns";
 import type { Made } from "./guide-state";
 
 /** The kinds of things a walkthrough's request makes or changes, or comes back with. */
-export type RecordKind = "policy" | "order" | "snippet" | "task" | "check" | "automation" | "delivered" | "reply" | "question";
+export type RecordKind = "policy" | "order" | "snippet" | "task" | "check" | "automation" | "delivered" | "reply" | "question" | "failed";
 /**
  * One thing of a kind, as the screen holds it now: a `key` that is new once a request has made or changed it, the `id`
  * it is pointed at by, and the project it is in, where it is in one.
@@ -37,6 +37,14 @@ const madeSince = ({ since, tasks }: RecordAt) => [...tasks.values()].filter(eac
 const taskRecords = (at: RecordAt, own: (task: Task) => boolean, unfinished: "pending" | "working"): readonly GuideRecord[] =>
   madeSince(at).filter(each => own(each) && !each.parent && each.state !== "held").map(({ id, state, ball, projectId }) => ({ key: id, id, project: projectId,
     ...state === "done" ? { gone: true as const } : userTurn(ball)?.reason !== "review" && { [unfinished]: true as const } }));
+
+/** Kinds that are the person's turn, true only while they stand: not kept as made. */
+export const PASSING: ReadonlySet<RecordKind> = new Set(["question", "failed"]);
+/** Tasks made since the walkthrough began that await the person, until they have answered from here. */
+function useAwaiting(at: RecordAt, awaits: (task: Task) => boolean): readonly GuideRecord[] {
+  const { submitted } = useSubmittedTurns();
+  return madeSince(at).filter(each => awaits(each) && !submitted(each)).map(({ id }) => ({ key: id, id }));
+}
 
 /** Every thing of each kind there is now; undefined until read. Each is a hook. */
 export const RECORDS: Record<RecordKind, (at: RecordAt) => readonly GuideRecord[] | undefined> = {
@@ -64,11 +72,9 @@ export const RECORDS: Record<RecordKind, (at: RecordAt) => readonly GuideRecord[
   task: at => taskRecords(at, each => !each.madeBy, "pending"),
   // The same, made by an automation as it ran: that it was made is what the run is for, before an AI is through with it.
   delivered: at => taskRecords(at, each => !!each.madeBy, "working"),
-  // A Task made since the walkthrough began that asks the person, until they have answered it from here.
-  question: function useQuestionRecords(at) {
-    const { submitted } = useSubmittedTurns();
-    return madeSince(at).filter(each => userTurn(each.ball)?.reason === "question" && !submitted(each)).map(({ id }) => ({ key: id, id }));
-  },
+  // A Task made since the walkthrough began that asks the person, or whose work stopped on a failure.
+  question: at => useAwaiting(at, each => userTurn(each.ball)?.reason === "question"),
+  failed: at => useAwaiting(at, each => each.state === "error" && !each.parent),
   // A check to reuse registered on a Task made since the walkthrough began.
   check: function useCheckRecords(at) {
     const root = useWorkspaceInfo(info => info.root);
