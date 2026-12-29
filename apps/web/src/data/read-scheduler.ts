@@ -8,8 +8,8 @@ import { markdownMedia } from '@/domain/markdown';
 import { FRAMES_WAIT_MS, frameDrawable, readFrame, type ParsedDeliverableRef } from '@/features/reader/deliverable-data';
 import { measureMedia, mediaMeasured } from '@/features/reader/media-size';
 import { taskDeliverablesOptions } from './deliverables';
-import { taskFileUrl } from './task-file-url';
-import type { TaskFile } from '@/domain/task-files';
+import { taskMediaSource } from '@/features/reader/files/file-media';
+import { isImage, isVideo, type TaskFile } from '@/domain/task-files';
 import { historyWindow, type HistoryData, type HistoryWindow } from './history-window';
 import { readIndex, readQuery } from './read-model';
 import { cancelResourceRead, heldReadIsCurrent, onReadEvent, recheckHeldRead, resources, taskShownOptions } from './resources';
@@ -48,7 +48,7 @@ type ReadScheduler = {
 const schedulers = new WeakMap<QueryClient, ReadScheduler>();
 export const readScheduler = (client: QueryClient): ReadScheduler | undefined => schedulers.get(client);
 
-/** A deliverable embedded in a text, or a file of the opened Task's folder. */
+/** A deliverable embedded in a text, or a picture or video of the opened Task's folder. */
 type OpeningMedium = { ref: ParsedDeliverableRef } | { path: string };
 
 /** What is embedded in what stands open when the Task opens: its newest report, and a question still asked. */
@@ -60,7 +60,7 @@ function openingMedia({ events }: HistoryWindow, task: string): OpeningMedium[] 
       const ref = deliverableReference(medium.path);
       if (ref) return [{ ref }];
       const embed = event.taskId === task ? reportEmbed(medium.path) : null;
-      return embed ? [{ path: embed.path }] : [];
+      return embed && (isImage(embed.path) || isVideo(embed.path)) ? [{ path: embed.path }] : [];
     })).slice(0, OPENING_MEDIA_PREFETCH_MAX);
 }
 
@@ -123,7 +123,8 @@ export function startReadScheduler(client: QueryClient): () => void {
   const embeddedFile = ({ root, id }: Opening, path: string) => {
     const held = readQuery(client, resources.taskFiles(root, id).queryKey)?.state.data as { files: TaskFile[] } | undefined;
     const file = held?.files.find(file => file.name === path);
-    return file && file.readable !== false ? { path, src: taskFileUrl(id, path, file.revision) } : null;
+    const src = file && file.readable !== false && taskMediaSource(id, path, file).src;
+    return src ? { path, src } : null;
   };
   const mediumDrawable = (opening: Opening, medium: OpeningMedium) => {
     if ('ref' in medium) return frameDrawable(medium.ref, { root: opening.root, queryClient: client });

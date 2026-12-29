@@ -427,8 +427,9 @@ function MarkdownMedia({ file, alt, inline = false, variant, space, mediaId, gal
         <ShapedImage src={src} alt={alt} onError={() => setBroken(true)} className={flow.image} />
       </button>;
   const player = kind === "video" && variant !== "note";
-  const frame = cn(flow.figure, !player && flow.mediaFrame);
-  const caption = cn(inline ? "mt-1 text-xs text-muted" : flow.caption, player && "mx-1.5");
+  // The frame is as wide as what it shows, and its caption folds within that: only a small picture's is given more.
+  const frame = cn(flow.figure, !player && flow.mediaFrame, alt && "min-w-[min(100%,12rem)]");
+  const caption = cn("w-0 min-w-full", inline ? "mt-1 text-xs text-muted" : flow.caption, player && "px-1.5");
   return <>
     {inline ? <span className={cn(flow.inlineFigure, frame)}>{preview}
       {alt && <span className={caption}>{alt}</span>}</span>
