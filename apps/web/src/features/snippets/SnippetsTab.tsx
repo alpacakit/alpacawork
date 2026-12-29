@@ -9,10 +9,10 @@ import { BackButton } from '@/components/ui/back-button';
 import { Button } from '@/components/ui/button';
 import { SettingsActions, useDraftStatus } from '@/components/settings/SettingsActions';
 import { Field, FieldError } from '@/components/ui/field';
-import { Icon } from '@/components/ui/icon';
 import { Input } from '@/components/ui/input';
 import { Loadable, ReadFailure, useReadFailure } from '@/components/ui/loadable';
 import { Message } from '@/components/ui/message';
+import { SearchInput } from '@/components/ui/search-input';
 import { RegionSkeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { SettingLinkRow } from '@/components/settings/SettingLinkRow';
@@ -79,10 +79,8 @@ function SnippetList({ list }: { list: Snippet[] }) {
   const row = (each: Snippet, open = () => openPage(each)) => <SnippetRow key={each.id} snippet={each} open={open} shown={marks.shown} />;
   return <div ref={root}>
     <div className="mb-6 flex items-center gap-2">
-      {list.length > 0 && <div className="relative min-w-0 flex-1">
-        <Icon name="search" aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-soft" />
-        <Input aria-label={t('settings.snippets.search')} placeholder={t('settings.snippets.searchPlaceholder')} className="pl-8" value={query} onChange={event => useDraft.setState({ query: event.target.value })} />
-      </div>}
+      {list.length > 0 && <SearchInput value={query} onSearch={words => useDraft.setState({ query: words })}
+        label={t('settings.snippets.search')} placeholder={t('settings.snippets.searchPlaceholder')} className="min-w-0 flex-1" />}
       <AddButton data-add-snippet className="ms-auto" aria-label={t('settings.snippets.add')} onClick={() => openPage(null)}>
         {t('settings.snippets.addShort')}</AddButton>
     </div>

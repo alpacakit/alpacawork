@@ -17,7 +17,7 @@ export function SnippetFace({ snippet, shown, wraps = false }: { snippet: Snippe
   const words = wraps ? 'line-clamp-2 text-pretty wrap-anywhere' : 'truncate';
   return <>
     <span ref={face} dir="auto" data-snippet-new={unseen || undefined}
-      className={cn('min-w-0', words, key === null && 'col-span-2', key !== null && !unseen ? !wraps && 'font-medium' : readInk(!!unseen))}>
+      className={cn('min-w-0', words, key === null && 'col-span-2', unseen || key === null && !wraps ? readInk(!!unseen) : !wraps && 'font-medium')}>
       {key ?? line}{unseen && <span className="sr-only"> {t('input.snippetNew')}</span>}</span>
     {key !== null && <span dir="auto" className={cn('min-w-0', words, wraps && 'mt-type-close text-sm', readInk(!!unseen))}>{line}</span>}
   </>;
