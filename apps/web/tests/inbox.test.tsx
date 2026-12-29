@@ -42,6 +42,7 @@ import { ListPager } from "@/features/reader/ReaderHeader";
 import { ListNavigationProvider } from "@/features/tree/list-navigation";
 import { automation, listOf, result, run as automationRun, seedAutomations, seedLatest, seedOne, seedResults, version } from "./automation-fixture";
 import { Workbench } from "../src/features/shell/Workbench";
+import { chooseBesideScope } from "../src/features/inbox/beside-scope";
 import { dto, historyFixture, homeFixture, narrowScreen, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 
 afterEach(() => {
@@ -509,6 +510,7 @@ test.each(["automations", "changes"] as const)("a task over %s opens automation 
   const failed = result(automationRun(7, { automationId: "A1", state: "failed", summary: null, reasonKind: "program_failed", reasonText: "Synthetic failure" }));
   seedLatest(data, {}, [failed]);
   seedResults(data, {}, [failed]);
+  chooseBesideScope("automations", "all");
   useViewStore.setState({ navigationReady: true });
   history.replaceState(null, "", `/?face=${face}&agent=1`);
   const view = render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);

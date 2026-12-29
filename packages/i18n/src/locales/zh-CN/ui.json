@@ -594,7 +594,9 @@
         "done": "前置"
       },
       "moved": "{{name}}已移到第 {{place}} 位",
-      "choose": "添加或移除栏目",
+      "choose": "选择栏目和顺序",
+      "move": "移动{{name}}",
+      "resetOrder": "恢复初始顺序",
       "open": "打开{{name}}",
       "setUp": "设置",
       "guide": {
@@ -612,7 +614,6 @@
         "builtinGroup": "决定 AI 行为的设置的更改。\n今天有更改时，会列在这里。",
         "group": "本组所选内容的更改。\n今天有更改时，会列在这里。"
       },
-      "orderHint": "拖动栏目标题可调整顺序。",
       "contextOf": "目标与背景"
     },
     "side": "概览",

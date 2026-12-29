@@ -120,7 +120,7 @@ export function DeskCardFrame({ card, label, count, ng, brief, fresh, unlisted, 
 }
 
 /** While an empty card's guide has its button, the gear to the same screen gives way. Folded, the card shows its gear. */
-export const GEAR_GIVES_WAY = "[&:has([data-card-set-up]):not(:has([data-widget-heading][aria-expanded=false]))_[data-gear]]:hidden";
+export const GEAR_GIVES_WAY = "[&:has([data-card-set-up]):not(:has(:is([data-widget-heading],[data-widget-fold-head])[aria-expanded=false]))_[data-gear]]:hidden";
 
 /** A card's body. With `onPress`, a press on it opens what the card is of, and a press on something in it that opens, that. */
 export function PressedBody({ label, onPress, opensTab, children }: { label: string; onPress: (() => void) | undefined; opensTab?: boolean; children: ReactNode }) {

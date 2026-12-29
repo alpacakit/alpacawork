@@ -144,8 +144,19 @@
     @apply hang;
   }
 
+  /* What unfolds is clipped to its own box, so a body pressed as a whole holds the room at the card's end itself. */
+  [data-phone-details] [data-widget-body]:has(> button) {
+    padding-block-end: --spacing(1);
+  }
+  [data-phone-details] section[data-widget-fold] {
+    transition: padding-block-end var(--motion-base) var(--ease-out);
+  }
+  [data-phone-details] section[data-widget-fold="open"]:has([data-widget-body] > button) {
+    padding-block-end: 0;
+  }
+
   [data-phone-details] [data-widget-body] > button {
-    inset: 0 calc(-1 * var(--hang)) calc(-1 * --spacing(1));
+    inset: 0 calc(-1 * var(--hang));
     border-radius: var(--radius-box);
   }
 
@@ -230,6 +241,10 @@
     transform: translateY(0);
     transition: transform var(--motion-base) var(--ease-out);
   }
+  /* Bars under the header end in the line: one ground down to it. */
+  [data-viewer-dock-sheet]:has([data-panel-bar]) [data-viewer-dock-grip] {
+    border-bottom-color: transparent;
+  }
   [data-viewer-dock-pill] {
     display: flex;
     justify-content: center;
@@ -252,11 +267,20 @@
   [data-phone-nav] + [data-viewer-dock-head] {
     padding-block-start: --spacing(2);
   }
+  /* A mark at the heading's end adds no height to the line, and its icon stands on the words' edge. */
+  [data-head-actions] {
+    margin-block: calc((var(--text-base) * var(--text-base--line-height) - var(--control)) / 2);
+  }
+  [data-head-actions]:last-child {
+    margin-inline-end: --spacing(-2.5);
+  }
+  [data-viewer-dock-head] > h2 {
+    flex: 1;
+  }
   [data-viewer-dock-head] h2 {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
-    flex: 1;
     min-inline-size: 0;
     margin: 0;
     overflow: hidden;
@@ -275,17 +299,24 @@
     padding-block-start: var(--phone-panel-header-h, 0px);
     overflow: clip;
   }
+  /* All that stands over the text: the header, and the bars of this body (panelBar). */
+  [data-panel-body] {
+    --phone-panel-top: calc(var(--phone-panel-header-h, 0px) + var(--phone-panel-bars-h, 0px));
+  }
+  [data-panel-body] [data-sheet-scroll] [data-sheet-scroll] {
+    --phone-panel-top: 0px;
+  }
   /* What a jump clears: the header and foot, also while they are away, since the jump may bring them back. */
   [data-phone-panel] [data-sheet-scroll]:not([data-phone-panel] [data-sheet-scroll] *) {
-    scroll-padding-block: var(--phone-panel-header-h, 0px) var(--phone-panel-footer-h, 0px);
+    scroll-padding-block: var(--phone-panel-top, 0px) var(--phone-panel-footer-h, 0px);
   }
-  /* A row between the header and what scrolls: it goes up with the header and stays at the top of the sheet. */
+  /* A row between the header and what scrolls: it leaves and comes back with the header, out of reach meanwhile. */
   [data-phone-panel] [data-panel-bar] {
     position: relative;
     z-index: 1;
     background: var(--surface);
     transform: translateY(0);
-    transition: transform var(--motion-base) var(--ease-out);
+    transition: transform var(--motion-base) var(--ease-out), visibility var(--motion-base);
   }
   [data-phone-panel-footer] {
     position: absolute;
@@ -365,10 +396,11 @@
     transition-timing-function: var(--ease-in-out);
   }
   [data-viewer-dock-sheet][data-panel-chrome-away="hidden"] [data-viewer-dock-grip] {
-    transform: translateY(-100%);
+    transform: translateY(calc(-1 * var(--phone-panel-away, 0px)));
   }
   [data-viewer-dock-sheet][data-panel-chrome-away="hidden"] [data-panel-bar] {
-    transform: translateY(calc(-1 * var(--phone-panel-header-h, 0px)));
+    transform: translateY(calc(-1 * var(--phone-panel-top, 0px)));
+    visibility: hidden;
   }
   [data-viewer-dock-sheet][data-panel-chrome-away="hidden"] [data-phone-panel-footer] {
     transform: translateY(100%);
@@ -490,12 +522,12 @@ html[data-inbox-page="sheet"][data-page-viewer-dock] [data-coordinator-card] {
   --foot-ground: var(--sheet);
 }
 
-/* As under a task's header, the scroller reaches up behind the panel's header and keeps the header's room inside it, so
-   hiding moves the header and the bar under it, never the text. --page-top is the scroller's own room over its text. A
+/* As under a task's header, the scroller reaches up behind the panel's header and bars and keeps their room inside it, so
+   hiding moves the header and the bars under it, never the text. --page-top is the scroller's own room over its text. A
    nested preview is already inside that scrollport and doesn't need another copy of the same space. */
 /* Outside the layer: whichever part draws the scroller sets its own padding with utility classes. */
 [data-phone-panel] [data-sheet-scroll]:not([data-phone-panel] [data-sheet-scroll] *) {
   isolation: isolate;
-  margin-block-start: calc(-1 * var(--phone-panel-header-h, 0px));
-  padding-block: calc(var(--phone-panel-header-h, 0px) + var(--page-top, 0px)) calc(var(--phone-panel-footer-h, 0px) + --spacing(2));
+  margin-block-start: calc(-1 * var(--phone-panel-top, 0px));
+  padding-block: calc(var(--phone-panel-top, 0px) + var(--page-top, 0px)) calc(var(--phone-panel-footer-h, 0px) + --spacing(2));
 }

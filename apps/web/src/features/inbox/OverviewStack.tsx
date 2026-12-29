@@ -4,7 +4,10 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { menuRow, MenuTick } from "@/components/ui/menu-rows";
 import { Popup } from "@/components/ui/popup";
+import { useDeviceValue } from "@/lib/device-storage";
+import { useListMotion } from "@/lib/motion";
 import { useRowDrag } from "@/lib/row-drag";
+import { cn } from "@/lib/utils";
 import { moveCard, overviewLayout, type InboxSectionKey } from "./overview-layout";
 
 export type StackedCard = { key: InboxSectionKey; label: string; node: ReactNode };
@@ -51,28 +54,69 @@ export function OverviewStack({ list, cards }: { list: RefObject<HTMLUListElemen
   </>;
 }
 
-/** The end of the stack: which of the cards stand in the Overview. */
-export function CardChooser({ cards, shown, onShow }: {
-  cards: readonly { key: InboxSectionKey; label: string }[]; shown: ReadonlySet<InboxSectionKey>; onShow: (key: InboxSectionKey, on: boolean) => void;
-}) {
+/** The end of the stack: which of the cards stand in the Overview, and in which order. */
+export function CardChooser(props: ChoiceProps) {
   const { t } = useTranslation("ui");
   const [open, setOpen] = useState(false);
   const button = useRef<HTMLButtonElement>(null);
   const label = t("inbox.widgets.choose");
   return <>
     <button ref={button} type="button" data-overview-choose data-motion-key="choose" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
-      className="flex cursor-pointer items-center justify-center gap-2 text-sm text-muted">
-      <Icon name="plus" className="size-4" />{label}
-    </button>
-    {open && <Popup open onOpenChange={setOpen} label={label} anchorRef={button} className="w-60">
-      {cards.map((card) => {
-        const on = shown.has(card.key);
-        return <button key={card.key} type="button" role="checkbox" aria-checked={on} data-overview-choice={card.key} className={menuRow(false)}
-          onClick={() => onShow(card.key, !on)}>
-          <MenuTick checked={on} />{card.label}
-        </button>;
+      className="flex cursor-pointer items-center justify-center text-sm text-muted">{label}</button>
+    {open && <Popup open onOpenChange={setOpen} label={label} heading={label} anchorRef={button} className="w-72"><CardChoices {...props} /></Popup>}
+  </>;
+}
+
+type ChoiceProps = {
+  cards: readonly { key: InboxSectionKey; label: string }[]; shown: ReadonlySet<InboxSectionKey>; onShow: (key: InboxSectionKey, on: boolean) => void;
+};
+
+/** Each card with its tick and the place it is moved by: dragged, or with the arrow keys. */
+function CardChoices({ cards, shown, onShow }: ChoiceProps) {
+  const { t } = useTranslation("ui");
+  const list = useRef<HTMLUListElement>(null);
+  const [moved, setMoved] = useState("");
+  const placed = useDeviceValue(overviewLayout).placed.length > 0;
+  const keys = cards.map(({ key }) => key);
+  const drag = useRowDrag(list, (id, to) => {
+    const card = cards.find(({ key }) => key === id);
+    if (!card || to < 0 || to >= cards.length) return;
+    overviewLayout.set(moveCard(overviewLayout.get(), keys, card.key, to));
+    setMoved(t("inbox.widgets.moved", { name: card.label, place: to + 1 }));
+  });
+  useListMotion(list, [keys.join()], undefined, undefined, { keepsReading: true });
+  return <>
+    <ul ref={list} className={cn("relative m-0 list-none p-0", drag.active && "select-none")}>
+      {cards.map((card, index) => {
+        const on = shown.has(card.key), move = t("inbox.widgets.move", { name: card.label });
+        return <li key={card.key} data-motion-key={card.key} {...drag.row(card.key, index)}
+          className="relative flex items-center rounded-inner data-dragged:z-10 data-dragged:bg-surface data-dragged:shadow-float data-dragged:outline data-dragged:outline-lit-line">
+          <button type="button" role="checkbox" aria-checked={on} data-overview-choice={card.key} className={cn(menuRow(false), "min-w-0 flex-1")}
+            onClick={() => onShow(card.key, !on)}>
+            <MenuTick checked={on} /><span className="min-w-0 truncate">{card.label}</span>
+          </button>
+          <button type="button" data-overview-move={card.key} aria-label={move} title={move} {...drag.handle(card.key, index)}
+            className="focus-inset flex size-(--control) flex-none touch-none cursor-grab items-center justify-center rounded-inner text-soft hover:bg-hover active:cursor-grabbing narrow:size-11 pointer-coarse:size-11"
+            onKeyDown={(event) => {
+              const by = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : 0;
+              if (!by) return;
+              event.preventDefault();
+              const held = event.currentTarget;
+              flushSync(() => drag.move(card.key, index + by));
+              // Its element changed places in the document, which takes the focus off it.
+              held.focus({ preventScroll: true });
+              held.scrollIntoView?.({ block: "nearest" });
+            }}>
+            <Icon name="dragHandle" className="size-4" />
+          </button>
+        </li>;
       })}
-      <p data-overview-order-hint className="mx-0 mt-1 mb-0 border-t border-line px-2 pt-2 pb-1 text-xs text-muted narrow:hidden">{t("inbox.widgets.orderHint")}</p>
-    </Popup>}
+    </ul>
+    {placed && <div className="mt-1 border-t border-line pt-1">
+      <button type="button" data-overview-order-reset className={menuRow(false)} onClick={() => overviewLayout.set({ ...overviewLayout.get(), placed: [] })}>
+        <span className="size-3.5 flex-none" />{t("inbox.widgets.resetOrder")}
+      </button>
+    </div>}
+    <span role="status" className="sr-only">{moved}</span>
   </>;
 }

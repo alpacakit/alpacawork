@@ -334,9 +334,9 @@ export function closeTab(layout: DeskArrangement, tasks: DeskChange["tasks"], ta
  * The next task's tabs. The shared ones are open as they are for the task before, in the same slots; the items are the
  * next task's own. A slot goes on showing its shared tab, or, from an item, the tab that item was opened from.
  */
-export function switchTask(layout: DeskArrangement, before: TaskTabs, next: TaskTabs, project: string | null = null): TaskTabs {
+export function switchTask(layout: DeskArrangement, before: TaskTabs, next: TaskTabs): TaskTabs {
   const open = takeOverTabs(before.open, next.open, tab => tab.ref, ({ id, ref, at, lastUsed }, own): Entry =>
-    ({ ...own, id, at, lastUsed, ref: carriedTab(ref, own?.ref, project) }));
+    ({ ...own, id, at, lastUsed, ref: carriedTab(ref, own?.ref) }));
   const tabs = { ...next, open };
   const shown = { ...next.shown };
   for (const at of slots) {

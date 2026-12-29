@@ -6,6 +6,7 @@ import { MENU_GROUP, menuRow } from "@/components/ui/menu-rows";
 import { NewDot } from "@/components/ui/new-mark";
 import { Popup } from "@/components/ui/popup";
 import { ITEM_TAB_CLOSE, TAB, TabLabel, TabMarker } from "@/components/ui/tabs";
+import { useChangeGroups } from "@/features/change-history/data";
 import { cn } from "@/lib/utils";
 import { AddTabRows, isAddedTab, sameRow } from "./AddTab";
 import { formatBadgeCount } from "./badge-count";
@@ -28,13 +29,11 @@ const ROW_TAB = cn(TAB, "focus-inset min-w-0 flex-initial justify-center px-(--r
  * for everything else: the tab last shown of those, and the menu of the others. The task's head and the panel over it
  * carry the same row.
  */
-export function PhoneTabRow({ task, shown, describe, deliverables, fresh, historyHasNew, onView, tabProps }: {
+export function PhoneTabRow({ task, shown, describe, deliverables, historyHasNew, onView, tabProps }: {
   task: string;
   shown: PhoneView | InboxTab;
   describe: Describe;
   deliverables: number;
-  /** How many of the Overview's records arrived since it was last in sight. */
-  fresh: number;
   historyHasNew: boolean;
   onView: (view: PhoneView) => void;
   /** Ties the tab shown to the panel it names. */
@@ -45,7 +44,7 @@ export function PhoneTabRow({ task, shown, describe, deliverables, fresh, histor
   const item = typeof shown === "object" ? shown : undefined;
   const filesShown = !!item && standsInRow(item);
   const placed = item && !filesShown ? item : kept;
-  const arrived = formatBadgeCount(fresh), amount = formatBadgeCount(deliverables);
+  const amount = formatBadgeCount(deliverables);
   const files = t("reader:deliverable.list");
   const at = (current: boolean) => ({ "data-active": current || undefined, "aria-current": current ? "page" as const : undefined });
   return <div data-phone-nav>
@@ -55,15 +54,12 @@ export function PhoneTabRow({ task, shown, describe, deliverables, fresh, histor
         <button type="button" data-reader-entry="task" data-phone-tab data-inbox-tab="history" className={ROW_TAB}
           {...at(shown === "history")} onClick={() => onView("history")}>
           <TabLabel cut>{t("inbox.history")}</TabLabel>
-          {/* What arrived is marked on a tab's corner, so that no tab moves as it comes and goes. */}
+          {/* On the tab's corner, so that no tab moves as it comes and goes. */}
           {historyHasNew && <NewDot className="absolute end-1 top-1.5"><span className="sr-only">{t("inbox.tabs.historyUpdated")}</span></NewDot>}
         </button>
         <button type="button" data-phone-switch data-phone-tab data-inbox-tab="details" className={ROW_TAB}
           {...at(shown === "overview")} onClick={() => onView("overview")}>
           <TabLabel cut>{t("inbox.side")}</TabLabel>
-          {arrived && <span data-phone-fresh className="absolute -end-0.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-new px-1 text-micro font-medium text-on-status tabular-nums">
-            <span aria-hidden="true">{arrived}</span><span className="sr-only">{t("inbox.strip.fresh", { n: arrived })}</span>
-          </span>}
         </button>
         <button type="button" data-phone-tab data-inbox-tab="files" className={ROW_TAB} {...at(filesShown)} {...(filesShown && tabProps)}
           onClick={() => { if (!filesShown) addInboxTab(task, "files"); }}>
@@ -86,7 +82,10 @@ function PhonePlace({ task, tab, shown, describe, tabProps }: {
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLDivElement>(null);
   const tabs = usePhoneTabs(state => state.tasks[task]?.tabs ?? noTabs);
-  const opened = tabs.filter(item => !standsInRow(item) && !isAddedTab(item));
+  const groups = useChangeGroups();
+  // A deleted group's tab has no row among the shared ones, so it stands with the opened ones, to be closed there.
+  const gone = (item: InboxTab) => item.kind === "app-group" && !!groups && !groups.some(({ id }) => id === item.group);
+  const opened = tabs.filter(item => !standsInRow(item) && (!isAddedTab(item) || gone(item)));
   const label = t(tab ? "inbox.tabs.others" : "inbox.tabs.add"), close = () => setOpen(false);
   const menu = { "aria-haspopup": "dialog", "aria-expanded": open, onClick: () => setOpen(true) } as const;
   return <div ref={anchor} className={cn("flex", tab ? "min-w-(--placed-min)" : "flex-none")}>

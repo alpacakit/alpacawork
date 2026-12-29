@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { create } from "zustand";
 import { PaneBar } from "@/components/ui/detail-bar";
 import { GearButton } from "@/components/ui/gear-button";
+import { HeadAction } from "@/components/ui/head-action";
 import { useDimmed } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { DETAIL_WIDTH } from "@/features/change-history/widths";
@@ -31,7 +32,7 @@ export function TaskAutomationsTab({ task }: { task: string }) {
     <PaneBar>
       <div className={`mx-auto flex items-start gap-2 ${DETAIL_WIDTH.band}`}>
         <BesideScopeSwitch task={task} content="automations" />
-        <GearButton data-automations-open-screen className="ms-auto flex-none" label={t("openScreen")} onClick={openAutomations} />
+        <HeadAction><GearButton data-automations-open-screen className="ms-auto flex-none" label={t("openScreen")} onClick={openAutomations} /></HeadAction>
       </div>
     </PaneBar>
     {/* Another scope's results are read from their own top, once they are here. */}

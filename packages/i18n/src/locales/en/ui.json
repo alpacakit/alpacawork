@@ -612,7 +612,9 @@
         "done": "Before"
       },
       "moved": "{{name}} moved to place {{place}}",
-      "choose": "Add or remove sections",
+      "choose": "Choose and order sections",
+      "move": "Move {{name}}",
+      "resetOrder": "Back to the original order",
       "open": "Open {{name}}",
       "setUp": "Set up",
       "guide": {
@@ -630,7 +632,6 @@
         "builtinGroup": "Changes to the settings that steer the AI.\nToday's are listed here.",
         "group": "Changes to what this group covers.\nToday's are listed here."
       },
-      "orderHint": "Drag a section by its heading to change the order.",
       "contextOf": "Goal and background"
     },
     "side": "Overview",

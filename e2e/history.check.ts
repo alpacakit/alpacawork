@@ -423,6 +423,43 @@ checklistPlaceTest.describe('phone task details', () => {
     await expect(header).toHaveAttribute('data-reader-header', 'hidden');
     await keepShot(page, 'phone-checklist-after-close');
   });
+
+  checklistPlaceTest('the turn list scrolls under its header: a finger turning back moves neither the text nor a stuck turn head by itself', async ({ page, runtime }) => {
+    await page.addInitScript(() => localStorage.setItem('alpacawork.guide.phone', '{"stage":"done"}'));
+    await open(page, runtime, '?task=T111&agent=1');
+    const reader = page.locator('aside[data-reader-mode="sheet"]');
+    await reader.locator('[data-reader-grow]').tap();
+    await reader.locator('[data-phone-more]').tap();
+    await page.getByRole('dialog').getByRole('button', { name: /^Turns/ }).tap();
+    const sheet = page.locator('[data-viewer-dock-sheet][data-open]');
+    const scroller = sheet.locator('[data-phone-panel="turns"] [data-sheet-scroll]').first();
+    await expect(scroller.locator('[data-panel-sticky]').first()).toBeVisible();
+    // The gear stands in the heading, not in a row of its own.
+    await expect(sheet.locator('[data-viewer-dock-head] [data-check-catalog-open]')).toBeVisible();
+    await expect(sheet.locator('[data-panel-bar]')).toHaveCount(0);
+    const more = scroller.locator('[data-widget-more]').first();
+    if (await more.isVisible()) await more.tap();
+    await settleMotion(page, sheet, true);
+    // Scrolled in steps down and back up, each stuck head goes at most as far as the text went in that frame.
+    const jumps = await scroller.evaluate(async element => {
+      const heads = [...element.querySelectorAll('[data-panel-sticky]')], out: number[] = [];
+      const places = () => heads.map(head => head.getBoundingClientRect().top);
+      let at = element.scrollTop, before = places();
+      const frame = (by: number) => new Promise<void>(resolve => requestAnimationFrame(() => {
+        element.scrollTop += by;
+        requestAnimationFrame(() => {
+          const now = places(), went = Math.abs(element.scrollTop - at);
+          now.forEach((top, index) => out.push(Math.abs(top - before[index]!) - went));
+          at = element.scrollTop; before = now;
+          resolve();
+        });
+      }));
+      for (const by of [...Array(20).fill(12), ...Array(10).fill(-12), ...Array(12).fill(0), ...Array(10).fill(12), ...Array(12).fill(0)]) await frame(by);
+      return { most: Math.max(...out), heads: heads.length, scrolled: at };
+    });
+    expect(jumps.scrolled).toBeGreaterThan(100);
+    expect(jumps.most).toBeLessThanOrEqual(1);
+  });
 });
 
 checklistPlaceTest("a phone checklist tab switches past verdicts, survives reload and resize, and returns focus on Back and Escape", async ({ page, runtime }) => {

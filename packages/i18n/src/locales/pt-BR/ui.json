@@ -629,7 +629,9 @@
         "done": "Anterior"
       },
       "moved": "{{name}} foi para a posição {{place}}",
-      "choose": "Adicionar ou remover seções",
+      "choose": "Escolher e ordenar seções",
+      "move": "Mover {{name}}",
+      "resetOrder": "Voltar à ordem original",
       "open": "Abrir {{name}}",
       "setUp": "Configurar",
       "guide": {
@@ -647,7 +649,6 @@
         "builtinGroup": "Mudanças nas configurações que orientam a IA.\nAs de hoje aparecem aqui.",
         "group": "Mudanças no que este grupo abrange.\nAs de hoje aparecem aqui."
       },
-      "orderHint": "Arraste uma seção pelo título para mudar a ordem.",
       "contextOf": "Objetivo e histórico"
     },
     "side": "Resumo",

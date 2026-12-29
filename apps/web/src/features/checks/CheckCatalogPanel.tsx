@@ -22,6 +22,7 @@ import { CheckVerification } from "./CheckVerification";
 import { useProjects } from "@/data/queries";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { viewTop } from "@/lib/reading-scroll";
+import { panelBar } from "@/lib/panel-bar";
 import { cn } from "@/lib/utils";
 import type { CheckCatalogView } from "@/domain/viewer-target";
 import { openChangesBeside } from "@/features/inbox/state";
@@ -92,7 +93,7 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
   const state: CatalogState = { folders: openFolders, checks: openChecks, focusCheck, toggleFolder, toggleCheck, clearFocus };
   return <section aria-label={t("checkCatalog.title")} data-check-catalog
     className={cn(inPage ? "[--hang:--spacing(2)]" : "pane-side flex min-h-0 flex-1 flex-col", className)}>
-    {focus === "pending" && failure.failed && <div data-panel-bar={inPage ? undefined : ""} className={inPage ? "pb-3" : "px-pane pt-3"}>
+    {focus === "pending" && failure.failed && <div ref={panelBar} data-panel-bar={inPage ? undefined : ""} className={inPage ? "pb-3" : "px-pane pt-3"}>
       <ReadFailure error={failure.error} retry={missing ? undefined : failure.retry} />
     </div>}
     <div onFocusCapture={clearFocus} {...!inPage && { ref: measureScrollGutter, "data-sheet-scroll": "", className: "min-h-0 flex-1 overflow-auto pt-(--page-top) pb-6 scroll-gutter [--page-top:--spacing(3)]" }}>

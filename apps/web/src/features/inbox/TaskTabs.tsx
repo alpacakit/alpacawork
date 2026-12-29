@@ -7,6 +7,7 @@ import { ViewerEntryId, ViewerReadingScope, useViewerEntry, useViewerReading, us
 import { deliverableFrame, type TaskChecklistView } from "@alpacawork/contract";
 import { DetailBar, PaneBar } from "@/components/ui/detail-bar";
 import { GearButton } from "@/components/ui/gear-button";
+import { HeadAction } from "@/components/ui/head-action";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { useReaderTask, useReferenceTask, useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead, useTaskTurnChecks } from "@/features/reader/turns/turn-checks";
@@ -15,6 +16,7 @@ import { NewsList } from "@/components/ui/news-list";
 import { useComposedRefs } from "radix-ui/internal";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
+import { panelBar } from "@/lib/panel-bar";
 import { cn } from "@/lib/utils";
 import { closeTabShortcut } from "@/features/chrome/shortcut-label";
 import { addInboxTab, jumpFromInboxTurns, openInboxCheck, showInboxHistory, useInboxStore, type AddedTab } from "./state";
@@ -503,7 +505,8 @@ const TabBody = memo(function TabBody({
   if (activeTab.kind === "turns") {
     const owner = tabOwner(task, activeTab);
     return <>
-      {task !== ANALYSIS_DESK && <PaneBar className="pane-side"><div className="flex justify-end"><CheckCatalogButton taskId={owner} /></div></PaneBar>}
+      {task !== ANALYSIS_DESK && (inPanel ? <HeadAction><CheckCatalogButton taskId={owner} /></HeadAction>
+        : <PaneBar className="pane-side"><div className="flex justify-end"><CheckCatalogButton taskId={owner} /></div></PaneBar>)}
       <DeskTabReading key={`${task}:${owner}`} desk={desk} tabId={tabId(activeTab)}><OpenTaskTurnsBody taskId={owner} focusedTurn={activeTab.turnKey} /></DeskTabReading>
     </>;
   }
@@ -564,7 +567,7 @@ function AutomationTab({ task, tab, inPanel, onDeleted }: { task: string; tab: T
       <span className="flex flex-none items-center gap-1">
       {/* Over its tabs, the automation's own number carries this. */}
       {page && <InsertButton id={id} disabled={!name} onInsert={() => name ? automationInDraft({ id, name, run: opened }, { pressed: true }) : false} />}
-      <GearButton data-automations-open-screen label={t("openInScreen")} onClick={() => openAutomationInFace(id, view)} />
+      <HeadAction><GearButton data-automations-open-screen label={t("openInScreen")} onClick={() => openAutomationInFace(id, view)} /></HeadAction>
       </span>
     </DetailBar></PaneBar>
     <LazyAutomationWindow id={id} mode="embedded" tab={shown} onDeleted={onDeleted} />
@@ -574,7 +577,7 @@ function AutomationTab({ task, tab, inPanel, onDeleted }: { task: string; tab: T
 /** Over one check beside a task: back to the list its checks stand in, and on to the checks to reuse. */
 function CheckTabBar({ task, owner }: { task: string; owner: string }) {
   const { t } = useTranslation("reader");
-  return <PaneBar className="pane-side"><DetailBar back={t("turns.checklist.back")} onBack={() => backToList(task, "turns")}><CheckCatalogButton taskId={owner} /></DetailBar></PaneBar>;
+  return <PaneBar className="pane-side"><DetailBar back={t("turns.checklist.back")} onBack={() => backToList(task, "turns")}><HeadAction><CheckCatalogButton taskId={owner} /></HeadAction></DetailBar></PaneBar>;
 }
 
 /** Keeps a desk tab's place in its reading; a phone's panel keeps its own. */
@@ -747,7 +750,7 @@ function CenterFileViewer({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {(!failed || showPath || date || hasTools) && <div data-inbox-subbar data-inbox-file-bar data-panel-bar="" className="flex flex-none flex-wrap items-center gap-x-2 gap-y-1 py-1">
+      {(!failed || showPath || date || hasTools) && <div ref={panelBar} data-inbox-subbar data-inbox-file-bar data-panel-bar="" className="flex flex-none flex-wrap items-center gap-x-2 gap-y-1 py-1">
         {/* The path takes its width first: what no longer fits beside it goes to the next line. */}
         {showPath && (
           <span className="flex min-w-0 items-center gap-2">

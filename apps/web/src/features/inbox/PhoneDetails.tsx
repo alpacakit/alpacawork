@@ -53,7 +53,7 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading, h
   head: HTMLElement | null;
 }) {
   const { data, read, overview } = useTaskOverview(task, open && !panel);
-  const { widgets, checklist } = read.content;
+  const { checklist } = read.content;
   const [visitedFor, setVisitedFor] = useState<string | null>(null);
   const visited = open || visitedFor === task.id;
   useEffect(() => {
@@ -65,7 +65,6 @@ export function PhoneDetails({ task, open, panel, onChange, foldFlow, reading, h
   const row = {
     task: task.id, describe,
     deliverables: data.detail?.deliverableCount ?? 0,
-    fresh: overview.busy ? 0 : widgets.reduce((n, card) => n + overview.fresh(card.key), 0),
     historyHasNew: useHistoryArrival(task.id, !open && !panel, useTaskHistory(root, task.id)),
     onView: (view: PhoneView) => {
       if (panel || (view === "overview") !== open) onChange(view === "overview");
