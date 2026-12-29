@@ -557,6 +557,6 @@ html[data-inbox-page="sheet"][data-page-viewer-dock] [data-coordinator-card] {
 [data-phone-panel] [data-sheet-scroll]:not([data-phone-panel] [data-sheet-scroll] *) {
   isolation: isolate;
   margin-block-start: calc(-1 * var(--phone-panel-header-h, 0px));
-  --panel-foot: max(var(--phone-panel-footer-h, 0px), var(--detail-cover, 0px));
+  --panel-foot: max(var(--phone-panel-footer-h, 0px), var(--detail-cover, 0px) - var(--resource-foot, 0px));
   padding-block: calc(var(--phone-panel-header-h, 0px) + var(--page-top, 0px)) calc(var(--panel-foot) + --spacing(2));
 }
