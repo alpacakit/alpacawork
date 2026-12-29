@@ -488,10 +488,10 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       block !== undefined ? (readingBlocks(anchor)[block] ?? anchor) : anchor;
     // The block a body reaching over the top of the view is read from: the first that starts in view, so what changes
     // above it (a picture getting its size) does not move it, or else the one that fills the view.
-    const blockInView = (blocks: Iterable<HTMLElement>, scrollTop: number, viewBottom: number, columnTop: number) => {
+    const blockInView = (blocks: Iterable<HTMLElement>, scrollTop: number, viewBottom: number, topOf: (block: HTMLElement) => number) => {
       let over: { block: HTMLElement; top: number } | null = null;
       for (const block of blocks) {
-        const top = layoutTop(block) - columnTop, height = block.offsetHeight;
+        const top = topOf(block), height = block.offsetHeight;
         if (!height || top + height <= scrollTop) continue;
         if (top > viewBottom) break;
         if (top >= scrollTop) return { block, top };
@@ -516,7 +516,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         const innerScrolls = !!scroller && scroller.scrollHeight > scroller.clientHeight + 2;
         if (!innerScrolls) {
           const blocks = readingBlocks(node);
-          const chosen = blocks.length > 1 ? blockInView(blocks, scrollTop, viewBottom, columnTop) : null;
+          const chosen = blocks.length > 1 ? blockInView(blocks, scrollTop, viewBottom, block => layoutTop(block) - columnTop) : null;
           if (chosen) return anchorAt(chosen.block, chosen.top - scrollTop, handoffOnly, { key: readingKey, block: blocks.indexOf(chosen.block) });
         }
       }
@@ -645,14 +645,14 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       }
       const { allRows, topRows } = getRows(feedEl);
       const parentTopCache = new Map<Element | null, number>();
-      const rowTop = (row: HTMLElement) => {
-        const parent = row.offsetParent as HTMLElement | null;
+      const topOf = (element: HTMLElement) => {
+        const parent = element.offsetParent as HTMLElement | null;
         let parentTop = parentTopCache.get(parent);
         if (parentTop === undefined) {
           parentTop = parent ? layoutTop(parent) + parent.clientTop : 0;
           parentTopCache.set(parent, parentTop);
         }
-        return row.offsetTop + parentTop - layout.columnTop;
+        return element.offsetTop + parentTop - layout.columnTop;
       };
       // Top-level rows are disjoint and monotonically ordered in both top and bottom, whereas nested rows end before
       // their enclosing work row. Binary-search top-level rows, then walk forward from that top-level row in allRows so
@@ -664,7 +664,7 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         const mid = (lo + hi) >>> 1;
         const entry = topRows[mid]!;
         if (!live(entry.row)) { monotonic = false; break; }
-        if (rowTop(entry.row) + entry.row.offsetHeight <= scrollTop) lo = mid + 1;
+        if (topOf(entry.row) + entry.row.offsetHeight <= scrollTop) lo = mid + 1;
         else hi = mid;
       }
       start = monotonic ? (lo < topRows.length ? topRows[lo]!.index : allRows.length) : 0;
@@ -672,14 +672,14 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
       for (let i = start; i < allRows.length; i++) {
         const row = allRows[i]!;
         if (!live(row)) continue;
-        const top = rowTop(row);
+        const top = topOf(row);
         if (top + row.offsetHeight <= scrollTop) continue;
         if (rows && top > viewBottom) break;
         const part = top < scrollTop ? partInView(row, scrollTop - top) : null;
         const read = top < scrollTop && !part
-          ? blockInView(getBlocks(feedEl).get(row) ?? [], scrollTop, viewBottom, layout.columnTop) : null;
+          ? blockInView(getBlocks(feedEl).get(row) ?? [], scrollTop, viewBottom, topOf) : null;
         if (read) anchors.push({ ...anchorAt(read.block, read.top - scrollTop), inBody: true });
-        anchors.push(part ? anchorAt(part, rowTop(row) + layoutTop(part) - layoutTop(row) - scrollTop) : anchorAt(row, top - scrollTop));
+        anchors.push(part ? anchorAt(part, topOf(row) + layoutTop(part) - layoutTop(row) - scrollTop) : anchorAt(row, top - scrollTop));
         if (++rows === HELD_ROWS) break;
       }
       // Ordinary scrolling can only shrink an existing floor; a held row or an explicit jump can lend room.
