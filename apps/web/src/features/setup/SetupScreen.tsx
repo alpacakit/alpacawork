@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { installSetupTexts } from "@alpacawork/i18n/setup";
 import type { SetupStep } from "@alpacawork/contract";
@@ -56,6 +56,8 @@ function Setup() {
     if (!appearance) setStep(was => was ?? resume);
   }, [read.data, appearance, resume]);
   useEffect(() => { if (step === "project") setProjectSeen(true); }, [step]);
+  // A step opens at its heading: its buttons are at the end of a long page, whose scroll the next step would keep.
+  useLayoutEffect(() => { if (step) window.scrollTo(0, 0); }, [step]);
   if (read.isError) return <Frame><ReadFailure what={t("title")} error={read.error} retry={() => void read.refetch()} /></Frame>;
   if (!step && appearance) return <SaveAppearance appearance={appearance} onSaved={async () => {
     await change.mutateAsync({ kind: "step", step: resume });
