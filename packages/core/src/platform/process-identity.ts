@@ -26,21 +26,21 @@ export function processGroupState(identity: { pid: number; started: string | nul
   return identity.group === identity.pid && sameProcess(identity) ? 'owned' : 'unknown';
 }
 
-/** A witness lasts only for this supervision operation. Capture members while the recorded
+/** A witness lasts only for this supervision operation. The first look captures members while the recorded
  * leader still anchors the group. A surviving captured incarnation anchors that same group
  * after TERM killed the leader; an unobserved/reused group never gains this authority.
+ * A group left with no live process is gone: POSIX may retain its ID while an external reaper still holds zombies.
  */
-export function watchProcessGroup(identity: Parameters<typeof processGroupState>[0]): () => ReturnType<typeof processGroupState> {
-  let witnesses: Array<{ pid: number; started: string | null; bootId: string }> = [];
-  if (processGroupState(identity) === 'owned') {
-    witnesses = platform.run.groupProcesses({ ...identity, pid: identity.group })
-      .map(pid => ({ pid, started: platform.run.started(pid), bootId: identity.bootId }));
-    if (!sameProcess(identity)) witnesses = [];
-  }
-  return () => {
+export function watchProcessGroup(identity: Parameters<typeof processGroupState>[0]): () => Promise<ReturnType<typeof processGroupState>> {
+  let witnesses: Array<{ pid: number; started: string | null; bootId: string }> | undefined;
+  return async () => {
+    if (processGroupState(identity) === 'gone') return 'gone';
+    const members = await platform.run.groupProcesses({ ...identity, pid: identity.group });
+    if (!members.length) return 'gone';
+    // Read after the snapshot: a signal follows this answer at once, and the leader may have ended meanwhile.
     const state = processGroupState(identity);
-    if (state !== 'unknown' || !witnesses.length) return state;
-    const members = new Set(platform.run.groupProcesses({ ...identity, pid: identity.group }));
-    return witnesses.some(w => members.has(w.pid) && sameProcess(w)) ? 'owned' : 'unknown';
+    witnesses ??= state === 'owned' ? members.map(pid => ({ pid, started: platform.run.started(pid), bootId: identity.bootId })) : [];
+    if (state !== 'unknown') return state;
+    return witnesses.some(w => members.includes(w.pid) && sameProcess(w)) ? 'owned' : 'unknown';
   };
 }

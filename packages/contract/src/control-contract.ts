@@ -32,6 +32,7 @@ import { errorEntrySchema } from './problem.js';
 import { hostNoticeSchema } from './host-contract.js';
 import { ballSchema, userTurn, type Ball } from './ball.js';
 import { HOME_SECTIONS, homeCountsSchema, homeRowSchema, taskActionSchema } from './home.js';
+import { automationPassMarkSchema } from './automation.js';
 import { historyCursorSchema, historyEventSchema, NOTICED_LOG_KINDS, STATE_LOG_KINDS } from './history-events.js';
 import { datedConversationChangeSchema } from './history-conversation.js';
 import { figuresVersionsSchema, turnHeadSchema, turnKeySchema, turnWorkSchema } from './history-turns.js';
@@ -705,6 +706,8 @@ export const taskHistorySchema = z.object({
   /** The version of what `task/checklist` answers, absent while the Task has no checklist. */
   checklist: z.string().min(1).optional(),
   live: liveWorkingTurnSchema.nullable(),
+  /** What automations did with the words of these records on their way, and what is on its way now; absent where there is nothing. */
+  passes: z.array(automationPassMarkSchema).optional(),
 }).strict();
 /**
  * The tasks a search finds, and for each one found only in its values the line of a value with the words (cut around
@@ -858,7 +861,7 @@ const reviewDecision = {
 };
 export const reviewInputSchema = z.object({ action: z.literal('approve'), ...reviewDecision }).strict();
 
-export const runFileKindSchema = z.enum(['prompt', 'result']);
+export const runFileKindSchema = z.enum(['prompt', 'result', 'result_original', 'request_original']);
 export const runFileSchema = z.object({
   kind: runFileKindSchema, state: runResultStateSchema,
   source: z.literal('alpacawork.sqlite'), bytes: z.number().int().nonnegative().nullable(),
@@ -868,7 +871,9 @@ export const runFileSchema = z.object({
     ctx.addIssue({ code: 'custom', path: ['text'], message: 'Only present files carry text' });
 });
 export const controlRunFilesSchema = z.object({ run: runIdSchema, taskId: taskIdSchema, files: z.array(runFileSchema),
-  failure: runFailureSchema.optional() }).strict();
+  failure: runFailureSchema.optional(),
+  /** Automations changed the result: which ones, and how to read it as the agent wrote it. */
+  note: z.string().optional() }).strict();
 
 /** A parent Request links to its exact durable source set, independent of prompt size. */
 
@@ -988,6 +993,7 @@ export const taskHistoryWindowSchema = z.object({
   checklist: taskHistorySchema.shape.checklist,
   /** The active turn in this History snapshot, or null when there is none. */
   live: taskHistorySchema.shape.live,
+  passes: taskHistorySchema.shape.passes,
 }).strict();
 export type TaskHistoryWindowDTO = z.infer<typeof taskHistoryWindowSchema>;
 

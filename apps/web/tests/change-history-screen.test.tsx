@@ -1240,7 +1240,7 @@ describe("ChangeHistoryFace screen behavior", () => {
           entry: sampleEntries[1]!,
           changes: [
             { label: "savedVersion", before: "2", after: "1" },
-            { label: "limits", before: JSON.stringify({ perDay: 2, aiCallsPerDay: 20, tasksPerRun: 0, timeoutMinutes: 10, waitForPrevious: true, cooldownMinutes: 0, until: null, timezone: "UTC" }), after: JSON.stringify({ perDay: 1, aiCallsPerDay: 20, tasksPerRun: 0, timeoutMinutes: 10, waitForPrevious: true, cooldownMinutes: 0, until: null, timezone: "UTC" }) },
+            { label: "limits", before: JSON.stringify({ perDay: 2, aiCallsPerDay: 20, tasksPerRun: 0, timeoutMinutes: 10, valueWithinSeconds: null, waitForPrevious: true, cooldownMinutes: 0, until: null, timezone: "UTC" }), after: JSON.stringify({ perDay: 1, aiCallsPerDay: 20, tasksPerRun: 0, timeoutMinutes: 10, valueWithinSeconds: null, waitForPrevious: true, cooldownMinutes: 0, until: null, timezone: "UTC" }) },
             { label: "code", before: JSON.stringify([{ path: "main.ts", source: "const hour = 10;\n" }]), after: JSON.stringify([{ path: "main.ts", source: "const hour = 9;\n" }]) },
           ],
           status: "ready",

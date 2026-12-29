@@ -47,7 +47,7 @@ function toAiUsage(uses: readonly string[] | null): { use?: "agent" | "coordinat
 
 /** A trigger with nothing to narrow it by has no `where`. */
 const whenOf = (when: AutomationVersion["facts"]["when"]): Version["facts"]["when"] =>
-  ({ ...when, on: when.on.map(({ event, where }) => ({ event, where: record(where) })) });
+  ({ ...when, on: when.on.map(({ event, before, where }) => ({ event, before, where: record(where) })) });
 
 /**
  * The facts of a version. An AI row is said by the call it records (its purpose and use) and the AI it resolves to.

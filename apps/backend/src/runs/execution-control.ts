@@ -37,6 +37,7 @@ import { aiHolds, heldAi, laterRows, startableAis, type AiHold } from './ai-hold
 import { defaultCoordinatorAiStack } from '../control/model-rules.js';
 import type { AgentsSettings } from '../agents-settings.js';
 import { strictResume, strictResumeValid } from '../control/resume-stop.js';
+import { passRequestWords } from '../automations/request-pass.js';
 import { scopedSettingsOfTasks } from '../control/scoped-settings.js';
 
 /**
@@ -284,6 +285,8 @@ export function planInputs(store: RunStore): void {
         } else session = taskInputSession(runs, next, run);
         if (next.stop_requested || !session || !compatibleFallbacks(store.connection, run, next) ||
           heldForJoin(store.connection, holds ??= aiHolds(store.connection, Date.now()), run, next, config)) { if (isCoordinatorRun(next)) continue; break; }
+        // Words sent later never overtake ones still on their way through the automations.
+        if (!passRequestWords(store.connection, store.root, next)) break;
         const promptRow = store.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(runNumber(next.id));
         const prompt = promptRow ? String(promptRow.prompt) : null;
         if (!prompt) break;

@@ -1,25 +1,20 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test, type TestContext } from 'node:test';
-import { setTimeout as delay } from 'node:timers/promises';
+import { test } from 'node:test';
 import { stringify } from 'yaml';
 import {
   automationCalendarSchema, automationProgramListResultSchema, automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema, automationProgramRunsViewSchema,
-  automationProgramViewResultSchema, automationProgramViewSchema, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationWrittenEvent, type AutomationBundle, type AutomationConfig, type AutomationProgramView,
+  automationProgramViewResultSchema, automationProgramViewSchema, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationWrittenEvent, type AutomationConfig, type AutomationProgramView,
 } from '@alpacawork/contract/automation-program';
 import { readBundleAutomation } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { bundleNowRead, bundleNowWrite } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
 import { pruneBundleHistory } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
-import { taskEventTail } from '@alpacawork/backend/test-dist/control/task-history.js';
-import { startServer, type ServerOptions } from '@alpacawork/backend/test-dist/receiver/server.js';
 import { fixtureAgentSetting } from './helpers/agent-stub.ts';
-import { installAutomationAiStub } from './helpers/automation-ai-stub.ts';
-import { commandFetch } from './helpers/command-fetch.ts';
 import { postScopedSettings, setScopedSettings } from './helpers/scoped-settings.ts';
 import { scopedSettingsResultSchema } from '@alpacawork/contract';
-import { taskFlow } from './task-flow.fixture.ts';
+import { automationFlow as fixture, bundle, eventually } from './automation-flow.fixture.ts';
 
 const schedule: AutomationConfig = {
   on: { event: 'schedule', where: { cron: '0 0 1 1 *' } }, timezone: 'UTC', limits: { perDay: 5 },
@@ -27,114 +22,10 @@ const schedule: AutomationConfig = {
 const completed: AutomationConfig = {
   on: { event: 'task', where: { action: 'done' } }, timezone: 'UTC', limits: { perDay: 5 },
 };
-const bundle = (config: AutomationConfig, source: string): AutomationBundle => [{
-  path: 'main.ts', source: `export const config = ${JSON.stringify(config)};\n${source}`,
-}];
 const summaryBundle = (config: AutomationConfig, summary: string) => bundle(config, `
   /** Report one result. */
   export async function run() { return { summary: ${JSON.stringify(summary)} }; }
 `);
-
-async function eventually<T>(read: () => T | Promise<T>, ready: (value: T) => boolean): Promise<T> {
-  const deadline = performance.now() + 8_000;
-  for (;;) {
-    const value = await read();
-    if (ready(value)) return value;
-    if (performance.now() >= deadline) assert.fail(`Expected the automation to progress. Last value: ${JSON.stringify(value)}`);
-    await delay(25);
-  }
-}
-
-async function fixture(t: TestContext, ai = false, options?: Partial<Pick<ServerOptions, 'verifyAutomationHttp'>>) {
-  const environment = new Map(['PATH', 'CLAUDE_CONFIG_DIR', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'ALPACAWORK_MANAGED_RELEASES']
-    .map(name => [name, process.env[name]]));
-  const cleanups: (() => void)[] = [];
-  let cache: string | undefined;
-  let server: Awaited<ReturnType<typeof startServer>> | undefined;
-  t.after(async () => {
-    try { await server?.close(); }
-    finally {
-      try {
-        // Materialized bundle directories are intentionally read-only while serving.
-        if (cache && existsSync(cache)) {
-          for (const entry of readdirSync(cache, { recursive: true, withFileTypes: true })) {
-            if (entry.isDirectory()) chmodSync(join(entry.parentPath, entry.name), 0o700);
-          }
-        }
-        for (const clean of cleanups.reverse()) clean();
-      } finally {
-        for (const [name, value] of environment) {
-          if (value === undefined) delete process.env[name];
-          else process.env[name] = value;
-        }
-      }
-    }
-  });
-  const flow = await taskFlow({ after: clean => cleanups.push(clean) });
-  cache = join(flow.root, '.automations');
-  process.env.XDG_CONFIG_HOME = join(flow.root, 'config');
-  process.env.XDG_STATE_HOME = join(flow.root, 'state');
-  process.env.CLAUDE_CONFIG_DIR = join(flow.root, 'claude-settings');
-  delete process.env.ALPACAWORK_MANAGED_RELEASES;
-  const stub = installAutomationAiStub(flow.root, { reply: 'Yes', logPrompts: true });
-  process.env.PATH = stub.path;
-  if (ai) {
-    const fake = fixtureAgentSetting('claude');
-    fake.params = Object.fromEntries(Object.keys(fake.params).map(key => [key, []]));
-    writeFileSync(join(flow.root, 'config.yaml'), stringify({ agents: { fake, review: fixtureAgentSetting('claude') } }));
-  }
-  async function start() {
-    server = await startServer(flow.root, 0, { hostSource: { supported: false, platform: 'test' }, ...(options?.verifyAutomationHttp ? { verifyAutomationHttp: options.verifyAutomationHttp } : {}) });
-  }
-  await start();
-  function sendRaw(command: string, body: string | undefined, query: Record<string, string> = {}): Promise<Response> {
-    const url = new URL('/api/commands/automation/' + command, server!.url);
-    url.search = new URLSearchParams(query).toString();
-    return commandFetch(url, body && {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body,
-    });
-  }
-  function send(command: string, input?: object, query: Record<string, string> = {}): Promise<Response> {
-    return sendRaw(command, input && JSON.stringify(input), query);
-  }
-  async function request(command: string, input?: object, query?: Record<string, string>): Promise<unknown> {
-    const response = await send(command, input, query);
-    const body = await response.text();
-    assert.equal(response.status, 200, body);
-    return JSON.parse(body);
-  }
-  async function edit(command: string, input: object) {
-    const result = await request(command, input);
-    assert.ok(result && typeof result === 'object' && 'automation' in result);
-    return automationProgramViewSchema.parse(result.automation);
-  }
-  const create = (name: string, files: AutomationBundle) => edit('new', { name, under: flow.project, files, reason: 'Synthetic setup' });
-  const enable = (draft: AutomationProgramView) =>
-    edit('enable', { automation: draft.id, expectedHash: draft.hash, reason: 'Synthetic setup' });
-  const save = (draft: AutomationProgramView, files: AutomationBundle) =>
-    edit('save', { automation: draft.id, expectedHash: draft.hash, files, reason: 'Synthetic setup' });
-  const setApproval = (draft: AutomationProgramView, approval: 'inherit' | 'manual' | 'auto') =>
-    edit('approval/set', { automation: draft.id, expectedHash: draft.hash, approval, reason: 'Synthetic approval' });
-  const runs = async (automation: string) => automationProgramRunsViewSchema.parse(await request('run/list', undefined, { automation })).runs;
-  const runNow = async (automation: string) => automationProgramRunReceiptSchema.parse(await request('run/now', { automation })).run;
-  async function complete(title: string) {
-    const seat = await flow.work(await flow.task(title));
-    await flow.report(seat, 'done');
-    flow.end(seat);
-    return seat.id;
-  }
-  async function waitForEvents(automation: string) {
-    // Wait for the event consumer to commit before asserting that nothing launched.
-    const tail = bundleNowRead(flow.root, taskEventTail);
-    await eventually(() => bundleNowRead(flow.root, db => readBundleAutomation(db, automation).eventAfter),
-      current => current !== null && current >= tail);
-  }
-  async function restart() {
-    await server!.close();
-    await start();
-  }
-  return { ...flow, get url() { return server!.url; }, send, sendRaw, request, create, enable, edit, save, setApproval, runs, runNow, complete, waitForEvents, restart, get prompts() { return stub.readPrompts(); } };
-}
 
 test('trigger commands share the receipt limit and replay saved operations at capacity', async t => {
   const f = await fixture(t);
@@ -408,6 +299,95 @@ test('a graceful restart records an interrupted automation and exposes its failu
   assert.equal(failure?.reasonKind, 'interrupted');
 });
 
+test('what run() returns becomes the result, from nothing to a report', { timeout: 20_000 }, async t => {
+  const f = await fixture(t);
+  const long = 'x'.repeat(20_000);
+  const cases: [name: string, returned: string, expected: { summary: string | null; report: string | null; delivery: string | null }][] = [
+    ['Nothing', 'undefined', { summary: null, report: null, delivery: null }],
+    ['One line', `' Two tasks wait. '`, { summary: 'Two tasks wait.', report: null, delivery: null }],
+    ['Several lines', `'Two tasks wait.\\n\\n- T1\\n- T2'`, { summary: 'Two tasks wait.', report: 'Two tasks wait.\n\n- T1\n- T2', delivery: 'list' }],
+    ['Too long', JSON.stringify(long), { summary: 'x'.repeat(299) + '…', report: 'x'.repeat(16_381) + '…', delivery: 'list' }],
+  ];
+  await Promise.all(cases.map(async ([name, returned, expected]) => {
+    const automation = await f.enable(await f.create(name, bundle(schedule, `
+      /** Return one result. */
+      export const run = () => ${returned};
+    `)));
+    const { number } = await f.runNow(automation.id);
+    await eventually(() => f.runs(automation.id), rows => rows[0]?.finishedAt != null);
+    const { run } = automationProgramRunViewSchema.parse(await f.request('run/get', undefined, { automation: automation.id, number: String(number) }));
+    assert.equal(run.state, 'done', name);
+    assert.deepEqual({ summary: run.summary, report: run.report, delivery: run.delivery }, expected, name);
+  }));
+});
+
+test('work a program did not await goes on after its result without holding a slot', { timeout: 30_000 }, async t => {
+  const f = await fixture(t);
+  const gate = join(f.root, 'finish-background');
+  const waiting = `
+    import { existsSync } from 'node:fs';
+    import { setTimeout as delay } from 'node:timers/promises';
+    const opened = async () => { while (!existsSync(${JSON.stringify(gate)})) await delay(20); };
+  `;
+  const background = await f.enable(await f.create('Go on in the background', bundle({ ...schedule, limits: { perDay: 20 } }, `${waiting}
+    async function later(context) {
+      await opened();
+      const { tasks } = await context.tasks.list({ limit: 1 });
+      console.log('listed ' + tasks.length);
+    }
+    /** Return first and look at the tasks later. */
+    export async function run(_event, context) {
+      void later(context);
+      void Promise.reject(new Error('A stray failure'));
+      return 'Returned';
+    }
+  `)));
+  const read = async (number: number) => automationProgramRunViewSchema.parse(
+    await f.request('run/get', undefined, { automation: background.id, number: String(number) })).run;
+  const goesOn = (number: number) => eventually(() => read(number), run => run.phase === 'background');
+
+  // Four would fill every slot, and one automation runs one at a time, unless going on gives both back.
+  const numbers: number[] = [];
+  for (let index = 0; index < 8; index++) {
+    const { number } = await f.runNow(background.id);
+    const run = await goesOn(number);
+    assert.deepEqual([run.state, run.summary, run.finishedAt !== null], ['done', 'Returned', true]);
+    numbers.push(number);
+  }
+  const refused = await f.runNow(background.id);
+  const over = await eventually(() => read(refused.number), run => run.finishedAt !== null && run.phase === null);
+  assert.deepEqual([over.state, over.summary, over.reasonKind], ['done', 'Returned', 'background_limit']);
+
+  const [stopped, ...rest] = numbers;
+  const current = await read(stopped!);
+  await f.request('run/stop', { automation: background.id, number: stopped, expectedRunVersion: current.version });
+  const cancelled = await eventually(() => read(stopped!), run => run.phase === null);
+  assert.deepEqual([cancelled.state, cancelled.summary, cancelled.reasonKind], ['done', 'Returned', 'background_cancelled']);
+
+  writeFileSync(gate, '');
+  for (const number of rest) {
+    const run = await eventually(() => read(number), run => run.phase === null);
+    assert.deepEqual([run.state, run.summary, run.reasonKind, run.error?.message], ['done', 'Returned', 'background_failed', 'A stray failure']);
+    assert.deepEqual(run.operations.map(({ name, outcome }) => [name, outcome]), [['tasks.list', 'done']]);
+    assert.match(run.output.map(({ text }) => text).join(''), /listed 0/);
+  }
+  const view = automationProgramViewSchema.parse((await f.request('get', undefined, { automation: background.id }) as { automation: unknown }).automation);
+  assert.deepEqual([view.enabled, view.attention], [true, []], 'failures after a result neither ask for attention nor turn it off');
+});
+
+test('a restart keeps the result of a run whose work was still going on', { timeout: 20_000 }, async t => {
+  const f = await fixture(t);
+  const automation = await f.enable(await f.create('Restart in the background', bundle(schedule, `
+    /** Leave a timer behind. */
+    export const run = () => { setTimeout(() => {}, 60_000); return 'Returned'; };
+  `)));
+  await f.runNow(automation.id);
+  await eventually(() => f.runs(automation.id), rows => rows[0]?.phase === 'background');
+  await f.restart();
+  const [run] = await f.runs(automation.id);
+  assert.deepEqual([run?.state, run?.phase, run?.summary, run?.reasonKind], ['done', null, 'Returned', 'background_interrupted']);
+});
+
 test('run history separates a program message from an unavailable AI and its failed operation', { timeout: 20_000 }, async t => {
   const f = await fixture(t, true);
   const ownMessage = 'The backup is unusually small';
@@ -458,6 +438,8 @@ test('a finished run does not ask for attention while its process is being stopp
     export async function run() {
       const child = spawn('/bin/sh', ['-c', "trap '' TERM; echo ready; sleep 1"], { stdio: ['ignore', 'pipe', 'ignore'] });
       await once(child.stdout, 'data');
+      child.unref();
+      child.stdout.destroy();
       return { summary: 'Done' };
     }
   `)));

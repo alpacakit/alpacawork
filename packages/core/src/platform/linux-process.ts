@@ -4,7 +4,7 @@ import { basename, delimiter, isAbsolute, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { hasCode } from '../errors.js';
 import type { RunProcess, HostAdapter } from './types.js';
-import { posixRun, processDescendants, spawnInheritedManager, spawnDetached, captureGroup } from './posix-process.js';
+import { nestedMembers, posixRun, processDescendants, spawnInheritedManager, spawnDetached, captureGroup } from './posix-process.js';
 
 /**
  * systemd stops every process in a service's cgroup with the service. A process given a `unit` therefore starts
@@ -68,14 +68,14 @@ function shebang(path: string): [string | null, string | undefined] {
 }
 
 /** Field 22 is the incarnation; read all metadata from that same /proc stat row. */
-function processStat(pid: number): { state: string; parent: number; session: number; started: string } | null {
+function processStat(pid: number): { state: string; parent: number; group: number; session: number; started: string } | null {
   let stat: string;
   try { stat = readFileSync(`/proc/${pid}/stat`, 'utf8'); }
   catch (error) { if (hasCode(error, 'ENOENT') || hasCode(error, 'ESRCH')) return null; throw error; }
   const fields = stat.slice(stat.lastIndexOf(')') + 2).split(' ');
   const started = fields[19];
   if (!started) throw new Error(`Invalid process stat for PID ${pid}`);
-  return { state: fields[0]!, parent: Number(fields[1]), session: Number(fields[3]), started };
+  return { state: fields[0]!, parent: Number(fields[1]), group: Number(fields[2]), session: Number(fields[3]), started };
 }
 
 /** cgroup v2 names a process's group on its `0::` line, and systemd names a scope's group after the unit. */
@@ -127,7 +127,11 @@ export const linuxRun: HostAdapter['run'] = {
     return spawnInheritedManager(detachInUnit, command, args, options, lock, unit);
   },
   receiveManagerLock: posixRun.receiveManagerLock,
-  groupProcesses: posixRun.groupProcesses,
+  // Starting ps would hold a server up for longer than reading these does.
+  async groupProcesses(group) {
+    return nestedMembers(this, group)?.map(process => process.pid) ?? readdirSync('/proc').filter(entry => /^\d+$/.test(entry)).map(Number)
+      .filter(pid => { const stat = processStat(pid); return stat?.group === group.pid && stat.state !== 'Z' && stat.state !== 'X'; });
+  },
   commandProcesses(root, scope) {
     clockTicks ??= Number(execFileSync('getconf', ['CLK_TCK'], { encoding: 'utf8', timeout: 5000 }).trim());
     if (!(clockTicks > 0)) throw new Error('Invalid host clock tick rate');

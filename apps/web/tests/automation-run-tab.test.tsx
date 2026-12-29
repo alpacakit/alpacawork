@@ -40,7 +40,7 @@ test("automation addresses parse and round-trip", () => {
 const taskEventVersion = () => {
   const base = version();
   return { ...base, docs: { ...base.docs, run: { ...base.docs.run, summary: "Registers reusable guidance as a task" } },
-    facts: { ...base.facts, when: { on: [{ event: "request" as const, where: {} }], filter: null } } };
+    facts: { ...base.facts, when: { on: [{ event: "request" as const, before: false, where: {} }], filter: null } } };
 };
 
 function seedRun(data: ReturnType<typeof screenData>) {

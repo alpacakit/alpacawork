@@ -31,8 +31,8 @@ const version = {
   digest, contractVersion: 3, savedAt: at, savedBy: null,
   files: [{ path: 'main.ts', bytes: 10 }],
   facts: {
-    when: { on: [{ event: 'signal', where: {} }], filter: null },
-    limits: { perDay: 10, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10,
+    when: { on: [{ event: 'signal', before: false, where: {} }], filter: null },
+    limits: { perDay: 10, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, valueWithinSeconds: 30,
       aiCallsPerDay: 20, tasksPerRun: 0, timezone: 'UTC' },
     ai: [], outside: [], directNetwork: false, coordinator: false,
   },

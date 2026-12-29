@@ -93,3 +93,20 @@ export function splitAutomationInputNote(text: string): { words: string; task: s
   const found = inputNoteAtEnd.exec(text);
   return found ? { words: text.slice(0, found.index), task: found[1]!, request: found[2]! } : { words: text, task: null, request: null };
 }
+
+/** Where a value went through automations before it arrived, as the screen says it under the words. */
+export const automationPassMarkSchema = z.strictObject({
+  id: z.uuid(), kind: z.enum(['request', 'question', 'report', 'comment', 'reply']),
+  /** The History record, or the Run of a reply, that the words belong to; null while a command still waits to record them. */
+  record: z.string().nullable(),
+  /** What a command waits to record is called, as nothing on the screen shows it yet. */
+  title: z.string().nullable(),
+  passing: z.boolean(), changed: z.boolean(), at: date,
+  steps: z.array(z.strictObject({
+    automation: z.strictObject({ id: automationIdSchema, name: z.string() }), run: revision.nullable(),
+    outcome: z.enum(['changed', 'unchanged', 'declined', 'skipped', 'failed', 'rejected']).nullable(), reasonKind: z.string().nullable(),
+  })),
+});
+export type AutomationPassMark = z.infer<typeof automationPassMarkSchema>;
+export const automationPassInput = z.strictObject({ pass: z.uuid() });
+export const automationPassAsWrittenResultSchema = z.strictObject({ asWritten: z.boolean() });

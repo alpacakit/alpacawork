@@ -7,7 +7,7 @@ import { backendEntry } from '../app-paths.js';
 import { terminateRecordedGroup } from '../runs/termination.js';
 import {
   AlpacaworkError, BUNDLE_STOP_GRACE_MS, BUNDLE_CONDITION_MS, PhaseClock, bundleError, bundleReply,
-  type BundleControl, type BundleLaunch, type BundleMessage, type BundleOutcome, type BundleOutput,
+  type BackgroundEnd, type BundleControl, type BundleLaunch, type BundleMessage, type BundleOutcome, type BundleOutput,
   type BundlePhase, type OperationCallOptions, type OperationFailure, type RunPermission, type ConditionResult,
 } from './bundle-ipc.js';
 
@@ -29,9 +29,11 @@ export type BundleCallbacks = {
     number?: number,
     options?: OperationCallOptions,
   ): Awaitable<unknown>;
+  /** The program returned while work it did not await goes on. Answers whether that work may continue. */
+  returned?: (outcome: BundleOutcome) => Awaitable<boolean>;
   beforeStopping?: (result: ObservedBundleResult) => Promise<void>;
 };
-export type ObservedBundleResult = Pick<BundleCompletion, 'abortedBySignal' | 'completedAt' | 'timedOut' | 'outcome' | 'outputTail'>;
+export type ObservedBundleResult = Pick<BundleCompletion, 'abortedBySignal' | 'completedAt' | 'timedOut' | 'outcome' | 'ended' | 'outputTail'>;
 export type BundleCompletion = {
   stopped: boolean;
   abortedBySignal: boolean;
@@ -42,6 +44,8 @@ export type BundleCompletion = {
   signal: string | null;
   outputTail: BundleOutput[];
   outcome: BundleOutcome | null;
+  /** How the work left going on after the outcome ended, or null when it was cut short. */
+  ended: BackgroundEnd | null;
 };
 
 class OutputTail {
@@ -113,7 +117,7 @@ export async function recoverAutomationBundle(identity: BundleIdentity): Promise
 export async function runAutomationBundle(launch: BundleLaunch, callbacks: BundleCallbacks, signal?: AbortSignal,
   runner = backendEntry('automation-bundle'), clock = new PhaseClock()): Promise<BundleCompletion> {
   if (signal?.aborted) return {
-    stopped: true, abortedBySignal: true, completedAt: Date.now(), timedOut: false, phase: 'condition', exitCode: null, signal: null, outputTail: [], outcome: null,
+    stopped: true, abortedBySignal: true, completedAt: Date.now(), timedOut: false, phase: 'condition', exitCode: null, signal: null, outputTail: [], outcome: null, ended: null,
   };
 
   const { child, group } = platform.run.spawnGroup(process.execPath, [runner], {
@@ -140,6 +144,7 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
   let completedAt: number | null = null;
   let sequence = 0;
   let outcome: BundleOutcome | null = null;
+  let ended: BackgroundEnd | null = null;
   const operations = new AbortController();
   const activeOperations = new Map<number, AbortController>();
   const finished = bundleReply<void>();
@@ -247,7 +252,13 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
         return;
       }
       case 'outcome':
-        if (admitted) { outcome = message.outcome; done(); }
+        if (!admitted || outcome) return;
+        outcome = message.outcome;
+        ended = message.ended;
+        if (ended || callbacks.returned && !await callbacks.returned(outcome)) done();
+        return;
+      case 'ended':
+        if (outcome) { ended = message.ended; done(); }
         return;
       case 'timeout':
         if (admitted && message.phase === phase) expire();
@@ -267,7 +278,7 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
   clock.stop();
   signal?.removeEventListener('abort', cancel);
   try {
-    await callbacks.beforeStopping?.({ abortedBySignal, completedAt: completedAt!, timedOut, outcome, outputTail: output.snapshot() });
+    await callbacks.beforeStopping?.({ abortedBySignal, completedAt: completedAt!, timedOut, outcome, ended, outputTail: output.snapshot() });
   } catch (error) {
     console.error('Could not save the automation outcome before stopping', error);
   }
@@ -285,5 +296,5 @@ export async function runAutomationBundle(launch: BundleLaunch, callbacks: Bundl
   if (child.connected) child.disconnect();
   child.stdout?.destroy();
   child.stderr?.destroy();
-  return { stopped, abortedBySignal, completedAt: completedAt!, timedOut, phase, exitCode: child.exitCode, signal: child.signalCode, outcome, outputTail: output.result() };
+  return { stopped, abortedBySignal, completedAt: completedAt!, timedOut, phase, exitCode: child.exitCode, signal: child.signalCode, outcome, ended, outputTail: output.result() };
 }

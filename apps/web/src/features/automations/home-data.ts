@@ -1,10 +1,11 @@
 import type { TFunction } from "i18next";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { z } from "zod";
 import { commandRoute } from "@alpacawork/contract/command-path";
-import { automationInputResultSchema } from "@alpacawork/contract/automation";
+import { automationInputResultSchema, automationPassAsWrittenResultSchema } from "@alpacawork/contract/automation";
+import { workspaceWriteBasis } from "@/data/connection";
 import { api } from "@/data/resources";
 import { useProjects, useWorkspaceInfo } from "@/data/queries";
 import { useFrameSelector, useWorkspaceSelector } from "@/data/workspace-store";
@@ -29,6 +30,19 @@ async function fetchAutomation<Raw, Out>(
   const runtime = automationRuntimeModule.load();
   const answer = await api.request(path, runtime.then(schemaOf), signal);
   return map(answer, await runtime);
+}
+
+/** One value as it was written and as it arrived. Read on a press: neither changes once it has arrived. */
+export function usePassView(pass: string) {
+  const root = useWorkspaceInfo(info => info.root);
+  return useQuery({ queryKey: ["automation-pass", root, pass], enabled: !!root, staleTime: Infinity,
+    queryFn: ({ signal }) => fetchAutomation(`${commandRoute("automation/pass/get")}?pass=${pass}`, mod => mod.automationPassViewSchema, view => view, signal) });
+}
+
+/** Stops waiting for the automations: the words go on as they were written. */
+export function usePassAsWritten() {
+  return useMutation({ mutationFn: (pass: string) =>
+    api.request(commandRoute("automation/pass/as-written"), automationPassAsWrittenResultSchema, undefined, { pass }, crypto.randomUUID(), workspaceWriteBasis()) });
 }
 
 /**

@@ -81,6 +81,7 @@ import {
   reportNoteKey,
 } from "./markdown-gallery";
 import { splitAutomationInputNote } from "@alpacawork/contract/automation";
+import { HistoryPassMarks, RecordPassMarks, UnrecordedPassMarks } from "@/features/automations/PassMarks";
 import { HandedInput } from "@/features/automations/RunInput";
 import { fenceLabel } from "./embeds";
 import { drawNear, useNearRows } from "./near-rows";
@@ -944,12 +945,13 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
   const askedLive = useMemo((): AskedLiveCard | null => !placed && askedNow
     ? { task, liveTurn, liveWorkingTurn, named: unplacedNamed } : null,
     [placed, askedNow, task, liveTurn, liveWorkingTurn, unplacedNamed]);
-  const feed = <WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-feed-tight={tightAtMount ? "" : undefined} data-history-ready={historyReady} data-history-exhausted={historyReady && historySearch === "end"} aria-busy={history.isPending || history.isFetchingNextPage} className="group/feed pb-6">
+  const feed = <HistoryPassMarks passes={pages?.[0]?.passes}><WaitFrom.Provider value={waitOf}><div ref={arriving} data-report-feed data-feed-tight={tightAtMount ? "" : undefined} data-history-ready={historyReady} data-history-exhausted={historyReady && historySearch === "end"} aria-busy={history.isPending || history.isFetchingNextPage} className="group/feed pb-6">
       <FeedWords.Provider value={words}><Today.Provider value={today}><TaskChecklist taskId={task.id} last={pages?.[0]?.checklist} emptyReady={task.kind === "task" && (heads.size > 0 || !!liveTurn)}>
       {task.userQuestions === null && <ReadFailure what={t('reportFeed.questionsUnavailable')} />}
       {task.userReviews === null && <ReadFailure what={t('reportFeed.reviewsUnavailable')} />}
       {activeGallery && <UrlImageSlider images={activeGallery} />}
       <FeedAgentNames historyNames={agentNames}><FeedTask.Provider value={task}><DeliverableOverrideStoreContext.Provider value={deliverableOverrides}><FeedChosenContext.Provider value={chosenStore}><FeedHoldKeys.Provider value={holdFoldKeys}>
+      <UnrecordedPassMarks className="ml-(--lead) px-card pt-3" />
       <ol ref={feedList} className="relative m-0 flex list-none flex-col p-0 pt-4 empty:pt-0 before:absolute before:inset-y-0 before:left-(--rail) before:w-px before:-translate-x-1/2 before:bg-line empty:before:hidden [--gutter:var(--lead)] [--rail:calc(var(--lead)/2)] [--ground-room:--spacing(2)] narrow:[--ground-room:--spacing(3)]">
       {/* The work going on stands in its turn once that turn is drawn (FeedTurnSection); until then, at the top, or under the
           turn of a question or review waiting on you that it asked (askedNow). */}
@@ -972,7 +974,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
     {failure && (historyRead.assessment.state === 'refused' ? <ReadFailure error={failure} retry={historyRead.retry} /> : offline ? (!history.data || history.isFetchNextPageError) && <ReadNote kind="absent" />
       : <ReadFailure error={failure} retry={historyRead.retry} />)}
     <div ref={bottom} />
-  </div></WaitFrom.Provider>;
+  </div></WaitFrom.Provider></HistoryPassMarks>;
   return feed;
 });
 
@@ -1658,6 +1660,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
       {/* Copy lives inside the disclosure so the first line keeps its width in both states. */}
       {copy && <BodyCopy text={copy} />}
     </div>}</DisclosureBody>
+    {!reply && <RecordPassMarks record={report.id} className="px-card pb-3" />}
     {hasFooter && (framed ? (
       <div data-turn-footer-tray data-row-cut="" data-fold-surface="" className="stack-group overflow-clip rounded-b-(--corner-inner) border-t border-line bg-history-tray-ground">
         {footerChecks}

@@ -1,6 +1,6 @@
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { automationHookResultSchema } from "@alpacawork/contract/automation";
-import { automationApprovalSetResultSchema, automationFolderPath, automationCalendarSchema, automationEventKindSchema, automationEvents, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type AutomationApprovalSettingInput, type AutomationResultChoice, type ProgramAutomationEvent, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialExpiredDetailSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunViewSchema,
+import { automationApprovalSetResultSchema, automationFolderPath, automationCalendarSchema, automationEventKindSchema, automationTriggerExample, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type AutomationApprovalSettingInput, type AutomationResultChoice, type ProgramAutomationEvent, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialExpiredDetailSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunViewSchema,
   automationLatestResultsViewSchema, automationProgramViewResultSchema, automationRunResultsViewSchema, automationDeleteResultSchema } from "@alpacawork/contract/automation-program";
 import { taskStateSchema } from "@alpacawork/contract/fields";
 import { z } from "zod";
@@ -457,8 +457,7 @@ export function writtenEvent(kind: string, written: string, at = new Date().toIS
 /** Start from the newest matching event, or its first trigger if there is no example yet. */
 export function eventTemplate(when: Automation["latest"]["facts"]["when"], sample?: z.infer<typeof automationTrialCandidatesResultSchema>["example"]): string {
   if (sample !== null && sample !== undefined) return JSON.stringify(sample, null, 2);
-  const { event, where } = when.on[0]!;
-  return JSON.stringify(automationEvents[event].example(new Date().toISOString(), where as never), null, 2);
+  return JSON.stringify(automationTriggerExample(when.on[0]!, new Date().toISOString()), null, 2);
 }
 
 export const trialPreviewExpired = (error: unknown) => error instanceof ApiError && error.code === "conflict"

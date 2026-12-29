@@ -56,7 +56,7 @@ import { localDay, type Result, type ResultFilter } from "./results";
 import { RunPages } from "./RunPage";
 import { ResultFilters, resultView, RunResults } from "./RunResults";
 import { missingDestination, type Automation, type Doc, type Version } from "./shape";
-import { aiName, aiPills, limitItems, nextText, programFailed, reasonText, statsDurationText, whenNotes, whenText } from "./words";
+import { aiName, aiPills, limitItems, nextText, programFailed, reasonText, statsDurationText, whenNotes, whenText, changesTexts } from "./words";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
 import { UnifiedFileDiff } from "@/features/reader/diff/DiffPages";
 import { DiffPieces } from "@/features/reader/diff/DiffPieces";
@@ -306,7 +306,8 @@ function AutomationMetaTags({ automation, numbered, draft, banded, onRead, onTry
       {draft
         ? <AutomationMark automation={automation} />
         : <>
-          <ResultChoice automation={automation} brief={given > 2} />
+          {/* What it returns goes on in place of the words, not to the list of results. */}
+          {!(automation.live ?? automation.latest).facts.when.on.some(({ before }) => before) && <ResultChoice automation={automation} brief={given > 2} />}
           {showAwaiting && <Tag data-automation-mark="awaiting" className="flex-none text-turn">{t("mark.awaiting")}</Tag>}
         </>}
       {/* The number's globe says it already. */}
@@ -538,7 +539,7 @@ function VersionDiff({ id, before, after }: { id: string; before: string; after:
 
 /** What turning on would do, and the button that does it. */
 function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?: () => void }) {
-  const { t } = useTranslation("automations");
+  const { t, i18n } = useTranslation("automations");
   const act = useAutomationAct();
   const busy = useAutomationBusy(automation.id);
   const writeDisabled = useWriteDisabled();
@@ -546,7 +547,7 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
   const missing = missingDestination(latest);
   const [reason, setReason] = useState("");
   const held = writeDisabled || busy || missing;
-  const intents = latest.preview?.intents ?? [];
+  const intents = latest.preview?.intents ?? [], changes = changesTexts(t, latest.facts.when, i18n.language);
   const block = missing ? t("band.destinationsMissing") : null;
   // While a destination is being entered, a phone shows its form in place of turning on, which waits for it.
   const [entering, setEntering] = useState(0);
@@ -564,6 +565,7 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
     {base && <NewVersion id={automation.id} latest={latest} base={base} />}
     <SummaryGrid stackOnNarrow className="my-2 text-sm empty:hidden">
       {missing && latest.facts.outside.length > 0 && <Fact name={t("about.destinations")}><DestinationRows automation={automation} names={latest.facts.outside} onEnter={enter} /></Fact>}
+      {changes.length > 0 && <Fact name={t("band.changes")}>{changes.map(text => <p key={text} data-automation-changes className="m-0">{text}</p>)}</Fact>}
       {latest.facts.coordinator && <Fact name={t("band.coordinator")}><span data-automation-coordinator-access>{t("band.coordinatorNote")}</span></Fact>}
       {outsideEffects(latest).length > 0 && <Fact name={t("band.direct")}><DirectEffects version={latest} /></Fact>}
       {intents.length > 0 && <Fact name={t("band.tried")}>{intents.map((operation, at) => <IntentLine key={at} operation={operation} automation={automation} />)}</Fact>}

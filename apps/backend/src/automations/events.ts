@@ -10,7 +10,7 @@ import { publicOrigin } from './bundle-run-scope.js';
 import { questionItems } from './question-items.js';
 import { wordsPrefix } from './words-prefix.js';
 
-export type TaskProgramEvent = Extract<ProgramAutomationEvent, { task: unknown }>;
+export type TaskProgramEvent = Exclude<Extract<ProgramAutomationEvent, { task: unknown }>, { value: unknown } | { kind: 'reply' }>;
 /** One event read from the history, with its description before the cut that `event.description` has. */
 export type TaskEvent = { sequence: number; project: string; description: string; event: TaskProgramEvent };
 
@@ -154,6 +154,23 @@ function eventQuestion(db: DatabaseSync, question: Question): AutomationEventQue
       return { ...item, answer: part
         ? { kind: part.kind, choice: part.kind === 'choice' ? item.choices[part.choice - 1]!.name : null } : null };
     }) };
+}
+
+/** A question as the events about it describe it, as it stands now. */
+export function readEventQuestion(db: DatabaseSync, task: string, id: string): AutomationEventQuestion | null {
+  const log = db.prepare(`SELECT ${TASK_RECORD_COLUMNS} FROM task_log l ${TASK_RECORD_JOINS}
+    WHERE l.task_id=(SELECT id FROM tasks WHERE external_id=?) AND (l.kind IN ('asked','answered','question_withdrawn','question_expired')
+      OR json_extract(l.entry,'$.toState')='stopped') ORDER BY l.ordinal`).all(task).map(row => taskEvent(row, null));
+  const question = questionsOf(log).find(({ asked }) => asked.id === id);
+  return question ? eventQuestion(db, question) : null;
+}
+
+/** A Task as events describe it, as it stands now. */
+export function readEventTask(db: DatabaseSync, id: string): TaskProgramEvent['task'] | null {
+  const row = db.prepare(`SELECT t.external_id,t.title AS task_title,p.external_id AS project,${taskOrigin} AS task_origin,${parentTask} AS parent,t.base_state,
+    (SELECT json_extract(entry,'$.userRequested') FROM task_log WHERE task_id=t.id AND kind IN ('created','user_request_changed')
+      ORDER BY ordinal DESC LIMIT 1) AS task_requested FROM tasks t JOIN tasks p ON p.id=t.project_task_id WHERE t.external_id=? AND t.kind='task'`).get(id);
+  return row ? { ...taskFacts(row), state: row.base_state, userRequested: row.task_requested === 1 } as TaskProgramEvent['task'] : null;
 }
 
 function decodeEvent(db: DatabaseSync, actors: EventActors, source: Record<string, unknown>, includeWords = true): TaskEvent[] {
