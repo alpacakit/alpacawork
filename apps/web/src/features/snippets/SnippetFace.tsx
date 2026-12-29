@@ -7,10 +7,10 @@ import { cn } from '@/lib/utils';
 export const SNIPPET_COLUMNS = 'grid-cols-[fit-content(9rem)_minmax(0,1fr)_auto]';
 
 /**
- * A snippet on one row, the input's list and Settings' alike: what calls it leads, in ink. Two cells of the row's grid:
- * the texts of keyed ones line up, and one without a key takes both. A new one is unread (readInk): its words are bold and
- * in ink; once seen, its text steps back and its key keeps leading. `wraps`: its words run on to a
- * second line, and the text beside a key is a size smaller.
+ * A snippet's words, in the input's list and Settings' alike: what calls it leads, in ink. In a grid row they are two
+ * cells: the texts of keyed ones line up, and one without a key takes both. A new one is unread (readInk): its words are
+ * bold and in ink; once seen, its text steps back and its key keeps leading. `wraps`: its words run on to a second line,
+ * and the text beside a key is a size smaller.
  */
 export function SnippetFace({ snippet, shown, wraps = false }: { snippet: Snippet; shown: (id: string) => void; wraps?: boolean }) {
   const { key, text, unseen } = snippet, line = snippetLine(text), face = useSeen(snippet, shown), { t } = useTranslation('ui');
