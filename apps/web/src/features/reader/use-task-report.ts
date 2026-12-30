@@ -68,8 +68,10 @@ export function useTaskReportTarget(opening: ReportOpening, card: ReaderCard | n
   const entry = useWriteIntentStore(state => state.entries[key]), unavailable = useWriteIntentStore(state => state.unavailable);
   const busy = useWriteIntentStore(state => busyOnTask(state.entries, key));
   const status = intentStatus(entry);
-  const disabled = useWriteDisabled(task.id), submitted = useReaderTurnHeld(task);
-  const selectable = !disabled && !unavailable && !submitted && !busy && status !== 'pending' && status !== 'unconfirmed';
+  const unreachable = useWriteDisabled(task.id), submitted = useReaderTurnHeld(task);
+  /** Nothing of the person's own is under way on the task: a report can be made up, whether or not it can be sent now. */
+  const settled = !unavailable && !submitted && !busy && status !== 'pending' && status !== 'unconfirmed';
+  const selectable = !unreachable && settled;
   const ready = selectable && sameReadSession(client, boundary) && canSendWrites(basis);
   // Done's own attempt: an approval sent for this very version, apart from other reports on the task and earlier versions.
   const completion = entry?.draft?.choice === 'approve' && (entry.payload as { expectedTaskHash?: unknown }).expectedTaskHash === target.facts.hash
@@ -120,7 +122,7 @@ export function useTaskReportTarget(opening: ReportOpening, card: ReaderCard | n
   const unproven = status === 'unconfirmed' && !!entry && !!writeCheckFailure(root, entry.operationId);
   // Done whose result is unknown is not on its way: pressed again, it asks with the same operation (the notice's Check),
   // so the press needs no notice that may have been closed. Any other unknown write on the task still holds Done.
-  const recheck = completion === 'unconfirmed' && !unproven && !disabled && !unavailable && !busy;
+  const recheck = completion === 'unconfirmed' && !unproven && !unreachable && !unavailable && !busy;
   const completeReady = (selectable || recheck) && sameReadSession(client, boundary) && canSendWrites(basis);
   const complete = (): ReportSubmission => {
     if (!recheck) return submit('approve');
@@ -128,5 +130,5 @@ export function useTaskReportTarget(opening: ReportOpening, card: ReaderCard | n
     void result.catch(() => {});
     return { admission: 'retained', operationId: entry!.operationId, result };
   };
-  return { ready, completeReady, selectable, status, unproven, completion, key, complete, submit, check: () => checkDirectIntent(client, key) };
+  return { ready, completeReady, unreachable, settled, status, unproven, completion, key, complete, submit, check: () => checkDirectIntent(client, key) };
 }

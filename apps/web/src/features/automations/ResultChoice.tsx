@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { MenuTick, menuRow } from "@/components/ui/menu-rows";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { useWriteDisabled } from "@/data/queries";
+import { useSendDisabled } from "@/data/send-wait";
 import { moveMenuFocus } from "@/components/ui/menu-move";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
@@ -17,7 +17,7 @@ export function ResultChoice({ automation, brief }: { automation: Pick<Automatio
   const { t } = useTranslation("automations");
   const [open, setOpen] = useState(false);
   const save = useResultChoice(automation.id);
-  const writeDisabled = useWriteDisabled();
+  const writeDisabled = useSendDisabled();
   const { choice } = automation.results;
   const choices: { value: AutomationResultChoice; name: string; hint: string }[] = [
     { value: "urgent", name: t("results.choice.urgent"), hint: t("results.choice.urgentHint") },

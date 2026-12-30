@@ -11,10 +11,12 @@ import { SettingDisclosure } from "@/components/settings/SettingDisclosure";
 import { SettingFailure } from "@/components/settings/SettingReadFailure";
 import { Button } from "@/components/ui/button";
 import { SettingsActions, useDraftStatus } from "@/components/settings/SettingsActions";
+import { useSteadySend } from "@/data/send-wait";
 import { notify } from "@/lib/notify";
 import { FieldError, FieldHint } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { PendingRegion } from "@/components/ui/loadable";
+import { useHoldsOpening } from "@/components/ui/skeleton";
 import { useSettingsDraft } from "./settings-leave";
 import { AgentSettings } from './AgentSettings';
 import { AgentObservationsProvider } from './AgentSettingsExecutable';
@@ -27,7 +29,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api, resources } from '@/data/resources';
 import { ApiError, apiError } from "@/data/client";
 import type { Issue } from "@alpacawork/contract/problem";
-import { useAgentStatus, useServerSettings, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
+import { useAgentStatus, useServerSettings, useWorkspaceInfo, useWorkspaceWritable, useWriteDisabled } from "@/data/queries";
 import { useAnswerGuard } from "@/features/forms/answer-guard";
 import { SubmitButton, useServerForm, type ServerForm } from "@/features/forms/server-form";
 import { SettingsSaveError } from "./SettingsSaveError";
@@ -193,7 +195,7 @@ export function ServerDraftProvider({ show, children, readDraft, readConfig }: {
       applySettings(loaded);
   }, [loaded, hash, baseline, ready, canRefresh, applySettings]);
 
-  const actions = serverDraftActions({ dirty, writeDisabled, awaited: isSubmitting || reloadKind !== null, writes });
+  const actions = serverDraftActions({ dirty, writable: useWorkspaceWritable(), awaited: isSubmitting || reloadKind !== null, writes });
   const showRefusal = () => {
     const refused = (name: Parameters<typeof form.getFieldState>[0]) => form.getFieldState(name).invalid;
     if (refused('agents')) {
@@ -265,6 +267,8 @@ export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
   const { isSubmitting, errors } = useFormState({ control: form.control });
   const hasIssues = errors.root?.server || recovery?.unconfirmed || recovery?.failure;
   const draftStatus = useDraftStatus();
+  const drafted = useWatch({ control: form.control });
+  const steady = useSteadySend(useWriteDisabled(), () => drafted);
   if (!ready || (tab !== "ai" && !advancedOpen && !changed.length && !recovery && !isSubmitting && !hasIssues)) return null;
 
   const unconfirmed = recovery?.unconfirmed ?? false;
@@ -278,7 +282,7 @@ export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
       {recovery?.failure}
     </>}>
       <Button type="button" variant="outline" disabled={!actions.discard} onClick={discard}>{t("settings.discard")}</Button>
-      <SubmitButton form={form} disabled={!actions.save} label={t("settings.server.save")} onClick={save} />
+      <SubmitButton form={form} disabled={!actions.save || steady.disabled} label={t("settings.server.save")} onClick={steady.press(save)} />
     </SettingsActions>
   </SettingsFooter>;
 }
@@ -287,7 +291,8 @@ export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
  * Agent profiles and their executable settings.
  */
 export function AiSettingsTab() {
-  const { ready, readFailure, actions, environmentFile: { data: environmentFile }, form } = useServerDraft();
+  const { ready, readFailure, actions, environmentFile: { data: environmentFile, isLoading: environmentFileLoading }, form } = useServerDraft();
+  useHoldsOpening(environmentFileLoading);
   // Read beside the form, not as part of it: it waits on each agent's own checks.
   const status = useAgentStatus();
   // A refused save from General needs its field immediately, even on the first visit during inspection.

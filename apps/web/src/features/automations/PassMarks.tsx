@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import type { AutomationPassMark } from "@alpacawork/contract/automation";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody, InlineDisclosureMark } from "@/components/ui/disclosure";
-import { useWriteDisabled } from "@/data/queries";
+import { useSendDisabled } from "@/data/send-wait";
 import { makeRoomForTarget } from "@/features/coordinator/follow-task";
 import { WorkSeconds } from "@/features/coordinator/parts";
 import { openAutomationBeside } from "@/features/inbox/state";
@@ -42,7 +42,7 @@ function useSaid(passes: readonly AutomationPassMark[]) {
 /** The automation at work on the words, how long they have waited, and the way to let them go on as they are. */
 function Passing({ pass }: { pass: AutomationPassMark }) {
   const { t } = useTranslation("automations");
-  const disabled = useWriteDisabled(), asWritten = usePassAsWritten();
+  const disabled = useSendDisabled(), asWritten = usePassAsWritten();
   const name = named(pass.steps.find(({ outcome }) => outcome === null) ?? pass.steps.at(-1)!), { kind, title } = pass;
   return <div data-pass="passing" className={LINE}>
     <span role="status" className="min-w-0 [overflow-wrap:anywhere]">{title !== null && (kind === "report" || kind === "question" || kind === "comment") ? t(`pass.waiting.${kind}`, { name, title }) : t("pass.passing", { name })}</span>

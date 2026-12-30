@@ -22,6 +22,7 @@ import { WorkspaceBehaviorRows, WorkspacePushRows } from './ScopedSettings';
 import { resources } from '@/data/resources';
 import { useConnection } from '@/data/connection';
 import { HowItWorksPopup, howItWorksShown, useHowItWorksShown } from '@/features/chrome/HowItWorks';
+import { useSteadySend } from '@/data/send-wait';
 import { desktopShell } from '@/lib/desktop-shell';
 
 // A new pick can follow a pending save. An unresolved save must be checked first,
@@ -30,8 +31,9 @@ function useSettingRow(keys: readonly string[]) {
   const state = usePersonalSettings();
   const intents = keys.map(key => useWriteIntent(intentKey(state.root ?? '', `personal-setting:${key}`, null)));
   const denied = useWriteDisabled(resources.personalSettings(state.root ?? '').queryKey);
+  const { disabled: waiting } = useSteadySend(denied || state.status !== 'ready');
   const check = usePersonalSaveCheck(keys);
-  return { state, check, held: denied || state.status !== 'ready' || intents.some(intent => intent.status === 'unconfirmed') };
+  return { state, check, held: waiting || intents.some(intent => intent.status === 'unconfirmed') };
 }
 
 /** A setting of this person's: the theme from pictures of the page, every other one with its kind's control. */

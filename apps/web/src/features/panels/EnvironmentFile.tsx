@@ -5,12 +5,14 @@ import { SettingRow } from "@/components/settings/SettingRow";
 import { SettingReadFailure } from "@/components/settings/SettingReadFailure";
 import { useReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
+import { useHoldsOpening } from "@/components/ui/skeleton";
 import { api, useWorkspaceInfo } from "@/data/queries";
 import { PathHint } from "./PathHint";
 
 /**
  * What this server read of its environment file as it started: where the file is, whether it was read and which lines
  * set nothing. It changes only when the server restarts, so the first visit to AI or General reads it for both tabs.
+ * A tab that shows it holds its opening for it (useHoldsOpening).
  */
 export function useEnvironmentFile(enabled: boolean) {
   const root = useWorkspaceInfo((info) => info.root);
@@ -40,6 +42,7 @@ export function EnvironmentFileProblems({ file }: { file: EnvironmentFile | unde
 export function EnvironmentFileLine({ read }: { read: ReturnType<typeof useEnvironmentFile> }) {
   const { t } = useTranslation("panels");
   const failure = useReadFailure(read);
+  useHoldsOpening(read.isLoading);
   const file = read.data;
   if (!file) return failure.failed
     ? <SettingReadFailure what={t("environmentFile.loadError")} error={failure.error} retry={failure.retry} /> : null;

@@ -268,6 +268,15 @@ export function onPersonMove(listener: () => void) {
 let personMoveGuard: (move: () => void) => void = (move) => move();
 export function guardPersonMove(guard: (move: () => void) => void) { personMoveGuard = guard; }
 
+const stays = new Set<object>();
+/** Until the returned release, a person's move is not shown: the browser goes back to the step the screen shows. */
+export function stayOnStep() {
+  listen();
+  const stay = {};
+  stays.add(stay);
+  return () => { stays.delete(stay); };
+}
+
 /** Without the Navigation API, the browser is on its way back to the step the screen still shows. */
 let returning = false;
 
@@ -278,7 +287,8 @@ let returning = false;
 function showPersonMove(left: string | null) {
   const to = currentStepKey();
   let shown = false, held = false;
-  personMoveGuard(() => {
+  const guard = stays.size ? () => {} : personMoveGuard;
+  guard(() => {
     if (held) { if (to) traverse(to, undefined, goBack); else goBack(); return; }
     shown = true;
     screen?.show("history");

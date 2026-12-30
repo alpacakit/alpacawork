@@ -5,7 +5,7 @@ type ServerDraftActions = ReturnType<typeof serverDraftActions>;
 
 /** Unchanged, writable, nothing out: each row says only what differs. */
 const writes = { pending: false, busy: false, blocked: false };
-const settled: ServerDraftState = { dirty: false, writeDisabled: false, awaited: false, writes };
+const settled: ServerDraftState = { dirty: false, writable: true, awaited: false, writes };
 const none: ServerDraftActions = { edit: false, discard: false, save: false, reread: false };
 
 // The settings' rule from when the draft had one place, with its additions for two: the limits hold with the AI fields,
@@ -18,8 +18,8 @@ const table: [string, Partial<ServerDraftState>, Partial<ServerDraftActions>][] 
   ["reading again", { dirty: true, awaited: true }, { edit: true }],
   ["save not confirmed", { dirty: true, writes: { ...writes, busy: true } }, { discard: true, reread: true }],
   ["another write on it out", { dirty: true, writes: { ...writes, blocked: true } }, { discard: true, reread: true }],
-  ["cannot write, unchanged", { writeDisabled: true }, { reread: true }],
-  ["cannot write, unsaved changes", { dirty: true, writeDisabled: true }, { discard: true, reread: true }],
+  ["cannot write, unchanged", { writable: false }, { reread: true }],
+  ["cannot write, unsaved changes", { dirty: true, writable: false }, { discard: true, reread: true }],
 ];
 
 for (const [name, state, allowed] of table) test(`draft controls: ${name}`, () => {

@@ -16,12 +16,12 @@ import type { ArchiveRefusal } from "./archive-types";
  * one is restored. Serve decides whether it may be archived; its refusal comes back as `refusal` and is shown in the same
  * dialog, with the Tasks still at work and no way to stop them here. Counts and dates are not shown.
  */
-export function ArchiveProjectDialog({ title, onOpenChange, onArchive, pending, checking, failure, refusal }: {
+export function ArchiveProjectDialog({ title, onOpenChange, onArchive, sending, pending, checking, failure, refusal }: {
   title: string; onOpenChange: (open: boolean) => void; onArchive: () => void;
-  pending: boolean; checking: boolean; failure: unknown; refusal: ArchiveRefusal | null;
+  sending: boolean; pending: boolean; checking: boolean; failure: unknown; refusal: ArchiveRefusal | null;
 }) {
   const { t } = useTranslation("panels");
-  return <Dialog open onOpenChange={onOpenChange}>
+  return <Dialog open sending={sending} onOpenChange={onOpenChange}>
     <DialogContent data-archive-confirm={refusal ? "refused" : "ask"}>
       {refusal ? <>
         <DialogHeading title={<span className="[word-break:auto-phrase]">{t("archive.refused.title", { title })}</span>} description={t("archive.refused.description")} />

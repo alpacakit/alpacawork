@@ -14,6 +14,7 @@ import { PolicyNotSaved, policyChanged, usePolicies, useSavePolicy } from "@/dat
 import { useProjects, useWriteDisabled } from "@/data/queries";
 import { isAppFailure, problemText } from "@/features/forms/problem-text";
 import { useHoldReload } from "@/features/update/reload-holds";
+import { useSteadySend } from "@/data/send-wait";
 import { notify } from "@/lib/notify";
 import { InheritedPolicies, PolicyVersusAgentsMd } from "./PolicyContext";
 import { PolicyRow } from "./PolicyRow";
@@ -45,6 +46,7 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
     return draft && policyChanged(draft.over.text, draft.text) ? [{ project, draft }] : [];
   });
   const dirty = changed.length > 0;
+  const steady = useSteadySend(denied, () => drafts);
   const put = (project: string | null, draft: Draft | null) => setDrafts(({ [policyKey(project)]: _, ...rest }) =>
     draft ? { ...rest, [policyKey(project)]: draft } : rest);
   const discard = () => { setDrafts({}); setReason(""); };
@@ -128,7 +130,7 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
       <SettingsActions status={status({ saving,
         changed: changed.map(({ project }) => project === null ? t("settings.policy.global") : projects.find(({ id }) => id === project)!.title) })}>
         <Button type="button" variant="outline" disabled={!dirty || saving} onClick={discard}>{t("settings.discard")}</Button>
-        <Button type="button" disabled={!dirty || saving || denied} onClick={() => void submit()}>{t("settings.server.save")}</Button>
+        <Button type="button" disabled={!dirty || saving || steady.disabled} onClick={steady.press(() => void submit())}>{t("settings.server.save")}</Button>
       </SettingsActions>
     </div>, actions)}
   </div>;

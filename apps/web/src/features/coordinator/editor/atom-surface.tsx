@@ -51,7 +51,9 @@ class AtomSurface {
     this.sizes = new ResizeObserver(this.schedule);
     this.sizes.observe(this.view.dom);
     for (const entry of this.entries) this.sizes.observe(entry.face);
-    this.changes = new MutationObserver(this.schedule);
+    // React draws a face's content after its slot is in the text. Aligning in that same turn, before the paint, keeps
+    // an unsized slot from being shown for a frame with its label out of place.
+    this.changes = new MutationObserver(() => this.measure());
     this.changes.observe(layer, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ['class'] });
     this.hostWindow?.addEventListener('resize', this.schedule);
     this.measure();
