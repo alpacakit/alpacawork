@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Button } from "@/components/ui/button";
@@ -34,9 +34,10 @@ export function ChecksSettingsTab() {
 
 function ProjectChecks({ project, scope, onScopeChange, picker }: { project: string; picker: ReactNode; scope: CheckCatalogView["scope"]; onScopeChange: (scope: CheckCatalogView["scope"]) => void }) {
   const all = useCheckFolder(project, "", "", "all");
-  const none = all.data && !all.data.folders.length && !all.data.checks.length;
-  if (none) return <>{picker && <div className="mb-4 flex">{picker}</div>}<ChecksEmpty /></>;
-  return <CheckCatalogPanel project={project} view={{ scope }} onScopeChange={onScopeChange} picker={picker} inPage />;
+  // While another project is read, what stood for the last one stands.
+  const none = useRef(false);
+  if (all.data) none.current = !all.data.folders.length && !all.data.checks.length;
+  return <CheckCatalogPanel project={project} view={{ scope }} onScopeChange={onScopeChange} picker={picker} empty={none.current ? <ChecksEmpty /> : undefined} inPage />;
 }
 
 function ChecksEmpty() {

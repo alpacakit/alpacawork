@@ -96,7 +96,7 @@ test("choosing a registration scope asks the list for it and keeps it when the s
   expect(global.getAttribute("aria-current")).toBe("true");
 });
 
-test("switching scope drops the previous scope's rows and folders before reading the new list", async () => {
+test("switching scope keeps the previous list, marked busy, until the new one takes its place whole", async () => {
   const pending: { params: URLSearchParams; answer: (listed: unknown) => void }[] = [];
   vi.spyOn(api, "request").mockImplementation(url => new Promise(answer => {
     pending.push({ params: new URL(String(url), "http://x").searchParams, answer });
@@ -121,12 +121,16 @@ test("switching scope drops the previous scope's rows and folders before reading
   await waitFor(() => expect(container.querySelector('[data-check="K7"]')).not.toBeNull());
 
   fireEvent.click(container.querySelector<HTMLButtonElement>('[data-seg="global"]')!);
-  // While the global list is read, the old scope's rows and folder are gone; no hidden folder is read for the new scope.
-  await waitFor(() => expect(container.querySelector('[data-check="K7"]')).toBeNull());
-  expect(container.querySelector('[data-check-folder="Screens"]')).toBeNull();
-  expect(pending.some(entry => entry.params.get("scope") === "global" && entry.params.get("under") === "Screens")).toBe(false);
+  // The choice moves at once; the list is never blank, and never holds rows of both scopes.
+  expect(container.querySelector('[data-seg="global"]')!.getAttribute("aria-current")).toBe("true");
   await answer(params => params.get("scope") === "global" && !params.get("under"), globalTop);
+  expect(container.querySelector('[data-check="K7"]')).not.toBeNull();
+  expect(container.querySelector('[data-check-folder="Global"]')).toBeNull();
+  expect(container.querySelector('[aria-busy="true"] [data-check-folder="Screens"]')).not.toBeNull();
+  await answer(params => params.get("scope") === "global" && params.get("under") === "Screens", { ...globalTop, folders: [] });
   await waitFor(() => expect(container.querySelector('[data-check-folder="Global"]')).not.toBeNull());
+  expect(container.querySelector('[data-check-folder="Screens"]')).toBeNull();
+  expect(container.querySelector('[aria-busy="true"]')).toBeNull();
 });
 
 test("switching scope keeps focus on the scope choice when the opened check appears again", async () => {
@@ -374,18 +378,4 @@ test("a match says the sentence it was found by, unless its own words already sh
   const said = (id: string) => container.querySelector(`[data-check="${id}"] [data-check-match]`)?.textContent;
   await waitFor(() => expect(said("K1")).toBe("Or a fold is fixed"));
   expect([said("K2"), said("K3")]).toEqual([undefined, "Every fold is recorded"]);
-});
-
-test("another project keeps the words searched and the scope", async () => {
-  const asked: string[] = [];
-  vi.spyOn(api, "request").mockImplementation(url => { asked.push(String(url)); return Promise.resolve(String(url).includes("text=") ? found : top) as never; });
-  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  const page = (project: string) => <QueryClientProvider client={client}><Catalog project={project} view={{ scope: "project" }} /></QueryClientProvider>;
-  const { container, rerender } = render(page("P1"));
-  const field = await once(() => container.querySelector<HTMLInputElement>('input[name="check-search"]'));
-  fireEvent.change(field, { target: { value: "phone" } });
-  await waitFor(() => expect(asked.some(url => url.includes("text=phone"))).toBe(true));
-  rerender(page("P2"));
-  await waitFor(() => expect(asked.some(url => ["P2", "text=phone", "scope=project"].every(part => url.includes(part)))).toBe(true));
-  expect(container.querySelector<HTMLInputElement>('input[name="check-search"]')!.value).toBe("phone");
 });

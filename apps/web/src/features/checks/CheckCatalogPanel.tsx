@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
 import { foldSnippet, type checkListResultSchema } from "@alpacawork/contract";
@@ -9,7 +9,7 @@ import { ProjectTile } from "@/components/ui/project-tile";
 import { Seg } from "@/components/ui/tabs";
 import { SearchInput } from "@/components/ui/search-input";
 import { Icon } from "@/components/ui/icon";
-import { ReadFailure, useReadAppearance, useReadFailure, useTabWaited, useWaited } from "@/components/ui/loadable";
+import { ReadFailure, TAB_WAIT_MS, useDimmed, useKeptWhileWaiting, useReadAppearance, useReadFailure, useTabWaited, useWaited } from "@/components/ui/loadable";
 import { useOpeningState } from "@/components/ui/opened-place";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskId } from "@/components/ui/task-id";
@@ -45,16 +45,17 @@ type CatalogState = {
   clearFocus: () => void;
 };
 
-/** The read a failure belongs to: a failure is kept only while the same search and scope are asked for again. */
-const readKey = (scope: CheckScopeFilter, text = "") => `${scope}\0${text}`;
+/** The read a failure belongs to: a failure is kept only while the same project, scope and search are asked for again. */
+const readKey = (project: string, scope: CheckScopeFilter, text = "") => `${project}\0${scope}\0${text}`;
 
 /**
  * The panel stands on the right column's text line unless its caller passes the pane it sits in. With `inPage` it is part
  * of a page that scrolls and keeps its own side room (settings), so it adds neither, only how far a heading's ground hangs.
  * `picker` chooses the project where the page can: it names the project, and stands on the search's line.
+ * `empty` takes the list's place where the project has no check at all; what was searched and opened waits behind it.
  */
-export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange, className, inPage = false, picker }: {
-  project: string; view?: CheckCatalogView; onScopeChange: (scope: CheckCatalogView["scope"]) => void; className?: string; inPage?: boolean; picker?: ReactNode;
+export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange, className, inPage = false, picker, empty }: {
+  project: string; view?: CheckCatalogView; onScopeChange: (scope: CheckCatalogView["scope"]) => void; className?: string; inPage?: boolean; picker?: ReactNode; empty?: ReactNode;
 }) {
   const { t } = useTranslation("reader");
   const project = useProjects().find(({ id }) => id === projectId);
@@ -74,14 +75,19 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
   }
   const missing = failure.error instanceof ApiError && failure.error.code === "not_found";
   const focusCheck = focus && focus !== "pending" ? focus.id : null;
-  const scope = view.scope ?? "all";
+  const scope: CheckScopeFilter = view.scope ?? "all";
   // Opened at a check, the list is first drawn with it open at its place; browsing meanwhile takes the list as it is.
   const [opening, setOpening] = useState(focus !== null);
-  const drawable = useCatalogDrawable(projectId, { check: focusCheck ?? view.check, folders: openFolders, scope }, opening) || focus === null;
+  const here = useCatalogDrawable(projectId, { check: opening ? focusCheck ?? view.check : undefined, folders: openFolders, checks: openChecks, scope, text });
+  const drawable = !opening || here || focus === null;
   const waited = useTabWaited(!drawable);
   const arrived = useReadAppearance(drawable || waited).shown;
   // Let go only once the rows hold these reads themselves, so none is asked again.
   useEffect(() => { if (arrived) setOpening(false); }, [arrived]);
+  // Another project or scope takes the list's place once, whole; until then the last one stands, dimmed when that takes time.
+  const last = useKeptWhileWaiting(here && !empty ? { project: projectId, scope } : null, readKey(projectId, scope), each => readKey(each.project, each.scope),
+    { drop: !!empty, wait: TAB_WAIT_MS });
+  const on = last.busy && last.kept || { project: projectId, scope }, dim = useDimmed(last.busy && !last.waited);
   const clearFocus = useCallback(() => setFocus(null), []);
   const toggleFolder = useCallback((path: string) => setOpenFolders(current => {
     const next = new Set(current);
@@ -93,7 +99,8 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
     if (next.has(id)) next.delete(id); else next.add(id);
     return next;
   }), []);
-  const state: CatalogState = { folders: openFolders, checks: openChecks, focusCheck, toggleFolder, toggleCheck, clearFocus };
+  const state = useMemo<CatalogState>(() => ({ folders: openFolders, checks: openChecks, focusCheck, toggleFolder, toggleCheck, clearFocus }),
+    [openFolders, openChecks, focusCheck, toggleFolder, toggleCheck, clearFocus]);
   return <section aria-label={t("checkCatalog.title")} data-check-catalog
     className={cn(inPage ? "[--hang:--spacing(2)]" : "pane-side flex min-h-0 flex-1 flex-col", className)}>
     {focus === "pending" && failure.failed && <div ref={panelBar} data-panel-bar={inPage ? undefined : ""} className={inPage ? "pb-3" : "px-pane pt-3"}>
@@ -104,11 +111,11 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
         {project && <ProjectTile name={project.title} color={project.color} size={16} />}
         <span className="min-w-0 wrap-anywhere">{t("checkCatalog.scope", { project: project?.title ?? projectId })}</span>
       </p>}
-      <div className="mb-2 flex items-center gap-2">
+      <div className={cn("flex items-center gap-2", empty ? "mb-4 empty:hidden" : "mb-2")}>
         {picker}
-        <SearchInput paused name="check-search" value={text} onSearch={setText} label={t("checkCatalog.search")} className="min-w-0 flex-1" />
+        {!empty && <SearchInput paused name="check-search" value={text} onSearch={setText} label={t("checkCatalog.search")} className="min-w-0 flex-1" />}
       </div>
-      <div className="mb-2 flex flex-wrap items-center gap-x-2">
+      {empty ?? <><div className="mb-2 flex flex-wrap items-center gap-x-2">
         <span aria-hidden className="text-xs text-soft">{t("checkCatalog.registration")}</span>
         <Seg label={t("checkCatalog.registration")} value={scope}
           items={[
@@ -117,7 +124,9 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
             ["project", t("checkCatalog.scopeProject")],
           ]} onChange={next => { clearFocus(); onScopeChange(next === "all" ? undefined : next); }} />
       </div>
-      {arrived ? <CheckFolder project={projectId} path="" text={text} scope={scope} state={state} top /> : <RegionSkeleton shape="text" />}
+      <div aria-busy={last.busy || undefined} className={dim}>
+        {arrived ? <CheckFolder project={on.project} path="" text={text} scope={on.scope} state={state} top /> : <RegionSkeleton shape="text" />}
+      </div></>}
     </div>
   </section>;
 }
@@ -132,15 +141,16 @@ function foundIn(check: Summary, text: string) {
 /**
  * One folder's contents: its checks, then the folders inside it; or, with `text`, the checks and folders that hold it.
  * The top folders are headings on the pane's line; what each holds is a framed list of rows, as in settings, and a
- * folder inside a folder is a row of that list whose own rows are set in.
+ * folder inside a folder is a row of that list whose own rows are set in. The panel also watches these reads, so its own
+ * renders stop here.
  */
-function CheckFolder({ project, path, text, scope, state, top }: {
+const CheckFolder = memo(function CheckFolder({ project, path, text, scope, state, top }: {
   project: string; path: string; text?: string; scope: CheckScopeFilter; state: CatalogState; top?: boolean;
 }) {
   const read = useCheckFolder(project, path, text, scope);
-  return <FolderContents read={read} failure={useReadFailure(read, readKey(scope, text))}
+  return <FolderContents read={read} failure={useReadFailure(read, readKey(project, scope, text))}
     {...{ project, scope, state, top }} shown />;
-}
+});
 
 /**
  * Opened, a line unfolds once what it holds is read (or could not be), moving once to its whole height rather than to a
@@ -207,7 +217,7 @@ function FolderRow({ project, folder, scope, state, flat, heading, parentShown }
   const open = state.folders.has(folder.path);
   const name = flat ? folder.path : folder.path.slice(folder.path.lastIndexOf("/") + 1);
   const read = useCheckFolder(project, folder.path, "", scope, open && parentShown);
-  const failure = useReadFailure(read, readKey(scope));
+  const failure = useReadFailure(read, readKey(project, scope));
   const face = folderFace(read, failure);
   const line = useReadLine(open && parentShown, face === "wait");
   return <li data-check-folder={folder.path}>
