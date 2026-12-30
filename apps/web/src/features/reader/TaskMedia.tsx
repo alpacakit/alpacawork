@@ -9,6 +9,7 @@ import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { emptyPicture, mediaSize, noteMediaSize } from "./media-size";
 import { embedFrame } from "./EmbedFrame";
 import { VideoControls, mediaKey, type VideoControlsLook } from "./VideoControls";
+import { useControlsShown } from "./video-controls-shown";
 import { notify, recordFailure } from "@/lib/notify";
 
 // Videos and sounds, including portals in the coordinator's document. Independently opened original-file tabs are not Task players.
@@ -127,8 +128,10 @@ type WebKitVideo = HTMLVideoElement & {
 const START = 0.001;
 const initialLook: VideoControlsLook = { paused: true, waiting: false, time: 0, duration: undefined, muted: false, volume: 1, volumeSettable: false, speed: 1 };
 
+const onControls = (event: { target: EventTarget }) => !!(event.target as Element).closest("[data-video-controls]");
+
 /**
- * A Task video with its control row under it, the same in a body and in the viewer; `controls={false}` is the bare
+ * A Task video with its controls over it, the same in a body and in the viewer; `controls={false}` is the bare
  * picture (a poster). The browser's own controls stand only in its full screen. A source owns one lifetime.
  */
 export function TaskVideo(props: TaskVideoProps) {
@@ -152,6 +155,9 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
   const [look, setLook] = useState(() => ({ ...initialLook, time: restoreAt, paused: !goOn }));
   const frame = useRef<HTMLSpanElement>(null);
   const [busy, setBusy] = useState(false);
+  const { shown, wake, left } = useControlsShown(frame, !look.paused);
+  /** A finger pressed the picture while its controls were hidden: the tap brings them, and only the next one pauses. */
+  const uncovers = useRef(false);
   // What a press on the video comes to when it fails is said as the app says any failure, in the video's window.
   const said = { play: () => t("imageSlider.playFailed"), fullscreen: () => t("imageSlider.fullScreenFailed"), controls: () => t("imageSlider.controlsFailed") };
   const fail = (kind: keyof typeof said, cause?: unknown) => {
@@ -311,6 +317,7 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
   const grow = () => { if (busy) void exitFullscreen(); else if (expand) open(); else void fullScreen(); };
   const onKey = (event: KeyboardEvent) => {
     if (!video || !mediaKey(event, video, { ...act, grow }, paged && !busy)) return;
+    wake();
     event.preventDefault();
     event.stopPropagation();
   };
@@ -334,7 +341,7 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
       </span>;
   const player = <video ref={setVideo} data-task-video data-video-fullscreen={busy ? "" : undefined}
     src={`${src}#t=${restoreAt}`} controls={busy} playsInline preload="metadata"
-    data-unsized={unsized ? "" : undefined} poster={poster ?? (room && emptyPicture(room))} className={cn(controls && "cursor-pointer", className)} {...props} onPlay={event => { pauseTaskMedia(event.currentTarget); onPlay?.(event); }}
+    data-unsized={unsized ? "" : undefined} poster={poster ?? (room && emptyPicture(room))} className={cn(controls && "cursor-pointer", className)} {...props} onPlay={event => { if (controls) wake(); pauseTaskMedia(event.currentTarget); onPlay?.(event); }}
     onLoadedMetadata={event => {
       noteMediaSize(src, event.currentTarget.videoWidth, event.currentTarget.videoHeight);
       setRoom(undefined);
@@ -351,19 +358,22 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
       onLoadedMetadata?.(event);
       refresh();
     }}
-    onClick={event => { if (controls && !busy) void toggle(); onClick?.(event); }}
+    onClick={event => { if (uncovers.current) wake(); else if (controls && !busy) void toggle(); onClick?.(event); }}
     onSuspend={() => setUnsized(false)}
     onError={event => { setFailed(true); onError?.(event); }} />;
   if (!controls) return player;
-  // In a body the picture and its row stand in the one frame every embed has, so the row is told from the words.
+  // The frame is the picture's size, but never too small for the controls: past a small or an upright picture it is black,
+  // and a low one stands at its top, clear of them.
   // A press with the mouse leaves the focus on the player, not on the button pressed, so Space still plays and pauses.
-  return <span ref={frame} tabIndex={-1} data-video-frame className={cn("flex w-fit max-w-full flex-col items-center outline-none", viewer ? "max-h-full" : cn(embedFrame, "keys:focus:outline-2 keys:focus:outline-solid keys:focus:outline-(--focus-ring)"))}
+  return <span ref={frame} tabIndex={-1} data-video-frame className={cn("relative flex min-h-40 w-fit max-w-full flex-col items-center outline-none before:w-80 before:max-w-full before:content-['']", viewer ? "max-h-full overflow-hidden rounded-box" : cn(embedFrame, "keys:focus:outline-2 keys:focus:outline-solid keys:focus:outline-(--focus-ring)"), "bg-scrim bg-clip-padding")}
+    onPointerMove={event => { if (event.pointerType === "mouse") wake(onControls(event)); }} onPointerLeave={event => { if (event.pointerType === "mouse") left(); }}
+    onPointerDown={event => { uncovers.current = event.pointerType !== "mouse" && !shown; if (onControls(event)) wake(event.pointerType === "mouse"); }} onFocus={() => wake()}
     onMouseDown={event => {
       if ((event.target as Element).closest("input,select")) return;
       event.preventDefault();
       frame.current?.focus({ preventScroll: true });
     }}>{player}
-    <VideoControls viewer={viewer} paged={paged} look={look} act={{ ...act, setSpeed: speed => { act.setSpeed(speed);
+    <VideoControls src={src} shown={shown} viewer={viewer} paged={paged} look={look} act={{ ...act, setSpeed: speed => { act.setSpeed(speed);
       // Picked with the pointer, the choice is over; the keyboard may still be going through the speeds.
       if (document.documentElement.dataset.input !== "keyboard") frame.current?.focus({ preventScroll: true }); } }}
       grow={expand ? { label: t("imageSlider.expandVideo"), act: open, props: expand.props } : { label: t("imageSlider.fullScreen"), act: grow }} />

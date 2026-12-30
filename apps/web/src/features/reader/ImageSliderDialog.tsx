@@ -18,7 +18,7 @@ import { mediaKind, showsInTab } from "@/domain/task-files";
 import { savedFileLink, type FileLink } from "@/data/task-file-url";
 import { ImageAnnotationsOverlay, type MediaAnnotation } from "./AnnotatedMedia";
 import { AudioTile, mediaUnavailable, openedVideo, pauseTaskMedia, playTaskMedia, returnVideos, TaskAudio, TaskVideo, VideoPoster } from "./TaskMedia";
-import { mediaKey, viewerButton, viewerPill, viewerRow, viewerVideoHeight } from "./VideoControls";
+import { mediaKey, viewerButton, viewerPill } from "./VideoControls";
 import type { SliderImage } from "./ImageSlider";
 import { loadedSize } from "./media-size";
 
@@ -224,7 +224,7 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
             onClick: () => { dialog.current?.focus(); embla?.scrollTo(index, instant()); } };
           const look = cn("translate-x-[calc(var(--pull,0)*(50%_-_var(--slide-width)/2))]",
             !current && "cursor-pointer opacity-40 transition-opacity hover:opacity-70");
-          // The slide is what its contents measure themselves by: a picture may take its whole height, a video what its row leaves.
+          // The slide is what its contents measure themselves by: a picture or a video may take its whole height.
           return <div key={item.id} className="[container:media-row/size] flex h-full w-(--slide-width) flex-none items-center [--picture-height:100cqh]">
             <figure data-image-slider-current={current ? "" : undefined} className="flex max-h-full w-full min-w-0 flex-col items-center justify-center">
               {unavailable
@@ -245,10 +245,10 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
                   ? <TaskVideo viewer paged={multiple} data-image-slider-large src={item.src} aria-label={item.alt || item.path}
                       goOn={goesOn.current && from?.src === item.src} poster={from?.src === item.src ? from.frame : undefined}
                       onError={broken}
-                      className={cn("block h-auto min-h-0 w-auto max-w-full rounded-box object-contain", viewerVideoHeight)} />
-                  : <><span {...neighbor} data-video-poster className={cn("block max-w-full overflow-hidden rounded-box", viewerVideoHeight, look)}>
-                      <VideoPoster src={item.src} className={cn("max-w-full", viewerVideoHeight)} badge={false} />
-                    </span><div aria-hidden="true" className={viewerRow} /></>
+                      className="block h-auto min-h-0 max-h-(--picture-height) w-auto max-w-full object-contain" />
+                  : <span {...neighbor} data-video-poster className={cn("block max-h-(--picture-height) max-w-full overflow-hidden rounded-box", look)}>
+                      <VideoPoster src={item.src} className="max-h-(--picture-height) max-w-full" badge={false} />
+                    </span>
                 : current && item.annotations?.length
                 ? <SliderAnnotatedImage src={item.src} alt={item.alt} annotations={item.annotations} onError={broken} className={look} />
                 : <img {...neighbor} data-image-slider-large={current ? "" : undefined} src={item.src} alt={current ? item.alt : ""} draggable={false}

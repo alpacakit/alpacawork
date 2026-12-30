@@ -7,22 +7,16 @@ import { isComposingKey } from "@/components/ui/composing";
 import { cn } from "@/lib/utils";
 import { durationText } from "@/lib/media-time";
 import { MediaRange } from "./MediaRange";
+import { VideoSeek } from "./VideoSeek";
 import { tipKey } from "@/features/inbox/ui/tooltip";
 
 /**
- * The viewer's own round button (close, ‹ ›, and the video's row): white over the picture in either theme, a 44px
+ * The viewer's own round button (close, ‹ ›): white over the picture in either theme, a 44px
  * target; its keyboard ring is white to show over the picture, and drawn inside as the row and the viewer clip what runs past.
  */
 export const viewerButton = "min-h-11 min-w-11 focus-inset rounded-full text-white hover:bg-white/10 hover:text-white focus-visible:outline-white disabled:opacity-40 narrow:min-h-11 narrow:w-11";
 /** The pager's pill. */
 export const viewerPill = "flex min-h-11 items-center rounded-full border border-white/20 px-1 text-sm";
-
-/**
- * The viewer's row under its video, and the height it leaves the video: what a slide has (`cqh`) less this row and
- * its gap. One line, or two where the slide is `tightrow`. Neighbouring slides keep the row's room.
- */
-export const viewerRow = "mt-2 h-11 flex-none tightrow:mt-0 tightrow:h-22";
-export const viewerVideoHeight = "max-h-[calc(100cqh-52px)] tightrow:max-h-[calc(100cqh-88px)]";
 
 /**
  * What the row draws, read from the video at each of its events (the video is the only owner of play, time and sound).
@@ -40,7 +34,7 @@ type VideoControlsActs = {
 export type VideoGrow = { label: string; act: () => void; props?: Record<string, string | undefined> };
 
 /** The speeds a person picks from, slow enough to follow an animation frame by frame. */
-const VIDEO_SPEEDS = [0.2, 0.5, 1, 2];
+const VIDEO_SPEEDS = [0.2, 0.5, 1, 2, 3];
 
 /** How far an arrow key moves: five seconds, or one in a recording so short that five would run past it. */
 const seekStep = (duration: number) => duration < 30 ? 1 : 5;
@@ -114,18 +108,24 @@ function VideoSpeed({ speed, choose, className }: { speed: number; choose: (spee
   }, [speed]);
   return <select name="speed" data-video-speed aria-label={t("imageSlider.speed")} value={String(speed)}
     onChange={event => choose(Number(event.currentTarget.value))}
-    className={cn("focus-inset cursor-pointer appearance-none text-center text-sm tabular-nums", className)}>
+    className={cn("cursor-pointer appearance-none text-center text-sm tabular-nums", className)}>
     {options}
   </select>;
 }
 
+/** A control over the picture: round and white; a finger's reach runs on past it (`touch-target`). It stands on a `ground` of its own or shares one. */
+const face = "size-9 focus-inset rounded-full text-current hover:bg-current/15 hover:text-current focus-visible:outline-current pointer-coarse:size-10";
+/** What tells controls from the picture under them, whatever it shows: dark enough for white on a white picture. */
+const ground = "flex flex-none items-center rounded-full bg-scrim/60 group-data-shown/controls:pointer-events-auto";
+
 /**
- * A Task video's row, under its picture so that nothing covers what was recorded: the same in a body and in the viewer.
- * As wide as the picture, and wide enough to drag the seek under a narrow one. On its own line the seek's track
- * stands low in what can be pressed, so that it looks as far from the buttons' icons as from the picture.
- * Only a view: each control calls the video, and draws what it read.
+ * A Task video's controls, over the foot of its picture: the same in a body and in the viewer. Each group stands on its
+ * own ground, and a press between them is a press on the picture. Hidden, they take no press but still take the focus,
+ * which brings them back. Only a view: each control calls the video, and draws what it read.
  */
-export function VideoControls({ look, act, grow, viewer, paged }: { look: VideoControlsLook; act: VideoControlsActs; grow: VideoGrow; viewer: boolean; paged: boolean }) {
+export function VideoControls({ src, shown, look, act, grow, viewer, paged }: {
+  src: string; shown: boolean; look: VideoControlsLook; act: VideoControlsActs; grow: VideoGrow; viewer: boolean; paged: boolean;
+}) {
   const { t } = useTranslation("reader");
   const known = look.duration !== undefined;
   const time = known ? Math.min(look.time, look.duration!) : look.time;
@@ -133,34 +133,39 @@ export function VideoControls({ look, act, grow, viewer, paged }: { look: VideoC
   const durationWords = known ? durationText(look.duration!) : "";
   const level = look.muted ? 0 : look.volume;
   const quiet = look.muted || look.volume === 0;
-  const face = viewer ? viewerButton : undefined;
   /** An icon's name, and at its tip's end the key that does the same. */
   const named = (label: string, key: string, shortcut = key) => ({ "aria-label": label, title: label, ...tipKey(key), "aria-keyshortcuts": shortcut });
-  return <div data-video-controls aria-busy={look.waiting || undefined} className={cn("flex min-w-full max-w-full flex-wrap content-center items-center text-sm",
-    viewer ? cn(viewerRow, "w-144 text-white") : "@container/media-row w-80 flex-none border-t border-line p-1 text-ink")}>
-    <Button type="button" variant="quiet" size="icon" data-video-play {...named(look.paused ? t("imageSlider.play") : t("imageSlider.pause"), "Space")}
-      onClick={act.toggle} className={cn("relative text-current", face)}><Icon name={look.paused ? "play" : "pause"} />
-      {/* A ring round it while the video waits for its data; a wait too short to notice shows none. */}
-      {look.waiting && <span data-video-waiting aria-hidden="true" className="absolute inset-0 grid animate-fade place-items-center [animation-delay:var(--motion-slow)]">
-        <Icon name="pending" className="size-8 animate-spin [stroke-width:1.25]" /></span>}</Button>
-    {/* The length joins once the video knows it (until then the seek waits; no made-up 0:00). */}
-    <span data-video-time className="flex-none px-1 font-medium tabular-nums tightrow:flex-1 @max-[17rem]/media-row:text-xs">
-      {timeWords}{known && <> <span className="inline-block whitespace-nowrap font-normal opacity-70">/ {durationWords}</span></>}
-    </span>
-    <MediaRange name="seek" data-video-seek aria-label={t("imageSlider.seek")} aria-valuetext={known ? `${timeWords} / ${durationWords}` : timeWords}
+  return <div data-video-controls data-shown={shown || undefined} aria-busy={look.waiting || undefined}
+    className="group/controls pointer-events-none absolute inset-0 flex flex-col justify-end px-2 pb-2 text-sm text-white opacity-0 transition-opacity duration-(--motion-fast) [container:media-row/size] data-shown:opacity-100">
+    <VideoSeek src={src} name="seek" data-video-seek aria-label={t("imageSlider.seek")} aria-valuetext={known ? `${timeWords} / ${durationWords}` : timeWords}
       max={look.duration ?? 0} step="any" value={known ? time : 0} pace={look.paused || look.waiting ? 0 : look.speed} disabled={!known}
-      onChange={event => act.seek(Number(event.currentTarget.value))} className={cn("mx-2 min-w-0 flex-1 tightrow:order-first tightrow:basis-full",
-        "tightrow:pt-2", viewer ? "tightrow:h-10" : "tightrow:mx-3 tightrow:h-9")} />
-    <Button type="button" variant="quiet" size="icon" data-video-mute {...named(quiet ? t("imageSlider.unmute") : t("imageSlider.mute"), "M")}
-      onClick={act.toggleMute} className={face}>
-      <Icon name={quiet ? "muted" : "sound"} /></Button>
-    {/* The level is the viewer's; a phone's width keeps the mute button alone, as the device sets the level. */}
-    {viewer && look.volumeSettable && <MediaRange name="volume" data-video-volume aria-label={t("imageSlider.volume")} aria-valuetext={`${Math.round(level * 100)}%`}
-      max={1} step={0.05} value={level} onChange={event => act.setVolume(Number(event.currentTarget.value))} className="mr-1 w-20 flex-none tightrow:hidden low:hidden" />}
-    <VideoSpeed speed={look.speed} choose={act.setSpeed} className={cn("flex-none px-1",
-      viewer ? "min-h-11 min-w-11 rounded-full hover:bg-white/10 focus-visible:outline-white" : "h-(--control) min-w-(--control) rounded-control text-muted hover:bg-hover hover:text-ink")} />
-    <VideoKeys viewer={viewer} paged={paged} duration={look.duration} grow={grow.label} className={cn("pointer-coarse:hidden", face)} />
-    <Button type="button" variant="quiet" size="icon" data-video-grow {...grow.props} {...named(grow.label, "F")} onClick={grow.act} className={face}>
-      <Icon name="expand" /></Button>
+      onChange={event => act.seek(Number(event.currentTarget.value))} className="relative mx-1 group-data-shown/controls:pointer-events-auto" />
+    <div className="flex items-center gap-2 tightrow:gap-1">
+      <span className={ground}>
+        <Button type="button" variant="quiet" size="icon" data-video-play {...named(look.paused ? t("imageSlider.play") : t("imageSlider.pause"), "Space")}
+          onClick={act.toggle} className={cn("relative", face)}><Icon name={look.paused ? "play" : "pause"} />
+          {/* A ring round it while the video waits for its data; a wait too short to notice shows none. */}
+          {look.waiting && <span data-video-waiting aria-hidden="true" className="absolute inset-0 grid animate-fade place-items-center [animation-delay:var(--motion-slow)]">
+            <Icon name="pending" className="size-8 animate-spin [stroke-width:1.25]" /></span>}</Button>
+      </span>
+      <span className={ground}>
+        <Button type="button" variant="quiet" size="icon" data-video-mute {...named(quiet ? t("imageSlider.unmute") : t("imageSlider.mute"), "M")}
+          onClick={act.toggleMute} className={face}><Icon name={quiet ? "muted" : "sound"} /></Button>
+        {/* The level is the viewer's; a phone's width keeps the mute button alone, as the device sets the level. */}
+        {viewer && look.volumeSettable && <MediaRange name="volume" data-video-volume aria-label={t("imageSlider.volume")} aria-valuetext={`${Math.round(level * 100)}%`}
+          max={1} step={0.05} value={level} onChange={event => act.setVolume(Number(event.currentTarget.value))} className="mr-4 h-9 w-20 flex-none tightrow:hidden low:hidden" />}
+      </span>
+      {/* The length joins once the video knows it (until then the seek waits; no made-up 0:00). Where both do not fit, it
+          folds to a second line, which is out of sight: every line is as high as the ground. */}
+      <span data-video-time className={cn(ground, "h-9 min-w-0 flex-initial flex-wrap justify-center gap-x-1 overflow-hidden px-3 font-medium whitespace-nowrap tabular-nums tightrow:px-1.5 tightrow:text-xs *:flex *:h-9 *:items-center pointer-coarse:h-10 pointer-coarse:*:h-10")}>
+        <span>{timeWords}</span>{known && <span className="font-normal opacity-80">/ {durationWords}</span>}
+      </span>
+      <span className={cn(ground, "ml-auto")}>
+        <VideoSpeed speed={look.speed} choose={act.setSpeed} className={face} />
+        <VideoKeys viewer={viewer} paged={paged} duration={look.duration} grow={grow.label} className={cn(face, "pointer-coarse:hidden")} />
+        <Button type="button" variant="quiet" size="icon" data-video-grow {...grow.props} {...named(grow.label, "F")} onClick={grow.act} className={face}>
+          <Icon name="expand" /></Button>
+      </span>
+    </div>
   </div>;
 }

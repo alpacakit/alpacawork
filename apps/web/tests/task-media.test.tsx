@@ -235,7 +235,9 @@ test("a body's video takes the player's keys while the focus is in it, and leave
   expect(element().currentTime).toBe(5);
   press("m"); expect(element().muted).toBe(true);
   press(">"); expect(element().playbackRate).toBe(2);
-  press("<"); expect(element().playbackRate).toBe(1);
+  press(">"); expect(element().playbackRate).toBe(3);
+  press("<"); press("<"); expect(element().playbackRate).toBe(1);
+  press("<"); press("<"); expect(element().playbackRate).toBe(0.2);
   press("f"); expect(open).toHaveBeenCalledTimes(1);
   press("f", { metaKey: true });
   fireEvent.keyDown(screen.getByLabelText("note"), { key: "f" });
@@ -259,4 +261,61 @@ test("the info mark lists the keys as they work here: the arrows move in a body'
   cleanup();
   render(<TaskVideo viewer paged src="keys-viewer.webm" />); metadata(element(), 10);
   expect(await listed()).toEqual(expect.arrayContaining(["Back / forward 1 s: Shift ← →", "Previous / next item: ← →"]));
+});
+
+/** A playing video, its frame, and whether its controls stand over it; the clock is the test's. */
+async function playingVideo(src: string) {
+  render(<TaskVideo src={src} />);
+  metadata();
+  vi.useFakeTimers();
+  onTestFinished(() => { vi.useRealTimers(); });
+  const frame = document.querySelector<HTMLElement>("[data-video-frame]")!;
+  const shown = () => frame.querySelector("[data-video-controls]")!.hasAttribute("data-shown");
+  const pass = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+  expect(shown()).toBe(true);
+  await act(async () => { fireEvent.click(element()); });
+  expect(element().paused).toBe(false);
+  return { frame, shown, pass };
+}
+
+test("the controls stand over a stopped video, and over a playing one only while the mouse is used on it", async () => {
+  const { frame, shown, pass } = await playingVideo("shown.webm");
+  const mouse = { pointerType: "mouse" };
+  fireEvent.pointerMove(frame, mouse); pass(2900); expect(shown()).toBe(true);
+  pass(200); expect(shown()).toBe(false);
+  fireEvent.pointerMove(frame, mouse); expect(shown()).toBe(true);
+  fireEvent.pointerLeave(frame, mouse); pass(200); expect(shown()).toBe(false);
+  // Lying still on a button, the mouse keeps it there for its next click.
+  const mute = screen.getByRole("button", { name: "Mute" });
+  fireEvent.pointerMove(mute, mouse); pass(9000); expect(shown()).toBe(true);
+  act(() => { fireEvent.pointerDown(mute, mouse); fireEvent.mouseDown(mute); fireEvent.click(mute); }); pass(9000); expect(shown()).toBe(true);
+  fireEvent.pointerLeave(frame, mouse); pass(200); expect(shown()).toBe(false);
+  fireEvent.keyDown(frame, { key: "ArrowRight" }); expect(shown()).toBe(true);
+  pass(3100); expect(shown()).toBe(false);
+  await act(async () => { fireEvent.click(element()); });
+  expect([element().paused, shown()]).toEqual([true, true]);
+});
+
+test("a finger's first tap on a playing video brings its controls, and the next one pauses it", async () => {
+  const { shown, pass } = await playingVideo("tapped.webm");
+  const tap = () => act(async () => { fireEvent.pointerDown(element(), { pointerType: "touch" }); fireEvent.click(element()); });
+  pass(3100); expect(shown()).toBe(false);
+  await tap(); expect([element().paused, shown()]).toEqual([false, true]);
+  await tap(); expect([element().paused, shown()]).toEqual([true, true]);
+});
+
+test("the pointer over the seek sees the picture and the time it would go to, without moving the video", () => {
+  render(<TaskVideo src="ahead.webm" />);
+  Object.defineProperties(element(), { videoWidth: { value: 320, configurable: true }, videoHeight: { value: 180, configurable: true } });
+  metadata(element(), 100);
+  const at = element().currentTime;
+  const seek = screen.getByRole("slider", { name: "Playback position" }).parentElement!.parentElement!;
+  seek.getBoundingClientRect = () => ({ left: 0, width: 211, top: 0, height: 24, right: 211, bottom: 24, x: 0, y: 0, toJSON: () => ({}) });
+  fireEvent.pointerMove(seek, { clientX: 105.5 });
+  const preview = document.querySelector("[data-video-preview]")!;
+  expect(preview.textContent).toBe("0:50");
+  expect(preview.querySelector("video")!.getAttribute("src")).toBe("ahead.webm");
+  expect(element().currentTime).toBe(at);
+  fireEvent.pointerLeave(seek);
+  expect(document.querySelector("[data-video-preview]")).toBeNull();
 });
