@@ -112,7 +112,7 @@ test("the context's fields say what context is for, from the mark beside their h
   fireEvent.click(section.getAllByRole("button", { name: "Up" })[1]!);
   expect(origin()).toBeFalsy();
   fireEvent.click(section.getAllByRole("button", { name: "Down" })[0]!);
-  fireEvent.click(section.getByRole("button", { name: 'Reset "Context" to the global value' }));
+  fireEvent.click(section.getByRole("button", { name: 'Reset "Context" to its inherited value' }));
   expect(origin()).toBeFalsy();
   fireEvent.click(section.getByRole("button", { name: "About context" }));
   expect(await screen.findByText("Task owner")).toBeTruthy();
@@ -632,7 +632,7 @@ test("a project follows the workspace until it decides a setting itself; its cho
   expect(updateCalls(fetcher)).toHaveLength(0);
   await screen.findByText("Saved");
   // Handing a setting back to the workspace sends null, against the revision the save answered.
-  fireEvent.click(screen.getByRole("button", { name: 'Reset "When a task is done" to the global value' }));
+  fireEvent.click(screen.getByRole("button", { name: 'Reset "When a task is done" to its inherited value' }));
   expect(document.activeElement).toBe(field("push.done"));
   fireEvent.click(save());
   await waitFor(() => expect(fetcher.scoped.sets[1]).toEqual({ project: PROJECT_TASK, expectedRevision: 1, values: { "push.done": null } }));

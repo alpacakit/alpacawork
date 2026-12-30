@@ -309,7 +309,7 @@
     "loadError": "項目を読み込めませんでした。",
     "removeKeeps": "除外しても、入力済みの内容は残ります。項目を戻すと、また表示されます。",
     "added": "追加: {{names}}",
-    "removed": "削除: {{names}}",
+    "removed": "除外: {{names}}",
     "reordered": "並び順を変更",
     "unchanged": "項目は同じ"
   },
@@ -948,8 +948,7 @@
       "sourceSame": "「{{source}}」も{{value}}",
       "inherited": "{{project}} の値",
       "reset": "戻す",
-      "resetGlobal": "「{{name}}」をグローバルの値に戻す",
-      "resetSource": "「{{name}}」を「{{source}}」の値に戻す",
+      "resetNamed": "「{{name}}」を元の値に戻す",
       "willReset": "保存すると戻ります",
       "undo": "取り消す"
     }
@@ -1311,7 +1310,8 @@
     "worksHint": "作業ごとに使うモデルを決めます。",
     "saved": "モデルを保存しました",
     "onlyRow": "このプロジェクトだけの行",
-    "onlyCheck": "このプロジェクトだけのチェック",
+    "onlyTarget": "このプロジェクトだけの割り当て",
+    "otherwiseDiffers": "{{value}}（ほかの設定に違いあり）",
     "withFallback": "{{first}}、使えないとき: {{models}}",
     "withoutFallback": "{{first}} だけ"
   }

@@ -70,7 +70,7 @@ function useProjectSetting(settingKey: ScopedSettingKey, { resolved, projects, d
   const project = source && source.kind !== "global" ? projects.find(({ id }) => id === source.project)?.title ?? source.project : null;
   const write = (next: ScopedDraft[ScopedSettingKey]) => onChange({ ...draft,
     [settingKey]: String(next) === String(above) && (setting?.setting ?? null) === null ? null : next });
-  const origin = own !== null ? <SettingOrigin id={`${id}-origin`} kind="own" name={name} source={project} focusId={id}
+  const origin = own !== null ? <SettingOrigin id={`${id}-origin`} kind="own" name={name} focusId={id}
       above={aboveWords(project, shown(settingKey, above), String(own) === String(above))} onReset={() => onChange({ ...draft, [settingKey]: null })} />
     : project !== null ? <SettingOrigin id={`${id}-origin`} kind="inherited" project={project} /> : undefined;
   return { id, name, own, value: String(own ?? above), write, origin, described: origin ? `${id}-origin` : undefined };
@@ -83,6 +83,7 @@ function ScopedChoiceRow({ settingKey, hint, choices, ...rows }: ProjectRows & {
   const { id, name, own, value, write, origin, described } = useProjectSetting(settingKey, rows);
   // With no hint, the row keeps the room of the origin's line, so the rows below stay where they are when it comes or goes.
   return <SettingRow id={id} label={name} hint={hint} origin={origin} layout="drop" className={hint ? undefined : "@min-[32rem]/setting-list:min-h-16"}>
+    {/* A select always matches :read-only, which dims a field's text; the value reads as strongly as the limits' numbers. */}
     <NativeSelect id={id} variant="field" className={cn(SETTING_FIELD, "read-only:text-ink")} aria-describedby={described}
       data-scoped-setting={settingKey} data-scoped-own={own !== null || undefined} value={value}
       onChange={({ target }) => write(typeof scopedSettingDefaults[settingKey] === "boolean" ? target.value === "true" : target.value as ScopedDraft[typeof settingKey])}>

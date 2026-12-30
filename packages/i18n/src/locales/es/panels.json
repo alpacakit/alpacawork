@@ -968,8 +968,7 @@
       "sourceSame": "Igual que «{{source}}»: {{value}}",
       "inherited": "Valor de {{project}}",
       "reset": "Restablecer",
-      "resetGlobal": "Restablecer «{{name}}» al valor global",
-      "resetSource": "Restablecer «{{name}}» al valor de «{{source}}»",
+      "resetNamed": "Restablecer «{{name}}» a su valor heredado",
       "willReset": "Se restablecerá al guardar",
       "undo": "Deshacer"
     }
@@ -1351,7 +1350,8 @@
     "worksHint": "Elige los modelos que usa cada tipo de trabajo.",
     "saved": "Se guardaron los modelos",
     "onlyRow": "Fila solo de este proyecto",
-    "onlyCheck": "Comprobación solo de este proyecto",
+    "onlyTarget": "IA asignada solo en este proyecto",
+    "otherwiseDiffers": "{{value}} (otros ajustes son distintos)",
     "withFallback": "{{first}}; si no está disponible: {{models}}",
     "withoutFallback": "solo {{first}}"
   }

@@ -293,6 +293,12 @@ export function orderChanges(before: OrderDraft | undefined, after: OrderDraft, 
   };
 }
 
+/** Whether two orders launch the same AIs under the same rules, whoever's they are. */
+export function sameOrder(one: OrderDraft, other: OrderDraft, agents: AgentDraft[]) {
+  const { first, ...changes } = orderChanges(one, other, agents);
+  return !first && Object.values(changes).every(change => Array.isArray(change) ? !change.length : !change);
+}
+
 const workAt = (first: string, offset: number) => `W${Number(first.slice(1)) + offset}`;
 const newDefinitions = (drafts: ReadonlyMap<string, Draft>) => [...drafts.values()].filter((row): row is RowDraft => 'definition' in row && !row.base);
 export const nextDraftWork = (first: string, drafts: ReadonlyMap<string, Draft>) =>

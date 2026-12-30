@@ -68,6 +68,7 @@ import {
   excludes,
   issue,
   nextDraftWork,
+  sameOrder,
   modelOrderPreview,
   renumberNewWork,
   identifyNewWork,
@@ -644,45 +645,58 @@ export function ModelSettings({ project, actions, focus, request }: {
     const named = effective.effort ? agentModelName(model, effective.effort, agent) : { model, full: model };
     return { agent, model: modelLabel(named.full, [named]) };
   };
-  /** The AIs of an order as words: the first with its effort, then those behind it. */
-  const orderWords = (order: OrderDraft) => {
+  /** The AIs of an order as words: the first with its effort, then those behind it, with theirs when `detailed`. */
+  const orderWords = (order: OrderDraft, detailed = false) => {
     const [first, ...behind] = activeStackRows(order.rows, agents).filter(each => !excludes(order.order.exclude, each, agents));
     return {
       first: first ? candidateModelName(first, agents).full : t('models.unavailable'),
-      fallback: behind.map(candidate => candidateModelName(candidate, agents).model).join(' → '),
+      fallback: behind.map(candidate => candidateModelName(candidate, agents)[detailed ? 'full' : 'model']).join(' → '),
     };
   };
   /** An order the row `key` runs on that stands on the same row, there or in a scope above. */
   const sameRow = (key: ModelOrderKey, order: OrderDraft) => modelRuleId({ ...order.key, project: key.project }) === modelRuleId(key);
-  /** Whether nothing stands above a project's row or check: it exists only in this project. */
+  /** Whether nothing above has this row, or this check's own order: there is nothing on it to go back to. */
   const onlyHere = (key: ModelOrderKey, ownRow: boolean) => {
     if (!scope) return false;
     if (!key.target) return ownRow;
     const above = table.resolve(key, true);
     return ownRow || !above || !sameRow(key, above);
   };
+  /** Whether the row runs on the project's own order. */
+  const isLocal = (key: ModelOrderKey) => {
+    const current = table.resolve(key);
+    return !!current && modelRuleId(current.key) === modelRuleId(key);
+  };
+  /** The order the project's own one stands over, which its row names and goes back to. */
+  const overridden = (key: ModelOrderKey, ownRow: boolean) =>
+    scope && isLocal(key) && !onlyHere(key, ownRow) ? table.resolve(key, true) : undefined;
   /** An order that goes back to the one above, on a row that stays: its value there shows at once. */
   const resets = (key: ModelOrderKey, ownRow: boolean) => !!scope && !onlyHere(key, ownRow) && removesRule(drafts.get(modelRuleId(key)));
-  const orderOrigin = (key: ModelOrderKey, title: string, ownRow = false) => {
-    if (!scope) return;
-    const id = modelRuleId(key);
-    const current = table.resolve(key);
-    const local = !!current && modelRuleId(current.key) === id;
-    // A check just picked has no order yet, so nothing of it is the project's.
-    if (onlyHere(key, ownRow)) return (ownRow && !key.target || local) && <SettingOrigin kind="only" text={t(key.target ? 'models.onlyCheck' : 'models.onlyRow')} />;
-    if (resets(key, ownRow)) return <SettingOrigin kind="reset" undoKey={id} onUndo={removals.has(id) ? () => undoRemoval(key) : undefined} />;
-    if (!current) return;
-    if (!local) return current.key.project && current.key.project !== scope && sameRow(key, current)
-      ? <SettingOrigin kind="inherited" project={name(current.key.project)} /> : undefined;
-    const above = table.resolve(key, true);
-    if (!above) return;
+  /** What `above` holds, as far as it takes to tell it from the project's `current`. */
+  const orderAbove = (key: ModelOrderKey, current: OrderDraft, above: OrderDraft) => {
     const from = !sameRow(key, above) ? orderSource(above.key) : above.key.project && name(above.key.project);
-    const [own, other] = [orderWords(current), orderWords(above)];
+    const same = sameOrder(current, above, agents);
+    const alike = (detailed: boolean) => {
+      const [own, other] = [orderWords(current, detailed), orderWords(above, detailed)];
+      return own.first === other.first && own.fallback === other.fallback;
+    };
+    const detailed = !same && alike(false);
+    const [own, other] = [orderWords(current, detailed), orderWords(above, detailed)];
     // Another row of the table lists its own fallbacks: they are repeated here only to tell two equal first AIs apart.
     const value = !sameRow(key, above) && own.first !== other.first ? other.first : other.fallback ? t('models.withFallback', { first: other.first, models: other.fallback })
       : own.fallback && own.first === other.first ? t('models.withoutFallback', { first: other.first }) : other.first;
-    return <SettingOrigin kind="own" name={title} source={from} onReset={() => stageRemoval(key)}
-      above={aboveWords(from, value, own.first === other.first && own.fallback === other.fallback)} />;
+    return aboveWords(from, detailed && alike(true) ? t('models.otherwiseDiffers', { value }) : value, same);
+  };
+  const orderOrigin = (key: ModelOrderKey, title: string, ownRow = false) => {
+    if (!scope) return;
+    const id = modelRuleId(key);
+    // A check just picked has no order yet, so nothing of it is the project's.
+    if (onlyHere(key, ownRow)) return (ownRow && !key.target || isLocal(key)) && <SettingOrigin kind="only" text={t(key.target ? 'models.onlyTarget' : 'models.onlyRow')} />;
+    if (resets(key, ownRow)) return <SettingOrigin kind="reset" undoKey={id} onUndo={removals.has(id) ? () => undoRemoval(key) : undefined} />;
+    const current = table.resolve(key), above = overridden(key, ownRow);
+    if (current && above) return <SettingOrigin kind="own" name={title} onReset={() => stageRemoval(key)} above={orderAbove(key, current, above)} />;
+    return !!current?.key.project && current.key.project !== scope && sameRow(key, current)
+      && <SettingOrigin kind="inherited" project={name(current.key.project)} />;
   };
   const orderButton = (key: ModelOrderKey, title: string, source = table) => {
     const current = source.resolve(key);
@@ -826,8 +840,8 @@ export function ModelSettings({ project, actions, focus, request }: {
       const defines = !item && own;
       const nests = defines && !row.definition.parent && !row.restore && adding?.parent !== work;
       const removals = [
-        // A project's order over another is given back from the row itself.
-        ...(hasLocalOrder(key) && (item || !row.restore) && (!scope || onlyHere(key, own)) ? [key] : []),
+        // An order the row itself resets needs no second press here. One past its end has only this one.
+        ...(hasLocalOrder(key) && (item || !row.restore) && !overridden(key, own) && !resets(key, own) ? [key] : []),
         ...(defines && !row.restore ? [row.key] : []),
       ];
       return (

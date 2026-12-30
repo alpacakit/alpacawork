@@ -958,8 +958,7 @@
       "sourceSame": "Same as \"{{source}}\": {{value}}",
       "inherited": "Value from {{project}}",
       "reset": "Reset",
-      "resetGlobal": "Reset \"{{name}}\" to the global value",
-      "resetSource": "Reset \"{{name}}\" to the value of \"{{source}}\"",
+      "resetNamed": "Reset \"{{name}}\" to its inherited value",
       "willReset": "Resets on save",
       "undo": "Undo"
     }
@@ -1331,7 +1330,8 @@
     "worksHint": "Choose the models each kind of work uses.",
     "saved": "Models saved",
     "onlyRow": "Row only in this project",
-    "onlyCheck": "Check only in this project",
+    "onlyTarget": "AI set only in this project",
+    "otherwiseDiffers": "{{value}} (other settings differ)",
     "withFallback": "{{first}}, if unavailable: {{models}}",
     "withoutFallback": "{{first}} only"
   }

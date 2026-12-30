@@ -571,7 +571,7 @@ test("a project's row says what it overrides and goes back to it without opening
   const origin = () => row.querySelector("[data-setting-origin]")!.textContent;
   expect(origin()).toContain("Overridden Global: opus(low)");
 
-  fireEvent.click(within(row).getByRole("button", { name: 'Reset "Build" to the global value' }));
+  fireEvent.click(within(row).getByRole("button", { name: 'Reset "Build" to its inherited value' }));
   expect(origin()).toContain("Resets on save");
   expect(open.textContent).toContain("Unsaved");
   expect(open.getAttribute("aria-expanded")).toBe("false");
@@ -583,9 +583,45 @@ test("a project's row says what it overrides and goes back to it without opening
   expect(only.querySelector("[data-setting-reset]")).toBeNull();
   expect(screen.getByRole("button", { name: 'Edit "Default"' }).closest("[data-model-row]")!.querySelector("[data-setting-origin]")).toBeNull();
 
-  fireEvent.click(within(row).getByRole("button", { name: 'Reset "Build" to the global value' }));
+  fireEvent.click(within(row).getByRole("button", { name: 'Reset "Build" to its inherited value' }));
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
   await waitFor(() => expect(bodies).toHaveLength(1));
   expect(bodies[0]!.changes).toMatchObject([{ key: modelOrderKey(PROJECT_TASK, "W1"), content: { cleared: true } }]);
+  actions.remove();
+});
+
+test("a project's row tells what differs, not only the AIs' names, and names what is only this project's", async () => {
+  const ai = (model: string, effort: string) => ({ agent: "claude", values: { model, effort } });
+  const order = (scope: string | null, work: string, id: number, prefix: unknown[], target: { kind: "folder"; folder: string } | null = null) =>
+    rowView(modelOrderKey(scope, work, target), id, { prefix, exclude: [], preferTo: [] } as never);
+  const row = (work: string, id: number, name: string) => rowView({ kind: "row", project: null, work }, id, { name, description: "", parent: null, deleted: false });
+  const ended = { ...order(PROJECT_TASK, "W8", 26, [ai("opus", "low")]), activeVersion: null, active: null };
+  ended.latest = { ...ended.latest!, state: "temporary", expiresAt: "2026-12-18T00:00:00Z" } as never;
+  mockModelsApi({
+    addedOrders: async () => [
+      row("W5", 11, "Fallback"), order(null, "W5", 12, [ai("opus", "low"), ai("sonnet", "low"), "stop"]), order(PROJECT_TASK, "W5", 13, [ai("opus", "low"), ai("sonnet", "high"), "stop"]),
+      row("W6", 14, "Stops"), order(null, "W6", 15, [ai("opus", "low")]), order(PROJECT_TASK, "W6", 16, [ai("opus", "low"), "stop"]),
+      row("W7", 17, "Equal"), order(null, "W7", 18, [ai("opus", "low"), "stop"]), order(PROJECT_TASK, "W7", 19, [ai("opus", "low"), "stop"]),
+      row("W8", 20, "Ended"), order(null, "W8", 21, [ai("opus", "high")]), ended,
+      order(PROJECT_TASK, "W8", 22, [ai("sonnet", "low")], { kind: "folder", folder: "Screens" }),
+    ],
+    onSet: () => answer({ rows: [], hidden: [], changeId: "unused" }),
+  });
+  await act(async () => { await activateLocale("en"); });
+  const actions = document.body.appendChild(document.createElement("div"));
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), project({ id: PROJECT_TASK, title: "Alpha" })] }))}>
+    <ModelSettings project={PROJECT_TASK} actions={actions} />
+  </TestWorkspace>);
+  await screen.findByRole("button", { name: 'Edit "Fallback"' });
+  const origin = (name: string) => screen.getByRole("button", { name: `Edit "${name}"` }).closest("[data-model-row]")!.querySelector("[data-setting-origin]")?.textContent;
+  expect(origin("Fallback")).toContain("Overridden Global: opus(low), if unavailable: sonnet(low)");
+  expect(origin("Stops")).toMatch(/Global: opus\(low\).*\(other settings differ\)/);
+  expect(origin("Equal")).toContain("Same as global: opus(low)");
+  expect(origin("Screens")).toBe("AI set only in this project");
+
+  // Its temporary order is over: the row shows the global one, and only the panel can clear what is left.
+  expect(origin("Ended")).toBeUndefined();
+  fireEvent.click(screen.getByRole("button", { name: 'Edit "Ended"' }));
+  expect(screen.getByRole("button", { name: i18n.getFixedT("en", "panels")("models.clearNamed", { name: "Ended" }) })).not.toBeNull();
   actions.remove();
 });

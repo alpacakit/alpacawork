@@ -68,7 +68,7 @@ export function SchemaFields({ fields, own, savedOwn, views, inheritedFrom, inhe
   };
   const addable = views.filter(view => !fields.includes(view.id) && isPlaceableField(view.id));
   const full = fields.length >= FIELD_LIMITS.fields;
-  const titles = (ids: string[]) => new Intl.ListFormat(i18n.resolvedLanguage, { type: "unit" }).format(ids.map(id => { const view = byId.get(id); return view ? shownField(view).title : id; }));
+  const titles = (ids: string[]) => new Intl.ListFormat(i18n.resolvedLanguage).format(ids.map(id => { const view = byId.get(id); return view ? shownField(view).title : id; }));
   /** How the project's own list differs from the one it stands over. */
   const difference = () => {
     if (!inherited) return "";
@@ -77,7 +77,7 @@ export function SchemaFields({ fields, own, savedOwn, views, inheritedFrom, inhe
     return [added.length ? t("fields.added", { names: titles(added) }) : "", removed.length ? t("fields.removed", { names: titles(removed) }) : "",
       kept(fields, inherited) !== kept(inherited, fields) ? t("fields.reordered") : ""].filter(Boolean).join(" · ") || t("fields.unchanged");
   };
-  const origin = own ? <SettingOrigin kind="own" name={heading.title} source={inheritedFrom} above={difference()} focusId={heading.id}
+  const origin = own ? <SettingOrigin kind="own" name={heading.title} above={difference()} focusId={heading.id}
       onReset={inherited && (() => { onChange([...inherited], false); setOpen(null); })} />
     : inheritedFrom !== null ? <SettingOrigin kind="inherited" project={inheritedFrom} /> : null;
   return <SettingSection {...heading} note={<>{heading.note}{origin}</>} spaced

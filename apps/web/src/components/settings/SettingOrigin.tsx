@@ -13,10 +13,10 @@ export function useAboveWords() {
 
 type Origin =
   /**
-   * The project's own value stands over the one above. `above` says that one; `name` and `source` name what Reset does.
+   * The project's own value stands over the one above. `above` says that one; `name` is the setting's, for Reset to be told apart.
    * Reset goes with the line: pressed with the keyboard, it hands the focus to `focusId`.
    */
-  | { kind: 'own'; above: string; name: string; source: string | null; focusId?: string; onReset?: () => void }
+  | { kind: 'own'; above: string; name: string; focusId?: string; onReset?: () => void }
   /** The value of a project above. One of the global settings needs no line: that is where a setting starts. */
   | { kind: 'inherited'; project: string }
   /** Reset, but not saved yet; taken back with `onUndo`. */
@@ -44,8 +44,7 @@ export function SettingOrigin({ id, ...origin }: Origin & { id?: string }) {
       {origin.onReset && <LinePress onClick={(event) => {
         origin.onReset!();
         if (event.detail === 0 && origin.focusId) document.getElementById(origin.focusId)?.focus();
-      }} data-setting-reset="" aria-label={origin.source === null
-        ? t('settings.origin.resetGlobal', { name: origin.name }) : t('settings.origin.resetSource', { name: origin.name, source: origin.source })}>
+      }} data-setting-reset="" aria-label={t('settings.origin.resetNamed', { name: origin.name })}>
         <span><Icon name="undo" className="me-1 inline size-3.5 align-[-0.125em]" />{t('settings.origin.reset')}</span></LinePress>}
     </>}
     {origin.kind === 'inherited' && t('settings.origin.inherited', { project: origin.project })}

@@ -948,8 +948,7 @@
       "sourceSame": "“{{source}}”也为{{value}}",
       "inherited": "{{project}} 的值",
       "reset": "恢复",
-      "resetGlobal": "将“{{name}}”恢复为全局的值",
-      "resetSource": "将“{{name}}”恢复为“{{source}}”的值",
+      "resetNamed": "将“{{name}}”恢复为继承的值",
       "willReset": "保存后恢复",
       "undo": "撤销"
     }
@@ -1311,7 +1310,8 @@
     "worksHint": "决定各项工作使用的模型。",
     "saved": "已保存模型",
     "onlyRow": "仅此项目的行",
-    "onlyCheck": "仅此项目的检查",
+    "onlyTarget": "仅此项目的分配",
+    "otherwiseDiffers": "{{value}}（其他设置不同）",
     "withFallback": "{{first}}，不可用时：{{models}}",
     "withoutFallback": "仅 {{first}}"
   }
