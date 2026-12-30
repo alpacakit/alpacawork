@@ -20,7 +20,7 @@ import { DisplayStep } from "./DisplayStep";
 import { AgentsStep } from "./AgentsStep";
 import { SkillsStep } from "./SkillsStep";
 import { ProjectStep } from "./ProjectStep";
-import logo from "../../../public/icons/icon-192-2c.png?inline";
+import logo from "../../../public/icons/icon-192-x2.png?inline";
 
 /**
  * Each step of a new workspace's setup saves when left forward, and the step reached is recorded for reloads.
