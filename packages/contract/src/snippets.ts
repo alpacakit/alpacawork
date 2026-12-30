@@ -38,7 +38,7 @@ export const snippetSchema = z.object({ id: snippetIdSchema, key: snippetKeySche
 export type Snippet = z.infer<typeof snippetSchema>;
 
 /** Match a folded query and locate it in the folded text, or start at the beginning for a match in the key or category. */
-export function matchSnippet({ key, text, category }: Snippet, query: string) {
+export function matchSnippet({ key, text, category }: Pick<Snippet, 'key' | 'text' | 'category'>, query: string) {
   const line = snippetLine(text);
   const folded = foldSnippet(line);
   const index = folded.indexOf(query);
