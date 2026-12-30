@@ -25,7 +25,7 @@ export function SettingSection({ id, title, help, note, action, sub = false, spa
     <div className="flex flex-wrap items-center gap-x-4 gap-y-type-close [[data-slot=setting-list]_&]:row-inset [[data-slot=setting-list]_&]:pt-3">
       {help ? <div className="flex min-w-0 flex-1 items-baseline gap-2">{heading}<CapCentred>{help}</CapCentred></div> : heading}
       {action && <div className="flex-none">{action}</div>}
-      {note && <FieldHint className="basis-full">{note}</FieldHint>}
+      {note && <FieldHint className="min-w-0 basis-full">{note}</FieldHint>}
     </div>
     {spaced ? <div className={cn(note ? "mt-2" : "mt-1", "flex flex-col gap-4")}>{children}</div> : <SettingList className={note ? "mt-2" : "mt-1"}>{children}</SettingList>}
   </section>;

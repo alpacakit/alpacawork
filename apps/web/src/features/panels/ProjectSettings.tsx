@@ -98,7 +98,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
   const fields = draft.fields ?? [];
   const scoped = draft.scoped ?? base.draft.scoped;
   const unreadable = unreadableLimits(scoped);
-  const scopedRows = { resolved: scopedQuery.data?.settings ?? {}, projects, draft: scoped,
+  const scopedRows = { resolved: scopedQuery.data?.settings ?? {}, projects, draft: scoped, saved: base.draft.scoped,
     onChange: (next: typeof scoped) => form.setValue("scoped", next, { shouldDirty: true }) };
   // A project at the top inherits the app's default fields; one inside another, what that project uses.
   const inheritedFields = project.parentId === null ? [...DEFAULT_SCHEMA] : above.data?.fields;
@@ -136,7 +136,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
       </SettingList>
       <div className="mt-6" />
       <ProjectPolicySection row={{ opened: focus === "policy" }} project={project} projects={projects} problem={policyProblem} onProblemSettled={() => setPolicyProblem(null)} />
-      {views ? <SchemaFields heading={fieldsHeading} fields={fields} own={draft.ownFields ?? false} views={views} inheritedFrom={inheritedFrom}
+      {views ? <SchemaFields heading={fieldsHeading} fields={fields} own={draft.ownFields ?? false} saved={base.draft.ownFields ? base.draft.fields : null} views={views} inheritedFrom={inheritedFrom}
         inherited={inheritedFields}
         onChange={(next, own) => { form.setValue("fields", next, { shouldDirty: true }); form.setValue("ownFields", own, { shouldDirty: true }); }} />
         : <SettingSection {...fieldsHeading} spaced>
