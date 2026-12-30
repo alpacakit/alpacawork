@@ -21,11 +21,13 @@ const skillsOf = ({ where }: ProgramTrigger) => where && 'skills' in where ? whe
 
 /**
  * The event of one record that starts the automation: the first trigger in the order written that takes one of them.
- * A trigger whose skill evidence may still arrive holds the ones after it. One that can no longer be confirmed is
+ * A reply still on its way, or a trigger whose skill evidence may still arrive, holds the ones after it. One that can no longer be confirmed is
  * reported only when no other trigger takes the record.
  */
 export function bundleRecordMatch(db: DatabaseSync, on: ProgramAutomationOn, events: readonly TaskEvent[], tallySince: number | null, now: Date):
   { match: 'match' | 'unavailable'; event: TaskProgramEvent } | { match: 'miss' | 'pending' } {
+  // What a filter would read has not arrived yet, so whether the automation takes it is not known either.
+  if (events.some(({ arriving, event }) => arriving && automationOnDeclares(on, event))) return { match: 'pending' };
   let unconfirmed: TaskProgramEvent | undefined;
   for (const trigger of automationTriggers(on)) for (const source of events) {
     const { event } = source, skills = skillsOf(trigger);

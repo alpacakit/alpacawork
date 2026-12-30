@@ -12,7 +12,8 @@ import { wordsPrefix } from './words-prefix.js';
 
 export type TaskProgramEvent = Exclude<Extract<ProgramAutomationEvent, { task: unknown }>, { value: unknown } | { kind: 'reply' }>;
 /** One event read from the history, with its description before the cut that `event.description` has. */
-export type TaskEvent = { sequence: number; project: string; description: string; event: TaskProgramEvent };
+/** `arriving` marks the end of a Run whose reply is still on its way: its words are not yet the ones that will arrive. */
+export type TaskEvent = { sequence: number; project: string; description: string; event: TaskProgramEvent; arriving?: true };
 
 /** The records `l` that questionsOf reads: those that ask or close a question. */
 export const QUESTION_RECORD_SQL = "(l.kind IN ('asked','answered','question_withdrawn','question_expired') OR json_extract(l.entry,'$.toState')='stopped')";
@@ -218,7 +219,7 @@ function decodeRunEvent(row: Record<string, unknown>): TaskEvent {
   const title = started && typeof row.instruction_title === 'string' ? row.instruction_title
     : (description.trim().split(/\r?\n/, 1)[0] ?? '').slice(0, 120);
   const { modelId, effort } = launchModelAndEffort(record.launch);
-  return taskEventOf(row, 'run', description, {
+  const event = taskEventOf(row, 'run', description, {
     ref: row.id, at: new Date(String(row.run_at)).toISOString(), title, action: started ? 'started' : row.state,
     by: { kind: 'ai', role, taskId: row.external_id },
     task: { ...taskFacts(row), state: row.run_task_state, userRequested: row.run_requested === 1 },
@@ -226,6 +227,7 @@ function decodeRunEvent(row: Record<string, unknown>): TaskEvent {
       reason: row.state === 'failed' ? record.reason : null,
       startedAt: isoOrNull(record.started_at), endedAt: started ? null : isoOrNull(record.ended_at) },
   });
+  return !started && record.replyPassing ? { ...event, arriving: true } : event;
 }
 
 function readRunEvent(db: DatabaseSync, where: string, ...values: (number | string | null)[]): TaskEvent[] {
@@ -234,7 +236,7 @@ function readRunEvent(db: DatabaseSync, where: string, ...values: (number | stri
   return row ? [decodeRunEvent(row)] : [];
 }
 
-/** The events of one record: at most one of each kind, such as a report and the change of state it made. */
+/** The events of one record: at most one of each kind, such as a report and the change of state it made. Only this read gives one that is `arriving`, for the automations to wait on. */
 export function readTaskEvents(db: DatabaseSync, sequence: number): TaskEvent[] {
   const row = db.prepare(`SELECT ${eventColumns(true)} ${eventRows(true)} WHERE l.event_sequence=? AND ${relevantRecords}`).get(sequence);
   return row ? decodeEvent(db, eventActors(db), row) : readRunEvent(db, 'e.event_sequence=?', sequence);
@@ -242,7 +244,7 @@ export function readTaskEvents(db: DatabaseSync, sequence: number): TaskEvent[] 
 
 export function readTaskEventReference(db: DatabaseSync, project: string | null, ref: string): TaskEvent[] {
   if (/^R[0-9]+\.(running|succeeded|failed|stopped)$/.test(ref))
-    return readRunEvent(db, '(? IS NULL OR p.external_id=?) AND e.id=?', project, project, ref);
+    return readRunEvent(db, '(? IS NULL OR p.external_id=?) AND e.id=?', project, project, ref).filter(({ arriving }) => !arriving);
   const row = db.prepare(`SELECT ${eventColumns(true)} ${eventRows(true)} WHERE (? IS NULL OR p.external_id=?) AND l.id=? AND ${relevantRecords}`)
     .get(project, project, ref);
   return row ? decodeEvent(db, eventActors(db), row) : [];
@@ -262,5 +264,11 @@ export function* recentTaskEvents(db: DatabaseSync, project: string | null, sinc
   const params = { $since: since, $until: until, ...(project === null ? {} : { $project: project }) };
   const rows = db.prepare(`${queries.join(' UNION ALL ')} ORDER BY sort_time DESC,event_sequence DESC`).iterate(params);
   const actors = eventActors(db);
-  for (const row of rows) yield typeof row.run_record === 'string' ? [decodeRunEvent(row)] : decodeEvent(db, actors, row, includeWords);
+  for (const row of rows) {
+    if (typeof row.run_record !== 'string') yield decodeEvent(db, actors, row, includeWords);
+    else {
+      const event = decodeRunEvent(row);
+      if (!event.arriving) yield [event];
+    }
+  }
 }

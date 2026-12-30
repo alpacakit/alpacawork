@@ -42,6 +42,10 @@ export const screenRunSql = (alias = ''): string => {
   return `(${prefix}task_id IS NOT NULL OR ${prefix}conversation_id IS NOT NULL)`;
 };
 export const SCREEN_RUN_SQL = screenRunSql();
+/** The one SQL form of a Run whose reply is no longer on its way through the automations (`replyPassing`). */
+export const replyArrivedSql = (alias: string) => `json_extract(${alias}.record,'$.replyPassing') IS NULL`;
+/** The one SQL form of a Run that gave a reply: whoever reads `result` as what it answered reads it by this. */
+export const hasReplySql = (alias: string) => `(${alias}.state='succeeded' AND ${alias}.result_state='present' AND ${replyArrivedSql(alias)})`;
 /** The one SQL form of a Request to a Task: every Task-side Request read leaves the coordinator conversation's out by it. */
 const TASK_REQUEST_SQL = 'task_id IS NOT NULL';
 /**
@@ -662,14 +666,6 @@ export function storeReads(connection: () => DatabaseSync, root: string) {
       const read = textRow(connection(), id, 'both');
       return read ? { record: read.record, prompt: typeof read.row.prompt === 'string' ? read.row.prompt : null,
         result: typeof read.row.result === 'string' ? read.row.result : null, resultState: read.resultState } : null;
-    },
-    /** Each named Run's present final reply, its first `length` characters only: what a list says of a reply before it is opened. */
-    resultHeads(ids: readonly RunId[], length: number): Map<RunId, string> {
-      const numbers = [...new Set(ids.map(id => runNumber(runIdSchema.parse(id))))];
-      if (!numbers.length) return new Map();
-      return new Map(storageOperation(() => connection().prepare(`SELECT id, substr(result, 1, ?) AS head FROM runs
-        WHERE result_state = 'present' AND typeof(result) = 'text' AND id IN (${numbers.map(() => '?').join(',')})`)
-        .all(length, ...numbers)).map(row => [runIdOf(Number(row.id)), String(row.head)]));
     },
     /** One requested body, with the same record and result-storage validation as a two-body cleanup read. */
     fileText(id: RunId, kind: RunFileKind): StoredRunFile | null {

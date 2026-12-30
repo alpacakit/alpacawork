@@ -10,7 +10,7 @@ import { inputUnsettled } from '@alpacawork/contract/run-protocol';
 import { COORDINATOR_RECENT_TURNS, COORDINATOR_HISTORY_PAGE, coordinatorMessageDigest, coordinatorMessageSchema, type CoordinatorConversation as ConversationView,
   type CoordinatorError, type CoordinatorMessageStatus, type CoordinatorResult, type CoordinatorTurn,
   type CoordinatorTurnsPage } from '@alpacawork/contract/coordinator';
-import { currentRequestRun, isEnded, laneAhead, type RunStore } from '@alpacawork/runs';
+import { currentRequestRun, isEnded, laneAhead, replyArrivedSql, type RunStore } from '@alpacawork/runs';
 import { blockedInvocations, queuedInputReservations } from '../runs/execution-control.js';
 import { failureAvailability, readRunFailure, runErrorCause } from '../runs/error-cause.js';
 import { readRunActivity } from '../runs/activity.js';
@@ -274,7 +274,7 @@ export function admittedMessageDigest(db: DatabaseSync, conversation: string, id
 export function messageStatus(db: DatabaseSync, conversation: string, id: string): CoordinatorMessageStatus {
   const row = db.prepare(`SELECT q.delivery_state,q.coordinator_turn_no,r.state,
     EXISTS (SELECT 1 FROM run_inputs i WHERE i.instruction_run_no=r.id AND i.initial=0
-      AND i.state IN ('reserved','attempted','uncertain')) AS sending,json_extract(r.record,'$.replyPassing') AS passing
+      AND i.state IN ('reserved','attempted','uncertain')) AS sending,NOT ${replyArrivedSql('r')} AS passing
     FROM requests q LEFT JOIN runs r ON r.id=(${currentRequestRun('q.id')}) WHERE q.id=? AND q.conversation_id=?`).get(id, conversation);
   if (!row) return { id, status: 'missing' };
   if (row.delivery_state === DELIVERY_STATE.aborted) return { id, status: 'withdrawn' };
@@ -294,5 +294,5 @@ export function recentReadableIds(db: DatabaseSync, conversation: string): strin
 export function completedAnswer(db: DatabaseSync, conversation: string, id: string): boolean {
   return !!db.prepare(`SELECT 1 FROM requests q JOIN runs r ON r.id=(${currentRequestRun('q.id')})
     WHERE q.id=? AND q.conversation_id=? AND ${visible} AND r.state IN ('succeeded','failed','cancelled')
-    AND json_extract(r.record,'$.ended_at') IS NOT NULL AND json_extract(r.record,'$.replyPassing') IS NULL`).get(id, conversation);
+    AND json_extract(r.record,'$.ended_at') IS NOT NULL AND ${replyArrivedSql('r')}`).get(id, conversation);
 }

@@ -8,6 +8,7 @@ import { coordinatorSnapshotSchema } from '@alpacawork/contract/coordinator';
 import { controlRunFilesSchema } from '@alpacawork/contract/control';
 import { bundleNowRead, bundleNowWrite } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
 import { dialoguesOf } from '@alpacawork/backend/test-dist/coordinator/messages.js';
+import { recentTaskEvents } from '@alpacawork/backend/test-dist/automations/events.js';
 import { pruneBundleHistory } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { issueRunCredential } from '@alpacawork/backend/test-dist/control/credentials.js';
 import { add, append, given, passFor, recorded, sender, working } from './automation-before.fixture.ts';
@@ -52,6 +53,16 @@ async function askMember(t: TestContext, f: Flow, title: string) {
   return { seat, runId, read, returns: () => f.store(runs => Number(runs.connection.prepare('SELECT count(*) AS n FROM returns').get()!.n)) };
 }
 
+/** The words of the one report a member made, as the Task's History shows them. */
+async function reported(f: Flow, task: string) {
+  const read = async (path: string) => (await fetch(new URL(path, f.url))).text();
+  const { events } = JSON.parse(await read(`/api/task/history?mode=latest&task=${task}`)) as { events: { turn?: { key: string } }[] };
+  const turns = [...new Set(events.flatMap(({ turn }) => turn ? [turn.key] : []))].join();
+  const reports = [...(await read(`/api/task/turns?task=${task}&turns=${turns}`)).matchAll(/"report":(\{[^{}]*\})/g)].map(([, report]) => JSON.parse(report!) as { words: string });
+  assert.equal(reports.length, 1);
+  return reports[0]!.words;
+}
+
 test("the coordinator's reply is shown as the automations left it, and the coordinator is told", async t => {
   const f = await automationFlow(t, true);
   await everywhere(f, 'Wording', recorded('reply', { role: 'coordinator' }), waits(1_500, ' [checked]'));
@@ -74,9 +85,11 @@ test("a member's result reaches its owner once the automations are through with 
   assert.equal((await member.read()).files[0]!.state, 'pending');
   assert.equal((await member.read('result_original')).files[0]!.text, 'Yes');
   assert.equal(member.returns(), 0, 'the owner is not told before the result has arrived');
+  assert.equal(await reported(f, member.seat.id), '', 'History has the report, but not what it said before the automations');
   await eventually(() => member.returns(), returns => returns === 1);
   const read = await member.read();
   assert.equal(read.files[0]!.text, 'Yes [short]');
+  assert.equal(await reported(f, member.seat.id), 'Yes [short]');
   assert.match(read.note!, new RegExp(`^Automation A\\d+ "Shorter" changed this result on its way\\. Read what the agent wrote with alpacawork run get --run ${member.runId} --kind result_original$`));
   assert.equal((await member.read('result_original')).files[0]!.text, 'Yes');
   bundleNowWrite(f.root, db => pruneBundleHistory(db, new Date(Date.now() + 91 * 86_400_000)));
@@ -116,6 +129,31 @@ test('an automation can run once a reply has arrived, with the words that arrive
   const done = (id: string) => eventually(() => f.runs(id), runs => runs[0]?.state === 'done').then(runs => runs.map(run => run.summary));
   assert.deepEqual(await done(chat.id), ['coordinator chat: Yes [checked]']);
   assert.deepEqual(await done(members.id), [`ai ${member.seat.id}: Yes`]);
+});
+
+test('an automation that runs when a Run ends waits for the words that arrive, and keeps the order of what came after', async t => {
+  const f = await automationFlow(t, true);
+  await add(f, 'Shorter', recorded('reply', { role: 'member' }), waits(3_000, ' [short]'));
+  const watch = (on: object) => ({ on, timezone: 'UTC', limits: { perDay: 5 } }) as AutomationConfig;
+  const echo = 'export const run = async event => `${event.kind}: ${event.title} | ${event.description}`;', ended = { event: 'run', where: { action: ['succeeded'], role: 'member' } };
+  const all = await add(f, 'Ends and comments', watch([ended, { event: 'comment' }]), echo);
+  const found = await add(f, 'Ends with the word', watch({ ...ended, where: { ...ended.where, contains: '[short]' } }), echo);
+  const comments = await add(f, 'Comments', watch({ event: 'comment' }), echo);
+  const member = await askMember(t, f, 'Asks a member');
+  await eventually(() => passFor(f, member.runId), pass => pass?.state === 'passing');
+  const noted = await sender(f, member.seat.runId)('task/comment', { task: member.seat.id, title: 'Noted', description: 'Meanwhile', expectedTaskHash: (await f.get(member.seat.id)).hash });
+  assert.equal(noted.status, 200, JSON.stringify(noted.body));
+  const done = (id: string, count: number) => eventually(() => f.runs(id), runs => runs.length === count && runs.every(run => run.state === 'done'))
+    .then(runs => [...runs].reverse().map(run => run.summary));
+  assert.deepEqual(await done(comments.id, 1), ['comment: Noted | Meanwhile']);
+  assert.equal(passFor(f, member.runId)!.state, 'passing');
+  assert.deepEqual([(await f.runs(all.id)).length, (await f.runs(found.id)).length], [0, 0], 'the words have not arrived yet');
+  const recent = () => bundleNowRead(f.root, db => [...recentTaskEvents(db, null, new Date(0).toISOString(), new Date().toISOString())].flat()
+    .flatMap(({ event }) => event.kind === 'run' && event.action === 'succeeded' ? [event.description] : []));
+  assert.deepEqual(recent(), [], 'nor does a trial offer them');
+  assert.deepEqual(await done(all.id, 2), ['run: Yes [short] | Yes [short]', 'comment: Noted | Meanwhile']);
+  assert.deepEqual(await done(found.id, 1), ['run: Yes [short] | Yes [short]']);
+  assert.deepEqual(recent(), ['Yes [short]']);
 });
 
 test('a trial chooses from the real words that went by, and only what can happen is saved', async t => {
