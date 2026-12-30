@@ -7,6 +7,7 @@ import { mediaKind, type MediaKind } from "@/domain/task-files";
 import { durationText } from "@/lib/media-time";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { emptyPicture, mediaSize, noteMediaSize } from "./media-size";
+import { embedFrame } from "./EmbedFrame";
 import { VideoControls, mediaKey, type VideoControlsLook } from "./VideoControls";
 import { notify, recordFailure } from "@/lib/notify";
 
@@ -354,9 +355,9 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
     onSuspend={() => setUnsized(false)}
     onError={event => { setFailed(true); onError?.(event); }} />;
   if (!controls) return player;
-  // In a body the picture and its row stand in one frame, the ground of every embed there (EmbedFrame), so the row is told from the words.
+  // In a body the picture and its row stand in the one frame every embed has, so the row is told from the words.
   // A press with the mouse leaves the focus on the player, not on the button pressed, so Space still plays and pauses.
-  return <span ref={frame} tabIndex={-1} data-video-frame className={cn("flex w-fit max-w-full flex-col items-center outline-none", viewer ? "max-h-full" : "overflow-hidden rounded-box border border-line bg-surface keys:focus:outline-2 keys:focus:outline-solid keys:focus:outline-(--focus-ring)")}
+  return <span ref={frame} tabIndex={-1} data-video-frame className={cn("flex w-fit max-w-full flex-col items-center outline-none", viewer ? "max-h-full" : cn(embedFrame, "keys:focus:outline-2 keys:focus:outline-solid keys:focus:outline-(--focus-ring)"))}
     onMouseDown={event => {
       if ((event.target as Element).closest("input,select")) return;
       event.preventDefault();
