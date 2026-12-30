@@ -304,6 +304,8 @@ checklistPlaceTest('the desktop checklist switches past verdicts, survives navig
   await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(550);
 
   // History lists this check even while the file stands in the neighbouring tab.
+  const moreChecks = page.locator('[data-inbox-widget="checklist"]:visible [data-widget-more]');
+  await moreChecks.click();
   await page.getByRole('button', { name: /The long comment keeps its place/ }).click();
   await expect(scroll).toHaveCount(0);
   const stage = page.locator('[data-check-stage="T111/C13"]');
@@ -339,15 +341,16 @@ checklistPlaceTest('the desktop checklist switches past verdicts, survives navig
   await page.setViewportSize({ width: 1920, height: 900 });
   await open(page, runtime, '?face=analysis&task=T111&agent=1');
   const sideWindow = page.locator('aside[data-reader-mode="embedded"]');
-  const center = page.locator('[data-desk-slot="center.top"]');
+  // What is opened from the task's tab in the right column opens over it.
   const right = page.locator('[data-desk-slot="right.top"]');
-  const overview = center.locator('[data-desk-tab="task-overview"]');
+  const overview = right.locator('[data-desk-tab="task-overview"]');
   const catalog = page.locator('[data-check-catalog]');
   await expect(sideWindow.locator('[data-checklist-toggle]')).toHaveCount(0);
   await sideWindow.locator('[data-reader-overview-button]').click();
   await expect(overview.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
-  await sideWindow.getByRole('button', { name: /The long comment keeps its place/ }).click();
-  await expect(center.locator('[data-desk-tab^="checklist"]').getByRole('tab')).toHaveAttribute('aria-selected', 'true');
+  await moreChecks.click();
+  await right.getByRole('button', { name: /The long comment keeps its place/ }).click();
+  await expect(right.locator('[data-desk-tab^="checklist"]').getByRole('tab')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('[data-check-stage="T111/C13"]')).toBeVisible();
   await page.locator('[data-check-source-btn]').click();
   await expect(page.getByRole('tab', { name: /List of checks/ })).toHaveAttribute('aria-selected', 'true');
@@ -361,9 +364,7 @@ checklistPlaceTest('the desktop checklist switches past verdicts, survives navig
   const source = catalogCheck.getByRole('button', { name: 'T112' });
   await source.click();
   await expect(page).toHaveURL(/task=T112/);
-  await expect(center.locator('[data-desk-tab="task:T112"]').getByRole('tab')).toHaveAttribute('aria-selected', 'true');
-  await expect(catalog).toBeVisible();
-  await expect(catalog.locator('[data-seg="all"]')).toHaveAttribute('aria-current', 'true');
+  await expect(right.locator('[data-desk-tab="task:T112"]').getByRole('tab')).toHaveAttribute('aria-selected', 'true');
   await page.goBack();
   await expect(page).toHaveURL(/face=analysis.*task=T111|task=T111.*face=analysis/);
   await expect(catalog.locator('[data-seg="all"]')).toHaveAttribute('aria-current', 'true');
@@ -374,7 +375,7 @@ checklistPlaceTest('the desktop checklist switches past verdicts, survives navig
   await open(page, runtime, '?face=analysis&task=T111&agent=1');
   await sideWindow.locator('[data-reader-overview-button]').click();
   await expect(overview.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
-  await center.locator('[data-inbox-widget="checklist"] [data-check-catalog-open]').click();
+  await right.locator('[data-inbox-widget="checklist"] [data-check-catalog-open]').click();
   await expect(page.getByRole('tab', { name: /List of checks/ })).toHaveAttribute('aria-selected', 'true');
   await expect(catalog.locator('[data-seg="all"]')).toHaveAttribute('aria-current', 'true');
   await page.locator('[data-desk-tab^="check-catalog"] [data-inbox-tab-close]').click();

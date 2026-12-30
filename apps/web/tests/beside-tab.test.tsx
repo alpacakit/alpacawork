@@ -7,7 +7,7 @@ import { openCheckSettings, openHarnessChanges } from "@/features/analysis/open"
 import { openedFaceTab } from "@/features/inbox/desk-reader-address";
 import { drawnDesk, emptyTabs, shownAt, slots } from "@/features/inbox/desk-layout";
 import { activateDeskTab, changeDeskTab, closeDeskTabById, deskModel, useDeskPlacement } from "@/features/inbox/desk-tabs";
-import { openAutomationBeside, openAutomations, openChangesBeside, openReaderFile, openViewBeside } from "@/features/inbox/state";
+import { openAutomationBeside, openAutomations, openChanges, openReaderFile, openAsTab } from "@/features/inbox/state";
 import { openView } from "@/features/reader/viewer/Viewer";
 import { PhoneBesideSheet } from "@/features/inbox/PhoneBesideSheet";
 import { useUrlBootstrap } from "@/state/bootstrap";
@@ -55,9 +55,9 @@ const task = "/?task=T1", over = (name: FaceName) => `/?face=${name}`;
 test.each([
   ["a mark on the analysis's charts", over("analysis"), "analysis", () => openHarnessChanges("2026-12-22"), "change-list"],
   ["a check's settings from the analysis", over("analysis"), "analysis", () => openCheckSettings("P1", "K12"), "check-catalog:P1/K12"],
-  ["what an automation's change points at", over("automations"), "automations", () => openViewBeside("check-catalog:P1/K12"), "check-catalog:P1/K12"],
-  ["a check's history over the automations", over("automations"), "automations", () => openChangesBeside({ kind: "check", target: "K12" }), "change-list"],
-  ["a check's history beside a task", task, "T1", () => openChangesBeside({ kind: "check", target: "K12" }), "change-list"],
+  ["what an automation's change points at", over("automations"), "automations", () => openAsTab("check-catalog:P1/K12"), "check-catalog:P1/K12"],
+  ["a check's history over the automations", over("automations"), "automations", () => openChanges({ kind: "check", target: "K12" }), "change-list"],
+  ["a check's history beside a task", task, "T1", () => openChanges({ kind: "check", target: "K12" }), "change-list"],
   ["a file an automation keeps, over the automations", over("automations"), "automations", () => openReaderFile("P1", "automations/A1/memo.md"), "file-of:P1/automations/A1/memo.md"],
   ["a file an automation keeps, beside a task", task, "T1", () => openReaderFile("P1", "automations/A1/memo.md"), "file-of:P1/automations/A1/memo.md"],
   ["code a kept file names, over the automations", over("automations"), "automations", () => openView("P1", "/repo/src/a.ts"), "file-of:P1//repo/src/a.ts"],
@@ -120,7 +120,7 @@ test.each([["with nothing read", "/", false], ["on a phone", task, true]] as con
 
 test.each([
   ["a file it keeps", "automations", () => openReaderFile("P1", "automations/A1/memo.md"), "file-of:P1/automations/A1/memo.md"],
-  ["a check it names", "changes", () => openViewBeside("check-catalog:P1/K12"), "check-catalog:P1/K12"],
+  ["a check it names", "changes", () => openAsTab("check-catalog:P1/K12"), "check-catalog:P1/K12"],
 ] as const)("an automation read over the tasks stays beside %s, and Back returns to it", async (_, desk, open, tab) => {
   history.replaceState(null, "", "/?automation=A1&automationTab=files");
   function Host() { useUrlBootstrap(); return null; }
@@ -157,8 +157,8 @@ test("another mark moves the one change history beside the analysis", () => {
 
 test("on the change history itself an item's history is that list, brought forward", () => {
   stand(over("changes"), "changes");
-  act(() => openViewBeside("check-catalog:P1/K12"));
-  act(() => openChangesBeside({ kind: "check", target: "K12" }));
+  act(() => openAsTab("check-catalog:P1/K12"));
+  act(() => openChanges({ kind: "check", target: "K12" }));
   expect(screenNavigation()).toMatchObject({ changes: { kind: "check", target: "K12" }, beside: null });
   expect(onScreen("changes")).toContain("changes");
 });
@@ -183,7 +183,7 @@ test("on a phone it is a sheet over the analysis, kept for coming back to", asyn
   });
   stand(over("analysis"), "analysis");
   render(<TestWorkspace data={screenData()}><PhoneBesideSheet face="analysis" /></TestWorkspace>);
-  act(() => openChangesBeside({ day: "2026-12-22" }));
+  act(() => openChanges({ day: "2026-12-22" }));
   expect(face()).toBe("analysis");
   await waitFor(() => expect(document.querySelector('[data-phone-panel="change-list"]')).toBeTruthy());
   const before = screenNavigation().beside;

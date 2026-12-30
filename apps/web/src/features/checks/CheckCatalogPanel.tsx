@@ -28,7 +28,7 @@ import { findScrollContainer } from "@/lib/motion";
 import { panelBar } from "@/lib/panel-bar";
 import { cn } from "@/lib/utils";
 import type { CheckCatalogView } from "@/domain/viewer-target";
-import { openChangesBeside } from "@/features/inbox/state";
+import { openChanges } from "@/features/inbox/state";
 import { useViewStore } from "@/state/view-store";
 import { CHECK_LINE } from "@/components/ui/check-look";
 import { SettingList } from "@/components/settings/SettingList";
@@ -334,7 +334,7 @@ function CheckDetail({ read, failure, project, when }: { read: ReturnType<typeof
         <span>{t("checkCatalog.ask")}</span>
       </Button>}
       <Button type="button" variant="quiet" size="note" data-check-change-history
-        onClick={() => openChangesBeside({ kind: "check", target: full.id })}
+        onClick={() => openChanges({ kind: "check", target: full.id })}
         className="hang-start [--touch-room-y:--spacing(2)]">
         <Icon name="changeHistory" className="size-3.5" />
         <span>{t("changes:openItemHistory")}</span>

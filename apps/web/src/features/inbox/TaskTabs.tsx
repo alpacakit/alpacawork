@@ -60,7 +60,7 @@ import { useAutomation, useCachedAutomationList } from "@/features/automations/h
 import { openAutomationInFace } from "@/features/automations/open";
 import { automationResults, automationsStepped } from "@/features/automations/place";
 import { RunBar } from "@/features/automations/RunBar";
-import { useAutomationListTab, useAutomationTab } from "./automation-tab";
+import { useAutomationListOpen, useAutomationTab } from "./automation-tab";
 import { automationListSurface, LazyAutomationWindow, taskAutomationsSurface, taskCalendarSurface } from "@/features/automations/lazy";
 import { useChangeGroups } from "@/features/change-history/data";
 import { groupTitle } from "@/features/change-history/format";
@@ -576,7 +576,7 @@ function AutomationTab({ task, tab, inPanel, onDeleted }: { task: string; tab: T
   const { t } = useTranslation("automations");
   const id = tab.automationId, shown = useAutomationTab(task, tab, inPanel);
   const name = useCachedAutomationList().data?.automations.find(each => each.id === id)?.name;
-  const { view, show } = shown, listed = useAutomationListTab() !== undefined;
+  const { view, show } = shown, listed = useAutomationListOpen();
   const back = listed ? { back: t("list.title"), onBack: openAutomations } : { back: t("taskTab.title"), onBack: () => backToList(task, "app-automations") };
   const screen = !listed && <GearButton data-automations-open-screen {...inPanel ? { label: t("openInScreen"), onClick: () => openAutomationInFace(id, view) }
     : { label: t("openScreen"), onClick: openAutomations }} />;

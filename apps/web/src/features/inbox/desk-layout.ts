@@ -212,17 +212,17 @@ export function drawnDesk(layout: DeskArrangement, tabs: TaskTabs, oneColumn: bo
 }
 
 /**
- * `from` is the slot whose content was pressed; `at` is a slot already settled: the one the person chose, as the add menu of a pane does, or where what they read stands. `newColumn`: a column that had
- * nothing in it may appear.
+ * `from` is the slot whose content was pressed; `at` is a slot already settled: the one the person chose, as the add menu
+ * of a pane does, or where what they read stands. `newColumn`: a column that had nothing in it may appear.
  */
 type DeskDestination = { from?: Slot; at?: Slot; oneColumn?: boolean; newColumn?: boolean };
 
 /**
  * Where a tab opens: the one place that decides it, by the way its kind opens (`wayOf`). No column is split.
  * `here` takes the pane that was pressed, or History's from outside the panes. `beside` goes to the right of what was
- * pressed, never to its left, into a pane of opened items first; the column appears if it had nothing in it and there is room for it
- * (`newColumn`). With nothing to the right it opens over what was pressed. Where one column is drawn, a pane drawn apart from
- * what was pressed goes first. An open tab comes forward where it is, unless it is behind what was pressed.
+ * pressed, never to its left, into a pane of opened items first; the column appears if it had nothing in it and there is
+ * room for it (`newColumn`). With nothing to the right it opens over what was pressed. Where one column is drawn, a pane
+ * drawn apart from what was pressed goes first. An open tab comes forward where it is, unless it is behind what was pressed.
  */
 export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, options: DeskDestination): Slot {
   const { from, at, oneColumn = false, newColumn = true } = options;

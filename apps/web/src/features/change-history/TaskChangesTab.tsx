@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef } from "react";
 import { PendingRegion } from "@/components/ui/loadable";
 import { BesideScopeSwitch } from "@/features/inbox/BesideScopeSwitch";
 import { useBesideScope } from "@/features/inbox/use-beside-scope";
-import { openInboxView, openViewBeside } from "@/features/inbox/state";
+import { openAsTab } from "@/features/inbox/state";
 import { ChangeHistoryTimeline } from "./ChangeHistoryTimeline";
 import { useChangeGroups, useTaskChangeVersion } from "./data";
 import { changeHistoryPlace, type ChangeHistoryPlace } from "./place";
@@ -59,7 +59,7 @@ export function ChangeListTab({ place, onChange, current }: { place: ChangeHisto
     onChange(changeHistoryPlace({ ...place, ...patch }));
   }, []);
   return <div data-app-content="change-list" className="flex min-h-0 flex-1 flex-col">
-    <ChangeHistoryTimeline beside={{}} current={current} place={place} update={update} onOpenView={openViewBeside} />
+    <ChangeHistoryTimeline beside={{}} current={current} place={place} update={update} onOpenView={openAsTab} />
   </div>;
 }
 
@@ -68,7 +68,6 @@ function TabTimeline({ task, content, current, place, update }: {
 }) {
   const { taskTree, project: taskProject } = useBesideScope(task, content);
   const version = useTaskChangeVersion(task);
-  const open = useCallback((view: string) => openInboxView(task, view), [task]);
   return <ChangeHistoryTimeline beside={{ task: { taskTree, taskProject, version }, choice: <BesideScopeSwitch task={task} content={content} /> }}
-    current={current} place={place} update={update} onOpenView={open} />;
+    current={current} place={place} update={update} onOpenView={openAsTab} />;
 }

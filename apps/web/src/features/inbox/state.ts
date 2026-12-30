@@ -23,7 +23,7 @@ import { besideTab } from "./beside-tab";
 import { closeOpenedTab, openBeside } from "./desk-reader-address";
 import type { InboxSectionKey } from "./overview-layout";
 import { returnToTasks } from "./task-face";
-import { ofProject, tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind, type Slot } from "./tab-kinds";
+import { ofProject, tabAddress, tabFromView, tabId, wayOf, type InboxTab, type InboxPage, type TabRef, type ItemKind, type Slot } from "./tab-kinds";
 export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
 
 export function expandMobileSheetIfNarrow() {
@@ -198,7 +198,7 @@ export function openInboxFile(taskId: string, path: string) {
 
 export function openReaderFile(taskId: string, path: string, { sourcePane, maximize }: { sourcePane?: ReaderPane; maximize?: boolean } = {}) {
   // A project's file belongs to no task to open it in.
-  if (ofProject(taskId)) return openViewBeside(viewerAddress(taskId, path));
+  if (ofProject(taskId)) return openAsTab(viewerAddress(taskId, path));
   const reader = useViewStore.getState();
   const onTaskFace = faceOf(reader) === "use";
   if (!isNarrow() && (!onTaskFace || (reader.reader.open && reader.selected === taskId))) {
@@ -339,38 +339,21 @@ export function closeOpenedChange(taskId: string, content: ChangesContent) {
   else changeDeskTab(taskId, ref, { seq: undefined });
 }
 
-/** Opens what a change or a run points at as a tab of the task. */
-export function openInboxView(taskId: string, view: string) {
-  const tab = tabFromView(taskId, "task", view, undefined, isNarrow() ? "phone" : "desk");
-  if (tab) openItem(taskId, tab);
-}
-
 /** The task whose own tabs what is opened now joins: the one read, where its tabs are on screen rather than a face's. */
 function hostTask() {
   const state = useViewStore.getState();
   return isNarrow() || faceOf(state) === "use" ? storedReaderTask(state) : null;
 }
 
-/** Opens what an address names as a tab of its own, beside what is on screen: the task read, or else the face. */
-export function openViewBeside(view: string) {
+/** Opens what an address names as a tab of its own, of the task read or else of the face: where it stands is its kind's (`placeFor`). */
+export function openAsTab(view: string) {
   const task = hostTask();
-  if (task) openInboxView(task, view);
-  else if (besideTab(view)) openBeside(view);
-}
-
-/** Opens the change history at a place beside what is on screen; on its own face it is that face, brought forward. */
-export function openChangesBeside(place: ChangeHistoryPlace) {
-  leaveSettingsFace(() => {
-    const task = hostTask(), state = useViewStore.getState();
-    if (!task && state.changes) return openChangeHistory(place.settings ? { ...state.changes, ...place } : place);
-    // Settings sit over the existing list, including a tab covered by another one.
-    if (place.settings) {
-      const desk = task ?? faceOf(state);
-      const tab = isNarrow() ? openedPhoneTab(desk, "change-list") : openedDeskTab(desk, "change-list")?.ref;
-      if (tab?.kind === "change-list") place = { ...tab.changes, ...place };
-    }
-    openViewBeside(changeListAddress(place));
-  });
+  if (!task) {
+    if (besideTab(view)) openBeside(view);
+    return;
+  }
+  const tab = tabFromView(task, "task", view, undefined, isNarrow() ? "phone" : "desk");
+  if (tab) openItem(task, tab);
 }
 
 /** Opens an automation beside what is on screen: as a tab of the task read, or else in the reader's window. */
@@ -396,15 +379,26 @@ export function openAutomations() {
     const desk = deskForList("automations"), open = desk && openedDeskTab(desk, "automation-list");
     if (!desk) showAutomationsFace();
     else if (open) activateDeskTab(desk, open);
-    else openViewBeside(automationListAddress({ automations: placeLeft() }));
+    else openAsTab(automationListAddress({ automations: placeLeft() }));
   });
 }
 
-/** Opens the change history at `place`. */
+/**
+ * Opens the change history at `place`: on its own face where that is shown, else as a tab. The whole of it, or of a group,
+ * has its face where no desk stands.
+ */
 export function openChanges(place: ChangeHistoryPlace) {
   leaveSettingsFace(() => {
-    if (deskForList("changes")) openViewBeside(changeListAddress(place));
-    else openChangeHistory(place);
+    const state = useViewStore.getState(), task = hostTask(), onFace = !task && state.changes;
+    // Settings sit over the list as it stands, in a tab covered by another one too.
+    if (place.settings) {
+      const desk = task ?? faceOf(state);
+      const tab = isNarrow() ? openedPhoneTab(desk, "change-list") : openedDeskTab(desk, "change-list")?.ref;
+      place = { ...onFace || (tab?.kind === "change-list" ? tab.changes : undefined), ...place };
+    }
+    const whole = wayOf({ kind: "change-list", changes: place }) === "here";
+    if (onFace || whole && !deskForList("changes")) openChangeHistory(place);
+    else openAsTab(changeListAddress(place));
   });
 }
 

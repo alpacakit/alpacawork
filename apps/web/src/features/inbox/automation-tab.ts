@@ -20,13 +20,10 @@ export function useAutomationTab(task: string, tab: TabRef<"automation">, inPane
   return { view, show };
 }
 
-/** The automations' own tab where it stands open on the desk this is drawn in, in view or covered; none in a phone's panel. */
-export function useAutomationListTab(): TabRef<"automation-list"> | undefined {
+/** Whether the automations' own tab stands open on the desk this is drawn in, in view or covered; never in a phone's panel. */
+export function useAutomationListOpen(): boolean {
   const desk = useContext(DeskTabsContext);
-  return deskModel(desk).store(state => {
-    const ref = desk ? state.tasks[desk]?.open.find(tab => tab.ref.kind === "automation-list")?.ref : undefined;
-    return ref?.kind === "automation-list" ? ref : undefined;
-  });
+  return deskModel(desk).store(state => !!desk && !!state.tasks[desk]?.open.some(tab => tab.ref.kind === "automation-list"));
 }
 
 /** The automation being read, in the reader's window or in the tab in front beside a task: the lists mark its row. */

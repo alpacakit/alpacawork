@@ -19,7 +19,7 @@ import { deliverableAddress } from "@/domain/viewer-target";
 import { followTask } from "@/features/coordinator/follow-task";
 import { useReadToEnd } from "@/features/change-history/data";
 import { useVisibleTaskTab } from "@/features/inbox/desk-tabs";
-import { openViewBeside } from "@/features/inbox/state";
+import { openAsTab } from "@/features/inbox/state";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
 import { ReportBody } from "@/features/reader/ReportBody";
 import { COLUMN } from "@/features/reader/reading-column";
@@ -196,7 +196,7 @@ function Made({ work }: { work: readonly RunWork[] }) {
     <SectionHead count={made.length}>{t("runs.made")}</SectionHead>
     <ul className="isolate m-0 list-none p-0">{made.map(({ id, name, versioned }) => <li key={id} className={cn(LIST_ROW, "relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 py-2 text-sm")}>
       <span className="lead h-lh text-soft"><Icon name="file" className="size-3.5" /></span>
-      <button type="button" className={cn("min-w-0 cursor-pointer truncate text-start", ROW_COVER)} onClick={() => openViewBeside(deliverableAddress(id))}><span dir="auto">{name}</span>
+      <button type="button" className={cn("min-w-0 cursor-pointer truncate text-start", ROW_COVER)} onClick={() => openAsTab(deliverableAddress(id))}><span dir="auto">{name}</span>
         {!versioned && <span className="ms-2 text-xs text-soft">{t("reader:deliverable.noVersion")}</span>}</button>
       <Icon name="right" className="size-3.5 text-muted" />
     </li>)}</ul>

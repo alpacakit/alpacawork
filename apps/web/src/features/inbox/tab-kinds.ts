@@ -221,8 +221,8 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   },
   "change-list": {
     scope: "item",
-    // The changes of one item or one day say more about the item or the day pressed.
-    way: ({ changes }) => changes.target || changes.day ? "beside" : "here",
+    // The changes of one item or one day, and the settings of the list, say more about what was pressed.
+    way: ({ changes }) => changes.target || changes.day || changes.settings ? "beside" : "here",
     fromView: (_task, _pane, target, destination) => target?.kind === "change-list" && destination !== "analysis"
       ? { kind: "change-list", changes: readChangeFilters(new URLSearchParams(target.query)) } : null,
     address: (_, { changes }) => itemAddress(changeListAddress(changes)),
