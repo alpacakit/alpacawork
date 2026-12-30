@@ -2,6 +2,7 @@ import { runIdOf } from '@alpacawork/contract/run';
 import type { CommandInput } from '@alpacawork/contract/commands';
 import type { DeliverableOverviewTurn } from '@alpacawork/contract';
 import { ControlStore } from '@alpacawork/db';
+import { partPictureSize } from './control/deliverable-blobs.js';
 import { prepareVersion } from './control/deliverable-versions.js';
 import { readCheckItemHistory, readDeliverableChecks } from './control/deliverable-checks-read.js';
 import { deliverableVersionSources, itemChangesSincePreviousTurn, owner, taskTurnVersions } from './control/deliverable-reads.js';
@@ -14,8 +15,8 @@ const versionOf = (id: string) => Number(id.split('@')[1]);
 
 const publicEvent = (row: Record<string, unknown>) => ({ ...row, run_id: runIdOf(row.run_id) });
 
-function publicPart({ part_id, source_version_id, source_number, source_deliverable, ...part }: Record<string, unknown>) {
-  return { ...part, source_version: source_number == null ? null : 'D' + source_deliverable + '@' + source_number };
+function publicPart(root: string, { part_id, source_version_id, source_number, source_deliverable, ...part }: Record<string, unknown>) {
+  return { ...part, pixels: partPictureSize(root, part), source_version: source_number == null ? null : 'D' + source_deliverable + '@' + source_number };
 }
 
 export function publicReceipt(body: { id: number; number?: number; intervening?: { number: number; run: number | null }[] }) {
@@ -97,9 +98,9 @@ export const deliverableCommands = {
           input.only === 'changed' ? { only: 'changed' } : {});
         return { ...comparison, id: input.id, parts: comparison.parts.map(pair => ({
           ...pair,
-          from: pair.from && publicPart(pair.from),
-          to: pair.to && publicPart(pair.to),
-          ...('earlier' in pair ? { earlier: pair.earlier && { ...pair.earlier, part: publicPart(pair.earlier.part) } } : {}),
+          from: pair.from && publicPart(root, pair.from),
+          to: pair.to && publicPart(root, pair.to),
+          ...('earlier' in pair ? { earlier: pair.earlier && { ...pair.earlier, part: publicPart(root, pair.earlier.part) } } : {}),
         })) };
       }
       const frame = readDeliverable(store, caller, id, input.id.includes('@') ? versionOf(input.id) : input.version);
@@ -120,7 +121,7 @@ export const deliverableCommands = {
           }
         }
       }
-      return { ...frame, parts: frame.parts.map(publicPart), deliverable: { ...frame.deliverable, id: 'D' + id, created_run: runIdOf(frame.deliverable.created_run) },
+      return { ...frame, parts: frame.parts.map(part => publicPart(root, part)), deliverable: { ...frame.deliverable, id: 'D' + id, created_run: runIdOf(frame.deliverable.created_run) },
         version, itemChanges, verdicts: frame.verdicts.map(publicEvent), addresses: frame.addresses.map(publicEvent) };
     } finally { store.close(); }
   } },

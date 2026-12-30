@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import type { Locator } from '@playwright/test';
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -225,22 +226,42 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
   });
 });
 
-test('an SVG that states no size of its own fills the frame of its deliverable, and one that does keeps it', async ({ page, runtime }) => {
+test('an SVG in a deliverable takes one size, and the areas marked on it stand on it, in its frame, cropped and opened large', async ({ page, runtime }) => {
   const folder = mkdtempSync(join(tmpdir(), 'alpacawork-drawing-'));
   try {
-    const drawing = join(folder, 'drawing.svg');
-    writeFileSync(drawing, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400"><rect width="800" height="400" fill="#0a8"/></svg>');
-    const icon = join(folder, 'icon.svg');
-    writeFileSync(icon, '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"/>');
-    const added = cliSync(runtime.origin, ['deliverable', 'add', '--task', 'T112', '--new', 'Drawing', '--file', `${drawing}=Drawing`, '--file', `${icon}=Icon`], {}, folder);
-    expect(added.code, added.stderr || added.stdout).toBe(0);
-    seedReview(runtime.root, 'T112', { title: report, description: ['Drawing', 'Icon'].map(part => `![${part}](deliverable:${JSON.parse(added.stdout).id}@1#${part})`).join('\n\n') });
+    const add = (...args: string[]) => {
+      const added = cliSync(runtime.origin, ['deliverable', 'add', ...args], {}, folder);
+      expect(added.code, added.stderr || added.stdout).toBe(0);
+      return JSON.parse(added.stdout).id as string;
+    };
+    const file = (name: string, content: string) => { writeFileSync(join(folder, name), content); return join(folder, name); };
+    // The marked area is red, then blue. The drawing states no size of its own; the note states one.
+    const drawn = (area: string) => file('drawing.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400"><rect width="800" height="400" fill="#0a8"/><rect x="400" y="200" width="200" height="100" fill="${area}"/></svg>`);
+    const note = file('note.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="150"><rect width="200" height="150" fill="#fa0"/></svg>');
+    const id = add('--task', 'T112', '--new', 'Drawing', '--file', `${drawn('#f00')}=Drawing`, '--file', `${note}=Note`);
+    add('--id', id, '--file', `${drawn('#00f')}=Drawing`, '--change-file', `${note}=Mark@Drawing:400,200,200,100`);
+    seedReview(runtime.root, 'T112', { title: report, description: [`${id}@1#Note`, `${id}@2#Drawing?show=whole`, `${id}@1..2`].map(ref => `![Drawing](deliverable:${ref})`).join('\n\n') });
+    await page.setViewportSize({ width: 1440, height: 900 });
     await open(page, runtime, '?agent=1&task=T112');
-    const frames = page.locator('[data-inline-image-frame]'), frame = frames.first(), image = frame.locator('img');
-    const width = (locator: typeof frame) => locator.evaluate(element => element.getBoundingClientRect().width);
-    await expect.poll(async () => await width(image) / await width(frame)).toBeGreaterThan(0.9);
-    expect(await image.evaluate(element => element.clientWidth / element.clientHeight)).toBeCloseTo(2, 1);
-    await expect.poll(() => width(frames.last().locator('img'))).toBe(24);
+    const frames = page.locator('[data-inline-image-frame]');
+    const size = (locator: Locator) => locator.evaluate(element => [element.clientWidth, element.clientHeight]);
+    /** Where a mark stands on its picture, in shares of the picture. */
+    const share = (mark: Locator) => mark.evaluate(element => {
+      const box = element.getBoundingClientRect(), on = element.parentElement!.querySelector('img')!.getBoundingClientRect();
+      return [(box.x - on.x) / on.width, (box.y - on.y) / on.height, box.width / on.width, box.height / on.height].map(at => Math.round(at * 100));
+    });
+    const marked = [50, 50, 25, 25];
+    await expect.poll(() => size(frames.nth(0).locator('img'))).toEqual([200, 150]);
+    await expect.poll(async () => { const [w, h] = await size(frames.nth(1).locator('img')); return w! > 300 && Math.abs(w! / h! - 2) < 0.02; }).toBe(true);
+    expect(await share(frames.nth(1).locator('[data-annotation]'))).toEqual(marked);
+    const crop = page.locator('[data-cropped-region="400,200,200,100"] canvas');
+    await expect(crop).toBeVisible();
+    expect(await crop.evaluate((canvas: HTMLCanvasElement) => [[2, 2], [198, 98]].map(([x, y]) => [...canvas.getContext('2d')!.getImageData(x!, y!, 1, 1).data])))
+      .toEqual([[255, 0, 0, 255], [255, 0, 0, 255]]);
+    await frames.nth(1).locator('[data-deliverable-image-trigger]').click();
+    const large = page.locator('[data-image-slider-large]').filter({ has: page.locator('[data-annotation]') });
+    await expect.poll(() => size(large.locator('img'))).toEqual([800, 400]);
+    expect(await share(large.locator('[data-annotation]'))).toEqual(marked);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

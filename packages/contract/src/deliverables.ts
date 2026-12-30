@@ -106,6 +106,7 @@ export const deliverableStoredPart = z.looseObject({ label, role: z.enum(['whole
   path: z.string().nullable(), /** For a file: the pull request whose diff it holds. */ ref: z.string().nullable(),
   repo: z.string().nullable().optional(), bound_version: positive.optional(),
   source_label: z.string().nullable().optional(),
+  /** A picture's width and height, which its areas are measured on. */ pixels: z.tuple([z.number().positive(), z.number().positive()]).optional(),
   area_x: z.number().int().nullable().optional(), area_y: z.number().int().nullable().optional(),
   area_w: z.number().int().nullable().optional(), area_h: z.number().int().nullable().optional() });
 export const deliverableFrame = z.object({ latest: positive.nullable(), deliverable: z.looseObject({ id: deliverableId, name, note: z.string() }),

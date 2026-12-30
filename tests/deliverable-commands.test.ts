@@ -93,6 +93,29 @@ test('CLI links a deliverable, records the version checked and its evidence, and
   } finally { await server.close(); }
 });
 
+test('a picture tells its size in every version and comparison, a file of another kind none', async t => {
+  const f = await taskFlow(t);
+  const task = await f.plan('Draw the flow');
+  const server = await startServer(f.root, 0);
+  try {
+    const drawing = join(f.root, 'flow.svg'), text = join(f.root, 'flow.txt');
+    writeFileSync(drawing, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400"/>');
+    writeFileSync(text, 'flow');
+    const cli = async (...args: string[]) => {
+      const result = await cliRun(server.url, ['deliverable', ...args]);
+      assert.equal(result.code, 0, result.stderr);
+      return JSON.parse(result.stdout);
+    };
+    const { id } = await cli('add', '--task', task, '--new', 'Flow', '--file', drawing + '=picture', '--file', text + '=words');
+    const sizes = (parts: { label: string; pixels?: number[] }[]) => parts.map(({ label, pixels }) => [label, pixels]);
+    assert.deepEqual(sizes((await cli('get', id)).parts), [['picture', [800, 400]], ['words', undefined]]);
+    writeFileSync(drawing, '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"/>');
+    await cli('add', id, '--file', drawing + '=picture');
+    const [pair] = (await cli('get', id, '--from', '1', '--to', '2')).parts;
+    assert.deepEqual([pair.from.pixels, pair.to.pixels], [[800, 400], [20, 10]]);
+  } finally { await server.close(); }
+});
+
 test('REST adds a version only when the multipart request carries its file bytes', async t => {
   const f = await taskFlow(t);
   const task = await f.plan('Publish a file');

@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
-import { deliverablePartPath, deliverableStoredPart } from "@alpacawork/contract";
+import { deliverableStoredPart } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -9,7 +9,6 @@ import { Icon } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { CHANGE_FILL, CHANGE_INK } from "@/components/ui/tone";
 import { decodeText } from "@/domain/text-bytes";
-import { isVector } from "@/domain/task-files";
 import { textClip } from "@/lib/clipboard";
 import { useWidthBucket } from "@/lib/element-width";
 import { cn } from "@/lib/utils";
@@ -25,6 +24,7 @@ import {
 import { CodeBlock } from "./CodeBlock";
 import { useDeliverableBytes } from "./deliverable-data";
 import {
+  deliverablePartSource,
   classifyDeliverablePart,
   fitsDeliverableSplit,
   isTextComparableKind,
@@ -143,7 +143,7 @@ function SamePartGrid({ id, version, parts, onOpenWholePart }: {
     <div data-same-parts="" className="flex flex-wrap content-start gap-x-3 gap-y-4">
       {parts.map(part => {
         const kind = classifyDeliverablePart(part);
-        const url = deliverablePartPath(id, version, part.label);
+        const url = deliverablePartSource(id, version, part);
         return (
           <figure key={part.label} data-same-part={part.label} className="m-0 flex w-[196px] max-w-full flex-col gap-1 narrow:w-[150px]">
             <button
@@ -305,7 +305,7 @@ export function DeliverablePartView({
   const { t } = useTranslation("reader");
   const name = part.path ?? part.label;
   const kind = classifyDeliverablePart(part);
-  const url = deliverablePartPath(id, kind === "image" ? part.bound_version ?? version : version, part.label);
+  const url = deliverablePartSource(id, kind === "image" ? part.bound_version ?? version : version, part);
   const usesFileLines = full && rendersAsLineRows(part, !!showSource, !!textHighlight);
   const needsBytes = kind === "markdown" || kind === "delimited" || kind === "json" || kind === "diff" || kind === "text" || (kind === "html" && showSource);
   const bytes = useDeliverableBytes(url, needsBytes);
@@ -353,7 +353,6 @@ export function DeliverablePartView({
         onOpen={onOpenMedia}
         triggerProps={mediaTriggerProps}
         heightClass={PICTURE_CAP}
-        vector={isVector(part.path ?? "")}
       />
     );
   }

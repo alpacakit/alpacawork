@@ -5,7 +5,7 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Tag } from "@/components/ui/tag";
 import { cn } from "@/lib/utils";
 import { useHighlightedLines } from "./deliverable-data";
-import { mediaSize, noteMediaSize } from "./media-size";
+import { loadedSize, mediaSize } from "./media-size";
 
 export type MediaAnnotation = {
   id: string;
@@ -116,7 +116,6 @@ export function AnnotatedImage({
   triggerProps,
   heightClass = "[--picture-h:28rem]",
   fillFrame = false,
-  vector = false,
 }: {
   src: string;
   alt: string;
@@ -128,8 +127,6 @@ export function AnnotatedImage({
   heightClass?: string;
   /** Fills a fixed-height parent frame and centers the image vertically so sibling controls never shift. */
   fillFrame?: boolean;
-  /** An SVG, which may state no size of its own. */
-  vector?: boolean;
 }) {
   const { t } = useTranslation("reader");
   const imgRef = useRef<HTMLImageElement>(null);
@@ -142,10 +139,9 @@ export function AnnotatedImage({
 
   // Before paint, so a picture the browser already holds never shows the room kept for one still on its way.
   useLayoutEffect(() => {
-    const img = imgRef.current;
     setFailed(false);
-    setNatural(img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0
-      ? { w: img.naturalWidth, h: img.naturalHeight } : null);
+    const img = imgRef.current;
+    setNatural(img?.complete ? loadedSize(src, img) : null);
   }, [src]);
 
   // Draw the matching region of the base image onto a canvas so focused comparison stays readable on narrow screens.
@@ -184,17 +180,14 @@ export function AnnotatedImage({
     canvas.width = sw;
     canvas.height = sh;
     ctx.clearRect(0, 0, sw, sh);
-    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, sw, sh);
+    // Drawn whole and cut by the canvas: a source area would be measured by the browser's own size of the picture.
+    ctx.drawImage(img, -sx, -sy, naturalW, naturalH);
     setCropDrawn(true);
   }, [showCropped, cropX, cropY, cropW, cropH, naturalW, naturalH]);
 
   // The room of a picture still on its way: its own size where that is known, else a common one.
   const room = natural ? undefined : crop ?? mediaSize(src);
   const size = natural ?? room;
-  // CSS fits an SVG that states no size within 300 by 150, so it measures one of the two. It has no width for this
-  // frame to close round, and takes the room there is; so does one that states that very size, as sharp as before.
-  const unsized = vector && !showCropped && size && (size.w === 300 || size.h === 150);
-  const roomy = unsized ? { aspectRatio: size.w / size.h, width: `calc(var(--picture-h) * ${size.w / size.h})` } : undefined;
   const pictureShape = showCropped && crop
     ? (crop.w > crop.h ? "wide" : "tall")
     : natural
@@ -228,16 +221,8 @@ export function AnnotatedImage({
         ref={imgRef}
         src={src}
         alt={alt}
-        width={room?.w}
-        height={room?.h}
-        style={roomy}
-        onLoad={event => {
-          const target = event.currentTarget;
-          if (target.naturalWidth > 0 && target.naturalHeight > 0) {
-            noteMediaSize(src, target.naturalWidth, target.naturalHeight);
-            setNatural({ w: target.naturalWidth, h: target.naturalHeight });
-          }
-        }}
+        style={size && { aspectRatio: size.w / size.h, width: `min(${size.w}px, var(--picture-h) * ${size.w / size.h})` }}
+        onLoad={event => setNatural(loadedSize(src, event.currentTarget))}
         onError={() => setFailed(true)}
         className={cn(
           "max-h-(--picture-h) max-w-full rounded-control object-contain",

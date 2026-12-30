@@ -71,9 +71,10 @@ const sizeIn: Partial<Record<string, (head: Buffer, read: Read) => PictureSize |
 /**
  * The size a picture's own header states, read without decoding it. Undefined for a format whose header is not read
  * here, and for a file that is not what its name says or cannot be read: a browser then finds out as it loads it.
+ * `name` tells the format of a file stored under another name.
  */
-export function pictureSize(path: string): PictureSize | undefined {
-  const sizeOf = sizeIn[fileFormat(path)?.id ?? ''];
+export function pictureSize(path: string, name = path): PictureSize | undefined {
+  const sizeOf = sizeIn[fileFormat(name)?.id ?? ''];
   if (!sizeOf) return;
   let fd = -1;
   try {
