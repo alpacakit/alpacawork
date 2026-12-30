@@ -7,6 +7,8 @@ import { cn } from "@/lib/utils";
 const LOST = 500;
 /** Nearer than this (ms) no one sees it, and the running animation is left alone: a new pace has it drawn anew. */
 const NEAR = 40;
+/** The knob's width, which its way along the line is short of. */
+export const MEDIA_KNOB = 11;
 const focusRange = (event: PointerEvent<HTMLInputElement>) => event.currentTarget.focus({ preventScroll: true });
 
 type MediaRangeProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "min" | "max" | "value" | "className"> & DataAttributes & {
@@ -17,7 +19,7 @@ type MediaRangeProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "min
 };
 
 /**
- * A Task video's seek and volume, in the colour of the words beside them (white in the viewer). The browser's range
+ * A Task video's seek and volume, white over the picture, on a dark line that tells them from a white one. The browser's range
  * takes the pointer and the keys, unseen; the line and the knob are drawn over it, since a range's own parts can be
  * neither moved between two pixels nor animated.
  * A playing video tells its time about four times a second. Between two of them the bar runs on at the video's pace.
@@ -51,14 +53,16 @@ export function MediaRange({ value, max, pace = 0, className, disabled, ...input
       if (rate !== run.playbackRate) run.updatePlaybackRate(rate);
     }
   }, [value, pace, running, max]);
-  return <span className={cn("relative flex h-11 items-center", disabled && "opacity-40", className)}>
+  return <span className={cn("relative flex items-center", disabled && "opacity-40", className)}>
     <input type="range" min={0} max={max} value={value} disabled={disabled} onPointerDown={focusRange} {...input} className="media-range peer absolute inset-0 size-full" />
-    <span aria-hidden="true" className="pointer-events-none relative h-[3px] flex-1 overflow-hidden rounded-full">
-      <span className="absolute inset-0 bg-current opacity-25" />
-      <span ref={played} className="absolute inset-0 bg-current" style={place} />
+    <span aria-hidden="true" className="pointer-events-none flex-1 rounded-full bg-scrim/60 p-px">
+      <span className="relative block h-1 overflow-hidden rounded-full">
+        <span className="absolute inset-0 bg-current opacity-30" />
+        <span ref={played} className="absolute inset-0 bg-current" style={place} />
+      </span>
     </span>
     {/* As wide as the knob's way, so that its own width is how far it goes. */}
-    <span ref={knob} aria-hidden="true" className="pointer-events-none absolute left-[11px] right-0 flex justify-end peer-focus-visible:*:outline-2" style={place}>
+    <span ref={knob} aria-hidden="true" className="pointer-events-none absolute left-[11px] right-0 flex justify-end drop-shadow-media keys:peer-focus-visible:*:outline-2" style={place}>
       <span className="size-[11px] flex-none rounded-full bg-current outline-offset-2 outline-current" />
     </span>
   </span>;

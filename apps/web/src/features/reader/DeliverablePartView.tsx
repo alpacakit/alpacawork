@@ -365,7 +365,7 @@ export function DeliverablePartView({
       <ExpandableTaskVideo
         src={url}
         label={videoAlt}
-        className={cn("block max-h-(--picture-h) max-w-full rounded-box border border-line object-contain", PICTURE_CAP)}
+        className={cn("block max-h-(--picture-h) max-w-full object-contain", PICTURE_CAP)}
         onExpand={onOpenMedia}
         triggerProps={mediaTriggerProps}
       />

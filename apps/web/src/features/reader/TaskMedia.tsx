@@ -7,7 +7,9 @@ import { mediaKind, type MediaKind } from "@/domain/task-files";
 import { durationText } from "@/lib/media-time";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { emptyPicture, mediaSize, noteMediaSize } from "./media-size";
+import { embedFrame } from "./EmbedFrame";
 import { VideoControls, mediaKey, type VideoControlsLook } from "./VideoControls";
+import { useControlsShown } from "./video-controls-shown";
 import { notify, recordFailure } from "@/lib/notify";
 
 // Videos and sounds, including portals in the coordinator's document. Independently opened original-file tabs are not Task players.
@@ -127,7 +129,19 @@ const START = 0.001;
 const initialLook: VideoControlsLook = { paused: true, waiting: false, time: 0, duration: undefined, muted: false, volume: 1, volumeSettable: false, speed: 1 };
 
 /**
- * A Task video with its control row under it, the same in a body and in the viewer; `controls={false}` is the bare
+ * The box a video stands in: the picture's size, but never too small for the controls. Past a small or an upright picture
+ * it is black, and a low one stands at its top, clear of them.
+ */
+const videoFrame = "relative flex min-h-40 w-fit max-w-full flex-col items-center bg-scrim bg-clip-padding before:w-80 before:max-w-full before:content-['']";
+const viewerVideoFrame = "max-h-full overflow-hidden rounded-box";
+/** The viewer's box, and the picture in it: the still of a video beside the one on show has both too, so that nothing moves as it becomes that one. */
+export const viewerVideoBox = cn(videoFrame, viewerVideoFrame);
+export const viewerVideoPicture = "block h-auto min-h-0 max-h-(--picture-height) w-auto max-w-full object-contain";
+
+const onControls = (event: { target: EventTarget }) => !!(event.target as Element).closest("[data-video-controls]");
+
+/**
+ * A Task video with its controls over it, the same in a body and in the viewer; `controls={false}` is the bare
  * picture (a poster). The browser's own controls stand only in its full screen. A source owns one lifetime.
  */
 export function TaskVideo(props: TaskVideoProps) {
@@ -151,6 +165,11 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
   const [look, setLook] = useState(() => ({ ...initialLook, time: restoreAt, paused: !goOn }));
   const frame = useRef<HTMLSpanElement>(null);
   const [busy, setBusy] = useState(false);
+  const { shown, wake, left, focused, press } = useControlsShown(frame, !look.paused);
+  /** A finger pressed the picture while its controls were hidden: the tap brings them, and only the next one pauses. */
+  const uncovers = useRef(false);
+  /** The press began on a control. Let go over the picture, it is a click on the frame, which both stand in. */
+  const fromControl = useRef(false);
   // What a press on the video comes to when it fails is said as the app says any failure, in the video's window.
   const said = { play: () => t("imageSlider.playFailed"), fullscreen: () => t("imageSlider.fullScreenFailed"), controls: () => t("imageSlider.controlsFailed") };
   const fail = (kind: keyof typeof said, cause?: unknown) => {
@@ -310,6 +329,7 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
   const grow = () => { if (busy) void exitFullscreen(); else if (expand) open(); else void fullScreen(); };
   const onKey = (event: KeyboardEvent) => {
     if (!video || !mediaKey(event, video, { ...act, grow }, paged && !busy)) return;
+    wake();
     event.preventDefault();
     event.stopPropagation();
   };
@@ -324,6 +344,9 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
     return () => target.removeEventListener("keydown", listener, true);
   }, [video, viewer, controls]);
 
+  // A click on the picture or on the black beside it. The picture takes its own: a browser hands a finger's press near a
+  // control to that control, unless what the finger is on takes clicks itself.
+  const pressed = () => { if (uncovers.current) wake(); else if (!busy) void toggle(); };
   if (failed) return controls
     ? <span data-video-error role="status" className={cn("block text-sm text-muted", className)}>
         {t("image.videoUnavailable", { name: props["aria-label"] ?? src })}
@@ -333,7 +356,7 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
       </span>;
   const player = <video ref={setVideo} data-task-video data-video-fullscreen={busy ? "" : undefined}
     src={`${src}#t=${restoreAt}`} controls={busy} playsInline preload="metadata"
-    data-unsized={unsized ? "" : undefined} poster={poster ?? (room && emptyPicture(room))} className={cn(controls && "cursor-pointer", className)} {...props} onPlay={event => { pauseTaskMedia(event.currentTarget); onPlay?.(event); }}
+    data-unsized={unsized ? "" : undefined} poster={poster ?? (room && emptyPicture(room))} className={className} {...props} onPlay={event => { if (controls) wake(); pauseTaskMedia(event.currentTarget); onPlay?.(event); }}
     onLoadedMetadata={event => {
       noteMediaSize(src, event.currentTarget.videoWidth, event.currentTarget.videoHeight);
       setRoom(undefined);
@@ -350,37 +373,40 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
       onLoadedMetadata?.(event);
       refresh();
     }}
-    onClick={event => { if (controls && !busy) void toggle(); onClick?.(event); }}
+    onClick={event => { if (controls) pressed(); onClick?.(event); }}
     onSuspend={() => setUnsized(false)}
     onError={event => { setFailed(true); onError?.(event); }} />;
   if (!controls) return player;
   // A press with the mouse leaves the focus on the player, not on the button pressed, so Space still plays and pauses.
-  return <span ref={frame} tabIndex={-1} data-video-frame className={cn("flex w-fit max-w-full flex-col rounded-control outline-none", viewer ? "max-h-full items-center" : "items-start keys:focus:outline-2 keys:focus:outline-solid keys:focus:outline-(--focus-ring)")}
+  return <span ref={frame} tabIndex={-1} data-video-frame className={cn(!viewer && embedFrame, videoFrame, shown ? "cursor-pointer" : "cursor-none", "outline-none", viewer ? viewerVideoFrame : "keys:focus:outline-2 keys:focus:outline-solid keys:focus:outline-(--focus-ring)")}
+    onPointerMove={event => { if (event.pointerType === "mouse") wake(onControls(event)); }} onPointerLeave={event => { if (event.pointerType === "mouse") left(); }}
+    onPointerDown={event => { uncovers.current = event.pointerType !== "mouse" && !shown; fromControl.current = onControls(event); if (fromControl.current) press(event); }} onFocus={focused}
+    onClick={event => { if (event.target === frame.current && !fromControl.current) pressed(); }}
     onMouseDown={event => {
       if ((event.target as Element).closest("input,select")) return;
       event.preventDefault();
       frame.current?.focus({ preventScroll: true });
     }}>{player}
-    <VideoControls viewer={viewer} paged={paged} look={look} act={{ ...act, setSpeed: speed => { act.setSpeed(speed);
+    <VideoControls src={src} shown={shown} viewer={viewer} paged={paged} look={look} act={{ ...act, setSpeed: speed => { act.setSpeed(speed);
       // Picked with the pointer, the choice is over; the keyboard may still be going through the speeds.
       if (document.documentElement.dataset.input !== "keyboard") frame.current?.focus({ preventScroll: true }); } }}
       grow={expand ? { label: t("imageSlider.expandVideo"), act: open, props: expand.props } : { label: t("imageSlider.fullScreen"), act: grow }} />
   </span>;
 }
 
-type VideoPosterProps = { src: string; className?: string; badge?: false | "overlay" | "beside"; onError?: () => void };
+type VideoPosterProps = { src: string; className?: string; pictureClassName?: string; badge?: false | "overlay" | "beside"; onError?: () => void };
 
 /** A still first frame for the file sheet, attachment card, and neighbouring slide. */
 export function VideoPoster(props: VideoPosterProps) {
   return <VideoPosterSource key={props.src} {...props} />;
 }
 
-function VideoPosterSource({ src, className, badge = "overlay", onError }: VideoPosterProps) {
+function VideoPosterSource({ src, className, pictureClassName = "size-full object-contain", badge = "overlay", onError }: VideoPosterProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [captured, setCaptured] = useState(false);
   const [duration, setDuration] = useState<number>();
   const [failed, setFailed] = useState(false);
-  const frameClassName = "size-full object-contain pointer-events-none";
+  const frameClassName = cn("pointer-events-none", pictureClassName);
   const capture = (event: { currentTarget: HTMLVideoElement }) => {
     const video = event.currentTarget;
     const frame = canvas.current;

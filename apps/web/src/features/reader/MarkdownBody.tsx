@@ -150,7 +150,7 @@ const FLOW = {
     frameAfter: "mb-type-section",
     image: "[--picture-h:60vh]",
     diagram: "block h-auto max-h-[60vh] max-w-full object-contain object-left",
-    video: "block max-h-[60vh] max-w-full rounded-control object-contain object-left",
+    video: "block max-h-[60vh] max-w-full object-contain",
     audio: "min-w-64",
   },
   note: {
@@ -428,7 +428,7 @@ function MarkdownMedia({ file, alt, inline = false, variant, space, mediaId, gal
   const player = kind === "video" && variant !== "note";
   // The frame is as wide as what it shows, and its caption folds within that: only a small picture's is given more.
   const frame = cn(flow.figure, !player && flow.mediaFrame, alt && "min-w-[min(100%,12rem)]");
-  const caption = cn("w-0 min-w-full", inline ? "mt-1 text-xs text-muted" : flow.caption, player && "px-1.5");
+  const caption = cn("w-0 min-w-full", inline ? "mt-1 text-xs text-muted" : flow.caption);
   return <>
     {inline ? <span className={cn(flow.inlineFigure, frame)}>{preview}
       {alt && <span className={caption}>{alt}</span>}</span>
