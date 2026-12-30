@@ -541,15 +541,15 @@
       },
       "checks": {
         "links": {
-          "label": "Links quebrados",
+          "label": "Verificar links quebrados",
           "words": "Registre “Sem links quebrados (todos os links abrem e mostram a página)” como verificação deste projeto"
         },
         "screens": {
-          "label": "Conferir telas",
+          "label": "Verificar telas",
           "words": "Registre uma verificação: ao mudar uma tela, nada quebra nas larguras de computador e de celular"
         },
         "recent": {
-          "label": "Das correções recentes",
+          "label": "Buscar nas correções recentes",
           "words": "Veja o que pedi para corrigir nas tarefas recentes e proponha verificações. Registre só as que eu escolher"
         }
       }

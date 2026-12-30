@@ -237,7 +237,7 @@ function CheckItemRow({
         aria-current={current || undefined}
         title={t("turns.checklist.turnView.openCheck", { id })}
         onClick={onSelect}
-        className={cn("group/row grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 px-2 py-3 text-left row-lit active:[--row-ground:var(--press)] aria-[current=true]:[--row-ground:var(--tint)]")}
+        className={cn("group/row grid w-full min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1 px-2 py-3 text-left row-lit row-apart active:[--row-ground:var(--press)] aria-[current=true]:[--row-ground:var(--tint)]")}
       >
         {turned?.light && <RowLight key={turned.light.startedAt} {...turned.light} className="row-ground-layer" />}
         <span className={`flex items-center self-start text-xs ${CHECK_TONE[status]}`}>

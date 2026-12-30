@@ -28,7 +28,7 @@
     --layout-col-id: 3em;
     --layout-col-rate: 1.625rem;
     --layout-col-bars: 48px;
-    --layout-list-top: --spacing(3);
+    --layout-list-top: --spacing(2);
     /* The list's box reaches the column's end edge; the scroller gives that room back inside. */
     margin-inline-end: calc(-1 * var(--list-line));
   }

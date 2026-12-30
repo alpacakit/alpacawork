@@ -11,7 +11,7 @@ import { unfoldTime } from '@/components/ui/fold-motion';
 /** The × at a label's end in the input: it takes the label out without opening its card. */
 export function LabelRemove({ name, remove }: { name: string; remove: () => void }) {
   return <button type="button" aria-label={name} onMouseDown={event => event.preventDefault()} onClick={remove}
-    className="grid size-4 place-items-center rounded-full hover:bg-line"><Icon name="close" className="size-3" /></button>;
+    className="touch-target grid size-4 flex-none place-items-center rounded-full hover:bg-line"><Icon name="close" className="size-3" /></button>;
 }
 
 /** Task, project and reply labels share the same disclosure, surface, dismissal and placement. */

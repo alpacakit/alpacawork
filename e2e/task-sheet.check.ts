@@ -1,7 +1,7 @@
 import { projectRows } from './fixture/list-rows.ts';
 import { runningRunsTest } from './fixture/running-runs.ts';
-import type { Browser, Locator, Page } from "@playwright/test";
-import { expect, open, settleMotion, test, touch, openAbout, openReference, writeCoordinator } from "./fixtures.ts";
+import type { Locator, Page } from "@playwright/test";
+import { expect, open, restyledBy, settleMotion, test, touch, openAbout, openReference, writeCoordinator } from "./fixtures.ts";
 
 // These interaction scenarios need independent rows, rather than hidden ordinary children.
 test.use({ isolated: true, runtimePrepare: async ({}, use) => { await use(root => projectRows(root, ['T111', 'T113', 'T114'])); } });
@@ -182,11 +182,3 @@ runningRunsTest("the first letter typed over an open task restyles the input, no
   // Summed over the letter's several updates, well under the page once.
   expect(restyled).toBeLessThan(elements * 3 / 4);
 });
-
-/** How many elements the page works the styles of out again for `change`, summed over every time it does. */
-async function restyledBy(browser: Browser, page: Page, change: () => Promise<void>) {
-  await browser.startTracing(page, { categories: ["devtools.timeline"] });
-  await change();
-  const events: { name: string; args?: { elementCount?: number } }[] = JSON.parse((await browser.stopTracing()).toString()).traceEvents;
-  return events.filter(event => event.name === "UpdateLayoutTree").reduce((sum, event) => sum + (event.args?.elementCount ?? 0), 0);
-}

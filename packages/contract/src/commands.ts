@@ -1126,7 +1126,7 @@ const definitions = {
       text('reason', 'Why automations.edit_approval is changed (up to 1,000 characters)')],
     { cli: false, output: scopedSettingsResultSchema }),
   'checklist/list': command('read', 'List or search the checks a project can use: its own, its ancestors\' and the global ones', checkListInput,
-    [checkProject, text('under', 'Folder to open'), text('text', 'Case-insensitive substring in a check\'s text or "when", or a folder\'s path or "when"'),
+    [checkProject, text('under', 'Folder to open'), text('text', 'Case-insensitive substring in a check\'s text, "when" or pass condition, or a folder\'s path or "when"'),
       text('scope', 'Only checks registered in one scope: global or project')], { output: checkListResultSchema }),
   'checklist/get': command('read', 'Read one check', checkGetInput,
     [text('project', 'Project ID (default: the calling Run’s project or the check’s registration for a person or coordinator)'), checkKey], { output: checkGetResultSchema }),

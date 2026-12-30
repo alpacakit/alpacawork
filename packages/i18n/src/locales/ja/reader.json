@@ -97,10 +97,10 @@
   "checkCatalog": {
     "count_other": "{{count}}件",
     "empty": "まだありません。AI に登録を頼むと、ここに表示されます。",
-    "noMatch": "このキーワードを含むチェックはありません。",
+    "noMatch": "このキーワードを含むチェックはありません。別の言い方でも探してみてください。",
     "open": "チェック一覧を開く",
     "scope": "{{project}} で使えるチェック",
-    "search": "キーワードで絞り込み",
+    "search": "チェックを検索",
     "sources": "登録元タスク",
     "title": "チェック一覧",
     "unread": "チェックを読み込めませんでした",
@@ -111,7 +111,9 @@
     "registration": "登録先",
     "noFilterMatch": "この条件に合うチェックはありません。",
     "scopeParent": "{{project}}（親）",
-    "scopeAncestor": "{{project}}（上位）"
+    "scopeAncestor": "{{project}}（上位）",
+    "ask": "変更を頼む",
+    "askWords": "チェック {{check}}「{{text}}」（{{project}}）を、次のように変えて："
   },
   "delimited": {
     "empty": "このファイルは空です。",

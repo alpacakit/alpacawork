@@ -247,7 +247,7 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
   // go on to the next, and the chosen one's ground follows (TabMarker places it by its line too). Nothing scrolls sideways.
   return <div role="group" aria-label={label} className={cn("relative flex max-w-full min-w-0 flex-none flex-wrap items-center",
     track ? "frame-control-0.5 gap-0.5 bg-well [--touch-room-x:1px]" : "gap-x-0.5 gap-y-1 [--touch-room-y:--spacing(1)] narrow:gap-y-2 pointer-coarse:gap-y-2 pointer-coarse:[--touch-room-y:--spacing(2)]",
-    iconBand && "frame-box-0.5 flex-nowrap border border-line bg-well [&>[data-tab-marker]]:rounded-inner [&>[data-tab-marker]]:bg-press", iconBand && !hug && "w-full", className)}>
+    iconBand && "frame-box-0.5 frame-lined flex-nowrap border-line bg-well [&>[data-tab-marker]]:rounded-inner [&>[data-tab-marker]]:bg-press", iconBand && !hug && "w-full", className)}>
     {!track && <TabMarker place={place} current='[aria-current="true"]' />}
     {items.map(([key, name, count]) => <button key={key} type="button" data-seg={key} aria-current={key === value ? "true" : undefined}
       disabled={disabled?.includes(key)} title={singleLine ? name : undefined}

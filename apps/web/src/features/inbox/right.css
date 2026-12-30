@@ -2,6 +2,9 @@
 
 /* The right column: its panel and strip, sections, and the task tree standing in one. */
 
+/* Written on every frame as the hand scrolls back up (returnScroll): not inherited, so the cards are not restyled with the list. */
+@property --scroll-lent { syntax: "*"; inherits: false; }
+
 @layer components {
   /* The column and the phone sheet use the same card surface, including while loading. */
   [data-inbox] :is([data-inbox-widget], [data-inbox-widget-skeleton], [data-phone-link], [data-phone-skeleton]) {
@@ -13,12 +16,16 @@
     border-radius: var(--radius-box);
     background: var(--surface);
   }
+  /* From a card's edge to the marks in it, which the column's heading stands on too. */
+  [data-inbox="columns"] {
+    --overview-card-px: --spacing(3);
+  }
   [data-inbox="columns"] [data-widget-right] {
     padding-block: --spacing(2);
   }
   [data-inbox="columns"] :is([data-inbox-widget], [data-inbox-widget-skeleton]) {
     margin: 0 calc(--theme(--spacing-pane) - var(--hang)) --spacing(2);
-    padding: --spacing(1) --spacing(3);
+    padding: --spacing(1) var(--overview-card-px);
     border: 0;
   }
   [data-inbox="columns"] [data-inbox-widget="files"] {
@@ -373,17 +380,18 @@
     display: flex;
     justify-content: space-between;
     gap: --spacing(2);
-    padding-inline: var(--pane-inset) calc((var(--layout-strip-w) - var(--control)) / 2);
+    /* The cards under it run between the column's list lines: its name stands over their marks, its pin ends with them. */
+    padding-inline: calc(var(--list-line) + var(--overview-card-px)) var(--list-line);
   }
 
   [data-inbox] [data-inbox-right-strip] {
     display: flex;
     flex: 1;
     flex-direction: column;
+    /* Mid-strip is on the line the pinned Overview's pin and cards end on (--layout-strip-w), so the pin stays under the
+       pointer that pressed it. */
     align-items: center;
     gap: --spacing(1);
-    /* Centre the controls in the whole track, including the column's starting hairline. */
-    margin-inline-start: calc(-1 * 1px);
     padding-block: calc((var(--header-h) - var(--control)) / 2);
   }
 

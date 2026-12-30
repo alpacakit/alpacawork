@@ -1,4 +1,4 @@
-import { test, expect, open, settleMotion, pinOverview } from './fixtures.ts';
+import { test, expect, open, restyledBy, settleMotion, pinOverview } from './fixtures.ts';
 import type { Page } from '@playwright/test';
 
 // The task tree standing in the inbox screen's right column beside the reader. The sample's T1142 is a grandchild of T11,
@@ -47,9 +47,18 @@ test.describe('pc', () => {
     await expect(column).toHaveAttribute('data-inbox-right', 'peek', { timeout: 500 });
     // The strip's pin fixes the panel; the pinned panel's pin releases it back to the strip.
     const stripPin = column.locator('[data-inbox-right-strip] [data-inbox-right-pin]');
+    const pinBox = (await stripPin.boundingBox())!;
+    const pinAt = pinBox.x;
+    expect(pinBox.x - strip.x, 'the pin stands mid-strip').toBeCloseTo(strip.x + strip.width - pinBox.x - pinBox.width, 0);
     await stripPin.click();
     await expect(column).toHaveAttribute('data-inbox-right', 'pinned');
     await expect(panelPin).toHaveAttribute('aria-pressed', 'true');
+    // The pin stays under the pointer that pressed it.
+    await settleMotion(page, surface, true);
+    const pinned = (await panelPin.boundingBox())!;
+    expect(pinned.x).toBe(pinAt);
+    const card = (await surface.locator('[data-inbox-widget]').first().boundingBox())!;
+    expect(pinned.x + pinned.width).toBeCloseTo(card.x + card.width, 0);
     await panelPin.click();
     await expect(column).toHaveAttribute('data-inbox-right', 'closed');
     await expect(column.locator('[data-inbox-right-pin]')).toHaveCount(1);
@@ -83,7 +92,7 @@ test.describe('pc', () => {
     expect(await width()).toBe(before + 60);
   });
 
-  test('pressing a mark of the strip scrolls the open panel to its card, passing what lies between', async ({ page, runtime }) => {
+  test('pressing a mark of the strip scrolls the open panel to its card, passing what lies between', async ({ page, browser, runtime }) => {
     await page.setViewportSize({ width: 1440, height: 520 });
     await page.emulateMedia({ reducedMotion: 'no-preference' });
     await open(page, runtime, '?task=T1142');
@@ -109,6 +118,16 @@ test.describe('pc', () => {
     const room = () => scroll.evaluate((area) => area.lastElementChild!.getBoundingClientRect().bottom - area.querySelector('[data-overview-choose]')!.getBoundingClientRect().bottom);
     expect(await room()).toBeGreaterThan(1);
     await cards.last().hover();
+    const elements = await scroll.locator('*').count();
+    const from = await scroll.evaluate((area) => area.scrollTop);
+    // Each step gives a little back: the list takes its new height, the cards in it keep their styles.
+    const restyled = await restyledBy(browser, page, async () => {
+      for (let step = 1; step <= 8; step++) {
+        await page.mouse.wheel(0, -10);
+        await expect.poll(() => scroll.evaluate((area) => area.scrollTop)).toBe(from - step * 10);
+      }
+    });
+    expect(restyled).toBeLessThan(elements);
     await page.mouse.wheel(0, -4000);
     await expect.poll(room).toBeLessThan(1);
   });

@@ -21,6 +21,17 @@ export function viewTop(area: Element): number {
   return area.getBoundingClientRect().top + (Number.parseFloat(getComputedStyle(area).scrollPaddingTop) || 0);
 }
 
+/**
+ * As `fold` closes (`DisclosureBody`'s `scrollBack`) with its top past `edge`, by default where its scroller's text
+ * starts to show, the scroller goes back to it, so the control that closed it stays in sight. Returns how far it went.
+ */
+export function scrollFoldBack(fold: HTMLElement, area: Element | null, edge = area ? viewTop(area) : 0): number {
+  const start = fold.getBoundingClientRect().top, hidden = edge - start;
+  if (!area || hidden <= 1) return 0;
+  area.scrollTop -= hidden;
+  return fold.getBoundingClientRect().top - start;
+}
+
 /** Scrollers a jump has just moved: the next sample shows the header, whichever way the jump went. */
 const jumped = new WeakSet<Element>();
 

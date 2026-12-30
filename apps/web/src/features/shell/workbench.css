@@ -201,10 +201,8 @@
     scrollbar-width: thin;
     scrollbar-color: var(--scroll-thumb) transparent;
   }
-  /* Leave the list's resize band outside its surface; its own rows provide their scroll boundary. Undoes right.css's
-     hairline pull on the strip. */
+  /* Leave the list's resize band outside its surface; its own rows provide their scroll boundary. */
   [data-inbox] main#main[data-inbox-desk] [data-inbox-right-strip] {
-    margin-inline-start: 0;
     /* Both the painted edge and the mouse targets stay above the sliding preview. */
     z-index: 1;
   }

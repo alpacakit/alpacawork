@@ -10,7 +10,8 @@ import { startI18n } from "@alpacawork/i18n";
 import { useTabPresentation } from "@/features/inbox/TaskTabs";
 import { analysisHome, normalizeDrill } from "@/features/analysis/place";
 import { openDeliverableFromCheck, openInboxCheck, openInboxDeliverable, openInboxDeliverableDiff, openInboxOverview, openReaderFile } from "@/features/inbox/state";
-import { useUrlBootstrap } from "@/state/bootstrap";
+import { openListedTask } from "@/features/tree/listed-tasks";
+import { openScreenLink, useUrlBootstrap } from "@/state/bootstrap";
 import { screenNavigation, useViewStore } from "@/state/view-store";
 import { dto, narrowScreen, screenData, TestWorkspace, tree } from "./fixtures";
 import { fakeNavigation, sessionHistory } from "./navigation-fake";
@@ -137,6 +138,81 @@ test("a tab in view takes keys while the address names it or no tab that closes"
   expect(result.current, "the next task's address names its History alone").toEqual([true, true]);
   act(() => useViewStore.setState({ view: "T2/notes.md" }));
   expect(result.current).toEqual([true, false]);
+});
+
+/** A desk on T1 with `ref` over its History, driven through the address as the app drives it. */
+function deskOver(ref: Parameters<typeof openDeskTab>[1], oneColumn = false) {
+  history.replaceState(null, "", "/?task=T1");
+  const data = screenData(tree({ tasks: [dto({ id: "T1" }), dto({ id: "T2" })] }));
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement(useViewStore(state => state.selected), oneColumn);
+    return null;
+  }
+  render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
+  act(() => openDeskTab("T1", ref, { from: "center.top" }));
+  const opened = useDeskTabs.getState().tasks.T1!.open.find(tab => tab.id === ref.kind)!;
+  act(() => moveDeskTab("T1", opened.id, { at: "center.top" }));
+  return {
+    front: () => {
+      const { tasks, oneColumn } = useDeskTabs.getState();
+      const { layout, tabs } = drawnDesk(deskLayout.get(), tasks[useViewStore.getState().selected!] ?? emptyTabs, oneColumn);
+      return visibleSlots(layout, tabs).map(at => shownAt(layout, tabs, at)?.id)[0];
+    },
+    addressed: () => {
+      const { search } = location;
+      const view = new URLSearchParams(search).get("view"), tab = new URLSearchParams(search).get("tab");
+      return view?.split(":")[0] ?? tab ?? "history";
+    },
+  };
+}
+
+test.each([
+  ["app-automation-calendar", "automation-calendar"], ["app-changes", "changes"], ["turns", "turns"], ["stats", "stats"], ["context", "about"],
+] as const)("opening another task shows its History at once over %s, and going on to the next one keeps that tab", (kind, address) => {
+  const desk = deskOver({ kind });
+  expect([desk.front(), desk.addressed()]).toEqual([kind, address]);
+
+  act(() => useViewStore.getState().openTask("T2", { reader: true, step: true }));
+  expect([useViewStore.getState().selected, desk.front(), desk.addressed()]).toEqual(["T2", kind, address]);
+
+  act(() => openListedTask("T1"));
+  expect([useViewStore.getState().selected, desk.front(), desk.addressed()]).toEqual(["T1", "history", "history"]);
+  expect(useDeskTabs.getState().tasks.T1!.open.map(tab => tab.id), "the tab stays open behind it").toContain(kind);
+});
+
+test("an address of another task followed inside the screen opens its History, not the pane being read", () => {
+  const desk = deskOver({ kind: "stats" });
+  act(() => openScreenLink("/?task=T2"));
+  expect([useViewStore.getState().selected, desk.front(), desk.addressed()]).toEqual(["T2", "history", "history"]);
+});
+
+test("opening a task after the last one was closed over a shared tab shows its History", () => {
+  const desk = deskOver({ kind: "app-automation-calendar" });
+  act(() => useViewStore.getState().closeDetail());
+  act(() => openListedTask("T2"));
+  expect([desk.front(), desk.addressed()]).toEqual(["history", "history"]);
+});
+
+test("a tab beside History, or maximized over it, gives way to an opened task's History and stays for a step", () => {
+  const desk = deskOver({ kind: "app-automation-calendar" });
+  act(() => moveDeskTab("T1", "app-automation-calendar", { at: "right.top" }));
+  act(() => toggleDeskMaximize("right.top"));
+  act(() => useViewStore.getState().openTask("T2", { reader: true, step: true }));
+  expect([deskLayout.get().maximized, desk.front(), desk.addressed()]).toEqual(["right.top", "app-automation-calendar", "automation-calendar"]);
+  act(() => openListedTask("T1"));
+  expect([deskLayout.get().maximized, desk.front(), desk.addressed()]).toEqual([null, "history", "history"]);
+  expect(shownAt(deskLayout.get(), useDeskTabs.getState().tasks.T1!, "right.top")?.id, "beside History it stays in view").toBe("app-automation-calendar");
+});
+
+test("where one column is drawn, an opened task's History comes over the right column's tab", () => {
+  const desk = deskOver({ kind: "app-automation-calendar" }, true);
+  act(() => moveDeskTab("T1", "app-automation-calendar", { at: "right.top" }));
+  expect(desk.front()).toBe("app-automation-calendar");
+  act(() => useViewStore.getState().openTask("T2", { reader: true, step: true }));
+  expect([desk.front(), desk.addressed()]).toEqual(["app-automation-calendar", "automation-calendar"]);
+  act(() => openListedTask("T1"));
+  expect([desk.front(), desk.addressed()]).toEqual(["history", "history"]);
 });
 
 test("an unused split disappears", () => {
