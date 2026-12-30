@@ -23,7 +23,7 @@ function drawBar() {
     glides.set(this.getAttribute("data-part")!, { frames, time, animation });
     return animation as unknown as Animation;
   } as typeof Element.prototype.animate;
-  const bar = (ok: number, ng: number, unchecked: number) => <ShareBar parts={checkShares({ ok, ng, unchecked })} />;
+  const bar = (ok: number, ng: number, unchecked: number) => <ShareBar parts={checkShares({ ok, ng, checking: 0, unchecked })} />;
   return { bar, glides };
 }
 /** Where each part begins and ends in its glide's frame `at`, in px, from the box it is laid out in. */
@@ -56,7 +56,7 @@ it("sets off and settles gently, and a verdict on the way carries the bar on fro
   expect(Math.abs(step(two, 0) - step(one, at - 1))).toBeLessThan(fastest / 5 * 2);
   expect(two.at(-1)).toBeCloseTo(120, 1);
   // The parts keep one time, so no gap opens between them.
-  expect([...glides.values()].map(({ animation }) => animation.startTime)).toEqual([1234, 1234, 1234]);
+  expect([...glides.values()].map(({ animation }) => animation.startTime)).toEqual([1234, 1234, 1234, 1234]);
 });
 
 it("keeps a part that has no share yet at the end of the part before it, so it comes to be there", () => {

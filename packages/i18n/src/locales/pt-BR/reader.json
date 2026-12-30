@@ -610,6 +610,7 @@
         "excluded": "Excluída",
         "ng": "Reprovada",
         "ok": "Aprovada",
+        "checking": "Verificando",
         "unchecked": "Não verificada"
       },
       "timeline": {
@@ -620,6 +621,7 @@
       "turn": {
         "ok": "Aprovadas {{n}}"
       },
+      "checking": "Verificando {{n}}",
       "unchecked": "Não verificadas {{n}}",
       "unread": "Não foi possível carregar a lista de verificação",
       "turnView": {

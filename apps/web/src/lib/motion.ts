@@ -1386,8 +1386,11 @@ export function useOneAtATime<T>(said: T, name: string): T {
   return drawn === name ? said : last.current;
 }
 /** What stands after `box` in its line, one by one (a boxless holder's items as its own). */
-const after = (box: Element) => [...box.parentElement?.children ?? []].slice([...box.parentElement?.children ?? []].indexOf(box) + 1)
-  .flatMap(item => getComputedStyle(item).display === "contents" ? [...item.children] : [item]).filter(item => item instanceof HTMLElement);
+const after = (box: Element | null) => {
+  const line = [...box?.parentElement?.children ?? []];
+  return line.slice(line.indexOf(box!) + 1)
+    .flatMap(item => getComputedStyle(item).display === "contents" ? [...item.children] : [item]).filter(item => item instanceof HTMLElement);
+};
 /**
  * A box in a line whose words change (`words`), and so its width: its frame, when it has one, and what stands after it
  * glide from where they were: out as the words change (sweep), early to have room for longer ones; in only as the
@@ -1421,6 +1424,37 @@ export function useWidthMove(box: RefObject<HTMLElement | null>, words: string) 
       const from = was.items.get(item), to = item.getBoundingClientRect(), by = from ? from.left - was.box.left - (to.left - now.left) : 0;
       if (from?.width && to.width && Math.abs(by) >= 1) item.animate([{ translate: `${by}px 0` }, { translate: "0 0" }], { ...timing, composite: "add" });
     }
+  }, [box, words]);
+}
+
+/** How far into a move what gives way has made nearly all of the room. */
+export const MADE_ROOM = 0.6;
+
+/**
+ * The items of a line (`box`'s own, then what stands after it, the line's end included: `data-line-info` marks what the end
+ * stands after) when what they say changes (`words`): a new one fades in where it lands, once the others have made room,
+ * and the rest glide there from where they were. A `data-line-part` in an item comes the same way, and moves with its item. Reduced motion: nothing glides.
+ */
+export function useLineMove(box: RefObject<HTMLElement | null>, words: string) {
+  const drawn = useRef(words), before = useRef<Map<Element, DOMRect> | null>(null);
+  const spots = (line: HTMLElement) => new Map([...line.children, ...line.querySelectorAll("[data-line-part]"), ...after(line), ...after(line.closest("[data-line-info]"))].map(item => [item, item.getBoundingClientRect()]));
+  if (drawn.current !== words && !before.current && box.current) before.current = spots(box.current);
+  useLayoutEffect(() => {
+    const was = before.current, line = box.current;
+    drawn.current = words;
+    before.current = null;
+    if (!was || !canAnimate(line)) return;
+    const still = reducedMotion(), pace = listPace(), come: Element[] = [];
+    let glides = false;
+    for (const [item, to] of spots(line)) {
+      const from = was.get(item);
+      if (!from) { if (to.width) come.push(item); continue; }
+      const x = from.left - to.left, y = from.top - to.top;
+      if (still || item.matches("[data-line-part]") || !from.width || !to.width || Math.abs(x) < 1 && Math.abs(y) < 1) continue;
+      glides = true;
+      item.animate([{ translate: `${x}px ${y}px` }, { translate: "0 0" }], pace);
+    }
+    for (const item of come) item.animate([{ opacity: 0 }, { opacity: 1 }], { ...appearPace(), delay: glides ? pace.duration * MADE_ROOM : 0, fill: "backwards" });
   }, [box, words]);
 }
 

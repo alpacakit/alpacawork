@@ -5,6 +5,7 @@ import type { TaskHistoryDTO } from "@alpacawork/contract/control";
 import type { TurnHead } from "@alpacawork/contract";
 import { useHeldHistoryMarks, useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { turnResources, useKeptUp } from "@/data/turns";
+import { CHECK_RANK, countedAs } from "@/components/ui/check-look";
 import { answerLine } from "@/domain/history-rows";
 import { recordHeading } from "@/domain/report-labels";
 
@@ -93,10 +94,14 @@ export type TurnOriginKind = "added" | "reopened" | "carry-ng" | "carry-un" | "r
 export type CheckSender = TaskChecklistView["senders"][string];
 
 /** Resolves the Run sender recorded on an OK/NG verdict event, or null when unchecked or unrecorded. */
-export function senderForEvent(event: Event | null, senders: TaskChecklistView["senders"] | undefined): CheckSender | null {
+function senderForEvent(event: Event | null, senders: TaskChecklistView["senders"] | undefined): CheckSender | null {
   if (!event || (event.kind !== "ok" && event.kind !== "ng") || !event.run || !senders) return null;
   return senders[event.run] ?? null;
 }
+
+/** Who a check's row names: who is checking it now, else who sent the result it stands on. */
+export const senderNow = (event: Event | null, checking: string | undefined, senders: TaskChecklistView["senders"] | undefined) =>
+  (checking ? senders?.[checking] : undefined) ?? senderForEvent(event, senders);
 
 /**
  * One active check in a turn, with the facts the turn view needs: its state at the end, before the turn, how it came
@@ -113,6 +118,9 @@ export type TurnCheckEntry = {
   ngTotalByEnd: number;
   /** Which of the item's results stands at the end (as `tries` numbers them, "3rd: NG"); null while none does. */
   result: Try | null;
+  /** The Run checking it now, in the open-ended span only: one that has ended says nothing of now. */
+  checking?: string;
+  /** Who sent the result it stands on, or who is checking it now. */
   sender: CheckSender | null;
   latestAt: string | null;
   latestSeq: number;
@@ -175,7 +183,7 @@ const entryStatus = (event: Event): "ok" | "ng" | "unchecked" =>
 const beforeStatusOf = (event: Event | null): CheckStatus | null =>
   !event ? null : event.kind === "excluded" ? "excluded" : entryStatus(event);
 
-const RANK = { ng: 0, unchecked: 1, ok: 2 } as const;
+const rankOf = ({ status, checking }: TurnCheckEntry) => CHECK_RANK[countedAs(status, checking)];
 
 /**
  * The checks of one turn span, in strictly exclusive groups: added in it, targeted by it, or kept from before it.
@@ -217,6 +225,7 @@ export function turnChecks(list: TaskChecklistView, span: TurnCheckSpan): TurnCh
     const ngCountInSpan = inSpan.reduce((count, event) => count + Number(event.kind === "ng"), 0);
     const hadValidActivity = inSpan.some(event => event.kind === "reopened" || event.kind === "ok" || event.kind === "ng");
     const status = entryStatus(endEvent);
+    const checking = bounded ? undefined : item.checking;
     const result = tries(item).find(each => each.event === endEvent) ?? null;
     const base = {
       item,
@@ -226,7 +235,8 @@ export function turnChecks(list: TaskChecklistView, span: TurnCheckSpan): TurnCh
       ngCountInSpan,
       ngTotalByEnd,
       result,
-      sender: senderForEvent(result?.event ?? null, list.senders),
+      checking,
+      sender: senderNow(result?.event ?? null, checking, list.senders),
       latestAt: endEvent.at,
       latestSeq: endEvent.seq,
       tookMs,
@@ -250,11 +260,11 @@ export function turnChecks(list: TaskChecklistView, span: TurnCheckSpan): TurnCh
   }
 
   const sortByState = (entries: TurnCheckEntry[]) => entries.sort((a, b) =>
-    RANK[a.status] - RANK[b.status] || (orders.get(a.item.id) ?? 0) - (orders.get(b.item.id) ?? 0));
+    rankOf(a) - rankOf(b) || (orders.get(a.item.id) ?? 0) - (orders.get(b.item.id) ?? 0));
   sortByState(added);
   sortByState(target);
   const active = [...target, ...added].sort((a, b) =>
-    RANK[a.status] - RANK[b.status] || (orders.get(a.item.id) ?? 0) - (orders.get(b.item.id) ?? 0));
+    rankOf(a) - rankOf(b) || (orders.get(a.item.id) ?? 0) - (orders.get(b.item.id) ?? 0));
   return { from: span.from, at: span.to ?? null, kept, took, tookMs: totalMs(took.values()), ...divided(target, added, active) };
 }
 

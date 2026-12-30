@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath, type TaskChecklistTimeline, type TaskChecklistView } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
@@ -20,7 +20,7 @@ import type { CheckSubjectPosition } from "@/state/history-step";
 import { useNarrow } from "@/state/view-store";
 import { openDeliverableFromCheck, openInboxCheck } from "../inbox/state";
 import type { MediaAnnotation } from "./AnnotatedMedia";
-import { useCheckReading, type checkPoint, type CheckSubject, type CheckVerdict } from "./check-reading";
+import { checkNow, useCheckReading, type checkPoint, type CheckSubject, type CheckVerdict } from "./check-reading";
 import { collectAreaAnnotations, findTextEvidence } from "./deliverable-evidence";
 import { deliverableTypeBadge } from "./DeliverablePartView";
 import { DeliverableStage, type CheckSubjectOverlay } from "./DeliverableStage";
@@ -35,7 +35,9 @@ import { useViewerReading } from "./viewer/reading";
 import { VerdictSquare } from "./VerdictSquare";
 import { OPEN_TINT, ROW_THUMB } from "./deliverable-look";
 import { STAGE_HISTORY_SPLIT } from "@/components/ui/reading";
-import { CHECK_TONE, CHECK_MARK } from "@/components/ui/check-look";
+import { CHECK_TONE, checkTone, lookOf, type CheckLook } from "@/components/ui/check-look";
+import { CheckMark } from "@/components/ui/check-mark";
+import { DisclosureBody } from "@/components/ui/disclosure";
 
 type ChecklistItem = TaskChecklistView["groups"][number]["items"][number];
 
@@ -46,6 +48,23 @@ export type CheckStageChecklist =
   | { state: "failed"; error: unknown; retry: () => void };
 
 const isImagePath = (path: string | null | undefined) => !!path && isImage(path);
+
+/** Where the check stands: a result, with what is said about it, or what goes on without one. */
+function StatusRow({ look, result }: { look: CheckLook; result?: { words: string; about: ReactNode; end: ReactNode } | null }) {
+  const { t } = useTranslation("reader");
+  return (
+    <div {...(result ? { "data-check-verdict-row": "" } : { "data-check-status-row": look })} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-sm font-semibold">
+          <CheckMark look={look} className="size-4" />
+          <span className={checkTone(look)}>{result?.words ?? t(`turns.checklist.status.${look}`)}</span>
+        </span>
+        {result?.about}
+      </div>
+      {result?.end}
+    </div>
+  );
+}
 
 /**
  * Center-tab check detail stage:
@@ -78,7 +97,7 @@ export function CheckStage({
   const [subjectPosition, setSubjectPosition] = useState(initial?.checkSubject);
   const { historyRead, point, addressed, drawable } = useCheckReading(target, checklist.state, subjectPosition);
   const {
-    verdicts, now, reversedVerdicts, latestEntry, activeEntry, shownStatus, isPastVerdict, pairedComparison,
+    verdicts, reversedVerdicts, latestEntry, activeEntry, shownStatus, isPastVerdict, pairedComparison,
     activeSubjects, subjectPosition: subjectPositionForVerdict, subjectIdx, activeSubject, subjectTarget,
   } = point;
   const selectSubject = (position: CheckSubjectPosition) => {
@@ -115,7 +134,7 @@ export function CheckStage({
   if (detailReady) shownWork.current = work;
 
   const title = historyRead.data?.text || checklistItem?.text || target.item;
-  const status = now?.status ?? "unchecked";
+  const { status = "unchecked", checking } = checkNow(checklistItem, historyRead.data);
   // With no result in effect, the history is the only way to its past results, so one is enough to offer it.
   const hasHistory = verdicts.length > (latestEntry ? 1 : 0);
   const showHistoryStrip = hasHistory && historyOpen;
@@ -161,7 +180,9 @@ export function CheckStage({
   const useHistoryRail = !narrow && !inPanel && fitsRail;
   const wide = !!activeSubject;
   const showHeader = !!historyRead.data && (showTitle || hasHistory);
-  const displayStatus = shownStatus ?? status;
+  const displayStatus = isPastVerdict ? shownStatus ?? status : status;
+  /** Said above its last result, which stands until the new one comes. A past result says nothing of now. */
+  const checkingNow = !isPastVerdict && lookOf(status, checking) === "checking";
 
   return (
     <div ref={stage} data-check-stage={`${target.task}/${target.item}`} className="flex min-h-0 flex-1 flex-col bg-surface text-ink">
@@ -323,51 +344,54 @@ export function CheckStage({
                   </div>
                 )}
 
-                {activeEntry ? (
-                  <>
-                    {/* Active verdict header */}
-                    <div data-check-verdict-row="" className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-sm font-semibold">
-                          <VerdictSquare kind={activeEntry.verdict.kind} />
-                          <span className={CHECK_TONE[activeEntry.verdict.kind]}>
-                            {t("turns.checklist.timeline.nthResult", {
-                              n: activeEntry.round,
-                              what: t(activeEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
-                            })}
+                {/* What stands of the check: that it is looked at again, over the result and reason it goes on from, which glide whole as that line comes and goes. As one result takes another's place, what is under them glides. */}
+                <div className="min-w-0">
+                  <DisclosureBody open={checkingNow && !!activeEntry} release><div className="pb-3"><StatusRow look="checking" /></div></DisclosureBody>
+                  <DisclosureBody open swap={`${activeEntry?.verdict.seq ?? "none"}`}>
+                    <div className="flex min-w-0 flex-col gap-4">
+                      {/* The mark of now turns from one state into the next; a past result chosen is another mark. */}
+                      <StatusRow key={isPastVerdict ? activeEntry?.verdict.seq : "now"} look={activeEntry?.verdict.kind ?? (checkingNow ? "checking" : displayStatus)} result={activeEntry && {
+                        words: t("turns.checklist.timeline.nthResult", {
+                          n: activeEntry.round,
+                          what: t(activeEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
+                        }),
+                        about: <>
+                          <time className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted" dateTime={activeEntry.verdict.at}>
+                            {formatLogTime(activeEntry.verdict.at, i18n.language)}
+                          </time>
+                          {pairedComparison && activeEntry.verdict.kind === "ok" && !isPastVerdict && (
+                            <Tag tone={pairedComparison.addressed ? "ok-tint" : undefined}>
+                              {t(pairedComparison.addressed ? "deliverable.addressedByNg" : "deliverable.nextChecked")}
+                            </Tag>
+                          )}
+                        </>,
+                        end: activeSubjects.length === 1 && activeSubject && (
+                          <span className="min-w-0 truncate text-xs text-muted">
+                            {activeSubject.name} · {t("deliverable.version", { n: activeSubject.version })}
                           </span>
-                        </span>
-                        <time className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted" dateTime={activeEntry.verdict.at}>
-                          {formatLogTime(activeEntry.verdict.at, i18n.language)}
-                        </time>
-                        {pairedComparison && activeEntry.verdict.kind === "ok" && !isPastVerdict && (
-                          <Tag tone={pairedComparison.addressed ? "ok-tint" : undefined}>
-                            {t(pairedComparison.addressed ? "deliverable.addressedByNg" : "deliverable.nextChecked")}
-                          </Tag>
-                        )}
-                      </div>
-                      {activeSubjects.length === 1 && activeSubject && (
-                        <span className="min-w-0 truncate text-xs text-muted">
-                          {activeSubject.name} · {t("deliverable.version", { n: activeSubject.version })}
-                        </span>
+                        ),
+                      }} />
+
+                      {/* Reason callout */}
+                      {activeEntry?.verdict.note && (
+                        <div
+                          data-verdict-note={activeEntry.verdict.kind}
+                          className={cn(
+                            "rounded-r-box border-l-2 px-3 py-2 text-sm text-ink",
+                            activeEntry.verdict.kind === "ng"
+                              ? "border-(--sent-back) bg-verdict-ng-wash"
+                              : "border-done bg-verdict-ok-wash",
+                          )}
+                        >
+                          <p className="m-0 whitespace-pre-wrap wrap-anywhere">{activeEntry.verdict.note}</p>
+                        </div>
                       )}
                     </div>
+                  </DisclosureBody>
+                </div>
 
-                    {/* Reason callout */}
-                    {activeEntry.verdict.note && (
-                      <div
-                        data-verdict-note={activeEntry.verdict.kind}
-                        className={cn(
-                          "rounded-r-box border-l-2 px-3 py-2 text-sm text-ink",
-                          activeEntry.verdict.kind === "ng"
-                            ? "border-(--sent-back) bg-verdict-ng-wash"
-                            : "border-done bg-verdict-ok-wash",
-                        )}
-                      >
-                        <p className="m-0 whitespace-pre-wrap wrap-anywhere">{activeEntry.verdict.note}</p>
-                      </div>
-                    )}
-
+                {activeEntry && (
+                  <>
                     {/* N:M subject switcher when a check verdict inspected multiple deliverables */}
                     {activeSubjects.length > 1 && (
                       <div
@@ -411,15 +435,6 @@ export function CheckStage({
                       />
                     )}
                   </>
-                ) : (
-                  <div data-check-status-row={displayStatus} className="flex items-center gap-1.5 text-sm font-semibold">
-                    {displayStatus === "ok" || displayStatus === "ng" ? (
-                      <VerdictSquare kind={displayStatus} />
-                    ) : (
-                      <Icon name={CHECK_MARK[displayStatus]} aria-hidden="true" className={cn("size-4 shrink-0", CHECK_TONE[displayStatus])} />
-                    )}
-                    <span className={CHECK_TONE[displayStatus]}>{t(`turns.checklist.status.${displayStatus}`)}</span>
-                  </div>
                 )}
 
                 {/* Pass criteria, reason, method and the skills confirmed before the shown verdict, open from the start */}

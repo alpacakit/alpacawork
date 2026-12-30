@@ -16,6 +16,7 @@ import type { ResetPosition, RunSnapshot, StoredPlacement, StoredRequestFacts, S
 import type { RowPresentation } from './row-facts.js';
 import type { ProjectShelf } from '../control/project-shelf.js';
 import type { ChecklistEvent } from '../control/checklist-events.js';
+import type { ChecklistStarts } from '../control/checks-under-way.js';
 import type { TaskChecklistVerdictVersion } from '../control/deliverable-checks-read.js';
 import type { seatSettings } from '../control/wake.js';
 import type { Closing } from '../control/return-rules.js';
@@ -24,10 +25,10 @@ export const PROOF_PART_NAMES = [
   'task', 'placements', 'runs', 'runFiles', 'resultStates', 'headRunIds',
   'requests', 'unclosedSent', 'returnCauseTasks', 'returns', 'waitCycles',
   'inputs', 'after', 'dialogues', 'answerTexts', 'requestedByUser',
-  'deliverableCount', 'fileVersion', 'checklist', 'checklistVerdictVersions',
+  'deliverableCount', 'fileVersion', 'checklist', 'checklistVerdictVersions', 'checklistStarts',
   'taskLog', 'reset', 'unfinished', 'schema', 'bundle',
 ] as const;
-export type ProofPartName = TaskRecordPart | 'reset' | 'unfinished' | 'schema' | 'bundle' | 'resultStates' | 'headRunIds' | 'returnCauseTasks' | 'checklistVerdictVersions';
+export type ProofPartName = TaskRecordPart | 'reset' | 'unfinished' | 'schema' | 'bundle' | 'resultStates' | 'headRunIds' | 'returnCauseTasks' | 'checklistVerdictVersions' | 'checklistStarts';
 export const TASK_SUMMARY_FIELDS = [
   'id', 'parentId', 'kind', 'lifecycle', 'state', 'baseState', 'hold',
   'title', 'userRequested', 'analysisSubject', 'path', 'fileVersion', 'color', 'alias',
@@ -112,6 +113,8 @@ export interface TaskBundle {
   readonly checklist?: readonly ChecklistEvent[];
   /** Deliverable versions linked to this task's checklist verdicts. Present on database-backed bundles. */
   readonly checklistVerdictVersions?: readonly TaskChecklistVerdictVersion[];
+  /** The checks its Runs began and its review requests name. Present on database-backed bundles. */
+  readonly checklistStarts?: ChecklistStarts;
 }
 
 /** Task attributes available for every Task in a frame, including Tasks whose records can be released. */

@@ -191,7 +191,7 @@ export const turns = withAct(defineEntryEndpoint(turnsEntry, {
   }, channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);
 
-const checklistParts = new Set(['runs', 'checklist', 'checklistVerdictVersions'] as const);
+const checklistParts = new Set(['runs', 'checklist', 'checklistVerdictVersions', 'checklistStarts'] as const);
 const checklistEntry = defineEntry({ name: 'checklist', parameters: [query('task', 'Task ID')], project: ({ values }) => values });
 export const checklist = withAct(defineEntryEndpoint(checklistEntry, {
   handler: async (input: ReturnType<typeof checklistEntry.project>, context: Context) => {
@@ -199,7 +199,7 @@ export const checklist = withAct(defineEntryEndpoint(checklistEntry, {
     return answerOnFrame(context, async frame => {
       requireListedTask(frame, task);
       const bundle = frame.records.recordParts(task, checklistParts);
-      return checklistView(bundle?.checklist ?? [], bundle?.runs ?? [], bundle?.checklistVerdictVersions);
+      return checklistView(bundle?.checklist ?? [], bundle?.runs ?? [], bundle?.checklistStarts, bundle?.checklistVerdictVersions);
     });
   }, channels: [bindHttpEntry({ method: 'GET' })],
 }), SCREEN);

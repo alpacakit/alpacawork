@@ -589,6 +589,7 @@
         "excluded": "Excluded",
         "ng": "Failed",
         "ok": "Passed",
+        "checking": "Checking",
         "unchecked": "Not checked yet"
       },
       "timeline": {
@@ -599,6 +600,7 @@
       "turn": {
         "ok": "Passed {{n}}"
       },
+      "checking": "Checking {{n}}",
       "unchecked": "Not checked yet {{n}}",
       "unread": "Could not load the checklist",
       "turnView": {

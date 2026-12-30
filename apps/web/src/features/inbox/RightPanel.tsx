@@ -45,6 +45,7 @@ import { CardGuide } from "./CardGuide";
 import { PolicyCardBody, PolicyCardGear, useOpenShownPolicy } from "./PolicyCard";
 import { useDialogStore } from "@/state/dialog-store";
 import { glanceOf } from "./glance";
+import { Tag } from "@/components/ui/tag";
 import { CheckCatalogButton, CheckFolderTag, CheckOrigin, countChecks } from "@/features/reader/turns/Checklist";
 import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
@@ -62,10 +63,9 @@ import { checkFigure, childFigure, countFigure, figureWord, saidOf, waitFigure, 
 import { OtherFiles } from "@/features/reader/files/OtherFiles";
 import { deliverableTurns, type TurnVersion } from "./deliverable-turns";
 import { DeliverableTurnList } from "./DeliverableTurnList";
-import { turnOf, useCheckPlayback, type Turn } from "@/features/reader/turns/check-playback";
+import { turnLight, useCheckPlayback, type Turn } from "@/features/reader/turns/check-playback";
 import { BELT_STEP, useRowBelt } from "@/lib/row-belt";
 import { checkShares, ShareBar, type BarPart, type PartTone } from "@/features/reader/ShareBar";
-import { TurnedMark } from "@/features/reader/TurnedMark";
 import type { Kind, TabRef } from "./tab-kinds";
 import {
   addInboxTab,
@@ -86,7 +86,8 @@ import { foldCard, groupCard, groupOfCard, orderWith, overviewLayout, showCard, 
 import { CardChooser, OverviewStack } from "./OverviewStack";
 import { TaskLine } from "./TaskLine";
 import { Button } from "@/components/ui/button";
-import { CHECK_TONE, CHECK_MARK, CHECK_RANK } from "@/components/ui/check-look";
+import { CHECK_RANK, countedAs, lookOf } from "@/components/ui/check-look";
+import { CheckMark } from "@/components/ui/check-mark";
 
 type CheckItem = TaskChecklistView["groups"][number]["items"][number];
 type RelatedTask = Pick<Task, "id" | "title" | "state" | "ball"> & { rowFacts: Task["rowFacts"] | null };
@@ -205,10 +206,16 @@ function gistLines(items: readonly Item[], calm: number): Gist["lines"] {
     : items.slice(0, calm).map((item) => ({ item, quiet: true }));
 }
 
-type CheckCounts = Pick<ChecklistSummary, "ok" | "ng" | "unchecked">;
+type CheckEntry = Extract<Item, { kind: "check" }>;
+/** The bar of the checks. */
+const checkBar = (checks: readonly CheckItem[]) => {
+  const counts = { ok: 0, ng: 0, checking: 0, unchecked: 0, excluded: 0 };
+  for (const { status, checking } of checks) counts[countedAs(status, checking)]++;
+  return checkShares(counts);
+};
 /** What a computer's card says of the checks: its figure, their bar and their lines. */
-const checksSaid = (checks: readonly Item[], counts: CheckCounts) => ({
-  figure: checkFigure(counts), summary: summaryOf(checks, { bar: checkShares(counts), unfolds: true }),
+const checksSaid = (checks: readonly CheckEntry[], counts: Pick<ChecklistSummary, "ok" | "ng" | "unchecked">) => ({
+  figure: checkFigure(counts), summary: summaryOf(checks, { bar: checkBar(checks.map(({ item }) => item)), unfolds: true }),
 });
 
 /** A child's part of the tree's bar says its look; one that has not started, waits or is held stays neutral. */
@@ -247,11 +254,10 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
   const list: Widget[] = [];
 
   if (checklist && (countChecks(checklist.summary) > 0 || (task.kind === "task" && !!hasTurns))) {
-    type CheckEntry = Extract<Item, { kind: "check" }>;
     const all: CheckEntry[] = checklist.groups
       .flatMap((group) => group.items.map((item): CheckEntry => ({ kind: "check", key: item.id, item })))
       .filter((entry) => entry.item.status !== "excluded")
-      .sort((a, b) => CHECK_RANK[a.item.status] - CHECK_RANK[b.item.status]);
+      .sort((a, b) => CHECK_RANK[countedAs(a.item.status, a.item.checking)] - CHECK_RANK[countedAs(b.item.status, b.item.checking)]);
     const pending = all.filter((entry) => entry.item.status !== "ok");
     const passed = all.filter((entry) => entry.item.status === "ok");
     const shown = pending.length > 0 ? pending : passed;
@@ -261,7 +267,7 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
         folded,
         ...checksSaid(all, checklist.summary),
         gist: {
-          bar: checkShares(checklist.summary),
+          bar: checkBar(all.map(({ item }) => item)),
           lines: gistLines(all, 0),
         },
         signature: signatureOf(all, (entry) => (entry.kind === "check" ? entry.item.status : "")),
@@ -1005,7 +1011,7 @@ const ChecklistWidgetCard = memo(function ChecklistWidgetCard({
   return (
     <PhoneSection card={card} label={label} unread={[...card.rows, ...card.rest, ...card.folded].flatMap(({ key }) => unread(key) ? key : [])}
       action={<CheckCatalogButton taskId={taskId} />}>
-      {checklist && <CheckFigure summary={checklist.summary} />}
+      {checklist && <CheckFigure checklist={checklist} />}
       {turnList || flatList}
     </PhoneSection>
   );
@@ -1132,11 +1138,11 @@ type SummaryCardProps = { taskId: string; card: Widget; label: string; arrived: 
 
 /** The checks' card, which plays the verdicts that arrive (`useCheckPlayback`): all it says is counted from what is played. */
 function CheckSummaryCard({ card, ...props }: SummaryCardProps) {
-  const latest = useMemo(() => [...card.summary.lines, ...card.summary.rest].flatMap(({ item }) => (item.kind === "check" ? [{ key: item.key, verdict: item.item.status, check: item }] : [])), [card]);
+  const latest = useMemo(() => [...card.summary.lines, ...card.summary.rest].flatMap(({ item }) => (item.kind === "check" ? [{ key: item.key, verdict: item.item.status, checking: item.item.checking, check: item }] : [])), [card]);
   const { rows, turn } = useCheckPlayback(latest);
   const played = useMemo((): Widget => {
     const counts = { ok: 0, ng: 0, unchecked: 0, excluded: 0 };
-    for (const { verdict } of rows) counts[verdict]++;
+    for (const { check } of rows) counts[check.item.status]++;
     return { ...card, ...checksSaid(rows.map(({ check }) => check), counts) };
   }, [card, rows]);
   return <SummaryCard {...props} card={played} turn={turn} />;
@@ -1164,11 +1170,11 @@ function SummaryCard({ taskId, card, label, arrived, turn }: SummaryCardProps & 
  * With the rest of the list shown under them (`whole`), a line may go from the one to the other, so all of them move as
  * one list, by the column's own motion (`useListMotion`), across this body's edge.
  */
-function BeltList({ lines, row, whole }: { lines: readonly Line[]; row: (line: Line) => ReactNode; whole: boolean }) {
+function BeltList({ lines, row, whole, at }: { lines: readonly Line[]; row: (line: Line) => ReactNode; whole: boolean; /** When one last changed where it stands, which may have made it taller. */ at: number }) {
   const list = useRef<HTMLUListElement>(null);
   const keys = lines.map(({ item }) => item.key);
-  useRowBelt(list, keys, whole ? null : "first");
-  return <DisclosureBody open swap={whole ? undefined : keys.join("\n")} swapStep={whole ? undefined : BELT_STEP} unclipped={whole}><ul ref={list} data-motion-own={!whole || undefined} className="relative isolate m-0 flex list-none flex-col p-0">{lines.map(row)}</ul></DisclosureBody>;
+  useRowBelt(list, keys, whole ? null : "first", at);
+  return <DisclosureBody open swap={whole ? undefined : `${keys.join("\n")}@${at}`} swapStep={whole ? undefined : BELT_STEP} unclipped={whole}><ul ref={list} data-motion-own={!whole || undefined} className="relative isolate m-0 flex list-none flex-col p-0">{lines.map(row)}</ul></DisclosureBody>;
 }
 
 function SummaryLines({ taskId, summary: { bar, lines, rest }, arrived, turn }: { taskId: string; summary: Summary; arrived?: (itemKey: string) => boolean; /** Given for a card that plays its changes: its first rows then move as one belt. */ turn?: Turn }) {
@@ -1178,7 +1184,7 @@ function SummaryLines({ taskId, summary: { bar, lines, rest }, arrived, turn }: 
   return (
     <>
       {bar && <ShareBar data-widget-share parts={bar} />}
-      {lines.length > 0 && (turn ? <BeltList lines={lines} row={row} whole={more} /> : <ul className="m-0 flex list-none flex-col p-0">{lines.map(row)}</ul>)}
+      {lines.length > 0 && (turn ? <BeltList lines={lines} row={row} whole={more} at={turn.at} /> : <ul className="m-0 flex list-none flex-col p-0">{lines.map(row)}</ul>)}
       {rest.length > 0 && (
         <>
           <DisclosureBody open={more} release><ul className="m-0 flex list-none flex-col p-0">{rest.map(row)}</ul></DisclosureBody>
@@ -1216,11 +1222,11 @@ function SummaryLine({ taskId, item, quiet, fresh, turn, belt }: Line & { taskId
   const active = useOverviewTab(taskId, (ref) => !!tab?.(ref));
   const source = useInboxStore((state) => state.sourceCheckByTask[taskId]);
   const sourceShown = useOverviewTab(taskId, (ref) => ref.kind === "deliverable" && ref.deliverableId === source?.deliverableId);
-  const sentence = item.kind === "check", turned = turnOf(turn, item.key);
+  const sentence = item.kind === "check", light = turnLight(turn, item.key);
   return (
     <li data-motion-key={rowKey(item.key)} data-belt-row={belt ? item.key : undefined}>
       <ScanRow data-summary-line={item.key} data-origin={sentence && sourceShown && source?.itemId === item.key || undefined}
-        mark={turned ? <TurnedMark at={turned.at}>{mark}</TurnedMark> : mark} light={turned?.light}
+        mark={mark} light={light}
         title={name} end={end} lit={fresh} fresh={fresh} active={active} wraps={sentence}
         struck={item.kind === "deliverable" && !!item.item.dropped_at} onOpen={open} />
     </li>
@@ -1517,9 +1523,9 @@ function useRecordLine(item: Item, quiet: boolean) {
   let end: ReactNode = null;
   switch (item.kind) {
     case "check":
-      mark = marked(icon(CHECK_MARK[item.item.status], CHECK_TONE[item.item.status]));
+      mark = <CheckMark named look={lookOf(item.item.status, item.item.checking)} square="sm" />;
       name = <CheckName item={item.item} />;
-      end = <CheckFolderTag path={item.item.path} className="max-w-24" />;
+      end = <><RecheckedNg item={item.item} /><CheckFolderTag path={item.item.path} className="max-w-24" /></>;
       break;
     case "deliverable": {
       const ng = needsAttention(item) ? item.item.verdict_summary?.ng : 0;
@@ -1565,8 +1571,15 @@ function GistTaskWord({ task }: { task: LookTask }) {
   return <span className="sr-only">{useTaskLook(task).word} </span>;
 }
 
+/** The NG of a check being looked at again: the ring stands where its square was. An NG keeps its place from the start, so that its name wraps the same as the check begins and ends. */
+function RecheckedNg({ item }: { item: CheckItem }) {
+  const { t } = useTranslation("reader");
+  return item.status === "ng" ? <Tag tone="ng-tint" className={item.checking ? undefined : "invisible"}>{t("turns.checklist.status.ng")}</Tag> : null;
+}
+
 /** "OK 2/3", the failed count, and how the checks divide. */
-function CheckFigure({ summary }: { summary: ChecklistSummary }) {
+function CheckFigure({ checklist }: { checklist: TaskChecklistView }) {
+  const { summary } = checklist;
   const { t } = useTranslation(["ui", "reader"]);
   const total = countChecks(summary);
   return (
@@ -1583,7 +1596,7 @@ function CheckFigure({ summary }: { summary: ChecklistSummary }) {
           </span>
         )}
       </div>
-      <ShareBar data-widget-share parts={checkShares(summary)} />
+      <ShareBar data-widget-share parts={checkBar(checklist.groups.flatMap(({ items }) => items))} />
     </div>
   );
 }
@@ -1734,14 +1747,11 @@ function CheckRow({
         onClick={onOpen}
         className="flex min-w-0 cursor-pointer items-start gap-2 text-left"
       >
-        {item.status === "ok" || item.status === "ng" ? (
-          <span className={FIRST_LINE_MARK}><VerdictSquare kind={item.status} /></span>
-        ) : (
-          <span className={FIRST_LINE_MARK}><Icon name={CHECK_MARK[item.status]} className={CHECK_TONE[item.status]} /></span>
-        )}
+        <span className={FIRST_LINE_MARK}><CheckMark named look={lookOf(item.status, item.checking)} /></span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-start gap-1">
             <span data-widget-row-title className={cn("min-w-0 flex-1 line-clamp-2 wrap-anywhere", readInk(fresh || active))}>{fresh && <UnreadWord />}<CheckName item={item} /></span>
+            <RecheckedNg item={item} />
           </span>
           {(item.path || trail || subjectLabel) && (
             <span data-widget-meta className="flex min-w-0 items-center gap-1 tabular-nums">

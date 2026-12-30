@@ -14,7 +14,8 @@ import { runDriver } from './run-driver.ts';
 import { initializeControlFixture } from '../../tests/helpers/control-fixture.ts';
 import { setScopedSettings } from '../../tests/helpers/scoped-settings.ts';
 import { ControlStore } from '@alpacawork/db';
-import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
+import { appendChecklistEvent, checklistItems, eventsOf } from '@alpacawork/backend/test-dist/control/checklist-events.js';
+import { startChecks } from '@alpacawork/backend/test-dist/control/checklist-commands.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { startServer } from './server.ts';
@@ -64,14 +65,18 @@ export async function runningRuns() {
         control.write(db => {
           const row = db.prepare('SELECT id FROM tasks WHERE external_id = ?').get(taskId) as { id: string };
           const base = { item, at: new Date().toISOString(), run: null, because: null };
-          appendChecklistEvent(db, String(row.id), 'added' in event
-            ? { ...base, kind: 'added', detail: { text: event.added, pass: 'Check passes cleanly', how: 'self', path: null, source: { kind: 'none' } } }
-            : 'ng' in event
-              ? { ...base, kind: 'ng', detail: { version: 1, generation: 0, receivedVersion: 1, receivedGeneration: 0, how: 'self', via: 'ng', note: event.ng } }
-              : { ...base, kind: 'ok', detail: { version: 1, generation: 0, receivedVersion: 1, receivedGeneration: 0, how: 'self', via: 'ok', note: event.ok } });
+          if ('added' in event) {
+            appendChecklistEvent(db, row.id, { ...base, kind: 'added', detail: { text: event.added, pass: 'Check passes cleanly', how: 'self', path: null, source: { kind: 'none' } } });
+            return;
+          }
+          // On the round the item is at, as a check that has just been done reads it.
+          const { version, generation } = checklistItems(eventsOf(db, row.id, item))[0]!, kind = 'ng' in event ? 'ng' : 'ok';
+          appendChecklistEvent(db, row.id, { ...base, kind, detail: { version, generation, receivedVersion: version, receivedGeneration: generation, how: 'self', via: kind, note: 'ng' in event ? event.ng : event.ok } });
         });
       } finally { control.close(); }
     },
+    /** The owner of `single` begins checking items now, as `task checklist start` does. */
+    beginChecks: (...items: string[]) => startChecks(root, single.id, items, single.run),
     /** When a Run started, for a page clock set to a working time. */
     startedAt: (id: string) => Date.parse(store.get(id)!.started_at!),
     close: () => { driver.close(); rmSync(root, { recursive: true, force: true }); },

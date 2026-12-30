@@ -327,7 +327,7 @@ const historyLog = new Set(['taskLog'] as const);
 const historyPlacements = new Set(['placements'] as const);
 const historyReturns = new Set(['returns'] as const);
 const historyDialogues = new Set(['dialogues'] as const);
-const historyChecklist = new Set(['checklist', 'runs'] as const);
+const historyChecklist = new Set(['checklist', 'checklistStarts', 'runs'] as const);
 const historyCrewParts = new Set(['placements', 'runs'] as const);
 
 const viewParts = new Set([...runPresentationParts, 'task', 'resultStates', 'deliverableCount', 'requestedByUser'] as const);
@@ -935,7 +935,7 @@ export class ProjectedHistory {
     const record = frame.records.recordVersion(id);
     if (!isProject(frame, id) && (!history.checklist || history.checklist.version !== record)) {
       const bundle = frame.records.recordParts(id, historyChecklist);
-      history.checklist = { version: record, answer: checklistVersion(bundle?.checklist ?? [], bundle?.runs ?? []) };
+      history.checklist = { version: record, answer: checklistVersion(bundle?.checklist ?? [], bundle?.runs ?? [], bundle?.checklistStarts) };
     }
     const version = history.checklist?.answer, live = order?.live ?? null;
     const checklist = version === undefined ? {} : { checklist: version };

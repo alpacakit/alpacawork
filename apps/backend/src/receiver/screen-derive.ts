@@ -374,7 +374,7 @@ function changesOf(before: TaskBundle | undefined, after: TaskBundle | undefined
     values: unknown || before?.task.values !== after?.task.values,
     // A frozen summary holds the folder's version too, so a write to a finished Task does not call for its files again.
     files: appeared || (frozen ? frozen.summary.fileVersion : before?.fileVersion) !== after?.fileVersion,
-    checklist: unknown || before?.checklist !== after?.checklist,
+    checklist: unknown || before?.checklist !== after?.checklist || before?.checklistStarts !== after?.checklistStarts,
     after: unknown || !same(before?.after, after?.after),
     dialogues: unknown || !same(before?.dialogues, after?.dialogues) || before?.answerTexts !== after?.answerTexts,
     inputs: unknown || !sameMap(before?.inputs.uncertain, after?.inputs.uncertain) || before?.inputs.closed !== after?.inputs.closed,

@@ -47,9 +47,9 @@ import { TaskStats } from "@/features/reader/turns/TaskStats";
 import { TurnWordsScope } from "@/features/reader/turns/task-facts";
 import { openTaskLink } from "@/state/bootstrap";
 import { CheckCatalogButton, checkFolders } from "@/features/reader/turns/Checklist";
-import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
 import { useCheckItemHistory, useDeliverableRead } from "@/features/reader/deliverable-data";
+import { checkNow } from "@/features/reader/check-reading";
 import { CheckStage, type CheckStageChecklist } from "@/features/reader/CheckStage";
 import { DeliverableHtml } from "@/features/reader/DeliverableHtml";
 import { DeliverableGitDiff } from "@/features/reader/DeliverableGitDiff";
@@ -66,7 +66,8 @@ import { useChangeGroups } from "@/features/change-history/data";
 import { groupTitle, historyPartName } from "@/features/change-history/format";
 import { changeHistoryMoved } from "@/features/change-history/place";
 import { changeListSurface, taskChangesSurface, taskGroupSurface } from "@/features/change-history/lazy";
-import { CHECK_TONE, CHECK_MARK } from "@/components/ui/check-look";
+import { lookOf } from "@/components/ui/check-look";
+import { CheckMark } from "@/components/ui/check-mark";
 
 function orderedCheckItems(list: TaskChecklistView) {
   return checkFolders(list, (item) => ({ item, status: item.status }))
@@ -123,16 +124,7 @@ export function useTabPresentation(
   const { t: tc, i18n } = useTranslation("changes");
   const changeGroups = useChangeGroups();
   // Fast map of check items by ID for tab titles & status icons.
-  const checkById = useMemo(() => {
-    const map = new Map<string, { text: string; status: "ok" | "ng" | "unchecked" | "excluded" }>();
-    if (!checklist) return map;
-    for (const group of checklist.groups) {
-      for (const item of group.items) {
-        map.set(item.id, { text: item.text, status: item.status });
-      }
-    }
-    return map;
-  }, [checklist]);
+  const checkById = useMemo(() => new Map(checklist?.groups.flatMap(group => group.items.map(item => [item.id, item] as const))), [checklist]);
 
   const entityById = useMemo(() => {
     const map = new Map<string, DeliverableSummary>();
@@ -272,13 +264,13 @@ export function useTabPresentation(
         break;
       case "checklist": {
         const check = otherTask ? undefined : (shown.itemId ? checkById.get(shown.itemId) : undefined) ?? firstCheck;
-        const status = history?.asOf?.status ?? history?.now?.status ?? check?.status;
+        // A tab on a past point says nothing of now.
+        const { status, checking } = history?.asOf ? { status: history.asOf.status, checking: undefined } : checkNow(check, history);
         const itemId = shown.itemId || (otherTask ? undefined : firstCheck?.id) || history?.item;
         const baseName = check?.text || history?.text || t("inbox.tabs.checklistTab");
         name = itemId ? `${itemId} · ${baseName}` : baseName;
-        icon = status ? CHECK_MARK[status] : "checks";
-        if (status) tone = CHECK_TONE[status];
-        if (status === "ok" || status === "ng") mark = <VerdictSquare kind={status} size="sm" />;
+        icon = "checks";
+        if (status) mark = <CheckMark key={`${ownerTask ?? task}/${itemId}`} named look={lookOf(status, checking)} square="sm" />;
         break;
       }
     }

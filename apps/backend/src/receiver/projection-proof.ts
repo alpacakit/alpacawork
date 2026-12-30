@@ -100,7 +100,7 @@ const RECORD_PART_MASK: Record<TaskRecordPart, number> = Object.assign(
   {
     runs: (1 << PART_BIT.runs) | (1 << PART_BIT.resultStates) | (1 << PART_BIT.headRunIds),
     returns: (1 << PART_BIT.returns) | (1 << PART_BIT.returnCauseTasks),
-    checklist: (1 << PART_BIT.checklist) | (1 << PART_BIT.checklistVerdictVersions),
+    checklist: (1 << PART_BIT.checklist) | (1 << PART_BIT.checklistVerdictVersions) | (1 << PART_BIT.checklistStarts),
   },
 );
 
