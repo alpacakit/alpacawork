@@ -5,12 +5,6 @@
       "part-override": 3
     }
   },
-  "components/settings/SettingSection.tsx": {
-    "why": "A group folded inside a settings list stands as rows of that list: the settings part's own nested form, not a part restyled from outside.",
-    "counts": {
-      "part-override": 7
-    }
-  },
   "components/ui/agent-logos.ts": {
     "why": "The AI providers' logos in their own colours.",
     "counts": {
