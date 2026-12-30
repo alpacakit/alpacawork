@@ -207,7 +207,7 @@ export function answerInDraft(key: string, transform: (current: Document) => Doc
   else if (!matchMedia(NARROW_QUERY).matches) focusCoordinator();
   else useConversation.setState(state => ({ written: state.written + 1 }));
 }
-export function focusReader() {
+function focusReader() {
   document.querySelector<HTMLElement>("[data-reader-title]")?.focus({ preventScroll: true });
 }
 export function leaveCoordinator() {

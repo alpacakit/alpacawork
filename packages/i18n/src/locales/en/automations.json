@@ -55,10 +55,11 @@
     "stopping": "Stopping"
   },
   "band": {
+    "agentSettings": "Open agent settings",
     "aiUnavailable": "Could not use {{ai}}.",
     "awaitingTitle": "New version available ({{time}})",
     "beforeTitle": "Before turning it on",
-    "checkAi": "Check AI settings or switch to another AI.",
+    "checkAi": "Check the agent settings or switch to another agent.",
     "checkDelivery": "Check whether the destination received it before trying again.",
     "checkDestination": "Check the destination settings and whether it is responding before trying again.",
     "checkProgram": "Check what failed and ask the coordinator to fix it if needed.",
@@ -420,7 +421,7 @@
     "pending_other": "{{count, number}} calls waiting",
     "reason": {
       "aborted": "The operation was cancelled",
-      "ai_unavailable": "The agent was not available (Settings → AI)",
+      "ai_unavailable": "The agent was not available (Settings → Agents)",
       "answered": "The destination responded with HTTP {{status}}",
       "automation_expired": "Past its end date",
       "cancelled": "Stopped manually",

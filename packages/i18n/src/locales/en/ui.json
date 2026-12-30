@@ -187,13 +187,13 @@
     "sentDuringWork": "Sent during work",
     "serverRefused": "the server refused it",
     "settingResult": {
-      "ai": "AI settings changed",
+      "ai": "Agent settings changed",
       "behavior": "Behavior settings changed",
       "exclusions": "Change history settings changed",
       "general": "General settings changed",
       "notifications": "Notification settings changed",
       "snippets": "Snippets updated",
-      "models": "Model settings changed",
+      "models": "Model assignment changed",
       "approval": "“{{setting}}” setting changed"
     },
     "sheetHint": "Drag to resize\nSwipe up for full screen, down to close",

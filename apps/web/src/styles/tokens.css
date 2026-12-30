@@ -585,8 +585,8 @@
    Weight         400 · 500 titles · 600 heads, pressed words and the project's name
                   (700 only a project's tile letter)
    Corner radius  rounded-mark 2 · control 8 (buttons, fields, rows, chips) · box 12 (cards,
-                  menus) · surface 16 (what stands by itself over the page: the detail, the
-                  conversation, a dialog) · full
+                  menus, the conversation and its input) · surface 16 (what stands by itself
+                  over the page: the detail, a dialog) · full
    Control height h-(--control) 32 (36 on a phone) · min-h-control-xs 28 · -sm 32 · -lg 40
                   (also h-control-*, max-h-control-*)
    Head line      A window keeps window 12px from the screen's edges all

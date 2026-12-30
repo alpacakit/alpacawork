@@ -48,11 +48,11 @@ alpacawork runs the official Antigravity CLI in headless mode, which Google allo
 
 To let Antigravity discover the alpacawork skill, add the absolute path to `~/.agents/skills` to the `entries` in `~/.gemini/config/skills.json`. See [Google’s skill discovery example](https://antigravity.google/docs/customization-discovery?tab=cli#share-customizations-across-projects).
 
-Turn on the AIs to use under "Settings for each agent" in "Settings → AI", and press "Save". To split work between AIs, write it in the policy ("Codex for implementation, Claude Code for review").
+Turn on the AIs to use under "Settings → Agents", and press "Save". To split work between AIs, write it in the policy ("Codex for implementation, Claude Code for review").
 
 Start OpenCode 2 on the server machine and use `/connect` if your provider requires sign-in. OpenCode uses its configured model unless you choose a `provider/model` in alpacawork. Add `#variant` to select a model variant. OpenCode follows its [tool permissions](https://opencode.ai/docs/permissions/) and declines requests for approval during a run.
 
-After connecting OpenCode Go, open Settings → AI. Under **Settings for each agent**, open the `opencode` row, add both models below with "Add a model", and save. Then open Settings → Models, select the matching value in each OpenCode row, and save.
+After connecting OpenCode Go, open Settings → Agents, open the `opencode` row, add both models below with "Add a model", and save. Then open Settings → Model assignment, select the matching value in each OpenCode row, and save.
 
 - **Default** — `opencode-go/glm-5.3#high`
 - **Coordinator AI** — `opencode-go/glm-5.3-flash#low`
@@ -65,9 +65,9 @@ Your current AI plans and settings are used as they are. Usage is billed under t
 
 ## Choose a model
 
-Beside the input box's send button you see the model the coordinator uses (for example `opus(low)`). Press it, then the gear, to open "Coordinator AI" in "Settings → Models", where you choose that AI and the ones to use next when it is unavailable. On the same screen, choose the AIs and models for tasks, and their order, under "Model rules" (including "Default"). To use another model for one piece of work, name it in your request or in the policy ("Do this work with opus"). A conversation that moved to the next AI because of a usage limit or capacity goes on with that AI. To go back to the first AI, press "Clear conversation" or change that row in the settings.
+Beside the input box's send button you see the model the coordinator uses (for example `opus(low)`). Press it, then the gear, to open "Coordinator AI" in "Settings → Model assignment", where you choose that AI and the ones to use next when it is unavailable. On the same screen, choose the AIs and models for tasks, and their order, under "Model rules" (including "Default"). To use another model for one piece of work, name it in your request or in the policy ("Do this work with opus"). A conversation that moved to the next AI because of a usage limit or capacity goes on with that AI. To go back to the first AI, press "Clear conversation" or change that row in the settings.
 
-Which models and option values are available is configured in "Settings → AI" under "Settings for each agent". For AIs that choose models from a list (Claude Code, Codex, Antigravity, and Grok Build), open the AI's row, turn on the models you want to use in the "Models" list, choose the "Model selected first", then press "Save" (press "Refresh" to fetch the latest list). To write the list by hand, press "Duplicate and edit": a confirmation opens, and pressing "Duplicate and edit" there creates a custom copy you can edit by hand while keeping the original AI updating from the list. For AIs where you enter models freely (GitHub Copilot, pi, OpenCode, and custom AIs), write a model name in "Add a model", press "Add", then press "Save".
+Which models and option values are available is configured under "Settings → Agents". For AIs that choose models from a list (Claude Code, Codex, Antigravity, and Grok Build), open the AI's row, turn on the models you want to use in the "Models" list, choose the "Model selected first", then press "Save" (press "Refresh" to fetch the latest list). To write the list by hand, press "Duplicate and edit": a confirmation opens, and pressing "Duplicate and edit" there creates a custom copy you can edit by hand while keeping the original AI updating from the list. For AIs where you enter models freely (GitHub Copilot, pi, OpenCode, and custom AIs), write a model name in "Add a model", press "Add", then press "Save".
 
 ## Pass an API key
 

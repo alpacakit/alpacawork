@@ -1,8 +1,8 @@
 {
   "agentModels": {
-    "removeNote": "This AI will be unavailable after you save.",
-    "removeRules_one": "This AI will be skipped in {{count}} row in Model rules.",
-    "removeRules_other": "This AI will be skipped in {{count}} rows in Model rules.",
+    "removeNote": "This agent will be unavailable after you save.",
+    "removeRules_one": "This agent will be skipped in {{count}} row in Model rules.",
+    "removeRules_other": "This agent will be skipped in {{count}} rows in Model rules.",
     "initialOption": "{{option}} selected first",
     "keepChoice": "Keep at least one value enabled.",
     "automatic": "Unspecified",
@@ -31,14 +31,14 @@
     "duplicate": "Duplicate and edit",
     "custom": "Custom",
     "rulesUnavailable": "Could not check usage in Model rules.",
-    "title": "Models",
-    "manualHint": "You manage this list yourself. New models are not added automatically.",
+    "modelName": "Model name",
+    "addModel": "Add a model",
+    "alreadyListed": "Already in the list.",
     "follow": "Go back to automatic updates",
     "offered": "{{option}} choices",
-    "addModel": "Add a model",
-    "modelName": "Model name",
+    "title": "Models",
     "removeModel": "Remove {{model}} from the list",
-    "alreadyListed": "Already in the list."
+    "manualHint": "You manage this list yourself. New models are not added automatically."
   },
   "agentSettings": {
     "adapter": "Adapter",
@@ -153,7 +153,6 @@
     "unusedOptions": "Not used in launch options",
     "useAgent": "Enable {{name}}",
     "values": "Values (comma-separated)",
-    "savedEffect": "Saved changes apply to requests made after this.",
     "referenceLink": "{{adapter}} official docs",
     "launch": "Launch settings"
   },
@@ -407,7 +406,7 @@
     "summaryHint": "One sentence on what this project is for. Agents read it.",
     "tabs": {
       "basic": "Basics",
-      "models": "Models",
+      "models": "Model assignment",
       "notifications": "Notifications",
       "behavior": "Behavior"
     },
@@ -454,7 +453,7 @@
       "placeholder": "Ask about or change any setting here anytime",
       "ai": {
         "setup": {
-          "label": "Recommend AI setup",
+          "label": "Recommend agent setup",
           "words": "I mostly do design discussions and code implementation. Suggest a Coordinator AI and Task execution AI combination from what is available, explain why, and tell me how switching affects everyone on this server."
         },
         "fallback": {
@@ -571,7 +570,6 @@
       "manualTitle": "Set it up yourself",
       "notifyBody": "Open alpacawork from the Home Screen icon, press <ui>{{subscribe}}</ui> in <ui>{{settings}}</ui> → <ui>{{notifications}}</ui>, and allow notifications.",
       "notifyTitle": "Turn on notifications on your phone",
-      "phoneLead": "Open the alpacawork running on your PC from your phone, even when you are out.",
       "phoneTitle": "Use from your phone",
       "qrLabel": "QR code to open this app on your phone",
       "readError": "Could not check the configured URL.",
@@ -642,7 +640,6 @@
       "pushHost": "When this PC is under heavy load",
       "pushQuestion": "When a task asks you a question",
       "pushReview": "When a task is awaiting review",
-      "pushScope": "Notification choices and hours apply to all registered devices.",
       "pushStopped": "When a task is stopped",
       "pushTiming": "When to send",
       "quiet": "Daily quiet hours",
@@ -674,11 +671,10 @@
       "saved": "Policy saved"
     },
     "scope": {
-      "server": "The display language, time zone, and theme apply to everyone on this server."
+      "server": "These apply to everyone on this server."
     },
     "server": {
       "advanced": "Advanced options",
-      "aiNote": "AI changes apply to everyone on this server when you save.",
       "attachmentHint": "{{min}}–{{max}} · default {{value}} · applies to the next attachment",
       "checkSave": "Check save result",
       "commandSecondsUnavailable": "Per-command time limits are unavailable on this server",
@@ -838,7 +834,6 @@
           "confirm": "Replace and update"
         }
       },
-      "lead": "Skills change how the AI works and what it can do.",
       "busy": "Available once the skill in progress is done",
       "recheck": "Check again"
     },
@@ -855,7 +850,6 @@
       "key": "Key",
       "keyHint": "What you type after {{mark}} in the input box. Without a key, type the start of the text instead",
       "keyInvalid": "Keys cannot contain spaces or ;",
-      "lead": "Register instructions you often use and call them up by typing after {{mark}} in the input.",
       "noMatches": "No matching snippets",
       "search": "Search keys, text and categories",
       "searchPlaceholder": "Search keys or text",
@@ -877,7 +871,7 @@
       "saved": "Saved"
     },
     "tabs": {
-      "ai": "AI",
+      "ai": "Agents",
       "apps": "Phone",
       "fields": "Context",
       "general": "General",
@@ -888,7 +882,7 @@
       "skills": "Recommended skills",
       "snippets": "Snippets",
       "update": "Update",
-      "models": "Models",
+      "models": "Model assignment",
       "checks": "Checks"
     },
     "title": "Settings",
@@ -931,7 +925,6 @@
       }
     },
     "checks": {
-      "lead": "AI verifies registered conditions before finishing later tasks too.",
       "example": "Example",
       "condition": "Condition",
       "pass": "OK when",
@@ -940,6 +933,20 @@
       "exampleNote": "Opened all 12 links; every one showed its page.",
       "fromConversations": "Find in past conversations",
       "try": "Try"
+    },
+    "leads": {
+      "general": "Set up what applies to all of alpacawork: the display language and theme, limits on how long and how many agents run, usage reporting, and more.",
+      "ai": "Set up the agents alpacawork calls on, and their models. Assign the models you turn on here to each kind of work under <models>{{models}}</models>. You can also name one directly in a request.",
+      "models": "Choose the model for the coordinator and for each kind of work, such as implementation or research. You can choose from the models turned on under <ai>{{ai}}</ai>. To use different ones in a project, open its settings from <projects>{{projects}}</projects>.",
+      "skills": "Install and update skills that improve how agents work or add to what they can do. Agents use the installed skills when the work calls for them.",
+      "snippets": "Register instructions you often use. To call one up, type {{mark}} in the input and keep typing.",
+      "checks": "Register the conditions agents verify before they finish work. Checks are used in the tasks they fit, and agents fix what does not meet them before they report.",
+      "policy": "Write how agents should work and what they must not do. You can write one policy for all projects and a separate one for each project.",
+      "projects": "Choose a project to set its name, working folder, policy, model assignment, notifications, and more.",
+      "notifications": "Set up notifications on your PC or phone for finished tasks, questions, and more. Register the devices that receive them, then choose what to be notified about and when. These choices are shared by all registered devices.",
+      "apps": "Open the alpacawork running on your PC from your phone. Follow the steps below to check tasks, make requests, and get notifications when you are out.",
+      "host": "See the load on the PC running alpacawork and the agents active on it. When the load is high, lower “{{parallel}}” in “{{advanced}}” under <general>{{general}}</general> to run fewer agents at once.",
+      "update": "Update alpacawork and the skills that come with it to a new version. You can also check the version you have."
     }
   },
   "telemetry": {
@@ -1306,7 +1313,6 @@
     "versionCount_other": "{{count}} versions",
     "olderVersions_one": "Show {{count}} older version",
     "olderVersions_other": "Show {{count}} older versions",
-    "lead": "Defaults for all projects. Each project can change them under its settings → Models.",
     "projectLead": "Only the items you change apply to this project and its subprojects. Changes on this tab are saved separately from the other tabs.",
     "worksHint": "Choose the models each kind of work uses.",
     "saved": "Models saved"

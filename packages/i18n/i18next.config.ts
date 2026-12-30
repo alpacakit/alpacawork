@@ -51,6 +51,7 @@ export default defineConfig({
       "panels:telemetry.blocked.*", // Eligibility reasons come from telemetryGate.
       "setup:skills.items.*", // An offered skill's name and description, looked up by its ID (contract SKILL_OFFERS).
       "setup:skills.reason.*", // Why a skill was not installed, by the server's reason code.
+      "panels:settings.leads.*", // What a settings tab is for, by the tab's name.
       "panels:settings.ask.*", // Prompt examples are selected by the settings area.
       "panels:settings.skills.updateReason.*", // The update reason comes from the server.
       "panels:settings.show.*", "panels:settings.showShort.*",

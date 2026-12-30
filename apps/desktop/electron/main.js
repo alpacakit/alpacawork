@@ -669,7 +669,7 @@ function setMenu() {
         separator, item('togglefullscreen', 'fullScreen')] : []),
       separator, item('toggleDevTools', 'developerTools'),
       {
-        label: text.javascriptConsole, accelerator: mac ? 'Cmd+Alt+J' : 'Ctrl+Shift+J',
+        label: text.javascriptConsole, accelerator: 'CmdOrCtrl+Alt+J',
         click: toggleConsole,
       },
       { ...item('toggleDevTools', 'developerTools'), accelerator: 'F12', visible: false },

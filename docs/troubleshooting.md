@@ -56,7 +56,7 @@ If it stopped starting after you updated Node.js, run `alpacawork setup` and pre
 
 ## AI agents can't be used
 
-Their state appears under "Settings for each agent" in "Settings → AI".
+Their state appears under "Settings → Agents".
 
 - "Sign-in required": Run the sign-in command in a terminal.
 
@@ -67,7 +67,7 @@ Their state appears under "Settings for each agent" in "Settings → AI".
   | GitHub Copilot | `gh auth login` |
 
 - "Not found": Install it if you haven't. If it is installed, set where it is in "Executable" on its card.
-- "No agents are enabled": Turn on the AIs to use.
+- "No agents are enabled": Turn on the agents to use.
 
 After fixing it, use "Continue with the same AI" to move the tasks that had stopped.
 

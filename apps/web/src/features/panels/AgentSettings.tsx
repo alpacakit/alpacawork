@@ -212,7 +212,6 @@ export function AgentSettings({ draft, onChange, issues = [], disabled = false, 
   const foundDuplicate = duplicating && { ...duplicating, modelLists: modelLists ?? duplicating.modelLists };
   return <AgentSettingsDisabled value={disabled}><fieldset ref={fieldset} disabled={disabled} className="min-w-0 border-0 p-0">
     <SettingSection id={`${id}-agents`} title={t('agentSettings.aiStack.agentsTitle')}
-      note={t('agentSettings.savedEffect')}
       action={<AddAgentControl names={draft.agents.map(agent => agent.name)} nextId={nextId} environmentFile={environmentFile} onAdd={add} />}>
       {rows.map(agent => <AgentSettingsCard key={agent.id} agent={{ ...agent, modelLists: modelLists ?? agent.modelLists }}
         refresh={refresh} savedAgent={savedAgents?.[agent.originalName ?? agent.name]} onEdit={() => setDuplicating(agent)} focusCandidates={focusedCopy === agent.id}

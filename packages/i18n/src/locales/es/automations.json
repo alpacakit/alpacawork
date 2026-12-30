@@ -56,10 +56,11 @@
     "stopping": "Deteniéndose"
   },
   "band": {
+    "agentSettings": "Abrir la configuración de agentes",
     "aiUnavailable": "No se pudo usar {{ai}}.",
     "awaitingTitle": "Hay una versión nueva ({{time}})",
     "beforeTitle": "Antes de activarla",
-    "checkAi": "Revisa la configuración de IA o cambia a otra IA.",
+    "checkAi": "Revisa la configuración de agentes o cambia a otro agente.",
     "checkDelivery": "Comprueba si llegó al destino antes de volver a intentarlo.",
     "checkDestination": "Comprueba la configuración del destino y si está respondiendo antes de volver a intentarlo.",
     "checkProgram": "Revisa qué falló y pide al coordinador que lo corrija si hace falta.",
@@ -438,7 +439,7 @@
     "pending_other": "{{count, number}} llamadas en espera",
     "reason": {
       "aborted": "La operación se canceló",
-      "ai_unavailable": "El agente no estaba disponible (Configuración → IA)",
+      "ai_unavailable": "El agente no estaba disponible (Configuración → Agentes)",
       "answered": "El destino devolvió HTTP {{status}}",
       "automation_expired": "Había vencido su plazo de vigencia",
       "cancelled": "Detenida manualmente",

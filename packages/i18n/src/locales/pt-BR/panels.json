@@ -1,8 +1,8 @@
 {
   "agentModels": {
-    "removeNote": "Esta IA deixará de estar disponível após salvar.",
-    "removeRules_one": "Esta IA será ignorada em {{count}} linha de Regras de modelos.",
-    "removeRules_other": "Esta IA será ignorada em {{count}} linhas de Regras de modelos.",
+    "removeNote": "Este agente deixará de estar disponível após salvar.",
+    "removeRules_one": "Este agente será ignorado em {{count}} linha de Regras de modelos.",
+    "removeRules_other": "Este agente será ignorado em {{count}} linhas de Regras de modelos.",
     "initialOption": "{{option}} escolhido primeiro",
     "keepChoice": "Mantenha pelo menos um valor ativado.",
     "automatic": "Sem especificar",
@@ -31,14 +31,14 @@
     "duplicate": "Duplicar e editar",
     "custom": "Personalizado",
     "rulesUnavailable": "Não foi possível verificar o uso em Regras de modelos.",
-    "title": "Modelos",
-    "manualHint": "Você gerencia esta lista. Modelos novos não são adicionados automaticamente.",
+    "modelName": "Nome do modelo",
+    "addModel": "Adicionar um modelo",
+    "alreadyListed": "Já está na lista.",
     "follow": "Voltar à atualização automática",
     "offered": "Opções de {{option}}",
-    "addModel": "Adicionar um modelo",
-    "modelName": "Nome do modelo",
+    "title": "Modelos",
     "removeModel": "Remover {{model}} da lista",
-    "alreadyListed": "Já está na lista."
+    "manualHint": "Você gerencia esta lista. Modelos novos não são adicionados automaticamente."
   },
   "agentSettings": {
     "adapter": "Adaptador",
@@ -153,7 +153,6 @@
     "unusedOptions": "Não usado nas opções de inicialização",
     "useAgent": "Ativar {{name}}",
     "values": "Valores (separados por vírgula)",
-    "savedEffect": "As alterações salvas valem para as solicitações feitas depois.",
     "referenceLink": "Documentação oficial do {{adapter}}",
     "launch": "Configurações de inicialização"
   },
@@ -410,7 +409,7 @@
     "inheritedError": "Não foi possível carregar “{{title}}”.",
     "tabs": {
       "basic": "Básico",
-      "models": "Modelos",
+      "models": "Atribuição de modelos",
       "notifications": "Notificações",
       "behavior": "Comportamento"
     },
@@ -460,7 +459,7 @@
       "placeholder": "Tire dúvidas ou peça mudanças nas configurações aqui",
       "ai": {
         "setup": {
-          "label": "Consultar combinação de IA",
+          "label": "Consultar combinação de agentes",
           "words": "Faço principalmente design e implementação de código. Sugira uma combinação de IA coordenadora e de tarefas entre as disponíveis, explique o motivo e como a troca afeta todos no servidor."
         },
         "fallback": {
@@ -577,7 +576,6 @@
       "manualTitle": "Configurar por conta própria",
       "notifyBody": "Abra o alpacawork pelo ícone da tela inicial, pressione <ui>{{subscribe}}</ui> em <ui>{{settings}}</ui> → <ui>{{notifications}}</ui> e permita as notificações.",
       "notifyTitle": "Ative as notificações no celular",
-      "phoneLead": "Abra no celular o alpacawork que está rodando no seu PC, mesmo quando estiver fora.",
       "phoneTitle": "Usar pelo celular",
       "qrLabel": "QR code para abrir este app no celular",
       "readError": "Não foi possível verificar a URL configurada.",
@@ -648,7 +646,6 @@
       "pushHost": "Quando este PC está com carga alta",
       "pushQuestion": "Quando uma tarefa faz uma pergunta a você",
       "pushReview": "Quando uma tarefa aguarda revisão",
-      "pushScope": "As opções e os horários das notificações se aplicam a todos os dispositivos registrados.",
       "pushStopped": "Quando uma tarefa é parada",
       "pushTiming": "Quando enviar",
       "quiet": "Horário de silêncio diário",
@@ -680,11 +677,10 @@
       "saved": "Política salva"
     },
     "scope": {
-      "server": "O idioma de exibição, o fuso horário e o tema se aplicam a todos neste servidor."
+      "server": "Vale para todos que usam este servidor."
     },
     "server": {
       "advanced": "Opções avançadas",
-      "aiNote": "Ao salvar, as alterações de IA são aplicadas a todos que usam este servidor.",
       "attachmentHint": "{{min}}–{{max}} · padrão {{value}} · vale a partir do próximo anexo",
       "checkSave": "Verificar o salvamento",
       "commandSecondsUnavailable": "Os limites de tempo por comando não estão disponíveis neste servidor",
@@ -845,7 +841,6 @@
           "confirm": "Substituir e atualizar"
         }
       },
-      "lead": "As skills alteram a forma como a IA trabalha e o que ela consegue fazer.",
       "busy": "Disponível quando a skill em andamento terminar",
       "recheck": "Verificar novamente"
     },
@@ -862,7 +857,6 @@
       "key": "Chave",
       "keyHint": "O que você digita depois de {{mark}} no campo de mensagem. Sem chave, o começo do texto o chama",
       "keyInvalid": "A chave não pode conter espaços nem ;",
-      "lead": "Salve as instruções que você usa com frequência e chame-as digitando depois de {{mark}} no campo de mensagem.",
       "noMatches": "Nenhum trecho corresponde",
       "search": "Buscar chaves, textos e categorias",
       "searchPlaceholder": "Chave ou texto",
@@ -885,7 +879,7 @@
       "saved": "Salvo"
     },
     "tabs": {
-      "ai": "IA",
+      "ai": "Agentes",
       "apps": "Celular",
       "fields": "Contexto",
       "general": "Geral",
@@ -896,7 +890,7 @@
       "skills": "Skills recomendadas",
       "snippets": "Trechos",
       "update": "Atualização",
-      "models": "Modelos",
+      "models": "Atribuição de modelos",
       "checks": "Verificações"
     },
     "title": "Configurações",
@@ -941,7 +935,6 @@
       }
     },
     "checks": {
-      "lead": "A IA confere as condições registradas antes de terminar também as próximas tarefas.",
       "example": "Exemplo",
       "condition": "Condição",
       "pass": "Critério de aprovação",
@@ -950,6 +943,20 @@
       "exampleNote": "Abri os 12 links e todos mostraram a página.",
       "fromConversations": "Buscar em conversas anteriores",
       "try": "Testar"
+    },
+    "leads": {
+      "general": "Configure o que vale para todo o alpacawork: o idioma e o tema, os limites de tempo e de quantidade de agentes em execução, o envio de dados de uso e mais.",
+      "ai": "Configure os agentes que o alpacawork utiliza e os modelos deles. Os modelos ativados aqui podem ser atribuídos a cada tipo de trabalho em <models>{{models}}</models>. Você também pode indicar um diretamente em uma solicitação.",
+      "models": "Escolha o modelo da IA coordenadora e o de cada tipo de trabalho, como implementação ou pesquisa. Você pode escolher entre os modelos ativados em <ai>{{ai}}</ai>. Para usar outros em um projeto, abra as configurações dele em <projects>{{projects}}</projects>.",
+      "skills": "Instale e atualize skills que melhoram a forma como os agentes trabalham ou ampliam o que eles conseguem fazer. Os agentes usam as skills instaladas quando o trabalho pede.",
+      "snippets": "Salve as instruções que você usa com frequência. Para inserir uma, digite {{mark}} no campo de mensagem e continue digitando.",
+      "checks": "Registre as condições que os agentes conferem antes de terminar um trabalho. As verificações são usadas nas tarefas a que se aplicam, e os agentes corrigem o que não as atende antes de relatar.",
+      "policy": "Escreva como os agentes devem trabalhar e o que não devem fazer. Você pode escrever uma política comum a todos os projetos e outra para cada projeto.",
+      "projects": "Escolha um projeto para configurar nome, pasta de trabalho, política, atribuição de modelos, notificações e mais.",
+      "notifications": "Configure as notificações no PC ou no celular sobre tarefas concluídas, perguntas e mais. Registre os dispositivos que as recebem e escolha o que notificar e em quais horários. Essas opções valem para todos os dispositivos registrados.",
+      "apps": "Abra no celular o alpacawork que está rodando no seu PC. Siga as etapas abaixo para ver tarefas, enviar solicitações e receber notificações também quando estiver fora.",
+      "host": "Veja a carga do PC em que o alpacawork está rodando e os agentes ativos. Quando a carga estiver alta, reduza “{{parallel}}” em “{{advanced}}”, na aba <general>{{general}}</general>, para que menos agentes trabalhem ao mesmo tempo.",
+      "update": "Atualize o alpacawork e as skills que vêm com ele para uma nova versão. Você também pode ver a versão atual."
     }
   },
   "telemetry": {
@@ -1326,7 +1333,6 @@
     "olderVersions_one": "Mostrar {{count}} versão anterior",
     "olderVersions_other": "Mostrar {{count}} versões anteriores",
     "olderVersions_many": "Mostrar {{count}} versões anteriores",
-    "lead": "Padrões para todos os projetos. Cada projeto pode alterá-los em suas configurações → Modelos.",
     "projectLead": "Apenas os itens que você alterar se aplicam a este projeto e aos subprojetos. As alterações desta aba são salvas separadamente das outras abas.",
     "worksHint": "Escolha os modelos que cada tipo de trabalho usa.",
     "saved": "Modelos salvos"
