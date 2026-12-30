@@ -52,12 +52,21 @@ export function guideStage({ id }: GuideDefinition): DeviceValue<GuideStage | nu
 }
 /** The guide put aside last on this browser, by ID: where How to use, opened anew, goes on. */
 export const lastPutAside = deviceValue<string>("alpacawork.guideAside", { read: raw => raw, write: id => id }, "");
+/** What a guide going on is put aside as: partway, or over where only its last words were left. */
+const asPutAside = (guide: GuideDefinition, stage: GoingStage): GuideStage =>
+  atLastWords(guide, stage) ? { stage: "done", read: true } : { ...stage, paused: true };
 /** Puts a guide aside where it is, to go on from there when it is started again. */
 export const pauseGuide = (guide: GuideDefinition) => {
   const stored = guideStage(guide), stage = going(stored.get());
   if (!stage) return;
-  stored.set({ ...stage, paused: true });
-  lastPutAside.set(guide.id);
+  const aside = asPutAside(guide, stage);
+  stored.set(aside);
+  if (aside.stage !== "done") lastPutAside.set(guide.id);
+};
+/** Whether the guide put aside last is still partway. */
+export const leftPartway = (guides = GUIDES) => {
+  const guide = guides.find(({ id }) => id === lastPutAside.get()), stage = guide && guideStage(guide).get();
+  return !!stage && stage.stage !== "done" && !!stage.paused;
 };
 /**
  * Puts aside the walkthroughs going on, other than `but`. One whose steps are not said on this kind of screen takes no
@@ -92,7 +101,7 @@ export function startGuide(id: string, guides = GUIDES, afresh = false) {
 /** Takes back putting a guide aside by hand: it goes on from `before`, and any other walkthrough begun since is put aside. */
 export function resumeGuide(guide: GuideDefinition, before: GoingStage, guides = GUIDES) {
   if (guide.kind === "course") pauseOthers(guides, guide);
-  moveGuide(guide, { ...before, paused: true }, before);
+  moveGuide(guide, asPutAside(guide, before), before);
 }
 /** Puts aside the walkthrough going on, and returns what takes that back, unless another was begun since; null where none was. */
 export function putWalkthroughAside(guides = GUIDES) {

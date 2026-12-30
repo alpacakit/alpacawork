@@ -8,7 +8,7 @@ import { menuRow } from "@/components/ui/menu-rows";
 import { Sentences } from "@/components/ui/sentences";
 import { Tag } from "@/components/ui/tag";
 import { GUIDE_LEVELS } from "@/features/guide/guide-definition";
-import { lastPutAside, putWalkthroughAside } from "@/features/guide/guide-state";
+import { lastPutAside, leftPartway, putWalkthroughAside } from "@/features/guide/guide-state";
 import { nextOf, useGuideRows, useOwnProject, type LearnRow } from "@/features/guide/learn";
 import { StoryPicture } from "@/features/guide/StoryPicture";
 import { howItWorksShown } from "@/features/chrome/how-it-works";
@@ -41,6 +41,8 @@ export function Course({ state }: { state: CourseState }) {
   // Opened anew, it goes on with the walkthrough left partway last, as its closing said, and else with the next one.
   const left = rows.find(row => row.key === aside && row.restart);
   const at = state.page === ROLES ? ROLES : (rows.find(row => row.key === state.page) ?? left ?? nextOf(rows) ?? rows[0])?.key ?? ROLES;
+  // Settled as it opens: what comes next moves on as walkthroughs start and end, and the page the person is on does not.
+  useLayoutEffect(() => { if (state.page === null) courseState.set({ ...state, page: at }); }, [state, at]);
   // Open again, however it was: the way back its closing offered is over.
   useEffect(() => { notify.hide(CLOSED_TOAST); }, []);
   return <>
@@ -50,8 +52,8 @@ export function Course({ state }: { state: CourseState }) {
 }
 
 /**
- * Closes How to use and puts aside the walkthrough tried from it. Says where it is opened from again, unless the person
- * keeps it out of the menu, and takes both back.
+ * Closes How to use and puts aside the walkthrough tried from it. Says where it is opened from again, and that it goes on
+ * there where one is left partway, unless the person keeps it out of the menu, and takes both back.
  */
 function useClose() {
   const { t } = useTranslation(["chrome", "tree"]);
@@ -59,7 +61,7 @@ function useClose() {
     const before = courseState.get(), goOn = putWalkthroughAside();
     closeCourse();
     focusOn("[data-project-trigger]");
-    notify.info(t("course.closed"), { id: CLOSED_TOAST, detail: howItWorksShown.get() ? t(goOn ? "course.closedResume" : "course.closedDetail") : undefined,
+    notify.info(t("course.closed"), { id: CLOSED_TOAST, detail: howItWorksShown.get() ? t(leftPartway() ? "course.closedResume" : "course.closedDetail") : undefined,
       action: { label: t("tree:guide.reopen"), run: () => { courseState.set(before); goOn?.(); focusOn("[data-course-fold], [data-course-unfold]"); } } });
   };
 }

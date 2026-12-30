@@ -167,9 +167,30 @@ test('opened again after closing partway, it goes on with the walkthrough left, 
     expect(at('[data-course-page]')!.dataset.coursePage).toBe(id);
     expect(noted()).toContainEqual([id, t('chrome:course.paused')]);
   }
+  // Gone on with, it is still the page the person is on.
+  press('[data-course-page] [data-how-to-action]');
+  expect(at('[data-course-contents] [aria-current]')!.dataset.courseItem).toBe('policy');
+  act(() => openCourse());
+  expect(at('[data-course-page]')!.dataset.coursePage).toBe('policy');
   // Read to its end, it is no longer what to go on with.
   act(() => { stageOf('policy').set({ stage: 'done', read: true }); courseState.set(null); openCourse(); });
   expect(at('[data-course-page]')!.dataset.coursePage).not.toBe('policy');
+});
+
+test('closed at the last words of a walkthrough, it is over: nothing says it goes on, and taking it back brings the words again', () => {
+  const t = i18n.getFixedT('en'), guide = GUIDES.find(each => each.id === 'model')!;
+  const last = { stage: 'started', at: 1, seen: ['model-ask'], cursor: guide.steps.at(-1)!.id, read: true } as const;
+  render(<TestWorkspace data={sample()}><Open /></TestWorkspace>);
+  const close = () => { act(() => { openCourse('model'); showApp(); stageOf('model').set(last); }); press('[data-course-close]'); return useToasts.getState().toasts[0]!; };
+  expect(close().detail).toBe(t('chrome:course.closedDetail'));
+  expect(stageOf('model').get()).toEqual({ stage: 'done', read: true });
+  act(() => useToasts.getState().toasts[0]!.action!.run());
+  expect(stageOf('model').get()).toEqual(last);
+  // Another one left partway before is what it goes on with, and is said so.
+  act(() => { startGuide('policy'); putWalkthroughAside(); });
+  expect(close().detail).toBe(t('chrome:course.closedResume'));
+  act(() => openCourse());
+  expect(at('[data-course-page]')!.dataset.coursePage).toBe('policy');
 });
 
 test('a page read is over the app: its keys are held, and any move to a place in the app shows it', () => {
