@@ -62,6 +62,21 @@ test("a second press on the way goes on from the speed the scroll has", () => {
   expect(Math.min(...steps)).toBeGreaterThan(before / 2); // From its first frame on.
 });
 
+test("a press on a card above turns the scroll round without a stop, on the height it was lent", () => {
+  const { area, list, card, at, seen, lent } = column(1200, 700);
+  scrollToCard(area, list, card, true);
+  vi.advanceTimersByTime(160);
+  const count = seen.length;
+  at.place = 100;
+  scrollToCard(area, list, card, true);
+  vi.advanceTimersByTime(2000);
+  const steps = seen.slice(count).map((top, index) => top - seen[count + index - 1]!);
+  expect(steps[0]).toBeGreaterThan(0);
+  expect(steps.slice(0, 20).filter(step => step === 0)).toHaveLength(0);
+  expect(area.scrollTop).toBe(100);
+  expect(lent()).toBe(0);
+});
+
 test("the height lent to a card near the end is given back as the hand scrolls up", () => {
   const { area, list, card, lent, byHand } = column(600, 700);
   scrollToCard(area, list, card, false);

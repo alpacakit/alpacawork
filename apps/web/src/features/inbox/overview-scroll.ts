@@ -36,6 +36,10 @@ export function scrollToCard(scroll: HTMLElement, list: HTMLElement, card: HTMLE
         },
       };
     },
-    landed: () => { speeds.delete(scroll); returnScroll(scroll); },
+    landed: replaced => {
+      speeds.delete(scroll);
+      // One sent elsewhere still runs on a little the way it went, on the height it was lent.
+      if (!replaced) returnScroll(scroll);
+    },
   });
 }

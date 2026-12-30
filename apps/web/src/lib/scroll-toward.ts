@@ -12,7 +12,7 @@ export type ScrollPath = {
 const HAND = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
 /** The longest a goal that never stays put keeps the scroller going, in ms: it stops where it is. */
 const LONGEST = 1800;
-const pending = new WeakMap<HTMLElement, () => void>();
+const pending = new WeakMap<HTMLElement, (replaced: boolean) => void>();
 
 /**
  * Takes `scroller` along `path` to `goal` and lands on it: it stands still there for a frame before it is over, so
@@ -21,24 +21,25 @@ const pending = new WeakMap<HTMLElement, () => void>();
  *
  * `goal`: where to go, null to stop here; `final` is false while it still may move though it stands. `first`: nothing
  * has been written yet; `stood`: the last frame stood on the goal. `wrote` is told after each write, and `landed` once,
- * when the scroll is over in any of these ways. Returns a way to stop it.
+ * when the scroll is over in any of these ways: `replaced` when a later one goes on from here. Returns a way to stop it.
  */
 export function scrollToward(scroller: HTMLElement, { goal, path, wrote, landed }: {
   goal: (seen: { first: boolean; stood: boolean }) => { at: number; final: boolean } | null;
   path: (from: number, goal: number, now: number) => ScrollPath;
   wrote?: () => void;
-  landed?: () => void;
+  landed?: (replaced: boolean) => void;
 }): () => void {
-  pending.get(scroller)?.();
+  pending.get(scroller)?.(true);
   let way: ScrollPath | null = null, written = scroller.scrollTop, stood = Number.NaN, frame = 0, over = false, clock: ((stamp: number) => number) | null = null, began = 0;
-  const stop = () => {
+  const end = (replaced: boolean) => {
     if (over) return;
     over = true;
     cancelAnimationFrame(frame);
     for (const event of HAND) scroller.removeEventListener(event, stop);
     pending.delete(scroller);
-    landed?.();
+    landed?.(replaced);
   };
+  const stop = () => end(false);
   const step = (time: number) => {
     if (over) return;
     // Each frame is a frame later, even where frames are called with no time between them or Safari stamps them unevenly.
@@ -60,7 +61,7 @@ export function scrollToward(scroller: HTMLElement, { goal, path, wrote, landed 
     written = scroller.scrollTop;
     frame = requestAnimationFrame(step);
   };
-  pending.set(scroller, stop);
+  pending.set(scroller, end);
   for (const event of HAND) scroller.addEventListener(event, stop, { once: true, passive: true });
   frame = requestAnimationFrame(step);
   return stop;
