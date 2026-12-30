@@ -2,8 +2,8 @@
   "agentModels": {
     "removeFoundNote": "保存すると、このエージェントの設定が消え、オフになります。",
     "removeNote": "保存すると、このエージェントの設定が消え、使えなくなります。",
-    "removeRules_one": "「モデル割り当て」の{{count}}行で、このエージェントの候補がスキップされます。",
-    "removeRules_other": "「モデル割り当て」の{{count}}行で、このエージェントの候補がスキップされます。",
+    "removeRules_one": "「モデル割り当て」の{{count}}か所で、このエージェントの候補がスキップされます。",
+    "removeRules_other": "「モデル割り当て」の{{count}}か所で、このエージェントの候補がスキップされます。",
     "initialOption": "最初に選ぶ {{option}}",
     "keepChoice": "選べる値を1つ以上残してください。",
     "automatic": "指定なし",
@@ -25,8 +25,8 @@
     "bundled": "自動で更新される一覧です。",
     "duplicateTitle": "{{name}} を複製して編集しますか",
     "duplicateNote": "複製したエージェントは、モデルや effort などの一覧が自動で更新されなくなります。元の {{name}} はそのまま残り、引き続き自動で更新されます。",
-    "duplicateRules_one": "「モデル割り当て」で {{name}} を選んでいる{{count}}行は、{{name}} のままです。",
-    "duplicateRules_other": "「モデル割り当て」で {{name}} を選んでいる{{count}}行は、{{name}} のままです。",
+    "duplicateRules_one": "「モデル割り当て」で {{name}} を選んでいる{{count}}か所は、{{name}} のままです。",
+    "duplicateRules_other": "「モデル割り当て」で {{name}} を選んでいる{{count}}か所は、{{name}} のままです。",
     "nameRequired": "名前を入力してください。",
     "duplicateName": "複製の名前",
     "duplicate": "複製して編集",
@@ -41,7 +41,7 @@
     "removeModel": "{{model}} を一覧から外す",
     "manualHint": "新しいモデルは自動で増えません。",
     "followTitle": "{{name}} を自動更新に戻しますか",
-    "followNote": "モデルの一覧、「依頼時に選べる値」、モデルごとに選んだ内容（最初に選ぶモデルなど）を削除し、自動で更新される一覧を使います。",
+    "followNote": "モデルの一覧、「依頼時に選べる値」、最初に選ぶモデル、モデルごとに選んだ内容（選べる effort など）を削除し、自動で更新される一覧を使います。",
     "followOptions": "起動オプションで独自の変数を使っているため、起動オプションも標準に戻ります。"
   },
   "agentSettings": {

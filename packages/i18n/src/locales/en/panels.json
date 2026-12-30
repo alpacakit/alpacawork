@@ -2,8 +2,8 @@
   "agentModels": {
     "removeFoundNote": "Saving deletes this agent's settings and turns it off.",
     "removeNote": "Saving deletes this agent's settings, and it will be unavailable.",
-    "removeRules_one": "This agent will be skipped in {{count}} row in Model assignment.",
-    "removeRules_other": "This agent will be skipped in {{count}} rows in Model assignment.",
+    "removeRules_one": "This agent will be skipped in {{count}} place in Model assignment.",
+    "removeRules_other": "This agent will be skipped in {{count}} places in Model assignment.",
     "initialOption": "Preselected {{option}}",
     "keepChoice": "Keep at least one value enabled.",
     "automatic": "Unspecified",
@@ -25,8 +25,8 @@
     "bundled": "This list updates automatically.",
     "duplicateTitle": "Duplicate {{name}} to edit?",
     "duplicateNote": "The duplicate's list of models, effort, and other options will no longer update automatically. {{name}} will stay as it is and continue to update automatically.",
-    "duplicateRules_one": "{{count}} row in Model assignment uses {{name}} and will keep using it.",
-    "duplicateRules_other": "{{count}} rows in Model assignment use {{name}} and will keep using it.",
+    "duplicateRules_one": "{{count}} place in Model assignment uses {{name}} and will keep using it.",
+    "duplicateRules_other": "{{count}} places in Model assignment use {{name}} and will keep using it.",
     "nameRequired": "Enter a name.",
     "duplicateName": "Name of the duplicate",
     "duplicate": "Duplicate and edit",
@@ -41,7 +41,7 @@
     "removeModel": "Remove {{model}} from the list",
     "manualHint": "New models are not added automatically.",
     "followTitle": "Resume automatic updates for {{name}}?",
-    "followNote": "Remove the model list, the \"Values to pick per request\", and your picks for each model (including the preselected model), and use the automatically updated list.",
+    "followNote": "Remove the model list, the \"Values to pick per request\", the preselected model, and your picks for each model (such as effort choices), and use the automatically updated list.",
     "followOptions": "The launch options use a variable of your own, so they return to the defaults too."
   },
   "agentSettings": {

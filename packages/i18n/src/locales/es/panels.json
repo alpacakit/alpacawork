@@ -1,9 +1,9 @@
 {
   "agentModels": {
     "removeFoundNote": "Al guardar se eliminará la configuración de este agente y quedará desactivado.",
-    "removeNote": "Al guardar se eliminará la configuración de este agente y dejará de estar disponible.",
-    "removeRules_one": "Este agente se omitirá en {{count}} fila de Asignación de modelos.",
-    "removeRules_other": "Este agente se omitirá en {{count}} filas de Asignación de modelos.",
+    "removeNote": "Al guardar se eliminará la configuración de este agente, y el agente dejará de estar disponible.",
+    "removeRules_one": "Este agente se omitirá en {{count}} lugar de Asignación de modelos.",
+    "removeRules_other": "Este agente se omitirá en {{count}} lugares de Asignación de modelos.",
     "initialOption": "{{option}} que se elige primero",
     "keepChoice": "Mantén al menos un valor activado.",
     "automatic": "Sin especificar",
@@ -25,8 +25,8 @@
     "bundled": "Esta lista se actualiza automáticamente.",
     "duplicateTitle": "¿Duplicar {{name}} para editar?",
     "duplicateNote": "Las listas de modelos, esfuerzo y demás opciones de la copia dejarán de actualizarse automáticamente. {{name}} se conservará y seguirá actualizándose automáticamente.",
-    "duplicateRules_one": "{{count}} fila en Asignación de modelos usa {{name}} y seguirá usando {{name}}.",
-    "duplicateRules_other": "{{count}} filas en Asignación de modelos usan {{name}} y seguirán usando {{name}}.",
+    "duplicateRules_one": "{{count}} lugar de Asignación de modelos usa {{name}} y seguirá usando {{name}}.",
+    "duplicateRules_other": "{{count}} lugares de Asignación de modelos usan {{name}} y seguirán usando {{name}}.",
     "nameRequired": "Introduce un nombre.",
     "duplicateName": "Nombre de la copia",
     "duplicate": "Duplicar y editar",
@@ -41,7 +41,7 @@
     "removeModel": "Quitar {{model}} de la lista",
     "manualHint": "Los modelos nuevos no se añaden automáticamente.",
     "followTitle": "¿Volver a la actualización automática de {{name}}?",
-    "followNote": "Quita la lista de modelos, los «Valores para elegir en cada solicitud» y lo que elegiste para cada modelo (incluido el que se elige primero), y usa la lista que se actualiza automáticamente.",
+    "followNote": "Quita la lista de modelos, los «Valores para elegir en cada solicitud», el modelo que se elige primero y lo que elegiste para cada modelo (como las opciones de effort), y usa la lista que se actualiza automáticamente.",
     "followOptions": "Las opciones de inicio usan una variable propia, así que también vuelven a las predeterminadas."
   },
   "agentSettings": {

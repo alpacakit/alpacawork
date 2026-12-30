@@ -22,7 +22,7 @@ export type StackKind = 'tasks' | 'coordinator';
 
 /**
  * The columns every row of a wide list shares: place, agent, model, effort, remove. No width follows what is chosen, so
- * picking another value leaves the columns where they are; a name longer than its box ends in an ellipsis.
+ * picking another value leaves the columns where they are; a name longer than its box is cut at its edge.
  */
 const COLUMNS = '@min-[36.5rem]/ai-stack:grid @min-[36.5rem]/ai-stack:grid-cols-[auto_minmax(9rem,23%)_minmax(0,1fr)_7.5rem_auto] @min-[36.5rem]/ai-stack:gap-x-2';
 const COLUMN_ROW = '@min-[36.5rem]/ai-stack:col-span-full @min-[36.5rem]/ai-stack:grid @min-[36.5rem]/ai-stack:grid-cols-subgrid';

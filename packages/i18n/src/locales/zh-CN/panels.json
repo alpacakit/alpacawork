@@ -2,8 +2,8 @@
   "agentModels": {
     "removeFoundNote": "保存后，此智能体的设置将被删除，并会停用。",
     "removeNote": "保存后，此智能体的设置将被删除，且无法再使用。",
-    "removeRules_one": "在“模型分配”的 {{count}} 行中，此智能体的候选项将被跳过。",
-    "removeRules_other": "在“模型分配”的 {{count}} 行中，此智能体的候选项将被跳过。",
+    "removeRules_one": "在“模型分配”的 {{count}} 处，此智能体的候选项将被跳过。",
+    "removeRules_other": "在“模型分配”的 {{count}} 处，此智能体的候选项将被跳过。",
     "initialOption": "默认选中的{{option}}",
     "keepChoice": "请至少保留一个可选值。",
     "automatic": "不指定",
@@ -25,8 +25,8 @@
     "bundled": "此列表会自动更新。",
     "duplicateTitle": "复制并编辑 {{name}}？",
     "duplicateNote": "副本的模型、effort 等列表将不再自动更新。原有的 {{name}} 会保留并继续自动更新。",
-    "duplicateRules_one": "“模型分配”中有 {{count}} 行选择了 {{name}}，这些行将继续使用 {{name}}。",
-    "duplicateRules_other": "“模型分配”中有 {{count}} 行选择了 {{name}}，这些行将继续使用 {{name}}。",
+    "duplicateRules_one": "“模型分配”中有 {{count}} 处选择了 {{name}}，这些地方将继续使用 {{name}}。",
+    "duplicateRules_other": "“模型分配”中有 {{count}} 处选择了 {{name}}，这些地方将继续使用 {{name}}。",
     "nameRequired": "请输入名称。",
     "duplicateName": "副本名称",
     "duplicate": "复制并编辑",
@@ -41,7 +41,7 @@
     "removeModel": "从列表中移除 {{model}}",
     "manualHint": "不会自动加入新模型。",
     "followTitle": "恢复 {{name}} 的自动更新？",
-    "followNote": "将删除模型列表、“委托时可选的值”以及为各模型所做的选择（包括默认选中的模型），改用自动更新的列表。",
+    "followNote": "将删除模型列表、“委托时可选的值”、默认选中的模型以及为各模型所做的选择（例如可选的 effort），改用自动更新的列表。",
     "followOptions": "启动选项使用了自定义变量，因此也会恢复为默认值。"
   },
   "agentSettings": {
