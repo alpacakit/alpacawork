@@ -396,7 +396,7 @@ describe("change history formatting, Git labels, code diffs, and restore effects
     // Model and effort read as values, unset settings are left out, any other setting keeps its name.
     const order = JSON.stringify({ prefix: [{ agent: "codex", values: { model: "review", effort: "high", fast: null, tier: "a" } }, "stop"] });
     expect(resolveDiffValue({ label: "modelOrder", before: null, after: order }, "after", t, "ja"))
-      .toBe("1. codex · review · high · tier=a\nほかの AI は使わない");
+      .toBe("1. codex · review · high · tier=a\nどれも使えないときは、止めて知らせる");
   });
 
   test("builds multi-file unified patches while preserving newlines and classifies restore effects", () => {

@@ -127,7 +127,7 @@ export function withGiven(rows: readonly StackRowDraft[], agents: readonly Agent
 export const sharedRows = (rows: readonly StackRowDraft[], agents: readonly AgentDraft[]): StackRowDraft[] =>
   withGiven(rows.map(row => ({ ...row, values: sharedWithCoordinator(row.values) })), agents, true);
 /** A generated row follows the agent's defaults until the person edits the order or values of this stack. */
-function fillStack(rows: readonly StackRowDraft[], agents: readonly AgentDraft[],
+export function fillStack(rows: readonly StackRowDraft[], agents: readonly AgentDraft[],
   start: (agent: AgentDraft) => Values, first?: string): StackRowDraft[] {
   const configured = savedStackRows(rows);
   const configuredIds = new Set(configured.map(row => row.id));
@@ -148,24 +148,22 @@ export function activeStackRows(rows: readonly StackRowDraft[], agents: readonly
   return rows.filter(row => !disabled.has(row.agent));
 }
 
+/** The enabled agents fill in an order only while the Default names none: a Default that names some runs on those alone. */
 export function syncAiStacks(stacks: { aiStack: StackRowDraft[]; coordinatorAiStack: StackRowDraft[] },
   agents: readonly AgentDraft[], fixed: { tasks: boolean; coordinator: boolean } = { tasks: false, coordinator: false }) {
-  const aiStack = fixed.tasks ? savedStackRows(stacks.aiStack) : fillStack(stacks.aiStack, agents, startValues);
-  const first = activeStackRows(aiStack, agents).find(row => agents.some(agent => agent.name === row.agent));
-  return { aiStack, coordinatorAiStack: fixed.coordinator ? savedStackRows(stacks.coordinatorAiStack) : fillStack(stacks.coordinatorAiStack, agents, coordinatorStart, first?.agent) };
+  const tasks = savedStackRows(stacks.aiStack), coordinator = savedStackRows(stacks.coordinatorAiStack);
+  if (tasks.length || fixed.tasks) return { aiStack: tasks, coordinatorAiStack: coordinator };
+  const aiStack = fillStack(tasks, agents, startValues);
+  return { aiStack, coordinatorAiStack: fixed.coordinator ? coordinator
+    : fillStack(coordinator, agents, coordinatorStart, activeStackRows(aiStack, agents)[0]?.agent) };
 }
 
-/** A direct edit pins the resulting active order and retains any disabled profiles' saved positions. */
-export function pinStackOrder(rows: StackRowDraft[], before: StackRowDraft[], agents: readonly AgentDraft[]): StackRowDraft[] {
+/** Rows as the person's own choice, the ones filled in for them included. */
+export const pinRows = (rows: readonly StackRowDraft[]): StackRowDraft[] => rows.map(({ automatic: _, ...row }) => row);
+/** A direct edit makes every row shown the person's own choice and retains any disabled profiles' saved positions. */
+export function pinStackOrder(rows: readonly StackRowDraft[], before: readonly StackRowDraft[], agents: readonly AgentDraft[]): StackRowDraft[] {
   const disabled = disabledNames(agents);
-  const remaining = new Set(rows.map(row => row.id));
-  const beforeActive = activeStackRows(before, agents).filter(row => remaining.has(row.id));
-  // Pin the prefix needed to represent a reorder, or the edited row when its choices change.
-  const changed = rows.map((row, index) => !row.automatic || beforeActive[index]?.id !== row.id
-    || !sameValues(beforeActive[index]?.values ?? null, row.values) || beforeActive[index]?.agent !== row.agent).lastIndexOf(true);
-  const addedLast = changed === rows.length - 1 && rows[changed] && !before.some(row => row.id === rows[changed]?.id);
-  const chosen = addedLast ? [...savedStackRows(rows.slice(0, -1)), rows[changed]!] : rows.slice(0, changed + 1);
-  const pinned = chosen.map(({ automatic: _automatic, ...row }) => row);
+  const pinned = pinRows(rows);
   const retained = new Set(pinned.map(row => row.id));
   let index = 0;
   const merged = before.flatMap(row => {

@@ -60,12 +60,11 @@ test('a model added in the settings is kept, offered when asking, and given to t
   await save(page).click();
   await saved(page);
   await page.getByRole('tab', { name: 'Model assignment' }).click();
-  await page.getByRole('button', { name: 'Edit "Default"', exact: true }).click();
-  // Agents turned on take over after the order's own rows, without being written into it.
+  await page.getByRole('button', { name: 'Edit "Default for owners and members"', exact: true }).click();
+  // An order that names its AIs runs on those only: agents turned on join neither it nor what follows it.
   const stack = page.locator('[data-ai-stack="tasks"]');
   await expect(stack.locator('[data-ai-stack-row]')).toHaveCount(1);
-  await expect.poll(() => page.locator('[data-rule]:visible [data-trail-agent]').evaluateAll(items => items.map(item => item.getAttribute('data-trail-agent'))))
-    .toEqual(['agy', 'grok', 'copilot', 'pi', 'opencode']);
+  await expect(page.locator('[data-rule]:visible [data-trail-agent]')).toHaveCount(0);
   await page.reload();
   agent = await openAgent(page);
   await agy().click();
@@ -79,7 +78,7 @@ test('a model added in the settings is kept, offered when asking, and given to t
   await expect(agent.locator('[data-model]').last()).toHaveAttribute('data-model', 'my-model');
   // It is offered for the input's AI, and the launch carries it.
   await page.getByRole('tab', { name: 'Model assignment' }).click();
-  const unchanged = page.getByRole('button', { name: 'Edit "Default"', exact: true });
+  const unchanged = page.getByRole('button', { name: 'Edit "Default for owners and members"', exact: true });
   const available = await unchanged.innerText();
   // The ground under a pointed row keeps one room to its frame, and its corner is the frame's less that room.
   const pointed = page.locator('[data-model-order]:visible').first();
@@ -95,8 +94,8 @@ test('a model added in the settings is kept, offered when asking, and given to t
   expect(corner.radius).toBeCloseTo(corner.frame - corner.side, 0);
   // The Model assignment tab's bar stands at all times, and says so once everything is saved.
   await expect(save(page)).toBeDisabled();
-  await page.getByRole('button', { name: 'Edit "Coordinator AI"', exact: true }).click();
-  await page.locator('[data-ai-stack="coordinator"]').getByLabel('AI 1: Model').selectOption('my-model');
+  await page.getByRole('button', { name: 'Edit "Coordinator"', exact: true }).click();
+  await page.locator('[data-ai-stack="coordinator"]').getByLabel('No. 1: Model').selectOption('my-model');
   await expect(unchanged).toHaveText(available, { useInnerText: true });
   await settleMotion(page);
   const body = page.locator('[data-settings-face-scroll]:visible');
@@ -168,22 +167,22 @@ test.describe('AI stack controls on a phone', () => {
     await open(page, runtime);
     await page.keyboard.press('Control+,');
     await page.getByRole('tab', { name: 'Model assignment' }).click();
-    await page.getByRole('button', { name: 'Edit "Default"', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit "Default for owners and members"', exact: true }).click();
 
     const pi = page.locator('[data-ai-stack="tasks"] [data-ai-stack-row="pi"]');
-    const agent = pi.getByLabel('AI 1: Agent');
+    const agent = pi.getByLabel('No. 1: Agent');
     await expect(agent).toHaveValue('pi');
     // Nothing in the opened order may make the window itself scroll: its title and tabs would leave the screen.
     expect(await page.locator('[data-settings-column]').evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
     // What a finger presses is the select laid over the box, which reaches past the box's face.
-    expect((await pi.getByLabel('AI 1: Effort').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect((await pi.getByLabel('No. 1: Effort').boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
     await page.setViewportSize({ width: 320, height: 844 });
-    await page.getByRole('button', { name: 'Edit "Coordinator AI"', exact: true }).click();
+    await page.getByRole('button', { name: 'Edit "Coordinator"', exact: true }).click();
     // The order unfolds: what is pressed below is measured where it comes to rest.
     await settleMotion(page);
     const row = page.locator('[data-ai-stack="coordinator"] [data-ai-stack-row="codex"]');
-    const model = row.getByLabel('AI 1: Model');
+    const model = row.getByLabel('No. 1: Model');
     const choice = row.locator('[data-ai-stack-choice="model"]');
     await expect(choice.getByText(longModel, { exact: true }).filter({ visible: true })).toBeVisible();
     await choice.scrollIntoViewIfNeeded();

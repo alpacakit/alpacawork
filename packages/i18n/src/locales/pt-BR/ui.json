@@ -11,8 +11,8 @@
   "clearSearch": "Limpar busca",
   "coordinatorCard": {
     "ai": {
-      "label": "IA coordenadora: {{ai}}.",
-      "none": "Nenhuma IA coordenadora configurada; não é possível enviar.",
+      "label": "Coordenador: {{ai}}.",
+      "none": "Nenhum modelo configurado para o coordenador; não é possível enviar.",
       "settings": "Abrir as configurações de IA",
       "setUp": "Configurar IA"
     },
@@ -51,7 +51,7 @@
       "waiting": "Aparece depois da próxima resposta"
     },
     "conversationChanged": "A conversa mudou",
-    "coordinatorAiChanged": "Não enviado: a IA coordenadora mudou. Confira as skills e envie novamente.",
+    "coordinatorAiChanged": "Não enviado: o modelo do coordenador mudou. Confira as skills e envie novamente.",
     "copyAnswer": "Copiar resposta",
     "deliveryRefused": "O agente não pôde receber a mensagem. Ela continua na fila.",
     "done": "Concluir tarefa",

@@ -108,8 +108,8 @@ await aw.coordinator.getContext({ timeoutMs: 10_000 });
 | `projectId`（プロジェクトに属する自動化） | その自動化のプロジェクト。別プロジェクト指定は `forbidden` |
 | `projectId`（全プロジェクト向け・タスクイベント） | イベントのタスクのプロジェクト |
 | `projectId`（全プロジェクト向け・`schedule` / `signal`） | `tasks.list` は全プロジェクト。`tasks.create`・`tasks.createAndRequest`・`agent.run`・`coordinator.run`・`folder.*` は省略不可（`invalid`） |
-| `ai`（責任者不在タスクへの依頼・`agent.run`） | 設定画面の「タスク実行用 AI」の並び |
-| `ai`（`coordinator.run`） | 設定画面の「コーディネーター AI」の並び |
+| `ai`（責任者不在タスクへの依頼・`agent.run`） | 設定画面の「責任者・作業者のデフォルト」の並び |
+| `ai`（`coordinator.run`） | 設定画面の「コーディネーター」の並び |
 | `ai`（責任者がいるタスクへの `tasks.request`） | 書かない（指定すると `invalid`） |
 | `awaitReview` | `false`（完了するとそのまま `done`。`true` であなたの確認待ち） |
 | `urgent` | `false`（`true` で空きが少ないときも予備枠で先に動く。テスト時は無視） |

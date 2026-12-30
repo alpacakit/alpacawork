@@ -6,7 +6,7 @@ import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import {
   FILE_CHANGE_KINDS, gitLineKey, isCommitRef, changeCursor, modelRuleKeySchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema, historyUnreadInputSchema,
   type ChangeHistoryKind, type ChangeHistoryScope, type HistoryDetail, type HistoryEntry, type HistoryList, type HistoryListInput, type HistoryMaker, type HistoryRead, type HistoryReadInput,
-  type HistorySummary, type HistorySummaryInput, type HistoryUnreadInput, type ModelRuleKey, type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryUndoState, type HistoryValue,
+  type HistorySummary, type HistorySummaryInput, type HistoryUnreadInput, type ModelRuleEdit, type ModelRuleKey, type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryUndoState, type HistoryValue,
 } from '@alpacawork/contract';
 import {
   bundleLimits, bundleVersionSummaries, bundleWhen, readBundleAutomation, restoreBundleAutomation, runnableConfig, type SavedVersion,
@@ -26,6 +26,8 @@ import { fileTest, type FileTest } from './file-tests.js';
 import { commitTitle, commitUrl, pullRequestReference } from '../git-references.js';
 import { policyTextOf, readPolicy, writePolicy } from './policies.js';
 import { taskTreeIds } from './task-store.js';
+import { ModelRules, modelRuleRestoration } from './model-rules.js';
+import { readAgentsSettings } from '../agents-settings.js';
 import type { ControlTx } from './task-transition.js';
 
 type Row = Record<string, SQLOutputValue>;
@@ -404,9 +406,8 @@ function modelVersionText(value: SQLOutputValue | undefined): string | null {
   return value === undefined || value === null ? null : String(value);
 }
 
-function modelChanges(db: DatabaseSync, row: Row, key: ModelRuleKey): HistoryValue[] {
-  const before = readModelVersion(db, versionIdValue(row.before_model_version_id));
-  const after = readModelVersion(db, versionIdValue(row.after_model_version_id));
+function modelChanges(db: DatabaseSync, key: ModelRuleKey, from: number | null, to: number | null): HistoryValue[] {
+  const before = readModelVersion(db, from), after = readModelVersion(db, to);
   const descriptors = [
     [key.kind === 'order' ? 'modelOrder' : 'modelRow', 'content'],
     ['modelState', 'state'],
@@ -468,7 +469,7 @@ function undoNever(db: DatabaseSync, root: string, row: Row, entry: HistoryEntry
   const { kind, id } = entry.target;
   switch (kind) {
     case 'skill': case 'file': return 'files';
-    case 'model-rule': case 'automation-approval': return 'settings';
+    case 'automation-approval': return 'settings';
     case 'check': return isFolder(id) ? 'folder' : null;
     // How an automation's new versions are approved is a setting too, and which version runs is switched on the automation.
     case 'automation': {
@@ -528,7 +529,8 @@ export function readHistoryEntry(db: DatabaseSync, seq: number, canRead: CanRead
 /** What one entry changed, value by value. The caller has checked that its reader may read it. */
 function entryChanges(db: DatabaseSync, root: string, row: Row, entry: HistoryEntry): HistoryValue[] {
   const kind = entry.target.kind;
-  if (kind === 'model-rule') return modelChanges(db, row, modelRuleKeySchema.parse(JSON.parse(entry.target.id)));
+  if (kind === 'model-rule') return modelChanges(db, modelRuleKeySchema.parse(JSON.parse(entry.target.id)),
+    versionIdValue(row.before_model_version_id), versionIdValue(row.after_model_version_id));
   if (kind === 'automation-approval') {
     const before = readApprovalVersion(db, versionIdValue(row.before_approval_version_id));
     const after = readApprovalVersion(db, versionIdValue(row.after_approval_version_id));
@@ -574,7 +576,8 @@ export function withAutomationChanges(db: DatabaseSync, root: string, automation
 type InternalCheck = { kind: 'check'; entry: string; scope: Scope; snapshot: CheckSnapshot };
 type InternalPolicy = { kind: 'policy'; project: string | null; text: string; expectedRevision: number; affectedProjects: string[] };
 type InternalAutomation = { kind: 'automation'; automationId: string; target: { name: string; latest: string; deleted: boolean }; liveDigest: string | null };
-type InternalItem = InternalCheck | InternalPolicy | InternalAutomation;
+type InternalModelRule = { kind: 'model-rule'; edit: ModelRuleEdit };
+type InternalItem = InternalCheck | InternalPolicy | InternalAutomation | InternalModelRule;
 type Planned = { auto: PlanItem; internal: InternalItem };
 type ComputedPlan = {
   request: { seq: number; mode: 'undo' | 'point' };
@@ -589,8 +592,8 @@ function latestHistoryRow(db: DatabaseSync, kind: HistoryEntry['target']['kind']
   return row ?? null;
 }
 
-/** Whether a restore may write the policy: always the global one, and an active project's own. */
-const policyWritable = (db: DatabaseSync, project: string | null) => project === null ||
+/** Whether a restore may write a scope's policy or model rules: always the global ones, and an active project's own. */
+const scopeWritable = (db: DatabaseSync, project: string | null) => project === null ||
   db.prepare("SELECT 1 FROM tasks WHERE external_id=? AND kind='project' AND lifecycle='active'").get(project) !== undefined;
 
 function planCheck(catalog: ReturnType<typeof checkRestoreCatalog>, mode: 'undo' | 'point',
@@ -619,7 +622,7 @@ function planCheck(catalog: ReturnType<typeof checkRestoreCatalog>, mode: 'undo'
 
 function planPolicy(db: DatabaseSync, mode: 'undo' | 'point', row: Row, targetValue: string | null,
   entry: HistoryEntry, latestSeq: number): Planned | null {
-  const { project } = entry, current = readPolicy(db, project), writable = policyWritable(db, project);
+  const { project } = entry, current = readPolicy(db, project), writable = scopeWritable(db, project);
   const currentValue = current.text || null;
   const changes: HistoryValue[] = currentValue === targetValue ? [] : [{ label: 'policy', before: currentValue, after: targetValue }];
   const affectedProjects = writable ? effectiveProjects(db, project) : [];
@@ -635,6 +638,17 @@ function planPolicy(db: DatabaseSync, mode: 'undo' | 'point', row: Row, targetVa
   return {
     auto,
     internal: { kind: 'policy', project, text: targetValue ?? '', expectedRevision: current.revision, affectedProjects },
+  };
+}
+
+function planModelRule(db: DatabaseSync, mode: 'undo' | 'point', versionId: number | null, entry: HistoryEntry, latestSeq: number): Planned | null {
+  const key = modelRuleKeySchema.parse(JSON.parse(entry.target.id));
+  const restoration = modelRuleRestoration(db, key, versionId);
+  if (!restoration) return null;
+  const status = !scopeWritable(db, entry.project) ? 'project-gone' : mode === 'undo' && latestSeq !== entry.seq ? 'changed-later' : 'ready';
+  return {
+    auto: { entry, changes: modelChanges(db, key, restoration.from, restoration.to), status, expected: latestSeq },
+    internal: { kind: 'model-rule', edit: restoration.edit },
   };
 }
 
@@ -687,6 +701,8 @@ function planTargets(db: DatabaseSync, root: string, mode: 'undo' | 'point', tar
     } else if (entry.target.kind === 'automation') {
       const state = readAutomationStateVersion(db, versionIdValue(version[`${side}_version_id`]));
       planned = planAutomation(db, root, mode, row, state, entry, latestSeq);
+    } else if (entry.target.kind === 'model-rule') {
+      planned = planModelRule(db, mode, versionIdValue(version[`${side}_model_version_id`]), entry, latestSeq);
     }
     if (planned) items.push(planned);
   }
@@ -715,7 +731,7 @@ function computePlan(db: DatabaseSync, root: string, request: { seq: number; mod
   // the restore against changes since confirmation, including backdated entries.
   const afterRows = db.prepare(`WITH affected AS (
       SELECT DISTINCT h.kind,h.target_id FROM change_history h
-      WHERE h.project IS :project AND (h.at,h.seq)>(:at,:seq) AND h.kind IN ('check','automation','policy')
+      WHERE h.project IS :project AND (h.at,h.seq)>(:at,:seq) AND h.kind IN ('check','automation','policy','model-rule')
         AND (h.kind<>'check' OR substr(h.target_id,1,1)<>'/')
     )
     SELECT newest.*, (
@@ -809,6 +825,13 @@ export function applyChangeRestore(tx: ControlTx, root: string, input: HistoryRe
   const reasonId = saveChangeReason(db, { at: Date.parse(atIso), actor: storedActor, kind: 'restore', reason });
   const checks = chosen.flatMap(({ internal }) => internal.kind === 'check' ? [internal] : []);
   const checked = appendRestoredChecks(db, { checks, actor: { kind: 'human' }, at: atIso, reasonId });
+  // Rules that name one another are saved together, so each is checked against what all of them become.
+  const rules = chosen.flatMap(({ internal }) => internal.kind === 'model-rule' ? [internal.edit] : []);
+  if (rules.length) {
+    const settings = readAgentsSettings(root);
+    if (!settings.ok) throw settings.error;
+    restored.push(...new ModelRules(db, settings.config, atIso).putBack(rules, { actor: { kind: storedActor }, caller, reasonId }));
+  }
   for (const item of chosen) {
     const internal = item.internal;
     if (internal.kind === 'check') {
@@ -818,7 +841,7 @@ export function applyChangeRestore(tx: ControlTx, root: string, input: HistoryRe
       const seq = writePolicy(db, { project, text, expectedRevision, reasonId: () => reasonId, actor: { kind: storedActor }, at: atIso, restored: true });
       if (seq === null) throw new Problem(PROBLEM_CODE.conflict, 'The policy did not change', undefined, { reason: { kind: 'restore_already_current' } });
       restored.push(seq);
-    } else {
+    } else if (internal.kind === 'automation') {
       restored.push(restoreBundleAutomation(db, internal.automationId, internal.target, { kind: storedActor }, atIso, reasonId));
     }
   }
