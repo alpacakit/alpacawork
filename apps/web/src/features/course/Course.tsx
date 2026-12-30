@@ -96,7 +96,7 @@ function Contents({ rows, at, reading }: { rows: readonly LearnRow[]; at: string
       className={cn(menuRow(key === here), "px-3", reading && key === at && "cursor-default")}>
       <span className="flex h-lh flex-none items-center self-start">{mark}</span>
       <span className="min-w-0 flex-1 text-pretty">{label}</span>
-      {note && <span data-course-note className="flex h-lh flex-none items-center text-xs text-muted">{note}</span>}
+      {note && <span data-course-note className="flex h-lh flex-none items-center self-start text-xs font-normal text-muted">{note}</span>}
     </button></li>;
   const list = "m-0 flex list-none flex-col gap-0.5 p-0";
   return <nav data-course-pane data-course-contents aria-label={t("howItWorks.button")} style={COURSE_MEASURES}
