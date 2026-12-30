@@ -212,7 +212,7 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
     id: "conversations",
     offer: { level: "rules", name: t => t("chrome:course.name.conversations"), does: does("conversations"),
       story: t => ({ now: [you(t, t("tree:guide.story.dateFirst"), t("tree:guide.story.monday")), you(t, t("tree:guide.story.dateSecond"), t("tree:guide.story.wednesday")), you(t, t("tree:guide.story.dateThird"), t("tree:guide.story.friday"))],
-      then: [ai(t, t("tree:guide.story.dateFound")), you(t, t("tree:guide.story.register")), set(t("tree:guide.story.candidate"), t("tree:guide.story.dated"))] }),
+      then: [ai(t, t("tree:guide.story.dateFound")), you(t, t("tree:guide.story.register")), set(t("tree:guide.story.check"), t("tree:guide.story.dated"))] }),
       trouble: t => t("chrome:howItWorks.conversations"), gain: t => t("chrome:howItWorks.conversationsLead"),
       cleared: t => t("chrome:howItWorks.conversationsCleared"), minutes: 7, useShown: useConversationSources },
     beats: [{ request: conversationRequest, ask: { say: t => t("tree:guide.tour.conversationsAsk") }, wait: t => t("tree:guide.tour.conversationsWait"), makes: ["task"], open: MADE_REPORT,
