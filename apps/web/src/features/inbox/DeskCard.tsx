@@ -13,10 +13,8 @@ type DeskCardProps = {
   card: { key: InboxSectionKey; icon: IconName };
   label: string;
   count?: ReactNode;
-  /** How many of its checks fail, said after the count on a computer. */
-  ng?: string;
-  /** How many of them are being checked now, said after that: in words, and by their mark and number where the card is narrow. */
-  checking?: { word: string; n: string };
+  /** Of a card of checks: how many fail and how many are being checked now, said after the count. */
+  checks?: { ng?: string; checking?: { word: string; n: string } };
   /** Said in place of the count while the card stands folded on a computer. */
   brief?: ReactNode;
   /** It holds a record the reader has yet to see, which it says while folded, and unfolded too when none of its lines is that record. */
@@ -42,7 +40,7 @@ type DeskCardProps = {
  * card to that line and back, for every task (overview-layout.ts). The tab that has all of it opens from a mark of its
  * own beside it; a card that is only its heading has nothing to fold, so there the whole line opens the tab.
  */
-export function DeskCardFrame({ card, label, count, ng, checking, brief, fresh, unlisted, action, gear, active, openTab, bodyOpensTab, onPress, children }: DeskCardProps) {
+export function DeskCardFrame({ card, label, count, checks, brief, fresh, unlisted, action, gear, active, openTab, bodyOpensTab, onPress, children }: DeskCardProps) {
   const { t } = useTranslation("ui");
   const id = useId();
   const kept = useCardFolded(card.key);
@@ -57,22 +55,10 @@ export function DeskCardFrame({ card, label, count, ng, checking, brief, fresh, 
         <span className="flex min-w-0 flex-1 items-center gap-2">
           {/* Where the figures do not fit after the name (a long word, a narrow column), they stand under it whole. Beside
               a brief the name keeps its own width, so the line stands still while the brief's room opens and closes. */}
-          <span className={cn("flex flex-wrap items-center gap-x-2", brief ? "max-w-full flex-none" : "min-w-0")}>
+          <span className={cn("flex items-center gap-x-2", !checks && "flex-wrap", brief ? "max-w-full flex-none" : checks ? "min-w-0 flex-1" : "min-w-0")}>
             <span title={label} className="min-w-0 max-w-full truncate text-sm font-semibold text-ink">{label}</span>
-            {(counted !== undefined || !!ng || !!checking) && (
-              <span className="flex min-w-0 items-center gap-x-2 tabular-nums">
-                {counted !== undefined && <span data-widget-caption-count className="min-w-0 truncate">{counted}</span>}
-                {ng && <span data-widget-ng className="flex-none">{ng}</span>}
-                {/* The words would take a second line in a narrow card, and the rows under it would shift as checks begin and end. */}
-                {checking && (
-                  <span data-widget-checking className="inline-flex flex-none items-center gap-1" title={checking.word}>
-                    <span className="hidden @max-[320px]/caption:inline-flex"><CheckMark look="checking" className="size-3" /></span>
-                    <span className="@max-[320px]/caption:sr-only">{checking.word}</span>
-                    <span aria-hidden="true" className="hidden @max-[320px]/caption:inline">{checking.n}</span>
-                  </span>
-                )}
-              </span>
-            )}
+            {checks ? <CheckCounts count={counted} {...checks} />
+              : counted !== undefined && <span data-widget-caption-count className="min-w-0 truncate tabular-nums">{counted}</span>}
           </span>
           {(brief || fresh) && (
             <span data-widget-brief data-shown={folded || unlisted || undefined} aria-hidden={!folded && !unlisted} className={brief ? undefined : "flex-none"}>
@@ -127,6 +113,27 @@ export function DeskCardFrame({ card, label, count, ng, checking, brief, fresh, 
         </DisclosureBody>
       )}
     </section>
+  );
+}
+
+/**
+ * The counts of a card of checks, on one line whatever they are: they change while checks run, and a second line would shift
+ * the rows under it. Each stands whole or not at all, and what does not fit goes from the left: how many passed, which the
+ * bar under the heading shows too. The line wraps from its end for that, and what wraps is cut off.
+ */
+function CheckCounts({ count, ng, checking }: { count: ReactNode } & NonNullable<DeskCardProps["checks"]>) {
+  return (
+    <span data-widget-check-counts className="flex h-lh min-w-0 flex-1 flex-row-reverse flex-wrap justify-end gap-x-2 overflow-hidden text-xs whitespace-nowrap tabular-nums">
+      {checking && (
+        <span data-widget-checking className="inline-flex items-center gap-1" title={checking.word}>
+          <span className="hidden @max-[320px]/caption:inline-flex"><CheckMark look="checking" className="size-3" /></span>
+          <span className="@max-[320px]/caption:sr-only">{checking.word}</span>
+          <span aria-hidden="true" className="hidden @max-[320px]/caption:inline">{checking.n}</span>
+        </span>
+      )}
+      {ng && <span data-widget-ng>{ng}</span>}
+      {count !== undefined && <span data-widget-caption-count>{count}</span>}
+    </span>
   );
 }
 

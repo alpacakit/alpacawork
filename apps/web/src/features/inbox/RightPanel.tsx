@@ -1152,7 +1152,7 @@ function SummaryCard({ taskId, card, label, arrived, turn }: SummaryCardProps & 
   const checks = card.key === "checklist";
   const count = checks ? saidOf(card.figure, "ok", t) : card.count;
   return (
-    <DeskCard taskId={taskId} card={card} label={label} count={count} ng={saidOf(card.figure, "ng", t)} checking={checkingOf(card.figure, t)}
+    <DeskCard taskId={taskId} card={card} label={label} count={count} checks={checks ? { ng: saidOf(card.figure, "ng", t), checking: checkingOf(card.figure, t) } : undefined}
       fresh={news.length > 0} unlisted={news.some(({ key }) => !lines.some(({ item }) => item.key === key))}
       gear={checks && <CheckCatalogButton taskId={taskId} />}>
       <SummaryLines taskId={taskId} summary={summary} arrived={(key) => arrived(card.key, key)} turn={turn} />

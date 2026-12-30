@@ -438,24 +438,40 @@ runningRunsTest('a check being checked half fills its circle and then becomes th
   expect(tops.some(top => top - tops[0]! > room * 0.1 && top - tops[0]! < room * 0.9), 'the details glide').toBe(true);
 });
 
-runningRunsTest('the overview heading keeps to one line as checks begin, so nothing under it shifts', async ({ page, runtime, scene }) => {
+runningRunsTest('the overview heading keeps to one line whatever its counts are, so nothing under it shifts', async ({ page, runtime, scene }) => {
   for (let id = 1; id <= 34; id++) {
     scene.checkEvent(scene.single, id, { added: `Check ${id}` });
-    scene.checkEvent(scene.single, id, id > 4 ? { ok: 'Passes' } : { ng: 'Fails' });
+    scene.checkEvent(scene.single, id, id > 26 ? { ok: 'Passes' } : { ng: 'Fails' });
   }
-  for (const width of [1520, 1720]) {
-    await page.setViewportSize({ width, height: 800 });
-    await page.goto(`${runtime.origin}/?agent=1&task=${scene.single}`);
-    const heading = page.locator('[data-inbox-widget="checklist"] [data-widget-caption]'), checking = heading.locator('[data-widget-checking]');
-    const height = () => heading.evaluate(el => el.getBoundingClientRect().height);
-    await expect(heading.locator('[data-widget-ng]')).toHaveText('NG 4');
-    const before = await height();
-    await scene.beginChecks('C1', 'C2');
-    await expect(checking).toHaveAttribute('title', 'Checking 2');
-    expect(await height(), `at ${width}px`).toBe(before);
-    for (const id of [1, 2]) scene.checkEvent(scene.single, id, { ng: 'Fails' });
-    await expect(checking).toHaveCount(0);
-  }
+  const heading = page.locator('[data-inbox-widget="checklist"] [data-widget-caption]'), checking = heading.locator('[data-widget-checking]');
+  /** The heading's height, and which of its counts are seen, each of them whole. */
+  const seen = () => heading.evaluate(el => {
+    const line = el.querySelector('[data-widget-check-counts]')!, box = line.getBoundingClientRect();
+    const counts = [...line.children].map(each => ({ text: each.textContent, at: each.getBoundingClientRect() })).filter(({ at }) => at.top < box.bottom);
+    return { height: el.getBoundingClientRect().height, counts: counts.map(({ text }) => text), whole: counts.every(({ at }) => at.left >= box.left - 0.5 && at.right <= box.right + 0.5) };
+  });
+  const widths = [1280, 1440, 1520, 1600, 1720], heights = new Set<number>();
+  await page.setViewportSize({ width: 1720, height: 800 });
+  await page.goto(`${runtime.origin}/?agent=1&task=${scene.single}`);
+  const measure = async (counts: number) => {
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect.poll(async () => (await seen()).whole, { message: `at ${width}px` }).toBe(true);
+      const now = await seen();
+      heights.add(now.height);
+      // What gives way is how many passed; the counts that need the reader stay.
+      expect(now.counts.length, `at ${width}px: ${now.counts.join(' | ')}`).toBeGreaterThanOrEqual(counts);
+    }
+  };
+  await expect(heading.locator('[data-widget-ng]')).toHaveText('NG 26');
+  await measure(1);
+  await scene.beginChecks('C1', 'C2', 'C3', 'C4');
+  await expect(checking).toHaveAttribute('title', 'Checking 4');
+  await measure(2);
+  await scene.beginChecks('C5', 'C6', 'C7', 'C8', 'C9', 'C10', 'C11', 'C12');
+  await expect(checking).toHaveAttribute('title', 'Checking 12');
+  await measure(2);
+  expect([...heights]).toHaveLength(1);
 });
 
 runningRunsTest('an NG looked at again keeps its name and its reason as they are while the new check begins and ends', async ({ page, runtime, scene }) => {
