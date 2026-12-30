@@ -101,7 +101,7 @@
     "count_one": "{{count}} check",
     "count_other": "{{count}} checks",
     "empty": "None yet. Ask an AI to register a check, and it appears here.",
-    "noMatch": "No checks match these keywords. Try other words for it.",
+    "noMatch": "No checks match these keywords. Try other words.",
     "open": "Open list of checks",
     "scope": "Checks {{project}} can use",
     "search": "Search checks",

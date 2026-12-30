@@ -67,7 +67,7 @@ Se usan tus suscripciones y configuraciones actuales de las IA tal como están. 
 
 Junto al botón de enviar del cuadro de texto ves el modelo que usa la IA que es tu punto de contacto (por ejemplo `opus(low)`). Al pulsarlo y después pulsar el engranaje se abre “Coordinador” en “Configuración → Asignación de modelos”, donde eliges esa IA y las que se usan después si no está disponible. En la misma pantalla, los modelos para las tareas, y su orden, se configuran en “Predeterminado de responsables y miembros”. Para usar otros en un tipo de trabajo, configúralos en “Modelos por tipo de trabajo”. Para usar otro modelo en un trabajo concreto, indícalo en la solicitud o en la política (“Haz este trabajo con opus”). Una conversación que pasó a la siguiente IA por un límite de uso o de capacidad sigue con esa IA. Para volver a la primera IA, pulsa “Borrar conversación” o cambia esa fila en la configuración.
 
-Qué modelos y opciones están disponibles se configura en “Configuración → Agentes”. En las IA que eligen modelos de una lista (Claude Code, Codex, Antigravity y Grok Build), abre la fila, activa los modelos que vas a usar en la lista “Modelos”, elige el “Modelo que se elige primero” y pulsa “Guardar” (pulsa “Actualizar” para obtener la lista más reciente). Si quieres escribir la lista a mano, pulsa “Duplicar y editar”: se abrirá una confirmación y, al pulsar ahí “Duplicar y editar”, se crea una copia personalizada que puedes editar a mano manteniendo la IA original actualizada desde la lista. En las IA donde escribes los modelos libremente (GitHub Copilot, pi, OpenCode y las IA personalizadas), escribe el nombre en “Añadir un modelo”, pulsa “Añadir” y luego “Guardar”.
+Qué modelos y opciones están disponibles se configura en “Configuración → Agentes”. En las IA que eligen modelos de una lista (Claude Code, Codex, Antigravity y Grok Build), abre la fila, activa los modelos que vas a usar en la lista “Modelos”, elige el “Modelo preseleccionado” y pulsa “Guardar” (pulsa “Actualizar” para obtener la lista más reciente). Si quieres escribir la lista a mano, pulsa “Duplicar y editar”: se abrirá una confirmación y, al pulsar ahí “Duplicar y editar”, se crea una copia personalizada que puedes editar a mano manteniendo la IA original actualizada desde la lista. En las IA donde escribes los modelos libremente (GitHub Copilot, pi, OpenCode y las IA personalizadas), escribe el nombre en “Añadir un modelo”, pulsa “Añadir” y luego “Guardar”.
 
 ## Pasar claves de API
 
@@ -76,7 +76,7 @@ No escribas las claves en el cuadro de texto ni en la pantalla; escríbelas tú 
 1. Comprueba la ruta en “Archivo de entorno”, al final de “Configuración → General” (normalmente `~/.config/alpacawork/env`).
 2. Escribe una por línea, como `ANTHROPIC_API_KEY=...`, y haz que otros usuarios no puedan leer el archivo: `chmod 600 ~/.config/alpacawork/env`
 3. Reinicia alpacawork ([Detener e iniciar](manage.md#detener-e-iniciar)).
-4. Comprueba que el nombre está en “Variables de entorno adicionales” de la tarjeta de la IA. Si no está, añádelo y pulsa “Guardar”.
+4. Comprueba que el nombre está en “Variables de entorno que se pasan” de la tarjeta de la IA. Si no está, añádelo y pulsa “Guardar”.
 
 ## Cuántas se ejecutan a la vez
 

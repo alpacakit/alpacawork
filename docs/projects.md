@@ -76,7 +76,7 @@ Don't write keys in the input box or on the screen; write them in a file yoursel
 1. Check where the file is under "Environment file" at the very bottom of "Settings → General" (usually `~/.config/alpacawork/env`).
 2. Write one per line, like `ANTHROPIC_API_KEY=...`, and make the file unreadable to other users: `chmod 600 ~/.config/alpacawork/env`
 3. Restart alpacawork ([Stop and start](manage.md#stop-and-start)).
-4. Check that the name is in "Additional environment variables" on the AI's card. If it isn't, add it and press "Save".
+4. Check that the name is in "Environment variables to pass" on the AI's card. If it isn't, add it and press "Save".
 
 ## How many run at once
 

@@ -53,7 +53,7 @@
     "restart": "Empezar de nuevo",
     "again": "Probar otra vez",
     "phone": "Usarlo en el teléfono",
-    "own": "Reutilizar la configuración",
+    "own": "Llevar lo probado a tu trabajo",
     "ownFirst": "Crear tu propio proyecto",
     "level": {
       "first": "Básico",
@@ -221,7 +221,7 @@
     "closed": "Se cerró «Cómo usarlo»",
     "closedDetail": "Para volver a abrirlo, elige «Cómo usarlo» en el menú del nombre del proyecto, arriba a la izquierda",
     "closedResume": "Para seguir donde lo dejaste, elige «Cómo usarlo» en el menú del nombre del proyecto, arriba a la izquierda",
-    "fold": "Plegar «Cómo usarlo»",
+    "fold": "Contraer «Cómo usarlo»",
     "unfold": "Abrir «Cómo usarlo»",
     "going": "En curso",
     "paused": "A medias",
@@ -233,12 +233,12 @@
     "name": {
       "computer": "Haz tu primera petición",
       "snippet": "Reutiliza tus textos",
-      "policy": "Haz que recuerde reglas",
-      "checks": "Haz que compruebe antes",
+      "policy": "Enséñale tus reglas",
+      "checks": "Haz que lo compruebe antes",
       "model": "Usa el modelo adecuado",
       "review": "Pide revisión a otra IA",
       "conversations": "Busca comprobaciones",
-      "automation": "Recibe un resumen diario",
+      "automation": "Recibe un resumen matutino",
       "analysis": "Pide una mejora"
     },
     "does": {

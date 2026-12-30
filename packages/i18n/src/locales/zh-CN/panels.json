@@ -370,7 +370,7 @@
     "creating": "正在创建…",
     "cwd": "工作文件夹",
     "description": "把任务、目标和智能体归在一起。",
-    "fieldsNote": "AI 在每个任务中写下、并传给执行任务的 AI 的内容。在这里决定要写哪些字段以及顺序，其中的项目也会使用。",
+    "fieldsNote": "AI 在每个任务中写下、并传给执行任务的 AI 的内容。在这里决定要写哪些字段以及顺序，下级项目也会使用。",
     "gone": "此项目已不在列表中。",
     "inherited": "从上级继承的准则和简介（有冲突时，以离此项目最近的准则为准）",
     "locationInherits": "留空时，智能体使用父项目的 {{path}}。",
@@ -509,7 +509,7 @@
       "project": {
         "placeholder": "提出设置修改 · {{project}}",
         "policy": "请为{{project}}起草准则",
-        "notifications": "{{project}}请仅在收到提问时通知我",
+        "notifications": "在{{project}}中，请只在收到提问时通知我",
         "summary": "请将{{project}}的简介改写得更清楚"
       },
       "create": {

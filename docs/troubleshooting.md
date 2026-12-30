@@ -50,9 +50,9 @@ If it stopped starting after you updated Node.js, run `alpacawork setup` and pre
 
 ## "Offline" or a similar message appears
 
-- "You're offline" or "Waiting for alpacawork to respond.": Check that alpacawork is running ("The screen doesn't open" above). It comes back by itself once connected.
+- "You are offline" or "Waiting for alpacawork to respond.": Check that alpacawork is running ("The screen doesn't open" above). It comes back by itself once connected.
 - "alpacawork's version has changed.": Press "Reload".
-- "This machine is under heavy load": Press "View" to see what is heavy, and lower how many run at once.
+- "This PC is under heavy load": Press "View" to see what is heavy, and lower how many run at once.
 
 ## AI agents can't be used
 

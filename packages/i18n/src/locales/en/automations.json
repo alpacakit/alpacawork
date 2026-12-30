@@ -154,7 +154,7 @@
     "versionNumber": "Version {{number}}",
     "versions": "Switch version",
     "versionsFailed": "Could not load versions",
-    "lead": "To change it, ask in the input.",
+    "lead": "To change it, ask in the input box.",
     "switch": "Switch",
     "switchTitle": "Switch to version {{number}}?",
     "switchTo": "Switch to this version",
@@ -200,7 +200,7 @@
   },
   "examples": {
     "about": "AI automatically starts work you keep asking for, at a set time or when something happens to a task.",
-    "lead": "Choose an example to put it in the input, then change it and send.",
+    "lead": "Choose an example to put it in the input box, then change it and send.",
     "improve": "Create an automation that reviews the previous day’s work every day at 6:00 and suggests improvements",
     "week": "Create an automation that sums up the results of the tasks finished this week and tells me every Friday at 17:00",
     "share": "Create an automation that sends the result to Slack when a task is finished",

@@ -48,7 +48,7 @@ O alpacawork executa a CLI oficial do Antigravity em modo sem interface, conform
 
 Para que o Antigravity encontre a habilidade do alpacawork, adicione o caminho absoluto de `~/.agents/skills` a `entries` em `~/.gemini/config/skills.json`. Veja o [exemplo de configuração do Google](https://antigravity.google/docs/customization-discovery?tab=cli#share-customizations-across-projects).
 
-Para escolher as IAs que vai usar, ative-as em “Configurações → Agentes”, e pressione “Salvar”. Se “Padrão de responsáveis e membros”, em “Configurações → Atribuição de modelos”, já indica modelos, só eles são usados, então adicione lá também um modelo da nova IA. Para dividir o trabalho entre elas, escreva isso na política (“Implementação com o Codex, verificação com o Claude Code”).
+Para escolher as IAs que vai usar, ative-as em “Configurações → Agentes” e pressione “Salvar”. Se “Padrão de responsáveis e membros”, em “Configurações → Atribuição de modelos”, já indica modelos, só eles são usados, então adicione lá também um modelo da nova IA. Para dividir o trabalho entre elas, escreva isso na política (“Implementação com o Codex, verificação com o Claude Code”).
 
 Se o provedor exigir login, abra o OpenCode 2 na máquina do servidor e use `/connect`. O OpenCode usa o modelo configurado nele, a menos que você escolha um `provider/model` no alpacawork. Inclua `#variante` para escolher uma variante do modelo. O OpenCode segue as [permissões de ferramentas](https://opencode.ai/docs/permissions/) e recusa pedidos de aprovação durante a execução.
 
@@ -67,7 +67,7 @@ As IAs usam os planos e as configurações que você já tem. A cobrança també
 
 Ao lado do botão de enviar do campo de mensagem aparece o modelo que a IA que é seu ponto de contato usa (por exemplo `opus(low)`). Ao tocar nele e depois na engrenagem, abre “Coordenador” em “Configurações → Atribuição de modelos”, onde você escolhe essa IA e as que são usadas em seguida quando ela não está disponível. Na mesma tela, os modelos para as tarefas, e a ordem deles, são definidos em “Padrão de responsáveis e membros”. Para usar outros em um tipo de trabalho, defina-os em “Modelos por tipo de trabalho”. Para usar outro modelo em um trabalho específico, escreva-o na solicitação ou na política (“Faça este trabalho com o opus”). Uma conversa que passou para a próxima IA por limite de uso ou de capacidade continua com essa IA. Para voltar à primeira IA, pressione “Limpar conversa” ou mude essa linha nas configurações.
 
-Os modelos e opções disponíveis são configurados em “Configurações → Agentes”. Para IAs que escolhem modelos de uma lista (Claude Code, Codex, Antigravity e Grok Build), abra a linha, ative os modelos que vai usar na lista “Modelos”, escolha o “Modelo escolhido primeiro” e pressione “Salvar” (pressione “Atualizar” para buscar a lista mais recente). Se quiser escrever a lista manualmente, pressione “Duplicar e editar”: uma confirmação será aberta e, ao pressionar “Duplicar e editar” nela, é criada uma cópia personalizada que você pode editar à mão mantendo a IA original atualizada pela lista. Para IAs em que você informa os modelos livremente (GitHub Copilot, pi, OpenCode e IAs personalizadas), escreva o nome em “Adicionar um modelo”, pressione “Adicionar” e depois “Salvar”.
+Os modelos e opções disponíveis são configurados em “Configurações → Agentes”. Para IAs que escolhem modelos de uma lista (Claude Code, Codex, Antigravity e Grok Build), abra a linha, ative os modelos que vai usar na lista “Modelos”, escolha o “Modelo pré-selecionado” e pressione “Salvar” (pressione “Atualizar” para buscar a lista mais recente). Se quiser escrever a lista manualmente, pressione “Duplicar e editar”: uma confirmação será aberta e, ao pressionar “Duplicar e editar” nela, é criada uma cópia personalizada que você pode editar à mão mantendo a IA original atualizada pela lista. Para IAs em que você informa os modelos livremente (GitHub Copilot, pi, OpenCode e IAs personalizadas), escreva o nome em “Adicionar um modelo”, pressione “Adicionar” e depois “Salvar”.
 
 ## Passar uma chave de API
 
@@ -76,7 +76,7 @@ Não escreva a chave no campo de mensagem nem na tela; escreva-a você mesmo em 
 1. Veja o local em “Arquivo de ambiente”, no final de “Configurações → Geral” (normalmente `~/.config/alpacawork/env`).
 2. Escreva uma por linha, como `ANTHROPIC_API_KEY=...`, e impeça que outros usuários leiam o arquivo: `chmod 600 ~/.config/alpacawork/env`
 3. Reinicie o alpacawork ([Parar e iniciar](manage.md#parar-e-iniciar)).
-4. Confira se o nome está em “Variáveis de ambiente adicionais”, no cartão da IA. Se não estiver, acrescente e pressione “Salvar”.
+4. Confira se o nome está em “Variáveis de ambiente a passar”, no cartão da IA. Se não estiver, acrescente e pressione “Salvar”.
 
 ## Quantas rodam ao mesmo tempo
 
