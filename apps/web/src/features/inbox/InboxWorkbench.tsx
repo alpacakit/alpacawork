@@ -15,7 +15,8 @@ import { RightPanelSkeleton } from "./RightPanel";
 import { ColumnSlot } from "./column";
 import { useColumns } from "./column-width";
 import { useSettingsFaceKind } from "@/features/panels/settings-face";
-import { courseSurface, useCourse } from "@/features/course/course-state";
+import { useCourse } from "@/features/course/course-state";
+import { CourseRoom, courseSurface } from "@/features/course/course-surface";
 import type { WorkbenchParts } from "@/features/shell/Workbench";
 
 export function InboxWorkbench({ ready, regionReady, progress, settings, dialogs, guide }: WorkbenchParts) {
@@ -45,11 +46,10 @@ export function InboxWorkbench({ ready, regionReady, progress, settings, dialogs
       className="surface-page relative flex h-dvh overflow-hidden pt-(--screen-top)"
     >
       {progress}
-      {ready && course && <courseSurface.Surface state={course} />}
+      {course && (ready ? <courseSurface.Surface state={course} /> : <CourseRoom />)}
 
       <main
         ref={mainRef}
-        inert={course?.reading}
         id="main"
         data-inbox-desk={deskShown || undefined}
         data-desk-two={deskShown && desk.two && !oneColumn ? shape.columns.length === 2 ? "shown" : "covered" : undefined}

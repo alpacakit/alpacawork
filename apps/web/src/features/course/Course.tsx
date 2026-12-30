@@ -1,4 +1,4 @@
-import { useEffect, useRef, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { SAMPLE_PROJECT_NAME } from "@alpacawork/contract";
 import type { TFunction } from "i18next";
@@ -12,7 +12,6 @@ import { putWalkthroughAside } from "@/features/guide/guide-state";
 import { nextOf, useGuideRows, useOwnProject, type LearnRow } from "@/features/guide/learn";
 import { StoryPicture } from "@/features/guide/StoryPicture";
 import { howItWorksShown } from "@/features/chrome/how-it-works";
-import { columnMeasures } from "@/features/inbox/column-fit";
 import { inboxTip } from "@/features/inbox/ui/tooltip";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { giveFocusBackLater } from "@/lib/focus-return";
@@ -20,20 +19,10 @@ import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { openSettings } from "@/state/dialog-store";
 import { closeCourse, courseState, foldCourse, openCourse, showApp, type CourseState } from "./course-state";
+import { COURSE_MEASURES, isStrip, useTight } from "./course-surface";
 import { RolesPage } from "./RolesPage";
 
 const ROLES = "roles";
-/** A window with no room for the contents beside the app's own two columns: while the app shows, they are a strip. */
-const TIGHT = "(width < 1000px)";
-const useTight = () => useSyncExternalStore(changed => {
-  const media = matchMedia(TIGHT);
-  media.addEventListener("change", changed);
-  return () => media.removeEventListener("change", changed);
-}, () => matchMedia(TIGHT).matches);
-
-/** The measures of the columns beside it, which they take on <main>. */
-const MEASURES = { "--desk-gutter": columnMeasures["--desk-gutter"], "--layout-strip-w": columnMeasures["--layout-strip-w"] } as CSSProperties;
-
 const CLOSED_TOAST = "course-closed";
 /** Moves the focus on to the button that takes back what was pressed, once it is there. */
 const focusOn = (selector: string) => giveFocusBackLater(() => [...document.querySelectorAll(selector)]);
@@ -49,7 +38,7 @@ export function Course({ state }: { state: CourseState }) {
   // Open again, however it was: the way back its closing offered is over.
   useEffect(() => { notify.hide(CLOSED_TOAST); }, []);
   return <>
-    {!state.reading && (state.folded || tight) ? <Strip onUnfold={() => tight ? openCourse() : fold(false)} /> : <Contents rows={rows} at={at} reading={state.reading} />}
+    {isStrip(state, tight) ? <Strip onUnfold={() => tight ? openCourse() : fold(false)} /> : <Contents rows={rows} at={at} reading={state.reading} />}
     {state.reading && <Page rows={rows} at={at} />}
   </>;
 }
@@ -76,7 +65,7 @@ function HeadButton({ icon, label, side, ...button }: { icon: IconName; label: s
 /** Folded: its name along the strip under the button that unfolds it, all one press, over the way out. */
 function Strip({ onUnfold }: { onUnfold: () => void }) {
   const { t } = useTranslation("chrome"), close = useClose();
-  return <aside data-course-pane data-course-strip aria-label={t("howItWorks.button")} style={MEASURES}
+  return <aside data-course-pane data-course-strip aria-label={t("howItWorks.button")} style={COURSE_MEASURES}
     className="surface-list flex w-(--layout-strip-w) flex-none flex-col items-center gap-1 py-[calc((var(--header-h)-var(--control))/2)]">
     <Button type="button" variant="quiet" className="focus-inset h-auto w-(--control) flex-col gap-2 px-0 pt-2 pb-3 font-semibold text-ink" aria-label={t("course.unfold")}
       {...inboxTip(t("course.unfold"), "right")} data-course-unfold onClick={onUnfold}>
@@ -103,7 +92,7 @@ function Contents({ rows, at, reading }: { rows: readonly LearnRow[]; at: string
       <span className="min-w-0 flex-1 text-pretty">{label}</span>
     </button></li>;
   const list = "m-0 flex list-none flex-col gap-0.5 p-0";
-  return <nav data-course-pane data-course-contents aria-label={t("howItWorks.button")} style={MEASURES}
+  return <nav data-course-pane data-course-contents aria-label={t("howItWorks.button")} style={COURSE_MEASURES}
     className="surface-list flex w-(--layout-course-w) flex-none flex-col">
     <div data-course-head className="flex gap-0.5 ps-5 pe-1.5">
       <h2 className="m-0 min-w-0 flex-1 truncate text-base font-semibold">{t("howItWorks.button")}</h2>
@@ -140,15 +129,20 @@ function Contents({ rows, at, reading }: { rows: readonly LearnRow[]; at: string
 function Page({ rows, at }: { rows: readonly LearnRow[]; at: string }) {
   const t = useTranslation(["chrome", "tree"]).t as TFunction;
   const scroller = useRef<HTMLDivElement>(null);
+  // The app under it is out of reach only while there is a page to read in its place.
+  useLayoutEffect(() => {
+    const app = document.getElementById("main");
+    app?.toggleAttribute("inert", true);
+    return () => { app?.toggleAttribute("inert", false); };
+  }, []);
   useEffect(() => { scroller.current?.focus({ preventScroll: true }); scroller.current?.scrollTo(0, 0); }, [at]);
   const leave = () => { showApp(); focusOn(`[data-course-item="${at}"], [data-course-unfold]`); };
   useEscapeLayer(true, ESCAPE_LAYER.dialog, leave);
   const row = rows.find(each => each.key === at);
-  const level = row && rows.filter(each => each.level === row.level);
-  return <section data-course-pane data-course-page={at} aria-label={row?.name ?? t("howItWorks.title")} style={MEASURES}
+  return <section data-course-pane data-course-page={at} aria-label={row?.name ?? t("howItWorks.title")} style={COURSE_MEASURES}
     className="surface-sheet absolute end-(--layout-gutter) top-(--screen-top) bottom-0 start-[calc(var(--layout-gutter)+var(--layout-course-w)+var(--desk-gutter))] z-(--layer-course) flex flex-col">
     <div data-course-head className="flex gap-2 ps-5 pe-1.5 text-sm text-muted">
-      {row && level && <><span>{t(`howItWorks.level.${row.level}`)}</span><span className="tabular-nums">{level.indexOf(row) + 1}/{level.length}</span>
+      {row && <><span>{t(`howItWorks.level.${row.level}`)}</span>
         {row.done && <Tag data-how-to-done tone="ok-tint">{t("howItWorks.done")}</Tag>}</>}
       <Button variant="outline" data-course-app className="ms-auto me-1" onClick={leave}>{t("course.toApp")}</Button>
     </div>

@@ -1,4 +1,3 @@
-import { defineLazySurface } from "@/lib/lazy-surface";
 import { deviceValue, jsonCodec, useDeviceValue } from "@/lib/device-storage";
 
 /**
@@ -31,5 +30,3 @@ export const foldCourse = (folded: boolean) => {
   if (now) courseState.set({ ...now, folded });
 };
 export const closeCourse = () => { courseState.remove(); };
-
-export const courseSurface = defineLazySurface(() => import("./Course"), module => module.Course);

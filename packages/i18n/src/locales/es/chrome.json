@@ -219,7 +219,7 @@
   "course": {
     "close": "Cerrar «Cómo usarlo»",
     "closed": "Se cerró «Cómo usarlo»",
-    "closedDetail": "Vuelve a abrirlo desde el menú del nombre del proyecto, arriba a la izquierda",
+    "closedDetail": "Para volver a abrirlo, elige «Cómo usarlo» en el menú del nombre del proyecto, arriba a la izquierda",
     "fold": "Plegar «Cómo usarlo»",
     "unfold": "Abrir «Cómo usarlo»",
     "going": "En curso",

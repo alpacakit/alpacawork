@@ -5,7 +5,8 @@ import { SAMPLE_PROJECT_NAME } from '@alpacawork/contract';
 import { ProjectMenu } from '../src/features/chrome/ProjectMenu';
 import { howItWorksShown } from '../src/features/chrome/how-it-works';
 import { Course } from '../src/features/course/Course';
-import { courseState, openCourse, showApp, useCourse } from '../src/features/course/course-state';
+import { courseState, foldCourse, openCourse, showApp, useCourse } from '../src/features/course/course-state';
+import { CourseRoom } from '../src/features/course/course-surface';
 import { GeneralSettingsTab } from '../src/features/panels/PersonalSettingsTab';
 import { queryClient } from '../src/data/query-client';
 import { receiveFullIndex } from '../src/data/resources';
@@ -144,4 +145,23 @@ test('a page read is over the app: its keys are held, and any move to a place in
     act(() => { move(); });
     expect(reading(), String(move)).toBe(false);
   }
+});
+
+test('the app is out of reach only while there is a page to read over it', () => {
+  render(<TestWorkspace data={sample()}><main id="main" /><Open /></TestWorkspace>);
+  const inert = () => at('#main')!.hasAttribute('inert');
+  expect(inert()).toBe(false);
+  act(() => openCourse('policy'));
+  expect(inert()).toBe(true);
+  act(() => showApp());
+  expect(inert()).toBe(false);
+});
+
+test('before it has loaded, the column it will stand in is already as wide', () => {
+  render(<TestWorkspace><CourseRoom /></TestWorkspace>);
+  expect(at('[data-course-pane]')).toBeNull();
+  act(() => openCourse('policy'));
+  expect(at('[data-course-contents]')!.className).toContain('w-(--layout-course-w)');
+  act(() => { showApp(); foldCourse(true); });
+  expect([at('[data-course-contents]'), at('[data-course-strip]')!.className]).toEqual([null, expect.stringContaining('w-(--layout-strip-w)')]);
 });
