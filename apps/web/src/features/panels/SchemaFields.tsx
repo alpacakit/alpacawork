@@ -77,7 +77,7 @@ export function SchemaFields({ fields, own, saved, views, inheritedFrom, inherit
     return [added.length ? t("fields.added", { names: titles(added) }) : "", removed.length ? t("fields.removed", { names: titles(removed) }) : "",
       kept(fields, inherited) !== kept(inherited, fields) ? t("fields.reordered") : ""].filter(Boolean).join(" · ") || t("fields.unchanged");
   };
-  const was = saved ? difference(saved) : null;
+  const was = saved ? { above: difference(saved) } : inheritedFrom !== null ? { project: inheritedFrom } : null;
   const origin = own ? <SettingOrigin saved={was} kind="own" name={heading.title} above={difference(fields)} focusId={heading.id}
       onReset={inherited && (() => { onChange([...inherited], false); setOpen(null); })} />
     : saved ? <SettingOrigin saved={was} kind="reset" undoKey={heading.id} focusId={heading.id} onUndo={() => onChange([...saved], true)} />

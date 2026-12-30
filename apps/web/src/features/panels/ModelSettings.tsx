@@ -40,7 +40,7 @@ import { FieldError, FieldHint } from '@/components/ui/field';
 import { ReadFailure } from '@/components/ui/loadable';
 import { SettingGroupLabel } from '@/components/settings/SettingGroupLabel';
 import { AddButton } from '@/components/settings/AddButton';
-import { HeldWords, SettingOrigin, SettingOriginRoom, useAboveWords } from '@/components/settings/SettingOrigin';
+import { HeldWords, SettingOrigin, SettingOriginRoom, useAboveWords, type OriginWords } from '@/components/settings/SettingOrigin';
 import { SettingList } from '@/components/settings/SettingList';
 import { SettingRow } from '@/components/settings/SettingRow';
 import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
@@ -703,19 +703,24 @@ export function ModelSettings({ project, actions, focus, request }: {
       : own.fallback && own.first === other.first ? t('models.withoutFallback', { first: other.first }) : other.first;
     return aboveWords(from, detailed && alike(true) ? t('models.otherwiseDiffers', { value }) : value, same);
   };
+  /** What the line of a row says of whose order it runs on, or null when that needs no word. */
+  const originWords = (key: ModelOrderKey, ownRow: boolean, source = table): OriginWords | null => {
+    const current = source.resolve(key), above = overridden(key, ownRow, source);
+    if (current && above) return { above: orderAbove(key, current, above) };
+    return current?.key.project && current.key.project !== scope && sameRow(key, current) ? { project: name(current.key.project) } : null;
+  };
   /** Whose order a row runs on. It has the room of a line also while it says nothing, so no row moves when an override comes or goes. */
   const orderOrigin = (key: ModelOrderKey, title: string, ownRow = false) => {
     if (!scope) return;
     const id = modelRuleId(key);
     // A check just picked has no order yet, so nothing of it is the project's.
     if (onlyHere(key, ownRow)) return ownRow && !key.target || isLocal(key) ? <SettingOrigin kind="only" text={t(key.target ? 'models.onlyTarget' : 'models.onlyRow')} /> : <SettingOriginRoom whole />;
-    const was = savedTable.resolve(key), over = overridden(key, ownRow, savedTable);
-    const saved = was && over ? orderAbove(key, was, over) : null;
+    const saved = originWords(key, ownRow, savedTable);
     if (resets(key, ownRow)) return <SettingOrigin kind="reset" undoKey={id} saved={saved} onUndo={removals.has(id) ? () => undoRemoval(key) : undefined} />;
-    const current = table.resolve(key), above = overridden(key, ownRow);
-    if (current && above) return <SettingOrigin kind="own" name={title} saved={saved} onReset={() => stageRemoval(key)} above={orderAbove(key, current, above)} />;
-    return current?.key.project && current.key.project !== scope && sameRow(key, current)
-      ? <SettingOrigin kind="inherited" saved={saved} project={name(current.key.project)} /> : <SettingOriginRoom whole />;
+    const words = originWords(key, ownRow);
+    if (!words) return <SettingOriginRoom whole />;
+    return 'above' in words ? <SettingOrigin kind="own" name={title} saved={saved} onReset={() => stageRemoval(key)} {...words} />
+      : <SettingOrigin kind="inherited" saved={saved} {...words} />;
   };
   /** What stands after the AI a row runs on. */
   const orderNotes = (key: ModelOrderKey, source: typeof table) => {

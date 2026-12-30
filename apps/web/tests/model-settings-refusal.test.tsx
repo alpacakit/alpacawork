@@ -599,6 +599,31 @@ test("a project's row says what it overrides and goes back to it without opening
   actions.remove();
 });
 
+test("a row on the order of a project above names that project in full, and keeps its room when it gets one of its own", async () => {
+  const parent = "Alpha, the project whose name takes more than one line on a phone";
+  const above = rowView(modelOrderKey(PROJECT_TASK, "W1"), 8, { prefix: [{ agent: "claude", values: { model: "sonnet", effort: "high" } }], exclude: [], preferTo: [] });
+  mockModelsApi({ addedOrders: async () => [above], onSet: () => answer({ rows: [], hidden: [], changeId: "unused" }) });
+  await act(async () => { await activateLocale("en"); });
+  const actions = document.body.appendChild(document.createElement("div"));
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), project({ id: PROJECT_TASK, title: parent }), project({ id: "P9", title: "Beta", parentId: PROJECT_TASK })] }))}>
+    <ModelSettings project="P9" actions={actions} />
+  </TestWorkspace>);
+  const open = await screen.findByRole("button", { name: 'Edit "Build"' });
+  const row = open.closest<HTMLElement>("[data-model-row]")!;
+  const origin = () => row.querySelector<HTMLElement>("[data-setting-origin]")!;
+  expect(origin().dataset.settingOrigin).toBe("inherited");
+  expect(origin().lastElementChild!.textContent).toBe(`Value from ${parent}`);
+  expect(origin().querySelector(".truncate")).toBeNull();
+
+  fireEvent.click(open);
+  expect(origin().querySelector(".truncate")).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: i18n.getFixedT("en", "panels")("models.override") }));
+  expect(origin().dataset.settingOrigin).toBe("own");
+  expect(origin().querySelector(".invisible")!.textContent).toBe(`Value from ${parent}`);
+  expect(origin().querySelector(".truncate")).not.toBeNull();
+  actions.remove();
+});
+
 test("a project's row tells what differs, not only the AIs' names, and names what is only this project's", async () => {
   const ai = (model: string, effort: string) => ({ agent: "claude", values: { model, effort } });
   const order = (scope: string | null, work: string, id: number, prefix: unknown[], target: { kind: "folder"; folder: string } | null = null) =>

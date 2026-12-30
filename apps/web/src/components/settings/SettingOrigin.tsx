@@ -31,6 +31,9 @@ type Origin =
   /** There is nothing above to go back to. */
   | { kind: 'only'; text: string };
 
+/** What a line says of whose value the setting holds: `above` when the project's own stands over that one, else the `project` it comes from. */
+export type OriginWords = { above: string } | { project: string };
+
 const Mark = ({ children }: { children: ReactNode }) => <span className="font-semibold text-accent">{children}</span>;
 
 /** The line's one press. It wraps with the text before it, whose margin is the gap; its own padding is drawn back, so on a new line it starts where words start. */
@@ -50,8 +53,8 @@ export const SettingOriginRoom = ({ whole = false }: { whole?: boolean }) =>
  */
 export function SettingOrigin({ id, saved, ...origin }: Origin & {
   id?: string;
-  /** For a line that can say too much to hold the room of every wording: what `above` is as saved, or null when the setting is not overridden there. Until a save the line keeps the height of that one, and other words stay on one line, cut short. */
-  saved?: string | null;
+  /** For a line that can say too much to hold the room of every wording: what it says as saved, or null when it says nothing there. Until a save the line keeps the height of those words, and other words stay on one line, cut short. */
+  saved?: OriginWords | null;
 }) {
   const { t } = useTranslation('panels');
   /** A press goes with its line: made with the keyboard, it hands the focus to the setting's control. */
@@ -59,13 +62,21 @@ export function SettingOrigin({ id, saved, ...origin }: Origin & {
     act();
     if (event.detail === 0 && 'focusId' in origin && origin.focusId) document.getElementById(origin.focusId)?.focus();
   };
-  const clip = saved !== undefined && (origin.kind !== 'own' || origin.above !== saved);
+  const asSaved = !!saved && (origin.kind === 'own' ? 'above' in saved && saved.above === origin.above
+    : origin.kind === 'inherited' && 'project' in saved && saved.project === origin.project);
+  const clip = saved !== undefined && !asSaved;
   const own = (above: string, clip = false) => <span className={cn('me-3', clip && 'min-w-0 truncate')} title={clip ? above : undefined}><span className="me-1"><Mark>{t('settings.origin.own')}</Mark></span> {above}</span>;
   const line = clip ? 'flex min-w-0 items-baseline whitespace-nowrap' : 'block';
-  const over = saved ? [saved] : 'over' in origin ? origin.over : undefined;
+  const over: OriginWords[] | undefined = saved ? [saved] : 'over' in origin ? origin.over?.map(above => ({ above })) : undefined;
+  const inherited = (project: string) => {
+    const words = t('settings.origin.inherited', { project });
+    return <span className={cn(clip && 'truncate')} title={clip ? words : undefined}>{words}</span>;
+  };
   const reset = <span><Icon name="undo" className="me-1 inline size-3.5 align-[-0.125em]" />{t('settings.origin.reset')}</span>;
   const held = (children: ReactNode) => over ? <>
-    {over.map((above, index) => <HeldWords key={index}>{own(above)}<span className="text-sm font-medium">{reset}</span></HeldWords>)}
+    {over.map((words, index) => <HeldWords key={index}>
+      {'above' in words ? <>{own(words.above)}<span className="text-sm font-medium">{reset}</span></> : t('settings.origin.inherited', { project: words.project })}
+    </HeldWords>)}
     <span className={cn('col-start-1 row-start-1', line)}>{children}</span>
   </> : children;
   return <span id={id} data-setting-origin={origin.kind} className={cn('mt-type-close', LINE, over ? 'grid grid-cols-[minmax(0,1fr)]' : line)}>
@@ -73,7 +84,7 @@ export function SettingOrigin({ id, saved, ...origin }: Origin & {
       {own(origin.above, clip)}
       {origin.onReset && <LinePress onClick={press(origin.onReset)} data-setting-reset="" aria-label={t('settings.origin.resetNamed', { name: origin.name })}>{reset}</LinePress>}
     </>)}
-    {origin.kind === 'inherited' && held(<span className={cn(clip && 'truncate')}>{t('settings.origin.inherited', { project: origin.project })}</span>)}
+    {origin.kind === 'inherited' && held(inherited(origin.project))}
     {origin.kind === 'reset' && held(<>
       <span className="me-3">{t('settings.origin.willReset')}</span>
       {origin.onUndo && <LinePress onClick={press(origin.onUndo)} data-model-undo={origin.undoKey}>{t('settings.origin.undo')}</LinePress>}
