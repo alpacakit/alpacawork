@@ -17,10 +17,10 @@ export function StoryPicture({ story }: { story: GuideStory }) {
   const row = (cards: readonly StoryCard[]) => cards.map((each, at) => <Fragment key={at}>{card(each)}</Fragment>);
   return <div aria-hidden="true" data-guide-story className="w-90 min-w-full max-w-full py-1.5 text-xs">
     {"flow" in story ? <div className="flex items-stretch">
-      {/* The second step, the AI's proposal, is what is new. */}
+      {/* The second step, the AI's proposal, is what is new. A step breaks at a space, or at a zero-width one in words written without them. */}
       {story.flow.map((step, at) => <Fragment key={step}>
         {at > 0 && <span className={cn("w-2.5 flex-none self-center border-t", c.line)} />}
-        <span className={cn("flex min-w-min flex-auto items-center justify-center rounded-control border px-1 py-1 text-center font-semibold text-balance", at === 1 ? c.lit : c.box)}>{step}</span>
+        <span className={cn("flex min-w-min flex-auto items-center justify-center rounded-control border px-1 py-1 text-center font-semibold text-balance [word-break:keep-all]", at === 1 ? c.lit : c.box)}>{step}</span>
       </Fragment>)}
     </div> : <>
       <div className="mb-1 text-raised/60">{t("guide.story.now")}</div>

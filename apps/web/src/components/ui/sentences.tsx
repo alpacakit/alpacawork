@@ -22,7 +22,7 @@ export const sentences = (words: string) => [...words.matchAll(/((?:[^。！？.
  * A few words to be read at a glance, each sentence kept whole on a line where it fits: a line breaks between sentences
  * before it breaks inside one, and inside one at a phrase's end, its lines of even length. In Chinese, where the browser
  * knows no phrases, a line breaks between words, and inside one only when the word alone is wider than the line. Each
- * sentence is its own `span`, and a short name in quotes stays whole. What the words mark `<b>…</b>` (inside one sentence) is set in bold: what the reader must
+ * sentence is its own `span`, and a short name in quotes stays whole (not in Japanese, whose phrases the browser breaks at). What the words mark `<b>…</b>` (inside one sentence) is set in bold: what the reader must
  * not miss. A sentence bold as a whole is marked `data-bold`, so a place can set it apart as the words' lead.
  */
 export function Sentences({ words }: { words: string }) {
