@@ -41,15 +41,16 @@ export function checkBegan(start: { sent?: string; review?: { at: string; launch
 
 type CheckingRun = Pick<ReadRunRecord, 'id' | 'state' | 'requestId' | 'into' | 'started_at'>;
 
-/** The requests a working Run took in: its own, and those of the Runs that joined it or an earlier attempt at it. */
-function requestsTaken(run: CheckingRun, runs: readonly CheckingRun[]): Set<string> {
+/** A working Run's attempts (itself, and those before it at the same request), and the requests they took in: that one, and those of the Runs that joined them. */
+function workOf(run: CheckingRun, runs: readonly CheckingRun[]): { attempts: Set<string>; requests: Set<string> } {
   const attempts = new Set(runs.filter(each => each.requestId === run.requestId).map(each => each.id));
-  return new Set([run.requestId, ...runs.filter(each => each.into !== null && attempts.has(each.into)).map(each => each.requestId)]);
+  return { attempts, requests: new Set([run.requestId, ...runs.filter(each => each.into !== null && attempts.has(each.into)).map(each => each.requestId)]) };
 }
 
 /**
  * The Run checking each item now, by item. A check is under way from its start (`checkBegan`) until it ends
- * (`checkedSince`), and only while its Run works. A Run started again does not check anew what it had answered.
+ * (`checkedSince`), and only while its Run works. A review its Run, or an attempt before it, has answered since it was
+ * asked is not begun anew; another reviewer's result that came before the request reached the Run ends nothing.
  */
 export function checksUnderWay(events: readonly ChecklistEvent[], uncounted: ReadonlyMap<number, unknown>, items: readonly { id: string; version: number; generation: number }[],
   runs: readonly CheckingRun[], starts: ChecklistStarts | undefined): Map<string, string> {
@@ -58,17 +59,17 @@ export function checksUnderWay(events: readonly ChecklistEvent[], uncounted: Rea
   const rounds = new Map(items.map(item => [item.id, item]));
   const under = new Map<string, { run: string; at: string }>();
   for (const run of working) {
-    const taken = requestsTaken(run, runs), begun = new Map<number, Parameters<typeof checkBegan>[0]>();
-    const since = (item: number) => checkedSince(events, uncounted, item, run.id);
+    const { attempts, requests } = workOf(run, runs), begun = new Map<number, Parameters<typeof checkBegan>[0]>();
+    const answered = (item: number, asked: string) => events.some(event => event.item === item && event.run !== null && attempts.has(event.run) && Date.parse(event.at) > Date.parse(asked));
     for (const { item, request, version, generation, at } of starts.reviews) {
       const round = rounds.get(checklistId(item));
-      if (taken.has(request) && round?.version === version && round.generation === generation && later(at, since(item)) === at)
+      if (requests.has(request) && round?.version === version && round.generation === generation && !answered(item, at))
         begun.set(item, { review: { at, launchedAt: run.started_at! } });
     }
     for (const { item, run: by, at } of starts.sent) if (by === run.id) begun.set(item, { ...begun.get(item), sent: at });
     for (const [item, start] of begun) {
-      const id = checklistId(item), at = checkBegan(start, since(item));
-      if (!at) continue;
+      const id = checklistId(item), since = checkedSince(events, uncounted, item, run.id), at = checkBegan(start, since);
+      if (!at || later(at, since) !== at) continue;
       if (!under.has(id) || later(at, under.get(id)!.at) === at) under.set(id, { run: run.id, at });
     }
   }

@@ -82,5 +82,10 @@ test('a check is under way from its start until its next event, while its Run wo
   assert.deepEqual(checking([run('R3')], { sent: [sent(1, 'R3', 8)] }, late('R2')), { C1: 'R3' }, 'a late result of the round before, from another Run, ends nothing');
   assert.deepEqual(checking([run('R2')], { sent: [sent(1, 'R2', 8)] }, late('R2')), {}, 'its own result ends its check, counted or not');
   const answered = [...events, { ...result(3, 'ok', 0, 'R2'), at: minute(3) }];
-  assert.deepEqual(checking([run('R4', { requestId: 'QR2' })], { reviews: [asked(1, 'QR2'), asked(2, 'QR2')] }, answered), { C2: 'R4' }, 'started again, a review goes on with what it had not answered');
+  assert.deepEqual(checking([run('R2', { state: 'failed' }), run('R4', { requestId: 'QR2' })], { reviews: [asked(1, 'QR2'), asked(2, 'QR2')] }, answered), { C2: 'R4' }, 'started again, a review goes on with what it had not answered');
+  const other = (on: number) => [...events, { ...result(3, 'ok', 0, 'R3'), at: minute(on) }];
+  assert.deepEqual(checking([run('R2')], { reviews: [asked(1, 'QR2')] }, other(3)), { C1: 'R2' }, 'another reviewer answered before the request reached this one');
+  assert.deepEqual(checking([run('R2')], { reviews: [asked(1, 'QR2')] }, other(6)), {}, 'and while this one looked');
+  assert.deepEqual(checking([run('R2')], { reviews: [asked(1, 'QR2')] }, [...events, { ...result(3, 'ok', 0, 'R2'), at: minute(6) }]), {}, 'its own answer');
+  assert.deepEqual(checking([run('R2')], { reviews: [{ ...asked(1, 'QR2'), at: minute(7) }] }, [...events, { ...result(3, 'ok', 0, 'R2'), at: minute(6) }]), { C1: 'R2' }, 'asked again as it works');
 });

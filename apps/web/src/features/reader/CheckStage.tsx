@@ -20,7 +20,7 @@ import type { CheckSubjectPosition } from "@/state/history-step";
 import { useNarrow } from "@/state/view-store";
 import { openDeliverableFromCheck, openInboxCheck } from "../inbox/state";
 import type { MediaAnnotation } from "./AnnotatedMedia";
-import { useCheckReading, type checkPoint, type CheckSubject, type CheckVerdict } from "./check-reading";
+import { checkNow, useCheckReading, type checkPoint, type CheckSubject, type CheckVerdict } from "./check-reading";
 import { collectAreaAnnotations, findTextEvidence } from "./deliverable-evidence";
 import { deliverableTypeBadge } from "./DeliverablePartView";
 import { DeliverableStage, type CheckSubjectOverlay } from "./DeliverableStage";
@@ -134,7 +134,7 @@ export function CheckStage({
   if (detailReady) shownWork.current = work;
 
   const title = historyRead.data?.text || checklistItem?.text || target.item;
-  const status = now?.status ?? "unchecked";
+  const { status = "unchecked", checking } = checkNow(checklistItem, now ?? undefined);
   // With no result in effect, the history is the only way to its past results, so one is enough to offer it.
   const hasHistory = verdicts.length > (latestEntry ? 1 : 0);
   const showHistoryStrip = hasHistory && historyOpen;
@@ -180,9 +180,9 @@ export function CheckStage({
   const useHistoryRail = !narrow && !inPanel && fitsRail;
   const wide = !!activeSubject;
   const showHeader = !!historyRead.data && (showTitle || hasHistory);
-  const displayStatus = shownStatus ?? status;
+  const displayStatus = isPastVerdict ? shownStatus ?? status : status;
   /** Said above its last result, which stands until the new one comes. A past result says nothing of now. */
-  const checkingNow = !isPastVerdict && lookOf(status, checklistItem?.checking) === "checking";
+  const checkingNow = !isPastVerdict && lookOf(status, checking) === "checking";
 
   return (
     <div ref={stage} data-check-stage={`${target.task}/${target.item}`} className="flex min-h-0 flex-1 flex-col bg-surface text-ink">
@@ -347,7 +347,7 @@ export function CheckStage({
                 {/* What stands of the check: that it is looked at again, over the result and reason it goes on from, which glide whole as that line comes and goes. As one result takes another's place, what is under them glides. */}
                 <div className="min-w-0">
                   <DisclosureBody open={checkingNow && !!activeEntry} release><div className="pb-3"><StatusRow look="checking" /></div></DisclosureBody>
-                  <DisclosureBody open swap={`${activeEntry?.verdict.seq ?? displayStatus}`}>
+                  <DisclosureBody open swap={`${activeEntry?.verdict.seq ?? "none"}`}>
                     <div className="flex min-w-0 flex-col gap-4">
                       {/* The mark of now turns from one state into the next; a past result chosen is another mark. */}
                       <StatusRow key={isPastVerdict ? activeEntry?.verdict.seq : "now"} look={activeEntry?.verdict.kind ?? (checkingNow ? "checking" : displayStatus)} result={activeEntry && {

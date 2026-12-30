@@ -491,6 +491,42 @@ runningRunsTest('an NG looked at again keeps its name and its reason as they are
   }
 });
 
+for (const [behind, read] of [['checklist', /\/checklist\?/], ['history of the check', /\/deliverable\/get\?.*item=/]] as const)
+  runningRunsTest(`a result that comes to an opened check while the ${behind} is still to be read shows no other state between`, async ({ page, runtime, scene }) => {
+    scene.checkEvent(scene.single, 1, { added: 'Never checked before' });
+    scene.checkEvent(scene.single, 2, { added: 'Passed before' });
+    scene.checkEvent(scene.single, 2, { ok: 'Passes' });
+    await scene.beginChecks('C1', 'C2');
+    const stage = page.locator('[data-check-stage]');
+    for (const [id, before] of [[1, 'checking'], [2, 'ok']] as const) {
+      await page.goto(`${runtime.origin}/?agent=1&task=${scene.single}`);
+      await page.locator(`[data-turn-check-row="C${id}"]`).click();
+      await expect(stage.locator(`[data-check-mark="${before}"]`)).toBeVisible();
+      // The ring turns on, so the stage rests once only endless motion is left.
+      await expect.poll(() => page.evaluate(() => document.getAnimations().filter(each => each.playState === 'running' && each.effect!.getComputedTiming().endTime !== Infinity).length)).toBe(0);
+      const states = await page.evaluateHandle(() => {
+        const seen: string[] = [];
+        const sample = () => {
+          const said = ['[data-check-stage]', '[role="tab"][aria-selected="true"]'].map(place =>
+            [...document.querySelectorAll(`${place} [data-check-mark]`)].map(mark => mark.getAttribute('data-check-mark')).join('+')).join(' / ');
+          if (seen.at(-1) !== said) seen.push(said);
+        };
+        sample();
+        let next = requestAnimationFrame(function tick() { sample(); next = requestAnimationFrame(tick); });
+        return { stop: () => { cancelAnimationFrame(next); return seen; } };
+      });
+      let late = 0;
+      await page.route(read, async route => { late++; await new Promise(done => setTimeout(done, 600)); await route.continue(); });
+      scene.checkEvent(scene.single, id, { ng: 'Fails' });
+      await expect(stage.locator('[data-verdict-note="ng"]')).toBeVisible();
+      await expect.poll(() => late).toBeGreaterThan(0);
+      await page.waitForTimeout(1200);
+      await page.unroute(read);
+      const seen = await states.evaluate(each => each.stop());
+      for (const place of [0, 1]) expect([...new Set(seen.map(each => each.split(' / ')[place]))], seen.join(' → ')).toEqual([before, 'ng']);
+    }
+  });
+
 runningRunsTest('counts that take a second line in a narrow card glide the checks under them down', async ({ page, runtime, scene }) => {
   for (let id = 1; id <= 4; id++) scene.checkEvent(scene.single, id, { added: `Pending check ${id}` });
   await page.setViewportSize({ width: 412, height: 900 });
