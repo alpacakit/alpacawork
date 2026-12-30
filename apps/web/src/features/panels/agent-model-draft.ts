@@ -26,7 +26,7 @@ export function withoutExcludedValues(agent: AgentDraft, model: string) {
 }
 
 export function rulesUsingAgent(rows: readonly ModelRuleView[], agent: string): number {
-  return new Set(rows.flatMap(({ key, active }) => key.kind === 'order' && key.work &&
+  return new Set(rows.flatMap(({ key, active }) => key.kind === 'order' &&
     active && 'prefix' in active.content && active.content.prefix.some(candidate => candidate !== 'stop' && candidate.agent === agent)
-    ? [JSON.stringify([key.project, key.work, key.target])] : [])).size;
+    ? [JSON.stringify([key.project, key.coordinator, key.work, key.target])] : [])).size;
 }

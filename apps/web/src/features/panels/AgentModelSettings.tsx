@@ -170,7 +170,7 @@ export function AgentModelSettings({ agent, onChange, refresh, onEdit, focusId, 
 
   const listErrors = issues.filter(issue => manual && issue.rowId === manual.id).map(issue => agentDraftIssueText(issue, t, agent));
   const render = (model: string) => <ModelRow key={model} model={model} agent={agent}
-    aliases={model === unset ? [unset] : catalog?.list.models.find(entry => entry.id === model)?.aliases}
+    aliases={catalog?.list.models.find(entry => entry.id === model)?.aliases}
     choices={(configured[model] ?? []).filter(choice => choice.active)}
     listed={listed} enabled={enabled(model)} issues={issues} reported={reported}
     onRemove={!listed && (written.length > 1 || isOptionalDraftParam(agent, 'model')) ? () => onChange(editModelList(agent, written.filter(value => value !== model))) : undefined}

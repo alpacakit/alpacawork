@@ -20,7 +20,7 @@ import { cn } from '@/lib/utils';
 import { Tag } from '@/components/ui/tag';
 import type { AgentModelLists } from '@alpacawork/contract';
 import { AgentModelSettings, type SavedAgent } from './AgentModelSettings';
-import { DuplicateAgentDialog, RemoveCustomAgentDialog } from './DuplicateAgentDialog';
+import { DuplicateAgentDialog, RemoveAgentDialog } from './DuplicateAgentDialog';
 import { AgentSettingsOptions } from './AgentSettingsOptions';
 import { AddAgentControl, AgentDefaultMark, AgentExtraFields } from './AgentSettingsExtras';
 import { AgentExecutableRow, AgentNoticeLine, useAgentObservations } from './AgentSettingsExecutable';
@@ -131,18 +131,22 @@ function AgentSettingsCard({ agent, onChange, onRemove, issues, nextId, environm
   const disabled = agent.enabled === false;
   const off = disabled ? 'text-soft' : undefined;
   return <section ref={section} aria-labelledby={`${id}-heading`} data-agent-name={agent.name} className="min-w-0">
-    {/* What wraps and its note stand under the name, past the logo. */}
-    <SettingOpenRow summary={!disabled && starts && <span title={starts} className="block max-w-[34cqi] truncate">{starts}</span>} note={<div className="mt-type-close ps-6 text-sm empty:hidden"><AgentNoticeLine agent={agent} /></div>}
+    {/* A disabled agent's model is unseen and keeps its place, so the switch moves nothing in its row. */}
+    <SettingOpenRow summary={starts && <span title={starts} className={cn('block max-w-[34cqi] truncate', disabled && 'invisible')}>{starts}</span>}
       control={<Switch id={`${id}-enabled`} checked={agent.enabled !== false} onCheckedChange={enabled => onChange({ ...agent, enabled })}
         aria-label={t('agentSettings.useAgent', { name: agent.name })} />}
       toggle={{ open: expanded, onToggle: () => setExpanded(value => !value), controls: `${id}-body`,
         label: t(expanded ? 'agentSettings.collapse' : 'agentSettings.expand', { name: agent.name }) }}>
-      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 ps-6">
-        <h3 id={`${id}-heading`} className="-ms-6 flex min-h-lh items-center gap-2 text-base font-normal [overflow-wrap:anywhere]">
-          <AgentMark name={agent.name} kind={adapter ?? undefined} roomy /><span className={cn('cap-box', off)}>{agent.name}</span></h3>
-        {adapter && adapter !== agent.name && <span className={cn('whitespace-nowrap text-sm', off ?? 'text-muted')}>{t('agentSettings.kind', { adapter })}</span>}
-        {custom && <Tag>{t('agentModels.custom')}</Tag>}
-        {agent.options && <Tag>{t('agentSettings.edited')}</Tag>}
+      <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2">
+        <span className="flex h-lh items-center"><AgentMark name={agent.name} kind={adapter ?? undefined} roomy /></span>
+        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+          <h3 id={`${id}-heading`} className="flex min-h-lh items-center text-base font-normal [overflow-wrap:anywhere]">
+            <span className={cn('cap-box', off)}>{agent.name}</span></h3>
+          {adapter && adapter !== agent.name && <span className={cn('whitespace-nowrap text-sm', off ?? 'text-muted')}>{t('agentSettings.kind', { adapter })}</span>}
+          {custom && <Tag>{t('agentModels.custom')}</Tag>}
+          {agent.options && <Tag>{t('agentSettings.edited')}</Tag>}
+        </div>
+        <div className="col-start-2 mt-type-close text-sm empty:hidden"><AgentNoticeLine agent={agent} /></div>
       </div>
     </SettingOpenRow>
     {/* What an opened agent holds is a list of its own rows, set in under its name: its lines start further in than
@@ -199,21 +203,34 @@ export function AgentSettings({ draft, onChange, issues = [], disabled = false, 
   const change = (updated: AgentsDraft) => { if (!disabled) onChange(updated); };
   const add = (agent: AgentDraft) => change({ ...draft, agents: [...draft.agents, agent] });
   const remove = (agent: AgentDraft) => change({ ...draft, agents: draft.agents.filter(was => was.id !== agent.id) });
-  const requestRemoval = (agent: AgentDraft) => {
-    if (isCustomAgent(agent)) setRemoving(agent);
-    else remove(agent);
-  };
   const detected = useAgentObservations()?.detected;
   // Detected standard profiles appear switched off until the person edits or enables them.
   const configured = new Set(draft.agents.map(agent => agent.name));
-  const available: AgentDraft[] = BUILTIN_ADAPTER_IDS.flatMap(name => {
+  const found = BUILTIN_ADAPTER_IDS.filter(name => {
     const observation = detected?.[name];
-    const present = observation && (AGENT_ADAPTERS[name].command === null
+    return observation && (AGENT_ADAPTERS[name].command === null
       ? observation.status === 'ready'
       : observation.command !== null && observation.status !== 'not_found');
-    return present && !configured.has(name) ? [{ ...newAgentDraft(name, name, `detected-${name}`), enabled: false }] : [];
   });
+  const available: AgentDraft[] = found.filter(name => !configured.has(name))
+    .map(name => ({ ...newAgentDraft(name, name, `detected-${name}`), enabled: false }));
   const rows = defaultAgentOrder([...draft.agents, ...available], agent => agent.name);
+  const isFound = (agent: AgentDraft) => found.some(name => name === agent.name);
+  /** A deleted agent's button is gone, so the focus goes to its row where that stays, or to the row beside it. */
+  const removed = useRef<string>(undefined);
+  const confirmRemoval = (agent: AgentDraft) => {
+    const at = rows.findIndex(row => row.id === agent.id);
+    removed.current = (isFound(agent) ? agent : rows[at + 1] ?? rows[at - 1])?.name;
+    remove(agent);
+    setRemoving(undefined);
+  };
+  const focusAfterRemoval = (event: Event) => {
+    const row = Array.from(fieldset.current?.querySelectorAll<HTMLElement>('[data-agent-name]') ?? []).find(each => each.dataset.agentName === removed.current);
+    removed.current = undefined;
+    if (!row) return;
+    event.preventDefault();
+    row.querySelector<HTMLElement>('button[aria-expanded]')?.focus();
+  };
   const foundDuplicate = duplicating && { ...duplicating, modelLists: modelLists ?? duplicating.modelLists };
   return <AgentSettingsDisabled value={disabled}><fieldset ref={fieldset} disabled={disabled} className="min-w-0 border-0 p-0">
     <SettingSection id={`${id}-agents`} title={t('agentSettings.aiStack.agentsTitle')}
@@ -224,12 +241,11 @@ export function AgentSettings({ draft, onChange, issues = [], disabled = false, 
         nextId={nextId} issues={issues.filter(issue => issue.agentId === agent.id)} environmentFile={environmentFile} reportedContext={reportedContext}
         onChange={updated => available.includes(agent) ? add(updated)
           : change({ ...draft, agents: draft.agents.map(was => was.id === agent.id ? updated : was) })}
-        onRemove={available.includes(agent) ? undefined
-          : () => requestRemoval(agent)} />)}
+        onRemove={available.includes(agent) ? undefined : () => setRemoving(agent)} />)}
     </SettingSection>
     {issues.filter(issue => !issue.agentId).map((issue, index) => <FieldError key={index} tabIndex={-1}>{agentDraftIssueText(issue, t)}</FieldError>)}
-    {removing && <RemoveCustomAgentDialog name={removing.name} root={root} onCancel={() => setRemoving(undefined)}
-      onRemove={() => { remove(removing); setRemoving(undefined); }} />}
+    {removing && <RemoveAgentDialog name={removing.name} found={isFound(removing)} root={root} onCancel={() => setRemoving(undefined)}
+      onRemove={() => confirmRemoval(removing)} onCloseAutoFocus={focusAfterRemoval} />}
     {foundDuplicate && <DuplicateAgentDialog agent={foundDuplicate} names={[...configured]} root={root} nextId={nextId}
       onCancel={() => setDuplicating(undefined)} onAdd={agent => { add(agent); setFocusedCopy(agent.id); setDuplicating(undefined); }} />}
   </fieldset></AgentSettingsDisabled>;

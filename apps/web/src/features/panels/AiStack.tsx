@@ -21,10 +21,10 @@ import { useRowDrag } from '@/lib/row-drag';
 export type StackKind = 'tasks' | 'coordinator';
 
 /**
- * The columns every row of a wide list shares: place, agent, model, effort, the other choices, remove. The model takes the
- * room that is left and the short choices keep a least width, so picking another value leaves the columns where they are.
+ * The columns every row of a wide list shares: place, agent, model, effort, remove. No width follows what is chosen, so
+ * picking another value leaves the columns where they are; a name longer than its box ends in an ellipsis.
  */
-const COLUMNS = '@min-[36.5rem]/ai-stack:grid @min-[36.5rem]/ai-stack:grid-cols-[auto_minmax(9rem,auto)_minmax(0,1fr)_minmax(7.5rem,auto)_auto_auto] @min-[36.5rem]/ai-stack:gap-x-2';
+const COLUMNS = '@min-[36.5rem]/ai-stack:grid @min-[36.5rem]/ai-stack:grid-cols-[auto_minmax(9rem,23%)_minmax(0,1fr)_7.5rem_auto] @min-[36.5rem]/ai-stack:gap-x-2';
 const COLUMN_ROW = '@min-[36.5rem]/ai-stack:col-span-full @min-[36.5rem]/ai-stack:grid @min-[36.5rem]/ai-stack:grid-cols-subgrid';
 
 /** The order as a setting of its row's list: its name and how it is used, then its AIs. */
@@ -186,10 +186,10 @@ function StackRow({ row, place, movable, agents, enabled, start, issues, repeats
     </StackSelect>
     {choice('model', 'col-start-3 @max-[36.5rem]/ai-stack:order-1')}
     {choice('effort', 'col-start-4 @max-[36.5rem]/ai-stack:order-1')}
-    {others.length > 0 && <div className="col-start-5 flex min-w-0 flex-wrap gap-2 @max-[36.5rem]/ai-stack:order-1 @max-[36.5rem]/ai-stack:contents">
+    {others.length > 0 && <div className="col-start-2 -col-end-1 flex min-w-0 flex-wrap gap-2 @max-[36.5rem]/ai-stack:order-1 @max-[36.5rem]/ai-stack:contents">
       {others.map(({ key }) => choice(key, '@max-[36.5rem]/ai-stack:order-1'))}
     </div>}
-    <Button type="button" variant="quiet" size="icon" className="press-end col-start-6 [--edge-press:var(--control)]" data-ai-stack-remove
+    <Button type="button" variant="quiet" size="icon" className="press-end col-start-5 row-start-1 [--edge-press:var(--control)]" data-ai-stack-remove
       aria-label={t('agentSettings.aiStack.remove', { role: name })} title={t('agentSettings.aiStack.remove', { role: name })}
       disabled={row.automatic} onClick={onRemove}><Icon name="close" className="size-4" /></Button>
     {(issues.length > 0 || repeats !== null || excluded) && <div className="col-start-2 -col-end-1 flex flex-col gap-1 @max-[36.5rem]/ai-stack:order-1 @max-[36.5rem]/ai-stack:basis-full">

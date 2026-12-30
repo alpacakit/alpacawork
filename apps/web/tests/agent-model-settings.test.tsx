@@ -1,7 +1,7 @@
 import { afterEach, beforeAll, expect, test } from 'vitest';
 import { useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { stringify } from 'yaml';
 import { i18n, startI18n } from '@alpacawork/i18n';
 import type { SavedAgent } from '../src/features/panels/AgentModelSettings';
@@ -15,16 +15,18 @@ afterEach(cleanup);
 
 /** Found on this PC. */
 const found: AgentAvailability = { command: '/bin/claude', version: null, candidates: [], status: 'ready', nextAction: null, issue: null };
-/** The agents' settings as a person edits them: each change is checked at once, as after a refused save. */
-function open(agents: Record<string, unknown>, { saved, typed }: { saved?: Record<string, SavedAgent>; typed?: Partial<AgentDraft> } = {}) {
+/** The agents' settings as a person edits them: each change is checked at once, as after a refused save; with `onSave`, only from the save on. */
+function open(agents: Record<string, unknown>, { saved, typed, onSave }: { saved?: Record<string, SavedAgent>; typed?: Partial<AgentDraft>; onSave?: boolean } = {}) {
   const read = readAgentsDraft(stringify({ agents }), 'agents');
   if (!read.ok) throw new Error('The fixture does not read');
   let latest: AgentsDraft = { ...read.value, agents: read.value.agents.map(agent => ({ ...agent, ...typed })) };
   const client = new QueryClient({ defaultOptions: { queries: { enabled: false } } });
   function Form() {
     const [draft, setDraft] = useState(latest);
+    const [checked, setChecked] = useState(!onSave);
     latest = draft;
-    return <AgentSettings draft={draft} onChange={setDraft} issues={validateAgentsDraft(draft)} savedAgents={saved} />;
+    return <><AgentSettings draft={draft} onChange={setDraft} issues={checked ? validateAgentsDraft(draft) : []} savedAgents={saved} />
+      <button type="button" onClick={() => setChecked(true)}>Save</button></>;
   }
   render(<QueryClientProvider client={client}><AgentObservationsProvider value={{ availability: {}, detected: { claude: found } }}><Form /></AgentObservationsProvider></QueryClientProvider>);
   for (const name of Object.keys(agents)) fireEvent.click(screen.getByRole('button', { name: `Expand ${name}` }));
@@ -76,6 +78,20 @@ test('a problem opens the fold it stands in, which stays open once solved', () =
   expect(screen.getByRole('button', { name: 'Collapse opus' })).toBeTruthy();
 });
 
+test('a problem found by the save opens the folds it stands in', () => {
+  open({ claude: hand }, { onSave: true, typed: { env: ['MINE', 'MINE'], context: { opus: { window: 1e16 } } } });
+  expect(launch().getAttribute('aria-expanded')).toBe('false');
+  press('Save');
+  expect(launch().getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByRole('button', { name: 'Collapse opus' })).toBeTruthy();
+  cleanup();
+  open({ claude: { models: { opus: { use: false } } } }, { onSave: true, typed: { context: { opus: { window: 1e16 } } } });
+  const unused = () => screen.getByRole('button', { name: /^Unused models/ }).getAttribute('aria-expanded');
+  expect(unused()).toBe('false');
+  press('Save');
+  expect(unused()).toBe('true');
+});
+
 test('a limit stays in reach whatever the list of models, to be changed or cleared', () => {
   const draft = open({ claude: { ...hand, context: { gone: { window: 1000 } } } });
   type('Limit of gone (tokens)', '');
@@ -119,15 +135,21 @@ test('launch options that pass the model again bring back the one row its models
   expect(readableOffer(draft().agents[0]!)?.model?.candidates).toEqual(['opus']);
 });
 
-test('an agent set up here is deleted; one only found on this PC has nothing to delete', () => {
-  const draft = open({ claude: hand, mine: { adapter: 'claude', ...hand } });
-  press('Delete mine');
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete mine' }));
+test('an agent is deleted once confirmed, and the focus stays among the agents', async () => {
+  const draft = open({ claude: { env: ['A'] }, mine: { adapter: 'claude', ...hand } });
+  const confirm = (name: string, note: RegExp) => {
+    press(`Delete ${name}`);
+    const asked = within(screen.getByRole('dialog'));
+    expect(asked.getByText(note)).toBeTruthy();
+    fireEvent.click(asked.getByRole('button', { name: `Delete ${name}` }));
+  };
+  confirm('mine', /will be unavailable/);
   expect(draft().agents.map(agent => agent.name)).toEqual(['claude']);
-  press('Delete claude');
-  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete claude' }));
+  await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Collapse claude'));
+  // One found on this PC stays on the list, off, with nothing left to delete.
+  confirm('claude', /turns it off/);
   expect(draft().agents).toEqual([]);
-  expect(screen.getByRole('button', { name: 'Expand claude' })).toBeTruthy();
+  await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Expand claude'));
   press('Expand claude');
   expect(screen.queryByRole('button', { name: 'Delete claude' })).toBeNull();
 });
