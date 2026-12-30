@@ -212,8 +212,9 @@ const backUnderHeading = (rows: HTMLElement) => scrollFoldBack(rows, findScrollC
  * comes back over it. Read only then: a scroll margin of the heading's height would be written on the folder after each
  * drawing, and restyle all its rows.
  */
-const outFromHeading = ({ target, currentTarget }: FocusEvent<HTMLElement>) => {
-  if (!target.matches(":focus-visible")) return;
+const outFromHeading = ({ target, currentTarget, relatedTarget }: FocusEvent<HTMLElement>) => {
+  // From nowhere, the window only took its focus back: the list stays where it was read.
+  if (!relatedTarget || !target.matches(":focus-visible")) return;
   const area = findScrollContainer(target), heading = headingOf(currentTarget);
   const foot = Math.max(heading.bottom, area ? viewTop(area) + heading.height : 0);
   scrollFoldBack(target, area, foot + 4);
