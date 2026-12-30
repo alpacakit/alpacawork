@@ -14,3 +14,13 @@ export const modelSettingsQuery = (root: string | undefined, scope: Scope) => qu
     signal,
   ),
 });
+
+/** The work rows deleted within a scope's reach, which can be restored. */
+export const deletedModelsQuery = (root: string | undefined, scope: Scope) => queryOptions({
+  queryKey: ['model-settings', root, scope, 'deleted'],
+  queryFn: ({ signal }) => api.request(
+    commandRoute('model/rules/list') + '?' + new URLSearchParams({ deleted: 'true', ...(scope && { project: scope }) }),
+    modelRulesReadResultSchema,
+    signal,
+  ),
+});

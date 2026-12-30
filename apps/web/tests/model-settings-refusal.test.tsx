@@ -653,6 +653,8 @@ test.each([
     says: ['Cannot delete "Build"', "Projects with overrides: Alpha"], button: "Open project settings", opens: { kind: "project", project: PROJECT_TASK } },
   { refused: "a model turned off since", detail: { kind: "unavailable_models", models: [{ agent: "codex" }] },
     says: ["unavailable now: codex"], button: "Open agent settings", opens: { kind: "settings", tab: "ai" } },
+  { refused: "an order of a work row deleted since", detail: { key: modelOrderKey(PROJECT_TASK, "W3"), detail: { kind: "work_in_use", work: "W3", orders: [modelOrderKey(PROJECT_TASK, "W3")] } },
+    says: ['"Build" has been deleted', "Deleted work"], button: "Open model assignment", opens: { kind: "settings", tab: "models" } },
 ])("undoing a change says why it cannot go back and leads to what to change: $refused", async ({ detail, says, button, opens }) => {
   const entry: HistoryRestorePlan["items"][number]["entry"] = {
     seq: 7, at: Date.parse(NOW), target: { kind: "model-rule", id: modelRuleId(buildRow) }, project: null, title: "Build", action: "created",
@@ -661,7 +663,7 @@ test.each([
   };
   const plan: HistoryRestorePlan = { request: { seq: 7, mode: "undo" }, token: "tok", git: [],
     items: [{ entry, changes: [], status: "ready", expected: 7 }] };
-  const models = mockModelsApi({ onSet: vi.fn() }).getMockImplementation()!;
+  const models = mockModelsApi({ deleted: true, onSet: vi.fn() }).getMockImplementation()!;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
     if (String(url).includes("/api/change-history/restore-plan")) return answer(plan);
     if (String(url).includes("/api/change-history/restore")) return problemResponse("invalid_input", "Refused", detail);

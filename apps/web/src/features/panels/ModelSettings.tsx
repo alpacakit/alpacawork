@@ -90,7 +90,7 @@ import type { StackKind } from './AiStack';
 import { activeStackRows, writtenRows } from './ai-stack-draft';
 import { DeletedModelRows } from './DeletedModelRows';
 import { modelPlaces, ModelRefusalText, refusalDestination, scopeChain } from './model-refusal';
-import { modelSettingsQuery } from './model-settings-query';
+import { deletedModelsQuery, modelSettingsQuery } from './model-settings-query';
 
 type Target = ModelOrderKey['target'];
 type CheckTarget = Extract<Target, { kind: 'check' }>;
@@ -286,15 +286,7 @@ export function ModelSettings({ project, actions, focus, request }: {
   const top = useRef<HTMLDivElement>(null);
   const client = useQueryClient();
   const query = useQuery({ ...modelSettingsQuery(root, scope), refetchOnWindowFocus: !drafts.size });
-  const deleted = useQuery({
-    queryKey: ['model-settings', root, scope, 'deleted'],
-    enabled: showDeleted,
-    queryFn: ({ signal }) => api.request(
-      commandRoute('model/rules/list') + '?' + new URLSearchParams({ deleted: 'true', ...(scope && { project: scope }) }),
-      modelRulesReadResultSchema,
-      signal,
-    ),
-  });
+  const deleted = useQuery({ ...deletedModelsQuery(root, scope), enabled: showDeleted });
   const editor = query.data?.editor;
   const savedPreviews = useMemo(() => new Map(editor?.previews.map(({ key, first }) => [modelRuleId(key), first])), [editor]);
   const ruleViews = useMemo(() => [...query.data?.rows ?? [], ...editor?.related ?? []], [query.data, editor]);
