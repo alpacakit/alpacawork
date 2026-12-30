@@ -115,8 +115,10 @@ function VideoSpeed({ speed, choose, className }: { speed: number; choose: (spee
 
 /** A control over the picture: round and white; a finger's reach runs on past it (`touch-target`). It stands on a `ground` of its own or shares one. */
 const face = "size-9 focus-inset rounded-full text-current hover:bg-current/15 hover:text-current focus-visible:outline-current pointer-coarse:size-10";
+/** Two that share a ground stand closer in a narrow row, so that a long recording's whole time fits beside them. */
+const sharedFace = cn(face, "tightrow:pointer-coarse:w-9");
 /** What tells controls from the picture under them, whatever it shows: dark enough for white on a white picture. */
-const ground = "flex flex-none items-center rounded-full bg-scrim/70 group-data-shown/controls:pointer-events-auto";
+const ground = "flex flex-none items-center rounded-full bg-scrim/70 ring-1 ring-current/15 ring-inset group-data-shown/controls:pointer-events-auto";
 
 /**
  * A Task video's controls, over the foot of its picture: the same in a body and in the viewer. Each group stands on its
@@ -135,7 +137,11 @@ export function VideoControls({ src, shown, look, act, grow, viewer, paged }: {
   const quiet = look.muted || look.volume === 0;
   /** An icon's name, and at its tip's end the key that does the same. */
   const named = (label: string, key: string, shortcut = key) => ({ "aria-label": label, title: label, ...tipKey(key), "aria-keyshortcuts": shortcut });
-  return <div data-video-controls data-shown={shown || undefined} aria-busy={look.waiting || undefined}
+  return <>
+  {/* Said over the picture whether the controls stand there or not; a wait too short to notice shows none. */}
+  {look.waiting && <span data-video-waiting aria-hidden="true" className="pointer-events-none absolute inset-0 grid animate-fade place-items-center text-white [animation-delay:var(--motion-slow)]">
+    <span className="grid place-items-center rounded-full bg-scrim/70 p-1"><Icon name="pending" className="size-8 animate-spin [stroke-width:1.25]" /></span></span>}
+  <div data-video-controls data-shown={shown || undefined} aria-busy={look.waiting || undefined}
     className="group/controls pointer-events-none absolute inset-0 flex flex-col justify-end px-2 pb-2 text-sm text-white opacity-0 transition-opacity duration-(--motion-fast) [container:media-row/size] data-shown:opacity-100">
     <VideoSeek src={src} name="seek" data-video-seek aria-label={t("imageSlider.seek")} aria-valuetext={known ? `${timeWords} / ${durationWords}` : timeWords}
       max={look.duration ?? 0} step="any" value={known ? time : 0} pace={look.paused || look.waiting ? 0 : look.speed} disabled={!known}
@@ -143,10 +149,7 @@ export function VideoControls({ src, shown, look, act, grow, viewer, paged }: {
     <div className="flex items-center gap-2 tightrow:gap-1">
       <span className={ground}>
         <Button type="button" variant="quiet" size="icon" data-video-play {...named(look.paused ? t("imageSlider.play") : t("imageSlider.pause"), "Space")}
-          onClick={act.toggle} className={cn("relative", face)}><Icon name={look.paused ? "play" : "pause"} />
-          {/* A ring round it while the video waits for its data; a wait too short to notice shows none. */}
-          {look.waiting && <span data-video-waiting aria-hidden="true" className="absolute inset-0 grid animate-fade place-items-center [animation-delay:var(--motion-slow)]">
-            <Icon name="pending" className="size-8 animate-spin [stroke-width:1.25]" /></span>}</Button>
+          onClick={act.toggle} className={face}><Icon name={look.paused ? "play" : "pause"} /></Button>
       </span>
       <span className={ground}>
         <Button type="button" variant="quiet" size="icon" data-video-mute {...named(quiet ? t("imageSlider.unmute") : t("imageSlider.mute"), "M")}
@@ -161,11 +164,12 @@ export function VideoControls({ src, shown, look, act, grow, viewer, paged }: {
         <span>{timeWords}</span>{known && <span className="font-normal opacity-80">/ {durationWords}</span>}
       </span>
       <span className={cn(ground, "ml-auto")}>
-        <VideoSpeed speed={look.speed} choose={act.setSpeed} className={face} />
+        <VideoSpeed speed={look.speed} choose={act.setSpeed} className={sharedFace} />
         <VideoKeys viewer={viewer} paged={paged} duration={look.duration} grow={grow.label} className={cn(face, "pointer-coarse:hidden")} />
-        <Button type="button" variant="quiet" size="icon" data-video-grow {...grow.props} {...named(grow.label, "F")} onClick={grow.act} className={face}>
+        <Button type="button" variant="quiet" size="icon" data-video-grow {...grow.props} {...named(grow.label, "F")} onClick={grow.act} className={sharedFace}>
           <Icon name="expand" /></Button>
       </span>
     </div>
-  </div>;
+  </div>
+  </>;
 }

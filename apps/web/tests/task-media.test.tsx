@@ -288,12 +288,41 @@ test("the controls stand over a stopped video, and over a playing one only while
   // Lying still on a button, the mouse keeps it there for its next click.
   const mute = screen.getByRole("button", { name: "Mute" });
   fireEvent.pointerMove(mute, mouse); pass(9000); expect(shown()).toBe(true);
-  act(() => { fireEvent.pointerDown(mute, mouse); fireEvent.mouseDown(mute); fireEvent.click(mute); }); pass(9000); expect(shown()).toBe(true);
+  act(() => { fireEvent.pointerDown(mute, mouse); fireEvent.mouseDown(mute); fireEvent.pointerUp(mute, mouse); fireEvent.click(mute); }); pass(9000); expect(shown()).toBe(true);
   fireEvent.pointerLeave(frame, mouse); pass(200); expect(shown()).toBe(false);
   fireEvent.keyDown(frame, { key: "ArrowRight" }); expect(shown()).toBe(true);
   pass(3100); expect(shown()).toBe(false);
   await act(async () => { fireEvent.click(element()); });
   expect([element().paused, shown()]).toEqual([true, true]);
+});
+
+test("a control pressed with the pointer stays while it is held, and then leaves with the rest", async () => {
+  const { frame, shown, pass } = await playingVideo("held.webm");
+  const seek = screen.getByRole("slider", { name: "Playback position" });
+  for (const pointerType of ["mouse", "touch"]) {
+    act(() => { fireEvent.pointerDown(seek, { pointerType }); });
+    expect(document.activeElement).toBe(seek);
+    fireEvent.pointerLeave(frame, { pointerType }); pass(9000); expect(shown()).toBe(true);
+    fireEvent.pointerUp(document.body, { pointerType }); pass(6100); expect(shown()).toBe(false);
+  }
+  // A key moves the bar the pointer left the focus on; only the keyboard's own walk to a control keeps it there.
+  document.documentElement.dataset.input = "keyboard";
+  onTestFinished(() => { delete document.documentElement.dataset.input; });
+  fireEvent.keyDown(seek, { key: "ArrowRight" }); expect(shown()).toBe(true);
+  pass(6100); expect(shown()).toBe(false);
+  act(() => screen.getByRole("button", { name: "Mute" }).focus()); pass(9000); expect(shown()).toBe(true);
+});
+
+test("a video that waits for its data says so while its controls are away", async () => {
+  const { frame, shown, pass } = await playingVideo("waits.webm");
+  pass(3100); expect(shown()).toBe(false);
+  expect(frame.querySelector("[data-video-waiting]")!.closest("[data-video-controls]")).toBeNull();
+});
+
+test("the black beside a picture takes a press as the picture does", async () => {
+  const { frame } = await playingVideo("beside.webm");
+  await act(async () => { fireEvent.pointerDown(frame, { pointerType: "mouse" }); fireEvent.click(frame); });
+  expect(element().paused).toBe(true);
 });
 
 test("a finger's first tap on a playing video brings its controls, and the next one pauses it", async () => {

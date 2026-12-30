@@ -62,7 +62,7 @@ export function MediaRange({ value, max, pace = 0, className, disabled, ...input
       </span>
     </span>
     {/* As wide as the knob's way, so that its own width is how far it goes. */}
-    <span ref={knob} aria-hidden="true" className="pointer-events-none absolute left-[11px] right-0 flex justify-end drop-shadow-media peer-focus-visible:*:outline-2" style={place}>
+    <span ref={knob} aria-hidden="true" className="pointer-events-none absolute left-[11px] right-0 flex justify-end drop-shadow-media keys:peer-focus-visible:*:outline-2" style={place}>
       <span className="size-[11px] flex-none rounded-full bg-current outline-offset-2 outline-current" />
     </span>
   </span>;
