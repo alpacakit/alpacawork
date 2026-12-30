@@ -12,7 +12,8 @@ import { attachmentBytes, DEFAULT_LIMITS, modelRulesResultSchema, serverSettings
 import { taskRowFields, type ProjectedIndexDTO, type LiveRunDTO, type LiveTurnStartDTO, type TaskProjectedFilesDTO } from "@alpacawork/contract/control";
 import { childProgress, childrenOf, descendants, indexTasks, pathTo, withinProjectFilter, type TaskIndex } from "@/domain/tasks";
 import { startOrderOf, waitersOf, type StartOrder } from "@/domain/start-order";
-import { agentProfilesFor, api, readAgentLimits, resources } from "./resources";
+import { agentProfilesFor, api, indexKey, readAgentLimits, resources } from "./resources";
+import { queryClient } from "./query-client";
 export { api } from "./resources";
 import { rowTask } from "./map";
 import { sameItems, useFrameSelector, useWorkspaceSelector, type WorkspaceData } from "./workspace-store";
@@ -353,6 +354,8 @@ export function useServerTask(id: string | null | undefined): Task | undefined {
  * (the header is drawn before it).
  */
 export const useProjects = () => useFrameSelector((data) => data?.info.projects ?? NO_PROJECTS);
+/** The projects as last read, for an action outside drawing. */
+export const currentProjects = () => queryClient.getQueryData<ProjectedIndexDTO>(indexKey)?.projects ?? [];
 /** The project what is shown is of: the one chosen, or the only one there is; null shows several. */
 export function useProjectInView(): string | null {
   const projects = useProjects(), chosen = useViewStore((state) => state.project);

@@ -9,9 +9,9 @@ import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import { useLayoutEffect } from 'react';
 import { draftKey, useDraftStore, writeDrafts, type DraftEntry } from '@/features/forms/draft-store';
-import { useWorkspaceInfo } from '@/data/queries';
+import { currentProjects, useWorkspaceInfo } from '@/data/queries';
 import { useConversation, type AnswerAt, type FocusAt } from '../coordinator';
-import { NARROW_QUERY } from '@/state/view-store';
+import { NARROW_QUERY, useViewStore } from '@/state/view-store';
 import { documentSchema, draftDocument, emptyDocument, hasReaderOperation, inlines, replyTo, taskLabel, sameAnswer, type AutomationBadge, type Document, type Inline } from './document';
 import { deviceValue, jsonCodec } from '@/lib/device-storage';
 import { notify } from '@/lib/notify';
@@ -318,6 +318,7 @@ export function requestFits(): boolean {
   notify.info(i18n.t('ui:coordinatorCard.filesSending'));
   return false;
 }
+const projectInView = () => currentProjects().find(({ id }) => id === useViewStore.getState().project) ?? null;
 /**
  * A whole request (`guide`'s, or one a screen offers to ask) put in the input by itself: an example or an earlier
  * request there is replaced, and the person's own writing is set aside first. False when it was not put in.
@@ -326,7 +327,7 @@ export function requestInDraft(words: string, guide = ''): boolean {
   const { root, conversation } = useConversation.getState();
   const key = draftKey(root, 'coordinator', conversation?.id ?? 'loading');
   if (!writableEntry(key) || !requestFits()) return false;
-  const { values, aside } = replaced(currentInputDraftValues(key), wordsLine(words), guide, inputSetAside.get());
+  const { values, aside } = replaced(currentInputDraftValues(key), wordsLine(words), guide, inputSetAside.get(), projectInView());
   if (aside) inputSetAside.set(aside);
   mutateInput(key, () => values);
   focusCoordinator();

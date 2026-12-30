@@ -6,7 +6,7 @@ import type { ReaderCard } from "@/features/reader/next-question";
 
 /**
  * The settings' tabs in the order shown: the app as a whole, what the AI works with, projects, notifications and
- * phone, then this PC and updates. The settings open on the first one until another has been picked.
+ * phone, then this PC and updates. The settings open on the first one unless the opening names another.
  * Resources can be opened from its banner and its push, Projects from the archive notices.
  */
 export const SETTINGS_TABS = ["general", "ai", "models", "skills", "snippets", "checks", "policy", "projects", "notifications", "apps", "host", "update"] as const;
@@ -59,8 +59,6 @@ type DialogState = {
    * step of the browser's history (`settingsAddress`).
    */
   behind: OpenDialog | null;
-  /** The tab the settings were last on; the gear opens there. */
-  settingsTab: SettingsTab;
   /** Shows another tab of the settings, or of the project's settings, that are open. */
   showSettingsTab: (tab: SettingsTab) => void;
   showProjectTab: (tab: ProjectTab) => void;
@@ -152,19 +150,18 @@ export const useDialogStore = create<DialogState>((set, get) => {
 
   return {
     ...CLOSED,
-    settingsTab: SETTINGS_TABS[0],
-    showSettingsTab: (tab) => navigate(() => set(({ dialog }) => ({ settingsTab: tab,
-      ...dialog?.kind === "settings" && dialog.tab !== tab ? { dialog: { ...dialog, tab, focus: undefined } } : {} }))),
+    showSettingsTab: (tab) => navigate(() => set(({ dialog }) => dialog?.kind === "settings" && dialog.tab !== tab
+      ? { dialog: { ...dialog, tab, focus: undefined } } : {})),
     showProjectTab: (tab) => navigate(() => set(({ dialog }) => dialog?.kind === "project" && dialog.tab !== tab
       ? { dialog: { ...dialog, tab, focus: undefined } } : {})),
     showSettingsAt: (address) => set((state) => {
       if (openSettingsAddress(state) === address) return state;
       const next = settingsAt(address);
-      return next ? { ...opened(next), ...next.kind === "settings" && { settingsTab: next.tab } } : CLOSED;
+      return next ? opened(next) : CLOSED;
     }),
     openRun: (target) => openModal({ kind: "run", ...target }),
     open: (kind, options) => kind === "settings"
-      ? openPage({ kind, ...options, tab: options?.tab ?? get().settingsTab })
+      ? openPage({ kind, ...options, tab: options?.tab ?? SETTINGS_TABS[0] })
       : openModal({ kind }),
     openProject: (project, at) => openPage({ kind: "project", project, ...(at === "policy" ? { focus: at } : { tab: at }), request: 0 }),
     openInput: (input) => leaveDialog(() => navigate(() => set({ dialog: { kind: "input", ...input }, behind: null }))),
@@ -200,7 +197,7 @@ guardPersonMove((move) => {
 });
 
 /**
- * Opens the settings: at `tab`, or left out, at the tab they were last on; `focus` brings that part into view.
+ * Opens the settings: at `tab`, or left out, at the first one; `focus` brings that part into view.
  */
 export const openSettings = (tab?: SettingsTab, focus?: SettingsFocus) =>
   useDialogStore.getState().open("settings", tab ? { tab, ...focus ? { focus } : {} } : undefined);

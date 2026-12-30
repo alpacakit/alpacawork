@@ -288,12 +288,12 @@ export type GuideDefinition = {
 };
 
 /**
- * What a walkthrough changes for the person, as a picture (StoryPicture): what they do again and again `now`, and the
- * same work `then`, under the `rule` registered once (none where only who does it changes); or the steps of a way of
- * working, one after another (`flow`).
+ * What a walkthrough changes for the person, as a picture (StoryPicture): one example of what is said and done `now`, and
+ * the same work `then`, in order. Each line is said by the person or an AI, done by the person's
+ * own `hand` and said to no one, or done by what was `set` once.
  */
-export type StoryCard = { title: string; note?: string };
-export type GuideStory = { now: readonly StoryCard[]; rule?: StoryCard; then: readonly StoryCard[] } | { flow: readonly string[] };
+export type StoryLine = { by: "you" | "ai" | "hand" | "set"; name: string; says: string };
+export type GuideStory = { now: readonly StoryLine[]; then: readonly StoryLine[] };
 
 /**
  * A part's selector, with each `{kind}` in it filled with the ID of what was made of that kind; null while there is
@@ -335,6 +335,10 @@ export function askOnHome(request: string): boolean {
 }
 /** A step's words, followed by what becomes of the person's own writing while it is, or is about to be, set aside. */
 export const withDraftKept = (t: TFunction, words: string, kept: boolean) => kept ? t("tree:guide.draftKept", { words }) : words;
+
+/** What a guide gone through in the practice project says while another is in view (GuideDefinition.practice). */
+export const wayToPractice = (id: string): GuideStep => ({ id: `${id}-away`, part: "input", ...AT_INPUT, align: "end", when: () => true,
+  action: { label: t => t("tree:guide.toPractice"), run: () => inPractice(), primary: true }, say: t => t("tree:guide.tour.away", { project: SAMPLE_PROJECT_NAME }) });
 
 /** A step looking at what was made; `of`: which kind of it, where not the first. */
 type Look = Omit<GuideStep, "when"> & { part: GuidePart; when?: GuideStep["when"]; of?: RecordKind };
@@ -408,8 +412,6 @@ export function tour({ id, offer, screen, practice, beats, end }: {
         ...run && { action: { label: t => t("tree:guide.open"), run: (_t, f) => { const made = f.made[kind]; if (made) run(made); } } } };
     }
   };
-  const away: GuideStep = { id: `${id}-away`, part: "input", ...AT_INPUT, align: "end", when: () => true,
-    action: { label: t => t("tree:guide.toPractice"), run: inPractice, primary: true }, say: t => t("tree:guide.tour.away", { project: SAMPLE_PROJECT_NAME }) };
   const steps: readonly GuideStep[] = [
     // A Task the request made may ask back: its question, or its row while the question is not open.
     // A question that came back is the person's to answer before anything more happens; not while what they just sent is
@@ -422,7 +424,7 @@ export function tour({ id, offer, screen, practice, beats, end }: {
     ...beats.flatMap(round),
     { id: `${id}-end`, part: "input", ...AT_INPUT, align: "end", past: cameToNothing(beats.length), when: () => true, last: true, anywhere: true, leave: showHome, ...end },
   ];
-  return { id, kind: "course", offer, screen, practice: practice && away, achieved: f => !!f.made[target],
+  return { id, kind: "course", offer, screen, practice: practice && wayToPractice(id), achieved: f => !!f.made[target],
     makes: [...new Set([...beats.flatMap(beat => beat.makes), "question" as const, "failed" as const])], steps };
 }
 
@@ -436,6 +438,13 @@ export function newRound(stage: Started, makes: readonly RecordKind[] = []): Sta
   return { ...kept, at: Date.now(), intro: true, ...left.length && { made: Object.fromEntries(left) } };
 }
 type Started = Extract<GuideStage, { stage: "started" }>;
+/** A stage whose request has not gone out, back from sending it to asking for it: what the input holds now is not the person writing. */
+export function askingAgain({ steps }: GuideDefinition, stage: Started): Started {
+  const at = steps.findIndex(step => step.id === stage.cursor), ask = steps[at - 1];
+  if (!ask?.fresh) return at < 0 || steps[at]!.fresh ? { ...stage, intro: true } : stage;
+  const { active: _, ...rest } = stage;
+  return { ...rest, seen: stage.seen.filter(id => id !== ask.id), cursor: ask.id, intro: true };
+}
 
 const completed = (step: GuideStep, f: GuideFacts) => step.until ? f.on(step.until) : !!step.completed?.(f);
 const comesRound = (step: GuideStep, f: GuideFacts) => step.until ? !f.on(step.until) && step.when(f) : !!step.repeatWhen?.(f);
@@ -467,7 +476,10 @@ export function advanceGuide(guide: GuideDefinition, f: GuideFacts, presented: s
   const progress = headOf(guide, f, presented);
   const instead = (entry: GuideStep | null) => ({ ...progress, entry, again: false, acknowledge: false });
   if (f.soon) return instead(null);
-  return guide.practice && f.away && progress.entry && !progress.entry.anywhere ? instead(guide.practice) : progress;
+  if (!guide.practice || !f.away) return progress;
+  // What is written while elsewhere is about the work there.
+  const next = progress.next.stage === "started" && !f.sent ? askingAgain(guide, progress.next) : progress.next;
+  return { ...(progress.entry && !progress.entry.anywhere ? instead(guide.practice) : progress), next };
 }
 
 /** Whether what the guide is for has come of it: it is cleared from its last words on, however they are put away. */

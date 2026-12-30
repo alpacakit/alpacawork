@@ -236,7 +236,7 @@ const scopedSettingsHelp = `scoped lists ${SCOPED_SETTING_KEYS.join(', ')} with 
 const snippetHelp = `A snippet is a text the user calls in the input by typing ${SNIPPET_MARK} and its key, or the start of its text when it has no key; the text goes into the input as it is. ` +
   `${SNIPPET_PLACEHOLDER} in the text is a part the user fills in each time: Tab, or pressing the part, selects it for the user to type over. ` +
   'category sorts snippets for the list; one exists while a snippet names it. Keys that differ only in letter case or width are the same key. ' +
-  'uses counts how often the user put a snippet into the input; unseen marks one an AI added that the user has not seen in a list yet; auto marks for good one an AI added on its own judgment (without --source instruction), and the user\'s lists show it so. The lists show unseen ones first, then by uses, then the latest added first.';
+  'uses counts how often the user put a snippet into the input; unseen marks one an AI added that the user has not seen in a list yet; auto marks for good one an AI added on its own judgment (without --source instruction), and the user\'s lists show it so; addedAt is when it was added. The input\'s ; list shows first those added in the last three days or unseen, the latest added leading, then the rest by uses. Settings shows unseen ones first in each category, then by uses. Those used as often go by the latest added first.';
 
 type CommandKind = 'read' | 'write' | 'run';
 export type FileBinding = {

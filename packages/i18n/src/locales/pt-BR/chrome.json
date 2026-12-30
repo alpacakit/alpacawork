@@ -30,7 +30,7 @@
     "button": "Como usar",
     "child": "O resultado de uma subtarefa vai para o responsável da tarefa pai, não para você.",
     "coordinator": "Transforma o que você pede em tarefas e as passa para responsáveis.",
-    "member": "Uma IA que ajuda o responsável. Faz o trabalho que recebe e devolve o resultado a ele.",
+    "member": "Uma IA que ajuda o responsável quando necessário. Faz o trabalho que recebe e devolve o resultado a ele.",
     "owner": "A IA encarregada de uma tarefa. Faz o trabalho, envia perguntas e relatórios para você e divide trabalhos grandes em subtarefas.",
     "title": "Papéis da IA",
     "request": "Não sabe o que pedir primeiro?",

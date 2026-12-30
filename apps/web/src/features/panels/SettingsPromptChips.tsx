@@ -13,8 +13,8 @@ export function SettingsPromptChips({ guidance, className }: { guidance: ReturnT
     <ul className="m-0 flex min-w-0 list-none flex-wrap items-center gap-2 p-0 [--touch-room-y:4px]">
       {guidance.examples.map(({ label, words }) => <li key={words} className="min-w-0 max-w-full">
         <Button type="button" variant="outline" size="small" title={label === words ? undefined : words}
-          className="max-w-full text-start" onClick={() => exampleInDraft(words)}>
-          <span dir="auto" className="min-w-0 truncate">{label}</span>
+          className="max-w-full whitespace-normal text-start" onClick={() => exampleInDraft(words)}>
+          <span dir="auto" className="min-w-0 wrap-anywhere [word-break:auto-phrase]">{label}</span>
           <Icon name="edit" aria-hidden className="size-3 flex-none translate-y-[0.5px] text-soft" />
         </Button>
       </li>)}

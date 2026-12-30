@@ -23,7 +23,7 @@ for (const manager of ['systemd', 'launchd'] as const) test(`local service comma
   const definition = serviceDefinition(record, path);
   const native = manager === 'systemd' ? systemdDefinition(definition) : launchdDefinition(definition);
   const mutations: string[][] = [];
-  let running = false, loaded = manager === 'systemd', unavailable = false;
+  let running = false, loaded = manager === 'systemd', disabled = true, unavailable = false;
   const domain = `gui/${record.owner}`, target = `${domain}/${name}`;
   const ok = (stdout = '') => ({ status: 0, stdout });
   const missingJob = { status: 113, stdout: '', stderr: 'Could not find service' };
@@ -53,10 +53,13 @@ for (const manager of ['systemd', 'launchd'] as const) test(`local service comma
     mutations.push(args);
     if (args[0] === 'bootstrap') {
       assert.deepEqual(args, ['bootstrap', domain, native.path]);
+      // An earlier `launchctl disable` outlives the job and its plist; the real launchd then refuses this call.
+      if (disabled) return { status: 5, stdout: '', stderr: 'Bootstrap failed: 5: Input/output error' };
       loaded = running = true;
     } else {
       assert.equal(args.at(-1), target);
-      if (args[0] === 'bootout') loaded = running = false;
+      if (args[0] === 'enable') disabled = false;
+      else if (args[0] === 'bootout') loaded = running = false;
       else {
         assert.equal(args[0], 'kickstart');
         assert(loaded, 'must load the saved job before starting it');
@@ -80,7 +83,7 @@ for (const manager of ['systemd', 'launchd'] as const) test(`local service comma
   assert.doesNotMatch(stopped.message, /http:\/\//);
   assert.equal(run('start').ok, true);
   assert.deepEqual(mutations.splice(0), manager === 'systemd' ? [['--user', 'start', name]]
-    : [['bootstrap', domain, native.path], ['kickstart', target]]);
+    : [['enable', target], ['bootstrap', domain, native.path], ['kickstart', target]]);
   assert(run('status').message.includes(`http://127.0.0.1:${port}`));
   assert.equal(run('start').ok, true);
   assert.deepEqual(mutations, [], 'status and start on a running service must leave it running');
@@ -89,7 +92,7 @@ for (const manager of ['systemd', 'launchd'] as const) test(`local service comma
   assert.deepEqual(run('status'), stopped);
   assert.equal(run('restart').ok, true);
   assert.deepEqual(mutations.splice(0), manager === 'systemd' ? [['--user', 'restart', name]]
-    : [['bootstrap', domain, native.path], ['kickstart', '-k', target]]);
+    : [['enable', target], ['bootstrap', domain, native.path], ['kickstart', '-k', target]]);
   assert(run('status').message.includes(`http://127.0.0.1:${port}`));
 
   if (manager === 'systemd') {

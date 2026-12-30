@@ -996,8 +996,14 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
         for (const each of anchors) each.offset = topIn(each.row) - col.top;
       },
     };
+    // One press can close a part out of sight and one in sight, both over what was pressed: the pressed row stays the one
+    // held, as it stands below the row seen next to the part out of sight.
+    const keepRow = (row: HTMLElement) => {
+      const pressedBelow = pressed && live(pressed) && row.compareDocumentPosition(pressed) & Node.DOCUMENT_POSITION_FOLLOWING;
+      if (!pressedBelow) press(row);
+    };
     col.stopFoldAnchor = registerFoldAnchor(area, {
-      pinnedRow, keepRow: press, onHeightCommit, footScroll,
+      pinnedRow, keepRow, onHeightCommit, footScroll,
       foldsWhereSeen: !!foldFlow,
     });
     const stopMutations = observeSubtree(area, records => {

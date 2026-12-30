@@ -110,7 +110,7 @@ async function fixture(t: TestContext, manager: typeof MANAGERS[number], approve
     if (verb === 'print') return target === `gui/${process.getuid!()}` ? ok : registered ? { ...ok, stdout: `path = ${file}\n${running ? 'pid = 4242\n' : ''}` } : { status: 113, stdout: '', stderr: 'Could not find service' };
     if (!changes(verb!)) return { ...ok, status: 1 };
     if (verb === 'bootstrap') { registered = true; start(); } else if (verb === 'bootout') { registered = false; stop(); } else if (verb === 'kickstart') start();
-    else throw new Error(`Unexpected launchctl ${args.join(' ')}`);
+    else if (verb !== 'enable') throw new Error(`Unexpected launchctl ${args.join(' ')}`);
     return ok;
   };
   const previous = platform.service;

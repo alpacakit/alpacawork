@@ -7,7 +7,7 @@ import { useConversation } from "@/features/coordinator/coordinator";
 import { requestInDraft } from "@/features/coordinator/editor/draft";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
-import { AT_INPUT, tour, withDraftKept, type GuideDefinition, type GuideFacts, type StoryCard } from "./guide-definition";
+import { AT_INPUT, tour, wayToPractice, withDraftKept, type GuideDefinition, type GuideFacts, type GuideStory, type StoryLine } from "./guide-definition";
 
 /**
  * Every guide, each one object. To add one: write it here, its words in the locales, and `data-*` on what it points at
@@ -41,12 +41,13 @@ export const firstRequest = (t: TFunction) => t("tree:guide.example");
 /**
  * The first request, from sending it to its result. A new person's first look: on the welcome, with no Task in the whole
  * workspace (not someone with work elsewhere opening an empty project); begun on a phone, it goes on on a computer, and
- * the welcome offers its request there.
+ * the welcome offers its request there. Begun from How to use at any time later, so it too keeps to the practice project.
  */
 export const FIRST_GUIDE: GuideDefinition = {
   id: "computer",
   kind: "course",
   on: "computer",
+  practice: wayToPractice("computer"),
   starts: at => at.welcome && at.tasks === 0,
   offer: { level: "first", name: t => t("chrome:course.name.computer"), does: does("computer"), trouble: t => t("chrome:howItWorks.request"), gain: t => t("chrome:howItWorks.requestLead"),
     cleared: t => t("chrome:howItWorks.requestCleared", { section: reviewTab(t) }), minutes: 4, request: firstRequest },
@@ -76,7 +77,7 @@ export const FIRST_GUIDE: GuideDefinition = {
     say: t => t("tree:guide.say.result"), again: t => t("tree:guide.again.result") },
   { id: "accept", turn: true, part: "finish", side: "top", align: "end", repeatWhen: f => openTurn(f, "result") && !f.drafting, when: f => openTurn(f, "result") && !f.drafting,
     say: t => t("tree:guide.say.accept"), again: t => t("tree:guide.again.accept") },
-  { id: "end", closing: true, last: true, part: "input", ...AT_INPUT, align: "end", when: () => true, say: t => t("tree:guide.say.end") },
+  { id: "end", closing: true, last: true, anywhere: true, part: "input", ...AT_INPUT, align: "end", when: () => true, say: t => t("tree:guide.say.end") },
   ],
 };
 
@@ -102,8 +103,12 @@ const PHONE_GUIDE: GuideDefinition = {
   ],
 };
 
-/** Words quoted and repeated on a story's three cards. */
-const thrice = (card: StoryCard): readonly StoryCard[] => [card, card, card];
+/** The lines of a story's example (GuideStory): the person's, an AI's, and what something set once does. */
+const you = (t: TFunction, says: string, name = t("reader:reportFeed.row.tag.you")): StoryLine => ({ by: "you", name, says });
+const ai = (t: TFunction, says: string, name = t("tree:guide.story.ai")): StoryLine => ({ by: "ai", name, says });
+const set = (name: string, says: string): StoryLine => ({ by: "set", name, says });
+/** What the check made of a finding does from then on. */
+const checked = (t: TFunction) => set(t("tree:guide.story.check"), t("tree:guide.story.dated"));
 
 /** Opening the Task a round made, once its report is in. */
 const MADE_REPORT = { part: "madeTask", until: "openTask", side: "bottom", align: "start", say: (t: TFunction) => t("tree:guide.tour.taskOpen") } as const;
@@ -121,8 +126,10 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
   tour({
     id: "snippet", practice: true,
     offer: { level: "rules", name: t => t("chrome:course.name.snippet"), does: does("snippet"),
-      story: t => ({ now: thrice({ title: t("tree:guide.story.request"), note: t("tree:guide.story.longRequest") }),
-      rule: { title: t("tree:guide.story.snippet"), note: t("tree:guide.story.snippetName") }, then: thrice({ title: SNIPPET_MARK }) }),
+      story: t => {
+        const words = t("tree:guide.story.statusWords"), done = ai(t, t("tree:guide.story.summed"));
+        return { now: [you(t, words), done], then: [you(t, t("tree:guide.story.snippetCall", { mark: SNIPPET_MARK })), set(t("tree:guide.story.snippet"), words), done] };
+      },
       trouble: t => t("chrome:howItWorks.snippet"), gain: t => t("chrome:howItWorks.snippetLead", { mark: SNIPPET_MARK }),
       cleared: t => t("chrome:howItWorks.snippetCleared", { mark: SNIPPET_MARK }), minutes: 3 },
     beats: [
@@ -137,8 +144,10 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
   tour({
     id: "policy", practice: true,
     offer: { level: "rules", name: t => t("chrome:course.name.policy"), does: does("policy"),
-      story: t => ({ now: thrice({ title: t("tree:guide.story.request"), note: t("tree:guide.story.countAsked") }),
-      rule: { title: t("tree:guide.story.policy"), note: t("tree:guide.story.count") }, then: thrice({ title: t("tree:guide.story.request") }) }),
+      story: t => {
+        const counted = ai(t, t("tree:guide.story.counted"));
+        return { now: [you(t, t("tree:guide.story.listCounted")), counted], then: [you(t, t("tree:guide.story.list")), set(t("tree:guide.story.policy"), t("tree:guide.story.countFirst")), counted] };
+      },
       trouble: t => t("chrome:howItWorks.policy"), gain: t => t("chrome:howItWorks.policyLead"),
       cleared: t => t("chrome:howItWorks.policyCleared"), minutes: 3 },
     beats: [
@@ -151,8 +160,8 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
   tour({
     id: "checks", practice: true,
     offer: { level: "rules", name: t => t("chrome:course.name.checks"), does: does("checks"),
-      story: t => ({ now: thrice({ title: t("tree:guide.story.result"), note: t("tree:guide.story.dateAsked") }),
-      rule: { title: t("tree:guide.story.check"), note: t("tree:guide.story.dated") }, then: thrice({ title: t("tree:guide.story.checked") }) }),
+      story: t => ({ now: [ai(t, t("tree:guide.story.pageDone")), you(t, t("tree:guide.story.dateAsked")), ai(t, t("tree:guide.story.fixed"))],
+      then: [ai(t, t("tree:guide.story.pageMade")), set(t("tree:guide.story.check"), t("tree:guide.story.dateMissing")), ai(t, t("tree:guide.story.dateAdded"))] }),
       trouble: t => t("chrome:howItWorks.checks"), gain: t => t("chrome:howItWorks.checksLead"),
       cleared: t => t("chrome:howItWorks.checksCleared"), minutes: 4 },
     beats: [{
@@ -171,10 +180,10 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
     id: "model", practice: true,
     offer: { level: "rules", name: t => t("chrome:course.name.model"), does: does("model"),
       story: t => {
-      const works = [t("tree:guide.story.research"), t("tree:guide.story.copy"), t("tree:guide.story.design")] as const;
-      const strong = t("tree:guide.story.strong"), fast = t("tree:guide.story.fast");
-      return { now: works.map(title => ({ title, note: strong })), then: works.map((title, at) => ({ title, note: at < 1 ? fast : strong })) };
-    },
+        const asked = you(t, t("tree:guide.story.research"));
+        return { now: [asked, ai(t, t("tree:guide.story.researched"), t("tree:guide.story.strong"))],
+          then: [asked, set(t("tree:guide.story.models"), t("tree:guide.story.researchFast")), ai(t, t("tree:guide.story.researched"), t("tree:guide.story.fast"))] };
+      },
       trouble: t => t("chrome:howItWorks.model"), gain: t => t("chrome:howItWorks.modelLead"),
       cleared: t => t("chrome:howItWorks.modelCleared"), minutes: 2 },
     beats: [{
@@ -188,14 +197,15 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
   tour({
     id: "review", practice: true,
     offer: { level: "rules", name: t => t("chrome:course.name.review"), does: does("review"),
-      story: t => ({ flow: [t("tree:guide.story.make"), t("tree:guide.story.otherModel"), t("tree:guide.story.fix"), t("tree:guide.story.report")] }),
+      story: t => ({ now: [ai(t, t("tree:guide.story.pageDone")), you(t, t("tree:guide.story.totalAsked")), ai(t, t("tree:guide.story.fixed"))],
+      then: [ai(t, t("tree:guide.story.pageMade")), set(t("tree:guide.story.otherAi"), t("tree:guide.story.totalWrong")), ai(t, t("tree:guide.story.totalFixed"))] }),
       trouble: t => t("chrome:howItWorks.review"), gain: t => t("chrome:howItWorks.reviewLead"),
       cleared: t => t("chrome:howItWorks.reviewCleared"), minutes: 5,
       tips: [{ label: t => t("chrome:howItWorks.twoModels"), request: t => t("tree:guide.twoModelsRequest") }] },
     beats: [
       { request: t => t("tree:guide.reviewRequest"), ask: { say: t => t("tree:guide.tour.reviewAsk") }, wait: t => t("tree:guide.tour.reviewWait"), makes: ["policy"] },
       { request: t => t("tree:guide.reviewedRequest"), ask: { say: t => t("tree:guide.tour.reviewUse") }, wait: t => t("tree:guide.tour.reviewedWait"), makes: ["task"], open: MADE_REPORT,
-        looks: reported("review", t => t("tree:guide.tour.reviewReport")) },
+        looks: reported("review", t => t("tree:guide.tour.reviewReport", { details: t("reader:turns.work") })) },
     ],
     end: { say: t => t("tree:guide.tour.reviewEnd") },
   }),
@@ -203,7 +213,8 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
   tour({
     id: "conversations",
     offer: { level: "rules", name: t => t("chrome:course.name.conversations"), does: does("conversations"),
-      story: t => ({ flow: [t("tree:guide.story.pastTalk"), t("tree:guide.story.candidates"), t("tree:guide.story.pick"), t("tree:guide.story.check")] }),
+      story: t => ({ now: [you(t, t("tree:guide.story.dateFirst"), t("tree:guide.story.monday")), you(t, t("tree:guide.story.dateSecond"), t("tree:guide.story.wednesday")), you(t, t("tree:guide.story.dateThird"), t("tree:guide.story.friday"))],
+      then: [you(t, t("tree:guide.story.findAsked")), ai(t, t("tree:guide.story.dateFound")), you(t, t("tree:guide.story.register")), checked(t)] }),
       trouble: t => t("chrome:howItWorks.conversations"), gain: t => t("chrome:howItWorks.conversationsLead"),
       cleared: t => t("chrome:howItWorks.conversationsCleared"), minutes: 7, useShown: useConversationSources },
     beats: [{ request: conversationRequest, ask: { say: t => t("tree:guide.tour.conversationsAsk") }, wait: t => t("tree:guide.tour.conversationsWait"), makes: ["task"], open: MADE_REPORT,
@@ -213,8 +224,10 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
   tour({
     id: "automation", practice: true,
     offer: { level: "hands-off", name: t => t("chrome:course.name.automation"), does: does("automation"),
-      story: t => ({ now: thrice({ title: t("tree:guide.story.morning"), note: t("tree:guide.story.sumUpAsked") }),
-      rule: { title: t("tree:guide.story.automation"), note: t("tree:guide.story.daily") }, then: thrice({ title: t("tree:guide.story.summary") }) }),
+      story: t => {
+        const words = t("tree:guide.story.sumUp"), done = ai(t, t("tree:guide.story.summed"));
+        return { now: [you(t, words, t("tree:guide.story.youMorning")), done], then: [set(t("tree:guide.story.automation"), words), done] };
+      },
       trouble: t => t("chrome:howItWorks.automation"), gain: t => t("chrome:howItWorks.automationLead"),
       cleared: t => t("chrome:howItWorks.automationCleared"), minutes: 4,
       tips: [{ label: t => t("chrome:howItWorks.failures"), request: t => t("tree:guide.failuresRequest") },
@@ -244,7 +257,8 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
   tour({
     id: "analysis",
     offer: { level: "hands-off", name: t => t("chrome:course.name.analysis"), does: does("analysis"),
-      story: t => ({ flow: [t("tree:guide.story.records"), t("tree:guide.story.proposal"), t("tree:guide.story.fix")] }),
+      story: t => ({ now: [{ by: "hand", name: t("tree:guide.story.byHand"), says: t("tree:guide.story.wonder") }],
+      then: [you(t, t("tree:guide.story.proposalAsked")), ai(t, t("tree:guide.story.proposal")), you(t, t("tree:guide.story.goAhead")), checked(t)] }),
       trouble: t => t("chrome:howItWorks.analysis"), gain: t => t("chrome:howItWorks.analysisLead"),
       cleared: t => t("chrome:howItWorks.analysisCleared"), minutes: 3,
       tips: [{ label: t => t("chrome:howItWorks.weekly"), request: t => t("tree:guide.weeklyRequest") },
@@ -265,6 +279,16 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
     end: { say: t => t("tree:guide.tour.analysisEnd") },
   }),
 ];
+
+/** One request going from hand to hand, on the page of who does what: who says it to whom, and what. */
+export function rolesStory(t: TFunction): GuideStory["then"] {
+  const one = (role: string) => t("tree:guide.story.aiRole", { role });
+  const role = { you: t("reader:reportFeed.row.tag.you"), coordinator: one(t("reader:reportFeed.row.tag.coordinator")), owner: one(t("reader:reportFeed.row.tag.self")), member: one(t("reader:reportFeed.row.tag.member")) };
+  const to = (from: keyof typeof role, on: keyof typeof role) => `${role[from]} → ${role[on]}`;
+  return [you(t, t("tree:guide.story.pageAsked"), to("you", "coordinator")), ai(t, t("tree:guide.story.handedOn"), to("coordinator", "owner")),
+    ai(t, t("tree:guide.story.helpAsked"), to("owner", "member")), ai(t, t("tree:guide.story.helped"), to("member", "owner")),
+    ai(t, t("tree:guide.story.pageDone"), to("owner", "you"))];
+}
 
 /** Every guide there is, the offered ones in the order they are offered. */
 export const GUIDES: readonly GuideDefinition[] = [FIRST_GUIDE, ...FEATURE_GUIDES, PHONE_GUIDE];

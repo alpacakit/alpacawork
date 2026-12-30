@@ -58,8 +58,9 @@ const readersOf = (reader: string): ReaderSubmission[] => readerSubmissionSchema
 /**
  * `files`: where each of `fixed.attachments` can be read now, in order. A resend's files stay where the input saved
  * them (a cancelled message's folder) until delivery copies them under its own ID, so its row draws them from there.
+ * `project`: the one in view when it was sent (lifecycle.ts's `seenProject`, frozen with the draft).
  */
-export type Outgoing = { key: string; requestId: string; stage: Stage; fixed: Fixed; files: string[]; doc: Document; refusal: string | null; at: string; due?: number; cancelled: boolean; taken: boolean; reader: ReaderSubmission[] | null; returned: string[]; last: 'ask' | 'withdraw' };
+export type Outgoing = { key: string; requestId: string; stage: Stage; fixed: Fixed; files: string[]; doc: Document; project: string | null; refusal: string | null; at: string; due?: number; cancelled: boolean; taken: boolean; reader: ReaderSubmission[] | null; returned: string[]; last: 'ask' | 'withdraw' };
 /** A read-only presentation of one outbox state. Both kinds of unsent row are canonically `queued`;
  * the deadline alone selects the approved grace display, then the previous-send display. */
 export type OutgoingDisplay = { due?: number; stage: 'waiting' | 'queued' | 'sending' | 'unknown' | 'refused' | 'cancelled';
@@ -122,7 +123,7 @@ function read(key: string, entry: DraftEntry): Outgoing | null {
   try {
     const fixed = fixedOf(entry.values);
     const doc = draftDocument(entry.values);
-    return { key, requestId: entry.values.requestId!, stage, fixed, files: savedFiles(entry.values, entry.values.requestId!, fixed.attachments), doc, refusal: entry.values.refusal ?? null, at: entry.values.at ?? '', due: entry.values.due ? Number(entry.values.due) : undefined, cancelled: entry.values.cancelled === '1', taken: !!entry.values.taken, last: entry.values.last === 'withdraw' ? 'withdraw' : 'ask', reader: entry.values.reader ? readersOf(entry.values.reader) : null, returned: returnedSubmissions(entry.values) };
+    return { key, requestId: entry.values.requestId!, stage, fixed, files: savedFiles(entry.values, entry.values.requestId!, fixed.attachments), doc, project: entry.values.seenProject || null, refusal: entry.values.refusal ?? null, at: entry.values.at ?? '', due: entry.values.due ? Number(entry.values.due) : undefined, cancelled: entry.values.cancelled === '1', taken: !!entry.values.taken, last: entry.values.last === 'withdraw' ? 'withdraw' : 'ask', reader: entry.values.reader ? readersOf(entry.values.reader) : null, returned: returnedSubmissions(entry.values) };
   } catch { return null; }
 }
 function savedFiles(values: Record<string, string>, requestId: string, names: readonly string[]) {

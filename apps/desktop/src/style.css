@@ -13,6 +13,7 @@
   --hover: light-dark(oklch(92% 0.014 265), oklch(30.5% 0.007 260));
   --working: light-dark(oklch(48% 0.125 245), oklch(76% 0.09 225));
   --error: light-dark(oklch(50.5% 0.19 27), oklch(71% 0.16 25));
+  --tint: light-dark(oklch(91.5% 0.040 258), oklch(31% 0.055 258));
   --track: color-mix(in oklab, var(--working) 16%, var(--lit));
   --primary-hover: color-mix(in oklab, var(--ink) 87%, var(--lit));
   --focus: var(--working);
@@ -21,8 +22,10 @@
   --space-page: 40px;
   --space-title: 6px;
   --space-section: 28px;
+  --space-panel: 24px;
   --space-related: 8px;
   --space-quiet: 4px;
+  --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 10px;
   --text-sm: .8125rem;
@@ -79,7 +82,7 @@ main {
 h1 {
   margin: 0 0 var(--space-title);
   font-size: var(--text-xl);
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.3;
   letter-spacing: -.005em;
   overflow-wrap: anywhere;
@@ -87,7 +90,7 @@ h1 {
 
 h1:focus { outline: none; }
 
-p {
+p, .choice-hint {
   text-wrap: balance;
   word-break: auto-phrase;
 }
@@ -117,7 +120,7 @@ button {
   color: var(--ink);
   cursor: pointer;
   font: inherit;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .choice {
@@ -137,7 +140,7 @@ button {
   min-width: 0;
 }
 
-.choice-copy span {
+.choice-hint {
   color: var(--muted);
   font-size: var(--text-sm);
   font-weight: 400;
@@ -178,11 +181,10 @@ button {
   border-color: transparent;
   background: transparent;
   color: var(--muted);
-  font-weight: 500;
 }
 
 @media (hover: hover) {
-  button:not(:disabled):hover, input:not(:disabled):hover { background: var(--hover); }
+  button:not(:disabled):hover, input:not(:disabled):hover, select:hover { background: var(--hover); }
   .primary:not(:disabled):hover { background: var(--primary-hover); }
 }
 
@@ -225,28 +227,65 @@ input[aria-invalid="true"] { border-color: var(--error); }
 
 .msg:empty { margin: 0; }
 
-progress {
-  appearance: none;
-  width: 100%;
-  height: 6px;
-  border: 0;
-  border-radius: 3px;
-  margin-top: 32px;
-  overflow: hidden;
-  background: var(--track);
+/* A lit box on the page, for what belongs together. */
+.panel {
+  border: 1px solid var(--lit-line);
+  border-radius: var(--radius-lg);
+  background: var(--lit);
 }
 
-progress::-webkit-progress-bar { background: var(--track); }
-progress::-webkit-progress-value {
-  border-radius: 3px;
-  background: var(--working);
+.steps {
+  display: grid;
+  gap: 12px;
+  margin: var(--space-panel) 0 0;
+  padding: 16px 18px;
+  list-style: none;
 }
 
-.step {
-  margin: 10px 0 0;
-  min-height: 1lh;
+.steps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   color: var(--muted);
-  font-size: var(--text-sm);
+}
+
+.steps [data-state="doing"] {
+  color: var(--ink);
+  font-weight: 500;
+}
+
+.step-mark {
+  --spin-size: 18px;
+  display: grid;
+  flex: none;
+  place-items: center;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+}
+
+.steps .step-mark > * { display: none; }
+
+[data-state="waiting"] > .step-mark { border: 1.5px solid var(--lit-line); }
+
+[data-state="done"] > .step-mark {
+  background: var(--working);
+  color: var(--lit);
+}
+
+.steps [data-state="done"] svg, .steps [data-state="doing"] .spin { display: block; }
+
+/* Turns by the title until the first step arrives, or throughout when none does. */
+#installing:has([data-state="doing"]) h1 .spin { visibility: hidden; }
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
 .spin-row {
@@ -297,48 +336,56 @@ progress::-webkit-progress-value {
 
 .appearance {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, 252px);
   align-items: center;
   gap: 10px 14px;
-  margin-top: 22px;
-  padding: 14px 16px;
-  border: 1px solid var(--lit-line);
-  border-radius: var(--radius-lg);
-  background: var(--lit);
-  color: var(--muted);
-  font-size: var(--text-sm);
+  margin-top: var(--space-panel);
+  padding: 14px 18px;
 }
 
 .appearance label { margin: 0; font-weight: inherit; }
 
-.appearance select {
+.select {
+  display: grid;
+  align-items: center;
+}
+
+.select > * { grid-area: 1 / 1; }
+
+.select svg {
+  justify-self: end;
+  margin-inline-end: 10px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.select select {
+  appearance: none;
   width: 100%;
-  max-width: 202px;
-  padding: 6px 10px;
+  padding: 5px 32px 5px 12px;
   border: 1px solid var(--lit-line);
   border-radius: var(--radius-md);
   background: var(--lit);
   color: var(--ink);
+  cursor: pointer;
   font: inherit;
+  font-size: var(--text-sm);
 }
 
 .theme-options {
-  display: flex;
-  justify-self: start;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 2px;
   border: 1px solid var(--lit-line);
   border-radius: var(--radius-md);
+  background: var(--bg);
+  font-size: var(--text-sm);
 }
 
 .theme-options label {
   position: relative;
-  display: flex;
-  color: var(--ink);
   cursor: pointer;
 }
-
-.theme-options label + label { border-inline-start: 1px solid var(--lit-line); }
-.theme-options label:first-child { border-radius: var(--radius-md) 0 0 var(--radius-md); }
-.theme-options label:last-child { border-radius: 0 var(--radius-md) var(--radius-md) 0; }
 
 .theme-options input {
   position: absolute;
@@ -350,24 +397,31 @@ progress::-webkit-progress-value {
 
 .theme-options span {
   display: block;
-  padding: 5px 12px;
-  border-radius: inherit;
+  padding: 3px 4px;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
   text-align: center;
 }
 
 .theme-options input:checked + span {
-  background: var(--ink);
-  color: var(--lit);
+  background: var(--tint);
+  color: var(--ink);
+  font-weight: 500;
 }
-.theme-options input:not(:checked) + span:hover { background: var(--hover); }
 
-.appearance select:focus-visible, .theme-options input:focus-visible + span, .server-guide a:focus-visible {
+/* Forced colors drop the tint. */
+@media (forced-colors: active) {
+  .theme-options input:checked + span { outline: 2px solid; outline-offset: -2px; }
+}
+.theme-options input:not(:checked) + span:hover { color: var(--ink); }
+
+.select select:focus-visible, .theme-options input:focus-visible + span, .server-guide a:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 
 #choose-ai {
-  margin: 24px 0 0;
+  margin: var(--space-section) 0 0;
   font: inherit;
   font-weight: 600;
 }
@@ -376,14 +430,11 @@ progress::-webkit-progress-value {
 .server-guide {
   margin-top: 14px;
   padding: 12px 14px;
-  border: 1px solid var(--lit-line);
-  border-radius: var(--radius-lg);
-  background: var(--lit);
 }
 
 .server-guide a {
   color: var(--working);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 #guide-hint {

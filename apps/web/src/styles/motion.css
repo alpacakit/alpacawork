@@ -367,7 +367,7 @@
 /* A bar running down to nothing: the time a toast has left (toast.css), and `animate-lead`. */
 @keyframes motion-run-out { to { scale: 0 1; } }
 
-/* The guide's swipe and the roles diagram. */
+/* The guide's swipe. */
 @keyframes guide-swipe-card {
   0%, 30% { translate: 0 0; opacity: 1; scale: 1; }
   48% { translate: 34px 0; opacity: 1; }

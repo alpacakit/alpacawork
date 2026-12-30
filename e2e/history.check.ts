@@ -403,9 +403,10 @@ checklistPlaceTest.describe('phone task details', () => {
     await expect(more).toHaveAttribute('aria-expanded', 'true');
     await settleMotion(page, reader, true);
     const column = reader.locator('[data-reader-content]');
-    // Scroll down to short of the end of the column: the header comes back at the end.
-    for (const short of [400, 150]) await column.evaluate(async (element, short) => {
-      element.scrollTop = element.scrollHeight - element.clientHeight - short;
+    // Scroll down, in two steps of reading, to where the row that closes the list stands in the middle.
+    for (const short of [250, 0]) await more.evaluate(async (row, short) => {
+      const area = row.closest('[data-reader-content]')!, box = area.getBoundingClientRect();
+      area.scrollTop += row.getBoundingClientRect().top - box.top - box.height / 2 - short;
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }, short);
     const header = reader.locator('[data-reader-header]');
@@ -462,16 +463,23 @@ checklistPlaceTest.describe('phone task details', () => {
     const more = scroller.locator('[data-widget-more]').first();
     if (await more.isVisible()) await more.tap();
     await settleMotion(page, sheet, true);
-    // Scrolled in steps down and back up, a head stuck well inside its turn is never under the header, nor away from it.
+    // Scrolled in steps down and back up, turning back midway too, a head stands where its turn has it or, stuck, at the
+    // header's lower edge: never under the header, nor away from it, also on the frames it comes to the edge or leaves it.
     const seen = await scroller.evaluate(async element => {
       const sheet = element.closest('[data-viewer-dock-sheet]')!, header = sheet.querySelector('[data-viewer-dock-grip]')!;
+      element.scrollTop = 0;
+      await new Promise(resolve => setTimeout(resolve, 400));
       const heads = [...element.querySelectorAll('[data-panel-sticky]')], off: number[] = [], states = new Set<string>();
+      const inTurn = heads.map(head => head.getBoundingClientRect().top - head.parentElement!.getBoundingClientRect().top);
+      let edges = 0;
       const measure = () => {
         const edge = Math.max(header.getBoundingClientRect().bottom, sheet.getBoundingClientRect().top);
-        for (const head of heads) {
+        for (const [at, head] of heads.entries()) {
           const box = head.getBoundingClientRect(), turn = head.parentElement!.getBoundingClientRect();
-          if (turn.top > edge - 60 || turn.bottom - box.height < edge + 60) continue;
-          off.push(Math.abs(box.top - edge));
+          const own = turn.top + inTurn[at]!, place = Math.min(Math.max(own, edge), turn.bottom - box.height);
+          if (place + box.height < edge || place > sheet.getBoundingClientRect().bottom) continue;
+          off.push(Math.abs(box.top - place));
+          if (Math.abs(own - edge) < 60) edges++;
           states.add(sheet.getAttribute('data-panel-chrome-away')!);
         }
       };
@@ -479,10 +487,28 @@ checklistPlaceTest.describe('phone task details', () => {
         element.scrollTop += by;
         requestAnimationFrame(() => { measure(); resolve(); });
       }));
-      for (const by of [...Array(30).fill(12), ...Array(12).fill(-6), ...Array(12).fill(0), ...Array(12).fill(6), ...Array(12).fill(0)]) await frame(by);
-      return { most: Math.max(...off), frames: off.length, states: [...states].sort() };
+      const run = (frames: number, by: number) => Array<number>(frames).fill(by);
+      const steps = [...run(30, 12), ...run(12, -6), ...run(12, 0), ...run(12, 6), ...run(12, 0)];
+      // Turned back before the header has come to rest.
+      const turns = [...run(4, -6), ...run(4, 6), ...run(4, -6), ...run(12, 0)];
+      // From where the first head comes to the edge.
+      const start = heads[0]!.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+      for (const by of [...steps, ...turns]) await frame(by);
+      element.scrollTop = Math.max(0, start - 20);
+      await new Promise(resolve => setTimeout(resolve, 400));
+      for (const by of [...run(6, 10), ...run(12, 0), ...run(5, -6), ...run(12, 0)]) await frame(by);
+      // What follows the turn pushes the stuck head out while the header leaves, and lets it back in while it returns.
+      element.append(Object.assign(document.createElement('div'), { style: 'height: 1500px' }));
+      const first = heads[0]!, rest = () => first.parentElement!.getBoundingClientRect().bottom - first.getBoundingClientRect().height - header.getBoundingClientRect().bottom;
+      for (const by of [...run(4, -10), ...run(12, 0)]) await frame(by);
+      element.scrollTop += rest();
+      await new Promise(resolve => setTimeout(resolve, 400));
+      // Up far enough for the header to return, so that the push starts just as the next way down sends it off.
+      for (const by of [...run(5, -5), ...run(12, 0), ...run(14, 12), ...run(12, 0), ...run(14, -12), ...run(12, 0)]) await frame(by);
+      return { most: Math.max(...off), edges, states: [...states].sort() };
     });
     expect(seen.states).toEqual(['hidden', 'shown']);
+    expect(seen.edges).toBeGreaterThan(10);
     expect(seen.most).toBeLessThanOrEqual(2);
   });
 });

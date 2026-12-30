@@ -8,7 +8,7 @@ import type { WriteIntent } from '../src/data/write-intent';
 import { served, SERVED } from './conversation-fixture';
 
 const item = (over: Partial<Outgoing> = {}): Outgoing => ({ key: 'k', requestId: 'm0', stage: 'queued', at: '2026-10-29T03:00:00.000Z', refusal: null,
-  cancelled: false, taken: false, reader: null, returned: [], last: 'ask', doc: { type: 'doc', content: [] } as never,
+  cancelled: false, taken: false, reader: null, returned: [], last: 'ask', doc: { type: 'doc', content: [] } as never, project: null,
   fixed: { conversationId: 'c', text: 'fix it', attachments: [] }, files: [], ...over });
 type Turn = CoordinatorConversation['turns'][number];
 const conversation = (turn: Partial<Turn> | null, cancelled: string[] = []) =>

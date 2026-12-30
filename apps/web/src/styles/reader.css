@@ -1,13 +1,13 @@
 @layer components {
   /* The phone's reading header follows the list bar: its room stays in the scroller, so only the layer moves. */
   .reader-heading {
-    @variant narrow { transition: transform var(--motion-base) var(--ease-out); }
-  }
-  .reader-reading[data-reading-header="hidden"] .reader-heading {
     @variant narrow {
-      transform: translateY(-100%);
-      transition-timing-function: var(--ease-in-out);
+      transform: translateY(calc(-100% * var(--chrome-away)));
+      @apply chrome-bound;
     }
+  }
+  .reader-reading[data-reading-header="hidden"] :is(.reader-heading, .day-head, .lane-head) {
+    @variant narrow { @apply chrome-gone; }
   }
   /* With the keyboard up, the row over the input can reach a low sheet's header. The header ends where that row begins, so
    * its controls neither show between the row's nor take a press meant for them. A task's header holds the sheet's grip;
@@ -152,10 +152,11 @@
   }
   .day-head {
     position: sticky;
-    top: var(--history-sticky-edge);
+    top: calc(var(--history-sticky-edge) - var(--chrome-away) * var(--head-room));
     z-index: 2;
     height: var(--day-head);
     pointer-events: none;
+    @apply chrome-bound;
   }
   /* The neutral rail joins the colored rows across the gap and stays visible over the divider's ground when stuck. */
   .day-rail {
@@ -219,18 +220,15 @@
   :is([data-automation-run-days], [data-change-days]) .day-words::before { content: none; }
   /* The names over a turn's lines stay while its rows pass under them: below the day's divider where there is one, and on
    * a phone with the reading header, as the divider does. */
-  .lane-head { position: sticky; top: calc(var(--history-sticky-edge) + var(--day-over) - 1px); z-index: 1; }
-  /* On a phone, switch sticky headings' top directly on the heading elements when the reading header hides —
-   * never via an inherited custom property on [data-report-feed] or :has(), and with no top transition.
-   * Continuity across the header toggle uses a one-shot composited transform FLIP (sticky-heads.ts). */
-  .reader-reading[data-reading-header="hidden"] .day-head {
-    @variant narrow { top: calc(var(--history-sticky-edge) - var(--reader-header-h, 0px)); }
+  .lane-head {
+    position: sticky;
+    top: calc(var(--history-sticky-edge) + var(--day-over) - 1px - var(--chrome-away) * var(--head-room));
+    z-index: 1;
+    @apply chrome-bound;
   }
-  .reader-reading[data-reading-header="hidden"] .lane-head {
-    @variant narrow { top: calc(var(--history-sticky-edge) - var(--reader-header-h, 0px) + var(--day-over) - 1px); }
-  }
-  [data-panel-chrome-away="hidden"] .day-head { top: calc(var(--history-sticky-edge) - var(--phone-panel-top, 0px)); }
-  [data-panel-chrome-away="hidden"] .lane-head { top: calc(var(--history-sticky-edge) - var(--phone-panel-top, 0px) + var(--day-over) - 1px); }
+  /* The room of what lies over them, which they take back as it leaves: a panel's header and bars, or the reader's header. */
+  .day-head, .lane-head { --head-room: var(--phone-panel-top, var(--reader-header-h, 0px)); }
+  [data-panel-chrome-away="hidden"] :is(.day-head, .lane-head) { @apply chrome-gone; }
   /* History shares one set of lane centers between the heading and the timeline. */
   .turn-lines {
     --turn-words: calc(var(--turn-track) + --spacing(1.5));

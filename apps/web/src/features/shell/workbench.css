@@ -140,17 +140,19 @@
     border-bottom-color: transparent;
   }
 
-  /* Unified phone scroll-away chrome: matches reader-heading (200ms --motion-base, ease-out show / ease-in-out hide),
-     animating transforms while keeping reserved bar/foot heights unchanged. */
-  [data-inbox="sheet"] [data-bar-inner],
+  /* The phone's scroll-away bar and foot keep their reserved heights. The bar goes as every such header does (chrome-bound);
+     nothing sticks to the foot, so its transform goes by itself. */
+  [data-inbox="sheet"] [data-bar-inner] {
+    transform: translateY(calc(var(--chrome-away) * (-100% - var(--screen-top, 0px))));
+    @apply chrome-bound;
+  }
   [data-inbox="sheet"] [data-coordinator-card][data-coordinator-folded],
   [data-inbox="sheet"] [data-coordinator-fold-row] {
     transform: translateY(0);
     transition: transform var(--motion-base) var(--ease-out);
   }
   [data-inbox="sheet"][data-bar-away="hidden"] [data-bar-inner] {
-    transform: translateY(calc(-100% - var(--screen-top, 0px)));
-    transition-timing-function: var(--ease-in-out);
+    @apply chrome-gone;
   }
   /* Written in with the keyboard up, the settings take the foot's room too: their field and Save row need what is left. */
   :root[data-keyboard-up] [data-inbox="sheet"]:has([data-settings-column]:focus-within) [data-coordinator-card][data-coordinator-folded],
