@@ -384,18 +384,19 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   const soon = sending.length > 0;
   // What the input holds now: anything to send (foundDraft), and a label.
   const draftKey = useInputDraftKey();
-  const introAt = stage.stage === "started" && stage.intro ? stage.at : null;
-  // Snapshot what the input held when the intro began; depend only on introAt and draftKey so
+  const introAt = !apart && stage.stage === "started" && stage.intro ? stage.at : null;
+  // Snapshot what the input held when the intro began, or when its project came into view; depend only on introAt and draftKey so
   // unrelated progress fields on `stage` (cursor, active, seen) do not overwrite the baseline mid-typing.
   const baseline = useMemo<FoundDraft>(() => introAt === null ? null
     : foundDraft({ stage: "started", at: introAt, intro: true, seen: [] }, currentInputDraftValues(draftKey).doc ?? "", null), [introAt, draftKey]);
   const { drafting, theirs, asked } = useInputDraftSelector(draftKey, (values, doc) => {
     const current = doc();
     const same = foundDraft(stage, values.doc ?? "", baseline)?.same ?? false;
+    const asked = guideAsked(values, current);
     return {
-      drafting: hasContent(current) && !same && !CHOOSING.test(serialize(current)),
+      drafting: hasContent(current) && (!same || asked === guide.id) && !CHOOSING.test(serialize(current)),
       theirs: holdsTheirs(values),
-      asked: guideAsked(values, current),
+      asked,
     };
   });
   const aside = useDeviceValue(inputSetAside) !== null;

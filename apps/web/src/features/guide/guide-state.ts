@@ -2,7 +2,7 @@ import { deviceValue, jsonCodec, type DeviceValue } from "@/lib/device-storage";
 import { hasCoarsePointer } from "@/lib/input-capabilities";
 import { isNarrow } from "@/state/view-store";
 import { requestFits } from "@/features/coordinator/editor/draft";
-import { advanceGuide, askOnHome, guideScreen, newRound, saidOn, showHome, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
+import { advanceGuide, askingAgain, askOnHome, guideScreen, newRound, saidOn, showHome, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
 import { inPractice } from "./practice";
 import { GUIDES } from "./guides";
 import type { GuideRecord, RecordKind } from "./records";
@@ -79,10 +79,10 @@ const pauseOthers = (guides: readonly GuideDefinition[], but?: GuideDefinition) 
 const fromStart = (stage: GuideStage | null): GoingStage =>
   ({ stage: "started", at: Date.now(), seen: [], intro: true, ...stage?.read && { read: stage.read } });
 /** Where a guide begun goes on: from its step, in a new round where that one's request has not gone out. */
-const goingOn = (stage: GuideStage | null): GoingStage => {
+const goingOn = (guide: GuideDefinition, stage: GuideStage | null): GoingStage => {
   if (!stage || stage.stage === "done") return fromStart(stage);
   const { paused: _, ...rest } = stage;
-  return rest.stage === "started" && !rest.sent ? newRound(rest) : rest;
+  return rest.stage === "started" && !rest.sent ? newRound(askingAgain(guide, rest)) : rest;
 };
 /**
  * Starts a guide, on the screen it is about: one put aside goes on where it was left, unless asked for `afresh`; any
@@ -94,7 +94,7 @@ export function startGuide(id: string, guides = GUIDES, afresh = false) {
   const guide = guides.find(each => each.id === id)!;
   if (guide.kind === "course") pauseOthers(guides, guide);
   const stored = guideStage(guide);
-  stored.set(afresh ? fromStart(stored.get()) : goingOn(stored.get()));
+  stored.set(afresh ? fromStart(stored.get()) : goingOn(guide, stored.get()));
   showHome(guide.screen);
   if (guide.practice) inPractice();
 }
@@ -134,13 +134,6 @@ export const atLastWords = ({ steps }: GuideDefinition, stage: GuideStage | null
 export function moveGuide(guide: GuideDefinition, from: GuideStage | null, to: GuideStage) {
   if (JSON.stringify(guideStage(guide).get()) === JSON.stringify(from)) guideStage(guide).set(to);
 }
-/** The person pressed a step's own button: what the input holds from here on is theirs to send, whatever it held before. */
-export const acted = (guide: GuideDefinition) => {
-  const stage = guideStage(guide).get();
-  if (stage?.stage !== "started" || !stage.intro) return;
-  const { intro: _, ...rest } = stage;
-  guideStage(guide).set(rest);
-};
 /** A step of a guide read and put away ("Got it"): the guide goes on to the next one that holds. */
 export const putAway = (guide: GuideDefinition, id: string) => {
   const stage = going(guideStage(guide).get());

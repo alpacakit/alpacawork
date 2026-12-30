@@ -437,6 +437,13 @@ export function newRound(stage: Started, makes: readonly RecordKind[] = []): Sta
   return { ...kept, at: Date.now(), intro: true, ...left.length && { made: Object.fromEntries(left) } };
 }
 type Started = Extract<GuideStage, { stage: "started" }>;
+/** A stage whose request has not gone out, back from sending it to asking for it: what the input holds now is not the person writing. */
+export function askingAgain({ steps }: GuideDefinition, stage: Started): Started {
+  const at = steps.findIndex(step => step.id === stage.cursor), ask = steps[at - 1];
+  if (!ask?.fresh) return at < 0 || steps[at]!.fresh ? { ...stage, intro: true } : stage;
+  const { active: _, ...rest } = stage;
+  return { ...rest, seen: stage.seen.filter(id => id !== ask.id), cursor: ask.id, intro: true };
+}
 
 const completed = (step: GuideStep, f: GuideFacts) => step.until ? f.on(step.until) : !!step.completed?.(f);
 const comesRound = (step: GuideStep, f: GuideFacts) => step.until ? !f.on(step.until) && step.when(f) : !!step.repeatWhen?.(f);
@@ -468,7 +475,10 @@ export function advanceGuide(guide: GuideDefinition, f: GuideFacts, presented: s
   const progress = headOf(guide, f, presented);
   const instead = (entry: GuideStep | null) => ({ ...progress, entry, again: false, acknowledge: false });
   if (f.soon) return instead(null);
-  return guide.practice && f.away && progress.entry && !progress.entry.anywhere ? instead(guide.practice) : progress;
+  if (!guide.practice || !f.away) return progress;
+  // What is written while elsewhere is about the work there.
+  const next = progress.next.stage === "started" && !f.sent ? askingAgain(guide, progress.next) : progress.next;
+  return { ...(progress.entry && !progress.entry.anywhere ? instead(guide.practice) : progress), next };
 }
 
 /** Whether what the guide is for has come of it: it is cleared from its last words on, however they are put away. */

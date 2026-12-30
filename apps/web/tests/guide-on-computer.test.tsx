@@ -171,6 +171,7 @@ test("a word said in passing does not follow a walkthrough on the same load of t
 test("a snippet's mark with nothing chosen yet is not something to send: the step that says what to choose stays", { timeout: 20_000 }, async () => {
   await import("../src/features/guide/Guide");
   const snippet = guideStage(GUIDES.find(guide => guide.id === "snippet")!);
+  act(() => useViewStore.getState().setProject("P100"));
   const at = async (words: string) => {
     act(() => snippet.set({ stage: "started", at: Date.now(), cursor: "snippet-2-ask", seen: ["snippet-intro", "snippet-ask", "snippet-send", "snippet-wait"], known: [], made: { snippet: { key: "S1", id: "S1" } } }));
     const { unmount } = render(<TestWorkspace data={screenData(tree({ tasks: [project({ id: "P100", title: SAMPLE_PROJECT_NAME })] }))}><GuideHost /></TestWorkspace>);
@@ -181,6 +182,7 @@ test("a snippet's mark with nothing chosen yet is not something to send: the ste
     return cursor;
   };
   expect([await at(";"), await at("Show the status")]).toEqual(["snippet-2-ask", "snippet-2-send"]);
+  act(() => useViewStore.getState().setProject(null));
 });
 
 test("a walkthrough's end closes the report Done was pressed on here, and nothing the person has open otherwise", { timeout: 20_000 }, async () => {

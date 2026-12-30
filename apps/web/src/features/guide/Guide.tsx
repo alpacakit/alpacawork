@@ -24,7 +24,7 @@ import {
   useBalloonPlacement,
   type Placed,
 } from "./balloon-frame";
-import { acted, endGuide, going, guideStage, pauseGuide, putAway, resumeGuide, type GoingStage } from "./guide-state";
+import { endGuide, going, guideStage, pauseGuide, putAway, resumeGuide, type GoingStage } from "./guide-state";
 import { useNextRow } from "./learn";
 import { achieved, PARTS, partSelector, showHome, stepsLeft, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
@@ -186,7 +186,7 @@ function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }
     {(next || action) && <div className="mt-1.5 flex flex-wrap items-center justify-end gap-2 pr-1">
       {action && <Button variant={leads ? "primary" : "outline"} data-guide-action
         className={cn(leads ? BALLOON_PRIMARY : BALLOON_SECONDARY, action.primary && "order-last")}
-        onClick={() => { if (action.run(t as TFunction, facts) === false) return; read(); acted(guide); }}>{action.label(t as TFunction)}</Button>}
+        onClick={() => { if (action.run(t as TFunction, facts) === false) return; read(); }}>{action.label(t as TFunction)}</Button>}
       {next && <Button variant={action?.primary ? "outline" : "primary"} data-guide-next className={action?.primary ? BALLOON_SECONDARY : BALLOON_PRIMARY}
         onClick={() => { read(); entry.leave?.(); }}>{entry.nextLabel?.(t as TFunction) ?? t("guide.next")}</Button>}
     </div>}

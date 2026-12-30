@@ -59,6 +59,17 @@ test("the first tutorial, started while another project is in view, asks in the 
   await page.locator("[data-course-page]").getByRole("button", { name: "Try", exact: true }).click();
   await expect(page.locator('[data-guide-balloon="send"]')).toBeVisible();
   expect(new URL(page.url()).searchParams.get("project")).toBe(practice.id);
+  // Words written while back in their own project are not its request: it asks again on return, and sets them aside for its own.
+  await page.goto(`${runtime.origin}/?project=${own.id}`);
+  await expect(page.locator('[data-guide-balloon="computer-away"]')).toBeVisible();
+  await field(page).click();
+  await page.keyboard.insertText("About my own work");
+  await page.locator('[data-guide-balloon="computer-away"] [data-guide-action]').click();
+  await expect(page.locator('[data-guide-balloon="send"]')).toBeVisible();
+  await expect(field(page)).toContainText("About my own work");
+  await page.locator('[data-guide-balloon="send"] [data-guide-action]').click();
+  await expect(page.locator('[data-guide-balloon="send-ready"]')).toBeVisible();
+  await expect(field(page)).not.toContainText("About my own work");
 });
 
 test("an empty project shows the welcome alone; the conversation's examples go into the input; any first task takes it away", async ({ page, runtime }) => {
