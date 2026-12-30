@@ -79,7 +79,7 @@ test("on a phone, writing the welcome's request took the place of comes back onc
   render(<TestWorkspace data={practice()}><Welcome /><GuideHost /></TestWorkspace>);
   const input = openInput({ doc: JSON.stringify(textDocument("Agenda")), phase: "composing" });
   act(() => document.querySelector<HTMLElement>("[data-welcome-try]")!.click());
-  await waitFor(() => expect(serialize(draftDocument(input()))).toBe(firstRequest(i18n.t as never)));
+  await waitFor(() => expect(serialize(draftDocument(input()))).toBe(`P100（${SAMPLE_PROJECT_NAME}）  ${firstRequest(i18n.t as never)}`));
   expect(useViewStore.getState().project).toBe("P100");
   expect(said).toHaveBeenCalledOnce();
   // Sent: the input is empty again.
@@ -95,7 +95,7 @@ test("How to use on a phone lists the first request too, which its button puts i
   expect(result.current[0]!.restart).toBeUndefined();
   const input = openInput({ doc: JSON.stringify(emptyDocument()), phase: "composing" });
   act(() => result.current[0]!.action.run());
-  await waitFor(() => expect(serialize(draftDocument(input()))).toBe(firstRequest(i18n.t as never)));
+  await waitFor(() => expect(serialize(draftDocument(input()))).toBe(`P100（${SAMPLE_PROJECT_NAME}）  ${firstRequest(i18n.t as never)}`));
   expect(useViewStore.getState().project).toBe("P100");
   // It goes on from here, so that what comes of it clears it.
   expect(guideStage(FIRST_GUIDE).get()).toMatchObject({ stage: "started" });
@@ -175,7 +175,7 @@ test("a snippet's mark with nothing chosen yet is not something to send: the ste
   const at = async (words: string) => {
     act(() => snippet.set({ stage: "started", at: Date.now(), cursor: "snippet-2-ask", seen: ["snippet-intro", "snippet-ask", "snippet-send", "snippet-wait"], known: [], made: { snippet: { key: "S1", id: "S1" } } }));
     const { unmount } = render(<TestWorkspace data={screenData(tree({ tasks: [project({ id: "P100", title: SAMPLE_PROJECT_NAME })] }))}><GuideHost /></TestWorkspace>);
-    openInput({ doc: JSON.stringify(textDocument(words)), phase: "composing" });
+    openInput({ doc: JSON.stringify(textDocument(`P100（${SAMPLE_PROJECT_NAME}） ${words}`)), phase: "composing" });
     await act(() => new Promise(resolve => setTimeout(resolve, 400)));
     const { cursor } = snippet.get() as { cursor?: string };
     unmount();
@@ -207,4 +207,21 @@ test("a walkthrough's end closes the report Done was pressed on here, and nothin
   await act(() => new Promise(resolve => setTimeout(resolve, 300)));
   expect(open()).toBe(true);
   act(() => { useSitting.setState({ departures: {} }); useViewStore.getState().closeReader(); });
+});
+
+test("only a message about the practice project counts as a guide's request: one about the person's own work does not", { timeout: 20_000 }, async () => {
+  await import("../src/features/guide/Guide");
+  const snippet = guideStage(GUIDES.find(guide => guide.id === "snippet")!), at = Date.now();
+  act(() => useViewStore.getState().setProject("P100"));
+  const after = async (ask: string) => {
+    act(() => snippet.set({ stage: "started", at, seen: ["snippet-intro"], cursor: "snippet-ask", known: [] }));
+    const turn = { id: "m1", at: new Date(at + 1000).toISOString(), ask, attachments: [], status: "running" as const, waiting: false, answer: null, seen: true, answeredAt: null, error: null, result: null };
+    const { unmount } = render(<TestWorkspace data={practice()}><GuideHost /></TestWorkspace>);
+    act(() => setConversationState({ conversation: { id: "c1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: false, turns: [turn] } }));
+    await act(() => new Promise(resolve => setTimeout(resolve, 400)));
+    unmount();
+    return !!(snippet.get() as { sent?: true }).sent;
+  };
+  expect([await after("P2（Mine） Fix the menu"), await after("Fix the menu"), await after(`P100（${SAMPLE_PROJECT_NAME}） Register a snippet`)]).toEqual([false, false, true]);
+  act(() => useViewStore.getState().setProject(null));
 });

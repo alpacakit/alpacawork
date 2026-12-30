@@ -289,9 +289,10 @@ export type GuideDefinition = {
 
 /**
  * What a walkthrough changes for the person, as a picture (StoryPicture): one example of what is said and done `now`, and
- * the same work `then`, in order. Each line is the person's, an AI's, or done by what was `set` once.
+ * the same work `then`, in order. Each line is said by the person or an AI, done by the person's
+ * own `hand` and said to no one, or done by what was `set` once.
  */
-export type StoryLine = { by: "you" | "ai" | "set"; name: string; says: string };
+export type StoryLine = { by: "you" | "ai" | "hand" | "set"; name: string; says: string };
 export type GuideStory = { now: readonly StoryLine[]; then: readonly StoryLine[] };
 
 /**

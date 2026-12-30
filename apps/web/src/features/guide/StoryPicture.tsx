@@ -15,10 +15,11 @@ export function StoryPicture({ story }: { story: GuideStory }) {
   </div>;
 }
 
-/** The person's lines at the end, in the colour of their turn, so how much is left to them is seen at a glance; the AIs' at the start; what was set, across. */
+/** The person's lines at the end, in the colour of their turn, so how much is left to them is seen at a glance; the AIs' at the start; what the person does by hand, said to no one, in outline; what was set, across. */
 const LOOK = {
   you: { line: "items-end", words: "border-turn bg-turn-wash" },
   ai: { line: "items-start", words: "border-line bg-raised" },
+  hand: { line: "items-end", words: "border-dashed border-turn" },
   set: { line: "items-stretch", words: "border-transparent bg-ink text-raised" },
 };
 /** What is said and done, line by line, as a conversation. */

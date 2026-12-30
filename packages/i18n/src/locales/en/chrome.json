@@ -29,7 +29,7 @@
     "button": "How to use",
     "child": "The result of a subtask goes to the owner of its parent task, not to you.",
     "coordinator": "It turns what you ask for into tasks and hands them to owners.",
-    "member": "An AI that helps an owner. It does the work it is given and returns the result to the owner.",
+    "member": "An AI that helps an owner when needed. It does the work it is given and returns the result to the owner.",
     "owner": "The AI in charge of one task. It does the work and brings you questions and reports, and splits large work into subtasks.",
     "title": "AI roles",
     "request": "Not sure what to ask first?",

@@ -149,11 +149,13 @@ export function offered(values: Values, line: Document['content'][number]): Valu
   if (current.content.some(each => wordsOf(each) === said)) return null;
   if (composing(values) && !emptied(values)) return edited(values, withLine(values, line))?.values ?? null;
   if (current.content.some(wordsOf)) return { ...values, doc: JSON.stringify({ type: 'doc', content: [...current.content, line] }) };
-  return alone(values, line);
+  return alone(values, line, screenLabels(values));
 }
-/** `line` as all the input says, after the labels the screen put there; a prepared draft, so what opens next takes its place. */
-function alone(values: Values, line: Document['content'][number]): Values {
-  const labels = !written(values) ? inlines(draftDocument(values)).filter(node => node.type === 'taskLabel' || node.type === 'automationLabel') : [];
+/** The labels the screen put in a draft that is still its own. */
+const screenLabels = (values: Values): Inline[] =>
+  written(values) ? [] : inlines(draftDocument(values)).filter(node => node.type === 'taskLabel' || node.type === 'automationLabel');
+/** `line` as all the input says, after `labels`; a prepared draft, so what opens next takes its place. */
+function alone(values: Values, line: Document['content'][number], labels: readonly Inline[]): Values {
   const labelled = { ...line, content: [...labels.flatMap(label => [label, { type: 'text' as const, text: ' ' }]), ...line.content ?? []] };
   const { readerDraftTask: _task, readerDraftTurn: _turn, beganAt: _began, wroteAt: _wrote, ...rest } = unasked(values);
   return { ...rest, phase: 'prepared', doc: JSON.stringify({ type: 'doc', content: [labelled] }) };
@@ -166,11 +168,13 @@ const THEIRS = ['doc', 'phase', 'attachments', 'readerDraftTask', 'readerDraftTu
 /**
  * A whole request in the input, noted as `by`'s: it takes the place of what is there. An example or an earlier request
  * is simply replaced; the person's own, files and all, is handed back to be set aside (`aside`, added after what is set
- * aside already).
+ * aside already). It goes where the screen is: after the labels the screen put there, or that of `project`, the one in
+ * view, where the draft was the person's or the screen has moved on since; noted as seen, so that it is not seeded over.
  */
-export function replaced(values: Values, line: Document['content'][number], by: string, setAside: Values | null): { values: Values; aside: Values | null } {
+export function replaced(values: Values, line: Document['content'][number], by: string, setAside: Values | null, project: TaskSeed | null): { values: Values; aside: Values | null } {
   const put = (base: Values): Values => {
-    const next = alone(base, line);
+    const moved = !!project && (written(values) || values.seenProject !== project.id);
+    const next = alone(moved ? { ...base, seenProject: project.id } : base, line, moved ? [taskLabel(project)] : screenLabels(values));
     return swappedIn({ ...next, asked: JSON.stringify([by, draftDocument(next)] satisfies Asked) });
   };
   if (!held(values)) return { values: put(values), aside: setAside };

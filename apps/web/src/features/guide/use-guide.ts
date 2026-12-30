@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useInfiniteQuery, useIsMutating, useQueries } from "@tanstack/react-query";
 import { z } from "zod";
 import { userTurn } from "@alpacawork/contract";
@@ -15,9 +15,9 @@ import { useDeviceValue } from "@/lib/device-storage";
 import { useNarrow, useCurrentReader, useViewStore } from "@/state/view-store";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { currentInputDraftValues, inputSetAside, returnSetAside, useInputDraftKey, useInputDraftSelector } from "@/features/coordinator/editor/draft";
-import { hasContent, serialize } from "@/features/coordinator/editor/document";
+import { hasContent, serialize, taskReferencesIn, textDocument, type Document } from "@/features/coordinator/editor/document";
 import { givenBack, guideAsked, holdsTheirs } from "@/features/coordinator/editor/lifecycle";
-import { outgoing } from "@/features/coordinator/editor/outbox";
+import { outgoing, outgoingItem } from "@/features/coordinator/editor/outbox";
 import { graceReady } from "@/data/send-grace";
 import { useDraftStore } from "@/features/forms/draft-store";
 import { useSitting } from "@/features/reader/next-question";
@@ -41,21 +41,22 @@ const UNDER_WAY = new Set(["queued", "sending", "joined", "running"]);
 const CHOOSING = /(?:^|\s)[#/;；]\s*$/;
 
 /** What the guide reads of one message of the conversation: when it was sent, and how far it has gone. */
-export type CoordinatorTurn = { id: string; at: string; status: string };
+export type CoordinatorTurn = { id: string; at: string; status: string; ask?: string };
 
 /**
  * What the guide knows of the coordinator, from its conversation and what this device is still sending to it (by
  * request ID, its grace included):
- * - `sent`: a message is in the conversation from after `since` (the guide's start), or is still being sent;
+ * - `sent`: a message of the guide's (`ours`, by its ID) is in the conversation from after `since` (the guide's start),
+ *   or is still being sent;
  * - `busy`: a message is still being sent, or one in the conversation is not answered yet (a request, an answer, or
  *   one more alike).
  */
-export function coordinatorFacts({ since, turns, sending }: {
-  since: number | null; turns: readonly CoordinatorTurn[]; sending: readonly string[];
+export function coordinatorFacts({ since, turns, sending, ours = () => true }: {
+  since: number | null; turns: readonly CoordinatorTurn[]; sending: readonly string[]; ours?: (id: string) => boolean;
 }): Pick<GuideFacts, "sent" | "busy"> {
   const busy = sending.length > 0 || turns.some(turn => UNDER_WAY.has(turn.status));
   return {
-    sent: since !== null && (sending.length > 0 || turns.some(turn => Date.parse(turn.at) >= since)),
+    sent: since !== null && (sending.some(ours) || turns.some(turn => Date.parse(turn.at) >= since && ours(turn.id))),
     busy,
   };
 }
@@ -333,7 +334,7 @@ function useCoordinatorTurns() {
     .filter(item => !item.taken && !item.cancelled && item.stage !== "refused" && !turns.some(turn => turn.id === item.requestId))
     .map(item => item.requestId).join("\0"));
   const sending = useMemo(() => sendingKey ? sendingKey.split("\0") : NO_TASKS, [sendingKey]);
-  return { turns, sending };
+  return { root, turns, sending };
 }
 
 /** Whether something the person sent is not answered yet (coordinatorFacts). */
@@ -380,8 +381,12 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   const opened = selected ? index.byId.get(selected) : undefined;
   // Seen in the detail and not the person's turn: being worked on, where the AI on it can be stopped.
   if (!open && opened?.state === "doing") open = "working";
-  const { turns, sending } = useCoordinatorTurns();
+  const { root, turns, sending } = useCoordinatorTurns();
   const soon = sending.length > 0;
+  // Gone through in the practice project, only what is about it, or a Task of it, is the guide's to send.
+  const practised = !!guide.practice;
+  const about = useCallback((doc: Document) => !practised || [...taskReferencesIn(doc, [])]
+    .some(id => id === practice || !!practice && index.byId.get(id)?.projectId === practice), [practised, practice, index]);
   // What the input holds now: anything to send (foundDraft), and a label.
   const draftKey = useInputDraftKey();
   const introAt = !apart && stage.stage === "started" && stage.intro ? stage.at : null;
@@ -394,7 +399,7 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
     const same = foundDraft(stage, values.doc ?? "", baseline)?.same ?? false;
     const asked = guideAsked(values, current);
     return {
-      drafting: hasContent(current) && (!same || asked === guide.id) && !CHOOSING.test(serialize(current)),
+      drafting: hasContent(current) && (asked === guide.id || !same && about(current)) && !CHOOSING.test(serialize(current)),
       theirs: holdsTheirs(values),
       asked,
     };
@@ -403,7 +408,12 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   // Settings hold the app and phone steps wherever the pointer is not a touch (SettingsDialog).
   // Read only while a step left reads it (stepsLeft).
   const pushOffHere = usePushOff(guide, reads.has("push"));
-  const coordinator = coordinatorFacts({ since: stage.stage === "started" ? stage.at : null, turns, sending });
+  const since = stage.stage === "started" ? stage.at : null;
+  const ours = useMemo(() => new Set(since === null ? [] : [
+    ...turns.filter(turn => Date.parse(turn.at) >= since && about(textDocument(turn.ask ?? ""))).map(turn => turn.id),
+    ...sending.filter(id => { const item = outgoingItem(useDraftStore.getState().entries, root, id); return !!item && about(item.doc); }),
+  ]), [since, turns, sending, root, about]);
+  const coordinator = coordinatorFacts({ since, turns, sending, ours: id => ours.has(id) });
   const sent = coordinator.sent || !!stage.sent;
   const finished = useFinishedSince(sent ? stage.at : null, guide.practice && practice);
   const pressed = closes ? [...new Set([...stage.finished ?? [], ...fresh, ...finished.ids])] : NO_TASKS;
