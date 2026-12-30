@@ -476,7 +476,7 @@ checklistPlaceTest.describe('phone task details', () => {
         for (const [at, head] of heads.entries()) {
           const box = head.getBoundingClientRect(), turn = head.parentElement!.getBoundingClientRect();
           const own = turn.top + inTurn[at]!, place = Math.min(Math.max(own, edge), turn.bottom - box.height);
-          if (box.bottom < edge || box.top > sheet.getBoundingClientRect().bottom) continue;
+          if (place + box.height < edge || place > sheet.getBoundingClientRect().bottom) continue;
           off.push(Math.abs(box.top - place));
           if (Math.abs(own - edge) < 60) edges++;
           states.add(sheet.getAttribute('data-panel-chrome-away')!);
@@ -496,6 +496,14 @@ checklistPlaceTest.describe('phone task details', () => {
       element.scrollTop = Math.max(0, start - 20);
       await new Promise(resolve => setTimeout(resolve, 400));
       for (const by of [...run(6, 10), ...run(12, 0), ...run(5, -6), ...run(12, 0)]) await frame(by);
+      // What follows the turn pushes the stuck head out while the header leaves, and lets it back in while it returns.
+      element.append(Object.assign(document.createElement('div'), { style: 'height: 1500px' }));
+      const first = heads[0]!, rest = () => first.parentElement!.getBoundingClientRect().bottom - first.getBoundingClientRect().height - header.getBoundingClientRect().bottom;
+      for (const by of [...run(4, -10), ...run(12, 0)]) await frame(by);
+      element.scrollTop += rest();
+      await new Promise(resolve => setTimeout(resolve, 400));
+      // Up far enough for the header to return, so that the push starts just as the next way down sends it off.
+      for (const by of [...run(5, -5), ...run(12, 0), ...run(14, 12), ...run(12, 0), ...run(14, -12), ...run(12, 0)]) await frame(by);
       return { most: Math.max(...off), edges, states: [...states].sort() };
     });
     expect(seen.states).toEqual(['hidden', 'shown']);

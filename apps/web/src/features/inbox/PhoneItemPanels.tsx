@@ -12,7 +12,7 @@ import { Icon } from "@/components/ui/icon";
 import { barsHeight } from "@/lib/panel-bar";
 import { cn } from "@/lib/utils";
 import { TaskId } from "@/components/ui/task-id";
-import { flipStickyHeads, setStickyHeadInset, StickyInsetContext } from "@/features/reader/sticky-heads";
+import { carryStickyHeads, setStickyHeadInset, StickyInsetContext } from "@/features/reader/sticky-heads";
 import { SCROLL_AWAY_END_ROOM, watchLayerHeight, watchScrollAway } from "@/lib/scroll-away";
 import { TaskReadingLine } from "@/features/reader/TaskReadingLine";
 import { OpenTaskTabBody, useInboxTabEscape, usePresentedTab, useTabPresentation } from "./TaskTabs";
@@ -81,7 +81,7 @@ function PhonePanel({ id, shown, labelledBy, untitled, head, foot, onDismiss, ch
         header.inert = hidden;
         if (footer) footer.inert = hidden;
       };
-      if (area) flipStickyHeads(area, header, hidden, write);
+      if (area) carryStickyHeads(area, header, hidden, write);
       else write();
       insetHeads(area);
     };

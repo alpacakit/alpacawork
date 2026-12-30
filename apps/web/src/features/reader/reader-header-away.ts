@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, type CSSProperties, type RefObject } from "react";
 import { SCROLL_AWAY_END_ROOM, watchLayerHeight, watchScrollAway } from "@/lib/scroll-away";
-import { flipStickyHeads, setStickyHeadInset } from "./sticky-heads";
+import { carryStickyHeads, setStickyHeadInset } from "./sticky-heads";
 
 export type ReadingFoot = {
   setHidden: (hidden: boolean) => void;
@@ -44,7 +44,7 @@ export function useReaderHeaderAway(header: RefObject<HTMLDivElement | null>, co
     const setHidden = (hidden: boolean) => {
       const value = hidden ? "hidden" : "shown";
       if (layer.dataset.readerHeader === value) return;
-      flipStickyHeads(area, layer, hidden, () => writeState(hidden));
+      carryStickyHeads(area, layer, hidden, () => writeState(hidden));
       setStickyHeadInset(area, hidden ? 0 : height);
     };
     writeState(false);

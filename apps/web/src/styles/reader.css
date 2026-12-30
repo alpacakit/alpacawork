@@ -222,7 +222,7 @@
   .lane-head { position: sticky; top: calc(var(--history-sticky-edge) + var(--day-over) - 1px); z-index: 1; }
   /* On a phone, switch sticky headings' top directly on the heading elements when the reading header hides —
    * never via an inherited custom property on [data-report-feed] or :has(), and with no top transition.
-   * Continuity across the header toggle uses a one-shot composited transform FLIP (sticky-heads.ts). */
+   * sticky-heads.ts carries the headings in and near view there and back along with the header. */
   .reader-reading[data-reading-header="hidden"] .day-head {
     @variant narrow { top: calc(var(--history-sticky-edge) - var(--reader-header-h, 0px)); }
   }

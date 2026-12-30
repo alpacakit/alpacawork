@@ -1,9 +1,9 @@
 import { createContext, useContext, useLayoutEffect, type RefObject } from "react";
-import { duration, easing, reducedMotion } from "@/lib/motion";
+import { duration, easing, reducedMotion, syncStartTimes } from "@/lib/motion";
 import { observeSubtree } from "./observe-subtree";
 
 const SENTINEL = "[data-sticky-sentinel]";
-const STICKY_FLIP_TARGETS = '[data-day-head], [data-lane-head], [data-panel-sticky]';
+const STICKY_HEADS = '[data-day-head], [data-lane-head], [data-panel-sticky]';
 
 type InsetState = {
   inset: number;
@@ -14,7 +14,7 @@ type InsetState = {
 export const StickyInsetContext = createContext<RefObject<number> | null>(null);
 
 const insetStates = new WeakMap<HTMLElement, InsetState>();
-const activeFlips = new WeakMap<HTMLElement, Animation>();
+const carrying = new WeakMap<HTMLElement, Animation>();
 
 function getInsetState(area: HTMLElement): InsetState {
   let state = insetStates.get(area);
@@ -47,12 +47,15 @@ function moveOf(layer: HTMLElement, hidden: boolean) {
 /**
  * Runs a header visibility mutation and carries the sticky headings of `area` along with `layer`, the header over them:
  * a stuck heading keeps to the header's lower edge on every frame, also when the header turns back midway.
- * A heading stuck before and after moves by a composited transform, with no layout on the way. One that only comes to
- * the edge, or leaves it, during the move stands where the scroll has it by then, which no transform set beforehand
- * can follow: its edge (`top`) moves instead, at the cost of a small layout per frame for that one heading.
+ *
+ * The scroll goes on during the move. A heading that can come to the edge, leave it or be pushed out by the next one
+ * meanwhile moves by the edge it sticks to (`top`): only the browser's own sticking places it right on each of those
+ * frames, and a transform set beforehand drew it up to 60px off. That is a layout per frame of the move, measured at
+ * about 1 ms on a CPU slowed four times, and it waits while the page is busy. So a heading that stays stuck however the
+ * scroll goes, with half a screen of its section on both sides, moves by a transform, which goes on by itself.
  */
-export function flipStickyHeads(area: HTMLElement, layer: HTMLElement, hidden: boolean, mutate: () => void): void {
-  const candidates = [...area.querySelectorAll<HTMLElement>(STICKY_FLIP_TARGETS)]
+export function carryStickyHeads(area: HTMLElement, layer: HTMLElement, hidden: boolean, mutate: () => void): void {
+  const candidates = [...area.querySelectorAll<HTMLElement>(STICKY_HEADS)]
     .filter(el => !el.closest("li.history-row:not([data-near]):not([data-open-work])"));
   const still = typeof area.animate !== "function" || (typeof matchMedia === "function" && reducedMotion());
   if (candidates.length === 0 || still) {
@@ -61,33 +64,33 @@ export function flipStickyHeads(area: HTMLElement, layer: HTMLElement, hidden: b
   }
   const shift = new DOMMatrix(getComputedStyle(layer).transform).m42;
   for (const el of candidates) {
-    activeFlips.get(el)?.cancel();
-    activeFlips.delete(el);
+    carrying.get(el)?.cancel();
+    carrying.delete(el);
   }
-  const place = () => candidates.map(el => ({ at: el.getBoundingClientRect(), edge: Number.parseFloat(getComputedStyle(el).top) }));
-  const before = place();
+  const edges = () => candidates.map(el => Number.parseFloat(getComputedStyle(el).top));
+  const before = edges();
   mutate();
-  const after = place();
+  const after = edges();
   const { move, pace } = moveOf(layer, hidden);
   if (pace.duration <= 0) return;
   const view = area.getBoundingClientRect();
-  for (let i = 0; i < candidates.length; i++) {
-    const el = candidates[i]!, was = before[i]!, now = after[i]!, travel = now.edge - was.edge;
+  for (const [at, el] of candidates.entries()) {
+    const edge = after[at]!, travel = edge - before[at]!;
     if (!(Math.abs(travel) >= 0.5)) continue;
-    if (![was.at, now.at].some(box => box.bottom > view.top && box.top < view.bottom)) continue;
+    const box = el.getBoundingClientRect();
+    // One out of sight can be scrolled in before the move ends.
+    if (box.bottom <= view.top - view.height || box.top >= view.bottom + view.height) continue;
+    const section = el.parentElement!.getBoundingClientRect();
+    const staysStuck = Math.min(box.top - section.top, section.bottom - box.bottom) > view.height / 2;
     // How far the header is from where it goes: all of the way, or what is left of it when it turns back.
     const lag = shift - (hidden ? travel : 0);
-    const carried = Math.abs(now.at.top - was.at.top - travel) < 0.5;
-    const anim = el.animate(
-      carried ? [{ transform: `translateY(${lag}px)` }, { transform: "translateY(0)" }]
-        : [{ top: `${now.edge + lag}px` }, { top: `${now.edge}px` }],
-      // Backwards: a frame drawn before its clock has started shows its first place, not its last.
-      { ...pace, fill: "backwards" },
-    );
-    activeFlips.set(el, anim);
+    // Backwards: a frame drawn before its clock has started shows its first place, not its last.
+    const anim = el.animate(staysStuck ? [{ transform: `translateY(${lag}px)` }, { transform: "translateY(0)" }] : [{ top: `${edge + lag}px` }, { top: `${edge}px` }],
+      { ...pace, fill: "backwards" });
+    carrying.set(el, anim);
     // The browser may start two moves asked for together a frame apart.
-    move?.ready.then(() => { if (activeFlips.get(el) === anim) anim.startTime = move.startTime; }, () => {});
-    const clear = () => { if (activeFlips.get(el) === anim) activeFlips.delete(el); };
+    move?.ready.then(() => { if (carrying.get(el) === anim) syncStartTimes([anim], move.startTime); }, () => {});
+    const clear = () => { if (carrying.get(el) === anim) carrying.delete(el); };
     anim.addEventListener?.("finish", clear, { once: true });
     anim.addEventListener?.("cancel", clear, { once: true });
   }
