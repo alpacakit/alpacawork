@@ -48,6 +48,6 @@ function SeekPreview({ src, x, time }: { src: string; x: number; time: number })
       <video ref={load} muted playsInline preload="auto" onLoadedMetadata={go} onSeeked={() => { setDrawn(true); go(); }}
         className={drawn ? "size-full" : "size-full opacity-0"} />
     </span>}
-    <span className="rounded-full bg-scrim/60 px-2 py-0.5 text-xs font-medium tabular-nums">{durationText(time)}</span>
+    <span className="rounded-full bg-scrim/70 px-2 py-0.5 text-xs font-medium tabular-nums">{durationText(time)}</span>
   </span>;
 }

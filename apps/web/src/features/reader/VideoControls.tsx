@@ -116,7 +116,7 @@ function VideoSpeed({ speed, choose, className }: { speed: number; choose: (spee
 /** A control over the picture: round and white; a finger's reach runs on past it (`touch-target`). It stands on a `ground` of its own or shares one. */
 const face = "size-9 focus-inset rounded-full text-current hover:bg-current/15 hover:text-current focus-visible:outline-current pointer-coarse:size-10";
 /** What tells controls from the picture under them, whatever it shows: dark enough for white on a white picture. */
-const ground = "flex flex-none items-center rounded-full bg-scrim/60 group-data-shown/controls:pointer-events-auto";
+const ground = "flex flex-none items-center rounded-full bg-scrim/70 group-data-shown/controls:pointer-events-auto";
 
 /**
  * A Task video's controls, over the foot of its picture: the same in a body and in the viewer. Each group stands on its
