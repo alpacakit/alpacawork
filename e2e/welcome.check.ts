@@ -70,7 +70,7 @@ test("the first tutorial, started while another project is in view, asks in the 
   await page.locator('[data-guide-balloon="send"] [data-guide-action]').click();
   await expect(page.locator('[data-guide-balloon="send-ready"]')).toBeVisible();
   await expect(field(page)).not.toContainText("About my own work");
-  await expect(field(page)).toContainText("Sample Project");
+  await expect(field(page).locator('[data-label-slot="taskLabel"]')).toHaveAttribute("aria-label", /Sample Project/);
 });
 
 test("an empty project shows the welcome alone; the conversation's examples go into the input; any first task takes it away", async ({ page, runtime }) => {
