@@ -173,7 +173,7 @@ const QuietRow = ({ row }: { row: number }) => <HistoryRow><div className="mt-1 
 
 /** A turn's work, folded: its head over the one line of its box (WorkRow). */
 const WorkRow = () => <HistoryRow words={false}>
-  <div className="mt-2.25 flex h-10 items-center rounded-control bg-well px-4 narrow:px-3"><Bar className="h-3 w-16" /><Bar className="ml-auto size-3" /></div>
+  <div className="mt-2.25 flex h-10 items-center rounded-box bg-well px-4 narrow:px-3"><Bar className="h-3 w-16" /><Bar className="ml-auto size-3" /></div>
 </HistoryRow>;
 
 /**
