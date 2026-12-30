@@ -953,9 +953,9 @@
     "origin": {
       "own": "Overridden",
       "global": "Global: {{value}}",
-      "globalSame": "Same as global: {{value}}",
+      "globalSame": "Same as global",
       "source": "\"{{source}}\": {{value}}",
-      "sourceSame": "Same as \"{{source}}\": {{value}}",
+      "sourceSame": "Same as \"{{source}}\"",
       "inherited": "Value from {{project}}",
       "reset": "Reset",
       "resetNamed": "Reset \"{{name}}\" to its inherited value",

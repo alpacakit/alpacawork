@@ -943,9 +943,9 @@
     "origin": {
       "own": "上書き",
       "global": "グローバルは{{value}}",
-      "globalSame": "グローバルも{{value}}",
+      "globalSame": "グローバルと同じ",
       "source": "「{{source}}」は{{value}}",
-      "sourceSame": "「{{source}}」も{{value}}",
+      "sourceSame": "「{{source}}」と同じ",
       "inherited": "{{project}} の値",
       "reset": "戻す",
       "resetNamed": "「{{name}}」を元の値に戻す",

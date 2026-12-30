@@ -943,9 +943,9 @@
     "origin": {
       "own": "已覆盖",
       "global": "全局为{{value}}",
-      "globalSame": "全局也为{{value}}",
+      "globalSame": "与全局相同",
       "source": "“{{source}}”为{{value}}",
-      "sourceSame": "“{{source}}”也为{{value}}",
+      "sourceSame": "与“{{source}}”相同",
       "inherited": "{{project}} 的值",
       "reset": "恢复",
       "resetNamed": "将“{{name}}”恢复为继承的值",

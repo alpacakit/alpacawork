@@ -961,11 +961,11 @@
       "update": "Actualiza alpacawork y las skills que incluye a una nueva versión. También puedes consultar la versión actual."
     },
     "origin": {
-      "own": "Personalizado",
+      "own": "Propio",
       "global": "Global: {{value}}",
-      "globalSame": "Igual que el global: {{value}}",
+      "globalSame": "Igual que el global",
       "source": "«{{source}}»: {{value}}",
-      "sourceSame": "Igual que «{{source}}»: {{value}}",
+      "sourceSame": "Igual que «{{source}}»",
       "inherited": "Valor de {{project}}",
       "reset": "Restablecer",
       "resetNamed": "Restablecer «{{name}}» a su valor heredado",

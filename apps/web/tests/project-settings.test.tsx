@@ -588,6 +588,8 @@ test("a project follows the workspace until it decides a setting itself; its cho
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Behavior" }), { button: 0, ctrlKey: false });
   await waitFor(() => expect(field("automations.edit_approval")).not.toBeNull());
   const origin = (key: string) => field(key).closest("[data-slot=setting-row]")!.querySelector("[data-setting-origin]");
+  /** What the line says, without the unseen words that hold its height. */
+  const said = (key: string) => origin(key)?.querySelector(":scope > :not([aria-hidden])")?.textContent;
   // The control shows the value in effect; a value of the global settings needs no word.
   expect(field("automations.edit_approval").value).toBe("auto");
   expect(origin("automations.edit_approval")).toBeNull();
@@ -595,10 +597,10 @@ test("a project follows the workspace until it decides a setting itself; its cho
   expect(reasonField()).toBeNull();
   fireEvent.change(field("automations.edit_approval"), { target: { value: "manual" } });
   expect(field("automations.edit_approval").hasAttribute("data-scoped-own")).toBe(true);
-  expect(origin("automations.edit_approval")?.textContent).toBe("Overridden Global: AutomaticReset");
+  expect(said("automations.edit_approval")).toBe("Overridden Global: AutomaticReset");
   // The global value can be the project's own too: it then stays when the global one changes.
   fireEvent.change(field("automations.edit_approval"), { target: { value: "auto" } });
-  expect(origin("automations.edit_approval")?.textContent).toBe("Overridden Same as global: AutomaticReset");
+  expect(said("automations.edit_approval")).toBe("Overridden Same as globalReset");
   fireEvent.click(screen.getByRole("button", { name: /^Reset "/ }));
   expect(origin("automations.edit_approval")).toBeNull();
   fireEvent.change(field("automations.edit_approval"), { target: { value: "manual" } });
@@ -607,7 +609,7 @@ test("a project follows the workspace until it decides a setting itself; its cho
   const limit = document.getElementById("project-limits-automatic_per_placement") as HTMLInputElement;
   expect(limit.value).toBe("20");
   fireEvent.change(limit, { target: { value: "5" } });
-  expect(origin("limits.automatic_per_placement")?.textContent).toContain("Global: 20 requests");
+  expect(said("limits.automatic_per_placement")).toContain("Global: 20 requests");
   fireEvent.change(limit, { target: { value: "" } });
   expect(limit.value).toBe("");
   expect(origin("limits.automatic_per_placement")).toBeNull();
@@ -636,10 +638,9 @@ test("a project follows the workspace until it decides a setting itself; its cho
   fireEvent.click(screen.getByRole("button", { name: 'Reset "When a task is done" to its inherited value' }));
   expect(document.activeElement).toBe(field("push.done"));
   // What a saved setting goes back to shows at once; until it is saved, the row can take the reset back.
-  const visible = () => origin("push.done")!.querySelector(":scope > :not([aria-hidden])")!.textContent;
-  expect(visible()).toBe("Resets on saveUndo");
+  expect(said("push.done")).toBe("Resets on saveUndo");
   fireEvent.click(within(origin("push.done") as HTMLElement).getByRole("button", { name: "Undo" }));
-  expect(origin("push.done")?.textContent).toContain("Overridden");
+  expect(said("push.done")).toContain("Overridden");
   fireEvent.click(screen.getByRole("button", { name: 'Reset "When a task is done" to its inherited value' }));
   fireEvent.click(save());
   await waitFor(() => expect(fetcher.scoped.sets[1]).toEqual({ project: PROJECT_TASK, expectedRevision: 1, values: { "push.done": null } }));

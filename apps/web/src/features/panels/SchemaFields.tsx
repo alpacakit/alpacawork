@@ -77,10 +77,10 @@ export function SchemaFields({ fields, own, saved, views, inheritedFrom, inherit
     return [added.length ? t("fields.added", { names: titles(added) }) : "", removed.length ? t("fields.removed", { names: titles(removed) }) : "",
       kept(fields, inherited) !== kept(inherited, fields) ? t("fields.reordered") : ""].filter(Boolean).join(" · ") || t("fields.unchanged");
   };
-  const origin = own ? <SettingOrigin kind="own" name={heading.title} above={difference(fields)} focusId={heading.id}
+  const origin = own ? <SettingOrigin clip kind="own" name={heading.title} above={difference(fields)} focusId={heading.id}
       onReset={inherited && (() => { onChange([...inherited], false); setOpen(null); })} />
-    : saved ? <SettingOrigin kind="reset" undoKey={heading.id} over={difference(saved)} focusId={heading.id} onUndo={() => onChange([...saved], true)} />
-    : inheritedFrom !== null ? <SettingOrigin kind="inherited" project={inheritedFrom} /> : <SettingOriginRoom whole />;
+    : saved ? <SettingOrigin clip kind="reset" undoKey={heading.id} over={[difference(saved)]} focusId={heading.id} onUndo={() => onChange([...saved], true)} />
+    : inheritedFrom !== null ? <SettingOrigin clip kind="inherited" project={inheritedFrom} /> : <SettingOriginRoom whole />;
   return <SettingSection {...heading} note={<>{heading.note}{origin}</>} spaced
     action={<AddButton data-schema-add disabled={full || adding !== "closed"} onClick={() => setAdding(addable.length ? "choose" : "new")}>{t("fields.add")}</AddButton>}>
     <div data-schema-fields>

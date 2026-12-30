@@ -70,11 +70,11 @@ function useProjectSetting(settingKey: ScopedSettingKey, { resolved, projects, d
   const project = source && source.kind !== "global" ? projects.find(({ id }) => id === source.project)?.title ?? source.project : null;
   const saved = savedDraft[settingKey];
   const write = (next: ScopedDraft[ScopedSettingKey]) => onChange({ ...draft, [settingKey]: next });
-  const overriding = (value: ScopedDraft[ScopedSettingKey]) => aboveWords(project, shown(settingKey, above), String(value) === String(above));
+  const words = (same: boolean) => aboveWords(project, shown(settingKey, above), same), over = [words(false), words(true)];
   const line = { id: `${id}-origin`, focusId: id };
-  const origin = own !== null ? <SettingOrigin {...line} kind="own" name={name} above={overriding(own)} onReset={() => write(null)} />
-    : saved !== null ? <SettingOrigin {...line} kind="reset" undoKey={id} over={overriding(saved)} onUndo={() => write(saved)} />
-    : project !== null ? <SettingOrigin id={line.id} kind="inherited" project={project} /> : null;
+  const origin = own !== null ? <SettingOrigin {...line} kind="own" name={name} above={words(String(own) === String(above))} over={over} onReset={() => write(null)} />
+    : saved !== null ? <SettingOrigin {...line} kind="reset" undoKey={id} over={over} onUndo={() => write(saved)} />
+    : project !== null ? <SettingOrigin id={line.id} kind="inherited" project={project} over={over} /> : null;
   return { id, name, own, value: String(own ?? above), write, origin, described: origin ? line.id : undefined };
 }
 

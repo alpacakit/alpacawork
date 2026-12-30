@@ -616,7 +616,7 @@ test("a project's row tells what differs, not only the AIs' names, and names wha
   const origin = (name: string) => screen.getByRole("button", { name: `Edit "${name}"` }).closest("[data-model-row]")!.querySelector("[data-setting-origin]")?.textContent;
   expect(origin("Fallback")).toContain("Overridden Global: opus(low), if unavailable: sonnet(low)");
   expect(origin("Stops")).toMatch(/Global: opus\(low\).*\(other settings differ\)/);
-  expect(origin("Equal")).toContain("Same as global: opus(low)");
+  expect(origin("Equal")).toContain("Same as global");
   expect(origin("Screens")).toBe("AI assigned only in this project");
 
   // Its temporary order is over: the row shows the global one, and only the panel can clear what is left.
