@@ -4,7 +4,7 @@ import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 import { fileOpening } from "@/domain/task-files";
 import { viewerTarget } from "@/domain/viewer-target";
-import { ownDeskHistory } from "@/features/inbox/desk-tabs";
+import { keptDeskAddress, ownDeskHistory } from "@/features/inbox/desk-tabs";
 import { navigate, type Write } from "@/lib/history";
 import { openSettingsAddress, settingsMoved, settingsSurfaceKind, useDialogStore } from "./dialog-store";
 import { markRead } from "./read-store";
@@ -160,7 +160,11 @@ type ViewState = {
   setQuery: (query: string, options?: { leaveFace?: boolean }) => void;
   clearSearch: () => void;
   select: (id: string) => void;
-  openTask: (id: string, options?: { pane?: ReaderPane; reader?: boolean; whole?: boolean; returnTo?: HTMLElement; turnSequence?: boolean; event?: string | null; leaveFace?: boolean }) => void;
+  /**
+   * Opens a task: on the desk at its History, unless the call names a pane. `step`: the reader goes on to the next task
+   * from the one it shows, in the tab being read.
+   */
+  openTask: (id: string, options?: { step?: boolean; pane?: ReaderPane; reader?: boolean; whole?: boolean; returnTo?: HTMLElement; turnSequence?: boolean; event?: string | null; leaveFace?: boolean }) => void;
   closeDetail: (id?: string) => void;
   openReader: (id: string) => void;
   closeReader: () => void;
@@ -406,28 +410,29 @@ export const useViewStore = create<ViewState>((set, get) => ({
   clearSearch: intent(() => set((state) => ({ query: "", ...queryEdit(state) }))),
   select: intent((id) => set({ selected: id })),
   // The move on to the next question after an answer acts on the reader that took the answer.
-  openTask: faceIntent((id, { pane: requestedPane, reader = false, whole, returnTo, turnSequence = false, event, leaveFace = false } = {}) => {
+  openTask: faceIntent((id, { step = false, pane: requestedPane, reader = false, whole, returnTo, turnSequence = false, event, leaveFace = false } = {}) => {
     // Pressing the task already shown is no opening to wait for.
     if (!(get().reader.open && get().selected === id)) startTime('task', id);
     markRead(id);
     if (reader) endReaderInput(id);
     // On the desk that is this task's own already, its History is what an opening naming no pane leads to.
     const showOwn = reader && requestedPane === undefined ? ownDeskHistory(id) : undefined;
+    const kept = step ? keptDeskAddress(id) : undefined;
     set((state) => {
       // The task the reader shows, on the pane it shows, is no move: the row open in it stays open, and a walk
       // through the questions, or a task chosen by hand, stays what it was. Its URL does not change, so its step neither.
-      // On a desktop face desk an opening without a named pane always starts at History, never carrying the previous
-      // task's pane or summary; an explicit pane (an item tab) and a phone or task screen keep their own rules.
+      // On a desk an opening without a named pane starts at History, and a step at the tab it keeps. On a phone, whose
+      // panes take each other's place, the pane and the summary go on to the next task.
       const faceDesk = !isNarrow() && !leaveFace && faceOf(state) !== "use";
-      const pane = openingPane({ task: id, pane: requestedPane, event },
-        faceDesk ? undefined : { task: storedReaderAddress(state), pane: state.reader.pane });
+      const pane = openingPane({ task: id, pane: requestedPane ?? kept?.pane, event },
+        !isNarrow() ? undefined : { task: storedReaderAddress(state), pane: state.reader.pane });
       const here = reader && state.reader.open && state.selected === id && state.reader.pane === pane && !(leaveFace && (state.automations || state.analysis || state.changes));
       const nextEvent = event !== undefined ? event : here ? state.event : null;
       return {
         ...leaveFace ? showFace(state, NO_FACE) : {},
         selected: id, ...reader ? { automation: null } : {},
-        ...NO_SURFACE, event: nextEvent,
-        filePath: here ? state.filePath : null,
+        ...NO_SURFACE, view: kept?.view ?? null, event: nextEvent,
+        filePath: here ? state.filePath : kept?.path !== undefined ? { taskId: id, path: kept.path } : null,
         reader: reader ? { ...state.reader, open: true, pane, summary: faceDesk ? false : keptSummary(state.reader.open && state.reader.summary, { event: nextEvent, history: requestedPane === "task" }), entry: pressedReaderEntry(state.reader), turnSequence: here ? state.reader.turnSequence : turnSequence, opening: (state.reader.opening ?? 0) + (turnSequence ? 0 : 1),
           whole: whole ?? (state.reader.open && state.reader.whole),
           returnTo: returnTo ? { element: returnTo, selected: state.selected } : null }

@@ -19,7 +19,7 @@ import { ProjectTile } from "@/components/ui/project-tile";
 export function SearchResults() {
   const { t } = useTranslation("chrome");
   const { tasks, lines, words, project, loading, error, total, hasNextPage, isFetching, isFetchingNextPage, isFetchNextPageError, nextPageError, fetchNextPage, refetch, loadNext } = useGathered();
-  const navigation = useMemo(() => ({ ids: [...new Set(tasks?.map(task => task.id) ?? [])], open: openGathered, total,
+  const navigation = useMemo(() => ({ ids: [...new Set(tasks?.map(task => task.id) ?? [])], open: (id: string) => openGathered(id, { step: true }), total,
     loadNext: hasNextPage && !isFetching && !isFetchingNextPage ? loadNext : undefined }), [tasks, total, hasNextPage, isFetching, isFetchingNextPage, loadNext]);
   useListNavigationSource(navigation);
   const sentinel = useRef<HTMLDivElement>(null);
@@ -52,7 +52,7 @@ export function SearchResults() {
     event.stopPropagation();
     next.focus();
     neighbor?.scrollIntoView?.({ block: "nearest" });
-    if (currentReader().address) openGathered(next.dataset.result!);
+    if (currentReader().address) openGathered(next.dataset.result!, { step: true });
   };
   // No match is said once, by the empty message below, so the head counts only while searching or when something matched.
   const counted = error ? null : loading ? t("search.loading") : total > 0 ? t("search.count", { count: total }) : null;
