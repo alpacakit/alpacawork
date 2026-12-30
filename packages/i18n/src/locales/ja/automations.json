@@ -54,10 +54,11 @@
     "stopping": "停止中"
   },
   "band": {
+    "agentSettings": "エージェントの設定を開く",
     "aiUnavailable": "{{ai}} を利用できませんでした。",
     "awaitingTitle": "新しい版があります（{{time}}）",
     "beforeTitle": "有効にする前に",
-    "checkAi": "AI の設定を確認するか、別の AI に変更してください。",
+    "checkAi": "エージェントの設定を確認するか、別のエージェントに変更してください。",
     "checkDelivery": "再実行する前に、送信先に届いているか確認してください。",
     "checkDestination": "送信先の設定と接続先の状態を確認してから、再試行してください。",
     "checkProgram": "失敗した内容を確認し、必要ならコーディネーターに修正を依頼してください。",
@@ -402,7 +403,7 @@
     "pending_other": "受信待ち {{count, number}}件",
     "reason": {
       "aborted": "操作が中断されました",
-      "ai_unavailable": "エージェントを利用できませんでした（設定 → AI）",
+      "ai_unavailable": "エージェントを利用できませんでした（設定 → エージェント）",
       "answered": "送信先が HTTP {{status}} を返しました",
       "automation_expired": "有効期限を過ぎていました",
       "cancelled": "手動で停止しました",

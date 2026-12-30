@@ -15,7 +15,7 @@ import { useOverdueCount } from "@/features/people/labels";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { drawnTaskIds, useListNavigationSource } from "@/features/tree/list-navigation";
 import {
-  openListedTask,
+  stepToListedTask,
   PageTail,
   sectionName,
   sectionTops,
@@ -100,7 +100,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
     if (openSections.doing) nodes.push(...openSections["doing/rest"] ? bySection.doing : bySection.doing.slice(0, FIRST_DOING));
     if (mode === "automations") {
       const drawn = new Set(automations.groups?.flatMap(({ open, rows }) => open ? rows.map(({ automation }) => automation.id) : []));
-      return { ids: [...drawnTaskIds({ nodes }), ...drawn], open: (id: string) => { if (drawn.has(id)) openAutomationBeside(id); else openListedTask(id); } };
+      return { ids: [...drawnTaskIds({ nodes }), ...drawn], open: (id: string) => { if (drawn.has(id)) openAutomationBeside(id); else stepToListedTask(id); } };
     }
     if (mode === "other") {
       for (const section of visibleOthers) if (openSections[section]) nodes.push(...bySection[section]);
@@ -108,7 +108,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
       // A folded row's tasks too: going on to one of them opens it, so none that waits is passed over.
       for (const day of reviewDays) nodes.push(...day.rows.flat());
     }
-    return { ids: drawnTaskIds({ nodes }), open: openListedTask };
+    return { ids: drawnTaskIds({ nodes }), open: stepToListedTask };
   }, [mode, visibleOthers, openSections, bySection, reviewDays, automations.groups]);
   useListNavigationSource(navigation);
 

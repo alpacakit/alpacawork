@@ -75,7 +75,7 @@
     "snippetCleared": "登録した文を、{{mark}} で呼び出せます。",
     "policyCleared": "決まりは、設定の「方針」にあります。",
     "checksCleared": "AI が渡す前に、チェックを確かめます。",
-    "modelCleared": "使うモデルは、設定の「モデル」で変えられます。",
+    "modelCleared": "使うモデルは、設定の「モデル割り当て」で変えられます。",
     "review": "AI の見落としを、自分で探していませんか",
     "reviewLead": "別のモデルに点検してもらいます。",
     "reviewCleared": "渡す前に、別のモデルが点検します。",

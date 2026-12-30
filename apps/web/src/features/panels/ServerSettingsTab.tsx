@@ -59,7 +59,7 @@ function draftFieldOf(path: string): FieldPath<ConfigDraft> | null | undefined {
   const part = Object.hasOwn(DRAFT_FIELDS, head) ? DRAFT_FIELDS[head] : undefined;
   if (!part) return undefined;
   if (part === "limits") return next && (LIMIT_KEYS as readonly string[]).includes(next) ? `limits.${next}` as FieldPath<ConfigDraft> : "limits";
-  // An agent's command belongs to that card's control, which the AI tab draws from the refused issue itself.
+  // An agent's command belongs to that card's control, which the Agents tab draws from the refused issue itself.
   return field === "command" ? null : "agents";
 }
 /** Serve's command refusals, put on the card that owns the field rather than the save row. */
@@ -256,7 +256,7 @@ export function ServerDraftProvider({ show, children, readDraft, readConfig }: {
 }
 
 /**
- * One action row for the server draft. It stands on the AI tab, all of which it saves; on General, where most settings
+ * One action row for the server draft. It stands on the Agents tab, all of which it saves; on General, where most settings
  * apply at once, only while the limits it saves are open or the draft has something to say.
  */
 export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
@@ -383,7 +383,7 @@ function LimitFields() {
   const { register } = useFormContext<ConfigDraft>();
   const { errors } = useFormState<ConfigDraft>();
   const { actions, commandTimeoutUnavailable } = useServerDraft();
-  // A fieldset holds the fields still without dropping their values from the draft, as the AI tab's do.
+  // A fieldset holds the fields still without dropping their values from the draft, as the Agents tab's do.
   return <><SettingSection id="server-limits" title={t("settings.server.limits")} note={t("settings.server.effect")} sub><fieldset disabled={!actions.edit} className="row-lines m-0 flex min-w-0 flex-col border-0 p-0">
     {LIMIT_KEYS.map((limitName) => {
       const id = `limit-${limitName}`;
