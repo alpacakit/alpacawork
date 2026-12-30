@@ -1,0 +1,115 @@
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { i18n, startI18n } from '@alpacawork/i18n';
+import { SAMPLE_PROJECT_NAME } from '@alpacawork/contract';
+import { ProjectMenu } from '../src/features/chrome/ProjectMenu';
+import { howItWorksShown } from '../src/features/chrome/how-it-works';
+import { Course } from '../src/features/course/Course';
+import { courseState, openCourse, showApp, useCourse } from '../src/features/course/course-state';
+import { GeneralSettingsTab } from '../src/features/panels/PersonalSettingsTab';
+import { queryClient } from '../src/data/query-client';
+import { receiveFullIndex } from '../src/data/resources';
+import { GUIDES } from '../src/features/guide/guides';
+import { NextSteps } from '../src/features/guide/learn';
+import { going, guideStage } from '../src/features/guide/guide-state';
+import { useToasts } from '../src/lib/notify';
+import { useDialogStore } from '../src/state/dialog-store';
+import { indexOf, project, screenData, tree, TestWorkspace } from './fixtures';
+
+const stageOf = (id: string) => guideStage(GUIDES.find(guide => guide.id === id)!);
+const at = (selector: string) => document.querySelector<HTMLElement>(selector);
+const press = (selector: string) => fireEvent.click(at(selector)!);
+const Open = () => { const state = useCourse(); return state && <Course state={state} />; };
+const sample = (...others: string[]) =>
+  screenData(tree({ tasks: [SAMPLE_PROJECT_NAME, ...others].map((title, index) => project({ id: `P${index + 1}00`, title })) }));
+
+beforeAll(() => startI18n());
+beforeEach(() => { queryClient.clear(); receiveFullIndex(queryClient, indexOf(tree())); });
+afterEach(() => {
+  cleanup();
+  howItWorksShown.set(true);
+  courseState.set(null);
+  for (const guide of GUIDES) guideStage(guide).set(null);
+  useToasts.setState(useToasts.getInitialState());
+  useDialogStore.setState(useDialogStore.getInitialState());
+});
+
+test('the menu offers How to use until settings hides it, and settings still opens it', () => {
+  const t = i18n.getFixedT('en');
+  render(<TestWorkspace><ProjectMenu /><GeneralSettingsTab /></TestWorkspace>);
+  const row = () => at('[data-bar-menu-how-it-works]');
+  press('[data-project-trigger]');
+  expect(row()).not.toBeNull();
+  fireEvent.click(screen.getByRole('switch', { name: t('panels:settings.personal.howItWorks') }));
+  expect(howItWorksShown.get()).toBe(false);
+  expect(row()).toBeNull();
+});
+
+test('it opens at the next step the empty screen offers: the one after the last cleared, not one passed over', () => {
+  for (const id of ['snippet', 'checks']) stageOf(id).set({ stage: 'done', read: true });
+  render(<TestWorkspace data={sample()}><NextSteps /><Open /></TestWorkspace>);
+  expect(at('[data-course-contents]')).toBeNull();
+  act(() => openCourse());
+  expect(at('[data-next-steps] [data-how-to-row]')!.dataset.howToRow).toBe('model');
+  expect(at('[data-course-page]')!.dataset.coursePage).toBe('model');
+  expect(at('[data-course-item="model"]')!.getAttribute('aria-current')).toBe('page');
+});
+
+test('trying a page starts its walkthrough in the app, with the contents still beside it', () => {
+  render(<TestWorkspace data={sample()}><Open /></TestWorkspace>);
+  act(() => openCourse('policy'));
+  press('[data-course-page] [data-how-to-action]');
+  expect(going(stageOf('policy').get())).not.toBeNull();
+  expect(at('[data-course-page]')).toBeNull();
+  expect(at('[data-course-item="policy"]')!.getAttribute('aria-current')).toBe('page');
+});
+
+test('back in the app with nothing being tried, no item stands as the place the person is at', () => {
+  render(<TestWorkspace data={sample()}><Open /></TestWorkspace>);
+  act(() => openCourse('policy'));
+  act(() => showApp());
+  expect(at('[data-course-item="policy"]')).not.toBeNull();
+  expect(at('[data-course-contents] [aria-current]')).toBeNull();
+});
+
+test('Escape leaves the page for the app, and folding keeps a way back', () => {
+  render(<TestWorkspace data={sample()}><Open /></TestWorkspace>);
+  act(() => openCourse('policy'));
+  fireEvent.keyDown(document.body, { key: 'Escape' });
+  expect(at('[data-course-page]')).toBeNull();
+  press('[data-course-fold]');
+  expect(at('[data-course-contents]')).toBeNull();
+  press('[data-course-unfold]');
+  expect(at('[data-course-contents]')).not.toBeNull();
+});
+
+test('closing says where it opens from again, only while the menu offers it, and can be taken back', () => {
+  const t = i18n.getFixedT('en');
+  render(<TestWorkspace data={sample()}><Open /></TestWorkspace>);
+  act(() => openCourse('policy'));
+  press('[data-course-close]');
+  expect(at('[data-course-contents]')).toBeNull();
+  const [said] = useToasts.getState().toasts;
+  expect(said).toMatchObject({ text: t('chrome:course.closed'), detail: t('chrome:course.closedDetail') });
+  act(() => said!.action!.run());
+  expect(at('[data-course-page]')!.dataset.coursePage).toBe('policy');
+  expect(useToasts.getState().toasts).toEqual([]);
+  act(() => howItWorksShown.set(false));
+  press('[data-course-close]');
+  expect(useToasts.getState().toasts[0]!.detail).toBeUndefined();
+});
+
+test('taking what was tried to a project of their own asks for it, or first makes one where the sample is the only one', () => {
+  stageOf('policy').set({ stage: 'done', read: true });
+  const openProject = vi.fn();
+  useDialogStore.setState({ openProject });
+  const taken = (...others: string[]) => {
+    const { unmount } = render(<TestWorkspace data={sample(...others)}><Open /></TestWorkspace>);
+    act(() => openCourse());
+    press('[data-course-item="own"]');
+    unmount();
+    return openProject.mock.calls.splice(0).length;
+  };
+  expect(taken()).toBe(1);
+  expect(taken('Mine')).toBe(0);
+});

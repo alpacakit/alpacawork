@@ -132,9 +132,8 @@ function Rows({ guides }: { guides: GuideDefinition[] }) {
 
 /** A walkthrough of two rounds: one sets something, and one asks as before to see it hold. */
 const FICTION = tour({
-  id: "fiction", offer: { level: "rules", trouble: () => "A trouble", gain: () => "What it gives", cleared: () => "What is there now", minutes: 1,
+  id: "fiction", offer: { level: "rules", name: () => "A name", does: () => ["One step"], trouble: () => "A trouble", gain: () => "What it gives", cleared: () => "What is there now", minutes: 1,
     tips: [{ label: () => "One more thing", request: () => "Do that too" }] },
-  story: () => ({ flow: ["one"] }), intro: () => "intro",
   beats: [
     { request: () => "Set it", ask: { say: () => "ask" }, wait: () => "wait", makes: ["automation"] },
     { ask: { say: () => "use it", part: "snippetMark" }, wait: () => "wait", makes: ["task"], open: { part: "madeTask", until: "openTask", say: () => "open" },
@@ -161,8 +160,6 @@ test("one definition is all a walkthrough takes: it is offered in the lists, goe
   const tryIt = (name: "try" | "again") => act(() => { fireEvent.click(screen.getByRole("button", { name: i18n.t(`chrome:howItWorks.${name}`) })); });
   const at = fictionAt, press = fictionPress;
   tryIt("try");
-  expect(at()).toBe("fiction-intro");
-  press("fiction-intro");
   expect(at()).toBe("fiction-ask");
   expect(at({ asked: "fiction" })).toBe("fiction-send");
   expect(at({ sent: true })).toBe("fiction-wait");
