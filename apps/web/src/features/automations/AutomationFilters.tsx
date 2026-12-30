@@ -74,7 +74,7 @@ function AutomationHelpMenu() {
 function AutomationSearch({ stand: { query, search, appSearch }, className }: { stand: AutomationsStand; className: string }) {
   const { t } = useTranslation("automations");
   const [closed, setClosed] = useState(0);
-  return <SearchInput key={closed} paused name="q" value={query} onSearch={search}
+  return <SearchInput key={closed} paused escapeClears={!appSearch} name="q" value={query} onSearch={search}
     label={t("search.inputLabel")} placeholder={t("search.placeholder")} className={className}
     {...appSearch && { ref: (input: HTMLInputElement | null) => registerSearchClose(input, () => setClosed(times => times + 1)),
       "data-search-input": "", "data-search-scope": "automations" }} />;
