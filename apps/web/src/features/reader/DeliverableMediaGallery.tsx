@@ -324,7 +324,7 @@ function GalleryFocusStage({
                 crop={crop}
                 fillFrame
                 heightClass="[--picture-h:17rem] @max-[30rem]/comparison:[--picture-h:10.5rem]"
-                      onOpen={onOpenPart ? from => onOpenPart(slideKey, from) : undefined}
+                onOpen={onOpenPart ? from => onOpenPart(slideKey, from) : undefined}
                 triggerProps={triggerPropsFor?.(slideKey)}
               />
             </div>
