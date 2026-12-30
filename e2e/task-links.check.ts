@@ -54,7 +54,9 @@ test("a bare address of this screen opens in the same tab without loading again,
     return [query.get("task"), query.get("tab")];
   };
   await openReference(page.locator('[data-task-reference="T111"]').filter({ hasText: /^T111$/ }));
-  await expect.poll(target).toEqual(["T111", "about"]);
+  // The link names no tab, so the task opens at its History, not in the tab the link was read in.
+  await expect.poll(target).toEqual(["T111", null]);
+  await expect(page.locator('[data-task-about]:visible')).toHaveCount(0);
   await page.goBack();
   await expect.poll(() => page.url()).toBe(before);
   await openReference(page.locator('[data-task-reference="T114"]').filter({ hasText: /^T114$/ }));

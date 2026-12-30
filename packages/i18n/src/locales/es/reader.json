@@ -105,10 +105,10 @@
     "count_many": "{{count}} comprobaciones",
     "count_other": "{{count}} comprobaciones",
     "empty": "Aún no hay ninguna. Pide a una IA que registre una comprobación y aparecerá aquí.",
-    "noMatch": "Ninguna comprobación tiene estas palabras.",
+    "noMatch": "Ninguna comprobación tiene estas palabras. Prueba con otras.",
     "open": "Abrir la lista de comprobaciones",
     "scope": "Comprobaciones que puede usar {{project}}",
-    "search": "Filtrar por palabras",
+    "search": "Buscar",
     "sources": "Tareas de origen",
     "title": "Lista de comprobaciones",
     "unread": "No se pudieron cargar las comprobaciones",
@@ -119,7 +119,9 @@
     "registration": "Ámbito de registro",
     "noFilterMatch": "Ninguna comprobación coincide con estos filtros.",
     "scopeParent": "{{project}} (padre)",
-    "scopeAncestor": "{{project}} (superior)"
+    "scopeAncestor": "{{project}} (superior)",
+    "ask": "Pedir un cambio",
+    "askWords": "Cambia la comprobación {{check}} «{{text}}» ({{project}}) así: "
   },
   "delimited": {
     "empty": "Este archivo está vacío.",

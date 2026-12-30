@@ -97,10 +97,10 @@
   "checkCatalog": {
     "count_other": "{{count}} 项",
     "empty": "还没有。让 AI 登记检查后，会显示在这里。",
-    "noMatch": "没有包含这些文字的检查。",
+    "noMatch": "没有包含这些文字的检查。请换个说法再试。",
     "open": "打开检查列表",
     "scope": "{{project}} 可用的检查",
-    "search": "按文字筛选",
+    "search": "搜索检查",
     "sources": "登记来源任务",
     "title": "检查列表",
     "unread": "无法加载检查",
@@ -111,7 +111,9 @@
     "registration": "登记范围",
     "noFilterMatch": "没有符合这些条件的检查。",
     "scopeParent": "{{project}}（父项目）",
-    "scopeAncestor": "{{project}}（上级项目）"
+    "scopeAncestor": "{{project}}（上级项目）",
+    "ask": "请求修改",
+    "askWords": "请把检查 {{check}}“{{text}}”（{{project}}）改成："
   },
   "delimited": {
     "empty": "此文件为空。",
