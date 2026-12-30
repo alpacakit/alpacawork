@@ -17,11 +17,14 @@ type EventConfig = Pick<RunnableConfig, 'on' | 'timezone'>;
 const WEEK_MS = 7 * 86_400_000;
 const SKILL_EVIDENCE_WAIT_MS = 60_000;
 
+/** The trigger as far as it can be told before the words it may look for have arrived. */
+const withoutWords = (trigger: ProgramTrigger): ProgramTrigger =>
+  trigger.where && 'contains' in trigger.where ? { ...trigger, where: { ...trigger.where, contains: undefined } } as ProgramTrigger : trigger;
 const skillsOf = ({ where }: ProgramTrigger) => where && 'skills' in where ? where.skills : undefined;
 
 /**
  * The event of one record that starts the automation: the first trigger in the order written that takes one of them.
- * A trigger whose skill evidence may still arrive holds the ones after it. One that can no longer be confirmed is
+ * A reply still on its way, or a trigger whose skill evidence may still arrive, holds the ones after it. One that can no longer be confirmed is
  * reported only when no other trigger takes the record.
  */
 export function bundleRecordMatch(db: DatabaseSync, on: ProgramAutomationOn, events: readonly TaskEvent[], tallySince: number | null, now: Date):
@@ -29,6 +32,10 @@ export function bundleRecordMatch(db: DatabaseSync, on: ProgramAutomationOn, eve
   let unconfirmed: TaskProgramEvent | undefined;
   for (const trigger of automationTriggers(on)) for (const source of events) {
     const { event } = source, skills = skillsOf(trigger);
+    if (source.arriving) {
+      if (automationTriggerMatches(withoutWords(trigger), event)) return { match: 'pending' };
+      continue;
+    }
     if (!automationTriggerMatches(trigger, event, source)) continue;
     if (!skills) return { match: 'match', event };
     const deadline = Date.parse(event.at) + SKILL_EVIDENCE_WAIT_MS;

@@ -3,6 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { FieldItem } from '@alpacawork/contract';
 import { automationBeforeEventSchema, type ProgramBeforeEvent } from '@alpacawork/contract/automation-program';
 import { runtimeRunRecordSchema } from '@alpacawork/contract/run';
+import { hasReplySql } from '@alpacawork/runs';
 import { visible } from '../coordinator/requests.js';
 import { readTaskEventReference, recentTaskEvents, type TaskEvent } from './events.js';
 import { passOf } from './passes.js';
@@ -14,9 +15,8 @@ import { chatRequestEvent } from './request-pass.js';
 export type ValueEvent = { event: ProgramBeforeEvent; arrived: string };
 
 function* replies(db: DatabaseSync, since: string, ref?: string): Iterable<ValueEvent> {
-  const rows = db.prepare(`SELECT record,result FROM runs WHERE state='succeeded' AND result_state='present'
-    AND json_extract(record,'$.role') IN ('coordinator','worker') AND json_extract(record,'$.replyPassing') IS NULL
-    ${ref === undefined ? '' : "AND id=CAST(substr($ref,2) AS INTEGER) AND $ref='R'||id"} ORDER BY id DESC`).iterate(ref === undefined ? {} : { $ref: ref });
+  const rows = db.prepare(`SELECT r.record,r.result FROM runs r WHERE ${hasReplySql('r')} AND json_extract(r.record,'$.role') IN ('coordinator','worker')
+    ${ref === undefined ? '' : "AND r.id=CAST(substr($ref,2) AS INTEGER) AND $ref='R'||r.id"} ORDER BY r.id DESC`).iterate(ref === undefined ? {} : { $ref: ref });
   for (const row of rows) {
     const run = runtimeRunRecordSchema.parse(JSON.parse(String(row.record)));
     // A Run asked for later has not ended much earlier; the week is a guide for which to show, not a limit to keep.

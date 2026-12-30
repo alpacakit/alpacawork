@@ -368,8 +368,10 @@ function readRun(db: DatabaseSync, store: RunStore, id: RunId, files: (run: Runt
   const row = db.prepare(`SELECT result_state,typeof(result) AS result_type,
     CASE WHEN typeof(result)='text' THEN substr(result,1,?) END AS head
     FROM runs WHERE id=?`).get(RESULT_HEAD_LENGTH, runNumber(id))!;
-  const state = runResultStateSchema.parse(row.result_state);
-  if ((state === 'present') !== (row.result_type !== 'null')) throw new Error(`Invalid Run result storage: ${id}`);
+  const stored = runResultStateSchema.parse(row.result_state);
+  if ((stored === 'present') !== (row.result_type !== 'null')) throw new Error(`Invalid Run result storage: ${id}`);
+  // A reply still on its way through the automations is not the Run's result yet.
+  const state = 'replyPassing' in record && record.replyPassing ? 'pending' : stored;
   const head = state === 'present' && typeof row.head === 'string' ? resultHead(row.head) : null;
   return { files: deepFreeze(files(record)), fileVersion: fileVersion(record), record: deepFreeze(record), view: isTaskRun(record) ? deepFreeze({ ...record, resultHead: head }) : undefined, state: row.result_type !== 'null' && row.result_type !== 'text' ? 'unreadable' : state,
     head };

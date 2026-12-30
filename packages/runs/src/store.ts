@@ -159,7 +159,6 @@ export class RunStore {
   runtimeDecidingGet(id: RunId): ScreenRunRecord | null { return this.at(() => this.reads.runtimeDecidingGet(id)); }
   getText(id: RunId) { return this.at(() => this.storeReads.text(id)); }
   getFileText(id: RunId, kind: RunFileKind) { return this.at(() => this.storeReads.fileText(id, kind)); }
-  resultHeads(ids: readonly RunId[], length: number) { return this.at(() => this.storeReads.resultHeads(ids, length)); }
   getPlacement(id: string): StoredPlacement | null { return this.at(() => this.reads.getPlacement(id)); }
   snapshot(project?: string, taskIds?: readonly string[]): RunSnapshot {
     return this.at(() => this.storeReads.snapshot(project, taskIds, rows => rows.map(parseRow)));

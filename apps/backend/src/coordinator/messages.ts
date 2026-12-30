@@ -10,7 +10,7 @@ import { answerFilesSchema, type AnswerFiles } from '@alpacawork/contract';
 import { problemErrorSchema, recordedProblemSchema } from '@alpacawork/contract/problem';
 import { replyAccess } from '@alpacawork/contract/access-boundaries';
 import { promptTime } from '@alpacawork/contract/zoned-time';
-import { currentRequestRun, UNSETTLED_INPUTS_SQL } from '@alpacawork/runs';
+import { currentRequestRun, hasReplySql, UNSETTLED_INPUTS_SQL } from '@alpacawork/runs';
 import { messageChanges } from './changes.js';
 import { automationMessageChanges } from '../automations/bundle-store.js';
 
@@ -186,7 +186,7 @@ export function dialoguesOf(db: DatabaseSync, tasks: readonly Pick<ControlTask, 
       a.result AS answer,json_extract(a.record,'$.ended_at') AS answered_at,a.request_id AS kept_by,CASE WHEN c.id IS NOT NULL AND c.cleared_at IS NULL AND kept.coordinator_files_expired_at IS NULL THEN json_extract(a.record,'$.answerFiles') END AS answer_files
     FROM task_dialogues d JOIN tasks k ON k.id=d.task_uuid JOIN requests q ON q.id=d.request_id AND q.delivery_state <> 'aborted'
     LEFT JOIN runs a ON a.id=(${messageCarrier('q.id')})
-      AND a.state='succeeded' AND a.result_state='present' AND json_extract(a.record,'$.replyPassing') IS NULL
+      AND ${hasReplySql('a')}
     LEFT JOIN coordinator_conversations c ON c.id=a.conversation_id
     LEFT JOIN requests kept ON kept.id=a.request_id
     WHERE k.external_id IN (SELECT value FROM json_each(?))`).all(ids);
