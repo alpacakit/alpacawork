@@ -96,6 +96,7 @@ function mockModelsApi(options: {
   addedOrders?: () => Promise<ReturnType<typeof rowView>[]>;
   child?: boolean;
   deleted?: boolean;
+  history?: unknown[];
   onSet: (body: { changes: Array<{ key: ModelRuleKey; content?: unknown }> }) => Response;
 }) {
   const { globalRow, defaultOrder, coordinatorOrder, projectWorkOrder } = makeModelRows();
@@ -118,7 +119,7 @@ function mockModelsApi(options: {
     if (String(url).includes("/api/commands/scoped-settings/get")) return answer(scopedAnswer(null));
     if (href.includes("/api/telemetry/status")) return answer({ state: "blocked", blockedBy: "test", id: "00000000-0000-4000-8000-000000000000", digest: null });
     if (href.includes("/api/environment-file")) return answer({ path: "/fixture-home/.config/alpacawork/env", state: "absent", applied: 0, skipped: [] });
-    if (href.includes("/api/commands/model/rules/get")) return answer({ rows: [], history: [] });
+    if (href.includes("/api/commands/model/rules/get")) return answer({ rows: [], history: options.history ?? [] });
     if (href.includes("/api/commands/model/rules/list")) {
       const parsed = new URL(href, "http://localhost");
       if (options.deleted && parsed.searchParams.get('deleted')) {
@@ -193,7 +194,7 @@ test('retyping the year of an expiry keeps the date and time beside it', async (
   await openModelsTab();
   fireEvent.click(screen.getByRole('button', { name: 'Edit "Default"' }));
   fireEvent.click(screen.getByRole('button', { name: /^More settings/ }));
-  fireEvent.change(screen.getByRole('combobox', { name: 'Duration' }), { target: { value: 'temporary' } });
+  fireEvent.change(screen.getByRole('combobox', { name: 'End date of this setting' }), { target: { value: 'temporary' } });
   const until = screen.getByLabelText<HTMLInputElement>('Ends');
   for (const year of ['2027', '0002', '0020', '0202', '2028']) {
     fireEvent.change(until, { target: { value: `${year}-01-10T18:00` } });
@@ -366,7 +367,7 @@ test("no_launch_candidates refusal shows the affected setting and recovery guida
   await openModelsTab();
 
   fireEvent.click(screen.getByRole("button", { name: "Edit \"Coordinator AI\"" }));
-  const after = screen.getByRole("combobox", { name: "When none is available" });
+  const after = screen.getByRole("combobox", { name: "When none of them is available" });
   fireEvent.change(after, { target: { value: "stop" } });
   fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Pin coordinator" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
@@ -374,7 +375,7 @@ test("no_launch_candidates refusal shows the affected setting and recovery guida
   await waitFor(() => {
     const text = screen.getByRole("alert").textContent ?? "";
     expect(text).toContain("Global › Coordinator AI");
-    expect(text).toContain("AI priority order");
+    expect(text).toContain("AIs to use");
     expect(text).toContain("Default");
     expect(text).toContain("Your changes have been kept.");
   });
@@ -407,7 +408,7 @@ test("the model order controls show availability and mark only the order being e
 
   // Edit only Default AI and collapse it: Unsaved appears only on Default AI, not on Coordinator AI.
   fireEvent.click(defaultHeading);
-  fireEvent.change(screen.getByRole("combobox", { name: "When none is available" }), { target: { value: "stop" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "When none of them is available" }), { target: { value: "stop" } });
   fireEvent.click(defaultHeading);
 
   expect(defaultHeading.textContent).toContain("Unsaved");
@@ -530,4 +531,21 @@ test("a sibling name already in use is explained before adding, or on refusal if
   expect(refusal).toContain("Alpha");
   expect(onSet).toHaveBeenCalledTimes(1);
   expect(screen.getByRole("button", { name: "Edit \"Analysis\"" })).toBeTruthy();
+});
+
+test("an AI taken out of use leaves the list it was picked from, and the history lists each version", async () => {
+  const { defaultOrder } = makeModelRows();
+  mockModelsApi({ history: [{ ...defaultOrder.latest, reason: { status: "missing" } }], onSet: () => answer({ rows: [], hidden: [], changeId: "unused" }) });
+  await act(async () => { await activateLocale("en"); });
+  await openModelsTab();
+  fireEvent.click(screen.getByRole("button", { name: 'Edit "Default"' }));
+  fireEvent.click(screen.getByRole("button", { name: /^More settings/ }));
+  const choices = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "AIs not to use" });
+  const sonnet = JSON.stringify({ agent: "claude", model: "sonnet" });
+  const offered = () => Array.from(choices().options, option => option.value);
+  expect(offered()).toContain(sonnet);
+  fireEvent.change(choices(), { target: { value: sonnet } });
+  expect(offered()).not.toContain(sonnet);
+  fireEvent.click(screen.getByRole("button", { name: /^Change history/ }));
+  await waitFor(() => expect(screen.getByText("First set")).toBeTruthy());
 });

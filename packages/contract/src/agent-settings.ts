@@ -32,6 +32,10 @@ export const launchArgumentValuesSchema = z.record(paramNameSchema, selectedCand
 export function parseParamValues(input: string): string[] {
   return paramValuesSchema.parse(input.trim() === '' ? [] : input.split(',').map(value => value.trim()));
 }
+/** Whether a param's values offer a pick; `null` (nothing passed) is written `-`, and is all an empty list offers. */
+export function offersParamValue(values: readonly string[] | undefined, value: string | null): boolean {
+  return values !== undefined && (values.includes(value ?? '-') || (value === null && !values.length));
+}
 /** The one diagnostic for a command value; the screen translates it by field. */
 export const ABSOLUTE_COMMAND_MESSAGE = 'Command must be an absolute executable path without arguments';
 const modelSettingSchema = z.object({
@@ -119,15 +123,15 @@ function validateSetting(id: BuiltinAdapterId, setting: ResolvedAgentSetting,
   const listed = followsModelList(id, setting);
   const keys = [...new Set([...defaultParamKeys(id), ...Object.keys(params)])];
   if (listed && setting.without !== undefined) add(['without'], 'Listed models define their own options');
-  if (!listed && setting.initialModel !== undefined && !params.model?.includes(setting.initialModel))
+  if (!listed && setting.initialModel !== undefined && !offersParamValue(params.model, setting.initialModel))
     add(['initialModel'], 'Unknown model candidate');
   for (const [model, choices] of Object.entries(setting.models ?? {})) {
-    if (!listed && model !== '-' && !params.model?.includes(model)) add(['models', model], 'Unknown model candidate');
+    if (!listed && model !== '-' && !offersParamValue(params.model, model)) add(['models', model], 'Unknown model candidate');
     if (!listed && choices.use !== undefined) add(['models', model, 'use'], 'Only a listed model can be enabled or disabled');
     for (const [key, value] of Object.entries(choices)) {
       if (key === 'use' || key === 'off') continue;
       if (key === 'model' || !keys.includes(key)) add(['models', model, key], 'Unknown model option');
-      else if (!listed && !params[key]?.includes(typeof value === 'string' ? value : '-') && !(value === null && params[key]?.length === 0))
+      else if (!listed && !offersParamValue(params[key], typeof value === 'string' ? value : null))
         add(['models', model, key], 'Unknown option candidate');
     }
     if (!listed) for (const value of choices.off ?? []) {

@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { clearedModelOrder, emptyModelOrder, modelOrderKey, modelRuleId, type ModelRuleView } from '@alpacawork/contract';
 import { readServerAgents } from '../src/features/panels/server-agent-draft';
+import { rulesUsingAgent } from '../src/features/panels/agent-model-draft';
 import { launched } from '../src/features/panels/ai-stack-draft';
 import { draftOf, identifyNewWork, modelOrderPreview, modelTable, nextDraftWork, orderChanges, renumberNewWork, serialize, type Draft, type RowDraft } from '../src/features/panels/model-draft';
 import { resetModelDrafts, restorationDrafts, stageDrafts, stageModelRemoval, undoStage, type Drafts } from '../src/features/panels/model-settings-stage';
@@ -155,6 +156,15 @@ function saved(key: ModelRuleView['key'], content: NonNullable<ModelRuleView['ac
     createdAt: '2026-12-21T00:00:00Z', expiresAt: null, returnVersion: null, trial: null, changeId: 'fixture' } as const;
   return { key, active: version, latest: version, activeVersion: 1, latestVersion: 1, expiry: null, unavailable: [], reviewTarget: false };
 }
+
+test('the places that use an agent count the default and the coordinator apart, and each place once', () => {
+  const order = (...agents: string[]) => ({ ...emptyModelOrder, prefix: agents.map(agent => ({ agent })) });
+  const views = [saved(modelOrderKey(null), order('claude', 'codex')), saved(modelOrderKey(null, null, null, true), order('codex')),
+    saved(modelOrderKey('P2', 'W1'), order('codex', 'codex')), saved(modelOrderKey(null, 'W2'), order('claude'))];
+  expect(rulesUsingAgent(views, 'codex')).toBe(3);
+  expect(rulesUsingAgent(views, 'claude')).toBe(2);
+  expect(rulesUsingAgent(views, 'grok')).toBe(0);
+});
 
 test('resetting a saved row after staging its deletion cancels the dependent project removal and preserves prior edits', () => {
   const row = { kind: 'row', project: null, work: 'W1' } as const;

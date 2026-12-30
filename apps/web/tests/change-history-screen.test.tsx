@@ -1450,7 +1450,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(modelDetail.textContent).toContain("Prefer Japanese review");
     // The work row is named, not shown as its internal ID.
     expect(modelDetail.querySelector("[data-change-applies-to]")?.textContent).toBe("Project Alpha › Release review");
-    expect(modelDetail.querySelector('[data-change-diff-row="modelOrder"]')?.textContent).toContain("AI priority order");
+    expect(modelDetail.querySelector('[data-change-diff-row="modelOrder"]')?.textContent).toContain("AIs to use");
     expect(modelDetail.querySelector('[data-change-restore-undo="204"]')).toBeNull();
     fireEvent.click(modelDetail.querySelector('[data-change-open-target="204"]')!);
     expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: "P1", tab: "models" });

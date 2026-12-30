@@ -170,7 +170,7 @@ export function LimitsMenu({ stoppedForm, maxRings, onPopupHandle }: {
   // The menu marks the window the bar's agent of now shows, so its figure is found there.
   const shownWindow = "window" in shown ? shown.window : null;
   const label = bar.map(limit => barWords(limit, AGENT_NAMES[limit.agent.adapter].short, now, i18n.language, t)).join("\n");
-  const stackLabel = t("limits.openStack", { title: t("panels:agentSettings.aiStack.title") });
+  const stackLabel = t("limits.openStack", { title: t("panels:models.default") });
   const read = readWords(limitsReadAt(agents), now, t);
   const status = refreshing ? t("limits.refreshing") : read;
   return <>

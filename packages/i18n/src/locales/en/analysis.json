@@ -761,7 +761,7 @@
     "runs": "Launches",
     "adopted": "Used without fixes",
     "none": "No rule",
-    "order": "{{first}} (backup: {{others}})",
+    "order": "{{first}} (if unavailable: {{others}})",
     "join": ", ",
     "onlySize": "Only the work size filter applies to this table.",
     "changes": "See model rule changes in the Changes tab",

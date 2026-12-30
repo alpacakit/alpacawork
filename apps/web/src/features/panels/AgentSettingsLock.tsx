@@ -1,4 +1,5 @@
 import { useId, type ReactNode } from 'react';
+import { Icon } from '@/components/ui/icon';
 import { Tip } from '@/components/ui/tip';
 import { cn } from '@/lib/utils';
 
@@ -13,6 +14,6 @@ export function AgentSettingsExplained({ children, explanation, className }: { c
 /** Fixed adapter prefixes and fixed environment names. */
 export function AgentSettingsLock({ children, explanation }: { children: ReactNode; explanation: string }) {
   return <AgentSettingsExplained explanation={explanation} className="rounded-control bg-line px-2 py-1 text-ink">
-    <span aria-hidden="true">🔒 </span>{children}
+    <Icon name="lock" aria-hidden="true" className="me-1 inline size-3.5 align-[-0.15em] text-muted" />{children}
   </AgentSettingsExplained>;
 }
