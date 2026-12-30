@@ -5,8 +5,8 @@ import { useSurfaceReveal } from "@/components/ui/preserved-surface";
 import { fileOpening } from "@/domain/task-files";
 import { deliverableViewOf, viewerAddress, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
-import { automationResults, type AutomationView } from "@/features/automations/place";
-import { leaveCalendarAt, openAutomation, showAutomationsTab, type SoughtRun } from "@/features/automations/open";
+import { automationListAddress, automationResults, type AutomationView } from "@/features/automations/place";
+import { leaveCalendarAt, openAutomation, placeLeft, showAutomationsFace, showAutomationsTab, type SoughtRun } from "@/features/automations/open";
 import { openChangeHistory } from "@/features/change-history/open";
 import { changeListAddress, type ChangeHistoryPlace } from "@/features/change-history/place";
 import { CHANGES_TAB, groupTabPlace, updateTabFilters, type ChangesContent } from "@/features/change-history/tab-places";
@@ -17,7 +17,7 @@ import { scrollMotion } from "@/lib/motion";
 import { closePhonePanel, closeReaderStep } from "@/state/history-step";
 import { faceOf, isNarrow, isSearchShown, leaveSettingsFace, storedReaderTask, useNarrow, useViewStore, type ReaderPane } from "@/state/view-store";
 
-import { activateDeskTab, changeDeskTab, deskModel, showDeskHistoryFrom } from "./desk-tabs";
+import { activateDeskTab, changeDeskTab, deskModel, frontDeskSlot, showDeskHistoryFrom } from "./desk-tabs";
 import { activatePhoneTab, setPhoneTabOpener, updatePhoneTab, usePhonePanel, usePhoneTabs } from "./phone-tabs";
 import { besideTab } from "./beside-tab";
 import { closeOpenedTab, openBeside } from "./desk-reader-address";
@@ -378,6 +378,22 @@ export function openAutomationBeside(id: string, { view = automationResults, ...
   const task = hostTask();
   if (task) openInboxAutomationRun(task, id, view, options);
   else openAutomation(id, view);
+}
+
+/**
+ * Opens the automations where they were last left: as a tab in the pane that is read, or where they already stand open. On a
+ * phone, on their own face and where nothing is read, that is their face.
+ */
+export function openAutomations() {
+  leaveSettingsFace(() => {
+    const state = useViewStore.getState(), face = faceOf(state);
+    const task = isNarrow() ? null : hostTask(), desk = task ?? (isNarrow() || face === "use" || face === "automations" ? null : face);
+    if (!desk) return showAutomationsFace();
+    const open = openedDeskTab(desk, "automation-list"), automations = placeLeft();
+    if (open) activateDeskTab(desk, open);
+    else if (task) openItem(task, itemTab({ kind: "automation-list", automations }), null, undefined, { at: frontDeskSlot(task) });
+    else openBeside(automationListAddress({ automations }));
+  });
 }
 
 /** Shows the automations' calendar beside what is on screen: as a tab of the task read, or else on the automations face, before what is open there. Left as it was unless a run is sought. */

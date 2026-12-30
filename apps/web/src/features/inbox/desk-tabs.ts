@@ -238,13 +238,8 @@ export function closeDeskTab(task: string, tab: Entry) {
   }, { bound: true, write: tab.ref.kind === "task" || tab.maximizedFrom !== undefined ? "close" : "over" });
 }
 
-/**
- * The tab in front, which the key closes: the one in the pane the person is in, or one opened or chosen since they went there. Where
- * that one never closes (History), the newest other tab in view.
- */
-export function frontDeskTab(): { desk: string; id: string } | undefined {
-  const key = deskTask(screenNavigation());
-  if (!key) return undefined;
+/** The tabs in view, first the one in front: in the pane the person is in, or opened or chosen since they went there. */
+function tabsInFront(key: string): Entry[] {
   const { layout, tabs } = deskInView(key);
   const visible = visibleSlots(layout, tabs);
   const shown = shownIn(layout, tabs, visible).sort((a, b) => b.lastUsed - a.lastUsed);
@@ -253,8 +248,20 @@ export function frontDeskTab(): { desk: string; id: string } | undefined {
   const inFrame = held instanceof HTMLIFrameElement ? slotOf(held) : undefined;
   const at = inFrame ?? (shown[0] && shown[0].lastUsed > focusedAt ? undefined : focusedSlot);
   const here = at && visible.includes(at) ? shownAt(layout, tabs, at) : undefined;
-  const front = [here, ...shown].find(tab => tab && !isFixedKind(tab.ref.kind));
-  return front && { desk: key, id: front.id };
+  return here ? [here, ...shown] : shown;
+}
+
+/** The tab in front, which the key closes. Where that one never closes (History), the newest other tab in view. */
+export function frontDeskTab(): { desk: string; id: string } | undefined {
+  const key = deskTask(screenNavigation());
+  const front = key ? tabsInFront(key).find(tab => !isFixedKind(tab.ref.kind)) : undefined;
+  return key && front ? { desk: key, id: front.id } : undefined;
+}
+
+/** The pane of the tab in front, where what the app opens for its own sake joins what is read. */
+export function frontDeskSlot(key: string): Slot | undefined {
+  const [front] = tabsInFront(key);
+  return front && placeOf(deskModel(key).preferences.get(), deskModel(key).store.getState().tasks[key] ?? emptyTabs, front.id, front.at);
 }
 
 /** False when no tab in view closes. */

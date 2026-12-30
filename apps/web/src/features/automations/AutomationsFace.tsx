@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type ComponentProps } from "react";
+import { Fragment, useEffect, useLayoutEffect, useId, useMemo, useRef, useState, type ComponentProps, type Ref } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import { LIST_ROW, ROW_COVER } from "@/components/ui/list-row";
@@ -11,10 +11,12 @@ import { TaskId } from "@/components/ui/task-id";
 import { useWidthBucket } from "@/lib/element-width";
 import { useHeldPress } from "@/lib/held-press";
 import { useListMotion } from "@/lib/motion";
+import type { DataAttributes } from "@/lib/data-attributes";
 import { cn } from "@/lib/utils";
 import { offRow } from "@/domain/automations";
 import { formatLogTime } from "@/domain/time";
 import { tokenText } from "@/domain/tokens";
+import { automationViewOf } from "@/domain/viewer-target";
 import { useNow } from "@/state/clock";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { startGuide } from "@/features/guide/guide-state";
@@ -33,9 +35,10 @@ import { AUTOMATION_DOCS_ENTRY, automationDocUrl, isJapaneseLocale } from "./doc
 import type { AutomationFacts } from "./filters";
 import { byEvent, hasStage } from "./lifecycle";
 import { GROUP_MARK, toggleAutomationGroup, startsText, useAutomationListLayout } from "./list";
-import { clearAutomationFilters, moveCalendar, openAutomation } from "./open";
+import { openAutomation } from "./open";
 import type { AutomationsPlace, OpenAutomation } from "./place";
 import { RunResults, resultView } from "./RunResults";
+import { clearFilters, type AutomationsStand } from "./stand";
 import { nextText, statsDurationText } from "./words";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 
@@ -46,20 +49,41 @@ const ROW_GRID = "grid min-w-0 flex-1 grid-cols-[var(--lead)_minmax(0,1fr)] item
 const FACE_TOP = "pt-3 narrow:pt-2";
 const ROW_NAME = "min-w-0 text-start text-base text-ink";
 
+const moveFace: AutomationsStand["move"] = (place, query) => {
+  const { showAutomations, setQuery } = useViewStore.getState();
+  showAutomations(place);
+  if (query !== undefined) setQuery(query);
+};
+
+/** The automations as a face of the app, narrowed by its search. */
 export function AutomationsFace({ place, inlineSearch = false }: { place: AutomationsPlace; inlineSearch?: boolean }) {
+  const query = useViewStore(state => state.query), search = useViewStore(state => state.setQuery), opened = useOpenAutomation("automations");
+  return <AutomationsPane stand={{ place, query, appSearch: true, move: moveFace, search, open: openAutomation, opened }} inlineSearch={inlineSearch}
+    data-list-scroll className="pane-read" />;
+}
+
+/** The automations in their views, wherever they stand. */
+export function AutomationsPane({ stand, inlineSearch, className, ref, ...port }: {
+  stand: AutomationsStand; inlineSearch: boolean; className?: string; ref?: Ref<HTMLElement>;
+} & DataAttributes) {
   const { t } = useTranslation("automations");
-  const layout = useAutomationListLayout(place);
+  const { place } = stand, layout = useAutomationListLayout(stand);
   const narrow = useNarrow();
   const paneRef = useRef<HTMLElement>(null), [pane, setPane] = useState<HTMLElement | null>(null);
-  const sectionRef = useComposedRefs<HTMLElement>(paneRef, setPane, measureScrollGutter);
+  const sectionRef = useComposedRefs<HTMLElement>(paneRef, setPane, measureScrollGutter, ref);
   useHeldPress(pane);
   const compact = useWidthBucket(paneRef, isCompact, { initialWidth: narrow ? 360 : 960, ignoreZero: true });
   // A view opens at its top, whatever the one before was read down to.
-  useLayoutEffect(() => { if (paneRef.current) paneRef.current.scrollTop = 0; }, [place.tab]);
-  const view: View = { place, layout, empty: !!layout.automations && !layout.automations.length, inlineSearch };
+  const viewed = useRef(place.tab);
+  useLayoutEffect(() => {
+    if (viewed.current === place.tab) return;
+    viewed.current = place.tab;
+    if (paneRef.current) paneRef.current.scrollTop = 0;
+  }, [place.tab]);
+  const view: View = { stand, layout, empty: !!layout.automations && !layout.automations.length, inlineSearch };
   // Headings and rows stand on two left edges: their marks on the controls' edge, their words one mark column further.
-  return <section ref={sectionRef} data-automations data-list-scroll aria-label={t("list.title")}
-    className="@container pane-read scroll-pb-(--list-foot) scroll-body flex min-h-0 flex-1 flex-col pb-(--list-foot)">
+  return <section {...port} ref={sectionRef} data-automations aria-label={t("list.title")}
+    className={cn("@container scroll-pb-(--list-foot) scroll-body flex min-h-0 flex-1 flex-col pb-(--list-foot)", className)}>
     <div className="max-w-[1180px] pb-8">
       {place.tab === "runs"
         ? <AllRuns view={view} />
@@ -70,11 +94,11 @@ export function AutomationsFace({ place, inlineSearch = false }: { place: Automa
   </section>;
 }
 
-type View = { place: AutomationsPlace; layout: Layout; /** No automation has been made yet. */ empty: boolean; inlineSearch: boolean };
+type View = { stand: AutomationsStand; layout: Layout; /** No automation has been made yet. */ empty: boolean; inlineSearch: boolean };
 
 /** The ways to the other views and what narrows this one. `count`: how many are left, where the view says so. */
-function ViewFilters({ view: { place, layout, inlineSearch }, count }: { view: View; count?: number }) {
-  return <AutomationFilters place={place} facts={layout.facts} query={layout.query} count={count} inlineSearch={inlineSearch} />;
+function ViewFilters({ view: { stand, layout, inlineSearch }, count }: { view: View; count?: number }) {
+  return <AutomationFilters stand={stand} facts={layout.facts} query={layout.query} count={count} inlineSearch={inlineSearch} />;
 }
 
 /**
@@ -98,59 +122,57 @@ function ViewFrame({ view, count, pending, className, children, ...rest }: Compo
 }
 
 /** Said where a view has nothing to show: `narrowed` where that is for what it is narrowed by, which is let go of there. */
-function NothingShown({ view: { place, layout }, narrowed, otherwise }: { view: View; narrowed: string; otherwise: string }) {
+function NothingShown({ view: { stand }, narrowed, otherwise }: { view: View; narrowed: string; otherwise: string }) {
   const { t } = useTranslation("automations");
-  const filtering = isFiltering(place, layout.query);
+  const filtering = isFiltering(stand);
   return <Message tone="empty" size="region" title={filtering ? narrowed : otherwise}
-    secondary={filtering ? { label: t("list.clearFilters"), run: clearAutomationFilters } : undefined} />;
+    secondary={filtering ? { label: t("list.clearFilters"), run: () => clearFilters(stand) } : undefined} />;
 }
 
 function AutomationDirectory({ view, compact }: { view: View; compact: boolean }) {
   const { t } = useTranslation("automations");
-  const { place, layout: { automations, groups, shown } } = view;
+  const { stand, layout: { automations, groups, shown } } = view;
   // A row switched on or off changes groups: it moves there, and the rows and headings around it make room.
   const list = useRef<HTMLDivElement>(null);
   useListMotion(list, [groups]);
   return <ViewFrame ref={list} data-automation-table className="relative" view={view} count={automations && shown.length} pending="automations">
-    {shown.length ? <AutomationGroups groups={groups} trigger={place.trigger} compact={compact} onOpen={openAutomation} />
+    {shown.length ? <AutomationGroups groups={groups} trigger={stand.place.trigger} compact={compact} selected={stand.opened?.id} onOpen={stand.open} />
       : <NothingShown view={view} narrowed={t("list.noMatches")} otherwise={t("list.noMatches")} />}
   </ViewFrame>;
 }
 
-/** The automation open over the face, whose rows are marked: on the desk its tab outlives a move to another tab of the face. */
-function useOpenAutomation(): OpenAutomation | null {
+/** The automation open beside the list, whose rows are marked: on a desk its tab outlives a move to another view of the list. */
+export function useOpenAutomation(desk: string): OpenAutomation | null {
   const opened = useViewStore(state => state.automation);
-  const { value } = useVisibleTaskTab("automations", ref => ref.kind === "automation-preview" ? ref : undefined);
-  return value ?? opened;
+  const { value } = useVisibleTaskTab(desk, ref => ref.kind === "automation-preview" || ref.kind === "automation" ? ref : undefined);
+  return useMemo(() => !value ? opened : value.kind === "automation" ? { id: value.automationId, ...automationViewOf(value) } : value, [value, opened]);
 }
 
 function Calendar({ view }: { view: View }) {
-  const open = useOpenAutomation();
+  const { stand } = view, { place, move, open, opened } = stand;
   if (view.empty) return <ViewFrame view={view} />;
   // It is shown beside a task too, and says itself what could not be read: its heading stays over that.
-  return <AutomationCalendar place={view.place} onMove={moveCalendar} onClear={clearAutomationFilters} listed={view.layout} open={open} onOpen={openAutomation}
+  return <AutomationCalendar place={place} onMove={change => move({ ...place, ...change })} onClear={() => clearFilters(stand)} listed={view.layout} open={opened} onOpen={open}
     views={<div className={FACE_TOP}><ViewFilters view={view} /></div>} notice={<AiLimitNotice />} />;
 }
 
 function Lifecycle({ view }: { view: View }) {
   const { t } = useTranslation("automations");
-  const { place, layout } = view;
-  const open = useOpenAutomation()?.id;
+  const { stand: { place, open, opened }, layout } = view;
   const facts = useMemo(() => layout.facts.filter(each => hasStage(each, { tab: "lifecycle" })), [layout.facts]);
   const shown = useMemo(() => layout.shown.filter(each => hasStage(each, place)), [layout.shown, place]);
   const registered = useMemo(() => layout.facts.some(byEvent), [layout.facts]);
   return <ViewFrame view={{ ...view, layout: { ...layout, facts } }} pending="rows">
     {!registered ? <AutomationsEmpty of="event" title={t("lifecycle.empty")} />
-      : shown.length ? <AutomationLifecycle place={place} shown={shown} open={open} onOpen={id => openAutomation(id, { pane: "about" })} />
+      : shown.length ? <AutomationLifecycle place={place} shown={shown} open={opened?.id} onOpen={id => open(id, { pane: "about" })} />
       : <NothingShown view={view} narrowed={t("list.noMatches")} otherwise={t("lifecycle.empty")} />}
   </ViewFrame>;
 }
 
-function AutomationGroups({ groups, trigger, compact, onOpen }: {
-  groups: Layout["groups"]; trigger?: AutomationsPlace["trigger"]; compact: boolean; onOpen: (id: string) => void;
+function AutomationGroups({ groups, trigger, compact, selected, onOpen }: {
+  groups: Layout["groups"]; trigger?: AutomationsPlace["trigger"]; compact: boolean; selected: string | undefined; onOpen: (id: string) => void;
 }) {
   const { t } = useTranslation("automations");
-  const selected = useOpenAutomation()?.id;
   return groups.map(({ group, rows, open }, at) =>
     <section key={group} data-automation-group={group} className={cn("*:data-section:border-b-0", at === 0 && "mt-2 narrow:mt-0")}>
       <SectionHead id={group} first={at === 0} name={t(`group.${group}`)} count={rows.length}
@@ -282,13 +304,13 @@ function recentRuns(item: AutomationFacts, attention: ReturnType<typeof automati
 
 function AllRuns({ view }: { view: View }) {
   const { t } = useTranslation("automations");
-  const { place, layout: { automations, shown } } = view;
+  const { stand: { place, open }, layout: { automations, shown } } = view;
   const project = useViewStore(state => state.project);
   const names = useMemo(() => new Map(shown.map(({ automation }) => [automation.id, automation.name])), [shown]);
   const ids = useMemo(() => automations && project === null && shown.length === automations.length ? null : [...names.keys()], [automations, names, project, shown.length]);
   const read = useAllResults(project, ids, place.result ?? "all", !!automations);
   return <ViewFrame data-automation-runs-all view={view}>
-    <div className="pt-2"><RunResults read={read} names={names} onOpen={result => openAutomation(result.automationId, resultView(result))}
+    <div className="pt-2"><RunResults read={read} names={names} onOpen={result => open(result.automationId, resultView(result))}
       empty={<NothingShown view={view} narrowed={t("runs.emptyFiltered")} otherwise={t("runs.empty")} />} /></div>
   </ViewFrame>;
 }

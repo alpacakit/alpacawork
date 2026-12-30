@@ -11,13 +11,13 @@ import { Seg } from "@/components/ui/tabs";
 import { moveMenuFocus } from "@/components/ui/menu-move";
 import { registerSearchClose } from "@/features/chrome/search-ref";
 import { cn } from "@/lib/utils";
-import { useNarrow, useViewStore } from "@/state/view-store";
+import { useNarrow } from "@/state/view-store";
 import { AUTOMATION_DOCS_ENTRY, AUTOMATION_DOCS_TUTORIAL, automationDocUrl, isJapaneseLocale } from "./docs";
 import { filterChoice, matchesAutomation, type AutomationFacts } from "./filters";
-import { clearAutomationFilters, showAutomationsTab } from "./open";
-import { actions, actors, conditions, hooks, states, triggers, type AutomationsPlace } from "./place";
+import { actions, actors, automationPlace, conditions, hooks, states, triggers, type AutomationsPlace } from "./place";
 import { ResultFilters } from "./RunResults";
 import { ScopeFilter } from "./ScopeFilter";
+import { clearFilters, type AutomationsStand } from "./stand";
 import { taskStateText } from "./words";
 
 type Trigger = AutomationsPlace["trigger"];
@@ -71,30 +71,32 @@ function AutomationHelpMenu() {
 }
 
 /** The words the automations are narrowed by. Closing the search (Escape) draws the field anew, letting go of words not yet applied. */
-function AutomationSearch({ query, className }: { query: string; className: string }) {
+function AutomationSearch({ stand: { query, search, appSearch }, className }: { stand: AutomationsStand; className: string }) {
   const { t } = useTranslation("automations");
   const [closed, setClosed] = useState(0);
-  return <SearchInput key={closed} paused name="q" value={query} onSearch={useViewStore.getState().setQuery}
+  return <SearchInput key={closed} paused name="q" value={query} onSearch={search}
     label={t("search.inputLabel")} placeholder={t("search.placeholder")} className={className}
-    ref={input => registerSearchClose(input, () => setClosed(times => times + 1))} data-search-input data-search-scope="automations" />;
+    {...appSearch && { ref: (input: HTMLInputElement | null) => registerSearchClose(input, () => setClosed(times => times + 1)),
+      "data-search-input": "", "data-search-scope": "automations" }} />;
 }
 
-export function isFiltering(place: AutomationsPlace, query: string) {
+export function isFiltering({ place, query }: AutomationsStand) {
   return !!(place.scope || place.trigger || place.by || place.condition || place.action || (place.tab === "runs" && place.result) || query);
 }
 
 /** What the views of the automations are narrowed by. A view offers what tells its rows apart; what narrows it from another one shows too, and can be let go. */
-export function AutomationFilters({ place, facts, query, count, inlineSearch = false }: {
-  place: AutomationsPlace; facts: AutomationFacts[]; query: string; count: number | undefined; inlineSearch?: boolean;
+export function AutomationFilters({ stand, facts, query, count, inlineSearch }: {
+  stand: AutomationsStand; facts: AutomationFacts[]; /** The words as they are matched. */ query: string; count: number | undefined; inlineSearch: boolean;
 }) {
+  const { place, move } = stand;
   const { t } = useTranslation("automations");
   const narrow = useNarrow();
   const isRuns = place.tab === "runs", isCalendar = place.tab === "calendar";
   const isTable = place.tab === "list" || isRuns, offers = (key: "trigger" | "condition" | "action") => isTable || !!place[key];
-  const filtering = isFiltering(place, query);
+  const filtering = isFiltering(stand);
   const all = t("filter.all");
   const choose = <K extends keyof AutomationsPlace>(key: K, value: AutomationsPlace[K]) =>
-    useViewStore.getState().showAutomations(filterChoice(place, key, value));
+    move(filterChoice(place, key, value));
   const countFor = <K extends keyof AutomationsPlace>(key: K, value: AutomationsPlace[K]) =>
     facts.filter(item => matchesAutomation(item, filterChoice(place, key, value), query)).length;
   const scope = !isCalendar && <ScopeFilter of={facts} current={place.scope} countFor={value => countFor("scope", value)} onChange={value => choose("scope", value)} />;
@@ -144,17 +146,17 @@ export function AutomationFilters({ place, facts, query, count, inlineSearch = f
   const summary = (count !== undefined || filtering) && <div className="ms-auto flex flex-none items-center gap-x-3 text-sm text-muted tabular-nums">
     {count !== undefined && <span data-automation-filter-count>{t("filter.count", { count })}</span>}
     {filtering && count !== 0 && <Button type="button" variant="quiet" data-automation-clear-filters
-      onClick={clearAutomationFilters}>{t("list.clearFilters")}</Button>}
+      onClick={() => clearFilters(stand)}>{t("list.clearFilters")}</Button>}
   </div>;
   const search = inlineSearch && (!isCalendar || !!query) && (
-    <AutomationSearch query={query} className="w-60 min-w-44 shrink narrow:w-full" />
+    <AutomationSearch stand={stand} className="w-60 min-w-44 shrink narrow:w-full" />
   );
   // The rows stand 8px apart and the list's presses reach up from under the second: a finger's reach leans upward, so
   // the filters and the views over them each have the space above to themselves.
   return <div data-automation-filters className="mb-1 flex min-w-0 flex-col gap-2">
     <div className="flex min-w-0 flex-wrap items-center gap-2 narrow:items-start">
       <Seg place className="narrow:flex-1 narrow:[&>button]:px-2 pointer-coarse:[--touch-shift:--spacing(-2)]" label={t("list.views")} value={place.tab}
-        items={[["list", t("list.tabList")], ["runs", t("runs.title")], ["calendar", t("calendar.title")], ["lifecycle", t("lifecycle.title")]]} onChange={showAutomationsTab} />
+        items={[["list", t("list.tabList")], ["runs", t("runs.title")], ["calendar", t("calendar.title")], ["lifecycle", t("lifecycle.title")]]} onChange={tab => move(automationPlace({ ...place, tab }))} />
       <div className="ms-auto flex min-w-0 items-center gap-2">
         {!narrow && search}
         {!narrow && summary}

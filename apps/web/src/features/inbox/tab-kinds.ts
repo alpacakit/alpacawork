@@ -1,4 +1,4 @@
-import type { OpenAutomation } from "@/features/automations/place";
+import { automationListAddress, readAutomationList, type AutomationListView, type OpenAutomation } from "@/features/automations/place";
 import type { AnalysisLayer } from "@/features/analysis/place";
 import { changeListAddress, readChangeFilters, type ChangeHistoryPlace } from "@/features/change-history/place";
 import { automationAddress, automationCalendarAddress, automationsAddress, changesAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableDiffAddress, deliverableHtmlAddress, deliverableViewOf, turnsAddress, automationViewOf, viewerAddress, viewerTarget, type AutomationViewFields, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
@@ -40,6 +40,8 @@ type TabFields = {
   "app-group": { group: number; seq?: number };
   /** The change history as something pressed asks for it (a day, an item): one tab, which moves to what is asked next. */
   "change-list": { changes: ChangeHistoryPlace };
+  /** The automations themselves: one tab, which stays as it stands from task to task. */
+  "automation-list": AutomationListView;
 };
 export type Kind = keyof TabFields;
 export type TabRef<K extends Kind = Kind> = { [P in K]: { kind: P } & TabFields[P] }[K];
@@ -213,6 +215,13 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
     fromView: (_task, _pane, target, destination) => target?.kind === "change-list" && destination !== "analysis"
       ? { kind: "change-list", changes: readChangeFilters(new URLSearchParams(target.query)) } : null,
     address: (_, { changes }) => itemAddress(changeListAddress(changes)),
+  },
+  "automation-list": {
+    scope: "task",
+    carries: ({ automations, q }) => ({ automations, q }),
+    fromView: (_task, _pane, target, destination) => target?.kind === "automation-list" && destination !== "analysis"
+      ? { kind: "automation-list", ...readAutomationList(target.query) } : null,
+    address: (_, tab) => itemAddress(automationListAddress(tab)),
   },
 };
 

@@ -8,12 +8,11 @@ import { useDimmed } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { DETAIL_WIDTH } from "@/features/change-history/widths";
 import { BesideScopeSwitch } from "@/features/inbox/BesideScopeSwitch";
-import { openInboxAutomationRun } from "@/features/inbox/state";
+import { openAutomations, openInboxAutomationRun } from "@/features/inbox/state";
 import { useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import { useAutomationNames, useResultsBeside } from "./data";
-import { openAutomations } from "./open";
 import type { ResultFilter } from "./results";
 import { ResultFilters, resultView, RunResults } from "./RunResults";
 

@@ -56,11 +56,11 @@ export function useAutomationGroups() {
   return { ...read, groups: useGrouped(facts) };
 }
 
-export function useAutomationListLayout(explicitPlace?: AutomationsPlace) {
-  const activePlace = useViewStore(state => state.automations);
-  const query = useViewStore(state => state.query.trim().toLowerCase());
-  const place = explicitPlace ?? activePlace ?? automationsHome;
-  const search = explicitPlace || activePlace ? query : "";
+/** The automations as `stand` narrows them; without one, as the face does, or all of them where another face is shown. */
+export function useAutomationListLayout(stand?: { place: AutomationsPlace; query: string }) {
+  const facePlace = useViewStore(state => state.automations), faceQuery = useViewStore(state => state.query);
+  const { place, query } = stand ?? (facePlace ? { place: facePlace, query: faceQuery } : { place: automationsHome, query: "" });
+  const search = query.trim().toLowerCase();
   const { automations, failed, retry, facts } = useAutomationFacts();
   const shown = useMemo(() => facts.filter(item => matchesAutomation(item, place, search)), [facts, place, search]);
   const groups = useGrouped(shown);

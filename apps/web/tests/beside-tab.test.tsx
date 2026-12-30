@@ -1,13 +1,13 @@
 import { startI18n } from "@alpacawork/i18n";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { changeLink } from "@/features/coordinator/open-change";
 import { useDialogStore } from "@/state/dialog-store";
 import { openCheckSettings, openHarnessChanges } from "@/features/analysis/open";
 import { openedFaceTab } from "@/features/inbox/desk-reader-address";
 import { drawnDesk, emptyTabs, shownAt, slots } from "@/features/inbox/desk-layout";
-import { activateDeskTab, closeDeskTabById, deskModel, useDeskPlacement } from "@/features/inbox/desk-tabs";
-import { openAutomationBeside, openChangesBeside, openReaderFile, openViewBeside } from "@/features/inbox/state";
+import { activateDeskTab, changeDeskTab, closeDeskTabById, deskModel, useDeskPlacement } from "@/features/inbox/desk-tabs";
+import { openAutomationBeside, openAutomations, openChangesBeside, openReaderFile, openViewBeside } from "@/features/inbox/state";
 import { openView } from "@/features/reader/viewer/Viewer";
 import { PhoneBesideSheet } from "@/features/inbox/PhoneBesideSheet";
 import { useUrlBootstrap } from "@/state/bootstrap";
@@ -15,13 +15,14 @@ import { rememberNavigation } from "@/state/resume";
 import { faceOf, screenNavigation, useViewStore, type FaceName } from "@/state/view-store";
 import { dto, narrowScreen, PROJECT_TASK, screenData, TestWorkspace, tree } from "./fixtures";
 import { usePhoneTabs } from "@/features/inbox/phone-tabs";
+import type { TabRef } from "@/features/inbox/tab-kinds";
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   localStorage.clear();
-  for (const key of ["analysis", "automations", "changes", "T1"]) {
+  for (const key of ["analysis", "automations", "changes", "T1", "T2"]) {
     const { store, preferences } = deskModel(key);
     store.setState(store.getInitialState(), true);
     preferences.remove();
@@ -39,7 +40,7 @@ function stand(address: string, desk: string, oneColumn = false) {
     useDeskPlacement(desk, oneColumn);
     return null;
   }
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto({ id: "T1" })] }))}><Host /></TestWorkspace>);
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto({ id: "T1" }), dto({ id: "T2" })] }))}><Host /></TestWorkspace>);
 }
 /** The tabs on screen, one for each pane. */
 function onScreen(desk: string) {
@@ -61,6 +62,7 @@ test.each([
   ["a file an automation keeps, beside a task", task, "T1", () => openReaderFile("P1", "automations/A1/memo.md"), "file-of:P1/automations/A1/memo.md"],
   ["code a kept file names, over the automations", over("automations"), "automations", () => openView("P1", "/repo/src/a.ts"), "file-of:P1//repo/src/a.ts"],
   ["code a kept file names, beside a task", task, "T1", () => openView("P1", "/repo/src/a.ts"), "file-of:P1//repo/src/a.ts"],
+  ["the automations, from the analysis", over("analysis"), "analysis", () => openAutomations(), "automation-list"],
   ["an automation the coordinator saved, beside a task", task, "T1", () => openAutomationBeside("A1"), "automation:A1"],
 ] as const)("%s opens in a tab beside what is read, which stays", (_, address, desk, open, tab) => {
   stand(address, desk);
@@ -75,6 +77,37 @@ test.each([
   act(() => { closeDeskTabById(desk, tab); });
   expect(onScreen(desk)).toEqual(before);
   expect(openedFaceTab(screenNavigation())?.kind ?? "task").toBe("task");
+});
+
+test("the automations open in the pane that is read, stay as one of them opens beside, and come forward as they were left", () => {
+  stand(task, "T1");
+  act(() => openAutomations());
+  expect(onScreen("T1")).toEqual(["automation-list"]);
+  const listed = () => deskModel("T1").store.getState().tasks.T1!.open.filter(tab => tab.ref.kind === "automation-list");
+  act(() => changeDeskTab("T1", listed()[0]!.ref as TabRef<"automation-list">, { automations: { tab: "runs", result: "failed" }, q: "a b" }, "step"));
+  for (const id of ["A1", "A2", "A3", "A4", "A5"]) act(() => openAutomationBeside(id));
+  expect(onScreen("T1")).toEqual(["automation-list", "automation:A5"]);
+  act(() => activateDeskTab("T1", { ...listed()[0]!, id: "history", ref: { kind: "history" } }));
+  expect(onScreen("T1")).toEqual(["history", "automation:A5"]);
+  act(() => openAutomations());
+  expect(onScreen("T1")).toEqual(["automation-list", "automation:A5"]);
+  expect(listed().map(tab => tab.ref)).toMatchObject([{ automations: { tab: "runs", result: "failed" }, q: "a b" }]);
+  expect(face()).toBe("use");
+});
+
+test("the automations opened beside one task stand as they were left beside the next", () => {
+  stand(task, "T1");
+  act(() => openAutomations());
+  act(() => changeDeskTab("T1", { kind: "automation-list", automations: { tab: "list" } }, { automations: { tab: "list", scope: "P1" } }));
+  act(() => useViewStore.getState().openTask("T2", { reader: true }));
+  expect(deskModel("T2").store.getState().tasks.T2!.open.map(tab => tab.ref)).toContainEqual(expect.objectContaining({ kind: "automation-list", automations: expect.objectContaining({ scope: "P1" }) }));
+});
+
+test.each([["with nothing read", "/", false], ["on a phone", task, true]] as const)("%s the automations are their own face", async (_, address, phone) => {
+  if (phone) onTestFinished(narrowScreen(true).restore);
+  stand(address, "T1");
+  act(() => openAutomations());
+  await waitFor(() => expect(face()).toBe("automations"));
 });
 
 test.each([

@@ -20,7 +20,7 @@ import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { panelBar } from "@/lib/panel-bar";
 import { cn } from "@/lib/utils";
 import { closeTabShortcut } from "@/features/chrome/shortcut-label";
-import { addInboxTab, jumpFromInboxTurns, openInboxCheck, showInboxHistory, useInboxStore, type AddedTab } from "./state";
+import { addInboxTab, jumpFromInboxTurns, openAutomations, openInboxCheck, showInboxHistory, useInboxStore, type AddedTab } from "./state";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
 import { ITEM_TAB, ITEM_TAB_CLOSE } from "@/components/ui/tabs";
 import { changeDeskTab, closeDeskTabById, deskSourceSlot, DeskTabsContext, frontDeskTab, useDeskTabReading, useDeskTabTakesKeys, useVisibleTaskTab } from "./desk-tabs";
@@ -58,13 +58,13 @@ import { DeliverableStage } from "@/features/reader/DeliverableStage";
 import { COLUMN } from "@/features/reader/reading-column";
 import { useAutomation, useCachedAutomationList } from "@/features/automations/home-data";
 import { openAutomationInFace } from "@/features/automations/open";
-import { automationResults } from "@/features/automations/place";
+import { automationResults, automationsStepped } from "@/features/automations/place";
 import { RunBar } from "@/features/automations/RunBar";
 import { useAutomationTab } from "./automation-tab";
-import { LazyAutomationWindow, taskAutomationsSurface, taskCalendarSurface } from "@/features/automations/lazy";
+import { automationListSurface, LazyAutomationWindow, taskAutomationsSurface, taskCalendarSurface } from "@/features/automations/lazy";
 import { useChangeGroups } from "@/features/change-history/data";
 import { groupTitle } from "@/features/change-history/format";
-import { changeHistoryMoved, type ChangeHistoryPlace } from "@/features/change-history/place";
+import { changeHistoryMoved } from "@/features/change-history/place";
 import { changeListSurface, taskChangesSurface, taskGroupSurface } from "@/features/change-history/lazy";
 import { CHECK_TONE, CHECK_MARK } from "@/components/ui/check-look";
 
@@ -159,6 +159,7 @@ export function useTabPresentation(
     let mark: ReactNode | undefined;
     switch (shown.kind) {
       case "automations":
+      case "automation-list":
         name = t("inbox.view.automations");
         icon = "automation";
         break;
@@ -515,8 +516,8 @@ const TabBody = memo(function TabBody({
   }
 
   const id = tabId(activeTab);
-  const change = <K extends ItemKind>(tab: TabRef<K>, changes: Partial<TabRef<K>>, before: ChangeHistoryPlace, after: ChangeHistoryPlace) => {
-    const write = changeHistoryMoved(before, after) ? "step" : "over";
+  const change = <K extends ItemKind>(tab: TabRef<K>, changes: Partial<TabRef<K>>, stepped: boolean) => {
+    const write = stepped ? "step" : "over";
     if (inPanel) changePhoneTab(task, tab, changes, write);
     else if (desk) changeDeskTab(desk, tab, changes, write);
   };
@@ -533,19 +534,28 @@ const TabBody = memo(function TabBody({
   if (activeTab.kind === "app-changes") {
     const { Surface } = taskChangesSurface;
     return <DeskTabReading key={`${task}:${id}`} desk={desk} tabId={id}>
-      <Surface task={task} seq={activeTab.seq} current={current} onMove={({ seq }) => change(activeTab, { seq }, { seq: activeTab.seq }, { seq })} /></DeskTabReading>;
+      <Surface task={task} seq={activeTab.seq} current={current} onMove={({ seq }) => change(activeTab, { seq }, changeHistoryMoved({ seq: activeTab.seq }, { seq }))} /></DeskTabReading>;
   }
 
   if (activeTab.kind === "app-group") {
     const { Surface } = taskGroupSurface;
     return <DeskTabReading key={`${task}:${id}:${activeTab.group}`} desk={desk} tabId={id}>
-      <Surface task={task} group={activeTab.group} seq={activeTab.seq} current={current} onMove={(to) => change(activeTab, to, { group: activeTab.group, seq: activeTab.seq }, { group: activeTab.group, seq: activeTab.seq, ...to })} /></DeskTabReading>;
+      <Surface task={task} group={activeTab.group} seq={activeTab.seq} current={current} onMove={(to) => {
+        const place = { group: activeTab.group, seq: activeTab.seq };
+        change(activeTab, to, changeHistoryMoved(place, { ...place, ...to }));
+      }} /></DeskTabReading>;
   }
 
   if (activeTab.kind === "change-list") {
     const { Surface } = changeListSurface;
     return <DeskTabReading key={id} desk={desk} tabId={id}><Surface place={activeTab.changes} current={current}
-      onChange={(changes) => change(activeTab, { changes }, activeTab.changes, changes)} /></DeskTabReading>;
+      onChange={(changes) => change(activeTab, { changes }, changeHistoryMoved(activeTab.changes, changes))} /></DeskTabReading>;
+  }
+
+  if (activeTab.kind === "automation-list") {
+    const { Surface } = automationListSurface;
+    return <DeskTabReading key={id} desk={desk} tabId={id}><Surface task={task} view={activeTab}
+      onChange={(view) => change(activeTab, view, automationsStepped(activeTab.automations, view.automations))} /></DeskTabReading>;
   }
 
   const owner = tabOwner(task, activeTab);
@@ -558,13 +568,14 @@ const TabBody = memo(function TabBody({
 /** The list one thing was opened from: where it already stands, else in the place of the button that goes back to it. */
 const backToList = (task: string, kind: AddedTab) => addInboxTab(task, kind, deskSourceSlot() ?? undefined);
 
-/** One automation beside a task: over it, the way back to what the automations came to, and over a run of it, to its results; at the end, on to its own screen. */
+/** One automation beside a task: over it, the way back to what the automations came to, and over a run of it, to its results; at the end, on to all of them. */
 function AutomationTab({ task, tab, inPanel, onDeleted }: { task: string; tab: TabRef<"automation">; inPanel: boolean; onDeleted: () => void }) {
   const { t } = useTranslation("automations");
   const id = tab.automationId, shown = useAutomationTab(task, tab, inPanel);
   const name = useCachedAutomationList().data?.automations.find(each => each.id === id)?.name;
   const { view, show } = shown;
-  const screen = <GearButton data-automations-open-screen label={t("openInScreen")} onClick={() => openAutomationInFace(id, view)} />;
+  const screen = <GearButton data-automations-open-screen {...inPanel ? { label: t("openInScreen"), onClick: () => openAutomationInFace(id, view) }
+    : { label: t("openScreen"), onClick: openAutomations }} />;
   return <>
     <PaneBar className="pane-side">{view.run === undefined ? <DetailBar back={t("taskTab.title")} onBack={() => backToList(task, "app-automations")}><HeadAction>{screen}</HeadAction></DetailBar>
       : <RunBar id={id} name={name} run={view.run} show={show} onBack={() => show(automationResults)}>{screen}</RunBar>}</PaneBar>
