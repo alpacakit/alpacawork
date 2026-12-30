@@ -52,7 +52,7 @@
     "restart": "Start over",
     "again": "Try again",
     "phone": "Use it on your phone",
-    "own": "Use in other projects",
+    "own": "Reuse your settings",
     "ownFirst": "Create your own project",
     "level": {
       "first": "Beginner",
@@ -230,10 +230,10 @@
       "review": "Have another AI review",
       "conversations": "Find checks to add",
       "automation": "Get a morning summary",
-      "analysis": "Get a suggestion"
+      "analysis": "Get an improvement tip"
     },
     "does": {
-      "computer": "Send the sample request.\nAnswer the AI's question.\nLook at the result and finish the task.",
+      "computer": "Send the sample request.\nAnswer the AI's question.\nRead the report and finish the task.",
       "snippet": "Save a request for a task overview under the name “Status”.\nAsk for the same thing by just choosing its name.\nLook at the overview that arrives.",
       "policy": "Have “the first line of a report gives how many tasks are done and how many are left” registered in the policy.\nAsk for other work without mentioning the counts.\nSee that the report starts with the counts.",
       "checks": "Have “the date and time are on the page” registered as a check.\nThe AI makes a page and checks it itself before handing it over.\nSee that the missing date and time were added before you got the page.",

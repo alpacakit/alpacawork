@@ -53,7 +53,7 @@
     "restart": "Começar de novo",
     "again": "Testar de novo",
     "phone": "Usar no celular",
-    "own": "Usar em outros projetos",
+    "own": "Reutilizar as configurações",
     "ownFirst": "Criar seu próprio projeto",
     "level": {
       "first": "Iniciante",
@@ -236,12 +236,12 @@
       "checks": "Faça conferir antes",
       "model": "Use o modelo certo",
       "review": "Peça revisão a outra IA",
-      "conversations": "Ache verificações úteis",
+      "conversations": "Busque verificações",
       "automation": "Receba um resumo diário",
-      "analysis": "Receba uma sugestão"
+      "analysis": "Peça uma melhoria"
     },
     "does": {
-      "computer": "Envie a solicitação de exemplo.\nResponda à pergunta da IA.\nVeja o resultado e conclua a tarefa.",
+      "computer": "Envie a solicitação de exemplo.\nResponda à pergunta da IA.\nLeia o relatório e conclua a tarefa.",
       "snippet": "Salve com o nome “Situação” uma solicitação que resume como estão as tarefas.\nPeça a mesma coisa só escolhendo o nome.\nVeja o resumo que chega.",
       "policy": "Peça para registrar na política “a primeira linha do relatório diz quantas tarefas foram concluídas e quantas faltam”.\nPeça outro trabalho sem mencionar os números.\nVeja que o relatório começa pelos números.",
       "checks": "Peça para registrar como verificação “tem a data e a hora de criação”.\nA IA cria uma página e ela mesma a verifica antes de entregar.\nVeja que a data e a hora que faltavam foram incluídas antes de você receber.",

@@ -53,7 +53,7 @@
     "restart": "Empezar de nuevo",
     "again": "Probar otra vez",
     "phone": "Usarlo en el teléfono",
-    "own": "Usar en otros proyectos",
+    "own": "Reutilizar la configuración",
     "ownFirst": "Crear tu propio proyecto",
     "level": {
       "first": "Básico",
@@ -236,12 +236,12 @@
       "checks": "Haz que compruebe antes",
       "model": "Usa el modelo adecuado",
       "review": "Pide revisión a otra IA",
-      "conversations": "Halla comprobaciones",
+      "conversations": "Busca comprobaciones",
       "automation": "Recibe un resumen diario",
-      "analysis": "Recibe una sugerencia"
+      "analysis": "Pide una mejora"
     },
     "does": {
-      "computer": "Envía la solicitud de ejemplo.\nResponde a la pregunta de la IA.\nMira el resultado y termina la tarea.",
+      "computer": "Envía la solicitud de ejemplo.\nResponde a la pregunta de la IA.\nLee el informe y termina la tarea.",
       "snippet": "Guarda con el nombre «Estado» una solicitud para resumir cómo van las tareas.\nPide lo mismo con solo elegir su nombre.\nMira el resumen que llega.",
       "policy": "Haz que registre en la política «la primera línea del informe dice cuántas tareas están terminadas y cuántas quedan».\nPide otro trabajo sin mencionar las cifras.\nComprueba que el informe empieza por las cifras.",
       "checks": "Haz que registre como comprobación «lleva la fecha y la hora de creación».\nLa IA crea una página y la comprueba ella misma antes de entregarla.\nComprueba que la fecha y la hora que faltaban se añadieron antes de que la recibieras.",
