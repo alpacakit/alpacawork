@@ -371,11 +371,14 @@ test("a closed folder does not read the detail of a check opened inside it when 
 test("a match says the sentence it was found by, unless its own words already show it or it is open", async () => {
   const check = (id: string, rest: object) => ({ id, project: "P1", path: "Screens", text: "Nothing shifts", when: "When a screen changes. Or a fold is fixed", ...rest });
   vi.spyOn(api, "request").mockImplementation(url => Promise.resolve(new URL(String(url), "http://x").searchParams.get("text")
-    ? { ...found, checks: [check("K1", {}), check("K2", { text: "A fold ends in sight" }), check("K3", { when: "Always", pass: "It is measured. Every fold is recorded" })] }
+    ? { ...found, checks: [check("K1", {}), check("K2", { text: "A fold ends in sight" }), check("K3", { when: "Always", pass: "It is measured. Every fold is recorded" }),
+      check("K4", { when: "When rows, headings, buttons or the places around them change, or a fold is fixed" })] }
     : top) as never);
   const { container } = render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Catalog project="P1" /></QueryClientProvider>);
   fireEvent.change(await once(() => container.querySelector('input[name="check-search"]')), { target: { value: "FOLD" } });
   const said = (id: string) => container.querySelector(`[data-check="${id}"] [data-check-match]`)?.textContent;
   await waitFor(() => expect(said("K1")).toBe("Or a fold is fixed"));
   expect([said("K2"), said("K3")]).toEqual([undefined, "Every fold is recorded"]);
+  // A long one is said from near the words, so a narrow row does not cut them off.
+  expect(said("K4")).toMatch(/^….{30}fold is fixed$/);
 });

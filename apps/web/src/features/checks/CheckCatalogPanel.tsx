@@ -2,6 +2,7 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
 import { foldSnippet, type checkListResultSchema } from "@alpacawork/contract";
+import { originalTextIndex, textExcerpt } from "@alpacawork/core/text-excerpt";
 import { AiAddedMark, AiAddedNote } from "@/components/ui/ai-added-mark";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
@@ -131,11 +132,12 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
   </section>;
 }
 
-/** The sentence a match was found by, where the check's own words, number or folder do not already show it. */
+/** The sentence a match was found by, from near the words searched, where the check's own words, number or folder do not already show it. */
 function foundIn(check: Summary, text: string) {
   const query = foldSnippet(text), holds = (words: string) => foldSnippet(words).includes(query);
   if ([check.text, check.id, check.path, check.global?.check ?? ""].some(holds)) return undefined;
-  return [check.when, check.pass ?? ""].flatMap(words => words.split(/(?<=。)|(?<=[.!?])\s|\n/u)).find(holds)?.trim();
+  const sentence = [check.when, check.pass ?? ""].flatMap(words => words.split(/(?<=。)|(?<=[.!?])\s|\n/u)).find(holds)?.trim();
+  return sentence && textExcerpt(sentence, originalTextIndex(sentence, foldSnippet(sentence).indexOf(query), foldSnippet));
 }
 
 /**
@@ -269,7 +271,7 @@ function CheckRow({ project, check, state, found, when, shown }: {
       onClick={() => state.toggleCheck(check.id)} className={cn(CHECK_LINE, "row-press")}>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="wrap-anywhere text-ink">{check.text}</span>
-        {match && !line.shown && <span data-check-match className="line-clamp-2 min-w-0 wrap-anywhere text-xs">{match}</span>}
+        {match && !line.shown && <span data-check-match className="line-clamp-3 min-w-0 wrap-anywhere text-xs">{match}</span>}
         {flat && <span className="flex min-w-0 text-xs"><CheckFolderTag path={check.path} /></span>}
         {follows && <span data-check-follows className="min-w-0 wrap-anywhere text-xs">
           {t("turns.checklist.follows", { check: follows })}
