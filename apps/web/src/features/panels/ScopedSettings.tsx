@@ -18,6 +18,7 @@ import { SCOPED_LIMIT_KEYS, readScopedLimit, useSaveScopedSettings, useScopedSet
 import type { WorkspaceInfo } from "@/data/types";
 import { followLabel } from "@/features/automations/approval-data";
 import { problemText } from "@/features/forms/problem-text";
+import { useSteadyControl } from "@/lib/steady-control";
 import { cn } from "@/lib/utils";
 import type { ScopedDraft } from "./settings-draft";
 
@@ -163,7 +164,7 @@ export function ProjectBehaviorRows({ toFix, onFixShown, ...props }: ProjectRows
 function useWorkspaceScoped() {
   const query = useScopedSettings(null);
   const send = useSaveScopedSettings();
-  const denied = useWriteDisabled();
+  const { disabled: denied, act } = useSteadyControl(useWriteDisabled());
   const save = useMutation({
     mutationFn: ({ values, reason }: { values: ScopedSettingChanges; reason?: string }) =>
       send({ project: null, expectedRevision: query.data!.revision, values, reason }, crypto.randomUUID()),
@@ -175,7 +176,7 @@ function useWorkspaceScoped() {
     const sending = save.isPending ? save.variables.values[key] : undefined;
     return (sending ?? query.data?.settings[key]?.effective ?? scopedSettingDefaults[key]) as (typeof scopedSettingDefaults)[Key];
   };
-  return { query, save, shown, denied, locked: denied || save.isPending || !query.data };
+  return { query, save, shown, denied, act, locked: denied || save.isPending || !query.data };
 }
 type WorkspaceScoped = ReturnType<typeof useWorkspaceScoped>;
 
@@ -195,7 +196,7 @@ export function WorkspacePushRows() {
     const id = `setting-${key.replace(".", "-")}`, label = t(PUSH_LABEL[key]);
     return <SettingRow key={key} id={id} label={label}>
       <Switch id={id} aria-label={label} checked={scoped.shown(key)} disabled={scoped.locked}
-        onCheckedChange={(value) => scoped.save.mutate({ values: { [key]: value } })} />
+        onCheckedChange={(value) => scoped.act(key, () => scoped.save.mutate({ values: { [key]: value } }))} />
     </SettingRow>;
   })}</>;
 }
@@ -265,7 +266,7 @@ function WorkspaceLimitRow({ settingKey, scoped }: { settingKey: ScopedLimitKey;
     setUnreadable(value === null);
     if (value === null) return;
     if (value === saved) setEdit(null);
-    else save.mutate({ values: { [settingKey]: value } }, { onSuccess: () => setEdit(null) });
+    else scoped.act(settingKey, () => save.mutate({ values: { [settingKey]: value } }, { onSuccess: () => setEdit(null) }));
   };
   const readLatest = () => { setEdit(null); setUnreadable(false); box.current?.focus(); };
   const problem = moved ? t("settings.scoped.changedElsewhere", { value: shown(settingKey, saved) })

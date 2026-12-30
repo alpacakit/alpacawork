@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { useProjects, useWriteDisabled } from "@/data/queries";
+import { useProjects, useWorkspaceWritable } from "@/data/queries";
 import { SETTINGS_TABS, settingsSurfaceKind, type OpenDialog, type SettingsTab } from "@/state/dialog-store";
 
 type Example = { label: string; words: string };
@@ -66,8 +66,12 @@ export function settingsGuidance(t: TFunction<"panels">, dialog: OpenDialog | nu
   };
 }
 
+/**
+ * The examples go into the draft, which is the device's own, so they stand wherever the draft can be written: a
+ * connection being opened again takes nothing away, and nothing under them moves when it is back.
+ */
 export function useSettingsGuidance(dialog: OpenDialog | null) {
   const { t } = useTranslation("panels");
-  const disabled = useWriteDisabled(), projects = useProjects();
-  return disabled ? null : settingsGuidance(t, dialog, projects);
+  const writable = useWorkspaceWritable(), projects = useProjects();
+  return writable ? settingsGuidance(t, dialog, projects) : null;
 }

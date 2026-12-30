@@ -1,7 +1,7 @@
 import { useContext, useLayoutEffect, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
-import { useWriteDisabled } from "@/data/queries";
+import { useWorkspaceWritable } from "@/data/queries";
 import { ExampleList } from "@/components/ui/example-list";
 import { Message } from "@/components/ui/message";
 import { Sentences } from "@/components/ui/sentences";
@@ -39,7 +39,7 @@ export function AutomationColumnExamples() {
 function Requests({ of }: { of: Kind }) {
   const { t } = useTranslation("automations");
   const { t: tree } = useTranslation("tree");
-  if (useWriteDisabled()) return null;
+  if (!useWorkspaceWritable()) return null;
   const requests = {
     waiting: tree("guide.automationRequest"), improve: t("examples.improve"), week: t("examples.week"),
     share: t("examples.share"), learn: t("examples.learn"), failed: t("examples.failed"),

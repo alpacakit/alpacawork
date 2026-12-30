@@ -22,10 +22,12 @@ type Pressed = { currentTarget: EventTarget | null; preventDefault(): void };
  * its control is gone, or when what the person saw (`seen`: the version acted on, the words to send) is no longer
  * what it would act on. What a control's own press makes unusable (sending, accepted) is the caller's to disable at
  * once, beside `disabled`: that is its answer to the press, and takes no second one.
+ * A control whose change is no press (a list picked from, a box left) gives the change itself to `act`, under the name
+ * of what it sets: kept and dropped by the same rule, the last one for each name.
  */
 export function useSteadyControl(blocked: boolean, seen?: () => unknown) {
   const [dimmed, setDimmed] = useState(blocked);
-  const kept = useRef<{ control: HTMLElement; seen: unknown }[]>([]);
+  const kept = useRef<{ of: HTMLElement | string; again: () => void; seen: unknown }[]>([]);
   /** Until when it keeps looking disabled once usable again; mounted blocked, it owes no such stay. */
   const stays = useRef(0);
   const latest = useRef({ blocked, seen });
@@ -46,14 +48,19 @@ export function useSteadyControl(blocked: boolean, seen?: () => unknown) {
     const presses = kept.current;
     kept.current = [];
     const current = latest.current.seen?.();
-    for (const { control, seen } of presses) if (control.isConnected && Object.is(seen, current)) control.click();
+    for (const { again, seen } of presses) if (Object.is(seen, current)) again();
   }, [blocked, dimmed]);
+  const keep = (of: HTMLElement | string, again: () => void) => {
+    if (!dimmed) kept.current = [...kept.current.filter(each => each.of !== of), { of, again, seen: latest.current.seen?.() }];
+  };
   /** The control's onClick: `run` when usable; blocked, the press is kept and its default (a form's submit) held back. */
   const press = <E extends Pressed>(run?: (event: E) => void) => (event: E) => {
     if (!latest.current.blocked) { run?.(event); return; }
     event.preventDefault();
     const control = event.currentTarget;
-    if (!dimmed && control instanceof HTMLElement) kept.current = [...kept.current.filter(each => each.control !== control), { control, seen: latest.current.seen?.() }];
+    if (control instanceof HTMLElement) keep(control, () => { if (control.isConnected) control.click(); });
   };
-  return { disabled, press };
+  /** A change that is no press: `run` when usable; blocked, kept under `name`. */
+  const act = (name: string, run: () => void) => { if (latest.current.blocked) keep(name, run); else run(); };
+  return { disabled, press, act };
 }

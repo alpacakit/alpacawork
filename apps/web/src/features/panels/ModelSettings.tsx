@@ -26,6 +26,7 @@ import {
   useServerSettings,
   useSaveModelRoots,
   useWorkspaceInfo,
+  useWorkspaceWritable,
   useWriteDisabled,
   type RootSettingsEdit,
   type RootSettingsResult,
@@ -51,6 +52,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { menuRow } from '@/components/ui/menu-rows';
 import { Message } from '@/components/ui/message';
 import { moveMenuFocus } from '@/components/ui/menu-move';
+import { useSteadyControl } from '@/lib/steady-control';
 import { cn } from '@/lib/utils';
 import { afterPaint } from '@/lib/later';
 import { SettingsActions, useDraftStatus } from '@/components/settings/SettingsActions';
@@ -240,7 +242,8 @@ export function ModelSettings({ project, actions, focus, request }: {
   const server = useServerSettings();
   const profiles = useMemo(() => server.data && readServerAgents(server.data.agentsText, server.data.modelLists), [server.data]);
   const agents = profiles?.ok ? profiles.value.agents : [];
-  const disabled = useWriteDisabled();
+  // Rules are edited in a draft of the device's own; only Save waits for serve.
+  const writable = useWorkspaceWritable(), denied = useWriteDisabled();
   const scope: Scope = project ?? null;
   const [section, expand] = useState('');
   const [target, select] = useState<Target>(null);
@@ -258,6 +261,7 @@ export function ModelSettings({ project, actions, focus, request }: {
   const [removalFocus, setRemovalFocus] = useState<{ key: string; action: 'undo' | 'order' }>();
   const [workName, setName] = useState('');
   const [drafts, setDrafts] = useState(new Map<string, Draft>());
+  const steady = useSteadyControl(denied, () => drafts);
   const [reason, setReason] = useState('');
   const [separate, setSeparate] = useState(false);
   const [reasons, setReasons] = useState(new Map<string, string>());
@@ -927,7 +931,7 @@ export function ModelSettings({ project, actions, focus, request }: {
   const worksHeading = `${deletedHeading}-works`;
   return (
     <div ref={top} className="@container/model-table min-w-0 wrap-anywhere">
-      <fieldset disabled={pending || uncertain || disabled || !!restoring} className="grid min-w-0 gap-8 border-0 p-0 [--model-value-width:max(10.5rem,40cqi)]">
+      <fieldset disabled={pending || uncertain || !writable || !!restoring} className="grid min-w-0 gap-8 border-0 p-0 [--model-value-width:max(10.5rem,40cqi)]">
         {!scope && <SettingList>
           {stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'))}
         </SettingList>}
@@ -1057,7 +1061,7 @@ export function ModelSettings({ project, actions, focus, request }: {
               <Button variant="outline" disabled={!(dirty || naming) || pending || uncertain || !!restoring} onClick={discard}>
                 {t('settings.discard')}
               </Button>
-              <Button disabled={disabled || pending || !!restoring || (!uncertain && (!(dirty || naming) || overLimit || !!conflict || failure?.kind === 'allocation'))} onClick={submit}>
+              <Button disabled={steady.disabled || pending || !!restoring || (!uncertain && (!(dirty || naming) || overLimit || !!conflict || failure?.kind === 'allocation'))} onClick={steady.press(() => void submit())}>
                 {t(uncertain ? 'settings.server.checkSave' : 'settings.server.save')}
               </Button>
             </SettingsActions>

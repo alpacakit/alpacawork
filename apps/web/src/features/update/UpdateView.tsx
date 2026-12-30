@@ -22,6 +22,7 @@ import { Icon } from "@/components/ui/icon";
 import { desktopShell } from "@/lib/desktop-shell";
 import { APP_VERSION } from "@/lib/app-version";
 import { formatNoticeTime } from "@/domain/time";
+import { useSteadyControl } from "@/lib/steady-control";
 import { cn } from "@/lib/utils";
 import { CopyButton } from "@/components/ui/copy-button";
 import { TextMark } from "@/components/ui/text-mark";
@@ -183,7 +184,7 @@ function ServerUpdateSettings({ desktop }: { desktop: boolean }) {
   const { card, automatic } = useUpdatePresentation();
   const status = useUpdateStatusRead(), statusFailure = useReadFailure(status);
   const sending = useUpdateLocal((local) => local.sending);
-  const disabled = useWriteDisabled();
+  const steady = useSteadyControl(useWriteDisabled());
   const skills = useSkills().data?.skills;
   const next = card.kind !== "withdrawn" && card.kind !== "reload" && "version" in card ? card.version : null;
   // The release review names the candidate's targets. Otherwise show the ones the installation record lists.
@@ -202,8 +203,8 @@ function ServerUpdateSettings({ desktop }: { desktop: boolean }) {
         : <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={2} /></SettingPlaceholder>}
       {read && automatic !== null && <SettingList>
         <SettingRow id="automatic-update" label={t(desktop ? "update.automaticServer" : "update.automatic")}>
-          <Switch id="automatic-update" checked={automatic} disabled={sending || disabled}
-            onCheckedChange={(enabled) => void setAutomaticUpdate(enabled)} />
+          <Switch id="automatic-update" checked={automatic} disabled={sending || steady.disabled}
+            onCheckedChange={(enabled) => steady.act("automatic", () => void setAutomaticUpdate(enabled))} />
         </SettingRow>
       </SettingList>}
     </SettingSection>

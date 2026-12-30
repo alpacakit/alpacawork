@@ -27,6 +27,7 @@ import { categoriesOf, inUseOrder, restoredSnippet } from '@/domain/snippets';
 import { useHoldReload } from '@/features/update/reload-holds';
 import { useSettingsDraft, useSettingsLeave } from '@/features/panels/settings-leave';
 import { notify, offerBack } from '@/lib/notify';
+import { useSteadyControl } from '@/lib/steady-control';
 import { cn } from '@/lib/utils';
 import { SnippetFace, useSnippetExample } from './SnippetFace';
 
@@ -122,6 +123,7 @@ function SnippetPage({ draft, list, actions }: { draft: Draft; list: Snippet[]; 
   const categories = categoriesOf(list), category = now.category.trim() || null, busy = save.isPending || remove.isPending;
   const form = useRef<HTMLFormElement>(null);
   const formId = useId();
+  const steady = useSteadyControl(denied, () => now);
   const leave = useSettingsLeave()!.leave;
   useSettingsDraft({ dirty, busy, tabs: ['snippets'], discard: () => write(null) });
   useEffect(() => { form.current?.closest('[data-slot="settings-body"]')?.scrollTo(0, 0); }, []);
@@ -189,10 +191,10 @@ function SnippetPage({ draft, list, actions }: { draft: Draft; list: Snippet[]; 
       <SettingsActions status={status({ saving: save.isPending, silent: problem?.at === 'form' || !before && !dirty, changed: changed.map(part => t(`settings.snippets.${part}`)) })}
         issues={problem?.at === 'form' && <FieldError className="w-full">{problem.text}</FieldError>}>
         <Button type="button" variant="outline" disabled={!dirty || busy} onClick={() => { setProblem(null); write({ ...draft, now: opened }); }}>{t('settings.discard')}</Button>
-        <Button type="submit" form={formId} disabled={busy || denied || !dirty && !!before}>{t('settings.server.save')}</Button>
+        <Button type="submit" form={formId} disabled={busy || steady.disabled || !dirty && !!before} onClick={steady.press()}>{t('settings.server.save')}</Button>
       </SettingsActions>
     </div>, actions)}
-    {before && <Button type="button" variant="outline" data-delete-snippet className="mt-8 text-error" disabled={busy || denied}
-      onClick={() => erase(before)}>{t('settings.snippets.delete')}</Button>}
+    {before && <Button type="button" variant="outline" data-delete-snippet className="mt-8 text-error" disabled={busy || steady.disabled}
+      onClick={steady.press(() => erase(before))}>{t('settings.snippets.delete')}</Button>}
   </form>;
 }
