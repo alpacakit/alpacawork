@@ -174,7 +174,7 @@ for (const os of ['systemd', 'launchd']) test(`${os} native definition observati
       if (args.includes('show')) return { status: 0, stdout: `LoadState=${loaded ? 'loaded' : 'not-found'}\nActiveState=${running ? 'active' : 'inactive'}\nFragmentPath=${loaded ? native.path : ''}` };
       if (args[0] === 'print') return { status: loaded ? 0 : 113, stderr: loaded ? '' : 'Could not find service', stdout: loaded ? `path = ${native.path}\n${running ? 'pid = 1234567' : ''}` : '' };
       if (args[0] === '-p') return { status: running ? 0 : 1, stdout: running ? 'stable-start' : '' };
-      if (args.includes('enable') || args[0] === 'bootstrap') { loaded = true; running = os === 'launchd'; }
+      if (args.includes(os === 'launchd' ? 'bootstrap' : 'enable')) { loaded = true; running = os === 'launchd'; }
       if (args.includes('stop') || args[0] === 'bootout') { running = false; if (os === 'launchd') loaded = false; }
       if (args.includes('disable')) loaded = false; if (args.includes('restart') || args[0] === 'kickstart') running = true;
       return { status: 0, stdout: '' };
