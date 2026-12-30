@@ -229,8 +229,8 @@ Opening the built Mac package has not been verified on a real Mac yet. In this s
    ```sh
    unzip alpacawork-<version>-mac-arm64.zip
    ```
-3. Open `alpacawork.app` by double-clicking `alpacawork.app` in Finder or by running `open alpacawork.app`. macOS blocks the first launch because the test package uses an ad-hoc signature. An ad-hoc signature is a local signature without an Apple Developer ID or notarization.
-4. Open **System Settings → Privacy & Security**, click **Open Anyway**, and confirm opening `alpacawork.app`.
+3. Open `alpacawork.app` by double-clicking `alpacawork.app` in Finder or by running `open alpacawork.app`. A package from a release or from a run started by hand is signed with an Apple Developer ID and notarized. A package from a pull request or a local build has only an ad-hoc signature, a local signature without an Apple Developer ID or notarization, so macOS blocks its first launch if it was downloaded.
+4. If macOS blocks the launch, open **System Settings → Privacy & Security**, click **Open Anyway**, and confirm opening `alpacawork.app`.
 5. The desktop app opens and follows [What opens on startup](#what-opens-on-startup).
 
 ## Where the app stores files

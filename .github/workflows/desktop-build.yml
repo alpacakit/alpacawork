@@ -4,9 +4,22 @@ name: Build desktop packages
 # result to the GitHub Release. A pull request that changes the version (the root package.json) or how the
 # app is packaged builds it before the merge, because the merge of a version change starts the release.
 # Run it by hand on a branch to try the packages of any other change.
+# The Mac app is signed with the Developer ID certificate and notarized, except in a pull request, which
+# gets an ad-hoc signature so that code under review never runs with the signing secrets.
 
 on:
   workflow_call:
+    secrets:
+      MAC_CSC_LINK:
+        required: true
+      MAC_CSC_KEY_PASSWORD:
+        required: true
+      APPLE_API_KEY_P8:
+        required: true
+      APPLE_API_KEY_ID:
+        required: true
+      APPLE_API_ISSUER:
+        required: true
   workflow_dispatch:
   pull_request:
     paths:
@@ -51,13 +64,34 @@ jobs:
         run: |
           corepack enable
           pnpm install --frozen-lockfile
-      - run: pnpm --filter @alpacawork/desktop package
+      - name: Build, sign and notarize the Mac package
+        if: runner.os == 'macOS' && github.event_name != 'pull_request'
+        env:
+          CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+          APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+          APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+          APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+        run: |
+          export APPLE_API_KEY="$RUNNER_TEMP/notarization-key.p8"
+          trap 'rm -f "$APPLE_API_KEY"' EXIT
+          (umask 077 && printf '%s\n' "$APPLE_API_KEY_P8" > "$APPLE_API_KEY")
+          pnpm --filter @alpacawork/desktop package
+      - name: Build the package
+        if: runner.os != 'macOS' || github.event_name == 'pull_request'
+        run: pnpm --filter @alpacawork/desktop package
         env:
           # electron-builder skips signing in pull request builds, and an Apple silicon Mac refuses an app without the ad-hoc signature.
           CSC_FOR_PULL_REQUEST: 'true'
       - name: Verify the Mac app signature
         if: runner.os == 'macOS'
         run: codesign --verify --deep --strict apps/desktop/dist-packages/mac-arm64/alpacawork.app
+      # A release must never carry an app that macOS blocks on the first launch.
+      - name: Verify that macOS accepts the notarized app
+        if: runner.os == 'macOS' && github.event_name != 'pull_request'
+        run: |
+          xcrun stapler validate apps/desktop/dist-packages/mac-arm64/alpacawork.app
+          spctl --assess --type execute --verbose=2 apps/desktop/dist-packages/mac-arm64/alpacawork.app
       - name: Check that the package and its update file were built
         shell: bash
         working-directory: apps/desktop/dist-packages
