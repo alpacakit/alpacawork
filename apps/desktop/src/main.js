@@ -100,7 +100,10 @@ function showFailure(reason) {
 /** Marks the steps before `step` done and `step` under way. The installer skips what an earlier run finished. */
 function showStep(step) {
   const at = steps.findIndex(item => item.dataset.step === step);
-  steps.forEach((item, index) => { item.dataset.state = index < at ? 'done' : index === at ? 'doing' : 'waiting'; });
+  steps.forEach((item, index) => {
+    item.dataset.state = index < at ? 'done' : index === at ? 'doing' : 'waiting';
+    item.ariaCurrent = index === at ? 'step' : null;
+  });
   byId('step').textContent = text[step] ?? '';
 }
 

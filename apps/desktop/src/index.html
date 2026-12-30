@@ -13,7 +13,7 @@
       <section id="choose" class="screen" aria-labelledby="welcome" hidden>
         <h1 id="welcome" data-text="welcome" tabindex="-1"></h1>
         <p id="choose-hint" class="sub" data-text="chooseHint"></p>
-        <div id="appearance" class="appearance">
+        <div id="appearance" class="appearance panel">
           <label for="language" data-text="language"></label>
           <span class="select">
             <select id="language">
@@ -49,19 +49,19 @@
       </section>
 
       <section id="installing" class="screen" aria-labelledby="installing-title" hidden>
-        <h1 id="installing-title" data-text="installing" tabindex="-1"></h1>
+        <h1 id="installing-title" class="spin-row" tabindex="-1"><span data-text="installing"></span><span class="spin" aria-hidden="true"></span></h1>
         <p class="sub" data-text="installingHint"></p>
-        <ol id="steps" class="steps">
+        <ol id="steps" class="steps panel">
           <li data-step="download">
-            <span class="step-mark" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span>
+            <span class="step-mark" aria-hidden="true"><span class="spin"></span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span>
             <span data-text="download"></span>
           </li>
           <li data-step="install">
-            <span class="step-mark" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span>
+            <span class="step-mark" aria-hidden="true"><span class="spin"></span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span>
             <span data-text="install"></span>
           </li>
           <li data-step="setup">
-            <span class="step-mark" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span>
+            <span class="step-mark" aria-hidden="true"><span class="spin"></span><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg></span>
             <span data-text="setup"></span>
           </li>
         </ol>
@@ -92,7 +92,7 @@
         <input id="address" type="text" inputmode="url" autocomplete="off" spellcheck="false" required
           placeholder="https://my-pc.example.ts.net" aria-describedby="address-message" />
         <p id="address-message" class="msg" role="alert"></p>
-        <div class="server-guide">
+        <div class="server-guide panel">
           <a id="guide" href="#guide" aria-describedby="guide-hint"><span data-text="guide"></span> <span aria-hidden="true">↗</span></a>
           <p id="guide-hint" data-text="guideHint"></p>
           <p id="guide-error" class="msg" role="alert"></p>

@@ -13,6 +13,7 @@
   --hover: light-dark(oklch(92% 0.014 265), oklch(30.5% 0.007 260));
   --working: light-dark(oklch(48% 0.125 245), oklch(76% 0.09 225));
   --error: light-dark(oklch(50.5% 0.19 27), oklch(71% 0.16 25));
+  --tint: light-dark(oklch(91.5% 0.040 258), oklch(31% 0.055 258));
   --track: color-mix(in oklab, var(--working) 16%, var(--lit));
   --primary-hover: color-mix(in oklab, var(--ink) 87%, var(--lit));
   --focus: var(--working);
@@ -21,8 +22,10 @@
   --space-page: 40px;
   --space-title: 6px;
   --space-section: 28px;
+  --space-panel: 24px;
   --space-related: 8px;
   --space-quiet: 4px;
+  --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 10px;
   --text-sm: .8125rem;
@@ -87,7 +90,7 @@ h1 {
 
 h1:focus { outline: none; }
 
-p {
+p, .choice-hint {
   text-wrap: balance;
   word-break: auto-phrase;
 }
@@ -181,7 +184,7 @@ button {
 }
 
 @media (hover: hover) {
-  button:not(:disabled):hover, input:not(:disabled):hover { background: var(--hover); }
+  button:not(:disabled):hover, input:not(:disabled):hover, select:hover { background: var(--hover); }
   .primary:not(:disabled):hover { background: var(--primary-hover); }
 }
 
@@ -224,14 +227,18 @@ input[aria-invalid="true"] { border-color: var(--error); }
 
 .msg:empty { margin: 0; }
 
-.steps {
-  display: grid;
-  gap: 12px;
-  margin: 22px 0 0;
-  padding: 16px 18px;
+/* A lit box on the page, for what belongs together. */
+.panel {
   border: 1px solid var(--lit-line);
   border-radius: var(--radius-lg);
   background: var(--lit);
+}
+
+.steps {
+  display: grid;
+  gap: 12px;
+  margin: var(--space-panel) 0 0;
+  padding: 16px 18px;
   list-style: none;
 }
 
@@ -248,30 +255,29 @@ input[aria-invalid="true"] { border-color: var(--error); }
 }
 
 .step-mark {
+  --spin-size: 18px;
   display: grid;
   flex: none;
   place-items: center;
   box-sizing: border-box;
   width: 18px;
   height: 18px;
-  border: 1.5px solid var(--lit-line);
   border-radius: 50%;
 }
 
-.step-mark svg { display: none; }
+.steps .step-mark > * { display: none; }
+
+[data-state="waiting"] > .step-mark { border: 1.5px solid var(--lit-line); }
 
 [data-state="done"] > .step-mark {
-  border-color: var(--working);
   background: var(--working);
   color: var(--lit);
 }
-[data-state="done"] > .step-mark svg { display: block; }
 
-[data-state="doing"] > .step-mark {
-  border: 2px solid var(--track);
-  border-top-color: var(--working);
-  animation: spin 1s linear infinite;
-}
+.steps [data-state="done"] svg, .steps [data-state="doing"] .spin { display: block; }
+
+/* Turns by the title until the first step arrives, or throughout when none does. */
+#installing:has([data-state="doing"]) h1 .spin { visibility: hidden; }
 
 .sr-only {
   position: absolute;
@@ -324,7 +330,7 @@ input[aria-invalid="true"] { border-color: var(--error); }
 @keyframes spin { to { transform: rotate(1turn); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .spin, [data-state="doing"] > .step-mark { animation-duration: 2s; }
+  .spin { animation-duration: 2s; }
   button:not(:disabled):active { transform: none; }
 }
 
@@ -333,11 +339,8 @@ input[aria-invalid="true"] { border-color: var(--error); }
   grid-template-columns: minmax(min-content, 1fr) minmax(0, 252px);
   align-items: center;
   gap: 10px 14px;
-  margin-top: 22px;
+  margin-top: var(--space-panel);
   padding: 14px 18px;
-  border: 1px solid var(--lit-line);
-  border-radius: var(--radius-lg);
-  background: var(--lit);
 }
 
 .appearance label { margin: 0; font-weight: inherit; }
@@ -364,6 +367,7 @@ input[aria-invalid="true"] { border-color: var(--error); }
   border-radius: var(--radius-md);
   background: var(--lit);
   color: var(--ink);
+  cursor: pointer;
   font: inherit;
   font-size: var(--text-sm);
 }
@@ -393,16 +397,14 @@ input[aria-invalid="true"] { border-color: var(--error); }
 
 .theme-options span {
   display: block;
-  padding: 2px 4px;
-  border: 1px solid transparent;
-  border-radius: 4px;
+  padding: 3px 4px;
+  border-radius: var(--radius-sm);
   color: var(--muted);
   text-align: center;
 }
 
 .theme-options input:checked + span {
-  border-color: var(--lit-line);
-  background: var(--lit);
+  background: var(--tint);
   color: var(--ink);
   font-weight: 500;
 }
@@ -423,9 +425,6 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .server-guide {
   margin-top: 14px;
   padding: 12px 14px;
-  border: 1px solid var(--lit-line);
-  border-radius: var(--radius-lg);
-  background: var(--lit);
 }
 
 .server-guide a {
