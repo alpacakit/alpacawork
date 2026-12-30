@@ -227,3 +227,25 @@ test('a snippet written on a page opened while the feed comes back is saved', as
   await back;
   await expect(page.locator('[data-snippet]', { hasText: 'Say it in one line' })).toBeVisible();
 });
+
+test('a limit typed twice while the feed never comes back stays as typed, is not said to be changed elsewhere, and can be sent again', async ({ page, runtime }) => {
+  await page.goto(`${runtime.origin}/?settings=general`);
+  const minutes = page.locator('#setting-run-minutes');
+  await expect(minutes).toBeEnabled();
+  void returnTo(page, 13_000).catch(() => {});
+  await page.waitForTimeout(100);
+  for (const typed of ['7', '9']) {
+    await minutes.fill(typed);
+    await minutes.press('Enter');
+  }
+  await expect(minutes).toHaveAttribute('aria-invalid', 'true', { timeout: 15_000 });
+  await page.waitForTimeout(300);
+  expect(await value(minutes)).toBe('9');
+  await expect(page.locator('[data-settings-column]').getByRole('button', { name: 'Load the latest', exact: true })).toHaveCount(0);
+  const saved = page.waitForResponse('**/scoped-settings/set', { timeout: 20_000 });
+  await page.waitForTimeout(3000);
+  await minutes.press('Enter');
+  expect((await saved).ok()).toBe(true);
+  await expect(minutes).toHaveAttribute('aria-invalid', 'false');
+  expect(await value(minutes)).toBe('9');
+});

@@ -1,4 +1,4 @@
-import { queryOptions, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, type Mutation, type QueryClient, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { scopedSetting, scopedSettingDefaults, scopedSettingsResultSchema, type ScopedSettingChanges, type ScopedSettingKey,
   type ScopedSettingsResult, type ScopedSettingValue } from "@alpacawork/contract";
@@ -68,9 +68,20 @@ export function useSaveScopedSettings() {
 }
 
 type WorkspaceChange = { values: ScopedSettingChanges; reason?: string };
-/** `over`: for each key, the values the change may replace: the one saved when it was made, and those then on their way. */
-type AskedChange = WorkspaceChange & { over: Partial<Record<ScopedSettingKey, readonly ScopedSettingValue[]>>; session: ReturnType<typeof captureReadBoundary> };
+type WorkspaceSave = Mutation<ScopedSettingsResult, Error, AskedChange>;
+/** What a value was chosen over: the one saved then, or the one an earlier save (`after`) was still to save. */
+export type ChosenOver = { saved: ScopedSettingValue; after?: WorkspaceSave };
+type AskedChange = WorkspaceChange & { over: Partial<Record<ScopedSettingKey, ChosenOver>>; session: ReturnType<typeof captureReadBoundary> };
 const workspaceSaves = (root: string) => ({ mutationKey: ["workspace-settings", root], status: "pending" as const });
+const waitingSaves = (client: QueryClient, root: string) => client.getMutationCache().findAll(workspaceSaves(root)) as unknown as WorkspaceSave[];
+
+/** The one value a change chosen over this may replace: what the earlier save saves, or, once that failed, what that one was chosen over. */
+export function replacedValue(key: ScopedSettingKey, { saved, after }: ChosenOver): ScopedSettingValue {
+  if (!after) return saved;
+  const { status, variables } = after.state;
+  return status === "error" ? replacedValue(key, variables!.over[key]!) : variables!.values[key]!;
+}
+const refusedAsChanged = (save: WorkspaceSave | undefined) => save?.state.error instanceof ApiError && save.state.error.code === "conflict";
 
 /**
  * The workspace's own value of each setting as the controls show it: the last one asked for whose save has not ended,
@@ -82,16 +93,23 @@ export function useWorkspaceValue(saved: ScopedSettingsResult | undefined) {
   return <Key extends ScopedSettingKey>(key: Key) => (asked.filter(values => key in values).at(-1)?.[key]
     ?? saved?.settings[key]?.effective ?? scopedSettingDefaults[key]) as (typeof scopedSettingDefaults)[Key];
 }
+/** What a value chosen now is chosen over. */
+export function useChosenOver(saved: ScopedSettingsResult | undefined) {
+  const client = useQueryClient(), root = useWorkspaceInfo(info => info.root);
+  return (key: ScopedSettingKey): ChosenOver => ({ saved: saved?.settings[key]?.effective ?? scopedSettingDefaults[key],
+    after: waitingSaves(client, root).filter(({ state }) => key in state.variables!.values).at(-1) });
+}
 
 /**
  * Saves the workspace's own values, one save at a time in the order asked, wherever each was asked for. The saves not
  * ended are the one record of what is on its way (useWorkspaceValue). One asked for while the connection is being opened
- * is sent once that is there. It replaces the values it was made over and no other: made in another read session, or once
- * the value was changed elsewhere, it is refused and what is saved now is read.
+ * is sent once that is there. It replaces the value it was chosen over and no other: made in another read session, or once
+ * the value was changed elsewhere, it is refused, as is any chosen over it, and what is saved now is read.
  */
 export function useSaveWorkspaceSettings(saved: ScopedSettingsResult | undefined) {
   const client = useQueryClient(), store = useWorkspaceStore(), send = useSaveScopedSettings();
   const root = useWorkspaceInfo(info => info.root), hold = useReloadHolds(state => state.hold);
+  const chosenOver = useChosenOver(saved);
   const save = useMutation({
     mutationKey: workspaceSaves(root).mutationKey,
     scope: { id: "workspace-settings" },
@@ -99,7 +117,8 @@ export function useSaveWorkspaceSettings(saved: ScopedSettingsResult | undefined
     mutationFn: async ({ values, reason, over, session }: AskedChange) => {
       const { info } = store.getState();
       const now = await client.fetchQuery(scopedRead(info.root, null, scopedMark(info, null)));
-      const kept = (Object.keys(values) as ScopedSettingKey[]).every(key => over[key]?.includes(now.settings[key]!.effective));
+      const kept = (Object.keys(values) as ScopedSettingKey[]).every(key =>
+        !refusedAsChanged(over[key]!.after) && replacedValue(key, over[key]!) === now.settings[key]!.effective);
       if (!kept || session && !sameReadSession(client, session)) throw new ApiError(() => i18n.t("panels:settings.personal.issue.conflict"), "conflict", "reread");
       return send({ project: null, expectedRevision: now.revision, values, reason }, crypto.randomUUID());
     },
@@ -109,11 +128,7 @@ export function useSaveWorkspaceSettings(saved: ScopedSettingsResult | undefined
     onSettled: () => { if (client.isMutating(workspaceSaves(root)) <= 1) hold("workspace-settings", false); },
   });
   const mutate = (change: WorkspaceChange, options?: { onSuccess?: () => void; onError?: () => void }) => {
-    const asked = client.getMutationCache().findAll(workspaceSaves(root)).map(({ state }) => state.variables as AskedChange);
-    const over = Object.fromEntries((Object.keys(change.values) as ScopedSettingKey[]).map(key => {
-      const before = asked.filter(({ values }) => key in values).at(-1);
-      return [key, before ? [...before.over[key]!, before.values[key]!] : [saved!.settings[key]!.effective]];
-    }));
+    const over = Object.fromEntries((Object.keys(change.values) as ScopedSettingKey[]).map(key => [key, chosenOver(key)]));
     // A reload would drop what still waits.
     hold("workspace-settings", true);
     save.mutate({ ...change, over, session: captureReadBoundary(client) }, options);

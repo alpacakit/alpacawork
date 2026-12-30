@@ -86,3 +86,51 @@ test("changes asked for while the connection is being opened are shown as made a
   await waitFor(() => expect(useReloadHolds.getState().holds.size).toBe(0));
   expect(again.result.current.value(LIMIT)).toBe(44);
 });
+
+/** A page of the workspace's settings, and `elsewhere`: a save made by another screen. */
+async function workspacePage() {
+  const server = scopedServer();
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => server.reply(url, init)!);
+  let data = screenData();
+  const wrapper = ({ children }: { children: ReactNode }) => <TestWorkspace data={data}>{children}</TestWorkspace>;
+  const { result, rerender } = renderHook(() => { const { data } = useScopedSettings(null); return { data, value: useWorkspaceValue(data), save: useSaveWorkspaceSettings(data) }; }, { wrapper });
+  await waitFor(() => expect(result.current.data?.revision).toBe(0));
+  return { server, result, ask: (values: ScopedSettingChanges) => act(() => result.current.save.mutate({ values })),
+    elsewhere: (values: ScopedSettingChanges) => {
+      server.reply("/api/commands/scoped-settings/set", { body: JSON.stringify({ expectedRevision: 0, values }) });
+      data = { ...data, info: { ...data.info, scopedSettingsRevisions: { global: 1 } } };
+      rerender();
+    } };
+}
+
+test.each([
+  ["a switch pressed twice", { "push.review": false }, { "push.review": true }, { "push.review": false }],
+  ["a limit typed twice, the first as it was set elsewhere", { [LIMIT]: 7 }, { [LIMIT]: 9 }, { [LIMIT]: 7 }],
+])("%s while the connection is being opened does not replace what was saved elsewhere meanwhile", async (_name, once, again, other) => {
+  const { server, result, ask, elsewhere } = await workspacePage();
+  act(() => useConnection.setState({ state: "connecting" }));
+  ask(once);
+  ask(again);
+  elsewhere(other);
+  act(() => useConnection.setState({ state: "live" }));
+  await waitFor(() => expect(result.current.save.isError).toBe(true));
+  expect(server.sets.map(({ values }) => values)).toEqual([other]);
+  const key = Object.keys(other)[0] as keyof typeof other;
+  await waitFor(() => expect(result.current.value(key)).toBe(other[key]));
+});
+
+test("a change made over one whose save failed replaces what that one was made over", async () => {
+  const { server, result, ask } = await workspacePage();
+  const answer = vi.mocked(globalThis.fetch).getMockImplementation()!;
+  let failed = false;
+  vi.mocked(globalThis.fetch).mockImplementation((url, init) => {
+    if (failed || !String(url).includes("scoped-settings/set")) return answer(url, init);
+    failed = true;
+    return Promise.resolve(Response.json({}, { status: 500 }));
+  });
+  ask({ [LIMIT]: 7 });
+  ask({ [LIMIT]: 9 });
+  await waitFor(() => expect(server.sets.map(({ values }) => values)).toEqual([{ [LIMIT]: 9 }]));
+  await waitFor(() => expect(result.current.save.isSuccess).toBe(true));
+  expect(failed).toBe(true);
+});

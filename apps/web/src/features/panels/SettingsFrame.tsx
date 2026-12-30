@@ -23,6 +23,9 @@ import { useNarrow } from "@/state/view-store";
 import { SettingsPromptChips } from "./SettingsPromptChips";
 import { useSettingsGuidance } from "./settings-guidance";
 
+/** The column a page is read in, for the page and for what stands in its place until it is read. */
+const PAGE_COLUMN = cn(COLUMN.body, "py-6 narrow:py-5");
+
 /** One opening of the face: what was opened, where the face's head stands, and where each page was read (`read`). */
 const Surface = createContext<{ label: string; opening: OpenDialog | null; head: HTMLElement | null; read: Map<string, number> }>({
   label: "", opening: null, head: null, read: new Map(),
@@ -74,7 +77,7 @@ export function SettingsFrame({ kind, children }: { kind: SettingsSurface; child
       <div ref={setHead} className="contents" />
       {/* The first page comes whole as well: drawn as each of its reads arrives, it would move under the reader. */}
       <OpenedPlace id={openingId(opening)} within="settings" onShown={() => setShown(kind)}
-        waiting={<div className={cn(COLUMN.body, "py-6 narrow:py-5")}><RegionSkeleton shape="settingRows" /></div>}>
+        waiting={<div className={PAGE_COLUMN}><RegionSkeleton shape="settingRows" /></div>}>
         <Surface value={{ label: project ?? t(SETTINGS_TITLE[kind]), opening, head, read }}>{children}</Surface>
       </OpenedPlace>
     </section>
@@ -208,7 +211,7 @@ export function SettingsBody({ children, heading, description, examples, page, .
   const body = usePageScroll(box, opening);
   return <ScrollEdgeBox tabIndex={0} data-sheet-scroll data-slot="settings-body" data-settings-face-scroll {...props} ref={useComposedRefs(box, props.ref, measureScrollGutter)}
     className={cn("relative min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-ee-surface scroll-gutter [--scroll-hang:--spacing(2)] [--scroll-room:--spacing(5)] focus-visible:focus-inset narrow:rounded-none", props.className)}>
-    <div ref={body} className={cn(COLUMN.body, "py-6 narrow:py-5")}>
+    <div ref={body} className={PAGE_COLUMN}>
       {heading && <h2 className={cn("m-0 text-lg font-semibold text-ink", !description && !hasExamples && "mb-6")}>{heading}</h2>}
       {description && <p className={cn("m-0 text-sm text-muted [word-break:auto-phrase]", heading ? "mt-2" : "mt-0", !hasExamples && "mb-6")}>{description}</p>}
       {hasExamples && <SettingsPromptChips guidance={guidance} className={heading || description ? "mt-3" : "mt-0"} />}

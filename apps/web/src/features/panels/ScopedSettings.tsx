@@ -13,7 +13,7 @@ import { NativeSelect } from "@/components/ui/native-select";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
 import { useWriteDisabled } from "@/data/queries";
-import { SCOPED_LIMIT_KEYS, readScopedLimit, useSaveWorkspaceSettings, useScopedSettings, useWorkspaceValue, type ScopedLimitKey } from "@/data/scoped-settings";
+import { SCOPED_LIMIT_KEYS, readScopedLimit, replacedValue, useChosenOver, useSaveWorkspaceSettings, useScopedSettings, useWorkspaceValue, type ChosenOver, type ScopedLimitKey } from "@/data/scoped-settings";
 import { useSteadySend } from "@/data/send-wait";
 import type { WorkspaceInfo } from "@/data/types";
 import { followLabel } from "@/features/automations/approval-data";
@@ -239,13 +239,12 @@ function WorkspaceLimitRow({ settingKey, scoped }: { settingKey: ScopedLimitKey;
   const { t } = useTranslation("panels");
   const name = useScopedSettingName(), say = useShownValue();
   const save = useSaveWorkspaceSettings(scoped.query.data);
-  const current = scoped.shown(settingKey);
+  const current = scoped.shown(settingKey), chosenOver = useChosenOver(scoped.query.data);
   const key = limitName(settingKey), id = `setting-${key.replaceAll("_", "-")}`;
   const box = useRef<HTMLInputElement>(null);
-  const [edit, setEdit] = useState<{ text: string; over: number } | null>(null);
+  const [edit, setEdit] = useState<{ text: string; over: ChosenOver } | null>(null);
   const [unreadable, setUnreadable] = useState(false);
-  // Typed over a value on its way, that one's end is no change made elsewhere.
-  const moved = edit !== null && edit.over !== current && !save.isPending;
+  const moved = edit !== null && replacedValue(settingKey, edit.over) !== current;
   const commit = () => {
     if (edit === null || moved) return;
     const value = readScopedLimit(settingKey, edit.text);
@@ -253,8 +252,7 @@ function WorkspaceLimitRow({ settingKey, scoped }: { settingKey: ScopedLimitKey;
     if (value === null) return;
     setEdit(null);
     if (value === current) return;
-    // Refused, what was typed last goes on from the value this one was typed over, which is the saved one again.
-    save.mutate({ values: { [settingKey]: value } }, { onError: () => setEdit(later => ({ text: later?.text ?? edit.text, over: edit.over })) });
+    save.mutate({ values: { [settingKey]: value } }, { onError: () => setEdit(later => later ?? edit) });
   };
   const readLatest = () => { setEdit(null); setUnreadable(false); box.current?.focus(); };
   const problem = moved ? t("settings.scoped.changedElsewhere", { value: say(settingKey, current) })
@@ -271,7 +269,7 @@ function WorkspaceLimitRow({ settingKey, scoped }: { settingKey: ScopedLimitKey;
       className={cn("w-24 text-right tabular-nums", REFUSED)} value={edit?.text ?? String(current)} data-workspace-limit={settingKey}
       onChange={(event) => {
         const text = event.target.value;
-        setEdit((was) => ({ text, over: was?.over ?? current }));
+        setEdit((was) => ({ text, over: was?.over ?? chosenOver(settingKey) }));
         if (readScopedLimit(settingKey, text) !== null) setUnreadable(false);
       }}
       onBlur={commit} onKeyDown={(event) => { if (event.key === "Enter") commit(); }} />
