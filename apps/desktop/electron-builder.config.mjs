@@ -8,6 +8,11 @@ const pwaIcon = webManifest.icons.find(item => item.sizes === '512x512' && item.
 if (!pwaIcon) throw new Error('Expected a 512x512 purpose="any" icon in apps/web/public/manifest.webmanifest');
 const appIconPath = `../web/public${pwaIcon.src}`;
 
+// With a Developer ID certificate in CSC_LINK, the Mac app is signed with it and notarized. Without one
+// (a pull request, a local build) it gets the ad-hoc signature that an Apple silicon Mac requires.
+const macDeveloperId = Boolean(process.env.CSC_LINK);
+const macEntitlements = 'build/entitlements.mac.plist';
+
 export default {
   appId: 'com.alpacakit.alpacawork',
   productName: PROJECT_META.name,
@@ -61,9 +66,12 @@ export default {
     icon: 'build/icon-macos.png',
     category: 'public.app-category.developer-tools',
     darkModeSupport: true,
-    identity: '-',
-    hardenedRuntime: false,
-    notarize: false,
+    ...(macDeveloperId ? {} : { identity: '-' }),
+    forceCodeSigning: macDeveloperId,
+    hardenedRuntime: macDeveloperId,
+    notarize: macDeveloperId,
+    entitlements: macEntitlements,
+    entitlementsInherit: macEntitlements,
     extendInfo: {
       CFBundleDevelopmentRegion: 'en',
       NSAudioCaptureUsageDescription: null,
