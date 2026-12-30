@@ -611,6 +611,9 @@ test("a walkthrough of the practice project goes on only there: elsewhere it say
   };
   expect([at("checks-ask", {}), at("checks-send", { asked: "checks" }), at("checks-wait", { sent: true }), at("checks-open", { sent: true, made: { task: { key: "T9", id: "T9" } } })])
     .toEqual(["checks-away", "checks-away", "checks-wait", "checks-away"]);
+  // The first one too: a person with projects of their own may begin it from any of them.
+  const first = (over: Partial<GuideFacts>) => advanceGuide(FIRST_GUIDE, facts({ stage: started, away: true, ...over })).entry?.id;
+  expect([first({}), first({ asked: FIRST_GUIDE.id }), first({ away: false })]).toEqual(["computer-away", "computer-away", "send"]);
   // One that asks where the person is has nowhere to go back to.
   expect(advanceGuide(guideOf("analysis"), facts({ stage: { ...started, cursor: "analysis-ask", seen: ["analysis-intro"] }, away: true })).entry?.id).toBe("analysis-ask");
   const task = { id: "T9", state: "waiting", ball: { holder: "user", reason: "review" }, parent: null, stateLog: [], projectId: "P1", createdAt: new Date().toISOString() } as unknown as Task;

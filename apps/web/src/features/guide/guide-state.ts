@@ -119,7 +119,7 @@ export function askApartFromGuides(request: string, of?: GuideDefinition, guides
   if (!requestFits()) return;
   pauseOthers(guides, of);
   if (of && !going(guideStage(of).get())) guideStage(of).set(fromStart(guideStage(of).get()));
-  askOnHome(request);
+  if (of?.practice) inPractice(() => askOnHome(request)); else askOnHome(request);
 }
 /** A guide going on, or none (never started, put aside, or over): what decides whether anything else is read for it. */
 export type GoingStage = Exclude<GuideStage, { stage: "done" }>;

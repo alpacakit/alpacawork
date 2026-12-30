@@ -17,15 +17,24 @@ const projects = () => queryClient.getQueryData<ProjectedIndexDTO>(indexKey)?.pr
 const practiceIn = (listed: readonly { id: string; title: string }[]) => listed.find(each => each.title === SAMPLE_PROJECT_NAME)?.id;
 export const usePracticeProject = () => practiceIn(useProjects());
 
-/** Shows the practice project; one cleared away since is made again, and it is said when that could not be done. */
-export function inPractice() {
-  const show = (id: string) => useViewStore.getState().setProject(id);
+const show = (id: string) => useViewStore.getState().setProject(id);
+/** Shows the practice project where there is one; whether there is. */
+export function showPractice(): boolean {
   const there = practiceIn(projects());
-  if (there) { show(there); return; }
+  if (there) show(there);
+  return !!there;
+}
+
+/**
+ * Shows the practice project, `then` once it is in view; one cleared away since is made again, and it is said when that
+ * could not be done.
+ */
+export function inPractice(then?: () => void) {
+  if (showPractice()) { then?.(); return; }
   const failed = (error: unknown) => notify.failure(error, { about: "practice project", id: "practice-project" });
   const submission = admitDirectIntent(queryClient, intentKey(useConversation.getState().root, "project/new", null),
     { path: "task/new", response: "task", label: SAMPLE_PROJECT_NAME, outcomes: "all" },
     () => ({ kind: "project", parent: "none", title: SAMPLE_PROJECT_NAME, color: newProjectColor(projects().map(({ color }) => color)) }), workspaceWriteBasis());
   if (submission.kind === "rejected") { failed(admissionError(submission.reason)); return; }
-  submission.result.then(({ task }) => navigateWhen(() => projects().some(each => each.id === task.id), () => show(task.id)), failed);
+  submission.result.then(({ task }) => navigateWhen(() => projects().some(each => each.id === task.id), () => { show(task.id); then?.(); }), failed);
 }
