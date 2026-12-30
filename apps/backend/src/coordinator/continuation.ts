@@ -89,7 +89,7 @@ function coordinatorNextLaunch(config: AgentsSettings, rows: AiRow[], head: Coor
     }
   }
   return { kind: 'unavailable' as const, row: null, error: refusal ?? new Problem(PROBLEM_CODE.invalidSettings,
-    'Configure an AI for the coordinator in Settings → AI', undefined, { reason: { kind: 'no_configured_agents' } }) };
+    'Configure an AI for the coordinator in Settings → Agents', undefined, { reason: { kind: 'no_configured_agents' } }) };
 }
 
 const records = (rows: { record?: unknown }[]) => rows.map(row => coordinatorRunRecordSchema.parse(JSON.parse(String(row.record))));

@@ -195,13 +195,13 @@
     "sentDuringWork": "Enviado durante el trabajo",
     "serverRefused": "el servidor lo rechazó",
     "settingResult": {
-      "ai": "Configuración de IA modificada",
+      "ai": "Configuración de agentes modificada",
       "behavior": "Configuración de comportamiento modificada",
       "exclusions": "Configuración del historial de cambios modificada",
       "general": "Configuración general modificada",
       "notifications": "Configuración de notificaciones modificada",
       "snippets": "Fragmentos actualizados",
-      "models": "Configuración de modelos modificada",
+      "models": "Asignación de modelos modificada",
       "approval": "Se modificó la opción «{{setting}}»"
     },
     "sheetHint": "Arrastra para cambiar el tamaño\nDesliza hacia arriba para pantalla completa, hacia abajo para cerrar",

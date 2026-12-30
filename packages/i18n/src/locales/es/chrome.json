@@ -77,7 +77,7 @@
     "snippetCleared": "Usa {{mark}} para insertar el texto que guardaste.",
     "policyCleared": "Tus reglas están en «Política», en Configuración.",
     "checksCleared": "La IA pasa tus comprobaciones antes de entregar.",
-    "modelCleared": "Cambia los modelos en «Modelos», en Configuración.",
+    "modelCleared": "Cambia los modelos en «Asignación de modelos», en Configuración.",
     "review": "¿Buscas tú lo que la IA pasó por alto?",
     "reviewLead": "Haz que otro modelo revise el trabajo.",
     "reviewCleared": "Otro modelo revisa el trabajo antes de la entrega.",
