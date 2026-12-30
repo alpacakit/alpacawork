@@ -62,7 +62,6 @@ test.each([
   ["a file an automation keeps, beside a task", task, "T1", () => openReaderFile("P1", "automations/A1/memo.md"), "file-of:P1/automations/A1/memo.md"],
   ["code a kept file names, over the automations", over("automations"), "automations", () => openView("P1", "/repo/src/a.ts"), "file-of:P1//repo/src/a.ts"],
   ["code a kept file names, beside a task", task, "T1", () => openView("P1", "/repo/src/a.ts"), "file-of:P1//repo/src/a.ts"],
-  ["the automations, from the analysis", over("analysis"), "analysis", () => openAutomations(), "automation-list"],
   ["an automation the coordinator saved, beside a task", task, "T1", () => openAutomationBeside("A1"), "automation:A1"],
 ] as const)("%s opens in a tab beside what is read, which stays", (_, address, desk, open, tab) => {
   stand(address, desk);
@@ -77,6 +76,15 @@ test.each([
   act(() => { closeDeskTabById(desk, tab); });
   expect(onScreen(desk)).toEqual(before);
   expect(openedFaceTab(screenNavigation())?.kind ?? "task").toBe("task");
+});
+
+test("the automations take the analysis's own pane, and closing them gives it back", () => {
+  stand(over("analysis"), "analysis");
+  act(() => openAutomations());
+  expect(face()).toBe("analysis");
+  expect(onScreen("analysis")).toEqual(["automation-list"]);
+  act(() => { closeDeskTabById("analysis", "automation-list"); });
+  expect(onScreen("analysis")).toEqual(["analysis"]);
 });
 
 test("the automations open in the pane that is read, stay as one of them opens beside, and come forward as they were left", () => {
@@ -120,7 +128,7 @@ test.each([
   await waitFor(() => expect(screenNavigation().automation?.id).toBe("A1"));
   const read = screenNavigation().automation;
   act(open);
-  expect(onScreen(desk)).toEqual(expect.arrayContaining(["automation-preview", tab]));
+  expect(onScreen(desk)).toEqual(["automation-preview", tab]);
   act(() => history.back());
   await waitFor(() => expect(face()).toBe("use"));
   expect(screenNavigation().automation).toEqual(read);

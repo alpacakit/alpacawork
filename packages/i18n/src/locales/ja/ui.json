@@ -178,13 +178,13 @@
     "sentDuringWork": "作業中に送りました",
     "serverRefused": "受け付けられませんでした",
     "settingResult": {
-      "ai": "AI の設定を変更しました",
+      "ai": "エージェントの設定を変更しました",
       "behavior": "動作設定を変更しました",
       "exclusions": "変更履歴の設定を変更しました",
       "general": "一般設定を変更しました",
       "notifications": "通知設定を変更しました",
       "snippets": "スニペットを更新しました",
-      "models": "モデルの設定を変更しました",
+      "models": "モデル割り当てを変更しました",
       "approval": "「{{setting}}」の設定を変更しました"
     },
     "sheetHint": "ドラッグで高さを変更\n上にスワイプで全画面・下で閉じる",

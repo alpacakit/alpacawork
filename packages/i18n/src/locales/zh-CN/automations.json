@@ -54,10 +54,11 @@
     "stopping": "正在停止"
   },
   "band": {
+    "agentSettings": "打开智能体设置",
     "aiUnavailable": "无法使用 {{ai}}。",
     "awaitingTitle": "有新版本（{{time}}）",
     "beforeTitle": "开启之前",
-    "checkAi": "请检查 AI 设置，或改用其他 AI。",
+    "checkAi": "请检查智能体设置，或改用其他智能体。",
     "checkDelivery": "再次尝试前，请先确认发送目标是否已收到。",
     "checkDestination": "请检查发送目标的设置及连接状态后重试。",
     "checkProgram": "请查看失败的内容，必要时让协调员修正。",
@@ -402,7 +403,7 @@
     "pending_other": "{{count, number}} 次调用等待处理",
     "reason": {
       "aborted": "操作已中断",
-      "ai_unavailable": "智能体不可用（设置 → AI）",
+      "ai_unavailable": "智能体不可用（设置 → 智能体）",
       "answered": "目标返回了 HTTP {{status}}",
       "automation_expired": "已过有效期",
       "cancelled": "手动停止",

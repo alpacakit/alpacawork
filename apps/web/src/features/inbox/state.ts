@@ -17,7 +17,7 @@ import { scrollMotion } from "@/lib/motion";
 import { closePhonePanel, closeReaderStep } from "@/state/history-step";
 import { faceOf, isNarrow, isSearchShown, leaveSettingsFace, storedReaderTask, useNarrow, useViewStore, type ReaderPane } from "@/state/view-store";
 
-import { activateDeskTab, changeDeskTab, deskModel, frontDeskSlot, showDeskHistoryFrom } from "./desk-tabs";
+import { activateDeskTab, changeDeskTab, deskModel, showDeskHistoryFrom } from "./desk-tabs";
 import { activatePhoneTab, setPhoneTabOpener, updatePhoneTab, usePhonePanel, usePhoneTabs } from "./phone-tabs";
 import { besideTab } from "./beside-tab";
 import { closeOpenedTab, openBeside } from "./desk-reader-address";
@@ -381,18 +381,30 @@ export function openAutomationBeside(id: string, { view = automationResults, ...
 }
 
 /**
- * Opens the automations where they were last left: as a tab in the pane that is read, or where they already stand open. On a
- * phone, on their own face and where nothing is read, that is their face.
+ * The desk a list of the whole app joins as a tab: of the task read, or of the face shown, unless that face is the list
+ * itself. None on a phone and where nothing is read, where the list has its face.
  */
+function deskForList(own: "automations" | "changes") {
+  if (isNarrow()) return null;
+  const face = faceOf(useViewStore.getState());
+  return hostTask() ?? (face === "use" || face === own ? null : face);
+}
+
+/** Opens the automations where they already stand open, else where they were last left. */
 export function openAutomations() {
   leaveSettingsFace(() => {
-    if (isNarrow()) return showAutomationsFace();
-    const face = faceOf(useViewStore.getState()), task = hostTask(), desk = task ?? (face === "use" || face === "automations" ? null : face);
-    if (!desk) return showAutomationsFace();
-    const open = openedDeskTab(desk, "automation-list"), automations = placeLeft();
-    if (open) activateDeskTab(desk, open);
-    else if (task) openItem(task, itemTab({ kind: "automation-list", automations }), null, undefined, { at: frontDeskSlot(task) });
-    else openBeside(automationListAddress({ automations }));
+    const desk = deskForList("automations"), open = desk && openedDeskTab(desk, "automation-list");
+    if (!desk) showAutomationsFace();
+    else if (open) activateDeskTab(desk, open);
+    else openViewBeside(automationListAddress({ automations: placeLeft() }));
+  });
+}
+
+/** Opens the change history at `place`. */
+export function openChanges(place: ChangeHistoryPlace) {
+  leaveSettingsFace(() => {
+    if (deskForList("changes")) openViewBeside(changeListAddress(place));
+    else openChangeHistory(place);
   });
 }
 

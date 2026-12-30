@@ -558,7 +558,7 @@ export function ModelSettings({ project, actions, focus, request }: {
     </SettingList>}
     <div>
       <h2 className={cn('m-0', SETTING_HEADING)}>{t('models.works')}</h2>
-      <FieldHint className="mt-type-close">{t('models.worksHint')}</FieldHint>
+      {project && <FieldHint className="mt-type-close">{t('models.worksHint')}</FieldHint>}
       <SettingPlaceholder className="mt-2"><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>
     </div>
   </div>;
@@ -958,7 +958,7 @@ export function ModelSettings({ project, actions, focus, request }: {
                 </PopoverContent>
               </Popover>
             </div>
-            <FieldHint className="mt-0 basis-full">{t('models.worksHint')}</FieldHint>
+            {project && <FieldHint className="mt-0 basis-full">{t('models.worksHint')}</FieldHint>}
           </div>
           {showDeleted && (
             <DeletedModelRows heading={deletedHeading} scope={scope} query={deleted} live={workById}

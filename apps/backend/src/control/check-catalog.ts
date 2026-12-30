@@ -50,8 +50,12 @@ export function listChecks(db: DatabaseSync, project: string, options: { under?:
     return options.scope !== undefined && count === 0 ? [] : [{ ...folder, count }];
   });
   return { projects: scopes.map(scope => ({ project: scope.id, revision: revisions.get(scope)! })), folders: listed,
-    checks: (query === undefined ? direct : scoped.filter(check => matchSnippet(snippetOf(check), query) !== null ||
-      foldSnippet(check.when).includes(query) || check.global?.check.toLowerCase() === query)).map(catalogLine),
+    checks: query === undefined ? direct.map(catalogLine) : scoped.flatMap(check => {
+      if (matchSnippet(snippetOf(check), query) !== null || foldSnippet(check.when).includes(query)
+        || check.global?.check.toLowerCase() === query) return [catalogLine(check)];
+      // Found by its pass condition alone, it carries that, so the reader sees why it is listed.
+      return foldSnippet(check.pass).includes(query) ? [{ ...catalogLine(check), pass: check.pass }] : [];
+    }),
     splitSuggested: direct.length > 15,
   };
 }

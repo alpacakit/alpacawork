@@ -27,6 +27,7 @@ import { ChangeSteps } from "./ChangeSteps";
 import { NARROWING, useChangeGroups, useChangeHistoryList, useProjectNames, useReadAllChanges, WHOSE } from "./data";
 import { groupName, historyEntryTitle } from "./format";
 import { groupEntriesByDay, listedForTask } from "./grouping";
+import { openChanges } from "@/features/inbox/state";
 import { openChangeHistory } from "./open";
 import { changeHistoryPlace, changeHistoryValues, isOneDay, type ChangeHistoryPlace } from "./place";
 import { useDetailEscape } from "./use-detail-escape";
@@ -100,7 +101,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
       list: { project: asked.project ?? undefined, taskProject: asked.taskProject, taskTree, group: asked.group, kind: asked.kind, target: asked.target },
       through,
     })}>{t("list.readAll")}</BlockedButton>;
-  const wholeScreen = beside && <HeadAction><GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChangeHistory(changeHistoryPlace(task ? { group: place.group, kind: place.kind, seq: place.seq } : place))} /></HeadAction>;
+  const wholeScreen = beside && <HeadAction><GearButton data-change-open-screen label={t("openScreen")} onClick={() => task ? openChanges(changeHistoryPlace({ group: place.group, kind: place.kind, seq: place.seq })) : openChangeHistory(changeHistoryPlace(place))} /></HeadAction>;
   const ofProject = !!asked.taskProject;
   const isFiltered = Boolean(asked.q || asked.kind || asked.target || asked.day);
   const narrowed = isFiltered || !!taskTree || ofProject;

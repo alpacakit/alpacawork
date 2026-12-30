@@ -425,7 +425,7 @@ function FailedBand({ automation, attention, onRead }: {
       <time dateTime={attention.at} className="text-xs font-normal tabular-nums text-muted">{formatLogTime(attention.at, i18n.language)}</time></span>}
     action={recovery.action && (recovery.action === "ai" || onRead) && <Button variant="outline" data-automation-band-act=""
       onClick={() => { if (recovery.action === "ai") openSettings("ai"); else onRead?.(); }}>
-      {recovery.action === "ai" ? t("ui:coordinatorCard.ai.settings") : t("band.readRuns")}</Button>}>
+      {recovery.action === "ai" ? t("band.agentSettings") : t("band.readRuns")}</Button>}>
     <div className="text-sm">
       {description && <p data-automation-failure-reason className="m-0">{description}</p>}
       {written && <p data-automation-failure-written dir="auto" className="m-0 whitespace-pre-wrap text-muted">{written}</p>}

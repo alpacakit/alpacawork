@@ -158,10 +158,10 @@ function readTip(element: Element): TipSource | null {
   if (!raw) return null;
   const normalized = normalizeText(raw);
   if (!normalized) return null;
-  // A native title repeating visible text only reveals truncated content: measure truncation once here, still hold and
+  // A native title repeating visible text only reveals truncated content, or the key at its end: measure truncation once here, still hold and
   // blank `title` so the browser's native box cannot appear, and omit `aria-describedby` so screen readers do not repeat it.
   if (visibleText(element) === normalized) {
-    return { kind: "title", raw, text: isTextCut(element) ? raw : null, describe: false, side: "bottom", slow, key };
+    return { kind: "title", raw, text: key || isTextCut(element) ? raw : null, describe: false, side: "bottom", slow, key };
   }
   return { kind: "title", raw, text: raw, describe: true, side: "bottom", slow, key };
 }

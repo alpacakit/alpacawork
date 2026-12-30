@@ -282,13 +282,13 @@ test("opening Models defers General and AI reads until their first visit and sha
   await openModelsTab();
   expect(reads()).toEqual([]);
   const visit = (name: string) => fireEvent.mouseDown(screen.getByRole("tab", { name }), { button: 0 });
-  visit("AI");
+  visit("Agents");
   await waitFor(() => expect(reads().sort()).toEqual(["/api/commands/config/inspect", "/api/environment-file"]));
   visit("General");
   await waitFor(() => expect(reads().sort()).toEqual([
     "/api/commands/config/inspect", "/api/commands/scoped-settings/get", "/api/environment-file", "/api/telemetry/status",
   ]));
-  visit("AI");
+  visit("Agents");
   expect(reads()).toHaveLength(4);
 });
 

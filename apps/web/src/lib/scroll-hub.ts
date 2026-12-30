@@ -151,9 +151,51 @@ export function afterDrawn(task: (lead: number) => void, moves: readonly Animati
   return () => cancel();
 }
 
+/** How far each scroller scrolls on height lent to the list it holds, past what that list needs by itself. */
+const lent = new WeakMap<Element, { list: HTMLElement; to: number; unwatch: () => void }>();
+
+function lendTo(scroller: HTMLElement, list: HTMLElement, to: number): void {
+  const was = lent.get(scroller);
+  const now = was?.list === list ? was : { list, to: 0, unwatch: () => {} };
+  if (was !== now) was?.unwatch();
+  if (now.to !== to) {
+    now.to = to;
+    if (to) list.style.setProperty("--scroll-lent", `calc(100% + ${to}px)`);
+    else list.style.removeProperty("--scroll-lent");
+  }
+  if (to) { lent.set(scroller, now); return; }
+  now.unwatch();
+  lent.delete(scroller);
+}
+
+/**
+ * Lends `list`, all that `scroller` holds, the height to scroll down to `top`, however little stands there. Its sheet
+ * takes it as `min-height: var(--scroll-lent, 0)`. It only grows, until `returnScroll`:
+ * giving it back on the way of a scroll would lay the list out on every frame.
+ */
+export function lendScroll(scroller: HTMLElement, list: HTMLElement, top: number): void {
+  const was = lent.get(scroller);
+  was?.unwatch();
+  lendTo(scroller, list, Math.max(was?.list === list ? was.to : 0, Math.ceil(top)));
+}
+
+/** Gives back what was lent to `scroller` past where it stands, now and as the hand scrolls back up. */
+export function returnScroll(scroller: HTMLElement): void {
+  const now = lent.get(scroller);
+  if (!now) return;
+  const { list } = now, end = list.isConnected ? list.lastElementChild : null;
+  const inSight = !!end && end.getBoundingClientRect().bottom < scroller.getBoundingClientRect().bottom;
+  lendTo(scroller, list, inSight ? Math.min(now.to, Math.ceil(scroller.scrollTop)) : 0);
+  if (!lent.has(scroller)) return;
+  now.unwatch();
+  now.unwatch = subscribeScroll(scroller, () => returnScroll(scroller), "write");
+}
+
 /** How far back `scroller` has to go from where it stands once what it holds is `shrink` px shorter. */
-export const scrollLost = (scroller: Element, shrink: number): number =>
-  scroller.scrollTop - Math.max(0, scroller.scrollHeight - shrink - scroller.clientHeight);
+export function scrollLost(scroller: Element, shrink: number): number {
+  const room = lent.get(scroller);
+  return scroller.scrollTop - Math.max(0, room?.list.isConnected ? room.to : 0, scroller.scrollHeight - shrink - scroller.clientHeight);
+}
 
 /** The carries under way on each scroller. */
 const carries = new WeakMap<Element, Set<{ shrink: number; done: number; live: () => boolean }>>();
@@ -173,47 +215,6 @@ export function keepScroll(scroller: HTMLElement, top: number, from = scroller.s
   scroller.scrollTop = top;
   keptBy.set(scroller, keptScroll(scroller) + scroller.scrollTop - from);
   carriedTo.set(scroller, scroller.scrollTop);
-}
-
-/** What tells that the hand has taken a scroll over. */
-const HAND = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
-/** The frames in a row a smooth scroll may stand short of its place before it is taken to be over. */
-const STOOD_FRAMES = 30;
-const headed = new WeakMap<HTMLElement, () => void>();
-
-/**
- * Scrolls `scroller` to where `to` says a thing stands in it, and lands on it. A smooth scroll is aimed at one place and
- * any write by a script calls it off, so it is aimed again when the place moves (what is above it grew or shrank) and
- * when what is read was kept meanwhile (`keepScroll`). The hand takes it over.
- */
-export function scrollToward(scroller: HTMLElement, to: () => number, behavior: ScrollBehavior): void {
-  headed.get(scroller)?.();
-  let aim = to(), kept = keptScroll(scroller), at = scroller.scrollTop, stood = 0;
-  scroller.scrollTo({ top: aim, behavior });
-  if (behavior !== "smooth") return;
-  const key = {};
-  let cancel = () => {};
-  const stop = () => {
-    cancel();
-    headed.delete(scroller);
-    for (const type of HAND) scroller.removeEventListener(type, stop);
-  };
-  const follow = () => {
-    const now = to();
-    if (Math.abs(now - aim) >= 1 || keptScroll(scroller) !== kept) {
-      [aim, kept, stood] = [now, keptScroll(scroller), 0];
-      scroller.scrollTo({ top: aim, behavior });
-    } else {
-      stood = scroller.scrollTop === at ? stood + 1 : 0;
-      const end = Math.min(aim, scroller.scrollHeight - scroller.clientHeight);
-      if (Math.abs(scroller.scrollTop - end) < 1 || stood > STOOD_FRAMES) { stop(); return; }
-    }
-    at = scroller.scrollTop;
-    cancel = scheduleFrame(key, "write", follow);
-  };
-  headed.set(scroller, stop);
-  for (const type of HAND) scroller.addEventListener(type, stop, { passive: true });
-  cancel = scheduleFrame(key, "write", follow);
 }
 
 /**

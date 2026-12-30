@@ -217,7 +217,7 @@ export function readNavigation(url: URL, index: TaskIndex, root: string, project
   const faceDesk = !isNarrow() && faceOf({ automations, analysis, changes }) !== "use";
   const pane = shown ? openingPane({ task: shown, ...target,
     pane: target.pane ?? (usesTaskPane(addressedView, shown) ? "task" : undefined),
-  }, !faceDesk && from ? { task: readerOn(from), pane: from.pane } : undefined) : "task";
+  }, from ? { task: readerOn(from), pane: from.pane } : undefined) : "task";
   // The Files tab's path names a folder; a file named there (a link written before files opened in the viewer) opens as
   // a file opens now (fileOpening), and the URL is written so.
   const named = urlValue("path", url);

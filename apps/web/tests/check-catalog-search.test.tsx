@@ -96,7 +96,7 @@ test("choosing a registration scope asks the list for it and keeps it when the s
   expect(global.getAttribute("aria-current")).toBe("true");
 });
 
-test("switching scope drops the previous scope's rows and folders before reading the new list", async () => {
+test("switching scope keeps the previous list, marked busy, until the new one takes its place whole", async () => {
   const pending: { params: URLSearchParams; answer: (listed: unknown) => void }[] = [];
   vi.spyOn(api, "request").mockImplementation(url => new Promise(answer => {
     pending.push({ params: new URL(String(url), "http://x").searchParams, answer });
@@ -121,12 +121,16 @@ test("switching scope drops the previous scope's rows and folders before reading
   await waitFor(() => expect(container.querySelector('[data-check="K7"]')).not.toBeNull());
 
   fireEvent.click(container.querySelector<HTMLButtonElement>('[data-seg="global"]')!);
-  // While the global list is read, the old scope's rows and folder are gone; no hidden folder is read for the new scope.
-  await waitFor(() => expect(container.querySelector('[data-check="K7"]')).toBeNull());
-  expect(container.querySelector('[data-check-folder="Screens"]')).toBeNull();
-  expect(pending.some(entry => entry.params.get("scope") === "global" && entry.params.get("under") === "Screens")).toBe(false);
+  // The choice moves at once; the list is never blank, and never holds rows of both scopes.
+  expect(container.querySelector('[data-seg="global"]')!.getAttribute("aria-current")).toBe("true");
   await answer(params => params.get("scope") === "global" && !params.get("under"), globalTop);
+  expect(container.querySelector('[data-check="K7"]')).not.toBeNull();
+  expect(container.querySelector('[data-check-folder="Global"]')).toBeNull();
+  expect(container.querySelector('[aria-busy="true"] [data-check-folder="Screens"]')).not.toBeNull();
+  await answer(params => params.get("scope") === "global" && params.get("under") === "Screens", { ...globalTop, folders: [] });
   await waitFor(() => expect(container.querySelector('[data-check-folder="Global"]')).not.toBeNull());
+  expect(container.querySelector('[data-check-folder="Screens"]')).toBeNull();
+  expect(container.querySelector('[aria-busy="true"]')).toBeNull();
 });
 
 test("switching scope keeps focus on the scope choice when the opened check appears again", async () => {
@@ -362,4 +366,26 @@ test("a closed folder does not read the detail of a check opened inside it when 
   fireEvent.click(container.querySelector<HTMLButtonElement>('[data-seg="all"]')!);
   await waitFor(() => expect(asked.filter(url => !url.searchParams.get("scope") && !url.searchParams.get("under")).length).toBeGreaterThan(allTopBefore));
   expect(detailReads()).toBe(1);
+});
+
+test("a match says the sentence it was found by, unless its own words already show it", async () => {
+  const check = (id: string, rest: object) => ({ id, project: "P1", path: "Screens", text: "Nothing shifts", when: "When a screen changes. Or a fold is fixed", ...rest });
+  vi.spyOn(api, "request").mockImplementation(url => Promise.resolve(String(url).includes("/checklist/get?")
+    ? { check: check("K1", { pass: "It holds", how: "self", sourceTasks: [], revision: 1, catalogRevision: 1 }) }
+    : new URL(String(url), "http://x").searchParams.get("text")
+    ? { ...found, checks: [check("K1", {}), check("K2", { text: "A fold ends in sight" }), check("K3", { when: "Always", pass: "It is measured. Every fold is recorded" }),
+      check("K4", { when: "When rows, headings, buttons or the places around them change, or a fold is fixed" })] }
+    : top) as never);
+  const { container } = render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Catalog project="P1" /></QueryClientProvider>);
+  fireEvent.change(await once(() => container.querySelector('input[name="check-search"]')), { target: { value: "FOLD" } });
+  const said = (id: string) => container.querySelector(`[data-check="${id}"] [data-check-match]`)?.textContent;
+  await waitFor(() => expect(said("K1")).toBe("Or a fold is fixed"));
+  expect([said("K2"), said("K3")]).toEqual([undefined, "Every fold is recorded"]);
+  // A long one is said from near the words, so a narrow row does not cut them off.
+  expect(said("K4")).toMatch(/^….{30}fold is fixed$/);
+  // Opened, the row says the same: taken out, the rows under it would jump up as it unfolds.
+  const row = container.querySelector<HTMLButtonElement>('[data-check="K1"] button')!;
+  fireEvent.click(row);
+  await waitFor(() => expect(container.querySelector('[data-check="K1"] [data-disclosure-body][data-open="true"]')).not.toBeNull());
+  expect(said("K1")).toBe("Or a fold is fixed");
 });

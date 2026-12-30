@@ -10,7 +10,8 @@ import { startI18n } from "@alpacawork/i18n";
 import { useTabPresentation } from "@/features/inbox/TaskTabs";
 import { analysisHome, normalizeDrill } from "@/features/analysis/place";
 import { openDeliverableFromCheck, openInboxCheck, openInboxDeliverable, openInboxDeliverableDiff, openInboxOverview, openReaderFile } from "@/features/inbox/state";
-import { useUrlBootstrap } from "@/state/bootstrap";
+import { openListedTask } from "@/features/tree/listed-tasks";
+import { openScreenLink, useUrlBootstrap } from "@/state/bootstrap";
 import { screenNavigation, useViewStore } from "@/state/view-store";
 import { dto, narrowScreen, screenData, TestWorkspace, tree } from "./fixtures";
 import { fakeNavigation, sessionHistory } from "./navigation-fake";
@@ -67,28 +68,47 @@ test("History stays visible while an item is opened and its row stops showing wh
   expect(item(covered)).toBeUndefined();
 });
 
-test("every kind of tab opens beside what was pressed, wherever another tab was opened or moved before", () => {
+test("what says more about the thing pressed opens to its right, and over it where nothing is to the right", () => {
   const layout = defaultLayout();
   const check = { kind: "checklist", itemId: "C1" } as const;
   for (const ref of [deliverable, file, check]) {
-    expect(placeFor(layout, emptyTabs, ref, { from: "right.top" })).toBe("center.top");
+    expect(placeFor(layout, emptyTabs, ref, { from: "right.top" })).toBe("right.top");
     expect(placeFor(layout, emptyTabs, ref, { from: "center.top" })).toBe("right.top");
     expect(placeFor(layout, emptyTabs, ref, {})).toBe("right.top");
   }
-  const opened = openTab(layout, emptyTabs, file, { from: "right.top", now: 1 }).tabs;
+  const opened = openTab(layout, emptyTabs, file, { at: "center.top", now: 1 }).tabs;
   const moved = moveTab(layout, { T1: opened }, "T1", "file:notes.md", { at: "right.top" });
-  expect(placeFor(moved.layout, moved.tasks.T1!, { kind: "file", path: "other.md" }, { from: "right.top" })).toBe("center.top");
+  expect(placeFor(moved.layout, moved.tasks.T1!, { kind: "file", path: "other.md" }, { from: "right.top" })).toBe("right.top");
+});
+
+test("what is gone on to takes the pane it was pressed in, or History's from outside the panes", () => {
+  const layout = defaultLayout();
+  const list = { kind: "automation-list", automations: { tab: "list" } } as const;
+  for (const ref of [list, { kind: "app-automation-calendar" }, { kind: "change-list", changes: {} }] as const) {
+    expect(placeFor(layout, emptyTabs, ref, {})).toBe("center.top");
+    expect(placeFor(layout, emptyTabs, ref, { from: "center.top" })).toBe("center.top");
+    expect(placeFor(layout, emptyTabs, ref, { from: "right.top" })).toBe("right.top");
+    expect(placeFor({ ...layout, home: { ...layout.home, history: "right.top" } }, emptyTabs, ref, {})).toBe("right.top");
+  }
+  // The changes of one day or one item say more about what was pressed.
+  for (const changes of [{ day: "2026-12-22" }, { kind: "check", target: "K12" }] as const)
+    expect(placeFor(layout, emptyTabs, { kind: "change-list", changes }, { from: "center.top" })).toBe("right.top");
+  // Open already, it comes forward where it stands.
+  const open = openTab(layout, emptyTabs, list, { from: "right.top", now: 1 }).tabs;
+  expect(placeFor(layout, open, list, {})).toBe("right.top");
 });
 
 test("opened items gather in the slot without History, so it stays in view", () => {
   const layout = defaultLayout();
-  const opened = openTab(layout, emptyTabs, file, { from: "right.top", now: 1 }).tabs;
+  const opened = openTab(layout, emptyTabs, file, { from: "center.top", now: 1 }).tabs;
   const split = moveTab(layout, { T1: opened }, "T1", "file:notes.md", { column: "center", split: "bottom" });
   expect(placeFor(split.layout, split.tasks.T1!, deliverable, { from: "center.top" })).toBe("right.top");
-  expect(placeFor(split.layout, split.tasks.T1!, deliverable, { from: "right.top" })).toBe("center.bottom");
+  expect(placeFor(split.layout, split.tasks.T1!, deliverable, { from: "right.top" })).toBe("right.top");
+  // One column has no left and right, so what is drawn apart from the pane pressed still takes it.
+  expect(placeFor(split.layout, split.tasks.T1!, deliverable, { from: "right.top", oneColumn: true })).toBe("center.bottom");
 });
 
-test("an open tab comes forward where it is, except from behind the list that was pressed", () => {
+test("an open tab comes forward where it is, from behind the list that was pressed too", () => {
   const layout = defaultLayout();
   const open = openTab(layout, emptyTabs, deliverable, { from: "center.top", now: 1 }).tabs;
   expect(placeFor(layout, open, { ...deliverable, version: 2 }, { from: "right.top" })).toBe("right.top");
@@ -96,8 +116,8 @@ test("an open tab comes forward where it is, except from behind the list that wa
   expect(placeFor(layout, covered, deliverable, { from: "center.top" })).toBe("right.top");
   expect(placeFor(layout, covered, deliverable, { at: "right.top", from: "right.top" })).toBe("right.top");
   const beside = openTab(layout, covered, deliverable, { from: "right.top", now: 3 }).tabs;
-  expect(shownAt(layout, beside, "right.top")?.id).toBe("file:notes.md");
-  expect(shownAt(layout, beside, "center.top")?.id).toBe("deliverable:D1");
+  expect(shownAt(layout, beside, "right.top")?.id).toBe("deliverable:D1");
+  expect(shownAt(layout, beside, "center.top")?.id).toBe("history");
 });
 
 test("switching tasks leaves the items of the task before behind", () => {
@@ -139,6 +159,81 @@ test("a tab in view takes keys while the address names it or no tab that closes"
   expect(result.current).toEqual([true, false]);
 });
 
+/** A desk on T1 with `ref` over its History, driven through the address as the app drives it. */
+function deskOver(ref: Parameters<typeof openDeskTab>[1], oneColumn = false) {
+  history.replaceState(null, "", "/?task=T1");
+  const data = screenData(tree({ tasks: [dto({ id: "T1" }), dto({ id: "T2" })] }));
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement(useViewStore(state => state.selected), oneColumn);
+    return null;
+  }
+  render(<TestWorkspace data={data}><DeskHost /></TestWorkspace>);
+  act(() => openDeskTab("T1", ref, { from: "center.top" }));
+  const opened = useDeskTabs.getState().tasks.T1!.open.find(tab => tab.id === ref.kind)!;
+  act(() => moveDeskTab("T1", opened.id, { at: "center.top" }));
+  return {
+    front: () => {
+      const { tasks, oneColumn } = useDeskTabs.getState();
+      const { layout, tabs } = drawnDesk(deskLayout.get(), tasks[useViewStore.getState().selected!] ?? emptyTabs, oneColumn);
+      return visibleSlots(layout, tabs).map(at => shownAt(layout, tabs, at)?.id)[0];
+    },
+    addressed: () => {
+      const { search } = location;
+      const view = new URLSearchParams(search).get("view"), tab = new URLSearchParams(search).get("tab");
+      return view?.split(":")[0] ?? tab ?? "history";
+    },
+  };
+}
+
+test.each([
+  ["app-automation-calendar", "automation-calendar"], ["app-changes", "changes"], ["turns", "turns"], ["stats", "stats"], ["context", "about"],
+] as const)("opening another task shows its History at once over %s, and going on to the next one keeps that tab", (kind, address) => {
+  const desk = deskOver({ kind });
+  expect([desk.front(), desk.addressed()]).toEqual([kind, address]);
+
+  act(() => useViewStore.getState().openTask("T2", { reader: true, step: true }));
+  expect([useViewStore.getState().selected, desk.front(), desk.addressed()]).toEqual(["T2", kind, address]);
+
+  act(() => openListedTask("T1"));
+  expect([useViewStore.getState().selected, desk.front(), desk.addressed()]).toEqual(["T1", "history", "history"]);
+  expect(useDeskTabs.getState().tasks.T1!.open.map(tab => tab.id), "the tab stays open behind it").toContain(kind);
+});
+
+test("an address of another task followed inside the screen opens its History, not the pane being read", () => {
+  const desk = deskOver({ kind: "stats" });
+  act(() => openScreenLink("/?task=T2"));
+  expect([useViewStore.getState().selected, desk.front(), desk.addressed()]).toEqual(["T2", "history", "history"]);
+});
+
+test("opening a task after the last one was closed over a shared tab shows its History", () => {
+  const desk = deskOver({ kind: "app-automation-calendar" });
+  act(() => useViewStore.getState().closeDetail());
+  act(() => openListedTask("T2"));
+  expect([desk.front(), desk.addressed()]).toEqual(["history", "history"]);
+});
+
+test("a tab beside History, or maximized over it, gives way to an opened task's History and stays for a step", () => {
+  const desk = deskOver({ kind: "app-automation-calendar" });
+  act(() => moveDeskTab("T1", "app-automation-calendar", { at: "right.top" }));
+  act(() => toggleDeskMaximize("right.top"));
+  act(() => useViewStore.getState().openTask("T2", { reader: true, step: true }));
+  expect([deskLayout.get().maximized, desk.front(), desk.addressed()]).toEqual(["right.top", "app-automation-calendar", "automation-calendar"]);
+  act(() => openListedTask("T1"));
+  expect([deskLayout.get().maximized, desk.front(), desk.addressed()]).toEqual([null, "history", "history"]);
+  expect(shownAt(deskLayout.get(), useDeskTabs.getState().tasks.T1!, "right.top")?.id, "beside History it stays in view").toBe("app-automation-calendar");
+});
+
+test("where one column is drawn, an opened task's History comes over the right column's tab", () => {
+  const desk = deskOver({ kind: "app-automation-calendar" }, true);
+  act(() => moveDeskTab("T1", "app-automation-calendar", { at: "right.top" }));
+  expect(desk.front()).toBe("app-automation-calendar");
+  act(() => useViewStore.getState().openTask("T2", { reader: true, step: true }));
+  expect([desk.front(), desk.addressed()]).toEqual(["app-automation-calendar", "automation-calendar"]);
+  act(() => openListedTask("T1"));
+  expect([desk.front(), desk.addressed()]).toEqual(["history", "history"]);
+});
+
 test("an unused split disappears", () => {
   const layout = { ...defaultLayout(), split: { center: null, right: 0.5 } };
   expect(trimSplits(layout, {}).split.right).toBeNull();
@@ -148,10 +243,10 @@ test("opening never splits a column, even when History was left in its lower hal
   const layout = { ...defaultLayout(), split: { center: 0.5, right: null } };
   const below = { ...layout, home: { history: "center.bottom" as const } as typeof layout.home };
   for (const ref of [deliverable, file, { kind: "checklist", itemId: "C1" } as const]) {
-    for (const [from, at] of [["right.top", "center.bottom"], ["center.bottom", "right.top"]] as const) {
+    for (const from of ["right.top", "center.bottom"] as const) {
       const opened = openTab(below, emptyTabs, ref, { from, now: 1 });
-      expect(opened.at).toBe(at);
-      expect(visibleSlots(opened.layout, opened.tabs)).toEqual(at === "right.top" ? ["center.bottom", "right.top"] : ["center.bottom"]);
+      expect(opened.at).toBe("right.top");
+      expect(visibleSlots(opened.layout, opened.tabs)).toEqual(["center.bottom", "right.top"]);
     }
   }
 });
@@ -243,7 +338,7 @@ test("reset and merge cap each slot, and joining a pane leaves another task's ta
   let tabs = emptyTabs;
   for (const n of [1, 2, 3, 4, 5]) {
     tabs = openTab(layout, tabs, { ...deliverable, deliverableId: `D${n}` }, {
-      from: n <= 2 ? "right.top" : "center.top", now: n,
+      ...(n <= 2 ? { at: "center.top" as const } : { from: "center.top" as const }), now: n,
     }).tabs;
   }
   const divided = moveTab(layout, { T1: tabs, T2: tabs }, "T1", "deliverable:D5", { column: "right", split: "bottom" });
@@ -269,7 +364,7 @@ test("reset and merge cap each slot, and joining a pane leaves another task's ta
 
 test("clicking a fixed tab keeps its position in front of an open item", () => {
   const layout = defaultLayout();
-  const tabs = openTab(layout, emptyTabs, deliverable, { from: "right.top", now: 1 }).tabs;
+  const tabs = openTab(layout, emptyTabs, deliverable, { at: "center.top", now: 1 }).tabs;
   const picked = openTab(layout, tabs, { kind: "history" }, { from: "center.top", now: 2 }).tabs;
   expect(tabsAt(layout, picked, "center.top").map(({ id }) => id)).toEqual(["history", "deliverable:D1"]);
   expect(shownAt(layout, picked, "center.top")?.id).toBe("history");
@@ -458,7 +553,7 @@ test("the analysis keeps drill-down, check history and deliverable tabs together
   expect(tabs().open.some(tab => tab.ref.kind === "deliverable")).toBe(true);
 });
 
-test("analysis opens a Git diff beside the comparison it came from", () => {
+test("analysis opens a Git diff over the comparison it came from, which has nothing to its right", () => {
   history.replaceState(null, "", "/?face=analysis&agent=1");
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   function DeskHost() {
@@ -475,10 +570,9 @@ test("analysis opens a Git diff beside the comparison it came from", () => {
   });
 
   const tabs = deskModel(ANALYSIS_DESK).store.getState().tasks[ANALYSIS_DESK]!;
-  expect(shownAt(analysisDeskLayout.get(), tabs, "center.top")?.ref.kind).toBe("deliverable-diff");
-  expect(shownAt(analysisDeskLayout.get(), tabs, "right.top")?.ref).toMatchObject(
-    { kind: "deliverable", version: 2, against: 1 },
-  );
+  expect(shownAt(analysisDeskLayout.get(), tabs, "center.top")?.ref.kind).toBe("analysis");
+  expect(shownAt(analysisDeskLayout.get(), tabs, "right.top")?.ref.kind).toBe("deliverable-diff");
+  expect(tabs.open.map(tab => tab.ref)).toContainEqual(expect.objectContaining({ kind: "deliverable", version: 2, against: 1 }));
 });
 
 test("reopening a covered analysis deliverable shows the requested version immediately", () => {

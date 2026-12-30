@@ -76,7 +76,7 @@
     "snippetCleared": "Use {{mark}} to call up the text you saved.",
     "policyCleared": "Your rules are under “Policy” in Settings.",
     "checksCleared": "The AI goes through your checks before handing work over.",
-    "modelCleared": "Change the models under “Models” in Settings.",
+    "modelCleared": "Change the models under “Model assignment” in Settings.",
     "review": "Looking for what the AI missed yourself?",
     "reviewLead": "Have a different model review the work.",
     "reviewCleared": "A different model reviews the work before it is handed over.",

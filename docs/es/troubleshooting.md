@@ -56,7 +56,7 @@ Si no se inicia desde que actualizaste Node.js, ejecuta `alpacawork setup` y pre
 
 ## Los agentes de IA no están disponibles
 
-El estado aparece en “Ajustes de cada agente” de “Configuración → IA”.
+El estado aparece en “Configuración → Agentes”.
 
 - “Requiere iniciar sesión”: ejecuta en una terminal el comando para iniciar sesión.
 
@@ -67,7 +67,7 @@ El estado aparece en “Ajustes de cada agente” de “Configuración → IA”
   | GitHub Copilot | `gh auth login` |
 
 - “No encontrado”: si no está instalado, instálalo. Si lo está, indica su ruta en “Ejecutable” de la tarjeta.
-- “No hay ningún agente activado”: activa las IA que vas a usar.
+- “No hay ningún agente activado”: activa los agentes que vas a usar.
 
 Después de arreglarlo, haz avanzar las tareas detenidas con “Seguir con la misma IA”.
 
