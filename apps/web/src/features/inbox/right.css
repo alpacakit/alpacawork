@@ -118,6 +118,10 @@
   [data-overview-stack][data-dragging] * {
     cursor: inherit;
   }
+  /* Lent by a scroll to a card near the end, so that it too comes up under the panel's heading (scroll-toward). */
+  [data-inbox="columns"] [data-overview-list] {
+    min-height: var(--scroll-lent, 0);
+  }
   [data-overview-card] {
     position: relative;
     scroll-margin-block: --spacing(2);

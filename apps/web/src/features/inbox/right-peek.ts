@@ -3,8 +3,7 @@ import { overviewPin } from "./preferences";
 import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { openerChain } from "@/lib/focus-return";
-import { scrollMotion } from "@/lib/motion";
-import { scrollToward } from "@/lib/scroll-hub";
+import { scrollToward } from "@/lib/scroll-toward";
 import type { InboxSectionKey } from "./overview-layout";
 
 const PEEK_OPEN_DELAY_MS = 120;
@@ -256,17 +255,19 @@ export function useRightPeek(pinned: boolean, opened: string) {
 
   function openSection(key: InboxSectionKey, event: MouseEvent<HTMLButtonElement>) {
     const byKeyboard = event.detail === 0;
-    // Over a panel already in sight the cards scroll past to the one asked for; one just opening starts at it.
-    const behavior = peek ? scrollMotion() : "instant";
     open(event.currentTarget, !byKeyboard && pointerType.current !== "touch");
     afterLayout((root) => {
       const scroll = root.querySelector<HTMLElement>(`${PANEL} [data-widget-right]`);
       const section = scroll?.querySelector<HTMLElement>(`[data-inbox-widget="${key}"]`);
-      if (!scroll || !section) return;
-      // Scrolling the section into view can also scroll the page while the panel slides in.
-      scrollToward(scroll, () => section.isConnected
-        ? scroll.scrollTop + section.getBoundingClientRect().top - scroll.getBoundingClientRect().top
-        : scroll.scrollTop, behavior);
+      const card = section?.closest<HTMLElement>("[data-overview-card]"), list = section?.closest<HTMLElement>("[data-overview-list]");
+      if (!scroll || !section || !card || !list) return;
+      // Scrolling the card into view can also scroll the page while the panel slides in. It lands as far under the
+      // panel's heading as the first card stands.
+      const room = Number.parseFloat(getComputedStyle(card).scrollMarginTop) || 0;
+      // Over a panel already in sight the cards scroll past to the one asked for; one just opening starts at it.
+      scrollToward(scroll, list, () => card.isConnected
+        ? Math.max(0, scroll.scrollTop + card.getBoundingClientRect().top - scroll.getBoundingClientRect().top - room)
+        : null, peek);
       if (!byKeyboard) return;
       const first = section.matches(FOCUSABLE) ? section
         : [...section.querySelectorAll<HTMLElement>(FOCUSABLE)].find((element) => element.getClientRects().length);
