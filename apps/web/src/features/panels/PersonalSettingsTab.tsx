@@ -198,7 +198,7 @@ export function GeneralSettingsTab({ children }: { children?: ReactNode }) {
     <SettingSection id="settings-general-data" title={t('settings.general.data')}>
       <TelemetrySection />
     </SettingSection>
-    <SettingSection id="settings-general-server" title={t('settings.general.server')}>
+    <SettingSection id="settings-general-other" title={t('settings.general.other')}>
       <DesktopConnectionRow />
       {children}
     </SettingSection>

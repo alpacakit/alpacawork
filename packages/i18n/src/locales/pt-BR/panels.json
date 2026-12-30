@@ -595,7 +595,7 @@
       "display": "Exibição",
       "guide": "Guias",
       "data": "Dados",
-      "server": "Este servidor",
+      "other": "Outros",
       "behavior": "Comportamento",
       "behaviorNote": "Padrões para todos os projetos. Cada projeto pode alterá-los em suas configurações → Comportamento."
     },

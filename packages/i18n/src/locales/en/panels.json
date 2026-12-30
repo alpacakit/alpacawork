@@ -589,7 +589,7 @@
       "display": "Display",
       "guide": "Guides",
       "data": "Data",
-      "server": "This server",
+      "other": "Other",
       "behavior": "Behavior",
       "behaviorNote": "Defaults for all projects. Each project can change them under its settings → Behavior."
     },

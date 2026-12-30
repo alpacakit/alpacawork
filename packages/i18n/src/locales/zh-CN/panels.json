@@ -583,7 +583,7 @@
       "display": "显示",
       "guide": "使用指南",
       "data": "数据",
-      "server": "此服务器",
+      "other": "其他",
       "behavior": "行为",
       "behaviorNote": "这是所有项目的默认设置。可在各项目的设置 → 行为中单独更改。"
     },

@@ -595,7 +595,7 @@
       "display": "Visualización",
       "guide": "Guías",
       "data": "Datos",
-      "server": "Este servidor",
+      "other": "Otros",
       "behavior": "Comportamiento",
       "behaviorNote": "Valores predeterminados para todos los proyectos. Cada proyecto puede cambiarlos en su configuración → Comportamiento."
     },
