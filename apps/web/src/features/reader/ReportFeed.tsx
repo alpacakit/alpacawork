@@ -1317,7 +1317,7 @@ const WorkRow = memo(function WorkRow({ at, agent, turnKey, result, head, liveWo
     onRowOpenChange: setFlowRowOpen, named, setOpen, task, onFollow,
   };
   return <li data-work-row={turn.turnKey} data-open-work={openWork ? "" : undefined} data-motion-key={`work:${turn.turnKey}`} className={`history-row relative ${ROW_ROOM} pl-(--gutter) ${TINT.self} ${RAIL_INK}`}>
-    <article data-record data-opens={!shown || undefined} className="group/row group/work relative mb-(--ground-room) rounded-control">
+    <article data-record data-opens={!shown || undefined} className="group/row group/work relative mb-(--ground-room) rounded-box">
       <div data-work-row-head
         onClick={shown ? undefined : event => { if (!(event.target as Element).closest("button, a")) turn.setOpen(turn.turnKey, EVERYONE); }}
         className={`grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-baseline gap-x-2 pt-2 narrow:gap-x-1.5 narrow:pt-3 group-data-opens/work:cursor-pointer ${HISTORY_INSET} ${GUTTER}`}>
@@ -1845,9 +1845,9 @@ const RECORD_BOX = `relative ${GUTTER}`;
  * or not the pointer is on the row it landed on.
  */
 const LIT = "data-lit:outline-2 data-lit:-outline-offset-2 data-lit:outline-muted";
-const RECORD = `${RECORD_BOX} frame-control-0 stack data-lit:bg-hover ${LIT}`;
+const RECORD = `${RECORD_BOX} frame-box-0 stack data-lit:bg-hover ${LIT}`;
 /** Framed History records absorb their 1px border inside --history-inset so rail marks, text, and chevrons align with unframed rows. */
-const FRAMED_RECORD_BOX = `${RECORD_BOX} ${GROUND_ROOM} frame-control-0 frame-lined stack [--card-px:calc(var(--history-inset)-1px)] transition-colors`;
+const FRAMED_RECORD_BOX = `${RECORD_BOX} ${GROUND_ROOM} frame-box-0 frame-lined stack [--card-px:calc(var(--history-inset)-1px)] transition-colors`;
 /**
  * Your own rows, an automation's requests among them, stand in the turn cards' frame, on a ground of your colour, so
  * going back through it finds what was asked in your words at a glance; lit, the ground goes a step deeper and stays
@@ -2129,7 +2129,7 @@ const WorkingCard = memo(function WorkingCard({ task, liveTurn, liveWorkingTurn,
   return <li data-working-row data-turn={!ownTurn && key ? key : undefined} data-motion-key={turn ? `working work:${turn.turnKey}` : "working"} className={`relative pl-(--gutter) [--dot:calc(var(--ground-room)+23px)] ${inTurn ? `${ROW_ROOM} ${going ? TINT.live : TINT.self} ${RAIL_INK}` : "pb-2 narrow:pb-0 first:before:absolute first:before:-top-4 first:before:left-(--rail) first:before:-translate-x-1/2 first:before:h-[calc(var(--ground-room)+38px)] first:before:w-px first:before:bg-surface"}`}>
     {/* Clipped to its corners, so a row lit at its top or foot keeps them: its mark stands outside it, on the li.
         Its frame is an outline, drawn over its rows and taking no room, so the mark keeps its line. */}
-    <div ref={live.box} data-turn-work={turn?.turnKey} data-motion-ground data-fold-surface="" onClickCapture={held} className={`relative overflow-clip rounded-control bg-history-turn-wait [--card-ground:var(--history-turn-wait)] outline-1 -outline-offset-1 outline-work-line [--line-over:1px] ${GROUND_ROOM} ${GUTTER}`}>
+    <div ref={live.box} data-turn-work={turn?.turnKey} data-motion-ground data-fold-surface="" onClickCapture={held} className={`relative overflow-clip rounded-box bg-history-turn-wait [--card-ground:var(--history-turn-wait)] outline-1 -outline-offset-1 outline-work-line [--line-over:1px] ${GROUND_ROOM} ${GUTTER}`}>
     {/* The people and the Tasks below are one section: work passing from a row of one to a row of the other changes its
         height by what the two differ, once, not by one growing while the other is still folding. */}
     <WorkingSection rows={[...rows.map(placementOf), ...work.map(item => item.id), more.length > 0 ? "more" : ""].join()}>

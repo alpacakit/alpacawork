@@ -56,7 +56,7 @@ function InboxListFace() {
   return (
     <div data-inbox-list-skeleton className="flex min-h-0 flex-1 flex-col">
       <div ref={measureScrollGutter} data-inbox-list-scroll className="min-h-0 flex-1 overflow-hidden">
-        <section data-inbox-section="doing" className="mb-4">
+        <section data-inbox-section="doing" className="mb-2">
           <div data-inbox-doing-card>
             <div data-inbox-doing-head className="flex items-center justify-between gap-3 px-[calc(var(--pane-inset)-1px)]">
               <div className="flex items-center gap-1">

@@ -2,7 +2,7 @@
 const LIST_MIN = 296; // its header still names the project beside a usage limit
 export const COLUMN_MIN = 400;
 const OVERVIEW_MIN = 280;
-const STRIP = 44;
+const STRIP = 48; // a 32px control and 8px at each side: pinned, the pin stays there and ends where the cards do
 export const GAP = 8;
 /** The least width a page reads well at, in px: below it, names in History are cut short and lines get choppy. */
 const READABLE_COLUMN = 500;

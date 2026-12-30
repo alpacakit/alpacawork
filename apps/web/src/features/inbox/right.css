@@ -373,7 +373,8 @@
     display: flex;
     justify-content: space-between;
     gap: --spacing(2);
-    padding-inline: var(--pane-inset) calc((var(--layout-strip-w) - var(--control)) / 2);
+    /* Its name stands on the line of the words in the cards under it, its pin where the strip has it. */
+    padding-inline: calc(var(--pane-inset) + --spacing(1)) calc((var(--layout-strip-w) - var(--control)) / 2);
   }
 
   [data-inbox] [data-inbox-right-strip] {
