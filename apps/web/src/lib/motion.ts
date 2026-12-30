@@ -2280,13 +2280,14 @@ const followDisclosure = (leader: Animation | undefined, animations: readonly An
  * What a change set going inside the items it moves (a report folding as a newer one opens above it) ends at once: the
  * list's move is that change's one motion. Only what this change set going ends: a transition not yet started (it
  * starts with the frame this change is drawn in). One already under way (a row the reader pressed open or closed) goes
- * on to its end, and the items under it move with it as it does. It says whether anything ended, so the list is
- * measured again.
+ * on to its end, and the items under it move with it as it does. A heading leaving with the phone's header (chrome-bound)
+ * goes with the reading and none of the change: ended here, it would be there before its header. It says whether
+ * anything ended, so the list is measured again.
  */
 const endInside = (items: HTMLElement[]) => {
   let ended = false;
   for (const item of items) for (const animation of item.getAnimations?.({ subtree: true }) ?? [])
-    if ("transitionProperty" in animation && (animation.pending || animation.startTime === null)) { animation.finish(); ended = true; }
+    if ("transitionProperty" in animation && animation.transitionProperty !== "--chrome-away" && (animation.pending || animation.startTime === null)) { animation.finish(); ended = true; }
   return ended;
 };
 

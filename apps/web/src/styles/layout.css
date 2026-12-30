@@ -113,6 +113,14 @@
   @apply chrome-bound;
   [data-panel-chrome-away="hidden"] & { @apply chrome-gone; }
 }
+/* The same under the phone's bar, which its scroller runs under: the scroller or the head says the bar's height
+   (--stick-top), and what the head keeps from the bar (--stick-gap). Without a bar it stays at the scroller's edge. */
+@utility stick-bar {
+  position: sticky;
+  top: calc(var(--stick-top, 0px) - var(--chrome-away) * max(0px, var(--stick-top, 0px) - var(--screen-top, 0px)) + var(--stick-gap, 0px));
+  @apply chrome-bound;
+  [data-bar-away="hidden"] & { @apply chrome-gone; }
+}
 
 @utility pane-sheet {
   --pane-inset: --spacing(4);
