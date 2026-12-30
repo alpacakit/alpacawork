@@ -137,7 +137,7 @@ export function VideoControls({ look, act, grow, viewer, paged }: { look: VideoC
   /** An icon's name, and at its tip's end the key that does the same. */
   const named = (label: string, key: string, shortcut = key) => ({ "aria-label": label, title: label, ...tipKey(key), "aria-keyshortcuts": shortcut });
   return <div data-video-controls aria-busy={look.waiting || undefined} className={cn("flex min-w-full max-w-full flex-wrap content-center items-center text-sm",
-    viewer ? cn(viewerRow, "w-144 text-white") : "@container/media-row w-80 flex-none border-t border-line px-1 text-ink tightrow:pb-2")}>
+    viewer ? cn(viewerRow, "w-144 text-white") : "@container/media-row w-80 flex-none border-t border-line p-1 text-ink")}>
     <Button type="button" variant="quiet" size="icon" data-video-play {...named(look.paused ? t("imageSlider.play") : t("imageSlider.pause"), "Space")}
       onClick={act.toggle} className={cn("relative text-current", face)}><Icon name={look.paused ? "play" : "pause"} />
       {/* A ring round it while the video waits for its data; a wait too short to notice shows none. */}
@@ -150,7 +150,7 @@ export function VideoControls({ look, act, grow, viewer, paged }: { look: VideoC
     <MediaRange name="seek" data-video-seek aria-label={t("imageSlider.seek")} aria-valuetext={known ? `${timeWords} / ${durationWords}` : timeWords}
       max={look.duration ?? 0} step="any" value={known ? time : 0} pace={look.paused || look.waiting ? 0 : look.speed} disabled={!known}
       onChange={event => act.seek(Number(event.currentTarget.value))} className={cn("mx-2 min-w-0 flex-1 tightrow:order-first tightrow:basis-full",
-        viewer ? "tightrow:h-10 tightrow:pt-2" : "tightrow:mx-3 tightrow:h-9 tightrow:pt-3")} />
+        "tightrow:pt-2", viewer ? "tightrow:h-10" : "tightrow:mx-3 tightrow:h-9")} />
     <Button type="button" variant="quiet" size="icon" data-video-mute {...named(quiet ? t("imageSlider.unmute") : t("imageSlider.mute"), "M")}
       onClick={act.toggleMute} className={face}>
       <Icon name={quiet ? "muted" : "sound"} /></Button>
