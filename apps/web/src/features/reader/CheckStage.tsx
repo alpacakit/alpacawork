@@ -97,7 +97,7 @@ export function CheckStage({
   const [subjectPosition, setSubjectPosition] = useState(initial?.checkSubject);
   const { historyRead, point, addressed, drawable } = useCheckReading(target, checklist.state, subjectPosition);
   const {
-    verdicts, now, reversedVerdicts, latestEntry, activeEntry, shownStatus, isPastVerdict, pairedComparison,
+    verdicts, reversedVerdicts, latestEntry, activeEntry, shownStatus, isPastVerdict, pairedComparison,
     activeSubjects, subjectPosition: subjectPositionForVerdict, subjectIdx, activeSubject, subjectTarget,
   } = point;
   const selectSubject = (position: CheckSubjectPosition) => {
@@ -134,7 +134,7 @@ export function CheckStage({
   if (detailReady) shownWork.current = work;
 
   const title = historyRead.data?.text || checklistItem?.text || target.item;
-  const { status = "unchecked", checking } = checkNow(checklistItem, now ?? undefined);
+  const { status = "unchecked", checking } = checkNow(checklistItem, historyRead.data);
   // With no result in effect, the history is the only way to its past results, so one is enough to offer it.
   const hasHistory = verdicts.length > (latestEntry ? 1 : 0);
   const showHistoryStrip = hasHistory && historyOpen;

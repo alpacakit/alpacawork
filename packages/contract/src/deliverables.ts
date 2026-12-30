@@ -173,7 +173,7 @@ export const checklistStatus = z.enum(['unchecked', 'ok', 'ng', 'excluded']);
 const checkItemStanding = z.object({ status: checklistStatus, verdict: positive.nullable() });
 /**
  * The results that counted on one checklist item, oldest first: the n-th verdict is the item's n-th result. `now`:
- * where the item stands; `asOf`: where it stood just after the event asked for with `at`.
+ * where the item stands, after `through`, its last event that counted; `asOf`: where it stood just after the event asked for with `at`.
  */
 export const checkItemHistory = z.object({
   task: taskIdSchema,
@@ -181,6 +181,7 @@ export const checkItemHistory = z.object({
   text: z.string(),
   verdicts: z.array(checkItemVerdict),
   now: checkItemStanding,
+  through: z.number().int().nonnegative(),
   asOf: checkItemStanding.nullable(),
 });
 export const deliverableReadResult = z.union([z.array(deliverableSummary), z.array(history), deliverableFrame, deliverableComparison, deliverableChecks, checkItemHistory, deliverableOverview]);

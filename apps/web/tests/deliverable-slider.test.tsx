@@ -257,6 +257,7 @@ describe("deliverable media slider", () => {
         },
       ],
       now: { status: "ok", verdict: 2 },
+      through: 2,
       asOf: { status: "ok", verdict: 2 },
     }));
 
@@ -695,6 +696,7 @@ describe("deliverable media slider", () => {
         },
       ],
       now: { status: "ok", verdict: 1 },
+      through: 1,
       asOf: null,
     }));
 
@@ -791,7 +793,7 @@ describe("opened check points", () => {
   });
   const history = (at: { status: "ok" | "ng"; verdict: number } | null) => ({
     task: "T1", item: "C3", text: "Guide works", verdicts: [verdict(1, "ng", "First NG note"), verdict(2, "ok", "Later OK note")],
-    now: { status: "ok", verdict: 2 }, asOf: at,
+    now: { status: "ok", verdict: 2 }, through: 2, asOf: at,
   });
 
   test("moving to another point of the same check shows no earlier verdict as the new one while it is read", async () => {

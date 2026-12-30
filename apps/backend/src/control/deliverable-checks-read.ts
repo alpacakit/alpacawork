@@ -270,6 +270,7 @@ export type CheckItemHistoryView = {
   text: string;
   verdicts: CheckItemVerdict[];
   now: CheckItemStanding;
+  through: number;
   asOf: CheckItemStanding | null;
 };
 
@@ -285,7 +286,7 @@ function standingOf({ items, currentVerdictSeq }: ReturnType<typeof foldChecklis
  * The results that counted on one checklist item, oldest first, with inspected deliverable snapshots, evidence areas,
  * and addressing versions. Which results count is the checklist fold's (`foldChecklist`): one sent from a check started
  * before the item's latest NG, reopening or setting aside stays out, as it does in the checklist itself, so the n-th
- * verdict here is the item's n-th result everywhere. `now` is where the item stands and, with `at`, `asOf` is where it
+ * verdict here is the item's n-th result everywhere. `now` is where the item stands after `through`, its last event that counted, and, with `at`, `asOf` is where it
  * stood just after that event; the same fold decides both, so the opened check agrees with every list of checks.
  */
 export function readCheckItemHistory(store: ControlStore, caller: Caller, task: string, item: string, at?: number): CheckItemHistoryView {
@@ -296,10 +297,10 @@ export function readCheckItemHistory(store: ControlStore, caller: Caller, task: 
     const added = events.find(event => event.kind === 'added');
     const text = added?.kind === 'added' && added.detail.text ? added.detail.text : `C${itemNum}`;
     const folded = foldChecklist(events);
-    const now = standingOf(folded, itemNum) ?? { status: 'unchecked', verdict: null };
+    const now = standingOf(folded, itemNum) ?? { status: 'unchecked', verdict: null }, through = events.filter(event => !folded.uncounted.has(event.seq)).at(-1)?.seq ?? 0;
     const asOf = at === undefined ? null : standingOf(foldChecklist(events.filter(event => event.seq <= at)), itemNum);
     const results = events.filter((event): event is Extract<ChecklistEvent, { kind: 'ok' | 'ng' }> => folded.counted.has(event.seq));
-    if (!results.length) return { task, item: `C${itemNum}`, text, verdicts: [], now, asOf };
+    if (!results.length) return { task, item: `C${itemNum}`, text, verdicts: [], now, through, asOf };
 
     const seqs = results.map(event => event.seq);
     const placeholders = seqs.map(() => '?').join(',');
@@ -381,6 +382,6 @@ export function readCheckItemHistory(store: ControlStore, caller: Caller, task: 
       addressedBy: addressedBySeq.get(event.seq) ?? [],
     }));
 
-    return { task, item: `C${itemNum}`, text, verdicts, now, asOf };
+    return { task, item: `C${itemNum}`, text, verdicts, now, through, asOf };
   });
 }

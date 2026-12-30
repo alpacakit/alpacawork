@@ -152,7 +152,7 @@ test("the phone check opens a catalog tab for the source task’s project", asyn
       }
       if (url.pathname.endsWith("deliverable/get")) {
         const task = url.searchParams.get("task")!;
-        return Response.json({ task, item: "C1", text: task === "T2" ? "Old check" : "Reader check", verdicts: [], now: { status: "unchecked", verdict: null }, asOf: null });
+        return Response.json({ task, item: "C1", text: task === "T2" ? "Old check" : "Reader check", verdicts: [], now: { status: "unchecked", verdict: null }, through: 0, asOf: null });
       }
       if (url.pathname.endsWith("task/checklist/timeline")) {
         const task = url.searchParams.get("task")!;

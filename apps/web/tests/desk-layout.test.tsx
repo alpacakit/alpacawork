@@ -917,11 +917,11 @@ test("separate checklist tabs of the same task have distinct visible and accessi
 
   const loaded1 = described(c1, {
     task: "T1", item: "C1", text: "First check passes", verdicts: [],
-    now: { status: "ng", verdict: null }, asOf: null,
+    now: { status: "ng", verdict: null }, through: 0, asOf: null,
   });
   const loaded2 = described(c2, {
     task: "T1", item: "C2", text: "Second check passes", verdicts: [],
-    now: { status: "ok", verdict: null }, asOf: null,
+    now: { status: "ok", verdict: null }, through: 0, asOf: null,
   });
   expect(loaded1.name).toBe("C1 · First check passes");
   expect(loaded2.name).toBe("C2 · Second check passes");

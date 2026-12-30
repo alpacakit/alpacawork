@@ -265,7 +265,7 @@ export function useTabPresentation(
       case "checklist": {
         const check = otherTask ? undefined : (shown.itemId ? checkById.get(shown.itemId) : undefined) ?? firstCheck;
         // A tab on a past point says nothing of now.
-        const { status, checking } = history?.asOf ? { status: history.asOf.status, checking: undefined } : checkNow(check, history?.now);
+        const { status, checking } = history?.asOf ? { status: history.asOf.status, checking: undefined } : checkNow(check, history);
         const itemId = shown.itemId || (otherTask ? undefined : firstCheck?.id) || history?.item;
         const baseName = check?.text || history?.text || t("inbox.tabs.checklistTab");
         name = itemId ? `${itemId} · ${baseName}` : baseName;

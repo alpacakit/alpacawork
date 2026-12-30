@@ -49,11 +49,13 @@ function pairedComparisonOf(verdicts: readonly CheckVerdict[], seq: number | und
 
 /**
  * How a check stands now: its state and the Run checking it, both of one read. The checklist and the check's history are
- * read apart, and a result ends the check it came from, so with a result the checklist has not read yet none is under way.
+ * read apart, so the one that knows the later event that counted says it. Only the checklist names who checks it: while
+ * the history alone knows an event, that event ended the check it came from.
  */
-export function checkNow(item: TaskChecklistView["groups"][number]["items"][number] | undefined, history: CheckHistory["now"] | undefined) {
-  const read = item?.events.at(-1)?.seq ?? 0;
-  return item && (history?.verdict ?? 0) <= read ? { status: item.status, checking: item.checking } : { status: history?.status, checking: undefined };
+export function checkNow(item: TaskChecklistView["groups"][number]["items"][number] | undefined, history: CheckHistory | undefined) {
+  return item && (item.events.filter(event => !event.uncounted).at(-1)?.seq ?? 0) >= (history?.through ?? 0)
+    ? { status: item.status, checking: item.checking }
+    : { status: history?.now.status, checking: undefined };
 }
 
 /** What one point of a check shows: the verdict that stood then, and the deliverable looked at for it. */
