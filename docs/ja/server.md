@@ -19,7 +19,7 @@ https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/re
 
 ## 3. アプリでつなぐ
 
-ふだん使う PC でアプリを開き、「別の PC で動いている AI につなぐ」を選び、伝えられたアドレス（`https://my-pc.example.ts.net` のような形）を入れます。初回の設定はアプリの中で進みます。
+ふだん使う PC でアプリを開き、「別の PC で動いている AI に接続する」を選び、伝えられたアドレス（`https://my-pc.example.ts.net` のような形）を入れます。初回の設定はアプリの中で進みます。
 
 ## つながらないとき
 

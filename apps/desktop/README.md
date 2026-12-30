@@ -96,7 +96,7 @@ What clicking **Run AI on this PC** does depends on whether `$XDG_CONFIG_HOME/al
 
 What to expect if the installer runs:
 
-- While setup runs, the window shows **Getting things ready** and moves through **Downloading**, **Installing alpacawork**, and **Setting up alpacawork**. Setup takes a few minutes and opens the UI when finished.
+- While setup runs, the window shows **Getting this PC ready** and checks off **Downloading required files**, **Installing alpacawork**, and **Configuring and starting** as each finishes. Steps an earlier run completed are already checked. Setup can take a few minutes and opens the UI when finished.
 - Clicking **Cancel** stops setup immediately and returns to **Welcome to alpacawork**. Already downloaded or installed files stay on disk, and clicking **Run AI on this PC** again resumes from where setup stopped.
 - If setup fails, the window shows **Setup couldn't finish**. Clicking **View log** opens `install.log` inside the `alpacawork-desktop` folder (see [Where the app stores files](#where-the-app-stores-files)).
 
