@@ -67,7 +67,7 @@
     "tips": "ほかにも頼めること",
     "requestCleared": "依頼を送ると、質問と結果が「{{section}}」に届きます。",
     "snippet": "同じ文を、何度も打っていませんか？",
-    "snippetLead": "長い頼み文を、{{mark}} だけで呼び出せるようにします。",
+    "snippetLead": "{{mark}} を押すだけで、長い頼み文を呼び出せるようにします。",
     "snippetCleared": "登録した文は、入力欄で {{mark}} を押すと呼び出せます。",
     "policyCleared": "登録した決まりは、設定の「方針」で見直せます。",
     "checksCleared": "登録したチェックは、AI が渡す前に毎回確かめます。",
