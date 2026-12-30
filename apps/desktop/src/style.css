@@ -408,6 +408,11 @@ input[aria-invalid="true"] { border-color: var(--error); }
   color: var(--ink);
   font-weight: 500;
 }
+
+/* Forced colors drop the tint. */
+@media (forced-colors: active) {
+  .theme-options input:checked + span { outline: 2px solid; outline-offset: -2px; }
+}
 .theme-options input:not(:checked) + span:hover { color: var(--ink); }
 
 .select select:focus-visible, .theme-options input:focus-visible + span, .server-guide a:focus-visible {
