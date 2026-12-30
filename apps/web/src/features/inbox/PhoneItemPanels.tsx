@@ -12,7 +12,7 @@ import { Icon } from "@/components/ui/icon";
 import { barsHeight } from "@/lib/panel-bar";
 import { cn } from "@/lib/utils";
 import { TaskId } from "@/components/ui/task-id";
-import { carryStickyHeads, setStickyHeadInset, StickyInsetContext } from "@/features/reader/sticky-heads";
+import { setStickyHeadInset, StickyInsetContext } from "@/features/reader/sticky-heads";
 import { SCROLL_AWAY_END_ROOM, watchLayerHeight, watchScrollAway } from "@/lib/scroll-away";
 import { TaskReadingLine } from "@/features/reader/TaskReadingLine";
 import { OpenTaskTabBody, useInboxTabEscape, usePresentedTab, useTabPresentation } from "./TaskTabs";
@@ -74,16 +74,11 @@ function PhonePanel({ id, shown, labelledBy, untitled, head, foot, onDismiss, ch
     const setHidden = (hidden: boolean) => {
       const next = hidden ? "hidden" : "shown";
       if (sheet.dataset.panelChromeAway === next) return;
-      const area = scroller();
-      const write = () => {
-        sheet.style.setProperty("--phone-panel-away", `${height()}px`);
-        sheet.dataset.panelChromeAway = next;
-        header.inert = hidden;
-        if (footer) footer.inert = hidden;
-      };
-      if (area) carryStickyHeads(area, header, hidden, write);
-      else write();
-      insetHeads(area);
+      sheet.style.setProperty("--phone-panel-away", `${height()}px`);
+      sheet.dataset.panelChromeAway = next;
+      header.inert = hidden;
+      if (footer) footer.inert = hidden;
+      insetHeads(scroller());
     };
     setHidden(false);
     const stopHeaderHeight = watchLayerHeight(header, measured => {

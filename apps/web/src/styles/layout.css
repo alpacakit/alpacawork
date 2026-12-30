@@ -91,15 +91,27 @@
   --hang: --spacing(2);
   @variant narrow { --pane-inset: --spacing(4); }
 }
+/* What leaves and comes back with a phone's reading, as one: the header or bar over a scroller, and the headings that stick
+   to its lower edge. Each says where it stands by --chrome-away, the header by its transform and a heading by its sticky
+   `top`, and the state of the scroller's surface gives them all `chrome-gone`. It is a number of our own rather than a
+   transition of transform and one of top, because the browser moves a transform by itself while the page is busy and a top
+   not: the header would go on and leave its headings behind. Only the browser's own sticking places a heading right while
+   it comes to the edge, leaves it or is pushed out, so `top` it is, and the header waits with it for a busy page.
+   Its layout a frame adds no late frame on a CPU slowed four times, with 70 headings: those in rows out of sight are skipped. */
+@utility chrome-bound {
+  transition: --chrome-away var(--motion-base) var(--ease-out);
+}
+@utility chrome-gone {
+  --chrome-away: 1;
+  transition-timing-function: var(--ease-in-out);
+}
 /* A head that stays at its scroller's edge while its rows pass under it, taking back the scroller's own top room
-   (--page-top); in a phone's panel whose header is away, the room of what lay over the text too. With
-   data-panel-sticky, sticky-heads.ts carries it there and back along with the header's edge. */
+   (--page-top); in a phone's panel whose header is away, the room of what lay over the text too. */
 @utility stick-top {
   position: sticky;
-  top: calc(-1 * var(--page-top, 0px));
-  [data-panel-chrome-away="hidden"] & {
-    top: calc(-1 * (var(--phone-panel-top, 0px) + var(--page-top, 0px)));
-  }
+  top: calc(-1 * var(--page-top, 0px) - var(--chrome-away) * var(--phone-panel-top, 0px));
+  @apply chrome-bound;
+  [data-panel-chrome-away="hidden"] & { @apply chrome-gone; }
 }
 
 @utility pane-sheet {
