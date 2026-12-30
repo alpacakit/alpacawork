@@ -56,15 +56,16 @@ test('snippets keep one per key, change only what is named and refuse a save fro
   // Without a key, any number of them.
   const second = await snippets.set({ text: 'open a PR', category: 'ｑａ' }, added.revision, PERSON);
   const pr = second.snippets[1]!.id;
-  assert.deepEqual(second.snippets[1], { id: pr, key: null, text: 'open a PR', category: 'QA' });
+  assert.deepEqual(second.snippets[1], { id: pr, key: null, text: 'open a PR', category: 'QA', addedAt: second.snippets[1]!.addedAt });
   const third = await snippets.set({ text: 'merge' }, second.revision, PERSON);
   await assert.rejects(snippets.set({ text: 'x' }, empty.revision, PERSON), { status: 409 });
   await assert.rejects(snippets.set({ key: 'ｒｅｖｉｅｗ', text: 'x' }, third.revision, PERSON), { status: 400 });
   await assert.rejects(snippets.set({ snippet: pr, key: 'REVIEW' }, third.revision, PERSON), { status: 400 });
   await assert.rejects(snippets.set({ key: 'pr' }, third.revision, PERSON), { status: 400 });
   await assert.rejects(snippets.set({ snippet: 'gone', text: 'x' }, third.revision, PERSON), { status: 400 });
+  // A change keeps when the snippet was added.
   const renamed = await snippets.set({ snippet: review, key: 'check', category: null }, third.revision, PERSON);
-  assert.deepEqual(renamed.snippets[0], { id: review, key: 'check', text: 'check it\ntwice', category: null });
+  assert.deepEqual(renamed.snippets[0], { id: review, key: 'check', text: 'check it\ntwice', category: null, addedAt: added.snippets[0]!.addedAt });
   const bare = await snippets.set({ snippet: review, key: null }, renamed.revision, PERSON);
   assert.equal(bare.snippets[0]!.key, null);
   const left = await snippets.delete(review, bare.revision);
@@ -87,7 +88,7 @@ test('a snippet an AI adds is new until a list shows it, and each one put into t
   assert.deepEqual(used.snippets.map(({ uses, unseen }) => ({ uses, unseen })), [{ uses: 2, unseen: undefined }, { uses: undefined, unseen: true }]);
   // A change by an AI keeps what the person's lists counted and saw.
   const changed = await snippets.set({ snippet: own, text: 'Mine, changed' }, used.revision, AI);
-  assert.deepEqual(changed.snippets[0], { id: own, key: null, text: 'Mine, changed', category: null, uses: 2 });
+  assert.deepEqual(changed.snippets[0], { id: own, key: null, text: 'Mine, changed', category: null, addedAt: mine.snippets[0]!.addedAt, uses: 2 });
   const seen = await snippets.mark({ seen: [ai] });
   assert.equal(seen.snippets[1]!.unseen, undefined);
   assert.equal((await snippets.mark({ seen: [ai] })).revision, seen.revision);

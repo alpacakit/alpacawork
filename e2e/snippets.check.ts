@@ -72,7 +72,7 @@ test('a snippet saved in Settings is called in the input by its key, and one wit
   await expect(field).toHaveText('Compare x with y now!');
 });
 
-test('a snippet an AI added is marked new until a list shows it, and the most used lead the list', async ({ page, runtime }) => {
+test('a snippet an AI added is marked new until a list shows it, and what was added in the last three days leads the most used', async ({ page, runtime }) => {
   const add = async (text: string, ai: boolean) => {
     const { revision } = await (await page.request.get(runtime.origin + '/api/commands/snippet/get')).json() as { revision: string };
     const saved = await commandPost(page.request, runtime.origin + '/api/commands/snippet/set', { data: { text, expectedRevision: revision },
@@ -104,6 +104,12 @@ test('a snippet an AI added is marked new until a list shows it, and the most us
   await rows.nth(2).click();
   await expect(mark).toHaveCount(0);
   await page.keyboard.type(' ;');
+  // Seen and used, the three stay new for three days; then the one put in leads.
+  await expect(rows).toHaveText(['Added by an AI', 'Mine, newer', 'Mine, used once']);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Backspace');
+  await page.clock.fastForward(73 * 3_600_000);
+  await page.keyboard.type(';');
   await expect(rows).toHaveText(['Mine, used once', 'Added by an AI', 'Mine, newer']);
   await expect(page.locator('[data-snippet-new]')).toHaveCount(0);
   // Seen in the list on the way to Settings, a new one stays new there, where it can be changed or removed.
