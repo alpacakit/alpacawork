@@ -255,14 +255,16 @@ test("a delayed report link opens beside the slot it was pressed in after focus 
 test("Open in the overview link preview uses the link's pane", async () => {
   const data = screenData(tree({ tasks: [dto()] }));
   history.replaceState(null, "", "/?task=T1");
-  deskLayout.set(defaultLayout());
+  // With History on the right, only a press known to come from the left pane opens over History.
+  const layout = defaultLayout();
+  deskLayout.set({ ...layout, home: { ...layout.home, history: "right.top" } });
   useDeskTabs.setState(useDeskTabs.getInitialState());
 
   function Desk() {
     useUrlBootstrap();
     useDeskPlacement("T1", false);
     const href = new URL("/?task=T1&view=deliverable:D12@2", location.origin);
-    return <div data-desk-slot="right.top"><MarkdownBody text={`[Open the design](${href})`} task={data.tasks[0]!} onFollow={followTask} /></div>;
+    return <div data-desk-slot="center.top"><MarkdownBody text={`[Open the design](${href})`} task={data.tasks[0]!} onFollow={followTask} /></div>;
   }
 
   try {
@@ -275,10 +277,11 @@ test("Open in the overview link preview uses the link's pane", async () => {
 
     const selected = (at: "center.top" | "right.top") =>
       shownAt(deskLayout.get(), useDeskTabs.getState().tasks.T1 ?? emptyTabs, at)?.id;
-    await waitFor(() => expect(selected("center.top")).toBe("deliverable:D12"));
-    expect(selected("right.top")).toBeUndefined();
+    await waitFor(() => expect(selected("right.top")).toBe("deliverable:D12"));
+    expect(selected("center.top")).toBeUndefined();
   } finally {
     cleanup();
+    deskLayout.set(layout);
     useDeskTabs.setState(useDeskTabs.getInitialState());
   }
 });

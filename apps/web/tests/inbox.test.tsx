@@ -1,4 +1,4 @@
-import { openAutomations, showAutomationsTab } from "../src/features/automations/open";
+import { showAutomationsFace, showAutomationsTab } from "../src/features/automations/open";
 import { turnResources } from "../src/data/turns";
 import { createRef, Profiler, useState } from "react";
 import { foldsOpen } from "../src/features/tree/section-fold";
@@ -425,9 +425,9 @@ test("Overview offers a jump to History while the URL still names a file on the 
     const noteRow = view.container.querySelector('[data-file-row="notes.md"]')!;
     fireEvent.pointerDown(noteRow);
     fireEvent.click(noteRow);
-    // The file was behind its own list, so it comes out beside the list instead of covering it.
+    // Nothing is to the right of the list, so the file comes forward over it.
     const noteTab = view.container.querySelector('[data-desk-tab="file:notes.md"] [role="tab"]');
-    expect(view.container.querySelector('[data-desk-tab="files"] [role="tab"]')?.getAttribute("aria-selected")).toBe("true");
+    expect(view.container.querySelector('[data-desk-tab="files"] [role="tab"]')?.getAttribute("aria-selected")).toBe("false");
     expect(noteTab?.getAttribute("aria-selected")).toBe("true");
   } finally {
     view.unmount();
@@ -671,7 +671,7 @@ test("clicking a task in the left list while on analysis or automations switches
   seedAutomations(data, listOf([morning]));
   seedOne(data, morning);
   useViewStore.setState({ navigationReady: true });
-  openAutomations();
+  showAutomationsFace();
   const view = renderDesktop(data);
   try {
     const row = view.container.querySelector<HTMLButtonElement>('[data-inbox-left] [data-read="T1"]');
@@ -737,7 +737,7 @@ test("clicking a left task from automations with a filter word clears the query 
   seedAutomations(data, listOf([morning]));
   seedOne(data, morning);
   useViewStore.setState({ navigationReady: true });
-  openAutomations();
+  showAutomationsFace();
   useViewStore.getState().setQuery("Morning");
   const view = renderDesktop(data);
   try {
@@ -764,7 +764,7 @@ test("automations face keeps automation search in the filter row while the left 
   const data = screenData(tree({ tasks: [dto({ id: "T1", title: "Alpha task" })] }));
   seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" }), automation({ id: "A3", name: "Evening" })]));
   useViewStore.setState({ navigationReady: true });
-  openAutomations();
+  showAutomationsFace();
   const view = renderDesktop(data);
   try {
     const autoSearch = await waitFor(() => {

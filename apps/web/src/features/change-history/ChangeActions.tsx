@@ -6,7 +6,7 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { useProjects } from "@/data/queries";
 import { useViewStore } from "@/state/view-store";
-import { openChangesBeside } from "../inbox/state";
+import { openChanges } from "../inbox/state";
 import { useChangeHistoryDetails } from "./data";
 import { KIND_ICON, undoBlocked } from "./format";
 import { isShownThing } from "./grouping";
@@ -59,7 +59,7 @@ export function ChangeActions({ shown, onRequestRestore, onOpenView, inTask, tas
   const canReturn = !whole && !shownAutomation && !!later && !inTask;
   const buttons = [
     linked && button({ "data-change-open-target": entry.seq }, KIND_ICON[kind], t(linked.label), linked.open),
-    !alone && button({ "data-change-item-history": id }, "changeHistory", t("openItemHistory"), () => openChangesBeside({ kind, target: id })),
+    !alone && button({ "data-change-item-history": id }, "changeHistory", t("openItemHistory"), () => openChanges({ kind, target: id })),
     !whole && undo === "ready" && button({ "data-change-restore-undo": entry.seq }, null, t("restore.titleUndo"), () => onRequestRestore({ seq: entry.seq, mode: "undo" }, entry)),
     canReturn && button({ "data-change-restore-point": entry.seq }, null, t("restore.titlePointCount", { count: later }), () => onRequestRestore({ seq: entry.seq, mode: "point" }, entry)),
   ].filter(Boolean);

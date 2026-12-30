@@ -196,15 +196,14 @@ analysisTaskTest("the check history links to the matching receipt and can reopen
   url.search = new URLSearchParams({ agent: "1", face: "analysis", task, view: `checklist:${task}/${checkItem}` }).toString();
   await page.goto(url.href);
   const top = page.locator('[data-desk-slot="right.top"]');
-  // What is opened from the right column lands in the column read in.
-  const main = page.locator('[data-desk-slot="center.top"]');
-  const bottom = page.locator('[data-desk-slot="center.bottom"]');
+  // What is opened from the right column opens over what was pressed.
+  const bottom = page.locator('[data-desk-slot="right.bottom"]');
   await expect(top.getByRole("tab", { name: new RegExp(`${checkItem} · Verify the amount due$`) }).locator('[data-verdict-square="ng"]')).toBeVisible();
   await expect(top.getByText(body, { exact: true })).toBeVisible();
   await top.locator("[data-frame-open]").click();
-  const receiptTab = main.getByRole("tab", { name: /Receipt preview$/ });
+  const receiptTab = top.getByRole("tab", { name: /Receipt preview$/ });
   await receiptTab.click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Split below", exact: true }).click();
+  await page.getByRole("menuitem", { name: /^Split below/ }).click();
   await expect(bottom.getByText(body, { exact: true })).toBeVisible();
   await expect(top.getByText(body, { exact: true })).toHaveCount(0);
   await top.locator("[data-deliverable-shown]").click();
@@ -236,9 +235,8 @@ analysisTaskTest("a history reference reopens its original comparison base", asy
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${runtime.origin}/?agent=1&face=analysis&task=${task}`);
   const top = page.locator('[data-desk-slot="right.top"]');
-  // What is opened from the right column lands in the column read in.
-  const main = page.locator('[data-desk-slot="center.top"]');
-  const bottom = page.locator('[data-desk-slot="center.bottom"]');
+  // What is opened from the right column opens over what was pressed.
+  const bottom = page.locator('[data-desk-slot="right.bottom"]');
   const report = top.locator("li[data-report-key]").filter({ hasText: "Receipt files" });
   const disclosure = report.getByRole("button", { name: /Receipt files$/ });
   const open = report.locator("[data-deliverable-frame] [data-frame-open]");
@@ -247,8 +245,8 @@ analysisTaskTest("a history reference reopens its original comparison base", asy
     await open.click();
   };
   await openReference();
-  await main.getByRole("tab", { name: /Receipt preview$/ }).click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Split below", exact: true }).click();
+  await top.getByRole("tab", { name: /Receipt preview$/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: /^Split below/ }).click();
   const base = bottom.locator("[data-compare-base-select]");
   await expect(base).toHaveValue("1");
   await base.selectOption("2");
@@ -261,8 +259,7 @@ analysisTaskTest("a task tab opens History without a menu, and Overview opens sh
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${runtime.origin}/?agent=1&face=analysis&task=${task}`);
   const desk = page.locator('[data-desk-slot="right.top"]');
-  // What is opened from the right column lands in the column read in.
-  const main = page.locator('[data-desk-slot="center.top"]');
+  // What is opened from the right column opens over what was pressed.
   const taskTab = desk.locator(`[data-desk-tab="task:${task}"]`);
   await expect(taskTab.getByRole("tab")).toHaveAttribute("aria-selected", "true");
   await expect(desk.locator("[data-reader-entries]")).toHaveCount(0);
@@ -274,16 +271,16 @@ analysisTaskTest("a task tab opens History without a menu, and Overview opens sh
   if (!await diff("diff").count()) await report.locator("button[aria-expanded]").first().click();
   for (const extension of ["diff", "patch"]) {
     await diff(extension).click();
-    await expect(main.locator("[data-viewer-pages]")).toContainText("Total due: 42");
-    await expect(main.getByRole("tab", { selected: true, name: new RegExp(`receipt\\.${extension}$`) })).toBeVisible();
+    await expect(desk.locator("[data-viewer-pages]")).toContainText("Total due: 42");
+    await expect(desk.getByRole("tab", { selected: true, name: new RegExp(`receipt\\.${extension}$`) })).toBeVisible();
     await page.goBack();
     await expect(report).toBeVisible();
   }
   await report.locator("[data-code-path]").click();
-  await expect(main.locator("[data-viewer-pages]")).toContainText(code);
+  await expect(desk.locator("[data-viewer-pages]")).toContainText(code);
   await expect(page).toHaveURL(url => url.searchParams.get("face") === "analysis");
   await page.reload();
-  await expect(main.locator("[data-viewer-pages]")).toContainText(code);
+  await expect(desk.locator("[data-viewer-pages]")).toContainText(code);
 
   await taskTab.getByRole("tab").click();
   await expect(taskTab.getByRole("tab")).toHaveAttribute("aria-selected", "true");

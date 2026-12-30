@@ -67,7 +67,9 @@ export function automationPlace(place: AutomationsPlace): AutomationsPlace {
 
 /** The automations face the URL names, or null on another face. */
 export function readAutomations(url: Values): AutomationsPlace | null {
-  if (url.get("face") !== "automations") return null;
+  return url.get("face") === "automations" ? readPlace(url) : null;
+}
+function readPlace(url: Values): AutomationsPlace {
   const tab = choice(tabs, url.get("automations")) ?? "list";
   return automationPlace({ tab, ...tab === "calendar" && readCalendar(url), scope: url.get("scope") || undefined,
     trigger: choice(triggers, url.get("trigger")), from: choice(states, url.get("from")), to: choice(states, url.get("to")),
@@ -88,8 +90,10 @@ const FILTER_KEYS = ["scope", "trigger", "from", "to", "by", "hook", "condition"
 export const AUTOMATIONS_KEYS = ["face", "automations", ...CALENDAR_KEYS, ...FILTER_KEYS] as const;
 /** The URL's values for a place, in one order. */
 export function automationsValues(place: AutomationsPlace | null): [typeof AUTOMATIONS_KEYS[number], string][] {
-  if (!place) return [];
-  const values: ReturnType<typeof automationsValues> = [["face", "automations"]];
+  return place ? [["face", "automations"], ...placeValues(place)] : [];
+}
+function placeValues(place: AutomationsPlace) {
+  const values: ReturnType<typeof automationsValues> = [];
   if (place.tab !== "list") values.push(["automations", place.tab]);
   if (place.tab === "calendar") for (const key of CALENDAR_KEYS) if (place[key]) values.push([key, place[key]]);
   for (const key of FILTER_KEYS) {
@@ -97,6 +101,18 @@ export function automationsValues(place: AutomationsPlace | null): [typeof AUTOM
     if (value && (key !== "result" || place.tab === "runs")) values.push([key, value]);
   }
   return values;
+}
+
+/** The automations as a tab beside another content: where they stand there, and the words they are searched for. */
+export type AutomationListView = { automations: AutomationsPlace; q?: string };
+/** The address of that tab (`viewer-target.ts`), and what it says. */
+export function automationListAddress({ automations, q }: AutomationListView): string {
+  const query = String(new URLSearchParams([...placeValues(automations), ...q ? [["q", q]] : []]));
+  return query ? `automation-list?${query}` : "automation-list";
+}
+export function readAutomationList(query: string): AutomationListView {
+  const values = new URLSearchParams(query);
+  return { automations: readPlace(values), q: values.get("q") || undefined };
 }
 
 /** Each tab is a place of its own; a filter is not. */
