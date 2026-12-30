@@ -28,7 +28,7 @@ export const inUseOrder = (list: readonly Snippet[], isNew = unseen) => list.map
 const NEW_FOR_MS = 3 * 24 * 60 * 60 * 1000;
 /** The order of the input's list, where new is what was added in the last days, whoever added it, or not seen yet. */
 export const inInputOrder = (list: readonly Snippet[], now = Date.now()) =>
-  inUseOrder(list, each => unseen(each) || each.addedAt !== undefined && now - Date.parse(each.addedAt) < NEW_FOR_MS);
+  inUseOrder(list, each => unseen(each) || now - Date.parse(each.addedAt) < NEW_FOR_MS);
 /**
  * What putting a deleted snippet back writes: its words alone, so it comes back as the person's own. What the lists
  * counted and marked (`uses`, `unseen`, `auto`, `addedAt`) is not something a save writes.

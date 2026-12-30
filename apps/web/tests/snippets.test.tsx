@@ -7,7 +7,7 @@ const list = [
   { id: 'review', key: 'Review', text: 'check it', category: 'QA' },
   { id: 'ux', key: 'ux', text: 'look at it', category: null },
   { id: 'reply', key: null, text: 'Reply in\nthree lines', category: null },
-];
+].map(each => ({ ...each, addedAt: '2026-09-01T00:00:00Z' }));
 const found = (typed: string, startsOnly?: boolean) => findSnippets(list, typed, startsOnly).map(each => each.id);
 test('what calls a snippet, its key or else its text, is matched from its start before words it only holds', () => {
   expect(found('re')).toEqual(['review', 'reply', 'prerelease']);
@@ -52,6 +52,6 @@ test("the input's list keeps what was added in the last three days on top, seen 
   expect(inInputOrder([saved[0]!, { ...saved[1]!, unseen: true }], now).map(each => each.id)).toEqual([justOver!.id, old!.id]);
 });
 test('a deleted snippet the lists counted and marked can be put back', () => {
-  const held = { id: 'ai', key: 'pr', text: 'open a PR', category: null, uses: 2, unseen: true, auto: true } as const;
+  const held = { id: 'ai', key: 'pr', text: 'open a PR', category: null, uses: 2, unseen: true, auto: true, addedAt: '2026-09-01T00:00:00Z' } as const;
   expect(snippetSetInput.safeParse({ ...restoredSnippet(held), expectedRevision: 'r' }).success).toBe(true);
 });

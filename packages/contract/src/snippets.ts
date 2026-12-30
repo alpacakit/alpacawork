@@ -30,12 +30,11 @@ export const snippetIdSchema = z.string().min(1).max(64);
 /**
  * `uses`: how many times the person has put it into the input, left out until the first. `unseen`: an AI added it and no
  * list has shown it to the person yet. `auto`: an AI added it on its own judgment, not because the person's words asked
- * for it; it stays whatever happens to the snippet later. `addedAt`: when it was added, whoever added it; one without it
- * was added before this was kept.
+ * for it; it stays whatever happens to the snippet later. `addedAt`: when it was added, whoever added it.
  */
 export const snippetSchema = z.object({ id: snippetIdSchema, key: snippetKeySchema.nullable(), text: snippetTextSchema, category: snippetCategorySchema.nullable(),
   uses: z.number().int().positive().optional(), unseen: z.literal(true).optional(), auto: z.literal(true).optional(),
-  addedAt: z.iso.datetime({ offset: true }).optional() }).strict();
+  addedAt: z.iso.datetime({ offset: true }) }).strict();
 export type Snippet = z.infer<typeof snippetSchema>;
 
 /** Match a folded query and locate it in the folded text, or start at the beginning for a match in the key or category. */
@@ -60,7 +59,7 @@ export const snippetListSchema = z.array(snippetSchema).superRefine((list, conte
 });
 export const snippetsResponseSchema = z.object({ snippets: snippetListSchema, revision: z.string().min(1) }).strict();
 export type SnippetsResponse = z.infer<typeof snippetsResponseSchema>;
-const snippetListRowSchema = snippetSchema.omit({ text: true }).extend({ excerpt: z.string() });
+const snippetListRowSchema = snippetSchema.omit({ text: true, addedAt: true }).extend({ excerpt: z.string() });
 export const snippetListResponseSchema = snippetsResponseSchema.extend({ snippets: z.array(snippetListRowSchema) });
 
 const expectedRevision = z.string().min(1);

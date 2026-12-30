@@ -51,5 +51,5 @@ function useSeen({ id, unseen }: Snippet, shown: (id: string) => void) {
  */
 export function useSnippetExample(): Snippet {
   const { t } = useTranslation('ui');
-  return { id: 'example', key: 'review', text: t('input.snippetExample'), category: null };
+  return { id: 'example', key: 'review', text: t('input.snippetExample'), category: null, addedAt: new Date(0).toISOString() };
 }
