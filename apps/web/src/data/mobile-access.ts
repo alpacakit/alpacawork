@@ -29,8 +29,7 @@ export function useMobileAccess() {
   // Query normally retains its last success during refetch/failure. A QR is an action on this serve,
   // so `data` is only the current successful read, including when a dialog mounts over a cached result. `last` is the
   // answer still held, only while it is being read again or waits for a connection that is being opened, to lay the
-  // screen out meanwhile: never to make a link or a
-  // code usable from. Out of reach there is nothing to hold the room for.
+  // screen out meanwhile: never to make a link usable from. Out of reach there is nothing to hold the room for.
   return {
     ...query,
     data: enabled && query.isSuccess && !query.isFetching ? query.data : undefined,

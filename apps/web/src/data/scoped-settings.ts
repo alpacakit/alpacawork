@@ -1,9 +1,12 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { scopedSetting, scopedSettingsResultSchema, type ScopedSettingChanges, type ScopedSettingKey,
   type ScopedSettingsResult } from "@alpacawork/contract";
+import { i18n } from "@alpacawork/i18n";
+import { ApiError } from "./client";
 import { workspaceWriteBasis } from "./connection";
 import { useWorkspaceInfo } from "./queries";
+import { captureReadBoundary, sameReadSession } from "./read-model";
 import { api } from "./resources";
 import type { WorkspaceInfo } from "./types";
 import { useWorkspaceStore } from "./workspace-store";
@@ -21,6 +24,13 @@ function scopedMark(info: Pick<WorkspaceInfo, "projects" | "scopedSettingsRevisi
   return scopes.map((scope, index) => `${scope}:${(index === 0 ? own : undefined) ?? info.scopedSettingsRevisions[scope] ?? 0}`).join(" ");
 }
 
+const scopedRead = (root: string, project: string | null, mark: string) => queryOptions<ScopedSettingsResult>({
+  queryKey: [...scopedKey(root, project), mark],
+  staleTime: Infinity,
+  queryFn: ({ signal }) => api.request(
+    `${commandRoute("scoped-settings/get")}${project ? `?project=${encodeURIComponent(project)}` : ""}`, scopedSettingsResultSchema, signal),
+});
+
 /**
  * The settings a project can decide, as one scope resolves them: workspace-wide (`null`) or one project's. Read again
  * when that scope or one above it is saved elsewhere, or the project moves; a save made here answers what it saved.
@@ -28,13 +38,10 @@ function scopedMark(info: Pick<WorkspaceInfo, "projects" | "scopedSettingsRevisi
 export function useScopedSettings(project: string | null, enabled = true) {
   const root = useWorkspaceInfo(info => info.root);
   const mark = useWorkspaceInfo(info => scopedMark(info, project));
-  return useQuery<ScopedSettingsResult>({
-    queryKey: [...scopedKey(root, project), mark],
+  return useQuery({
+    ...scopedRead(root, project, mark),
     enabled: enabled && !!root,
-    staleTime: Infinity,
     placeholderData: (previous, query) => query?.queryKey[2] === project ? previous : undefined,
-    queryFn: ({ signal }) => api.request(
-      `${commandRoute("scoped-settings/get")}${project ? `?project=${encodeURIComponent(project)}` : ""}`, scopedSettingsResultSchema, signal),
   });
 }
 
@@ -57,6 +64,33 @@ export function useSaveScopedSettings() {
         client.setQueryData<ScopedSettingsResult>([...scopedKey(root, project), mark], (held) => held && held.revision > answer.revision ? held : answer);
     return answer;
   };
+}
+
+type WorkspaceChange = { values: ScopedSettingChanges; reason?: string };
+/**
+ * Saves the workspace's own values, one save at a time wherever each was asked for. A change asked for while the
+ * connection is being opened is sent once that is there. It replaces the value it was made over and no other: made in
+ * another read session, or once that value was changed elsewhere, it is refused and what is saved now is read.
+ */
+export function useSaveWorkspaceSettings(shown: ScopedSettingsResult | undefined) {
+  const client = useQueryClient(), store = useWorkspaceStore(), send = useSaveScopedSettings();
+  type Asked = WorkspaceChange & { over: ScopedSettingsResult["settings"]; session: ReturnType<typeof captureReadBoundary> };
+  const save = useMutation({
+    scope: { id: "workspace-settings" },
+    meta: { waitsToSend: true },
+    mutationFn: async ({ values, reason, over, session }: Asked) => {
+      const { info } = store.getState();
+      const now = await client.fetchQuery(scopedRead(info.root, null, scopedMark(info, null)));
+      const kept = (Object.keys(values) as ScopedSettingKey[]).every(key => now.settings[key]?.effective === over[key]?.effective);
+      if (!kept || session && !sameReadSession(client, session)) throw new ApiError(() => i18n.t("panels:settings.personal.issue.conflict"), "conflict", "reread");
+      return send({ project: null, expectedRevision: now.revision, values, reason }, crypto.randomUUID());
+    },
+    // Refused for a change made elsewhere: what is shown is read again.
+    onError: () => void client.invalidateQueries({ queryKey: scopedKey(store.getState().info.root, null) }),
+  });
+  const mutate = (change: WorkspaceChange, options?: { onSuccess?: () => void }) =>
+    save.mutate({ ...change, over: shown!.settings, session: captureReadBoundary(client) }, options);
+  return { ...save, mutate };
 }
 
 /** A limit as typed, or null when the text is not a value the setting takes. */

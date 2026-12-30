@@ -4,7 +4,7 @@ import { releaseTagUrl, updateOperationSchema, updateReviewSchema, updateStatusS
 import { WEB_BUILD_HEADER, WEB_BUILD_META } from "@alpacawork/contract/control";
 import { i18n } from "@alpacawork/i18n";
 import { ApiError, createApi } from "@/data/client";
-import { workspaceWriteBasis } from "@/data/connection";
+import { waitToSend, workspaceWriteBasis } from "@/data/connection";
 import { queryClient } from "@/data/query-client";
 import { useFrameSelector } from "@/data/workspace-store";
 import { captureReadBoundary, readIndex, sameReadSession } from "@/data/read-model";
@@ -265,7 +265,7 @@ const readUpdatedStatus = (path: "automatic" | "check", body: object, deadlineMs
   api.request(`update/${path}`, updateStatusSchema, undefined, body, crypto.randomUUID(), workspaceWriteBasis(), false, deadlineMs);
 
 export function setAutomaticUpdate(enabled: boolean) {
-  return send(() => readUpdatedStatus("automatic", { enabled }), "update automatic", () => i18n.t("panels:update.automaticFailed"));
+  return send(async () => { await waitToSend(); return readUpdatedStatus("automatic", { enabled }); }, "update automatic", () => i18n.t("panels:update.automaticFailed"));
 }
 
 export function checkForUpdate() {

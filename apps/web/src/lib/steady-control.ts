@@ -13,7 +13,8 @@ type Pressed = { currentTarget: EventTarget | null; preventDefault(): void };
 /**
  * The one rule for a control that is unusable for a moment (`blocked`: its own guard, unchanged): it looks disabled
  * only once that has lasted (UNUSABLE_SHOWN_AFTER_MS), so the short waits of ordinary use do not blink it. Mounted
- * blocked, it starts disabled: nothing is shown usable that was not.
+ * blocked, it starts disabled: nothing is shown usable that was not. `usableAtFirst` says that what blocks it then is
+ * itself such a short wait, which its owner takes a press through.
  * A press while it is blocked but still looks usable is never run against the guard: it is kept, and pressed again
  * on the same control when the block ends, where every guard of that moment meets it as a press of the person's
  * would. Controls that share one guard (a question's choices) each keep their own press, in the order pressed; one
@@ -22,12 +23,10 @@ type Pressed = { currentTarget: EventTarget | null; preventDefault(): void };
  * its control is gone, or when what the person saw (`seen`: the version acted on, the words to send) is no longer
  * what it would act on. What a control's own press makes unusable (sending, accepted) is the caller's to disable at
  * once, beside `disabled`: that is its answer to the press, and takes no second one.
- * A control whose change is no press (a list picked from, a box left) gives the change itself to `act`, under the name
- * of what it sets: kept and dropped by the same rule, the last one for each name.
  */
-export function useSteadyControl(blocked: boolean, seen?: () => unknown) {
-  const [dimmed, setDimmed] = useState(blocked);
-  const kept = useRef<{ of: HTMLElement | string; again: () => void; seen: unknown }[]>([]);
+export function useSteadyControl(blocked: boolean, seen?: () => unknown, usableAtFirst = false) {
+  const [dimmed, setDimmed] = useState(blocked && !usableAtFirst);
+  const kept = useRef<{ control: HTMLElement; seen: unknown }[]>([]);
   /** Until when it keeps looking disabled once usable again; mounted blocked, it owes no such stay. */
   const stays = useRef(0);
   const latest = useRef({ blocked, seen });
@@ -48,19 +47,14 @@ export function useSteadyControl(blocked: boolean, seen?: () => unknown) {
     const presses = kept.current;
     kept.current = [];
     const current = latest.current.seen?.();
-    for (const { again, seen } of presses) if (Object.is(seen, current)) again();
+    for (const { control, seen } of presses) if (control.isConnected && Object.is(seen, current)) control.click();
   }, [blocked, dimmed]);
-  const keep = (of: HTMLElement | string, again: () => void) => {
-    if (!dimmed) kept.current = [...kept.current.filter(each => each.of !== of), { of, again, seen: latest.current.seen?.() }];
-  };
   /** The control's onClick: `run` when usable; blocked, the press is kept and its default (a form's submit) held back. */
   const press = <E extends Pressed>(run?: (event: E) => void) => (event: E) => {
     if (!latest.current.blocked) { run?.(event); return; }
     event.preventDefault();
     const control = event.currentTarget;
-    if (control instanceof HTMLElement) keep(control, () => { if (control.isConnected) control.click(); });
+    if (!dimmed && control instanceof HTMLElement) kept.current = [...kept.current.filter(each => each.control !== control), { control, seen: latest.current.seen?.() }];
   };
-  /** A change that is no press: `run` when usable; blocked, kept under `name`. */
-  const act = (name: string, run: () => void) => { if (latest.current.blocked) keep(name, run); else run(); };
-  return { disabled, press, act };
+  return { disabled, press };
 }

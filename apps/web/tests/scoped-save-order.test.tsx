@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { ScopedSettingsResult } from "@alpacawork/contract";
 import { useConnection } from "../src/data/connection";
 import { queryClient } from "../src/data/query-client";
-import { useSaveScopedSettings, useScopedSettings } from "../src/data/scoped-settings";
+import { useSaveScopedSettings, useSaveWorkspaceSettings, useScopedSettings } from "../src/data/scoped-settings";
 import { screenData, TestWorkspace } from "./fixtures";
 import { scopedAnswer } from "./scoped-fixture";
 
@@ -34,4 +34,31 @@ test.each([
   // The cache tells its readers in a later task.
   await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
   expect(result.current.read.data?.settings[LIMIT]?.effective).toBe(34);
+});
+
+test.each([["the same value", LIMIT, 0], ["another value", "limits.automatic_per_placement", 1]] as const)(
+  "a workspace change waits for the connection being opened; %s changed elsewhere meanwhile decides whether it is sent", async (_name, moved, sends) => {
+  let current = scopedAnswer(null);
+  const sent: unknown[] = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation((url, init) => {
+    if (!String(url).includes("scoped-settings/set")) return Promise.resolve(Response.json(current));
+    const body = JSON.parse(String(init?.body)); sent.push(body);
+    return Promise.resolve(Response.json(scopedAnswer(null, body.values, 2)));
+  });
+  let data = screenData();
+  const wrapper = ({ children }: { children: ReactNode }) => <TestWorkspace data={data}>{children}</TestWorkspace>;
+  const { result, rerender } = renderHook(() => { const read = useScopedSettings(null); return { read, save: useSaveWorkspaceSettings(read.data) }; }, { wrapper });
+  await waitFor(() => expect(result.current.read.data?.revision).toBe(0));
+
+  act(() => useConnection.setState({ state: "connecting" }));
+  act(() => result.current.save.mutate({ values: { [LIMIT]: 33 } }));
+  await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+  expect([result.current.save.isPending, sent]).toEqual([true, []]);
+  current = scopedAnswer(null, { [moved]: 34 }, 1);
+  data = { ...data, info: { ...data.info, scopedSettingsRevisions: { global: 1 } } };
+  rerender();
+  act(() => useConnection.setState({ state: "live" }));
+  await waitFor(() => expect(result.current.save.isPending).toBe(false));
+  expect(sent).toEqual(sends ? [{ expectedRevision: 1, values: { [LIMIT]: 33 } }] : []);
+  expect(result.current.save.isError).toBe(!sends);
 });

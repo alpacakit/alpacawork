@@ -25,6 +25,7 @@ vi.mock("../src/lib/notify", async (original) => {
 import { approveStart, continueUpdate, checkForUpdate, pressUpdate, retryUpdate, setAutomaticUpdate, updateStatusQuery, useUpdateLocal, useWaitingForUpdate } from "../src/features/update/update-state";
 import { renderHook } from "@testing-library/react";
 import { ApiError } from "../src/data/client";
+import { useConnection } from "../src/data/connection";
 import { queryClient } from "../src/data/query-client";
 import { receiveFullIndex } from "../src/data/resources";
 import { indexOf, tree } from "./fixtures";
@@ -186,6 +187,7 @@ test("a staged automatic operation still asks for confirmation after automatic u
 });
 
 test("the automatic toggle and check publish their status with a workspace write basis", async () => {
+  useConnection.setState({ state: "live" });
   calls.status = { kind: "managed", automatic: true, phase: { kind: "preparing", version: "0.10.0" }, checkOverdue: true, checkedAt: null, completion: null };
   await setAutomaticUpdate(true);
   expect(queryClient.getQueryData(updateStatusQuery.queryKey)).toEqual(calls.status);

@@ -22,7 +22,7 @@ import { WorkspaceBehaviorRows, WorkspacePushRows } from './ScopedSettings';
 import { resources } from '@/data/resources';
 import { useConnection } from '@/data/connection';
 import { HowItWorksPopup, howItWorksShown, useHowItWorksShown } from '@/features/chrome/HowItWorks';
-import { useSteadyControl } from '@/lib/steady-control';
+import { useSteadySend } from '@/data/send-wait';
 import { desktopShell } from '@/lib/desktop-shell';
 
 // A new pick can follow a pending save. An unresolved save must be checked first,
@@ -31,10 +31,9 @@ function useSettingRow(keys: readonly string[]) {
   const state = usePersonalSettings();
   const intents = keys.map(key => useWriteIntent(intentKey(state.root ?? '', `personal-setting:${key}`, null)));
   const denied = useWriteDisabled(resources.personalSettings(state.root ?? '').queryKey);
-  const steady = useSteadyControl(denied || state.status !== 'ready');
-  const save = (key: string, value: string | boolean | null) => steady.act(key, () => void state.save(key, value));
+  const { disabled: waiting } = useSteadySend(denied || state.status !== 'ready');
   const check = usePersonalSaveCheck(keys);
-  return { state, check, save, held: steady.disabled || intents.some(intent => intent.status === 'unconfirmed') };
+  return { state, check, held: waiting || intents.some(intent => intent.status === 'unconfirmed') };
 }
 
 /** A setting of this person's: the theme from pictures of the page, every other one with its kind's control. */
@@ -43,7 +42,7 @@ const PersonalSettingRow = ({ definition }: { definition: SettingDefinition }) =
 
 function ControlRow({ definition }: { definition: SettingDefinition }) {
   const { t } = useTranslation('panels');
-  const { state, save, held, check } = useSettingRow([definition.key]);
+  const { state, held, check } = useSettingRow([definition.key]);
   const id = `setting-${definition.key.replaceAll('.', '-')}`;
   const label = t(definition.labelKey);
   const value = visibleSettingValue(definition.key, state) ?? definition.defaultValue;
@@ -53,20 +52,20 @@ function ControlRow({ definition }: { definition: SettingDefinition }) {
     hint={definition.helpKey ? t(definition.helpKey) : undefined}>
     <SettingControl definition={definition} id={id} value={value} label={label}
       disabled={held}
-      optionLabel={(optionLabelKey) => t(optionLabelKey)} onChange={(next) => save(definition.key, next)} />
+      optionLabel={(optionLabelKey) => t(optionLabelKey)} onChange={(next) => void state.save(definition.key, next)} />
   </SettingRow>;
 }
 
 /** The theme, chosen from pictures of the page as in setup. */
 function ThemeRow({ definition }: { definition: SettingDefinition }) {
   const { t } = useTranslation('panels');
-  const { state, save, held, check } = useSettingRow([definition.key]);
+  const { state, held, check } = useSettingRow([definition.key]);
   const id = 'setting-theme';
   const label = t(definition.labelKey);
   const hint = definition.helpKey ? t(definition.helpKey) : undefined;
   return <SettingRow id={id} group label={label} hint={hint} error={check} layout="field" className="items-start">
     <ThemeOptions labelledBy={`${id}-label`} describedBy={hint ? `${id}-hint` : undefined} value={visibleSettingValue(definition.key, state)}
-      disabled={held} onPick={next => save(definition.key, next)} className="w-full" />
+      disabled={held} onPick={next => void state.save(definition.key, next)} className="w-full" />
   </SettingRow>;
 }
 
@@ -78,19 +77,20 @@ const quietTime = (key: string, state: Parameters<typeof visibleSettingValue>[1]
 
 function QuietHoursRow() {
   const { t } = useTranslation('panels');
-  const { state, save, held, check } = useSettingRow(QUIET_KEYS);
+  const { state, held, check } = useSettingRow(QUIET_KEYS);
   const enabled = visibleSettingValue('push.quiet', state) === true;
+  const save = (key: string, value: string | boolean) => state.save(key, value);
   // In a narrow list the switch stays beside the name and the two times stand under the words.
   const times = <div className="flex items-center gap-2 @max-[32rem]/setting-list:order-2 @max-[32rem]/setting-list:basis-full">
     <NativeSelect variant="field" className="w-24" aria-label={t('settings.personal.quietFrom')}
       value={quietTime('push.quietFrom', state)} disabled={held || !enabled}
-      onChange={event => save('push.quietFrom', event.target.value)}>
+      onChange={event => void save('push.quietFrom', event.target.value)}>
       {quietTimeOptions}
     </NativeSelect>
     <span aria-hidden="true">{t('settings.personal.quietSeparator')}</span>
     <NativeSelect variant="field" className="w-24" aria-label={t('settings.personal.quietTo')}
       value={quietTime('push.quietTo', state)} disabled={held || !enabled}
-      onChange={event => save('push.quietTo', event.target.value)}>
+      onChange={event => void save('push.quietTo', event.target.value)}>
       {quietTimeOptions}
     </NativeSelect>
   </div>;
@@ -99,7 +99,7 @@ function QuietHoursRow() {
     <div className="flex items-center gap-4 @max-[32rem]/setting-list:contents">
       {times}
       <Switch id="setting-push-quiet" aria-label={t('settings.personal.quiet')} checked={enabled}
-        disabled={held} onCheckedChange={value => save('push.quiet', value)}
+        disabled={held} onCheckedChange={value => void save('push.quiet', value)}
         className="@max-[32rem]/setting-list:ms-auto" />
     </div>
   </SettingRow>;

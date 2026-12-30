@@ -1,4 +1,4 @@
-import { bindWriteAccess, type WriteBasis } from './connection';
+import { bindWriteAccess, waitToSend, type WriteBasis } from './connection';
 import { MutationCache, notifyManager, QueryCache, QueryClient } from "@tanstack/react-query";
 import { observeReadProofs } from './read-model';
 import { READ_RETRIES, readDeadlinePassed, readRetryDelay, requireWriteAccess } from './client';
@@ -18,6 +18,8 @@ declare module "@tanstack/react-query" {
        * form); the shared toast then stays silent. Omitted means toast.
        */
       errorToast?: false;
+      /** Asked for while the connection is being opened, it is sent once that is there (waitToSend) rather than refused. */
+      waitsToSend?: true;
     };
   }
 }
@@ -26,7 +28,10 @@ export const queryClient = new QueryClient({
   queryCache: new QueryCache({ onError: (error, query) => recordFailure(error, `read ${JSON.stringify(query.queryKey)}`) }),
   // Every failed mutation is toasted, unless it opts out with `meta.errorToast`.
   mutationCache: new MutationCache({
-    onMutate: (variables) => { requireWriteAccess(variables && typeof variables === 'object' && 'basis' in variables ? variables.basis as WriteBasis : undefined); },
+    onMutate: (variables, mutation) => {
+      const guard = () => requireWriteAccess(variables && typeof variables === 'object' && 'basis' in variables ? variables.basis as WriteBasis : undefined);
+      return mutation.meta?.waitsToSend ? waitToSend().then(guard) : guard();
+    },
     // Recorded always; a screen that says the failure itself (a form) opts out of the toast only.
     onError: (error, _variables, _result, mutation) => {
       const about = `mutation ${JSON.stringify(mutation.options.mutationKey ?? "")}`;

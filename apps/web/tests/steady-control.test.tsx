@@ -72,20 +72,10 @@ test('controls sharing one guard each keep their own press, the last of each, in
   expect(ran).toEqual(['a', 'b', 'a']);
 });
 
-test('a change that is no press is kept in a short wait, the last one for each name, and dropped once it looks disabled', () => {
-  const run = vi.fn();
-  const view = renderHook(({ blocked }) => useSteadyControl(blocked), { initialProps: { blocked: true } });
-  view.result.current.act('zone', () => run('while it looks disabled'));
-  view.rerender({ blocked: false });
-  view.result.current.act('zone', () => run('at once'));
-  view.rerender({ blocked: true });
-  for (const [name, value] of [['zone', 'first'], ['theme', 'other'], ['zone', 'last']] as const) view.result.current.act(name, () => run(value));
-  expect(run.mock.calls).toEqual([['at once']]);
-  view.rerender({ blocked: false });
-  expect(run.mock.calls).toEqual([['at once'], ['other'], ['last']]);
-  view.rerender({ blocked: true });
-  view.result.current.act('zone', () => run('too long'));
+test('first shown blocked it looks disabled, unless what blocks it is a short wait itself', () => {
+  expect(renderHook(() => useSteadyControl(true)).result.current.disabled).toBe(true);
+  const waiting = renderHook(() => useSteadyControl(true, undefined, true));
+  expect(waiting.result.current.disabled).toBe(false);
   wait(UNUSABLE_SHOWN_AFTER_MS);
-  view.rerender({ blocked: false });
-  expect(run).toHaveBeenCalledTimes(3);
+  expect(waiting.result.current.disabled).toBe(true);
 });

@@ -95,13 +95,13 @@ function GetUrl({ connection, answer }: { connection: ReturnType<typeof useMobil
 }
 
 /**
- * While the URL is read again the code and the link keep their room, unseen and out of reach. A reading that ends at
- * once does not blink them (useSteadyControl).
+ * While the URL is read again the code and the link keep their room, out of reach at once and unseen once that lasts:
+ * a reading that ends soon does not blink them (useSteadyControl).
  */
 function Scan({ url, current }: { url: string; current: boolean }) {
   const { t } = useTranslation("panels");
   const { disabled: unread } = useSteadyControl(!current);
-  return <div data-mobile-url className={cn("mt-2 flex flex-wrap items-center gap-x-4 gap-y-2", unread && "invisible")}>
+  return <div data-mobile-url inert={!current} className={cn("mt-2 flex flex-wrap items-center gap-x-4 gap-y-2", unread && "invisible")}>
     <QrCode value={url} label={t("settings.apps.qrLabel")} className="size-36" />
     <div className="flex min-w-0 items-center gap-1 text-sm">
       <a href={url} target="_blank" rel="noreferrer" className="min-w-0 [overflow-wrap:anywhere]">{url}</a>

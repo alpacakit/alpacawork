@@ -1,4 +1,4 @@
-import { readQuery, readIndex, evaluateRead, getReadProof, taskReadState, serverReadFacts, readEntry, readRefused } from './read-model';
+import { readQuery, readIndex, evaluateRead, getReadProof, subscribeReads, taskReadState, serverReadFacts, readEntry, readRefused } from './read-model';
 import { liveRead } from './resources';
 import { onlineManager, type QueryClient, type QueryKey } from '@tanstack/react-query';
 
@@ -136,3 +136,21 @@ export function writeAccess(basis: WriteBasis = workspaceWriteBasis()): WriteAcc
   return query && evaluateRead(index, readEntry(query)).project && revisionOf(query) === basis.expectedRevision ? 'allowed' : 'conflict';
 }
 export const canSendWrites = (basis?: WriteBasis) => writeAccess(basis) === 'allowed';
+/** How long a change taken while nothing can be sent waits for that to end before its save is refused. */
+const SEND_WAIT_MS = 10_000;
+/** Until `ready`, or for SEND_WAIT_MS: the save that waited then meets its own guard, which refuses it and says so. */
+export function waitUntil(ready: () => boolean, subscribe: (changed: () => void) => () => void): Promise<void> {
+  if (ready()) return Promise.resolve();
+  return new Promise((resolve) => {
+    const end = () => { stop(); clearTimeout(timer); resolve(); };
+    const stop = subscribe(() => { if (ready()) end(); });
+    const timer = setTimeout(end, SEND_WAIT_MS);
+  });
+}
+/** Whether sending only waits for a connection being opened: known out of reach, there is nothing to wait for. */
+export const feedOpening = () => useConnection.getState().state !== "live" && !feedOutOfReach(useConnection.getState(), onlineManager.isOnline());
+/** Until the workspace takes writes, where only a connection being opened keeps it from that. */
+export const waitToSend = () => !feedOpening() ? Promise.resolve() : waitUntil(() => canSendWrites(), (changed) => {
+  const client = writeClient?.deref(), connection = useConnection.subscribe(changed), reads = client && subscribeReads(client, changed);
+  return () => { connection(); reads?.(); };
+});
