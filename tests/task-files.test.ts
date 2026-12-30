@@ -204,18 +204,18 @@ test('managed text files share gzip compression and keep safe response types and
     ['change.diff', 'text/plain'], ['change.PATCH', 'text/plain'], ['data.json', 'application/json'],
     ['data.csv', 'text/csv'], ['data.tsv', 'text/tab-separated-values'], ['output.log', 'text/plain'],
     ['source.ts', 'text/plain'], ['source.tsx', 'text/plain'], ['script.js', 'text/plain'],
-    ['page.HTML', 'text/plain'], ['image.svg', 'text/plain'], ['unknown.bin', 'application/octet-stream'],
-  ]) {
+    ['page.HTML', 'text/plain'], ['image.svg', 'image/svg+xml'], ['unknown.bin', 'application/octet-stream'],
+  ] as const) {
     writeFileSync(join(folder, name), text);
     const binary = type === 'application/octet-stream';
     const url = fileUrl(server.url, task.id, name);
     const response = await fetch(url, { headers: { 'Accept-Encoding': 'gzip' } });
     assert.equal(response.status, 200, name);
-    assert.equal(response.headers.get('content-type'), binary ? type : `${type}; charset=utf-8`, name);
+    assert.equal(response.headers.get('content-type'), binary || type === 'image/svg+xml' ? type : `${type}; charset=utf-8`, name);
     assert.equal(response.headers.get('content-encoding'), binary ? null : 'gzip', name);
     assert.match(response.headers.get('etag')!, binary ? /^"[^"]+"$/ : /^W\/"[^"]+"$/, name);
     assert.equal(response.headers.get('x-content-type-options'), 'nosniff', name);
-    assert.equal(response.headers.get('content-security-policy'), "sandbox; default-src 'none'", name);
+    assert.equal(response.headers.get('content-security-policy'), "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:", name);
     assert.equal(response.headers.get('cache-control'), 'private, no-cache', name);
     assert.equal(await response.text(), text, name);
     assert.equal(readFileSync(join(folder, name), 'utf8'), text, name);
@@ -446,7 +446,7 @@ test('an HTML page is only a page in a sandboxed frame: as a file it stays text,
   const file = fileUrl(server.url, task.id, 'review/index.html');
   const plain = await fetch(file);
   assert.equal(plain.headers.get('content-type'), 'text/plain; charset=utf-8');
-  assert.equal(plain.headers.get('content-security-policy'), "sandbox; default-src 'none'");
+  assert.equal(plain.headers.get('content-security-policy'), "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:");
   file.searchParams.set('frame', '1');
   const framed = await fetch(file);
   assert.equal(framed.headers.get('content-type'), 'text/html; charset=utf-8');

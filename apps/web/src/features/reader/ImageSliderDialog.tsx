@@ -20,6 +20,7 @@ import { ImageAnnotationsOverlay, type MediaAnnotation } from "./AnnotatedMedia"
 import { AudioTile, mediaUnavailable, openedVideo, pauseTaskMedia, playTaskMedia, returnVideos, TaskAudio, TaskVideo, VideoPoster } from "./TaskMedia";
 import { mediaKey, viewerButton, viewerPill, viewerRow, viewerVideoHeight } from "./VideoControls";
 import type { SliderImage } from "./ImageSlider";
+import { loadedSize } from "./media-size";
 
 // Portals can put the viewer in another realm, so input ownership uses DOM capabilities, not instanceof Element.
 const within = (target: EventTarget | null, selector: string) => typeof (target as Element | null)?.closest === "function" && !!(target as Element).closest(selector);
@@ -294,8 +295,7 @@ function SliderAnnotatedImage({
 
   useLayoutEffect(() => {
     const img = imgRef.current;
-    setNatural(img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0
-      ? { w: img.naturalWidth, h: img.naturalHeight } : null);
+    setNatural(img?.complete ? loadedSize(src, img) : null);
   }, [src]);
 
   // Constrain the wrapper to the exact rendered pixel box of the image (never wider than the slide, taller than the
@@ -318,12 +318,7 @@ function SliderAnnotatedImage({
         src={src}
         alt={alt}
         draggable={false}
-        onLoad={event => {
-          const target = event.currentTarget;
-          if (target.naturalWidth > 0 && target.naturalHeight > 0) {
-            setNatural({ w: target.naturalWidth, h: target.naturalHeight });
-          }
-        }}
+        onLoad={event => setNatural(loadedSize(src, event.currentTarget))}
         onError={onError}
         className={cn(
           "block object-contain",
