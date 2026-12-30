@@ -1,8 +1,8 @@
 import type { TFunction } from "i18next";
-import type { ChecklistSummary } from "@alpacawork/contract";
+import type { CheckLook } from "@/components/ui/check-look";
 import { capCount } from "./badge-count";
 
-type Counted = "ok" | "ng" | "failed" | "turn" | "waitsFor" | "running" | "unread" | "count";
+type Counted = "ok" | "ng" | "checking" | "failed" | "turn" | "waitsFor" | "running" | "unread" | "count";
 /** One count behind a figure, for `figureWord` to say. */
 export type FigureWord = { of: Counted; n: string } | { of: "children"; done: number; total: number } | { of: "unreadBefore" } | { of: "text"; text: string };
 /**
@@ -19,6 +19,7 @@ export function figureWord(word: FigureWord, t: TFunction<"ui">): string {
     case "children": return t("inbox.widgets.children", { done: word.done, n: word.total });
     case "ok": return t("inbox.right.ok", { n: word.n });
     case "ng": return t("inbox.right.ng", { n: word.n });
+    case "checking": return t("turns.checklist.checking", { ns: "reader", n: word.n });
     case "failed": return t("inbox.strip.failed", { n: word.n });
     case "turn": return t("inbox.strip.turn", { n: word.n });
     case "waitsFor": return t("inbox.strip.waitsFor", { n: word.n });
@@ -43,10 +44,10 @@ function pressing(counts: readonly [n: number, tone: NonNullable<Figure["tone"]>
 }
 
 /** Failed checks, else how many of all have passed; nothing where there is none, as the card says so itself. */
-export function checkFigure({ ok, ng, unchecked }: Pick<ChecklistSummary, "ok" | "ng" | "unchecked">): Figure | undefined {
-  const total = ok + ng + unchecked;
+export function checkFigure({ ok, ng, checking, unchecked }: Record<Exclude<CheckLook, "excluded">, number>): Figure | undefined {
+  const total = ok + ng + checking + unchecked;
   if (total === 0) return undefined;
-  return { ...pressing([[ng, "ng"]], ok, total), says: [{ of: "ok", n: `${capCount(ok)}/${capCount(total)}` }, ...counted("ng", ng)] };
+  return { ...pressing([[ng, "ng"]], ok, total), says: [{ of: "ok", n: `${capCount(ok)}/${capCount(total)}` }, ...counted("ng", ng), ...counted("checking", checking)] };
 }
 
 /** Child tasks that failed, else those waiting on the reader, else how many of all are finished. */

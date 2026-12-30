@@ -5,7 +5,7 @@ import type { TaskHistoryDTO } from "@alpacawork/contract/control";
 import type { TurnHead } from "@alpacawork/contract";
 import { useHeldHistoryMarks, useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { turnResources, useKeptUp } from "@/data/turns";
-import { CHECK_RANK, countedAs } from "@/components/ui/check-look";
+import { checkRank } from "@/components/ui/check-look";
 import { answerLine } from "@/domain/history-rows";
 import { recordHeading } from "@/domain/report-labels";
 
@@ -183,7 +183,7 @@ const entryStatus = (event: Event): "ok" | "ng" | "unchecked" =>
 const beforeStatusOf = (event: Event | null): CheckStatus | null =>
   !event ? null : event.kind === "excluded" ? "excluded" : entryStatus(event);
 
-const rankOf = ({ status, checking }: TurnCheckEntry) => CHECK_RANK[countedAs(status, checking)];
+const rankOf = ({ status, checking }: TurnCheckEntry) => checkRank(status, checking);
 
 /**
  * The checks of one turn span, in strictly exclusive groups: added in it, targeted by it, or kept from before it.

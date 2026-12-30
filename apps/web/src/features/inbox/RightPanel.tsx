@@ -1,7 +1,7 @@
 import { NewDot, readInk, UnreadWord } from "@/components/ui/new-mark";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type TaskChecklistView } from "@alpacawork/contract";
+import { deliverablePartPath, totalTokenCounters, type ChecklistVerdictVersionRef, type TaskChecklistView } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
 import { DisclosureBody, DisclosureChevron, MoreLine } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -86,7 +86,7 @@ import { foldCard, groupCard, groupOfCard, orderWith, overviewLayout, showCard, 
 import { CardChooser, OverviewStack } from "./OverviewStack";
 import { TaskLine } from "./TaskLine";
 import { Button } from "@/components/ui/button";
-import { CHECK_RANK, countedAs, lookOf } from "@/components/ui/check-look";
+import { checkRank, countLooks, lookOf } from "@/components/ui/check-look";
 import { CheckMark } from "@/components/ui/check-mark";
 
 type CheckItem = TaskChecklistView["groups"][number]["items"][number];
@@ -207,16 +207,11 @@ function gistLines(items: readonly Item[], calm: number): Gist["lines"] {
 }
 
 type CheckEntry = Extract<Item, { kind: "check" }>;
-/** The bar of the checks. */
-const checkBar = (checks: readonly CheckItem[]) => {
-  const counts = { ok: 0, ng: 0, checking: 0, unchecked: 0, excluded: 0 };
-  for (const { status, checking } of checks) counts[countedAs(status, checking)]++;
-  return checkShares(counts);
+/** What a card says of the checks: its figure, their bar and a computer's lines, all counted from the checks themselves. */
+const checksSaid = (checks: readonly CheckEntry[]) => {
+  const counts = countLooks(checks.map(({ item }) => item)), bar = checkShares(counts);
+  return { figure: checkFigure(counts), bar, summary: summaryOf(checks, { bar, unfolds: true }) };
 };
-/** What a computer's card says of the checks: its figure, their bar and their lines. */
-const checksSaid = (checks: readonly CheckEntry[], counts: Pick<ChecklistSummary, "ok" | "ng" | "unchecked">) => ({
-  figure: checkFigure(counts), summary: summaryOf(checks, { bar: checkBar(checks.map(({ item }) => item)), unfolds: true }),
-});
 
 /** A child's part of the tree's bar says its look; one that has not started, waits or is held stays neutral. */
 const CHILD_PART: Partial<Record<Tone, PartTone>> = { working: "working", turn: "turn", error: "error" };
@@ -257,17 +252,18 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
     const all: CheckEntry[] = checklist.groups
       .flatMap((group) => group.items.map((item): CheckEntry => ({ kind: "check", key: item.id, item })))
       .filter((entry) => entry.item.status !== "excluded")
-      .sort((a, b) => CHECK_RANK[countedAs(a.item.status, a.item.checking)] - CHECK_RANK[countedAs(b.item.status, b.item.checking)]);
+      .sort((a, b) => checkRank(a.item.status, a.item.checking) - checkRank(b.item.status, b.item.checking));
     const pending = all.filter((entry) => entry.item.status !== "ok");
     const passed = all.filter((entry) => entry.item.status === "ok");
     const shown = pending.length > 0 ? pending : passed;
     const folded = pending.length > 0 ? passed : [];
+    const { bar, ...said } = checksSaid(all);
     list.push(
       widget("checklist", shown, {
         folded,
-        ...checksSaid(all, checklist.summary),
+        ...said,
         gist: {
-          bar: checkBar(all.map(({ item }) => item)),
+          bar,
           lines: gistLines(all, 0),
         },
         signature: signatureOf(all, (entry) => (entry.kind === "check" ? entry.item.status : "")),
@@ -1141,9 +1137,8 @@ function CheckSummaryCard({ card, ...props }: SummaryCardProps) {
   const latest = useMemo(() => [...card.summary.lines, ...card.summary.rest].flatMap(({ item }) => (item.kind === "check" ? [{ key: item.key, verdict: item.item.status, checking: item.item.checking, check: item }] : [])), [card]);
   const { rows, turn } = useCheckPlayback(latest);
   const played = useMemo((): Widget => {
-    const counts = { ok: 0, ng: 0, unchecked: 0, excluded: 0 };
-    for (const { check } of rows) counts[check.item.status]++;
-    return { ...card, ...checksSaid(rows.map(({ check }) => check), counts) };
+    const { figure, summary } = checksSaid(rows.map(({ check }) => check));
+    return { ...card, figure, summary };
   }, [card, rows]);
   return <SummaryCard {...props} card={played} turn={turn} />;
 }
@@ -1157,7 +1152,7 @@ function SummaryCard({ taskId, card, label, arrived, turn }: SummaryCardProps & 
   const checks = card.key === "checklist";
   const count = checks ? saidOf(card.figure, "ok", t) : card.count;
   return (
-    <DeskCard taskId={taskId} card={card} label={label} count={count} ng={saidOf(card.figure, "ng", t)}
+    <DeskCard taskId={taskId} card={card} label={label} count={count} ng={saidOf(card.figure, "ng", t)} checking={saidOf(card.figure, "checking", t)}
       fresh={news.length > 0} unlisted={news.some(({ key }) => !lines.some(({ item }) => item.key === key))}
       gear={checks && <CheckCatalogButton taskId={taskId} />}>
       <SummaryLines taskId={taskId} summary={summary} arrived={(key) => arrived(card.key, key)} turn={turn} />
@@ -1486,11 +1481,12 @@ function Caption({ icon, label, count, figure, fresh, end, fold, action }: {
  */
 function GistFigure({ figure, hidden }: { figure: Figure | undefined; hidden: boolean }) {
   const { t } = useTranslation("ui");
-  const ok = saidOf(figure, "ok", t), ng = saidOf(figure, "ng", t);
+  const ok = saidOf(figure, "ok", t), ng = saidOf(figure, "ng", t), checking = saidOf(figure, "checking", t);
   if (!ok) return null;
   return (
     <span data-widget-gist-figure aria-hidden={hidden || undefined} className="flex flex-none items-center gap-2 tabular-nums">
       {ng && <span data-widget-ng>{ng}</span>}
+      {checking && <span data-widget-checking>{checking}</span>}
       <span data-widget-caption-count>{ok}</span>
     </span>
   );
@@ -1571,32 +1567,30 @@ function GistTaskWord({ task }: { task: LookTask }) {
   return <span className="sr-only">{useTaskLook(task).word} </span>;
 }
 
-/** The NG of a check being looked at again: the ring stands where its square was. An NG keeps its place from the start, so that its name wraps the same as the check begins and ends. */
+/** The NG of a check being looked at again: the mark of a check under way stands where its square was. An NG keeps its place from the start, so that its name wraps the same as the check begins and ends. */
 function RecheckedNg({ item }: { item: CheckItem }) {
   const { t } = useTranslation("reader");
   return item.status === "ng" ? <Tag tone="ng-tint" className={item.checking ? undefined : "invisible"}>{t("turns.checklist.status.ng")}</Tag> : null;
 }
 
-/** "OK 2/3", the failed count, and how the checks divide. */
+/** "OK 2/3", how many failed and are being checked, and how the checks divide. */
 function CheckFigure({ checklist }: { checklist: TaskChecklistView }) {
-  const { summary } = checklist;
   const { t } = useTranslation(["ui", "reader"]);
-  const total = countChecks(summary);
+  const counts = countLooks(checklist.groups.flatMap(({ items }) => items)), total = countChecks(checklist.summary);
   return (
     <div data-widget-check-figure>
       <div className="flex items-baseline gap-1">
         <span data-widget-meta>{t("reader:turns.checklist.status.ok")}</span>
         <span data-widget-big className="tabular-nums">
-          {summary.ok}
+          {counts.ok}
           <span data-widget-total>/{total}</span>
         </span>
-        {summary.ng > 0 && (
-          <span data-widget-ng className="ms-auto tabular-nums">
-            {t("inbox.right.ng", { n: summary.ng })}
-          </span>
-        )}
+        <span className="ms-auto flex gap-2 tabular-nums">
+          {counts.ng > 0 && <span data-widget-ng>{t("inbox.right.ng", { n: counts.ng })}</span>}
+          {counts.checking > 0 && <span data-widget-checking>{t("reader:turns.checklist.checking", { n: counts.checking })}</span>}
+        </span>
       </div>
-      <ShareBar data-widget-share parts={checkBar(checklist.groups.flatMap(({ items }) => items))} />
+      <ShareBar data-widget-share parts={checkShares(counts)} />
     </div>
   );
 }

@@ -145,7 +145,7 @@ function TaskWords({ task, work, title }: { task: Task; /** The page's title, no
   const inBand = look.tone === "turn", line = "flex min-w-0 items-baseline gap-2 text-start";
   return <section data-run-report={id} className="mt-6">
     <div className={HEAD_RULE}><h3 data-run-task={id} className={cn(!inBand && LIST_GROUND, "relative m-0 grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 py-2 text-xs")}>
-      {own ? <Icon name={look.tone === "working" ? "pending" : look.icon} className={cn("size-4", TONE[look.tone], look.tone === "working" && "motion-safe:animate-spin-slow")} /> : <span />}
+      {own ? <Icon name={look.tone === "working" ? "underway" : look.icon} className={cn("size-4", TONE[look.tone])} /> : <span />}
       {inBand ? <span className={line}>{words}</span> : <><button type="button" className={cn(line, "cursor-pointer", ROW_COVER)} onClick={() => followTask(id)}>{words}</button>
         <Icon name="right" className="size-3.5 text-muted" /></>}
     </h3></div>

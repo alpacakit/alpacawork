@@ -35,7 +35,7 @@ import { useViewerReading } from "./viewer/reading";
 import { VerdictSquare } from "./VerdictSquare";
 import { OPEN_TINT, ROW_THUMB } from "./deliverable-look";
 import { STAGE_HISTORY_SPLIT } from "@/components/ui/reading";
-import { CHECK_TONE, checkTone, lookOf, type CheckLook } from "@/components/ui/check-look";
+import { CHECK_TONE, lookOf, type CheckLook } from "@/components/ui/check-look";
 import { CheckMark } from "@/components/ui/check-mark";
 import { DisclosureBody } from "@/components/ui/disclosure";
 
@@ -57,7 +57,7 @@ function StatusRow({ look, result }: { look: CheckLook; result?: { words: string
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-sm font-semibold">
           <CheckMark look={look} className="size-4" />
-          <span className={checkTone(look)}>{result?.words ?? t(`turns.checklist.status.${look}`)}</span>
+          <span className={CHECK_TONE[look]}>{result?.words ?? t(`turns.checklist.status.${look}`)}</span>
         </span>
         {result?.about}
       </div>

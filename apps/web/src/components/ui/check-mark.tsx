@@ -3,20 +3,15 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { canAnimate, duration, easing, reducedMotion } from "@/lib/motion";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
-import { CHECK_MARK, checkTone, type CheckLook } from "./check-look";
+import { CHECK_MARK, CHECK_TONE, type CheckLook } from "./check-look";
 import { Icon } from "./icon";
-
-/** Every ring turns from the same moment, so rings one under another turn as one and a ring drawn anew goes on where it was. */
-const turnTogether = (ring: Element | null) => { for (const turning of ring?.getAnimations?.() ?? []) turning.startTime = 0; };
 
 function Glyph({ look, square, className }: { look: CheckLook; square?: "sm"; className?: string }) {
   if (look === "ok" || look === "ng") return <VerdictSquare kind={look} size={square} />;
-  // The turning ring every work under way has (automations' ResultMark).
-  if (look === "checking") return <span ref={turnTogether} className="inline-flex flex-none text-working motion-safe:animate-spin-slow"><Icon name="pending" aria-hidden="true" className={className} /></span>;
-  return <Icon name={CHECK_MARK[look]} aria-hidden="true" className={cn(className, checkTone(look))} />;
+  return <Icon name={CHECK_MARK[look]} aria-hidden="true" className={cn(className, CHECK_TONE[look])} />;
 }
 
-/** Only a verdict grows into place and shrinks out of it: a ring and the circle it takes the place of are one shape. */
+/** Only a verdict grows into place and shrinks out of it: the circles take each other's place as one shape. */
 const small = (look: CheckLook) => look === "ok" || look === "ng" ? { transform: "scale(0.6)" } : {};
 
 /**

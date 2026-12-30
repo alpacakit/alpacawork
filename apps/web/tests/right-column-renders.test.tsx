@@ -288,7 +288,7 @@ test("switching tasks keeps the rail's icons in place without the figures of the
   seedHistory(both);
   seedAutomations(screenData(both), listOf([]));
   queryClient.setQueryData(["task-history", root, "T1"], (held: { pages: object[] }) => ({ ...held, pages: [{ ...held.pages[0], checklist: "c1" }] }));
-  queryClient.setQueryData(["history-checklist", root, "T1"], { of: "c1", checklist: { summary: { unchecked: 1, ok: 2, ng: 0, excluded: 0 }, senders: {}, groups: [] } });
+  queryClient.setQueryData(["history-checklist", root, "T1"], { of: "c1", checklist: { summary: { unchecked: 1, ok: 2, ng: 0, excluded: 0 }, senders: {}, groups: [{ path: null, items: (["ok", "ok", "unchecked"] as const).map((status, at) => ({ id: `C${at + 1}`, text: `Check ${at + 1}`, status, checking: null, source: { kind: "none" }, deliverables: [], log: [] })) }] } });
   queryClient.removeQueries({ queryKey: ["task", root, "T2"] });
   let refuse!: (answer: Response) => void;
   vi.spyOn(globalThis, "fetch").mockImplementation((url) => new Promise((resolve) => { if (String(url).includes("/task/view")) refuse = resolve; }));

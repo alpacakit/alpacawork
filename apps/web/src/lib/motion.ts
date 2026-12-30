@@ -1433,11 +1433,11 @@ export const MADE_ROOM = 0.6;
 /**
  * The items of a line (`box`'s own, then what stands after it, the line's end included: `data-line-info` marks what the end
  * stands after) when what they say changes (`words`): a new one fades in where it lands, once the others have made room,
- * and the rest glide there from where they were. A `data-line-part` in an item comes the same way, and moves with its item. Reduced motion: nothing glides.
+ * and the rest glide there from where they were. Reduced motion: nothing glides.
  */
 export function useLineMove(box: RefObject<HTMLElement | null>, words: string) {
   const drawn = useRef(words), before = useRef<Map<Element, DOMRect> | null>(null);
-  const spots = (line: HTMLElement) => new Map([...line.children, ...line.querySelectorAll("[data-line-part]"), ...after(line), ...after(line.closest("[data-line-info]"))].map(item => [item, item.getBoundingClientRect()]));
+  const spots = (line: HTMLElement) => new Map([...line.children, ...after(line), ...after(line.closest("[data-line-info]"))].map(item => [item, item.getBoundingClientRect()]));
   if (drawn.current !== words && !before.current && box.current) before.current = spots(box.current);
   useLayoutEffect(() => {
     const was = before.current, line = box.current;
@@ -1450,7 +1450,7 @@ export function useLineMove(box: RefObject<HTMLElement | null>, words: string) {
       const from = was.get(item);
       if (!from) { if (to.width) come.push(item); continue; }
       const x = from.left - to.left, y = from.top - to.top;
-      if (still || item.matches("[data-line-part]") || !from.width || !to.width || Math.abs(x) < 1 && Math.abs(y) < 1) continue;
+      if (still || !from.width || !to.width || Math.abs(x) < 1 && Math.abs(y) < 1) continue;
       glides = true;
       item.animate([{ translate: `${x}px ${y}px` }, { translate: "0 0" }], pace);
     }

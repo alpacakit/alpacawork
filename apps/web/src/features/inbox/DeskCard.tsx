@@ -14,6 +14,8 @@ type DeskCardProps = {
   count?: ReactNode;
   /** How many of its checks fail, said after the count on a computer. */
   ng?: string;
+  /** How many of them are being checked now, said after that. */
+  checking?: string;
   /** Said in place of the count while the card stands folded on a computer. */
   brief?: ReactNode;
   /** It holds a record the reader has yet to see, which it says while folded, and unfolded too when none of its lines is that record. */
@@ -39,7 +41,7 @@ type DeskCardProps = {
  * card to that line and back, for every task (overview-layout.ts). The tab that has all of it opens from a mark of its
  * own beside it; a card that is only its heading has nothing to fold, so there the whole line opens the tab.
  */
-export function DeskCardFrame({ card, label, count, ng, brief, fresh, unlisted, action, gear, active, openTab, bodyOpensTab, onPress, children }: DeskCardProps) {
+export function DeskCardFrame({ card, label, count, ng, checking, brief, fresh, unlisted, action, gear, active, openTab, bodyOpensTab, onPress, children }: DeskCardProps) {
   const { t } = useTranslation("ui");
   const id = useId();
   const kept = useCardFolded(card.key);
@@ -56,10 +58,11 @@ export function DeskCardFrame({ card, label, count, ng, brief, fresh, unlisted, 
               a brief the name keeps its own width, so the line stands still while the brief's room opens and closes. */}
           <span className={cn("flex flex-wrap items-center gap-x-2", brief ? "max-w-full flex-none" : "min-w-0")}>
             <span title={label} className="min-w-0 max-w-full truncate text-sm font-semibold text-ink">{label}</span>
-            {(counted !== undefined || !!ng) && (
+            {(counted !== undefined || !!ng || !!checking) && (
               <span className="flex min-w-0 items-center gap-x-2 tabular-nums">
                 {counted !== undefined && <span data-widget-caption-count className="min-w-0 truncate">{counted}</span>}
                 {ng && <span data-widget-ng className="flex-none">{ng}</span>}
+                {checking && <span data-widget-checking className="flex-none">{checking}</span>}
               </span>
             )}
           </span>

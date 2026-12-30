@@ -172,6 +172,14 @@ test("a folded card names what needs attention first, two at most, or its newest
   expect(named(checks)).toEqual(["c2", "c4"]);
   expect(gistOf({ checklist: checklistView(["ok", "unchecked"]) }, "checklist").lines).toEqual([]);
 
+  // One failed is checked again: the bar and the figure say it as its mark does, and it keeps its place and its name here.
+  const again = checklistView(["ok", "ng", "unchecked", "ng"]);
+  Object.assign(again.groups.flatMap(({ items }) => items)[1]!, { checking: "R7" });
+  const rechecked = widgetsOf(baseFacts({ checklist: again })).find((w) => w.key === "checklist")!;
+  expect(rechecked.gist!.bar!.map(({ tone, share }) => `${tone} ${share}`)).toEqual(["ok 1", "ng 1", "checking 1", "unchecked 1"]);
+  expect(rechecked.figure).toMatchObject({ value: "1", tone: "ng", says: [{ of: "ok", n: "1/4" }, { of: "ng", n: "1" }, { of: "checking", n: "1" }] });
+  expect(named(rechecked.gist!)).toEqual(["c2", "c4"]);
+
   // Deliverables: one with a failed verdict comes before a newer one; a dropped one's verdict asks for nothing.
   const deliverable = (id: string, updated_at: string, extra: Partial<NonNullable<WidgetFacts["deliverableEntities"]>[number]> = {}) => ({
     id, name: id, note: "", updated_at, latest: 1, change: null, thumbnail: null, for_item: null, dropped_at: null, drop_reason: null, labels: [], parts: [], ...extra,
