@@ -203,7 +203,7 @@ type RuleWrite = { changeId?: string; actor?: unknown; caller: Caller };
 type RuleBatchWrite = (RuleWrite & { reason?: string; systemReason?: never })
   | { changeId?: string; actor: { kind: 'system' }; caller?: never; reason?: never; systemReason: ReturnType<typeof systemChangeReason> };
 type RulePatch = Partial<ModelRuleOrder>;
-type RuleEdit = ModelRuleEdit | (Omit<Extract<ModelRuleEdit, { content: unknown }>, 'content'> & { patch: RulePatch });
+type RuleEdit = ModelRuleEdit | (Omit<Extract<ModelRuleEdit, { to: number }>, 'to'> & { patch: RulePatch });
 type ViewCache = {
   catalogs: Map<string | null, ReturnType<typeof catalogView>>;
 };
