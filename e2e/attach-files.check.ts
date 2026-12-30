@@ -3,6 +3,8 @@ import { test, expect, open, openCoordinator } from './fixtures.ts';
 import { configureCoordinator, readyCoordinator, foldConversation } from './coordinator-fixture.ts';
 import { coordinatorMessage, coordinatorCompleted } from './coordinator-completion.ts';
 import { writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import type { Page } from '@playwright/test';
 import type { Runtime } from './server.ts';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGNgYGD4DwABBAEAwS2OUAAAAABJRU5ErkJggg==', 'base64');
@@ -38,6 +40,51 @@ test('coordinator attachments survive reload, open in its viewer and reach the a
   await expect(page.locator('[data-coordinator-panel] [data-ask-answer]')).toHaveCount(1);
   const answer = JSON.parse((await page.locator('[data-coordinator-panel] [data-ask-answer]').textContent())!);
   expect(answer.prompt).toContain('these two'); expect(answer.prompt).toContain('shot.png'); expect(answer.prompt).toContain('notes.txt'); expect(answer.attachmentBytes).toEqual({ 'shot.png': PNG.length, 'notes.txt': Buffer.byteLength('Note') });
+});
+
+test('an SVG shows as a picture before and after it is sent, and nothing written in it runs or loads', async ({ page, runtime }) => {
+  const asked: string[] = [];
+  const outside = createServer((request, response) => { asked.push(request.url!); response.end(); });
+  await new Promise<void>(resolve => outside.listen(0, '127.0.0.1', resolve));
+  try {
+    const away = `http://127.0.0.1:${(outside.address() as AddressInfo).port}`;
+    // Its own style draws it green. A script that ran would turn it red, and anything it loads asks the server above.
+    const attack = `document.querySelector('rect').setAttribute('style','fill:#f00');fetch('${away}/script')`;
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="400" height="300" viewBox="0 0 400 300" onload="${attack}">
+      <style>@import url('${away}/import'); rect { fill: #0a0 } text { font-family: away } @font-face { font-family: away; src: url('${away}/font') }</style>
+      <rect width="400" height="300"/><script>${attack}</script><script href="${away}/script-file"/><text x="4" y="290">a</text>
+      <image href="${away}/image" width="9" height="9"/><image xlink:href="${away}/xlink" width="9" height="9"/><use href="${away}/use#a"/>
+      <foreignObject width="9" height="9"><div xmlns="http://www.w3.org/1999/xhtml"><img src="${away}/html-image" onerror="${attack}"/><iframe src="${away}/frame"/>
+        <meta http-equiv="refresh" content="0;url=${away}/refresh"/></div></foreignObject></svg>`;
+    /** The colour at the centre of a screenshot. */
+    const centre = (shot: Buffer) => page.evaluate(async src => {
+      const image = new Image(); image.src = src; await image.decode();
+      const canvas = document.createElement('canvas'); canvas.width = image.width; canvas.height = image.height;
+      const context = canvas.getContext('2d')!; context.drawImage(image, 0, 0);
+      return [...context.getImageData(image.width >> 1, image.height >> 1, 1, 1).data];
+    }, `data:image/png;base64,${shot.toString('base64')}`);
+    const green = [0, 170, 0, 255];
+    await begin(page, runtime); await input(page).press('End'); await page.keyboard.insertText('Look at this drawing');
+    await upload(page, [{ name: 'drawing.svg', mimeType: 'image/svg+xml', buffer: Buffer.from(svg) }]);
+    await expect(card(page).locator('[data-attachment-state=saved]')).toHaveCount(1);
+    await expect.poll(async () => centre(await card(page).locator('[data-attachment=drawing\\.svg] img').screenshot())).toEqual(green);
+    const sent = coordinatorMessage(page);
+    await expect(card(page).getByRole('button', { name: /^Coordinator AI: / })).toBeVisible();
+    await card(page).locator('[data-ask-send]').click();
+    const { id } = await coordinatorCompleted(page, runtime, await sent);
+    const served = page.locator(`[data-coordinator-panel] [data-coordinator-message="${id}"]:not([data-coordinator-local]) [data-coordinator-files] img`);
+    await expect.poll(async () => centre(await served.screenshot())).toEqual(green);
+    const address = await served.evaluate((image: HTMLImageElement) => image.src);
+    await served.click();
+    const large = page.locator('[data-image-slider-large]');
+    await expect.poll(async () => centre(await large.screenshot())).toEqual(green);
+    const tab = await page.context().newPage();
+    expect((await tab.goto(address))!.headers()['content-type']).toBe('image/svg+xml');
+    await tab.waitForTimeout(500); // Room for a script or a request to come late.
+    expect(await centre(await tab.screenshot({ clip: { x: 0, y: 0, width: 400, height: 300 } }))).toEqual(green);
+    await tab.close();
+    expect(asked).toEqual([]);
+  } finally { await new Promise(resolve => outside.close(resolve)); }
 });
 
 test('uncertain send reloads with the same ID, words, files and selection; a new share goes to the next draft meanwhile', async ({ page, runtime }) => {
