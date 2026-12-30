@@ -459,7 +459,7 @@
       "placeholder": "Tire dúvidas ou peça mudanças nas configurações aqui",
       "ai": {
         "setup": {
-          "label": "Consultar combinação de IA",
+          "label": "Consultar combinação de agentes",
           "words": "Faço principalmente design e implementação de código. Sugira uma combinação de IA coordenadora e de tarefas entre as disponíveis, explique o motivo e como a troca afeta todos no servidor."
         },
         "fallback": {
@@ -945,18 +945,18 @@
       "try": "Testar"
     },
     "leads": {
-      "general": "Configure o que vale para todo o alpacawork: a aparência da tela, o comportamento dos agentes, o envio de dados de uso e a conexão deste servidor.",
+      "general": "Configure o que vale para todo o alpacawork: o idioma e o tema, os limites de tempo e de quantidade de agentes em execução, o envio de dados de uso e mais.",
       "ai": "Configure os agentes que o alpacawork utiliza e os modelos deles. Os modelos ativados aqui podem ser atribuídos a cada tipo de trabalho em <models>{{models}}</models>. Você também pode indicar um diretamente em uma solicitação.",
       "models": "Escolha o modelo da IA coordenadora e o de cada tipo de trabalho, como implementação ou pesquisa. Você pode escolher entre os modelos ativados em <ai>{{ai}}</ai>. Para usar outros em um projeto, abra as configurações dele em <projects>{{projects}}</projects>.",
       "skills": "Instale e atualize skills que melhoram a forma como os agentes trabalham ou ampliam o que eles conseguem fazer. Os agentes usam as skills instaladas quando o trabalho pede.",
-      "snippets": "Salve as instruções que você usa com frequência. Para inserir uma, digite {{mark}} e a chave dela no campo de mensagem.",
-      "checks": "Registre, em cada projeto, as condições que os agentes conferem antes de terminar um trabalho. As verificações são usadas nas tarefas a que se aplicam, e os agentes corrigem o que não as atende antes de relatar.",
+      "snippets": "Salve as instruções que você usa com frequência. Para inserir uma, digite {{mark}} no campo de mensagem e continue digitando.",
+      "checks": "Registre as condições que os agentes conferem antes de terminar um trabalho. As verificações são usadas nas tarefas a que se aplicam, e os agentes corrigem o que não as atende antes de relatar.",
       "policy": "Escreva como os agentes devem trabalhar e o que não devem fazer. Você pode escrever uma política comum a todos os projetos e outra para cada projeto.",
       "projects": "Escolha um projeto para configurar nome, pasta de trabalho, política, atribuição de modelos, notificações e mais.",
       "notifications": "Configure as notificações no PC ou no celular sobre tarefas concluídas, perguntas e mais. Registre os dispositivos que as recebem e escolha o que notificar e em quais horários. Essas opções valem para todos os dispositivos registrados.",
       "apps": "Abra no celular o alpacawork que está rodando no seu PC. Siga as etapas abaixo para ver tarefas, enviar solicitações e receber notificações também quando estiver fora.",
       "host": "Veja a carga do PC em que o alpacawork está rodando e os agentes ativos. Quando a carga estiver alta, reduza “{{parallel}}” em “{{advanced}}”, na aba <general>{{general}}</general>, para que menos agentes trabalhem ao mesmo tempo.",
-      "update": "Veja a versão do alpacawork e atualize para uma nova."
+      "update": "Atualize o alpacawork e as skills que vêm com ele para uma nova versão. Você também pode ver a versão atual."
     }
   },
   "telemetry": {

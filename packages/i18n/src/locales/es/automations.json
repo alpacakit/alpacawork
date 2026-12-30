@@ -56,6 +56,7 @@
     "stopping": "Deteniéndose"
   },
   "band": {
+    "agentSettings": "Abrir la configuración de agentes",
     "aiUnavailable": "No se pudo usar {{ai}}.",
     "awaitingTitle": "Hay una versión nueva ({{time}})",
     "beforeTitle": "Antes de activarla",

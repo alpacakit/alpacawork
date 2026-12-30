@@ -54,6 +54,7 @@
     "stopping": "停止中"
   },
   "band": {
+    "agentSettings": "エージェントの設定を開く",
     "aiUnavailable": "{{ai}} を利用できませんでした。",
     "awaitingTitle": "新しい版があります（{{time}}）",
     "beforeTitle": "有効にする前に",

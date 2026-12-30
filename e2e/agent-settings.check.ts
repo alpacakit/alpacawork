@@ -93,7 +93,7 @@ test('a model added in the settings is kept, offered when asking, and given to t
   expect(corner.painted).toBe(true);
   expect(corner.top).toBeCloseTo(corner.side, 0);
   expect(corner.radius).toBeCloseTo(corner.frame - corner.side, 0);
-  // The Models tab's bar stands at all times, and says so once everything is saved.
+  // The Model assignment tab's bar stands at all times, and says so once everything is saved.
   await expect(save(page)).toBeDisabled();
   await page.getByRole('button', { name: 'Edit "Coordinator AI"', exact: true }).click();
   await page.locator('[data-ai-stack="coordinator"]').getByLabel('Primary: Model').selectOption('my-model');

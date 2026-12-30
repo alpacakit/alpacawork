@@ -54,6 +54,7 @@
     "stopping": "正在停止"
   },
   "band": {
+    "agentSettings": "打开智能体设置",
     "aiUnavailable": "无法使用 {{ai}}。",
     "awaitingTitle": "有新版本（{{time}}）",
     "beforeTitle": "开启之前",

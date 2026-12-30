@@ -55,6 +55,7 @@
     "stopping": "Stopping"
   },
   "band": {
+    "agentSettings": "Open agent settings",
     "aiUnavailable": "Could not use {{ai}}.",
     "awaitingTitle": "New version available ({{time}})",
     "beforeTitle": "Before turning it on",
