@@ -112,7 +112,7 @@ test('a reviewer\'s OK counts as overturned only when a later review of the same
 
 test('a rule is judged by the Runs it chose the AI for since it last changed, and names the model its alias last meant', () => {
   const version = { key: { kind: 'order', project: 'P2', coordinator: false, work: 'W1', target: null }, createdAt: new Date(100).toISOString(),
-    content: { prefix: [{ agent: 'claude', values: { model: 'opus', effort: 'medium' } }], exclude: [], preferTo: [] } } as unknown as ModelRuleVersion;
+    content: { prefix: [{ agent: 'claude', values: { model: 'opus', effort: 'medium' } }], preferTo: [] } } as unknown as ModelRuleVersion;
   const of = (id: string, started: number, model: string, fields: object) => ({ run: run(id, started, { model, effort: 'medium' }), selected: 'opus',
     model: `${model}(medium)`, named: false, later: started >= 100, decision: null, ...fields });
   const [row] = ruleRows([{ key: 'W1@P2', work: 'W1', version, runs: [of('R1', 50, 'opus-old', { decision: 'fix' }),

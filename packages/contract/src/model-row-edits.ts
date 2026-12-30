@@ -5,7 +5,7 @@ import {
 } from './model-rules.js';
 
 export const modelRuleId = (key: ModelRuleKey) => JSON.stringify(modelRuleKeySchema.parse(key));
-export const emptyModelOrder: ModelRuleOrder = { prefix: [], exclude: [], preferTo: [] };
+export const emptyModelOrder: ModelRuleOrder = { prefix: [], preferTo: [] };
 export const clearedModelOrder: ModelRuleOrder = { ...emptyModelOrder, cleared: true };
 
 export function modelEditStamp(key: ModelRuleKey, view?: ModelRuleView) {

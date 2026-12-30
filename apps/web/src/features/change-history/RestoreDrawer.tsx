@@ -1,4 +1,4 @@
-import type { HistoryEntry, HistoryRestoreInput, HistoryRestorePlan } from "@alpacawork/contract";
+import { modelRuleKeySchema, type HistoryEntry, type HistoryRestoreInput, type HistoryRestorePlan } from "@alpacawork/contract";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -11,12 +11,13 @@ import { ITEM_LABEL } from "@/components/ui/summary-grid";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Tag } from "@/components/ui/tag";
 import { ChangeReasonField, changeReasonText } from "@/components/settings/ChangeReasonField";
-import { errorText } from "@/data/client";
+import { ApiError, errorText } from "@/data/client";
 import { useSendDisabled } from "@/data/send-wait";
 import { formatLogTime } from "@/domain/time";
 import { automationAddress } from "@/domain/viewer-target";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
+import { parseModelSaveRefusal } from "@/features/panels/model-draft";
 import { FieldDiffList } from "./FieldDiffList";
 import { useProjectNames, useRestoreApply, useRestorePlan } from "./data";
 import {
@@ -32,6 +33,7 @@ import {
 } from "./format";
 import { isRestoreConflict, linesAcrossDays } from "./grouping";
 import { GitRefName } from "./LineRow";
+import { ModelRestoreFailure } from "./ModelRestoreFailure";
 
 type PlanItem = HistoryRestorePlan["items"][number];
 
@@ -143,6 +145,12 @@ export function RestoreDrawer({
     );
   };
 
+  const [sent, ...others] = apply.variables?.items ?? [];
+  const only = sent && !others.length ? allItems.find((item) => item.entry.seq === sent.seq)?.entry.target : undefined;
+  const refusal = apply.error instanceof ApiError
+    ? parseModelSaveRefusal(apply.error.detail, only?.kind === "model-rule" ? modelRuleKeySchema.parse(JSON.parse(only.id)) : undefined)
+    : undefined;
+
   const heading =
     request.mode === "point" ? t("restore.titlePoint") : t("restore.titleUndo");
   const subtitle = anchorEntry
@@ -188,7 +196,10 @@ export function RestoreDrawer({
             />
           )}
 
-          {apply.isError && !conflictNotice && (
+          {apply.isError && !conflictNotice && (refusal ? (
+            <ModelRestoreFailure refusal={refusal} scope={anchorEntry?.project ?? null} title={t("restore.applyFailed")}
+              onLeave={onClose} onOpenView={onOpenView} />
+          ) : (
             <Message
               data-change-restore-error
               tone="error"
@@ -196,7 +207,7 @@ export function RestoreDrawer({
               title={t("restore.applyFailed")}
               description={errorText(apply.error)}
             />
-          )}
+          ))}
 
           {writeDisabled && (
             <Message
@@ -367,7 +378,9 @@ function RestoreItemRow({
     effect === "remove"
       ? item.entry.target.kind === "automation"
         ? t("restore.effect.removeAutomation")
-        : t("restore.effect.removeCheck")
+        : item.entry.target.kind === "model-rule"
+          ? t("restore.effect.removeModelRule")
+          : t("restore.effect.removeCheck")
       : effect === "clear-policy"
         ? t("restore.effect.clearPolicy")
         : effect === "recreate"
@@ -412,7 +425,7 @@ function RestoreItemRow({
 
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-muted">
               <span>{kindLabel(t, item.entry.target.kind)}</span>
-              <span className="font-mono tabular-nums">{item.entry.target.id}</span>
+              {item.entry.target.kind !== "model-rule" && <span className="font-mono tabular-nums">{item.entry.target.id}</span>}
               <span className="tabular-nums">
                 {formatLogTime(new Date(item.entry.at).toISOString(), i18n.language)}
               </span>

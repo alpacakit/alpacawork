@@ -41,7 +41,8 @@ export function rootChanges(loaded: ServerSettings, draft: ServerDraft, before =
     const stamp = loaded.modelRoots[kind];
     return [{
       key: { kind: 'order', project: null, coordinator: kind === 'coordinator', work: null, target: null },
-      expectedVersion: stamp.latestVersion, expectedActiveVersion: stamp.activeVersion, prefix,
+      expectedVersion: stamp.latestVersion, expectedActiveVersion: stamp.activeVersion,
+      content: { prefix, preferTo: [] },
     }];
   });
 }

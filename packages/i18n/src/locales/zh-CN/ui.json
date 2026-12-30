@@ -11,8 +11,8 @@
   "clearSearch": "清除搜索",
   "coordinatorCard": {
     "ai": {
-      "label": "协调员 AI：{{ai}}。",
-      "none": "未设置协调员 AI，无法发送。",
+      "label": "协调员：{{ai}}。",
+      "none": "未设置协调员的模型，无法发送。",
       "settings": "打开 AI 设置",
       "setUp": "设置 AI"
     },
@@ -51,7 +51,7 @@
       "waiting": "下一次回复后显示"
     },
     "conversationChanged": "对话已切换",
-    "coordinatorAiChanged": "未发送：协调员 AI 已变更。请确认技能后重新发送。",
+    "coordinatorAiChanged": "未发送：协调员的模型已变更。请确认技能后重新发送。",
     "copyAnswer": "复制回复",
     "deliveryRefused": "智能体未能接收这条消息，消息仍在排队。",
     "done": "完成任务",

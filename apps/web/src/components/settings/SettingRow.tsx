@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Label } from '@/components/ui/label';
 import { FieldError, FieldHint } from '@/components/ui/field';
+import { CapCentred } from '@/components/ui/text-mark';
 import { cn } from '@/lib/utils';
 import { SettingOriginRoom } from './SettingOrigin';
 
@@ -37,19 +38,20 @@ const LAYOUT = {
 export type SettingRowLayout = keyof typeof LAYOUT;
 
 /**
- * One setting: its name, an optional hint, whose value it holds (`origin`, a SettingOrigin; null keeps its line's room, so no row moves when it comes), a status (saving…), the control, and an error under them. The list the row stands in
+ * One setting: its name, an info mark right after it (`help`), an optional hint, whose value it holds (`origin`, a SettingOrigin; null keeps its line's room, so no row moves when it comes), a status (saving…), the control, and an error under them. The list the row stands in
  * draws the lines between rows and says how much room the row keeps at its sides (SettingList).
  */
-export function SettingRow({ id, label, hint, origin, status, error, className, group, layout = 'control', children }: {
-  id: string; label: ReactNode; hint?: ReactNode; origin?: ReactNode; status?: string; error?: ReactNode; className?: string; group?: boolean;
+export function SettingRow({ id, label, help, hint, origin, status, error, className, group, layout = 'control', children }: {
+  id: string; label: ReactNode; help?: ReactNode; hint?: ReactNode; origin?: ReactNode; status?: string; error?: ReactNode; className?: string; group?: boolean;
   layout?: SettingRowLayout; children?: ReactNode;
 }) {
   const { row, words, body } = LAYOUT[layout];
+  const name = group ? <span id={`${id}-label`} className="block text-base font-normal [word-break:auto-phrase] narrow:min-w-0">{label}</span>
+    : <Label id={`${id}-label`} htmlFor={id} className="block font-normal [word-break:auto-phrase] narrow:min-w-0">{label}</Label>;
   return <div data-slot="setting-row" className={cn(SETTING_ROW_SIZE, 'row-inset grid content-center gap-x-6 narrow:gap-x-4', row, className)}>
     <div className={cn('min-w-0', words)}>
       {origin === null && <SettingOriginRoom />}
-      {group ? <span id={`${id}-label`} className="block text-base font-normal [word-break:auto-phrase] narrow:min-w-0">{label}</span>
-        : <Label id={`${id}-label`} htmlFor={id} className="block font-normal [word-break:auto-phrase] narrow:min-w-0">{label}</Label>}
+      {help ? <div className="flex min-w-0 items-baseline gap-2">{name}<CapCentred>{help}</CapCentred></div> : name}
       {(hint || origin || status) && <div>
         {hint && <FieldHint id={`${id}-hint`} className="mt-type-close">{hint}</FieldHint>}
         {origin}

@@ -39,7 +39,7 @@ const ready: AgentAvailability = { command: '/bin/x', version: null, candidates:
  * A test-only workspace whose agents are listed claude (offering a low effort), then codex (not offering one). The saved
  * tasks' stack starts on claude unless another order is given, or is absent when the order is null; the input's is absent.
  */
-async function workspace(order: readonly ('claude' | 'codex')[] | null = ['claude', 'codex']) {
+async function workspace(order: readonly ('claude' | 'codex')[] | null = ['claude', 'codex'], codexOn = true) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-setup-stack-')));
   roots.push(root);
   initializeControlFixture(root);
@@ -53,7 +53,7 @@ async function workspace(order: readonly ('claude' | 'codex')[] | null = ['claud
       : { model: 'gpt-6.2-sol', effort: 'high', fast: null };
     return { agent, values };
   });
-  writeFixtureAgentConfig(join(root, 'config.yaml'), { limits: { parallel: 4 }, agents: { claude, codex } }, { tasks });
+  writeFixtureAgentConfig(join(root, 'config.yaml'), { limits: { parallel: 4 }, agents: { claude, codex: { ...codex, enabled: codexOn } } }, { tasks });
   return root;
 }
 
@@ -108,10 +108,17 @@ test('the first AI chosen in setup is row 1 of the tasks\' stack and the agent a
   expect(await leaveSetup(await workspace(), { claude: false, codex: false }, null)).toEqual({ stack: ['claude', 'codex'], coordinator: [], offered: null, admitted: null });
 });
 
+test('setup adds to a default that names agents only the ones it switches on', async () => {
+  // Codex was enabled and left out of the default: it stays out.
+  expect(await leaveSetup(await workspace(['claude']), { claude: true, codex: true }, 'claude')).toMatchObject({ stack: ['claude'] });
+  // Codex was switched off: turning it on puts it after the ones already named.
+  expect(await leaveSetup(await workspace(['claude'], false), { claude: true, codex: true }, 'claude')).toMatchObject({ stack: ['claude', 'codex'] });
+});
+
 test("the first message takes the saved default model at low effort when the coordinator order is unset", async () => {
   const root = await workspace(null);
   const left = await leaveSetup(root, { claude: true, codex: true }, 'claude');
-  expect(left.stack).toEqual(['claude']);
+  expect(left.stack).toEqual(['claude', 'codex']);
   expect(left.coordinator).toEqual([]);
   expect(left.admitted).toMatchObject({ agent: 'claude', values: { model: 'fable', effort: 'low' } });
 });
