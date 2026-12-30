@@ -134,7 +134,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
       </SettingList>
       <div className="mt-6" />
       <ProjectPolicySection row={{ opened: focus === "policy" }} project={project} projects={projects} problem={policyProblem} onProblemSettled={() => setPolicyProblem(null)} />
-      {views ? <SchemaFields heading={fieldsHeading} fields={fields} own={draft.ownFields ?? false} savedOwn={base.draft.ownFields} views={views} inheritedFrom={inheritedFrom}
+      {views ? <SchemaFields heading={fieldsHeading} fields={fields} own={draft.ownFields ?? false} saved={base.draft.ownFields ? base.draft.fields : null} views={views} inheritedFrom={inheritedFrom}
         inherited={inheritedFields}
         onChange={(next, own) => { form.setValue("fields", next, { shouldDirty: true }); form.setValue("ownFields", own, { shouldDirty: true }); }} />
         : <SettingSection {...fieldsHeading} spaced>

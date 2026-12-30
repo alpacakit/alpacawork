@@ -371,7 +371,7 @@
     "creating": "正在创建…",
     "cwd": "工作文件夹",
     "description": "把任务、目标和智能体归在一起。",
-    "fieldsNote": "AI 在每个任务中写下、并传给执行任务的 AI 的内容。在这里决定要写哪些字段以及顺序。",
+    "fieldsNote": "AI 在每个任务中写下、并传给执行任务的 AI 的内容。在这里决定要写哪些字段以及顺序，其中的项目也会使用。",
     "gone": "此项目已不在列表中。",
     "inherited": "从上级继承的准则和简介（有冲突时，以离此项目最近的准则为准）",
     "locationInherits": "留空时，智能体使用父项目的 {{path}}。",
@@ -1313,6 +1313,6 @@
     "onlyTarget": "仅此项目的分配",
     "otherwiseDiffers": "{{value}}（其他设置不同）",
     "withFallback": "{{first}}，不可用时：{{models}}",
-    "withoutFallback": "仅 {{first}}"
+    "withoutFallback": "{{first}}，未指定备用 AI"
   }
 }

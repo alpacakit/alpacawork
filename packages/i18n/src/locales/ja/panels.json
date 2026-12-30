@@ -371,7 +371,7 @@
     "creating": "作成中…",
     "cwd": "作業フォルダ",
     "description": "タスク・目標・エージェントをまとめる単位です。",
-    "fieldsNote": "AI がタスクごとに書き、作業する AI に渡す内容です。書く項目と順番をここで決めます。",
+    "fieldsNote": "AI がタスクごとに書き、作業する AI に渡す内容です。書く項目と順番をここで決め、配下のプロジェクトにも使います。",
     "gone": "このプロジェクトは一覧にありません。",
     "inherited": "上から受け継ぐ方針と概要（食い違うときは、このプロジェクトに近い方針が優先されます）",
     "inheritedError": "「{{title}}」を読み込めませんでした。",
@@ -1313,6 +1313,6 @@
     "onlyTarget": "このプロジェクトだけの割り当て",
     "otherwiseDiffers": "{{value}}（ほかの設定に違いあり）",
     "withFallback": "{{first}}、使えないとき: {{models}}",
-    "withoutFallback": "{{first}} だけ"
+    "withoutFallback": "{{first}}、使えないときの指定なし"
   }
 }

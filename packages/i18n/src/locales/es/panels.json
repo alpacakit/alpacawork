@@ -381,7 +381,7 @@
     "creating": "Creando…",
     "cwd": "Carpeta de trabajo",
     "description": "Agrupa tareas, un objetivo y agentes.",
-    "fieldsNote": "Lo que las IA escriben en cada tarea y pasan a las IA que trabajan en ella. Elige qué campos escriben y en qué orden.",
+    "fieldsNote": "Lo que las IA escriben en cada tarea y pasan a las IA que trabajan en ella. Elige qué campos escriben y en qué orden. Los proyectos que contiene también los usan.",
     "gone": "Este proyecto ya no está en la lista.",
     "inherited": "Políticas y resúmenes heredados (si se contradicen, prevalece la política más cercana a este proyecto)",
     "locationInherits": "Si se deja vacía, los agentes usan {{path}} del proyecto superior.",
@@ -1353,6 +1353,6 @@
     "onlyTarget": "IA asignada solo en este proyecto",
     "otherwiseDiffers": "{{value}} (otros ajustes son distintos)",
     "withFallback": "{{first}}; si no está disponible: {{models}}",
-    "withoutFallback": "solo {{first}}"
+    "withoutFallback": "{{first}}, sin alternativa definida"
   }
 }

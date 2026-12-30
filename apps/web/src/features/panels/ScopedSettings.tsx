@@ -20,7 +20,7 @@ import { SCOPED_LIMIT_KEYS, readScopedLimit, useSaveScopedSettings, useScopedSet
 import type { WorkspaceInfo } from "@/data/types";
 import { problemText } from "@/features/forms/problem-text";
 import { cn } from "@/lib/utils";
-import type { ScopedDraft } from "./settings-draft";
+import { scopedDraft, type ScopedDraft } from "./settings-draft";
 
 type Projects = WorkspaceInfo["projects"];
 type Resolved = ScopedSettingsResult["settings"];
@@ -59,8 +59,7 @@ type ProjectRows = { resolved: Resolved; projects: Projects; draft: ScopedDraft;
 
 /**
  * One setting of a project, read and written the same way whatever its control. `value` is the one in effect as the
- * control takes it. `write` keeps the value as the project's own, or follows the scope above for null and for a value
- * that is already the one above, unless the project had saved one of its own.
+ * control takes it. `write` keeps a value as the project's own, also one equal to the value above; null follows the scope above.
  */
 function useProjectSetting(settingKey: ScopedSettingKey, { resolved, projects, draft, onChange }: ProjectRows) {
   const name = useScopedSettingName()(settingKey), shown = useShownValue(), aboveWords = useAboveWords();
@@ -68,12 +67,14 @@ function useProjectSetting(settingKey: ScopedSettingKey, { resolved, projects, d
   const above = setting?.inherited?.value ?? scopedSettingDefaults[settingKey];
   const source = setting?.inherited?.source;
   const project = source && source.kind !== "global" ? projects.find(({ id }) => id === source.project)?.title ?? source.project : null;
-  const write = (next: ScopedDraft[ScopedSettingKey]) => onChange({ ...draft,
-    [settingKey]: String(next) === String(above) && (setting?.setting ?? null) === null ? null : next });
-  const origin = own !== null ? <SettingOrigin id={`${id}-origin`} kind="own" name={name} focusId={id}
-      above={aboveWords(project, shown(settingKey, above), String(own) === String(above))} onReset={() => onChange({ ...draft, [settingKey]: null })} />
-    : project !== null ? <SettingOrigin id={`${id}-origin`} kind="inherited" project={project} /> : undefined;
-  return { id, name, own, value: String(own ?? above), write, origin, described: origin ? `${id}-origin` : undefined };
+  const saved = scopedDraft(resolved)[settingKey];
+  const write = (next: ScopedDraft[ScopedSettingKey]) => onChange({ ...draft, [settingKey]: next });
+  const overriding = (value: ScopedDraft[ScopedSettingKey]) => aboveWords(project, shown(settingKey, above), String(value) === String(above));
+  const line = { id: `${id}-origin`, focusId: id };
+  const origin = own !== null ? <SettingOrigin {...line} kind="own" name={name} above={overriding(own)} onReset={() => write(null)} />
+    : saved !== null ? <SettingOrigin {...line} kind="reset" undoKey={id} over={overriding(saved)} onUndo={() => write(saved)} />
+    : project !== null ? <SettingOrigin id={line.id} kind="inherited" project={project} /> : null;
+  return { id, name, own, value: String(own ?? above), write, origin, described: origin ? line.id : undefined };
 }
 
 /** One setting of a project as a select of its values, on the one in effect. */
@@ -81,8 +82,7 @@ function ScopedChoiceRow({ settingKey, hint, choices, ...rows }: ProjectRows & {
   settingKey: Exclude<ScopedSettingKey, ScopedLimitKey>; hint?: string; choices: readonly (readonly [string, string])[];
 }) {
   const { id, name, own, value, write, origin, described } = useProjectSetting(settingKey, rows);
-  // With no hint, the row keeps the room of the origin's line, so the rows below stay where they are when it comes or goes.
-  return <SettingRow id={id} label={name} hint={hint} origin={origin} layout="drop" className={hint ? undefined : "@min-[32rem]/setting-list:min-h-16"}>
+  return <SettingRow id={id} label={name} hint={hint} origin={origin} layout="drop">
     {/* A select always matches :read-only, which dims a field's text; the value reads as strongly as the limits' numbers. */}
     <NativeSelect id={id} variant="field" className={cn(SETTING_FIELD, "read-only:text-ink")} aria-describedby={described}
       data-scoped-setting={settingKey} data-scoped-own={own !== null || undefined} value={value}
@@ -98,12 +98,20 @@ function ScopedLimitRow({ settingKey, ...rows }: ProjectRows & { settingKey: Sco
   const { id, name, own, value, write, origin, described } = useProjectSetting(settingKey, rows);
   // Emptied to type another number: the one above comes into the box only once it is left.
   const [emptied, setEmptied] = useState(false);
+  const box = useRef<HTMLInputElement>(null);
   const key = limitName(settingKey), minutes = settingKey === "limits.run_minutes";
   const unreadable = own !== null && readScopedLimit(settingKey, String(own)) === null;
   return <SettingRow id={id} label={name} hint={t(`settings.scoped.hint.${key}`)} origin={origin} layout="drop"
     error={unreadable ? t(`settings.scoped.problem.${key}`) : undefined}>
-    <div className={cn(toolbarField, SETTING_FIELD, "flex items-center gap-2 px-3", unreadable && "border-warn bg-error-wash")}>
-      <Input id={id} type="number" min={0} step={minutes ? "any" : 1} inputMode={minutes ? "decimal" : "numeric"}
+    {/* A press anywhere in the box starts on the whole number, so what is typed replaces it. */}
+    <div className={cn(toolbarField, SETTING_FIELD, "flex cursor-text items-center gap-2 px-3", unreadable && "border-warn bg-error-wash")}
+      onMouseDown={(event) => {
+        const input = box.current!;
+        if (document.activeElement === input && event.target === input) return;
+        event.preventDefault();
+        input.focus();
+      }}>
+      <Input ref={box} id={id} type="number" min={0} step={minutes ? "any" : 1} inputMode={minutes ? "decimal" : "numeric"}
         aria-invalid={unreadable} aria-describedby={described} data-scoped-setting={settingKey} data-scoped-own={own !== null || undefined}
         className="min-h-0 flex-1 border-0 bg-transparent p-0 text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" value={emptied ? "" : value}
         onChange={({ target }) => {
@@ -112,7 +120,7 @@ function ScopedLimitRow({ settingKey, ...rows }: ProjectRows & { settingKey: Sco
           setEmptied(empty);
           write(empty ? null : target.value);
         }}
-        onBlur={() => setEmptied(false)} />
+        onFocus={({ target }) => target.select()} onBlur={() => setEmptied(false)} />
       <span aria-hidden className="pointer-events-none flex-none text-sm text-soft">{minutes ? t("settings.scoped.unit.run_minutes")
         : t("settings.scoped.unit.automatic_per_placement", { count: Number(value) })}</span>
     </div>

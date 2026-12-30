@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Label } from '@/components/ui/label';
 import { FieldError, FieldHint } from '@/components/ui/field';
 import { cn } from '@/lib/utils';
+import { SettingOriginRoom } from './SettingOrigin';
 
 /** The height a row of a settings list keeps, whatever it holds. */
 export const SETTING_ROW_SIZE = 'min-h-13 py-2 narrow:min-h-14';
@@ -36,7 +37,7 @@ const LAYOUT = {
 export type SettingRowLayout = keyof typeof LAYOUT;
 
 /**
- * One setting: its name, an optional hint, whose value it holds (`origin`, a SettingOrigin), a status (saving…), the control, and an error under them. The list the row stands in
+ * One setting: its name, an optional hint, whose value it holds (`origin`, a SettingOrigin; null keeps its line's room, so no row moves when it comes), a status (saving…), the control, and an error under them. The list the row stands in
  * draws the lines between rows and says how much room the row keeps at its sides (SettingList).
  */
 export function SettingRow({ id, label, hint, origin, status, error, className, group, layout = 'control', children }: {
@@ -46,6 +47,7 @@ export function SettingRow({ id, label, hint, origin, status, error, className, 
   const { row, words, body } = LAYOUT[layout];
   return <div data-slot="setting-row" className={cn(SETTING_ROW_SIZE, 'row-inset grid content-center gap-x-6 narrow:gap-x-4', row, className)}>
     <div className={cn('min-w-0', words)}>
+      {origin === null && <SettingOriginRoom />}
       {group ? <span id={`${id}-label`} className="block text-base font-normal [word-break:auto-phrase] narrow:min-w-0">{label}</span>
         : <Label id={`${id}-label`} htmlFor={id} className="block font-normal [word-break:auto-phrase] narrow:min-w-0">{label}</Label>}
       {(hint || origin || status) && <div>
@@ -53,6 +55,7 @@ export function SettingRow({ id, label, hint, origin, status, error, className, 
         {origin}
         {status && <FieldHint role="status" className="mt-type-close">{status}</FieldHint>}
       </div>}
+      {origin === null && <SettingOriginRoom />}
     </div>
     {body ? <div className={body}>{children}</div> : children}
     {/* On a line of its own under both, so the control being typed in stays where it is when an error comes or goes. */}

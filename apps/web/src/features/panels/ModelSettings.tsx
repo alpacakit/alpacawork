@@ -192,7 +192,7 @@ function ModelChildren({ children, id, hidden, headed }: { children: ReactNode; 
 }
 
 /** What a row runs on. A row with an order of its own reads in ink; one that follows another (`follows`) stays quiet, and says whom when that is another row (`inherited`). */
-function ModelOrderButton({ label, open, onClick, preview, follows, inherited, status, notes, ruleKey }: {
+function ModelOrderButton({ label, open, onClick, preview, follows, inherited, status, notes, ruleKey, resettable }: {
   label: string;
   open: boolean;
   onClick: () => void;
@@ -202,13 +202,15 @@ function ModelOrderButton({ label, open, onClick, preview, follows, inherited, s
   status?: string;
   notes: { text: string; warning?: boolean }[];
   ruleKey: string;
+  /** In a project's settings a reset changes the order in place: under the words, it keeps the room of two lines, so no row below moves. */
+  resettable: boolean;
 }) {
   const { t } = useTranslation('panels');
   const description = useId();
   const lines = inherited ? [{ text: inherited, warning: false }, ...notes] : notes;
   return (
     <button type="button" data-model-order={ruleKey}
-      className="flex w-full min-w-0 items-center justify-between gap-2 py-2 text-start focus-cover enabled:cursor-pointer narrow:min-h-11"
+      className={cn('flex w-full min-w-0 items-center justify-between gap-2 py-2 text-start focus-cover enabled:cursor-pointer', resettable ? 'narrow:min-h-15' : 'narrow:min-h-11')}
       aria-label={label} aria-describedby={description} aria-expanded={open} onClick={onClick}>
       <span id={description} className="flex min-w-0 flex-wrap items-center gap-x-2">
         <span className={cn('flex min-h-[1lh] min-w-0 items-center text-base', follows ? 'text-muted' : 'font-medium')}>
@@ -692,7 +694,10 @@ export function ModelSettings({ project, actions, focus, request }: {
     const id = modelRuleId(key);
     // A check just picked has no order yet, so nothing of it is the project's.
     if (onlyHere(key, ownRow)) return (ownRow && !key.target || isLocal(key)) && <SettingOrigin kind="only" text={t(key.target ? 'models.onlyTarget' : 'models.onlyRow')} />;
-    if (resets(key, ownRow)) return <SettingOrigin kind="reset" undoKey={id} onUndo={removals.has(id) ? () => undoRemoval(key) : undefined} />;
+    if (resets(key, ownRow)) {
+      const before = beforeRemoval.get(id), was = before?.resolve(key), over = before?.resolve(key, true);
+      return <SettingOrigin kind="reset" undoKey={id} over={was && over && orderAbove(key, was, over)} onUndo={removals.has(id) ? () => undoRemoval(key) : undefined} />;
+    }
     const current = table.resolve(key), above = overridden(key, ownRow);
     if (current && above) return <SettingOrigin kind="own" name={title} onReset={() => stageRemoval(key)} above={orderAbove(key, current, above)} />;
     return !!current?.key.project && current.key.project !== scope && sameRow(key, current)
@@ -714,7 +719,7 @@ export function ModelSettings({ project, actions, focus, request }: {
       ...(current?.fixed && !inherited ? [{ text: t('models.fixed') }] : []),
       ...(deadline ? [{ text: deadline }] : []),
     ];
-    return <ModelOrderButton ruleKey={modelRuleId(key)} preview={preview(key, source)} follows={follows} inherited={inherited} status={status} notes={notes} label={t('models.editOrder', { name: title })}
+    return <ModelOrderButton resettable={!!scope} ruleKey={modelRuleId(key)} preview={preview(key, source)} follows={follows} inherited={inherited} status={status} notes={notes} label={t('models.editOrder', { name: title })}
       open={section === sectionOf(key) && same(target, key.target)} onClick={() => openOrder(key)} />;
   };
   const stack = (key: ModelOrderKey, title: string, description: string) => (

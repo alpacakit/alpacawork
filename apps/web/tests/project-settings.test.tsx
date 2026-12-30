@@ -104,14 +104,13 @@ test("the context's fields say what context is for, from the mark beside their h
   serve([refusal(404)]);
   await openProject();
   const section = within(await screen.findByRole("region", { name: "Context" }));
-  // The app's standard list is not announced; a list that differs from it is, until it is the same again.
+  // The app's standard list is not announced; one of the project's own is, until it is reset.
   const origin = () => section.queryByText("Overridden")?.closest("[data-setting-origin]");
   expect(origin()).toBeFalsy();
   fireEvent.click(section.getAllByRole("button", { name: "Down" })[0]!);
   expect(origin()?.textContent).toContain("Order changed");
   fireEvent.click(section.getAllByRole("button", { name: "Up" })[1]!);
-  expect(origin()).toBeFalsy();
-  fireEvent.click(section.getAllByRole("button", { name: "Down" })[0]!);
+  expect(origin()?.textContent).toContain("Same fields");
   fireEvent.click(section.getByRole("button", { name: 'Reset "Context" to its inherited value' }));
   expect(origin()).toBeFalsy();
   fireEvent.click(section.getByRole("button", { name: "About context" }));
@@ -597,8 +596,10 @@ test("a project follows the workspace until it decides a setting itself; its cho
   fireEvent.change(field("automations.edit_approval"), { target: { value: "manual" } });
   expect(field("automations.edit_approval").hasAttribute("data-scoped-own")).toBe(true);
   expect(origin("automations.edit_approval")?.textContent).toBe("Overridden Global: AutomaticReset");
-  // Choosing the global value again leaves nothing to save.
+  // The global value can be the project's own too: it then stays when the global one changes.
   fireEvent.change(field("automations.edit_approval"), { target: { value: "auto" } });
+  expect(origin("automations.edit_approval")?.textContent).toBe("Overridden Same as global: AutomaticReset");
+  fireEvent.click(screen.getByRole("button", { name: /^Reset "/ }));
   expect(origin("automations.edit_approval")).toBeNull();
   fireEvent.change(field("automations.edit_approval"), { target: { value: "manual" } });
   expect(reasonField()).not.toBeNull();
@@ -634,6 +635,12 @@ test("a project follows the workspace until it decides a setting itself; its cho
   // Handing a setting back to the workspace sends null, against the revision the save answered.
   fireEvent.click(screen.getByRole("button", { name: 'Reset "When a task is done" to its inherited value' }));
   expect(document.activeElement).toBe(field("push.done"));
+  // What a saved setting goes back to shows at once; until it is saved, the row can take the reset back.
+  const visible = () => origin("push.done")!.querySelector(":scope > :not([aria-hidden])")!.textContent;
+  expect(visible()).toBe("Resets on saveUndo");
+  fireEvent.click(within(origin("push.done") as HTMLElement).getByRole("button", { name: "Undo" }));
+  expect(origin("push.done")?.textContent).toContain("Overridden");
+  fireEvent.click(screen.getByRole("button", { name: 'Reset "When a task is done" to its inherited value' }));
   fireEvent.click(save());
   await waitFor(() => expect(fetcher.scoped.sets[1]).toEqual({ project: PROJECT_TASK, expectedRevision: 1, values: { "push.done": null } }));
 });
