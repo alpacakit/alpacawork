@@ -9,8 +9,9 @@ import { useChangeHistoryList, type ChangeHistoryScope } from "@/features/change
 import { GitRef } from "@/features/change-history/GitRefs";
 import { followsFiles, gitForm, linesAcrossDays, type HistoryLine } from "@/features/change-history/grouping";
 import { LineRow } from "@/features/change-history/LineRow";
+import { changeListAddress } from "@/features/change-history/place";
 import { RestoreDrawer } from "@/features/change-history/RestoreDrawer";
-import { openAsTab, openChanges } from "@/features/inbox/state";
+import { openAsTab } from "@/features/inbox/state";
 import { revealOpened } from "@/features/reader/reading-position";
 import { useAutomationChangeVersion } from "./data";
 
@@ -64,7 +65,7 @@ export function ChangeLines({ lines, automation, target, task, whole = false }: 
   /** Goes on to a change another one names: under its own line, or in the change history where it is not among these. */
   const goTo = (seq: number) => {
     const line = lines.find(({ seqs }) => seqs.has(seq));
-    if (!line) return openChanges({ seq });
+    if (!line) return openAsTab(changeListAddress({ seq }));
     flushSync(() => { setAll(true); setOpen(were => ({ ...were, [line.id]: seq })); });
     const row = root.current?.querySelector<HTMLElement>(`[data-change-line="${line.entry.seq}"][aria-expanded]`);
     row?.focus({ preventScroll: true });

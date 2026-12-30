@@ -117,18 +117,18 @@ test("what shows all of the change history is its one tab, wherever it is asked 
   expect(kinds()).toEqual(["change-history", "change-list"]);
 });
 
-test("an item's changes widened to every item lead to the change history, and stay as they were", async () => {
+test("what narrows an item's changes is chosen in their own tab, and the change history stays as it was", async () => {
   await startI18n();
   vi.spyOn(globalThis, "fetch").mockImplementation(async input => String(input).includes("change-groups")
     ? Response.json({ groups: [] }) : Response.json({ entries: [], nextBefore: null, through: null }));
   stand(task, "T1");
+  act(() => openChanges({ kind: "policy", seq: 7 }));
   act(() => openChanges({ kind: "check", target: "K12" }));
-  const onChange = vi.fn();
-  render(<TestWorkspace data={screenData()}><ChangeListTab whole={false} place={{ kind: "check", target: "K12" }} onChange={onChange} current /></TestWorkspace>);
+  const tab = (kind: string) => deskModel("T1").store.getState().tasks.T1!.open.find(({ ref }) => ref.kind === kind)!.ref as TabRef<"change-list">;
+  render(<TestWorkspace data={screenData()}><ChangeListTab whole={false} place={tab("change-list").changes} onChange={changes => changeDeskTab("T1", tab("change-list"), { changes })} current /></TestWorkspace>);
   act(() => document.querySelector<HTMLElement>("[data-change-clear-target]")!.click());
-  expect(onChange).not.toHaveBeenCalled();
-  expect(deskModel("T1").store.getState().tasks.T1!.open.map(tab => tab.ref)).toMatchObject([{ kind: "history" },
-    { kind: "change-list", changes: { kind: "check", target: "K12" } }, { kind: "change-history", changes: {} }]);
+  expect(tab("change-list").changes).toEqual({});
+  expect(tab("change-history").changes).toEqual({ kind: "policy", seq: 7 });
 });
 
 test("the automations opened beside one task stand as they were left beside the next", () => {
