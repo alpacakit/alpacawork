@@ -31,19 +31,18 @@ const saveRefusalDetail = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('duplicate_work_name'), row: modelRuleKeySchema.optional() }),
   z.object({ kind: z.literal('invalid_work_parent') }),
   z.object({ kind: z.literal('work_parent_changed') }),
-  z.object({ kind: z.literal('no_launch_candidates') }),
+  z.object({ kind: z.literal('unavailable_models'), models: z.array(z.object({ agent: z.string() })) }),
+  z.object({ kind: z.literal('no_launch_candidates'), availability: z.object({
+    invalid: z.array(z.object({ agent: z.string() })), candidates: z.array(z.object({ agent: z.string() })) }) }),
 ]);
 export type ModelSaveRefusal = z.infer<typeof saveRefusalDetail> & { key?: ModelRuleKey };
 
-export function parseModelSaveRefusal(detail: unknown): ModelSaveRefusal | undefined {
-  if (detail && typeof detail === 'object' && 'detail' in detail) {
-    const wrapped = detail as { key?: unknown; detail?: unknown };
-    const inner = saveRefusalDetail.safeParse(wrapped.detail);
-    const key = modelRuleKeySchema.safeParse(wrapped.key);
-    return inner.success ? { ...inner.data, ...(key.success && { key: key.data }) } : undefined;
-  }
-  const direct = saveRefusalDetail.safeParse(detail);
-  return direct.success ? direct.data : undefined;
+/** `only`: the one rule sent, which a refusal of a lone rule does not name. */
+export function parseModelSaveRefusal(detail: unknown, only?: ModelRuleKey): ModelSaveRefusal | undefined {
+  const wrapped = z.object({ key: modelRuleKeySchema, detail: z.unknown() }).safeParse(detail);
+  const refusal = saveRefusalDetail.safeParse(wrapped.success ? wrapped.data.detail : detail);
+  const key = wrapped.success ? wrapped.data.key : only;
+  return refusal.success ? { ...refusal.data, ...(key && { key }) } : undefined;
 }
 
 export type Scope = string | null;

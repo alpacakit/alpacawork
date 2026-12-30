@@ -368,7 +368,8 @@ test('a history read checks the requested version, and a failed restore leaves t
   assert.equal(earlier.rows[0]?.unavailable[0]?.agent, 'claude');
   assert.equal(earlier.rows[0]?.availability?.first, null);
   const restore = { key, expectedVersion: 2, expectedActiveVersion: second.activeVersion, to: 1, reason: 'Restore work order' };
-  assert.throws(() => store.write(() => removedModel.restore(restore, humanWrite)), /unavailable launch candidates/);
+  assert.throws(() => store.write(() => removedModel.restore(restore, humanWrite)), (error: any) =>
+    /unavailable launch candidates/.test(error.message) && error.detail.kind === 'unavailable_models' && error.detail.models[0].agent === 'claude');
   const missingCommand = model(at, configure(JSON.stringify({ agents: { claude: { command: join(root, 'missing') }, codex: {} } })));
   assert.equal(missingCommand.get(key, 1).rows[0]?.availability?.candidates[0]?.status, 'unavailable');
   assert.throws(() => store.write(() => missingCommand.restore(restore, humanWrite)), /no eligible launch candidates/);

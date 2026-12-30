@@ -95,7 +95,7 @@ test('a model added in the settings is kept, offered when asking, and given to t
   // The Model assignment tab's bar stands at all times, and says so once everything is saved.
   await expect(save(page)).toBeDisabled();
   await page.getByRole('button', { name: 'Edit "Coordinator"', exact: true }).click();
-  await page.locator('[data-ai-stack="coordinator"]').getByLabel('AI 1: Model').selectOption('my-model');
+  await page.locator('[data-ai-stack="coordinator"]').getByLabel('No. 1: Model').selectOption('my-model');
   await expect(unchanged).toHaveText(available, { useInnerText: true });
   await settleMotion(page);
   const body = page.locator('[data-settings-face-scroll]:visible');
@@ -170,19 +170,19 @@ test.describe('AI stack controls on a phone', () => {
     await page.getByRole('button', { name: 'Edit "Default for owners and members"', exact: true }).click();
 
     const pi = page.locator('[data-ai-stack="tasks"] [data-ai-stack-row="pi"]');
-    const agent = pi.getByLabel('AI 1: Agent');
+    const agent = pi.getByLabel('No. 1: Agent');
     await expect(agent).toHaveValue('pi');
     // Nothing in the opened order may make the window itself scroll: its title and tabs would leave the screen.
     expect(await page.locator('[data-settings-column]').evaluate(el => el.scrollHeight - el.clientHeight)).toBe(0);
     // What a finger presses is the select laid over the box, which reaches past the box's face.
-    expect((await pi.getByLabel('AI 1: Effort').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    expect((await pi.getByLabel('No. 1: Effort').boundingBox())!.height).toBeGreaterThanOrEqual(44);
 
     await page.setViewportSize({ width: 320, height: 844 });
     await page.getByRole('button', { name: 'Edit "Coordinator"', exact: true }).click();
     // The order unfolds: what is pressed below is measured where it comes to rest.
     await settleMotion(page);
     const row = page.locator('[data-ai-stack="coordinator"] [data-ai-stack-row="codex"]');
-    const model = row.getByLabel('AI 1: Model');
+    const model = row.getByLabel('No. 1: Model');
     const choice = row.locator('[data-ai-stack-choice="model"]');
     await expect(choice.getByText(longModel, { exact: true }).filter({ visible: true })).toBeVisible();
     await choice.scrollIntoViewIfNeeded();

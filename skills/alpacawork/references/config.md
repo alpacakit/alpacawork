@@ -86,7 +86,7 @@ alpacawork model rules set --root \
   --reason "Set the default order"
 ```
 
-- **Coordinator or project default:** add `--role coordinator` with `--root` for **Coordinator**, or `--project <P>` with `--root` to override **Default** in a project. Save `[]` on the workspace **Default** to use the enabled agents, or put `"stop"` last on a work row's order to stop there instead of continuing. A usage or capacity limit can move an accepted request to a later candidate in its saved order.
+- **Coordinator or project default:** add `--role coordinator` with `--root` for **Coordinator**, or `--project <P>` with `--root` to override **Default** in a project. Save `[]` on the workspace **Default** to use the enabled agents, or put `"stop"` last on any other order to stop after its rows instead of continuing. A usage or capacity limit can move an accepted request to a later candidate in its saved order.
 - **Add a row:** pass `--work "<Name>"` (or `"<Parent>/<Name>"` to nest under an existing top-level row), `--description "<when to use>"`, and `--expected-version 0` (add `--project <P>` for a project-only row). A row can exist without a model order, or include `--ai-stack` in the same creation command. Row names cannot contain `/`, `#`, or match `W<digits>`.
 - **Edit an existing row:** change its name or explanation with `--work <ID or path> --rename "<new name>"` or `--description "<text>"` in the scope where the row is defined (global or `--project <P>`). Edit an existing row's definition and its model order in separate commands.
 - **Edit or override an order:** pass `--work <ID or path>` with `--ai-stack` (and `--project <P>` to override in a project, or `--folder <path>` / `--check <K>` for a check target).

@@ -450,7 +450,7 @@
       "ai": {
         "setup": {
           "label": "咨询智能体组合",
-          "words": "我平时以方案设计和代码实现为主。请从当前可用的模型中推荐协调员与任务执行所用模型的组合，说明理由，并告诉我切换后会对这台服务器上的所有人产生什么影响。"
+          "words": "我平时以方案设计和代码实现为主。请从当前可用的模型中推荐协调员与负责人、执行者所用模型的组合，说明理由，并告诉我切换后会对这台服务器上的所有人产生什么影响。"
         },
         "fallback": {
           "label": "应对 AI 停用",
@@ -1200,12 +1200,13 @@
     "duplicateName": "同一层级中已有同名工作。请输入其他名称。",
     "invalidParent": "上一级工作不可用。如果已删除，请先恢复。",
     "changedParent": "此版本所属的上一级工作与当前不同。请选择上一级相同的版本。",
-    "workUnavailable": "“{{work}}”不可用。请先恢复，再保存使用的模型。",
-    "workInUse": "无法删除“{{work}}”。请先更改或移除以下使用处，再保存。",
+    "workUnavailable": "“{{work}}”已删除。请先恢复。",
+    "workInUse": "无法删除“{{work}}”。请先更改或移除以下使用处。",
     "workInUseChildren": "下级工作：{{names}}",
     "workInUseChecks": "检查项使用的模型：{{names}}",
     "workInUseOverrides": "设有覆盖的项目：{{names}}",
     "workInUseTasks": "已分配智能体的任务：{{names}}",
+    "unavailableModels": "其中包含当前不可用的模型：{{names}}。请先在设置的“智能体”中使其可用，然后重试。",
     "noLaunchCandidates": "{{place}}没有可用的模型。请检查“使用的模型”和“全部不可用时”。如果会使用默认模型，也请检查默认设置。",
     "issueAt": "无法保存{{place}}。{{message}}",
     "kept": "更改内容已保留。",
@@ -1249,7 +1250,7 @@
     "restoreError": "无法加载要恢复的设置。请重试。",
     "batchLimit": "每次最多保存 {{count}} 项更改。请分批保存。",
     "duplicateAt": "{{place}} 中已使用名称“{{name}}”。",
-    "restoreDuplicateName": "已有同名工作。请先重命名现有工作，再保存以恢复此工作。",
+    "restoreDuplicateName": "已有同名工作，因此无法恢复此工作。请先重命名现有工作。",
     "endsOn": "截至{{date}}",
     "unavailableCandidates": "不可用的候选项：{{count}}",
     "allocationConflict": "其他位置添加了新工作，因此无法保存。请重新加载设置后再试。",

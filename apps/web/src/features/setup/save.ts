@@ -33,8 +33,7 @@ export function setupDraft(loaded: ServerSettings, drafts: AgentsDraft, rows: re
   const agents = chosen ?? drafts.agents;
   const before = serverDraft(loaded);
   const draft = { ...before, agents: { ok: true as const, value: { ...drafts, agents } },
-    aiStack: loaded.aiStack.includes('stop') ? readStack(setupStack(loaded.aiStack, agents, first))
-      : withSwitchedOn(readStack(setupStack(loaded.aiStack, agents, first)), loaded.aiStack.length > 0, agents, drafts.agents),
+    aiStack: withSwitchedOn(readStack(setupStack(loaded.aiStack, agents, first)), loaded.aiStack.length > 0, agents, drafts.agents),
     coordinatorAiStack: loaded.modelRoots.coordinator.activeVersion === null ? []
       : readStack(setupStack(loaded.coordinatorAiStack, agents, first, coordinatorStart)) };
   return { draft, configChanged: !!chosen, changes: rootChanges(loaded, draft, before) };

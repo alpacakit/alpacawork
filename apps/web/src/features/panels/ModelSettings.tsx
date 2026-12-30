@@ -89,6 +89,8 @@ import { plannedDrafts, restorationDrafts, stageDrafts, stageModelRemoval, reset
 import type { StackKind } from './AiStack';
 import { activeStackRows, writtenRows } from './ai-stack-draft';
 import { DeletedModelRows } from './DeletedModelRows';
+import { modelPlaces, ModelRefusalText, refusalDestination, scopeChain } from './model-refusal';
+import { modelSettingsQuery } from './model-settings-query';
 
 type Target = ModelOrderKey['target'];
 type CheckTarget = Extract<Target, { kind: 'check' }>;
@@ -97,19 +99,10 @@ type SaveFailure =
   | { kind: 'message'; text: string }
   | { kind: 'blocked' }
   | { kind: 'allocation' }
-  | { kind: 'refusal'; refusal: ModelSaveRefusal; fallbackKey?: ModelRuleKey };
+  | { kind: 'refusal'; refusal: ModelSaveRefusal };
 const sectionOf = (key: ModelRuleKey) => (key.work ? JSON.stringify([key.work]) : modelRuleId(key));
 const same = (a: Target, b: Target) => JSON.stringify(a) === JSON.stringify(b);
 const removesRule = (draft: Draft | undefined) => !!draft && ('definition' in draft ? draft.definition.deleted : !!draft.order.cleared);
-
-function refusalDestination(refusal: ModelSaveRefusal, fallbackKey?: ModelRuleKey): { key: ModelRuleKey; field?: string } | undefined {
-  if (refusal.kind === 'work_in_use') {
-    const reference = refusal.children?.[0] ?? refusal.checks?.[0] ?? refusal.overrides?.[0] ?? refusal.orders?.[0];
-    return reference ? { key: reference, field: 'rule' } : undefined;
-  }
-  const key = refusal.key ?? fallbackKey;
-  return key ? { key } : undefined;
-}
 
 function ModelRowNameField({ value, onChange, duplicate, autoFocus }: {
   value: string; onChange: (value: string) => void; duplicate: boolean; autoFocus?: boolean;
@@ -269,7 +262,8 @@ export function ModelSettings({ project, actions, focus, request }: {
   const [adding, add] = useState<{ parent: string | null } | null>(null);
   const [filter, setFilter] = useState('');
   const [folded, fold] = useState(new Set<string>());
-  const [definitionOpen, showDefinition] = useState(false);
+  /** The work row whose name and purpose are unfolded. */
+  const [defining, define] = useState<string | null>(null);
   const [showDeleted, setShowDeleted] = useState(false);
   const [menu, setMenu] = useState(false);
   const [restoring, setRestoring] = useState<string>();
@@ -291,17 +285,7 @@ export function ModelSettings({ project, actions, focus, request }: {
   const [jump, go] = useState<{ key: ModelRuleKey; field?: string }>();
   const top = useRef<HTMLDivElement>(null);
   const client = useQueryClient();
-  const query = useQuery({
-    queryKey: ['model-settings', root, scope],
-    staleTime: 0,
-    refetchOnWindowFocus: !drafts.size,
-    queryFn: ({ signal }) =>
-      api.request(
-        commandRoute('model/rules/list') + '?' + new URLSearchParams({ editor: 'settings', ...(scope && { project: scope }) }),
-        modelRulesReadResultSchema,
-        signal,
-      ),
-  });
+  const query = useQuery({ ...modelSettingsQuery(root, scope), refetchOnWindowFocus: !drafts.size });
   const deleted = useQuery({
     queryKey: ['model-settings', root, scope, 'deleted'],
     enabled: showDeleted,
@@ -323,24 +307,17 @@ export function ModelSettings({ project, actions, focus, request }: {
     const timer = setTimeout(() => void query.refetch(), Math.min(2147483647, Math.max(1000, Math.min(...times) - Date.now())));
     return () => clearTimeout(timer);
   }, [query.dataUpdatedAt, query.refetch]);
-  const scopes: Scope[] = [];
-  for (let current = scope; current; current = projects.find((item) => item.id === current)?.parentId ?? null) scopes.push(current);
-  scopes.push(null);
+  const scopes = scopeChain(scope, projects);
   const onScreen = useRef<ReturnType<typeof modelTable>>(undefined);
   const table = useMemo(() => modelTable(ruleViews, drafts, scopes, agents, onScreen.current), [ruleViews, drafts, scope, projects, agents]);
   useEffect(() => { onScreen.current = table; }, [table]);
   /** The rows with nothing of what is being edited: a project's rows keep the heights these give them until a save. */
   const savedTable = useMemo(() => modelTable(ruleViews, new Map(), scopes, agents), [ruleViews, scope, projects, agents]);
-  const name = (project: Scope) => (project ? (projects.find((item) => item.id === project)?.title ?? project) : t('models.global'));
+  const places = modelPlaces(t, ruleViews, table, projects);
+  const { project: name, rule: rulePlace } = places;
   const orderTargetName = (value: NonNullable<Target>) => value.kind === 'folder' ? value.folder : value.check;
   const checkText = (value: CheckTarget) => editor?.targets.find(entry => same(entry.target, value))?.text;
   const quote = (value: string) => t('models.quotedName', { name: value });
-  const rulePlace = (key: ModelRuleKey) => {
-    const label = key.work ? table.path(key.work) : key.kind === 'order' && key.coordinator
-      ? t('agentSettings.coordinatorStack.title') : t('models.default');
-    return [name(key.project), label, key.kind === 'order' && key.target ? orderTargetName(key.target) : undefined]
-      .filter(Boolean).join(' › ');
-  };
   const save = useSaveModelRoots();
   const intent = useWriteIntent<RootSettingsEdit, RootSettingsResult>(intentKey(root, 'model-settings', null), (body) => ({
     path: 'model/rules/set',
@@ -427,9 +404,11 @@ export function ModelSettings({ project, actions, focus, request }: {
       : followed.project ? t('models.inheritScope', { name: name(followed.project) }) : t('models.inheritGlobal');
   const context = { table, scopes, agents, name, orderSource, followsText, change };
   const openOrder = (key: ModelOrderKey) => {
-    expand(section === sectionOf(key) && same(target, key.target) ? '' : sectionOf(key));
+    const closing = section === sectionOf(key) && same(target, key.target);
+    expand(closing ? '' : sectionOf(key));
     select(key.target);
-    showDefinition(false);
+    // A row opens with its name folded. One that closes takes it along as it stands, in one move.
+    if (!closing) define(current => current === key.work ? null : current);
   };
   const shown = useOpeningState() === 'shown';
   const visit = (key: ModelRuleKey, field?: string) => {
@@ -437,7 +416,7 @@ export function ModelSettings({ project, actions, focus, request }: {
     if (key.project !== scope) return;
     expand(sectionOf(key));
     select(key.kind === 'order' ? key.target : null);
-    showDefinition(key.kind === 'row');
+    define(key.kind === 'row' ? key.work : null);
     setFilter('');
     fold(new Set());
     setShowDeleted(false);
@@ -545,17 +524,17 @@ export function ModelSettings({ project, actions, focus, request }: {
         return;
       }
       if (error instanceof ApiError) {
-        const refusal = parseModelSaveRefusal(error.detail);
+        const only = drafts.size === 1 ? [...drafts.values()][0]!.key : undefined;
+        const refusal = parseModelSaveRefusal(error.detail, only);
         if (refusal) {
-          const fallbackKey = drafts.size === 1 ? [...drafts.values()][0]!.key : undefined;
-          const destination = refusalDestination(refusal, fallbackKey);
+          const destination = refusalDestination(refusal);
           if (refusal.kind === 'duplicate_work_name' && refusal.row) void query.refetch();
           else if (destination) visit(destination.key, destination.field);
-          fail({ kind: 'refusal', refusal, fallbackKey });
+          fail({ kind: 'refusal', refusal });
           return;
         }
         const rejected = modelRuleKeySchema.safeParse((error.detail as { key?: unknown })?.key);
-        const key = rejected.success ? rejected.data : drafts.size === 1 ? [...drafts.values()][0]!.key : undefined;
+        const key = rejected.success ? rejected.data : only;
         if (key) visit(key);
         fail({ kind: 'message', text: error.displayMessage });
         return;
@@ -791,7 +770,7 @@ export function ModelSettings({ project, actions, focus, request }: {
         const key = { ...draftKey, work: numbered?.newIds.get(localWork) ?? draftKey.work };
         expand(sectionOf(key));
         select(null);
-        showDefinition(true);
+        define(key.work);
         go({ key, field: 'description' });
         add(null);
         setName('');
@@ -876,7 +855,7 @@ export function ModelSettings({ project, actions, focus, request }: {
       return (
         <>
           <ModelRuleEditor key={modelRuleId(key)} rule={key} context={context}>
-            {defines && <DefinitionFold open={definitionOpen} toggle={showDefinition}>
+            {defines && <DefinitionFold open={defining === row.key.work} toggle={open => define(open ? row.key.work : null)}>
               <fieldset className="row-inset grid min-w-0 gap-3 pb-3" data-rule={modelRuleId(row.key)} disabled={!!row.restore}>
                 <ModelRowNameField value={row.definition.name} duplicate={!row.restore && !!duplicateOf(row)} onChange={name =>
                   change({ ...row, definition: { ...row.definition, name } })} />
@@ -969,49 +948,14 @@ export function ModelSettings({ project, actions, focus, request }: {
     if (failure.kind === 'blocked') return t('models.saveBlocked');
     if (failure.kind === 'allocation') return t('models.allocationConflict');
     if (failure.kind === 'message') return failure.text;
-    const { refusal, fallbackKey } = failure;
-    switch (refusal.kind) {
-      case 'duplicate_work_name': {
-        const rejected = refusal.key ?? fallbackKey;
-        const sent = rejected && drafts.get(modelRuleId(rejected));
-        if (!refusal.row) return t(sent?.restore ? 'models.restoreDuplicateName' : 'models.duplicateName');
-        const peer = viewByKey.get(modelRuleId(refusal.row))?.active;
-        const rowName = peer ? modelRuleRowSchema.parse(peer.content).name :
-          sent && 'definition' in sent ? sent.definition.name : undefined;
-        return <>
-          {rowName && t('models.duplicateAt', { place: name(refusal.row.project), name: rowName })}
-          {sent?.restore ? <p>{t('models.restoreDuplicateName')}</p> : !rowName && t('models.duplicateName')}
-        </>;
-      }
-      case 'invalid_work_parent': return t('models.invalidParent');
-      case 'work_parent_changed': return t('models.changedParent');
-      case 'no_launch_candidates': {
-        const key = refusal.key ?? fallbackKey;
-        return t('models.noLaunchCandidates', { place: quote(key ? rulePlace(key) : name(scope)) });
-      }
-      case 'work_in_use': {
-        const work = table.path(refusal.work);
-        if (refusal.orders?.length) return t('models.workUnavailable', { work });
-        const groups = [
-          ['models.workInUseChildren', refusal.children?.map(key => table.definition(key.work ?? '')?.definition.name ?? rulePlace(key))],
-          ['models.workInUseChecks', refusal.checks?.map(rulePlace)],
-          ['models.workInUseOverrides', refusal.overrides?.map(key => name(key.project))],
-          ['models.workInUseTasks', refusal.placements?.map(placement => placement.task)],
-        ] as const;
-        const list = new Intl.ListFormat(i18n.resolvedLanguage);
-        return <>
-          {t('models.workInUse', { work })}
-          <ul className="my-1 grid gap-0.5">
-            {groups.map(([label, values]) => !!values?.length &&
-              <li key={label}>{t(label, { names: list.format([...new Set(values)]) })}</li>)}
-          </ul>
-        </>;
-      }
-    }
+    const { refusal } = failure;
+    const sent = refusal.key && drafts.get(modelRuleId(refusal.key));
+    return <ModelRefusalText refusal={refusal} places={places} restoring={!!sent?.restore}
+      sentName={sent && 'definition' in sent ? sent.definition.name : undefined} />;
   };
   const failureText = failureMessage();
   const failureDestination = failure?.kind === 'refusal' && failure.refusal.kind !== 'duplicate_work_name'
-    ? refusalDestination(failure.refusal, failure.fallbackKey) : undefined;
+    ? refusalDestination(failure.refusal) : undefined;
   const worksHeading = `${deletedHeading}-works`;
   return (
     <div ref={top} className="@container/model-table min-w-0 wrap-anywhere">

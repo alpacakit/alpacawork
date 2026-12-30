@@ -3,8 +3,9 @@ import { afterAll, expect, test, vi } from "vitest";
 import { checkAgentsText } from "@alpacawork/contract/config-yaml";
 import { defaultUiLocale } from "@alpacawork/core/ui-language";
 import { i18n, activateLocale } from "@alpacawork/i18n";
-import type { ModelRuleKey, ModelRuleView } from "@alpacawork/contract";
+import { modelRuleId, type HistoryRestorePlan, type ModelRuleKey, type ModelRuleView } from "@alpacawork/contract";
 import { SettingsDialog } from "./settings-fixture";
+import { RestoreDrawer } from "../src/features/change-history/RestoreDrawer";
 import { ModelSettings } from "../src/features/panels/ModelSettings";
 import { useDirectWriteRecovery } from "../src/features/reader/recovery";
 import { Toaster } from "../src/components/ui/toaster";
@@ -645,4 +646,53 @@ test("a project's row tells what differs, not only the AIs' names, and names wha
   fireEvent.click(screen.getByRole("button", { name: 'Edit "Ended"' }));
   expect(screen.getByRole("button", { name: i18n.getFixedT("en", "panels")("models.clearNamed", { name: "Ended" }) })).not.toBeNull();
   actions.remove();
+});
+
+test.each([
+  { refused: "a work row in use", detail: { kind: "work_in_use", work: "W1", overrides: [{ kind: "order", project: PROJECT_TASK, work: "W1", coordinator: false, target: null }] },
+    says: ['Cannot delete "Build"', "Projects with overrides: Alpha"], button: "Open project settings", opens: { kind: "project", project: PROJECT_TASK } },
+  { refused: "a model turned off since", detail: { kind: "unavailable_models", models: [{ agent: "codex" }] },
+    says: ["unavailable now: codex"], button: "Open agent settings", opens: { kind: "settings", tab: "ai" } },
+])("undoing a change says why it cannot go back and leads to what to change: $refused", async ({ detail, says, button, opens }) => {
+  const entry: HistoryRestorePlan["items"][number]["entry"] = {
+    seq: 7, at: Date.parse(NOW), target: { kind: "model-rule", id: modelRuleId(buildRow) }, project: null, title: "Build", action: "created",
+    actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null,
+    fileNames: [], changes: null, unread: null, check: null, reason: null,
+  };
+  const plan: HistoryRestorePlan = { request: { seq: 7, mode: "undo" }, token: "tok", git: [],
+    items: [{ entry, changes: [], status: "ready", expected: 7 }] };
+  const models = mockModelsApi({ onSet: vi.fn() }).getMockImplementation()!;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
+    if (String(url).includes("/api/change-history/restore-plan")) return answer(plan);
+    if (String(url).includes("/api/change-history/restore")) return problemResponse("invalid_input", "Refused", detail);
+    return models(url, init);
+  });
+  await act(async () => { await activateLocale("en"); });
+  useDialogStore.setState({ dialog: null });
+  const onClose = vi.fn();
+  const data = screenData(tree({ tasks: [dto(), project({ id: PROJECT_TASK, title: "Alpha" })] }));
+  render(<TestWorkspace data={data}><RestoreDrawer request={plan.request} anchorEntry={entry} onClose={onClose} onOpenView={vi.fn()} /></TestWorkspace>);
+  const submit = await screen.findByRole<HTMLButtonElement>("button", { name: /1 setting/i });
+  await waitFor(() => expect(submit.disabled).toBe(false));
+  fireEvent.click(submit);
+  const alert = await screen.findByRole("alert");
+  await waitFor(() => { for (const text of says) expect(alert.textContent).toContain(text); });
+  fireEvent.click(within(alert).getByRole("button", { name: button }));
+  expect(onClose).toHaveBeenCalled();
+  expect(useDialogStore.getState().dialog).toMatchObject(opens);
+});
+
+test("closing a row keeps its name unfolded while it folds away, and opening it again starts folded", async () => {
+  mockModelsApi({ onSet: vi.fn() });
+  await act(async () => { await activateLocale("en"); });
+  await openModelsTab();
+  const heading = screen.getByRole("button", { name: 'Edit "Build"' });
+  fireEvent.click(heading);
+  const fold = screen.getByRole("button", { name: "Name and purpose" });
+  fireEvent.click(fold);
+  expect(fold.getAttribute("aria-expanded")).toBe("true");
+  fireEvent.click(heading);
+  expect(fold.getAttribute("aria-expanded")).toBe("true");
+  fireEvent.click(heading);
+  expect(screen.getByRole("button", { name: "Name and purpose" }).getAttribute("aria-expanded")).toBe("false");
 });

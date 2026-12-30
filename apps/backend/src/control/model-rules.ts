@@ -926,7 +926,7 @@ export class ModelRules {
     }
     const rejected = row.unavailable.filter(({ agent }) =>
       !Object.hasOwn(this.config.agents, agent) || this.config.agents[agent]?.enabled !== false);
-    if (rejected.length) throw invalid('The order includes unavailable launch candidates', rejected);
+    if (rejected.length) throw invalid('The order includes unavailable launch candidates', { kind: 'unavailable_models', models: rejected });
     if (selection && ('to' in edit || key.kind === 'order' && key.coordinator)) {
       const availability = this.availability(selection, process.env.PATH ?? '', []);
       if (!availability.first) throw invalid('The order has no eligible launch candidates', { kind: 'no_launch_candidates', availability });

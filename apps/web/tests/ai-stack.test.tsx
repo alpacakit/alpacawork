@@ -25,22 +25,22 @@ test('rows are added, moved and removed in one ordered list, the same agent on s
   }
   render(<Form />, withQueries);
   // A lone row has nowhere to move. An explicit choice can be removed to let the automatic order supply that agent.
-  expect(screen.queryByRole('button', { name: 'Reorder AI 1' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Remove AI 1' })).toHaveProperty('disabled', false);
+  expect(screen.queryByRole('button', { name: 'Reorder No. 1' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Remove No. 1' })).toHaveProperty('disabled', false);
   // A fallback added starts as a copy of the last row, focused to be edited: it never picks a model by itself.
   fireEvent.click(screen.getByRole('button', { name: 'Add a model' }));
   expect(writeStack(latest, agents)).toEqual([{ agent: 'claude', values: { model: 'opus', effort: 'medium' } }, { agent: 'claude', values: { model: 'opus', effort: 'medium' } }]);
-  expect(document.activeElement).toBe(screen.getByLabelText('AI 2: Model'));
+  expect(document.activeElement).toBe(screen.getByLabelText('No. 2: Model'));
   // It repeats row 1, and the row says so.
   expect(document.querySelectorAll<HTMLElement>('[data-ai-stack-row]')[1]!.dataset.repeats).toBe('1');
-  fireEvent.change(screen.getByLabelText('AI 2: Agent'), { target: { value: 'codex' } });
-  fireEvent.change(screen.getByLabelText('AI 2: Effort'), { target: { value: 'high' } });
-  fireEvent.keyDown(screen.getByRole('button', { name: 'Reorder AI 2' }), { key: 'ArrowUp' });
+  fireEvent.change(screen.getByLabelText('No. 2: Agent'), { target: { value: 'codex' } });
+  fireEvent.change(screen.getByLabelText('No. 2: Effort'), { target: { value: 'high' } });
+  fireEvent.keyDown(screen.getByRole('button', { name: 'Reorder No. 2' }), { key: 'ArrowUp' });
   expect(writeStack(latest, agents)).toEqual([{ agent: 'codex', values: { model: 'gpt-6.2-sol', effort: 'high', fast: null } }, { agent: 'claude', values: { model: 'opus', effort: 'medium' } }]);
   // The role goes with the place: the row moved up is now the primary, and the focus went with it.
-  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Reorder AI 1' }));
-  expect(screen.getByLabelText<HTMLSelectElement>('AI 1: Agent').value).toBe('codex');
-  fireEvent.click(screen.getByRole('button', { name: 'Remove AI 2' }));
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Reorder No. 1' }));
+  expect(screen.getByLabelText<HTMLSelectElement>('No. 1: Agent').value).toBe('codex');
+  fireEvent.click(screen.getByRole('button', { name: 'Remove No. 2' }));
   expect(writeStack(latest, agents)).toEqual([{ agent: 'codex', values: { model: 'gpt-6.2-sol', effort: 'high', fast: null } }]);
 });
 
