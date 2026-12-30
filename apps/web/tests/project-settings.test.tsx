@@ -104,10 +104,15 @@ test("the context's fields say what context is for, from the mark beside their h
   serve([refusal(404)]);
   await openProject();
   const section = within(await screen.findByRole("region", { name: "Context" }));
-  // The app's standard list is not announced; a list of the project's own is.
-  expect(document.querySelector("[data-schema-source]")).toBeNull();
+  // The app's standard list is not announced; one of the project's own is, until it is reset.
+  const origin = () => section.queryByText("Overridden")?.closest("[data-setting-origin]");
+  expect(origin()).toBeFalsy();
   fireEvent.click(section.getAllByRole("button", { name: "Down" })[0]!);
-  expect(document.querySelector("[data-schema-source]")?.textContent).toContain("This project's own fields");
+  expect(origin()?.textContent).toContain("Order changed");
+  fireEvent.click(section.getAllByRole("button", { name: "Up" })[1]!);
+  expect(origin()?.textContent).toContain("Same fields");
+  fireEvent.click(section.getByRole("button", { name: 'Reset "Context" to its inherited value' }));
+  expect(origin()).toBeFalsy();
   fireEvent.click(section.getByRole("button", { name: "About context" }));
   expect(await screen.findByText("Task owner")).toBeTruthy();
 });
@@ -582,17 +587,35 @@ test("a project follows the workspace until it decides a setting itself; its cho
   const field = (key: string) => document.querySelector<HTMLSelectElement>(`[data-scoped-setting="${key}"]`)!;
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Behavior" }), { button: 0, ctrlKey: false });
   await waitFor(() => expect(field("automations.edit_approval")).not.toBeNull());
-  expect(field("automations.edit_approval").selectedOptions[0]?.textContent).toBe("Use global (Automatic)");
+  const origin = (key: string) => field(key).closest("[data-slot=setting-row]")!.querySelector("[data-setting-origin]");
+  /** What the line says, without the unseen words that hold its height. */
+  const said = (key: string) => origin(key)?.querySelector(":scope > :not([aria-hidden])")?.textContent;
+  // The control shows the value in effect; a value of the global settings needs no word.
+  expect(field("automations.edit_approval").value).toBe("auto");
+  expect(origin("automations.edit_approval")).toBeNull();
   expect(field("automations.edit_approval").hasAttribute("data-scoped-own")).toBe(false);
   expect(reasonField()).toBeNull();
   fireEvent.change(field("automations.edit_approval"), { target: { value: "manual" } });
   expect(field("automations.edit_approval").hasAttribute("data-scoped-own")).toBe(true);
+  expect(said("automations.edit_approval")).toBe("Overridden Global: AutomaticReset");
+  // The global value can be the project's own too: it then stays when the global one changes.
+  fireEvent.change(field("automations.edit_approval"), { target: { value: "auto" } });
+  expect(said("automations.edit_approval")).toBe("Overridden Same as globalReset");
+  fireEvent.click(screen.getByRole("button", { name: /^Reset "/ }));
+  expect(origin("automations.edit_approval")).toBeNull();
+  fireEvent.change(field("automations.edit_approval"), { target: { value: "manual" } });
   expect(reasonField()).not.toBeNull();
-  // A limit of its own starts from the value it followed; 0 typed is a number of its own, not "follow".
-  fireEvent.change(field("limits.automatic_per_placement"), { target: { value: "own" } });
+  // A limit shows the number it follows. Emptied it follows again, and shows that number once the box is left.
   const limit = document.getElementById("project-limits-automatic_per_placement") as HTMLInputElement;
   expect(limit.value).toBe("20");
+  fireEvent.change(limit, { target: { value: "5" } });
+  expect(said("limits.automatic_per_placement")).toContain("Global: 20 requests");
   fireEvent.change(limit, { target: { value: "" } });
+  expect(limit.value).toBe("");
+  expect(origin("limits.automatic_per_placement")).toBeNull();
+  fireEvent.blur(limit);
+  expect(limit.value).toBe("20");
+  fireEvent.change(limit, { target: { value: "-1" } });
   // From another tab, the save row's hint opens Behavior with the field to fix in focus.
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Notifications" }), { button: 0, ctrlKey: false });
   await waitFor(() => expect(field("push.done")).not.toBeNull());
@@ -612,9 +635,35 @@ test("a project follows the workspace until it decides a setting itself; its cho
   expect(updateCalls(fetcher)).toHaveLength(0);
   await screen.findByText("Saved");
   // Handing a setting back to the workspace sends null, against the revision the save answered.
-  fireEvent.change(field("push.done"), { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: 'Reset "When a task is done" to its inherited value' }));
+  expect(document.activeElement).toBe(field("push.done"));
+  // What a saved setting goes back to shows at once; until it is saved, the row can take the reset back.
+  expect(said("push.done")).toBe("Resets on saveUndo");
+  fireEvent.click(within(origin("push.done") as HTMLElement).getByRole("button", { name: "Undo" }));
+  expect(said("push.done")).toContain("Overridden");
+  fireEvent.click(screen.getByRole("button", { name: 'Reset "When a task is done" to its inherited value' }));
   fireEvent.click(save());
   await waitFor(() => expect(fetcher.scoped.sets[1]).toEqual({ project: PROJECT_TASK, expectedRevision: 1, values: { "push.done": null } }));
+});
+
+test("a setting overridden elsewhere while its settings are open does not say a reset waits for a save", async () => {
+  const fetcher = serve([written(goal("# Goal\n", SAVED_1))]);
+  useDialogStore.getState().openProject(PROJECT_TASK);
+  const data = screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }));
+  const screenOf = (shown: typeof data) => <TestWorkspace data={shown}><ProjectDialog /><Toaster /></TestWorkspace>;
+  const { rerender } = render(screenOf(data));
+  await waitFor(() => expect(body()?.value).toBe("# Goal"));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Notifications" }), { button: 0, ctrlKey: false });
+  const row = () => document.querySelector('[data-scoped-setting="push.done"]')?.closest("[data-slot=setting-row]");
+  await waitFor(() => expect(row()).toBeTruthy());
+  fetcher.scoped.reply("/api/commands/scoped-settings/set", { body: JSON.stringify({ project: PROJECT_TASK, expectedRevision: 0, values: { "push.done": true } }) });
+  const reads = () => fetcher.mock.calls.filter(([url]: unknown[]) => String(url).includes("/api/commands/scoped-settings/get")).length;
+  const before = reads();
+  rerender(screenOf({ ...data, info: { ...data.info, scopedSettingsRevisions: { [PROJECT_TASK]: 1 } } }));
+  await waitFor(() => expect(reads()).toBeGreaterThan(before));
+  await act(async () => { await new Promise(done => setTimeout(done)); });
+  expect(row()!.querySelector("[data-setting-origin]")).toBeNull();
+  expect(save().disabled).toBe(true);
 });
 
 test("what is typed in a project's settings and the tab it is on stay when the screen turns narrow and wide again", async () => {

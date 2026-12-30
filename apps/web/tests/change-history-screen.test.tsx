@@ -353,7 +353,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(document.activeElement).toBe(line(7));
 
     fireEvent.click(await related(99));
-    expect(useViewStore.getState().changes).toMatchObject({ seq: 99 });
+    expect(useViewStore.getState()).toMatchObject({ changes: {}, beside: "change-list?chSeq=99" });
   });
 
   test("lists 4 kinds, folds today's minor changes, opens one in the list's place, and loads the next server page", async () => {

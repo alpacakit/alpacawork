@@ -8,12 +8,12 @@ import { useDimmed } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { DETAIL_WIDTH } from "@/features/change-history/widths";
 import { BesideScopeSwitch } from "@/features/inbox/BesideScopeSwitch";
-import { openInboxAutomationRun } from "@/features/inbox/state";
+import { useVisibleTaskTab } from "@/features/inbox/desk-tabs";
+import { openAutomations, openInboxAutomationRun } from "@/features/inbox/state";
 import { useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import { useAutomationNames, useResultsBeside } from "./data";
-import { openAutomations } from "./open";
 import type { ResultFilter } from "./results";
 import { ResultFilters, resultView, RunResults } from "./RunResults";
 
@@ -26,13 +26,14 @@ export function TaskAutomationsTab({ task }: { task: string }) {
   const { t } = useTranslation("automations");
   const { result } = useFilter(), names = useAutomationNames();
   const read = useResultsBeside(task, result), { scope, waiting } = read, dim = useDimmed(waiting);
+  const { value: listShown } = useVisibleTaskTab(task, ref => ref.kind === "automation-list" || undefined);
   const attach = useViewerScroll(useViewerReading());
   const area = useComposedRefs<HTMLDivElement>(attach, measureScrollGutter);
   return <div data-app-content="automations" className="flex min-h-0 flex-1 flex-col">
     <PaneBar>
       <div className={`mx-auto flex items-start gap-2 ${DETAIL_WIDTH.band}`}>
         <BesideScopeSwitch task={task} content="automations" />
-        <HeadAction><GearButton data-automations-open-screen className="ms-auto flex-none" label={t("openScreen")} onClick={openAutomations} /></HeadAction>
+        {!listShown && <HeadAction><GearButton data-automations-open-screen className="ms-auto flex-none" label={t("openScreen")} onClick={openAutomations} /></HeadAction>}
       </div>
     </PaneBar>
     {/* Another scope's results are read from their own top, once they are here. */}

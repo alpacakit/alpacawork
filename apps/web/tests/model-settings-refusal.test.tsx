@@ -5,6 +5,7 @@ import { defaultUiLocale } from "@alpacawork/core/ui-language";
 import { i18n, activateLocale } from "@alpacawork/i18n";
 import type { ModelRuleKey, ModelRuleView } from "@alpacawork/contract";
 import { SettingsDialog } from "./settings-fixture";
+import { ModelSettings } from "../src/features/panels/ModelSettings";
 import { useDirectWriteRecovery } from "../src/features/reader/recovery";
 import { Toaster } from "../src/components/ui/toaster";
 import { scopedAnswer } from "./scoped-fixture";
@@ -548,4 +549,113 @@ test("an AI taken out of use leaves the list it was picked from, and the history
   expect(offered()).not.toContain(sonnet);
   fireEvent.click(screen.getByRole("button", { name: /^Change history/ }));
   await waitFor(() => expect(screen.getByText("First set")).toBeTruthy());
+});
+
+test("a project's row says what it overrides and goes back to it without opening", async () => {
+  const bodies: { changes: Array<{ key: ModelRuleKey; content?: unknown }> }[] = [];
+  const globalOrder = rowView(modelOrderKey(null, "W1"), 8, {
+    prefix: [{ agent: "claude", values: { model: "opus", effort: "low" } }], exclude: [], preferTo: [],
+  });
+  const local = rowView({ kind: "row", project: PROJECT_TASK, work: "W5" }, 9, { name: "Alpha only", description: "", parent: null, deleted: false });
+  mockModelsApi({
+    addedOrders: async () => [globalOrder, local],
+    onSet: (body) => { bodies.push(body); return answer({ rows: [], hidden: [], changeId: "saved" }); },
+  });
+  await act(async () => { await activateLocale("en"); });
+  const actions = document.body.appendChild(document.createElement("div"));
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), project({ id: PROJECT_TASK, title: "Alpha" })] }))}>
+    <ModelSettings project={PROJECT_TASK} actions={actions} />
+  </TestWorkspace>);
+  const open = await screen.findByRole("button", { name: 'Edit "Build"' });
+  const row = open.closest<HTMLElement>("[data-model-row]")!;
+  const origin = () => row.querySelector("[data-setting-origin]")!.textContent;
+  expect(origin()).toContain("Overridden Global: opus(low)");
+
+  // What the row says has the same room open and closed, and that of the saved words until a save.
+  const head = () => row.querySelector("[data-setting-origin]")!.outerHTML + open.querySelector("span")!.outerHTML;
+  const closed = head();
+  fireEvent.click(open);
+  expect(open.getAttribute("aria-expanded")).toBe("true");
+  expect(head()).toBe(closed);
+  fireEvent.click(open);
+
+  fireEvent.click(within(row).getByRole("button", { name: 'Reset "Build" to its inherited value' }));
+  expect(row.querySelector("[data-setting-origin] > .invisible")!.textContent).toContain("Overridden Global: opus(low)");
+  expect(origin()).toContain("Resets on save");
+  expect(open.textContent).toContain("Unsaved");
+  expect(open.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(within(row).getByRole("button", { name: "Undo" }));
+  expect(origin()).toContain("Overridden Global: opus(low)");
+
+  const only = screen.getByRole("button", { name: 'Edit "Alpha only"' }).closest<HTMLElement>("[data-model-row]")!;
+  expect(only.querySelector("[data-setting-origin]")!.textContent).toBe("Row only in this project");
+  expect(only.querySelector("[data-setting-reset]")).toBeNull();
+  expect(screen.getByRole("button", { name: 'Edit "Default"' }).closest("[data-model-row]")!.querySelector("[data-setting-origin]")).toBeNull();
+
+  fireEvent.click(within(row).getByRole("button", { name: 'Reset "Build" to its inherited value' }));
+  fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+  await waitFor(() => expect(bodies).toHaveLength(1));
+  expect(bodies[0]!.changes).toMatchObject([{ key: modelOrderKey(PROJECT_TASK, "W1"), content: { cleared: true } }]);
+  actions.remove();
+});
+
+test("a row on the order of a project above names that project in full, and keeps its room when it gets one of its own", async () => {
+  const parent = "Alpha, the project whose name takes more than one line on a phone";
+  const above = rowView(modelOrderKey(PROJECT_TASK, "W1"), 8, { prefix: [{ agent: "claude", values: { model: "sonnet", effort: "high" } }], exclude: [], preferTo: [] });
+  mockModelsApi({ addedOrders: async () => [above], onSet: () => answer({ rows: [], hidden: [], changeId: "unused" }) });
+  await act(async () => { await activateLocale("en"); });
+  const actions = document.body.appendChild(document.createElement("div"));
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), project({ id: PROJECT_TASK, title: parent }), project({ id: "P9", title: "Beta", parentId: PROJECT_TASK })] }))}>
+    <ModelSettings project="P9" actions={actions} />
+  </TestWorkspace>);
+  const open = await screen.findByRole("button", { name: 'Edit "Build"' });
+  const row = open.closest<HTMLElement>("[data-model-row]")!;
+  const origin = () => row.querySelector<HTMLElement>("[data-setting-origin]")!;
+  expect(origin().dataset.settingOrigin).toBe("inherited");
+  expect(origin().lastElementChild!.textContent).toBe(`Value from ${parent}`);
+  expect(origin().querySelector(".truncate")).toBeNull();
+
+  fireEvent.click(open);
+  expect(origin().querySelector(".truncate")).toBeNull();
+  fireEvent.click(await screen.findByRole("button", { name: i18n.getFixedT("en", "panels")("models.override") }));
+  expect(origin().dataset.settingOrigin).toBe("own");
+  expect(origin().querySelector(".invisible")!.textContent).toBe(`Value from ${parent}`);
+  expect(origin().querySelector(".truncate")).not.toBeNull();
+  actions.remove();
+});
+
+test("a project's row tells what differs, not only the AIs' names, and names what is only this project's", async () => {
+  const ai = (model: string, effort: string) => ({ agent: "claude", values: { model, effort } });
+  const order = (scope: string | null, work: string, id: number, prefix: unknown[], target: { kind: "folder"; folder: string } | null = null) =>
+    rowView(modelOrderKey(scope, work, target), id, { prefix, exclude: [], preferTo: [] } as never);
+  const row = (work: string, id: number, name: string) => rowView({ kind: "row", project: null, work }, id, { name, description: "", parent: null, deleted: false });
+  const ended = { ...order(PROJECT_TASK, "W8", 26, [ai("opus", "low")]), activeVersion: null, active: null };
+  ended.latest = { ...ended.latest!, state: "temporary", expiresAt: "2026-12-18T00:00:00Z" } as never;
+  mockModelsApi({
+    addedOrders: async () => [
+      row("W5", 11, "Fallback"), order(null, "W5", 12, [ai("opus", "low"), ai("sonnet", "low"), "stop"]), order(PROJECT_TASK, "W5", 13, [ai("opus", "low"), ai("sonnet", "high"), "stop"]),
+      row("W6", 14, "Stops"), order(null, "W6", 15, [ai("opus", "low")]), order(PROJECT_TASK, "W6", 16, [ai("opus", "low"), "stop"]),
+      row("W7", 17, "Equal"), order(null, "W7", 18, [ai("opus", "low"), "stop"]), order(PROJECT_TASK, "W7", 19, [ai("opus", "low"), "stop"]),
+      row("W8", 20, "Ended"), order(null, "W8", 21, [ai("opus", "high")]), ended,
+      order(PROJECT_TASK, "W8", 22, [ai("sonnet", "low")], { kind: "folder", folder: "Screens" }),
+    ],
+    onSet: () => answer({ rows: [], hidden: [], changeId: "unused" }),
+  });
+  await act(async () => { await activateLocale("en"); });
+  const actions = document.body.appendChild(document.createElement("div"));
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), project({ id: PROJECT_TASK, title: "Alpha" })] }))}>
+    <ModelSettings project={PROJECT_TASK} actions={actions} />
+  </TestWorkspace>);
+  await screen.findByRole("button", { name: 'Edit "Fallback"' });
+  const origin = (name: string) => screen.getByRole("button", { name: `Edit "${name}"` }).closest("[data-model-row]")!.querySelector("[data-setting-origin]")?.textContent;
+  expect(origin("Fallback")).toContain("Overridden Global: opus(low), if unavailable: sonnet(low)");
+  expect(origin("Stops")).toMatch(/Global: opus\(low\).*\(other settings differ\)/);
+  expect(origin("Equal")).toContain("Same as global");
+  expect(origin("Screens")).toBe("AI assigned only in this project");
+
+  // Its temporary order is over: the row shows the global one, and only the panel can clear what is left.
+  expect(origin("Ended")).toBeUndefined();
+  fireEvent.click(screen.getByRole("button", { name: 'Edit "Ended"' }));
+  expect(screen.getByRole("button", { name: i18n.getFixedT("en", "panels")("models.clearNamed", { name: "Ended" }) })).not.toBeNull();
+  actions.remove();
 });

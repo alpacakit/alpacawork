@@ -29,12 +29,6 @@ export const leaveCalendarAt = ({ id, day, holds }: SoughtRun, query: string) =>
 export const useCalendarAsked = create<{ id?: string } | null>(() => null);
 export const askCalendar = (id?: string) => useCalendarAsked.setState({ id }, true);
 export const answerCalendar = () => useCalendarAsked.setState(null, true);
-/** Moves the calendar of the face. */
-export const moveCalendar = (move: CalendarMove) => {
-  const { automations, showAutomations } = useViewStore.getState();
-  if (automations) showAutomations({ ...automations, ...move });
-};
-
 type OpenedRun = { id: string; run: { number: number; at: string } };
 /** The runs standing open, the last opened first: what the person is reading. */
 const useOpenedRuns = create<readonly OpenedRun[]>(() => []);
@@ -51,21 +45,18 @@ export const useOpenedResult = (id: string | null) => useOpenedRuns(runs => runs
 export const useFocusBeforeOn = create<string | null>(() => null);
 export const clearFocusBeforeOn = () => useFocusBeforeOn.setState(null, true);
 
-/** Opens the automations face where it was last left. */
-export const openAutomations = () => useViewStore.getState().showAutomations(usePlaceLeft.getState());
+/** Shows the automations face where it was last left. */
+export const showAutomationsFace = () => useViewStore.getState().showAutomations(usePlaceLeft.getState());
+
+/** Where the automations were last left, on their face or in a tab, which keeps it as it moves. */
+export const placeLeft = () => usePlaceLeft.getState();
+export const keepPlaceLeft = (place: AutomationsPlace) => usePlaceLeft.setState(place, true);
 
 /** Opens the automations list view explicitly (e.g. from the Use tab's attention summary). */
 export const openAutomationsList = () => useViewStore.getState().showAutomations(automationsHome);
 
 /** Switches tabs on the automations face. */
 export const showAutomationsTab = (tab: AutomationsPane) => useViewStore.getState().showAutomations(automationPlace({ ...usePlaceLeft.getState(), tab }));
-
-export function clearAutomationFilters() {
-  const view = useViewStore.getState();
-  if (!view.automations) return;
-  view.showAutomations({ tab: view.automations.tab, ...calendarSettings(view.automations) });
-  view.clearSearch();
-}
 
 /**
  * Opens one automation in the reader's window over the face shown (the home's list stays under it, as under a task),
@@ -85,7 +76,7 @@ export const openAutomationForEnable = (id: string) => {
 /** Switches to the automations face and opens one automation there in a single move. */
 export const openAutomationInFace = (id: string, view?: AutomationView) => {
   leaveSettingsFace(() => navigate(() => {
-    if (!useViewStore.getState().automations) useViewStore.getState().showAutomations(usePlaceLeft.getState());
+    if (!useViewStore.getState().automations) showAutomationsFace();
     openAutomation(id, view);
   }));
 };

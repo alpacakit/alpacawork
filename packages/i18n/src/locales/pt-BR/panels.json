@@ -306,20 +306,20 @@
       "title": "Título",
       "size": "Tamanho recomendado"
     },
-    "inheritDefault": "Voltar à lista padrão do app",
-    "inheritFrom": "Voltar à lista de {{project}}",
-    "inheritsFrom": "Usa os campos de {{project}}. Ao alterá-los, eles passam a ser próprios deste projeto.",
     "kind": {
       "list": "Texto (vários)",
       "schema": "Grupo de campos",
       "schemaList": "Grupo de campos (vários)",
       "text": "Texto"
     },
-    "own": "Campos próprios deste projeto. Os projetos dentro dele também os usam.",
     "remove": "Remover",
     "system": "Todo projeto precisa deste campo, então ele não pode ser removido",
     "loadError": "Não foi possível carregar os campos.",
-    "removeKeeps": "Ao remover, o que já foi escrito é mantido e volta a aparecer se você adicionar o campo de novo."
+    "removeKeeps": "Ao remover, o que já foi escrito é mantido e volta a aparecer se você adicionar o campo de novo.",
+    "added": "Adicionados: {{names}}",
+    "removed": "Removidos: {{names}}",
+    "reordered": "Ordem alterada",
+    "unchanged": "Mesmos campos"
   },
   "host": {
     "automationPreview": "Prévia da automação",
@@ -381,7 +381,7 @@
     "creating": "Criando…",
     "cwd": "Pasta de trabalho",
     "description": "Reúne tarefas, um objetivo e agentes.",
-    "fieldsNote": "O que as IAs escrevem em cada tarefa e passam às IAs que trabalham nela. Escolha quais campos elas escrevem e em que ordem.",
+    "fieldsNote": "O que as IAs escrevem em cada tarefa e passam às IAs que trabalham nela. Escolha quais campos elas escrevem e em que ordem. Os projetos dentro deste também os usam.",
     "gone": "Este projeto não está mais na lista.",
     "inherited": "Políticas e resumos herdados (se divergirem, vale a política mais próxima deste projeto)",
     "locationInherits": "Se ficar vazio, os agentes usam {{path}}, do projeto pai.",
@@ -901,7 +901,6 @@
     "scoped": {
       "on": "Ativado",
       "off": "Desativado",
-      "own": "Definir neste projeto",
       "automation": "Automações",
       "runs": "Execução de tarefas",
       "readFailed": "Não foi possível carregar estas configurações",
@@ -960,6 +959,18 @@
       "apps": "Abra no celular o alpacawork que está rodando no seu PC. Siga as etapas abaixo para ver tarefas, enviar solicitações e receber notificações também quando estiver fora.",
       "host": "Veja a carga do PC em que o alpacawork está rodando e os agentes ativos. Quando a carga estiver alta, reduza “{{parallel}}” em “{{advanced}}”, na aba <general>{{general}}</general>, para que menos agentes trabalhem ao mesmo tempo.",
       "update": "Atualize o alpacawork e as skills que vêm com ele para uma nova versão. Você também pode ver a versão atual."
+    },
+    "origin": {
+      "own": "Próprio",
+      "global": "Global: {{value}}",
+      "globalSame": "Igual ao global",
+      "source": "“{{source}}”: {{value}}",
+      "sourceSame": "Igual a “{{source}}”",
+      "inherited": "Valor de {{project}}",
+      "reset": "Redefinir",
+      "resetNamed": "Redefinir “{{name}}” para o valor herdado",
+      "willReset": "Será redefinido ao salvar",
+      "undo": "Desfazer"
     }
   },
   "telemetry": {
@@ -1194,7 +1205,6 @@
     "checkCategory": "Categoria de verificações",
     "check": "Verificação",
     "addTarget": "Usar outra IA para uma verificação",
-    "local": "Personalizado",
     "inherit": "Como em “{{name}}”",
     "inheritScope": "Como em {{name}}",
     "inheritGlobal": "Como nas configurações globais",
@@ -1338,6 +1348,11 @@
     "olderVersions_many": "Mostrar {{count}} versões anteriores",
     "projectLead": "Apenas os itens que você alterar se aplicam a este projeto e aos subprojetos. As alterações desta aba são salvas separadamente das outras abas.",
     "worksHint": "Escolha os modelos que cada tipo de trabalho usa.",
-    "saved": "Modelos salvos"
+    "saved": "Modelos salvos",
+    "onlyRow": "Linha só deste projeto",
+    "onlyTarget": "IA definida só neste projeto",
+    "otherwiseDiffers": "{{value}} (outros ajustes são diferentes)",
+    "withFallback": "{{first}}; se não estiver disponível: {{models}}",
+    "withoutFallback": "{{first}}, sem alternativa definida"
   }
 }

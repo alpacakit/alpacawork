@@ -23,6 +23,8 @@ export function useIsOfTask(tab: TabRef): boolean {
     case "app-group": return requestedScope(chosen, groupTabPlace(tab.group)) === "task";
     case "app-automations": return requestedScope(chosen, "automations") === "task";
     case "app-automation-calendar":
+    case "automation-list":
+    case "change-history":
     case "change-list": return false;
     default: return true;
   }

@@ -298,20 +298,20 @@
       "title": "見出し",
       "size": "長さの目安"
     },
-    "inheritDefault": "アプリの標準の一覧に戻す",
-    "inheritFrom": "{{project}} の一覧に戻す",
-    "inheritsFrom": "{{project}} の設定を使っています。変えると、このプロジェクト専用になります。",
     "kind": {
       "list": "テキスト（複数件）",
       "schema": "項目グループ",
       "schemaList": "項目グループ（複数件）",
       "text": "テキスト"
     },
-    "own": "このプロジェクト専用の設定です。配下のプロジェクトにも使われます。",
     "remove": "除外",
     "system": "すべてのプロジェクトで必須の項目のため除外できません",
     "loadError": "項目を読み込めませんでした。",
-    "removeKeeps": "除外しても、入力済みの内容は残ります。項目を戻すと、また表示されます。"
+    "removeKeeps": "除外しても、入力済みの内容は残ります。項目を戻すと、また表示されます。",
+    "added": "追加: {{names}}",
+    "removed": "除外: {{names}}",
+    "reordered": "並び順を変更",
+    "unchanged": "項目は同じ"
   },
   "host": {
     "automationPreview": "自動化のプレビュー",
@@ -371,7 +371,7 @@
     "creating": "作成中…",
     "cwd": "作業フォルダ",
     "description": "タスク・目標・エージェントをまとめる単位です。",
-    "fieldsNote": "AI がタスクごとに書き、作業する AI に渡す内容です。書く項目と順番をここで決めます。",
+    "fieldsNote": "AI がタスクごとに書き、作業する AI に渡す内容です。書く項目と順番をここで決め、配下のプロジェクトにも使います。",
     "gone": "このプロジェクトは一覧にありません。",
     "inherited": "上から受け継ぐ方針と概要（食い違うときは、このプロジェクトに近い方針が優先されます）",
     "inheritedError": "「{{title}}」を読み込めませんでした。",
@@ -885,7 +885,6 @@
     "scoped": {
       "on": "オン",
       "off": "オフ",
-      "own": "個別に設定",
       "automation": "自動化",
       "runs": "タスクの実行",
       "readFailed": "設定を読み込めませんでした",
@@ -940,6 +939,18 @@
       "apps": "PC で動いている alpacawork を、スマホから開けるようにします。下の手順を順に進めると、外出先からもタスクの確認や依頼ができ、通知も受け取れます。",
       "host": "alpacawork を動かしている PC の負荷と、実行中のエージェントを確認できます。負荷が高いときは、<general>{{general}}</general>タブの「{{advanced}}」にある「{{parallel}}」を下げると、同時に動くエージェントが減ります。",
       "update": "alpacawork 本体と付属のスキルを、新しいバージョンにアップデートします。今のバージョンの確認もできます。"
+    },
+    "origin": {
+      "own": "上書き",
+      "global": "グローバルは{{value}}",
+      "globalSame": "グローバルと同じ",
+      "source": "「{{source}}」は{{value}}",
+      "sourceSame": "「{{source}}」と同じ",
+      "inherited": "{{project}} の値",
+      "reset": "戻す",
+      "resetNamed": "「{{name}}」を元の値に戻す",
+      "willReset": "保存すると戻ります",
+      "undo": "取り消す"
     }
   },
   "telemetry": {
@@ -1162,7 +1173,6 @@
     "checkCategory": "チェックのカテゴリ",
     "check": "チェック",
     "addTarget": "チェックごとに AI を変える",
-    "local": "上書き",
     "inherit": "「{{name}}」と同じ",
     "inheritScope": "{{name}}と同じ",
     "inheritGlobal": "グローバルと同じ",
@@ -1298,6 +1308,11 @@
     "olderVersions_other": "以前の{{count}}件を表示",
     "projectLead": "変更した項目だけ、このプロジェクトと配下のプロジェクトに適用します。このタブの変更は、ほかのタブとは別に保存します。",
     "worksHint": "作業ごとに使うモデルを決めます。",
-    "saved": "モデルを保存しました"
+    "saved": "モデルを保存しました",
+    "onlyRow": "このプロジェクトだけの行",
+    "onlyTarget": "このプロジェクトだけの割り当て",
+    "otherwiseDiffers": "{{value}}（ほかの設定に違いあり）",
+    "withFallback": "{{first}}、使えないとき: {{models}}",
+    "withoutFallback": "{{first}}、使えないときの指定なし"
   }
 }

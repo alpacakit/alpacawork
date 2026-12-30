@@ -9,9 +9,9 @@ import { useChangeHistoryList, type ChangeHistoryScope } from "@/features/change
 import { GitRef } from "@/features/change-history/GitRefs";
 import { followsFiles, gitForm, linesAcrossDays, type HistoryLine } from "@/features/change-history/grouping";
 import { LineRow } from "@/features/change-history/LineRow";
-import { openChangeHistory } from "@/features/change-history/open";
+import { changeListAddress } from "@/features/change-history/place";
 import { RestoreDrawer } from "@/features/change-history/RestoreDrawer";
-import { openViewBeside } from "@/features/inbox/state";
+import { openAsTab } from "@/features/inbox/state";
 import { revealOpened } from "@/features/reader/reading-position";
 import { useAutomationChangeVersion } from "./data";
 
@@ -38,7 +38,7 @@ export const countOf = (lines: readonly HistoryLine[]) => lines.reduce((sum, lin
 function GitLine({ line }: { line: HistoryLine }) {
   const { t } = useTranslation("automations");
   const [open, setOpen] = useState(false), { refs, folded } = gitOf(line);
-  const rows = (entries: readonly HistoryEntry[]) => entries.map(entry => <GitRef key={entry.target.id} entry={entry} asLine group={undefined} onOpenView={openViewBeside} />);
+  const rows = (entries: readonly HistoryEntry[]) => entries.map(entry => <GitRef key={entry.target.id} entry={entry} asLine group={undefined} onOpenView={openAsTab} />);
   return <>{rows(refs)}
     {folded.length > 0 && <li className="ps-6"><MoreLine data-change-commits label={t(open ? "runs.commitsHide" : "runs.commits", { count: folded.length })} open={open} onClick={() => setOpen(!open)} />
       <DisclosureBody open={open} release><ul className={ROWS}>{rows(folded)}</ul></DisclosureBody></li>}</>;
@@ -65,7 +65,7 @@ export function ChangeLines({ lines, automation, target, task, whole = false }: 
   /** Goes on to a change another one names: under its own line, or in the change history where it is not among these. */
   const goTo = (seq: number) => {
     const line = lines.find(({ seqs }) => seqs.has(seq));
-    if (!line) return openChangeHistory({ seq });
+    if (!line) return openAsTab(changeListAddress({ seq }));
     flushSync(() => { setAll(true); setOpen(were => ({ ...were, [line.id]: seq })); });
     const row = root.current?.querySelector<HTMLElement>(`[data-change-line="${line.entry.seq}"][aria-expanded]`);
     row?.focus({ preventScroll: true });
@@ -73,7 +73,7 @@ export function ChangeLines({ lines, automation, target, task, whole = false }: 
     if (row) revealOpened(row);
   };
   const rest = lines.length - FIRST, shown = all || rest <= 1 ? lines : lines.slice(0, FIRST);
-  const context = { onOpenView: openViewBeside, shownAutomation: automation, shownTarget: target, inTask: task,
+  const context = { onOpenView: openAsTab, shownAutomation: automation, shownTarget: target, inTask: task,
     onRequestRestore: (request: HistoryRestoreInput, anchor: HistoryEntry) => setRestore({ request, anchor }) };
   return <div ref={root} data-change-lines className="@container/changes">
     <ul className={ROWS}>{shown.map(line => {
@@ -88,6 +88,6 @@ export function ChangeLines({ lines, automation, target, task, whole = false }: 
       </li>;
     })}</ul>
     {!whole && rest > 1 && <MoreLine data-change-lines-rest label={all ? t("automations:runs.fewer") : t("card.more", { count: rest })} open={all} onClick={() => setAll(!all)} />}
-    <RestoreDrawer request={restore?.request ?? null} anchorEntry={restore?.anchor ?? null} onClose={() => setRestore(null)} onOpenView={openViewBeside} shownAutomation={automation} />
+    <RestoreDrawer request={restore?.request ?? null} anchorEntry={restore?.anchor ?? null} onClose={() => setRestore(null)} onOpenView={openAsTab} shownAutomation={automation} />
   </div>;
 }

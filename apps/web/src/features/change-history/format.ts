@@ -12,7 +12,7 @@ import { factsSchema } from "@/features/automations/shape";
 import { limitItems, whenNotes, whenText } from "@/features/automations/words";
 import { buildFilesPatch, type FilesPatchSummary } from "@/features/reader/diff/text-diff";
 import { changesTogether, followsFiles, gitForm, gitRefId, type HistoryLine } from "./grouping";
-import { localDayKey } from "./place";
+import { dayFilterBounds, isDayPreset, localDayKey, type ChangeHistoryPlace } from "./place";
 
 export const KIND_ICON: Record<ChangeHistoryKind, IconName> = {
   check: "checks", automation: "automation", "automation-approval": "lock", policy: "compass", "model-rule": "cube",
@@ -253,6 +253,14 @@ export function formatDayHeading(dayKey: string, sampleAtMs: number, language: s
   if (dayKey === todayKey) return t("day.todayWithDate", { date: dateText });
   if (dayKey === yesterdayKey) return t("day.yesterdayWithDate", { date: dateText });
   return dateText;
+}
+
+/** What a part of the change history is of, short enough for a tab: the item, else the day. */
+export function historyPartName(t: TFunction<"changes">, language: string, { target, day }: ChangeHistoryPlace): string | undefined {
+  if (target) return target === GLOBAL_POLICY ? t("scope.global") : target;
+  if (!day) return undefined;
+  if (isDayPreset(day)) return t(`filters.dayPreset.${day}`);
+  return formatCalendarDate(dayFilterBounds(day).from!, Date.now(), language);
 }
 
 export function formatVersionNumber(version: string, t: TFunction<"changes">): string {

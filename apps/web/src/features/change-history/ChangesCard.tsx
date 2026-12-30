@@ -7,12 +7,11 @@ import { ReadFailure, useDimmed } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { CardGuide, CardWaiting } from "@/features/inbox/CardGuide";
 import { useBesideScope } from "@/features/inbox/use-beside-scope";
-import { openInboxChanges } from "@/features/inbox/state";
+import { openChanges, openInboxChanges } from "@/features/inbox/state";
 import { cn } from "@/lib/utils";
 import { useChangeHistoryList, useChangeHistorySummary, useReadToEnd, useTaskChangeVersion, WHOSE } from "./data";
 import { historyLines, linesAcrossDays, listedForTask, type HistoryLine } from "./grouping";
 import { CARD_LINE, LineRow } from "./LineRow";
-import { openChangeHistory } from "./open";
 import { changeHistoryPlace } from "./place";
 import { CHANGES_TAB, useOpenedBeside } from "./tab-places";
 
@@ -76,5 +75,5 @@ function Unfolding({ label, children, ...marks }: { label: string; children: Rea
 /** The gear of a card of the change history, or of one of its groups. */
 export function ChangesCardGear({ group }: { group?: number }) {
   const { t } = useTranslation("changes");
-  return <GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChangeHistory(changeHistoryPlace({ group }))} />;
+  return <GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChanges(changeHistoryPlace({ group }))} />;
 }
