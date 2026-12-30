@@ -138,6 +138,10 @@ async function prepareCheckWrite(spec: RemoteCommand, input: Record<string, unkn
   if (!command) return { ...input, ...pin };
   if (held.item.how !== 'test' || held.item.status === 'excluded')
     throw new Problem(PROBLEM_CODE.invalidInput, 'Choose an active test item');
+  // Sent before the command runs, so the screen shows the test under way.
+  const startId = operationId(undefined);
+  headers.set('X-Alpacawork-Op-Id', startId);
+  await writeAttempt(prepareRequest(origin, commandPath('task/checklist/start'), 'POST', { items: [item] }, headers), startId, origin, undefined, undefined, pinRestore);
   const execution = await runChecklistTest(command);
   return { ...testInput, ...pin, ...execution };
 }

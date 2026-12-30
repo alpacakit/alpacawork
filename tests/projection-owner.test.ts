@@ -225,7 +225,7 @@ test('a renamed deliverable changes every checklist that inspected its version i
 
     const checklist = (records: PublishedFrame['records']) => withFrozenReads(() => {
       const bundle = records.bundle(reviewer.id)!;
-      return checklistView(bundle.checklist!, bundle.runs, bundle.checklistVerdictVersions);
+      return checklistView(bundle.checklist!, bundle.runs, bundle.checklistStarts, bundle.checklistVerdictVersions);
     });
     const names = (view: ReturnType<typeof checklist>) => Object.values(view.verdictVersions ?? {}).flat()
       .map(({ version, name }) => [version, name]);

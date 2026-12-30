@@ -47,7 +47,6 @@ import { TaskStats } from "@/features/reader/turns/TaskStats";
 import { TurnWordsScope } from "@/features/reader/turns/task-facts";
 import { openTaskLink } from "@/state/bootstrap";
 import { CheckCatalogButton, checkFolders } from "@/features/reader/turns/Checklist";
-import { VerdictSquare } from "@/features/reader/VerdictSquare";
 import { CheckCatalog } from "@/features/checks/CheckCatalog";
 import { useCheckItemHistory, useDeliverableRead } from "@/features/reader/deliverable-data";
 import { CheckStage, type CheckStageChecklist } from "@/features/reader/CheckStage";
@@ -66,7 +65,8 @@ import { useChangeGroups } from "@/features/change-history/data";
 import { groupTitle, historyPartName } from "@/features/change-history/format";
 import { changeHistoryMoved } from "@/features/change-history/place";
 import { changeListSurface, taskChangesSurface, taskGroupSurface } from "@/features/change-history/lazy";
-import { CHECK_TONE, CHECK_MARK } from "@/components/ui/check-look";
+import { lookOf } from "@/components/ui/check-look";
+import { CheckMark } from "@/components/ui/check-mark";
 
 function orderedCheckItems(list: TaskChecklistView) {
   return checkFolders(list, (item) => ({ item, status: item.status }))
@@ -124,11 +124,11 @@ export function useTabPresentation(
   const changeGroups = useChangeGroups();
   // Fast map of check items by ID for tab titles & status icons.
   const checkById = useMemo(() => {
-    const map = new Map<string, { text: string; status: "ok" | "ng" | "unchecked" | "excluded" }>();
+    const map = new Map<string, { text: string; status: "ok" | "ng" | "unchecked" | "excluded"; checking?: string }>();
     if (!checklist) return map;
     for (const group of checklist.groups) {
       for (const item of group.items) {
-        map.set(item.id, { text: item.text, status: item.status });
+        map.set(item.id, { text: item.text, status: item.status, checking: item.checking });
       }
     }
     return map;
@@ -276,9 +276,9 @@ export function useTabPresentation(
         const itemId = shown.itemId || (otherTask ? undefined : firstCheck?.id) || history?.item;
         const baseName = check?.text || history?.text || t("inbox.tabs.checklistTab");
         name = itemId ? `${itemId} · ${baseName}` : baseName;
-        icon = status ? CHECK_MARK[status] : "checks";
-        if (status) tone = CHECK_TONE[status];
-        if (status === "ok" || status === "ng") mark = <VerdictSquare kind={status} size="sm" />;
+        icon = "checks";
+        // A tab on a past point says nothing of now.
+        if (status) mark = <CheckMark key={`${ownerTask ?? task}/${itemId}`} named look={lookOf(status, history?.asOf ? undefined : check?.checking)} square="sm" />;
         break;
       }
     }

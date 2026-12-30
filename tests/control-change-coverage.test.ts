@@ -36,6 +36,7 @@ import { writeTaskValues } from './helpers/task-values.ts';
 import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { linkDeliverable, recordVerdictVersions } from '@alpacawork/backend/test-dist/control/deliverable-checks.js';
 import { runNumber } from '@alpacawork/contract/run';
+import { recordChecklistReview, startChecks } from '@alpacawork/backend/test-dist/control/checklist-commands.js';
 import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { ReturnLifecycle } from '@alpacawork/backend/test-dist/control/return-lifecycle.js';
@@ -324,6 +325,12 @@ export async function run(event, context) {
     expectedPlacementRevision: owner.revision }, human, human), ['wait_cycle', 'return', 'delivery', 'resolution']);
   await step('reserve live input', () => planInputs(runs));
   const caller = { kind: 'run', runId, placementId: owner.id, taskId: first.id, role: 'owner', responsible: true } as const;
+  await step('begin a check', () => startChecks(root, first.id, ['C1'], caller));
+  await step('add a check to review', () => write(db => appendChecklistEvent(db,
+    String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(first.id)!.id), { kind: 'added', item: 2,
+      at: '2026-11-16T00:00:00Z', run: null, because: null,
+      detail: { text: 'Reviewed check', pass: 'It holds', how: 'review', path: null, source: { kind: 'none' } } })));
+  await step('name it in the request', () => write(db => recordChecklistReview(db, runs.get(runId)!.requestId, first.id, ['C2'])));
   const mutate = (input: Parameters<typeof writeDeliverable>[3]) => writeDeliverable(control, human, randomUUID(), input);
   const { body: { id: deliverable } } = await step('publish a version', () => mutate({ kind: 'add',
     target: { task: first.id, name: 'Preview' }, parts: [{ kind: 'url', role: 'whole', label: 'site', ref: 'https://example.test' }] }));

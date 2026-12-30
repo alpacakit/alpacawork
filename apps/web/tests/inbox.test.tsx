@@ -168,7 +168,7 @@ test("a folded card names what needs attention first, two at most, or its newest
 
   // Checks: how they divide, and the failed ones; with none failed the bar says it all.
   const checks = gistOf({ checklist: checklistView(["ok", "ng", "unchecked", "ng", "ng", "excluded"]) }, "checklist");
-  expect(checks.bar).toEqual([{ tone: "ok", share: 1 }, { tone: "ng", share: 3 }, { tone: "unchecked", share: 1 }]);
+  expect(checks.bar).toEqual([{ tone: "ok", share: 1 }, { tone: "ng", share: 3 }, { tone: "checking", share: 0 }, { tone: "unchecked", share: 1 }]);
   expect(named(checks)).toEqual(["c2", "c4"]);
   expect(gistOf({ checklist: checklistView(["ok", "unchecked"]) }, "checklist").lines).toEqual([]);
 

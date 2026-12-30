@@ -893,14 +893,14 @@
     "sql": "INSERT INTO checklist_reviews(request_id,item,version,generation) VALUES (?,?,?,?)",
     "table": "checklist_reviews",
     "line": 99,
-    "status": "unobserved"
+    "status": "touch"
   },
   {
     "file": "apps/backend/src/control/checklist-commands.ts",
     "sql": "INSERT INTO checklist_starts(task_id,item,run_id,at) VALUES (?,?,?,?) ON CONFLICT(task_id,item,run_id) DO UPDATE SET at=excluded.at",
     "table": "checklist_starts",
     "line": 146,
-    "status": "unobserved"
+    "status": "touch"
   },
   {
     "file": "apps/backend/src/control/checklist-events.ts",

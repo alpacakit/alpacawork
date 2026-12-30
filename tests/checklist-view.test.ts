@@ -49,3 +49,33 @@ test('checks under way at the same time share it equally, and a result that did 
   const minutes = view.groups[0]!.items.map(item => item.events.slice(1).map(event => event.tookMs === undefined ? null : event.tookMs / 60_000));
   assert.deepEqual(minutes, [[5, null, 5], [11], [null]]);
 });
+
+test('a check is under way from its start until its next event, while its Run works on the round it was asked for', () => {
+  const minute = (n: number) => new Date(Date.parse(at) + n * 60_000).toISOString();
+  const event = (seq: number, item: number, kind: 'added' | 'reopened', on: number): ChecklistEvent => ({ seq, item, kind, at: minute(on), run: 'R1', because: null,
+    detail: kind === 'added' ? { text: 'Fits a phone', pass: 'No overflow at 390px', how: 'review', path: null, source: { kind: 'none' } }
+      : { version: 1, generation: 1 } } as ChecklistEvent);
+  const run = (id: string, over: object = {}) => ({ id, role: 'worker', agent: 'claude', state: 'running', requestId: `Q${id}`, into: null, started_at: minute(5),
+    launch: { adapter: 'claude', argv: [], path: '', values: { model: 'opus' }, env: [] }, ...over });
+  const sent = (item: number, by: string, on: number) => ({ item, run: by, at: minute(on) });
+  const asked = (item: number, request: string, generation = 0) => ({ item, request, version: 1, generation, at: minute(1) });
+  const events = [event(1, 1, 'added', 0), event(2, 2, 'added', 0)];
+  const checking = (runs: object[], starts: { sent?: object[]; reviews?: object[] }, of = events) => {
+    const all = { sent: [], reviews: [], ...starts } as never, view = checklistView(of, runs as never, all);
+    const said = Object.fromEntries(view.groups[0]!.items.flatMap(item => item.checking ? [[item.id, item.checking]] : []));
+    // The version the screen reads the list by names the same, so that it reads again as a check begins and ends.
+    assert.equal(checklistVersion(of, runs as never, all).split(':')[2] ?? '', Object.entries(said).map(pair => pair.join('@')).join(','));
+    for (const by of Object.values(said)) assert.ok(view.senders[by], 'the row can name who checks it');
+    return said;
+  };
+  assert.deepEqual(checking([run('R2')], { sent: [sent(1, 'R2', 6)] }), { C1: 'R2' });
+  assert.deepEqual(checking([run('R2')], { reviews: [asked(1, 'QR2'), asked(2, 'QR2')] }), { C1: 'R2', C2: 'R2' }, 'a review names its items');
+  assert.deepEqual(checking([run('R2', { state: 'queued', started_at: null })], { reviews: [asked(1, 'QR2')] }), {}, 'not before it reaches the Run');
+  assert.deepEqual(checking([run('R2'), run('R3', { state: 'joined', into: 'R2', started_at: null })], { reviews: [asked(1, 'QR3')] }), { C1: 'R2' }, 'a request that joined');
+  for (const state of ['succeeded', 'failed', 'stopped'])
+    assert.deepEqual(checking([run('R2', { state })], { sent: [sent(1, 'R2', 6)], reviews: [asked(2, 'QR2')] }), {}, `not once its Run is over (${state})`);
+  const after = [...events, event(3, 1, 'reopened', 7)];
+  assert.deepEqual(checking([run('R2')], { sent: [sent(1, 'R2', 6)], reviews: [asked(1, 'QR2')] }, after), {}, 'neither a start before the last event nor a review of the round before');
+  assert.deepEqual(checking([run('R2')], { sent: [sent(1, 'R2', 8)] }, after), { C1: 'R2' });
+  assert.deepEqual(checking([run('R2'), run('R3')], { sent: [sent(1, 'R2', 6), sent(1, 'R3', 7)] }), { C1: 'R3' }, 'of two, who began last');
+});

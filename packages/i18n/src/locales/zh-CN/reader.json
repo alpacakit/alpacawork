@@ -569,6 +569,7 @@
         "excluded": "不适用",
         "ng": "未通过",
         "ok": "通过",
+        "checking": "检查中",
         "unchecked": "未检查"
       },
       "timeline": {
@@ -579,6 +580,7 @@
       "turn": {
         "ok": "通过 {{n}}"
       },
+      "checking": "检查中 {{n}}",
       "unchecked": "未检查 {{n}}",
       "unread": "无法加载检查清单",
       "turnView": {

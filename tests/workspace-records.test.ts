@@ -118,7 +118,9 @@ test('record reads declare their SQLite column dependencies', t => {
   assert.ok(columns.has('tasks.title') && columns.has('run_inputs.attempt_id') && columns.has('task_log.entry'));
   assert.ok(columns.has('project_fields.field_id'), 'project_fields.field_id');
   assert.ok(!columns.has('coordinator_conversations.visible_turns'), 'coordinator_conversations.visible_turns must not be read by projection');
-  assert.deepEqual([...columns].filter(column => !declared.has(column)).sort(), []);
+  // Outside the ledger, the write itself touches the key (control-change-audit holds each of these tables to it).
+  const touched = new Set(['automation_passes', 'checklist_reviews', 'checklist_starts']);
+  assert.deepEqual([...columns].filter(column => !declared.has(column) && !touched.has(column.split('.')[0]!)).sort(), []);
   assert.deepEqual([...bundleConversationColumns].sort(), [...conversationTaskColumns].sort(),
     'Task bundle reads from coordinator_conversations must match ledger-declared conversationTaskColumns');
   // Ledger columns and unobservedColumns must be strictly disjoint.
@@ -894,7 +896,7 @@ test('record_changes covers every ledger table and column across INSERT, UPDATE,
             : part === 'headRunIds' ? ['runs', 'placements', 'requests']
             : part === 'runFiles' ? ['runs', 'runFiles']
             : part === 'returnCauseTasks' ? ['returns']
-            : part === 'checklistVerdictVersions' ? ['checklist']
+            : part === 'checklistVerdictVersions' || part === 'checklistStarts' ? ['checklist']
             : [part];
           const got = resolvedParts.get(id);
           assert.ok(acceptedParts.some(p => got?.has(p)),

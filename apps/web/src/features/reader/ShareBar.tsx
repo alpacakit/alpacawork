@@ -4,12 +4,13 @@ import { cn } from "@/lib/utils";
 import { canAnimate, glide, glideFrames, type Moving, reducedMotion } from "@/lib/motion";
 
 /** What a part of a share bar says: a check's verdict, or the look of a child task. */
-export type PartTone = "ok" | "ng" | "unchecked" | "working" | "turn" | "error";
+export type PartTone = "ok" | "ng" | "unchecked" | "checking" | "working" | "turn" | "error";
 /** A part with no share is not seen. Given all the same, it shrinks away instead of vanishing. */
 export type BarPart = { tone: PartTone; share: number };
-/** How checks divide: passed, failed, yet to be checked. */
-export const checkShares = (counts: Record<"ok" | "ng" | "unchecked", number>): BarPart[] =>
-  counts.ok + counts.ng + counts.unchecked > 0 ? (["ok", "ng", "unchecked"] as const).map((tone) => ({ tone, share: counts[tone] })) : [];
+/** How checks divide: passed, failed, being checked now, yet to be checked. */
+export const checkShares = (counts: Record<"ok" | "ng" | "checking" | "unchecked", number>): BarPart[] =>
+  counts.ok + counts.ng + counts.checking + counts.unchecked > 0
+    ? (["ok", "ng", "checking", "unchecked"] as const).map((tone) => ({ tone, share: counts[tone] })) : [];
 /** Where a part stands, in shares of the bar's width. One with no share has no width, at the end of the part before it. */
 type Place = { left: number; width: number };
 type Glide = { animation: Animation; left: Moving; width: Moving };

@@ -569,6 +569,7 @@
         "excluded": "対象外",
         "ng": "NG",
         "ok": "OK",
+        "checking": "確認中",
         "unchecked": "未確認"
       },
       "timeline": {
@@ -579,6 +580,7 @@
       "turn": {
         "ok": "OK {{n}}"
       },
+      "checking": "確認中 {{n}}",
       "unchecked": "未確認 {{n}}",
       "unread": "チェックリストを読み込めませんでした",
       "turnView": {

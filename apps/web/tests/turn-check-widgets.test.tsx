@@ -214,6 +214,21 @@ test("the overview accordion says which checks are unread, on the folds over the
   expect(bold()).toEqual(["C1"]);
 });
 
+test("a check being checked shows the ring and is counted as such, and an NG looked at again stays an NG that says so", () => {
+  const checking = (each: Item): Item => ({ ...each, checking: "R7" });
+  const list = checklist([
+    item("C1", "Waits", [added(t(10))]),
+    checking(item("C2", "Begun", [added(t(10))])),
+    checking(item("C3", "Failed, looked at again", [added(t(10)), sent("ng", t(20))])),
+  ]);
+  const { container, getByRole } = render(wrap(<ChecklistOf.Provider value={list}><WorkingTurnChecks turnKey={turnKey} turnNumber={3} from={t(0)} onSelectItem={() => {}} /></ChecklistOf.Provider>));
+  const rows = [...container.querySelectorAll<HTMLElement>("[data-turn-check-row]")];
+  expect(rows.map(row => [row.dataset.turnCheckRow, row.querySelector<HTMLElement>("[data-check-mark]")!.dataset.checkMark])).toEqual([["C3", "checking"], ["C2", "checking"], ["C1", "unchecked"]]);
+  expect(rows[0]!.textContent).toContain("turns.checklist.status.ng");
+  expect(rows[1]!.textContent).not.toContain("turns.checklist.status.ng");
+  getByRole("button", { name: /workingLabel 3.*ng 1.*checklist\.checking 1.*unchecked 1/ });
+});
+
 test("working checks toggle cleanly on both computer and phone without out-of-band preview rows", async () => {
   const items = [
     item("C1", "Fixed", [added(t(10)), sent("ng", t(15)), sent("ok", t(20))]),

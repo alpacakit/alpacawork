@@ -5,6 +5,7 @@ import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { checklistId, type checklistEventSchema, type ChecklistItem, type ChecklistSummary, type ChecklistVerdictVersionRef } from '@alpacawork/contract';
 import type { z } from 'zod';
 import { runIdOf, runNumber, type ReadRunRecord } from '@alpacawork/contract/run';
+import { checksUnderWay, type ChecklistStarts } from './checks-under-way.js';
 
 type ChecklistEvent = z.output<typeof checklistEventSchema>;
 type EventPayload<T> = T extends ChecklistEvent ? Omit<T, 'seq'> : never;
@@ -159,20 +160,22 @@ export function checkTimes(events: readonly ChecklistEvent[], counted: ReadonlyM
 
 /**
  * What the screen shows of a checklist: each item with every event sent to it, marked why one did not count, and how
- * many counted NGs it has, and how long each result took; `senders` names, by Run, who sent them, as the Run was launched.
+ * many counted NGs it has, how long each result took, and the Run checking it now; `senders` names, by Run, who sent
+ * them or is checking, as the Run was launched.
  */
-export function checklistView(events: readonly ChecklistEvent[], runs: readonly SenderRun[],
+export function checklistView(events: readonly ChecklistEvent[], runs: readonly SenderRun[], starts?: ChecklistStarts,
   verdictVersions?: readonly (ChecklistVerdictVersionRef & { seq: number })[]) {
   const { items, uncounted, counted } = foldChecklist(events);
-  const took = checkTimes(events, counted);
+  const took = checkTimes(events, counted), checking = checksUnderWay(events, items, runs, starts);
   const groups = checklistGroups(items.map(item => {
     const own = events.filter(event => checklistId(event.item) === item.id).map(event => {
       const tookMs = took.get(event.seq);
       return { ...event, uncounted: uncounted.get(event.seq) ?? null, ...(tookMs !== undefined && { tookMs }) };
     });
-    return { ...item, ngs: own.filter(event => event.kind === 'ng' && !event.uncounted).length, events: own };
+    const by = checking.get(item.id);
+    return { ...item, ngs: own.filter(event => event.kind === 'ng' && !event.uncounted).length, ...(by !== undefined && { checking: by }), events: own };
   }));
-  const senders = Object.fromEntries(sendersOf(events, runs).map(run => [run.id, { role: run.role, agent: run.agent,
+  const senders = Object.fromEntries(sendersOf(events, runs, checking).map(run => [run.id, { role: run.role, agent: run.agent,
     ...launchModelAndEffort(run.launch) }]));
   if (!verdictVersions?.length) return { summary: checklistSummary(items), groups, senders };
   const bySeq: Record<string, ChecklistVerdictVersionRef[]> = {};
@@ -183,20 +186,23 @@ export function checklistView(events: readonly ChecklistEvent[], runs: readonly 
   return { summary: checklistSummary(items), groups, senders, verdictVersions: bySeq };
 }
 
-type SenderRun = Pick<ReadRunRecord, 'id' | 'role' | 'agent' | 'launch'>;
-/** The Runs that sent the events and can be named now. */
-const sendersOf = (events: readonly ChecklistEvent[], runs: readonly SenderRun[]) => {
-  const sent = new Set(events.map(event => event.run));
+type SenderRun = Pick<ReadRunRecord, 'id' | 'role' | 'agent' | 'launch' | 'state' | 'requestId' | 'into' | 'started_at'>;
+/** The Runs that sent the events or are checking, and can be named now. */
+const sendersOf = (events: readonly ChecklistEvent[], runs: readonly SenderRun[], checking: ReadonlyMap<string, string>) => {
+  const sent = new Set([...events.map(event => event.run), ...checking.values()]);
   return runs.filter(run => sent.has(run.id));
 };
 
 /**
- * What `checklistView` answers changes with: the last event and which senders it can name (a Run read back after a
- * failed read, or one no longer read). Absent while there is no event.
+ * What `checklistView` answers changes with: the last event, which senders it can name (a Run read back after a
+ * failed read, or one no longer read) and which checks are under way. Absent while there is no event.
  */
-export function checklistVersion(events: readonly ChecklistEvent[], runs: readonly SenderRun[]): string | undefined {
+export function checklistVersion(events: readonly ChecklistEvent[], runs: readonly SenderRun[], starts?: ChecklistStarts): string | undefined {
   const last = events.at(-1);
-  return last && `${last.seq}:${sendersOf(events, runs).map(run => run.id).sort().join(',')}`;
+  if (!last) return undefined;
+  const checking = checksUnderWay(events, checklistItems(events), runs, starts);
+  return [last.seq, sendersOf(events, runs, checking).map(run => run.id).sort().join(','),
+    ...checking.size ? [[...checking].map(([item, run]) => `${item}@${run}`).sort().join(',')] : []].join(':');
 }
 
 /**

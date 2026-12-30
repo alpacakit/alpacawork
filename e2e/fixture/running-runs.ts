@@ -15,6 +15,7 @@ import { initializeControlFixture } from '../../tests/helpers/control-fixture.ts
 import { setScopedSettings } from '../../tests/helpers/scoped-settings.ts';
 import { ControlStore } from '@alpacawork/db';
 import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
+import { startChecks } from '@alpacawork/backend/test-dist/control/checklist-commands.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-store.js';
 import { startServer } from './server.ts';
@@ -72,6 +73,8 @@ export async function runningRuns() {
         });
       } finally { control.close(); }
     },
+    /** The owner of `single` begins checking items now, as `task checklist start` does. */
+    beginChecks: (...items: string[]) => startChecks(root, single.id, items, single.run),
     /** When a Run started, for a page clock set to a working time. */
     startedAt: (id: string) => Date.parse(store.get(id)!.started_at!),
     close: () => { driver.close(); rmSync(root, { recursive: true, force: true }); },

@@ -282,6 +282,7 @@
   /* These semantic colours already describe the same task and check states throughout the app. */
   [data-inbox] [data-widget-share] [data-part="ok"] { background: var(--done); }
   [data-inbox] [data-widget-share] [data-part="ng"] { background: var(--sent-back); }
+  [data-inbox] [data-widget-share] [data-part="checking"] { background: color-mix(in oklab, var(--working) 55%, var(--surface)); }
   [data-inbox] [data-widget-share] [data-part="unchecked"] { background: var(--press); }
   /* A child task's part of the tree's bar says its look, in the colours the tree's own icons take. */
   [data-inbox] [data-widget-share] [data-part="working"] { background: var(--working); }
