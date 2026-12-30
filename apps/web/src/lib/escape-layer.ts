@@ -47,6 +47,9 @@ export function windowOver() {
   return false;
 }
 
+/** Whether the app itself is out of reach under a page over it (How to use): a key of the app's own, heard on the document, does nothing. */
+export const appCovered = () => !!document.getElementById("main")?.hasAttribute("inert");
+
 function closeTopEscape(event: KeyboardEvent): boolean {
   const ordered = [...layers.values()].sort((a, b) => b.priority - a.priority || b.order - a.order);
   for (const layer of ordered) if (layer.close(event) !== false) return true;

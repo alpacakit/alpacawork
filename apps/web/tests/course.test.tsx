@@ -12,9 +12,10 @@ import { queryClient } from '../src/data/query-client';
 import { receiveFullIndex } from '../src/data/resources';
 import { GUIDES } from '../src/features/guide/guides';
 import { NextSteps } from '../src/features/guide/learn';
-import { going, guideStage, startGuide } from '../src/features/guide/guide-state';
+import { going, guideStage, putWalkthroughAside, startGuide } from '../src/features/guide/guide-state';
 import { useToasts } from '../src/lib/notify';
-import { escapeLayerOver, ESCAPE_LAYER } from '../src/lib/escape-layer';
+import { namesPlace } from '../src/state/resume';
+import { appCovered, escapeLayerOver, ESCAPE_LAYER } from '../src/lib/escape-layer';
 import { openSettings, useDialogStore } from '../src/state/dialog-store';
 import { useViewStore } from '../src/state/view-store';
 import { indexOf, project, screenData, tree, TestWorkspace } from './fixtures';
@@ -56,6 +57,18 @@ test('it opens at the next step the empty screen offers: the one after the last 
   expect(at('[data-next-steps] [data-how-to-row]')!.dataset.howToRow).toBe('model');
   expect(at('[data-course-page]')!.dataset.coursePage).toBe('model');
   expect(at('[data-course-item="model"]')!.getAttribute('aria-current')).toBe('page');
+});
+
+test('what was left partway is offered next as such, not as something new', () => {
+  stageOf('snippet').set({ stage: 'done', read: true });
+  render(<TestWorkspace data={sample()}><NextSteps /></TestWorkspace>);
+  const note = () => at('[data-how-to-minutes]')!.textContent;
+  const id = at('[data-how-to-row]')!.dataset.howToRow!;
+  const fresh = note();
+  act(() => { startGuide(id); stageOf(id).set({ ...stageOf(id).get(), seen: ['first'] } as never); putWalkthroughAside(); });
+  expect(at('[data-how-to-row]')!.dataset.howToRow).toBe(id);
+  expect(note()).toBe(i18n.t('chrome:course.paused'));
+  expect(note()).not.toBe(fresh);
 });
 
 test('trying a page starts its walkthrough in the app, with the contents still beside it', () => {
@@ -156,6 +169,21 @@ test('the app is out of reach only while there is a page to read over it', () =>
   expect(inert()).toBe(true);
   act(() => showApp());
   expect(inert()).toBe(false);
+});
+
+test('a key of the app heard on the whole document does nothing under a page', () => {
+  render(<TestWorkspace data={sample()}><main id="main" /><Open /></TestWorkspace>);
+  expect(appCovered()).toBe(false);
+  act(() => openCourse('policy'));
+  expect(appCovered()).toBe(true);
+  act(() => showApp());
+  expect(appCovered()).toBe(false);
+});
+
+test('a URL that says what to show is told from the screen as it was left', () => {
+  const names = (search: string) => namesPlace(new URL(`http://x/${search}`));
+  expect(['', '?agent=1', '?theme=dark'].map(names)).toEqual([false, false, false]);
+  expect(['?task=T1', '?settings=ai', '?face=analysis', '?project=P1', '?automation=A1', '?agent=1&q=a'].map(names)).toEqual(Array(6).fill(true));
 });
 
 test('before it has loaded, the column it will stand in is already as wide', () => {

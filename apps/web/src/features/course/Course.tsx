@@ -117,7 +117,7 @@ function Contents({ rows, at, reading }: { rows: readonly LearnRow[]; at: string
         <div className="mx-3 mb-2 border-t border-line" />
         <ul className={list}>
           {item(ROLES, t("howItWorks.title"), () => openCourse(ROLES), <Icon name="human" className="size-4 text-muted" />)}
-          {item("phone", t("howItWorks.phone"), () => { showApp(); openSettings("apps"); }, <Icon name="share" className="size-4 text-muted" />)}
+          {item("phone", t("howItWorks.phone"), () => openSettings("apps"), <Icon name="share" className="size-4 text-muted" />)}
           {own && item("own", own.label, own.run, <Icon name="folder" className="size-4 text-muted" />)}
         </ul>
       </section>

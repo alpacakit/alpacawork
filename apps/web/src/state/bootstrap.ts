@@ -22,7 +22,7 @@ import { faceOf, fileOpeningInReader, isNarrow, keptSummary, leaveSettingsFace, 
 import { currentEntry, isStep, isTurnSequenceNavigation, stepEntry, writeStep } from "./history-step";
 import { carryReaderPosition, noteReaderPlace, readerHistoryPosition, takeFollowedReference, whileShowingEntry } from "./reader-position";
 import { unfoldLinkedFolder } from "./files-fold";
-import { rememberNavigation, resumeLanding, type Resume } from "./resume";
+import { namesPlace, rememberNavigation, resumeLanding, type Resume } from "./resume";
 import { addressesIn, setUrlValue, urlValue } from "./screen-settings";
 import { useHistoryEvent } from "./history-event";
 import { showApp } from "@/features/course/course-state";
@@ -36,8 +36,7 @@ const TASK_LIST_KEY = "tasks";
 /** A place the URL names shows as the screen is arrived at by it, over the page of How to use left open; a reload keeps that page. */
 function arriveAtUrl() {
   const [arrival] = performance.getEntriesByType?.("navigation") ?? [];
-  const named = new URL(location.href).searchParams;
-  if ((arrival as PerformanceNavigationTiming | undefined)?.type === "navigate" && ["task", "settings", ...OPEN_AUTOMATION_KEYS].some(key => named.has(key))) showApp();
+  if ((arrival as PerformanceNavigationTiming | undefined)?.type === "navigate" && namesPlace(new URL(location.href))) showApp();
 }
 
 /** The same screen showing another URL of it (a link pressed), for the intent applying it to write as its step. */

@@ -9,7 +9,7 @@ import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
 import { notify } from "@/lib/notify";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
+import { appCovered, ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { useCloseOnBack } from "@/lib/close-on-back";
 import { cn } from "@/lib/utils";
 import { useWorkspaceWritable } from "@/data/queries";
@@ -486,7 +486,7 @@ export function useCoordinatorShortcut() {
   const writable = useWorkspaceWritable();
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!writable || event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (!writable || appCovered() || event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable], [role=dialog]")) return;
       event.preventDefault(); focusCoordinator();

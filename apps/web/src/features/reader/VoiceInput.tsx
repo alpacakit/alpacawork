@@ -6,6 +6,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { cn } from '@/lib/utils';
+import { appCovered } from '@/lib/escape-layer';
 import { isComposingKey } from '@/components/ui/composing';
 import { captureVoice, type VoiceState } from './voice-capture';
 import type { VoiceFailure, VoiceFailureKind } from './voice-stream';
@@ -81,7 +82,7 @@ export function useVoiceInput(field: RefObject<Editor | null>, disabled: boolean
   useEffect(() => {
     if (!enabled || disabled) return;
     const key = (event: KeyboardEvent) => {
-      if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 'm' && !isComposingKey(event)) {
+      if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 'm' && !isComposingKey(event) && !appCovered()) {
         event.preventDefault(); latest.current();
       }
     };
