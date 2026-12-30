@@ -131,17 +131,19 @@ function AgentSettingsCard({ agent, onChange, onRemove, issues, nextId, environm
   const disabled = agent.enabled === false;
   const off = disabled ? 'text-soft' : undefined;
   return <section ref={section} aria-labelledby={`${id}-heading`} data-agent-name={agent.name} className="min-w-0">
-    {/* Its note stands under the name, past the logo. */}
+    {/* What wraps and its note stand under the name, past the logo. */}
     <SettingOpenRow summary={!disabled && starts && <span title={starts} className="block max-w-[34cqi] truncate">{starts}</span>} note={<div className="mt-type-close ps-6 text-sm empty:hidden"><AgentNoticeLine agent={agent} /></div>}
       control={<Switch id={`${id}-enabled`} checked={agent.enabled !== false} onCheckedChange={enabled => onChange({ ...agent, enabled })}
         aria-label={t('agentSettings.useAgent', { name: agent.name })} />}
       toggle={{ open: expanded, onToggle: () => setExpanded(value => !value), controls: `${id}-body`,
         label: t(expanded ? 'agentSettings.collapse' : 'agentSettings.expand', { name: agent.name }) }}>
-      <h3 id={`${id}-heading`} className="flex min-h-lh items-center gap-2 text-base font-normal [overflow-wrap:anywhere]">
-        <AgentMark name={agent.name} kind={adapter ?? undefined} roomy /><span className={cn('cap-box', off)}>{agent.name}</span></h3>
-      {adapter && adapter !== agent.name && <span className={cn('whitespace-nowrap text-sm', off ?? 'text-muted')}>{t('agentSettings.kind', { adapter })}</span>}
-      {custom && <Tag>{t('agentModels.custom')}</Tag>}
-      {agent.options && <Tag>{t('agentSettings.edited')}</Tag>}
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 ps-6">
+        <h3 id={`${id}-heading`} className="-ms-6 flex min-h-lh items-center gap-2 text-base font-normal [overflow-wrap:anywhere]">
+          <AgentMark name={agent.name} kind={adapter ?? undefined} roomy /><span className={cn('cap-box', off)}>{agent.name}</span></h3>
+        {adapter && adapter !== agent.name && <span className={cn('whitespace-nowrap text-sm', off ?? 'text-muted')}>{t('agentSettings.kind', { adapter })}</span>}
+        {custom && <Tag>{t('agentModels.custom')}</Tag>}
+        {agent.options && <Tag>{t('agentSettings.edited')}</Tag>}
+      </div>
     </SettingOpenRow>
     {/* What an opened agent holds is a list of its own rows, set in under its name: its lines start further in than
         the line that parts it from the next agent. */}
