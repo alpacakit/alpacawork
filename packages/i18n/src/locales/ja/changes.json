@@ -60,7 +60,7 @@
     "code": "コード",
     "savedVersion": "保存版",
     "liveVersion": "稼働版",
-    "modelOrder": "AI の優先順",
+    "modelOrder": "使う AI",
     "modelRow": "モデル表の行",
     "modelState": "適用期間",
     "modelExpiry": "有効期限",

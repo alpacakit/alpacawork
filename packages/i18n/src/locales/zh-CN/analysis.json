@@ -730,7 +730,7 @@
     "runs": "启动",
     "adopted": "无修改直接采用",
     "none": "无设置",
-    "order": "{{first}}（备用 {{others}}）",
+    "order": "{{first}}（不可用时：{{others}}）",
     "join": "、",
     "onlySize": "此表仅受“工作规模”筛选影响。",
     "changes": "在“变更”标签页查看模型表的变更",

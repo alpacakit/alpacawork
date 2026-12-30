@@ -193,7 +193,7 @@ test('retyping the year of an expiry keeps the date and time beside it', async (
   await openModelsTab();
   fireEvent.click(screen.getByRole('button', { name: 'Edit "Default"' }));
   fireEvent.click(screen.getByRole('button', { name: /^More settings/ }));
-  fireEvent.change(screen.getByRole('combobox', { name: 'Duration' }), { target: { value: 'temporary' } });
+  fireEvent.change(screen.getByRole('combobox', { name: 'End date of this setting' }), { target: { value: 'temporary' } });
   const until = screen.getByLabelText<HTMLInputElement>('Ends');
   for (const year of ['2027', '0002', '0020', '0202', '2028']) {
     fireEvent.change(until, { target: { value: `${year}-01-10T18:00` } });
@@ -366,7 +366,7 @@ test("no_launch_candidates refusal shows the affected setting and recovery guida
   await openModelsTab();
 
   fireEvent.click(screen.getByRole("button", { name: "Edit \"Coordinator AI\"" }));
-  const after = screen.getByRole("combobox", { name: "When none is available" });
+  const after = screen.getByRole("combobox", { name: "When none of them is available" });
   fireEvent.change(after, { target: { value: "stop" } });
   fireEvent.change(screen.getByRole("textbox", { name: "Change reason (optional)" }), { target: { value: "Pin coordinator" } });
   fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
@@ -374,7 +374,7 @@ test("no_launch_candidates refusal shows the affected setting and recovery guida
   await waitFor(() => {
     const text = screen.getByRole("alert").textContent ?? "";
     expect(text).toContain("Global › Coordinator AI");
-    expect(text).toContain("AI priority order");
+    expect(text).toContain("AIs to use");
     expect(text).toContain("Default");
     expect(text).toContain("Your changes have been kept.");
   });
@@ -407,7 +407,7 @@ test("the model order controls show availability and mark only the order being e
 
   // Edit only Default AI and collapse it: Unsaved appears only on Default AI, not on Coordinator AI.
   fireEvent.click(defaultHeading);
-  fireEvent.change(screen.getByRole("combobox", { name: "When none is available" }), { target: { value: "stop" } });
+  fireEvent.change(screen.getByRole("combobox", { name: "When none of them is available" }), { target: { value: "stop" } });
   fireEvent.click(defaultHeading);
 
   expect(defaultHeading.textContent).toContain("Unsaved");

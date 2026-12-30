@@ -157,8 +157,8 @@
         "context": "用量超过了设定值",
         "contextPercent": "用量超过了 {{percent}}%",
         "contextTokens": "用量超过了 {{tokens}} 令牌",
-        "fallback": "切换到了备用 AI",
-        "recovered": "回到了主 AI",
+        "fallback": "切换到了下一个 AI",
+        "recovered": "回到了第 1 个 AI",
         "unresumable": "无法继续之前的对话"
       },
       "unknown": "无法确认协调员是否已重置。"

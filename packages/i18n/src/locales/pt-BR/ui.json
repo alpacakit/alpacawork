@@ -172,8 +172,8 @@
         "context": "o uso passou do limite definido",
         "contextPercent": "o uso passou de {{percent}}%",
         "contextTokens": "o uso passou de {{tokens}} tokens",
-        "fallback": "passou para a IA reserva",
-        "recovered": "voltou para a IA principal",
+        "fallback": "passou para a próxima IA",
+        "recovered": "voltou para a primeira IA",
         "unresumable": "não foi possível continuar a conversa anterior"
       },
       "unknown": "Não foi possível confirmar se o coordenador foi reiniciado."

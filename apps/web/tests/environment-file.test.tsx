@@ -80,7 +80,7 @@ test.each([
 
 test.each([
   ["en", "Add agent", `Authentication required. On the server's PC, run claude auth login, or add the line ANTHROPIC_API_KEY=your-key to ${PATH} on the server's PC and restart the server`,
-    "Authentication required. On the server's PC, run claude auth login", "Expand codex", `Names (comma-separated). Set their values in ${PATH} on the server's PC, then restart the server`],
+    "Authentication required. On the server's PC, run claude auth login", "Expand codex", `Write only the names, separated by commas. Set their values in ${PATH} on the server's PC, then restart the server.`],
 ] as const)("where an agent's key is asked for, the file is named and a restart asked for (%s)", async (language, add, withFile, withoutFile, expand, hint) => {
   await i18n.changeLanguage(language);
   // With codex there already, the kind offered first when adding is claude, whose other way in is a key.

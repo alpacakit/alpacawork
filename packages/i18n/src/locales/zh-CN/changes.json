@@ -60,7 +60,7 @@
     "code": "代码",
     "savedVersion": "已保存版本",
     "liveVersion": "运行版本",
-    "modelOrder": "AI 优先顺序",
+    "modelOrder": "使用的 AI",
     "modelRow": "模型表的行",
     "modelState": "有效期",
     "modelExpiry": "到期时间",

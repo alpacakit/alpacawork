@@ -60,7 +60,7 @@
     "code": "Código",
     "savedVersion": "Versión guardada",
     "liveVersion": "Versión activa",
-    "modelOrder": "Orden de prioridad de las IA",
+    "modelOrder": "IA que se usan",
     "modelRow": "Fila de reglas de modelos",
     "modelState": "Periodo de vigencia",
     "modelExpiry": "Activa hasta",

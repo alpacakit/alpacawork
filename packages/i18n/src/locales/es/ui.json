@@ -172,8 +172,8 @@
         "context": "el uso superó el límite fijado",
         "contextPercent": "el uso superó el {{percent}}%",
         "contextTokens": "el uso superó los {{tokens}} tokens",
-        "fallback": "se pasó a la IA de respaldo",
-        "recovered": "se volvió a la IA principal",
+        "fallback": "se pasó a la siguiente IA",
+        "recovered": "se volvió a la primera IA",
         "unresumable": "no se pudo continuar la conversación anterior"
       },
       "unknown": "No se pudo confirmar si se reinició el coordinador."

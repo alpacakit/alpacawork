@@ -157,8 +157,8 @@
         "context": "使用量が目安を超えたため",
         "contextPercent": "使用量が{{percent}}%を超えたため",
         "contextTokens": "使用量が{{tokens}}トークンを超えたため",
-        "fallback": "予備の AI に移ったため",
-        "recovered": "メインの AI に戻ったため",
+        "fallback": "次の AI に移ったため",
+        "recovered": "1番目の AI に戻ったため",
         "unresumable": "前の会話を続けられなかったため"
       },
       "unknown": "リセット結果を確認できません。"
