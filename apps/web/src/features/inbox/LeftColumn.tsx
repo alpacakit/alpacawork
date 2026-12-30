@@ -20,7 +20,7 @@ import { preloadOnIntent, usePreloadWhenOpen } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
 import { stepBack, stepForward } from "@/state/reader-position";
 import { faceOf, useViewStore } from "@/state/view-store";
-import { ChatHeightEdge, useChatHeightStyle, useChatMaximize } from "./chat-height";
+import { ChatHeightEdge, toggleChatMaximize, useChatHeightStyle, useChatMaximize } from "./chat-height";
 import { ColumnEdge, savedLeftWidth } from "./column-width";
 import { DEFAULT_LIST_WIDTH, useListWidthTier } from "./HomeTaskList";
 import { InboxViewButton, InboxWaitingButton } from "./InboxViewButton";
@@ -79,14 +79,14 @@ const LeftColumnCoordinator = memo(function LeftColumnCoordinator({ ready, colum
   columnRef: RefObject<HTMLDivElement | null>;
   stageRef: RefObject<HTMLDivElement | null>;
 }) {
-  const { maximized, toggle, panel, setPanel } = useChatMaximize(ready, columnRef, stageRef);
+  const { maximized, panel, setPanel } = useChatMaximize(ready, columnRef, stageRef);
   const chatEdge = useMemo(
     () => <ChatHeightEdge columnRef={columnRef} stageRef={stageRef} panel={panel} />,
     [columnRef, stageRef, panel],
   );
   const coordinatorColumn = useMemo<CoordinatorColumn>(
-    () => ({ panelRef: setPanel, chatEdge, maximize: { maximized, toggle } }),
-    [setPanel, chatEdge, maximized, toggle],
+    () => ({ panelRef: setPanel, chatEdge, maximize: { maximized, toggle: toggleChatMaximize } }),
+    [setPanel, chatEdge, maximized],
   );
   return <CoordinatorCard column={coordinatorColumn} />;
 });
