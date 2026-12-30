@@ -451,7 +451,7 @@
   },
   "settings": {
     "ask": {
-      "label": "Ask AI, for example",
+      "label": "Examples to ask AI",
       "placeholder": "Ask about or change any setting here anytime",
       "thisProject": "this project",
       "general": {
@@ -475,7 +475,7 @@
         "update": "Update my installed skills"
       },
       "snippets": {
-        "short": "Let me call \"Answer briefly, conclusion first\" with short",
+        "short": "Save \"Answer briefly, conclusion first\" under the key short",
         "review": "Make a snippet for asking for a review",
         "past": "Suggest snippets from what I often send"
       },
@@ -491,12 +491,12 @@
       },
       "projects": {
         "create": "Create a project called \"Blog\"",
-        "folder": "Change the working folder of \"Blog\"",
-        "unused": "Tell me which projects I haven't used lately"
+        "folder": "Change the working folder of \"Blog\" to ~/blog",
+        "rename": "Rename \"Blog\" to \"Tech blog\""
       },
       "notifications": {
         "night": "Stop notifications from 22:00 to 8:00",
-        "questions": "Notify me only when a question arrives",
+        "load": "Stop notifying me when this PC is under heavy load",
         "done": "Also notify me when a task is done"
       },
       "apps": {
@@ -509,7 +509,7 @@
         "running": "Tell me which agents are running"
       },
       "update": {
-        "news": "Tell me what changes in the latest version",
+        "news": "Tell me what changed in the latest version",
         "pause": "Pause the work so I can update"
       },
       "project": {
@@ -521,7 +521,7 @@
       "create": {
         "placeholder": "Describe the project to create",
         "blog": "Create a project for managing blog posts",
-        "child": "Create \"User research\" under \"Product\""
+        "child": "Create \"User research\" under \"Product development\""
       }
     },
     "desktopConnection": {

@@ -481,13 +481,13 @@
         "update": "Actualiza las skills instaladas"
       },
       "snippets": {
-        "short": "Guarda «Responde breve, primero la conclusión» como short",
+        "short": "Guarda «Responde breve, primero la conclusión» con la clave short",
         "review": "Crea un fragmento para pedir revisiones",
         "past": "Sugiere fragmentos a partir de lo que suelo enviar"
       },
       "checks": {
         "links": "Añade «Sin enlaces rotos» a las comprobaciones",
-        "phone": "Añade una comprobación del diseño en el móvil",
+        "phone": "Añade «No se descuadra en el teléfono» a las comprobaciones",
         "recent": "Sugiere comprobaciones a partir de arreglos recientes"
       },
       "policy": {
@@ -497,25 +497,25 @@
       },
       "projects": {
         "create": "Crea un proyecto llamado «Blog»",
-        "folder": "Cambia la carpeta de trabajo de «Blog»",
-        "unused": "Dime qué proyectos no uso últimamente"
+        "folder": "Cambia la carpeta de trabajo de «Blog» a ~/blog",
+        "rename": "Cambia el nombre de «Blog» a «Blog técnico»"
       },
       "notifications": {
         "night": "Silencia las notificaciones de 22:00 a 8:00",
-        "questions": "Avísame solo cuando llegue una pregunta",
+        "load": "Deja de avisarme cuando este equipo tenga mucha carga",
         "done": "Avísame también cuando se complete una tarea"
       },
       "apps": {
-        "connect": "Ayúdame a configurar el acceso desde el móvil",
-        "trouble": "Averigua por qué no se abre en el móvil"
+        "connect": "Ayúdame a configurar el acceso desde el teléfono",
+        "trouble": "Averigua por qué no se abre en el teléfono"
       },
       "host": {
-        "slow": "Averigua por qué va lento este PC",
+        "slow": "Averigua por qué va lento este equipo",
         "lower": "Baja a 4 el máximo de agentes simultáneos",
         "running": "Dime qué agentes están en ejecución"
       },
       "update": {
-        "news": "Dime qué cambia en la última versión",
+        "news": "Dime qué ha cambiado en la última versión",
         "pause": "Pausa el trabajo para poder actualizar"
       },
       "project": {
@@ -527,7 +527,7 @@
       "create": {
         "placeholder": "Describe el proyecto a crear",
         "blog": "Crea un proyecto para gestionar artículos de blog",
-        "child": "Crea «Estudio de usuarios» dentro de «Producto»"
+        "child": "Crea «Estudio de usuarios» dentro de «Desarrollo de producto»"
       }
     },
     "desktopConnection": {

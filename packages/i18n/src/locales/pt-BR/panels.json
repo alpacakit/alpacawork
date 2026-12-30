@@ -467,7 +467,7 @@
       },
       "ai": {
         "add": "Configure o Codex para eu também poder usá-lo",
-        "signIn": "Verifique se cada agente está conectado à conta",
+        "signIn": "Verifique se cada agente está com o login feito",
         "models": "Deixe-me escolher os modelos recém-lançados"
       },
       "models": {
@@ -481,13 +481,13 @@
         "update": "Atualize as skills instaladas"
       },
       "snippets": {
-        "short": "Salve \"Responda curto, conclusão primeiro\" como short",
+        "short": "Salve \"Responda curto, conclusão primeiro\" com a chave short",
         "review": "Crie um trecho para pedir revisões",
         "past": "Sugira trechos a partir do que costumo enviar"
       },
       "checks": {
         "links": "Adicione \"Sem links quebrados\" às verificações",
-        "phone": "Adicione uma verificação do layout no celular",
+        "phone": "Adicione \"Não quebra no celular\" às verificações",
         "recent": "Sugira verificações a partir de correções recentes"
       },
       "policy": {
@@ -497,12 +497,12 @@
       },
       "projects": {
         "create": "Crie um projeto chamado \"Blog\"",
-        "folder": "Mude a pasta de trabalho do \"Blog\"",
-        "unused": "Diga quais projetos não uso há algum tempo"
+        "folder": "Mude a pasta de trabalho do \"Blog\" para ~/blog",
+        "rename": "Renomeie \"Blog\" para \"Blog técnico\""
       },
       "notifications": {
         "night": "Pause as notificações das 22:00 às 8:00",
-        "questions": "Avise só quando chegar uma pergunta",
+        "load": "Pare de avisar quando este PC estiver com carga alta",
         "done": "Avise também quando uma tarefa for concluída"
       },
       "apps": {
@@ -515,7 +515,7 @@
         "running": "Diga quais agentes estão em execução"
       },
       "update": {
-        "news": "Diga o que muda na versão mais recente",
+        "news": "Diga o que mudou na versão mais recente",
         "pause": "Pause o trabalho para eu poder atualizar"
       },
       "project": {
@@ -527,7 +527,7 @@
       "create": {
         "placeholder": "Descreva o projeto a criar",
         "blog": "Crie um projeto para gerenciar posts do blog",
-        "child": "Crie \"Pesquisa de usuários\" dentro de \"Produto\""
+        "child": "Crie \"Pesquisa de usuários\" dentro de \"Desenvolvimento de produto\""
       }
     },
     "desktopConnection": {

@@ -445,7 +445,7 @@
   },
   "settings": {
     "ask": {
-      "label": "可以这样向 AI 提出",
+      "label": "可以这样对 AI 说",
       "placeholder": "随时在这里询问或修改任何设置",
       "thisProject": "此项目",
       "general": {
@@ -460,7 +460,7 @@
       },
       "models": {
         "coordinator": "请将协调员的模型改为 Opus",
-        "research": "请将调查使用的模型改为 Sonnet",
+        "research": "请将调研使用的模型改为 Sonnet",
         "fallback": "达到用量上限时请切换到 Codex"
       },
       "skills": {
@@ -470,7 +470,7 @@
       },
       "snippets": {
         "short": "请让我用 short 调用“先说结论，简短回答”",
-        "review": "请创建一个用于委托审查的快捷短语",
+        "review": "请创建一个用于请求审查的快捷短语",
         "past": "请根据我常发的指示提出快捷短语建议"
       },
       "checks": {
@@ -485,12 +485,12 @@
       },
       "projects": {
         "create": "请创建名为“博客”的项目",
-        "folder": "请更改“博客”的工作文件夹",
-        "unused": "请告诉我哪些项目很久没有使用"
+        "folder": "请将“博客”的工作文件夹改为 ~/blog",
+        "rename": "请将“博客”改名为“技术博客”"
       },
       "notifications": {
         "night": "请在 22 点到次日 8 点暂停通知",
-        "questions": "请仅在收到提问时通知我",
+        "load": "请停止电脑高负载时的通知",
         "done": "任务完成时也请通知我"
       },
       "apps": {
@@ -503,7 +503,7 @@
         "running": "请告诉我哪些智能体正在运行"
       },
       "update": {
-        "news": "请告诉我最新版本有哪些变化",
+        "news": "请告诉我最新版本的变更内容",
         "pause": "请暂停工作以便更新"
       },
       "project": {
