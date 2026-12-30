@@ -33,8 +33,11 @@ function toggleTallConversation() {
 
 type Arranging = { run: () => void; phone?: true };
 const previousTab: Arranging = { run: () => stepFrontTab(-1) }, nextTab: Arranging = { run: () => stepFrontTab(1) };
-/** What each key that arranges what is in view does (the contract lists them, for an HTML page to hand on too). A phone has no panes to arrange: only those marked `phone` work there. */
-const ARRANGING: Partial<Record<string, Arranging>> = {
+/**
+ * What each key that arranges what is in view does; the contract lists them, for an HTML page to hand on too. A phone has
+ * no panes to arrange: only those marked `phone` work there.
+ */
+const ARRANGING = new Map<string, Arranging>(Object.entries({
   j: { run: toggleConversation, phone: true },
   "shift+j": { run: toggleTallConversation, phone: true },
   d: { run: moveFrontTabBeside },
@@ -43,7 +46,7 @@ const ARRANGING: Partial<Record<string, Arranging>> = {
   "shift+{": previousTab,
   "shift+]": nextTab,
   "shift+}": nextTab,
-} satisfies Record<typeof ARRANGING_KEYS[number], Arranging>;
+} satisfies Record<typeof ARRANGING_KEYS[number], Arranging>));
 
 /** Page-wide shortcuts; the shared Escape listener calls the lowest reading layer here. */
 export function useGlobalShortcuts() {
@@ -66,7 +69,7 @@ export function useGlobalShortcuts() {
     const onKey = (event: KeyboardEvent) => {
       if (isComposingKey(event)) return;
       const dialogs = useDialogStore.getState();
-      const arranging = ARRANGING[keyName(event.key.toLowerCase(), event.shiftKey)];
+      const arranging = ARRANGING.get(keyName(event.key.toLowerCase(), event.shiftKey));
       // On a Mac, Ctrl with a letter edits the text being written.
       if (arranging && !event.altKey && (onMac() ? event.metaKey : event.metaKey || event.ctrlKey)) {
         event.preventDefault();
