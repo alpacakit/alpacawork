@@ -220,9 +220,6 @@ export type GuideStep = {
   begins?: readonly RecordKind[];
   /** The guide ends here: its words are followed by the next guide not cleared yet, which the person can go on to. */
   last?: true;
-  /** A picture above the words of what changes for the person, and how long the walkthrough takes (in minutes). */
-  story?: (t: TFunction) => GuideStory;
-  minutes?: number;
   /**
    * The kind of thing whose Task this step has the person finish. Finished by Done pressed on this page, the page's own
    * screen is shown again, once: neither another tab nor a later load of the page puts away what is read there.
@@ -241,6 +238,10 @@ export type GuideStep = {
 /** How the lists (How to use, the next steps) offer a guide, and start it. */
 export type GuideOffer = {
   level: GuideLevel;
+  /** What How to use calls it: what is done in it, in a few words; `does`: that, step by step, on its page; `story`: its picture there. */
+  name: (t: TFunction) => string;
+  does: (t: TFunction) => readonly string[];
+  story?: (t: TFunction) => GuideStory;
   /** The trouble it takes away, what the person gets, and, once cleared, what they can do from now on. */
   trouble: (t: TFunction) => string;
   gain: (t: TFunction) => string;
@@ -353,20 +354,18 @@ type Beat = {
   looks?: readonly Look[];
 };
 /**
- * A feature's walkthrough, the same shape for every one: what it changes is said, with a picture (`intro`); its rounds
+ * A feature's walkthrough, the same shape for every one, started from its page in How to use, which says what it changes: its rounds
  * (`beats`), mostly one that sets something and one that asks as before, so the person sees it hold without being told;
  * and, back on the page's own screen, what has changed for them (`end`). Where a round's reply brought nothing, its wait
  * offers to finish there, uncleared, and the person may ask again instead. Where what a round made is gone since (its
  * Task finished, say), the steps looking at it are passed over. It is cleared once the last kind of thing its last
  * round makes was made.
  */
-export function tour({ id, offer, screen, practice, story, intro, beats, end }: {
+export function tour({ id, offer, screen, practice, beats, end }: {
   id: string;
   offer: GuideOffer;
   screen?: () => void;
   practice?: true;
-  story: (t: TFunction) => GuideStory;
-  intro: (t: TFunction) => string;
   beats: readonly [Beat, ...Beat[]];
   end: Pick<GuideStep, "say">;
 }): GuideDefinition {
@@ -412,7 +411,6 @@ export function tour({ id, offer, screen, practice, story, intro, beats, end }: 
   const away: GuideStep = { id: `${id}-away`, part: "input", ...AT_INPUT, align: "end", when: () => true,
     action: { label: t => t("tree:guide.toPractice"), run: inPractice, primary: true }, say: t => t("tree:guide.tour.away", { project: SAMPLE_PROJECT_NAME }) };
   const steps: readonly GuideStep[] = [
-    { id: `${id}-intro`, part: "input", ...AT_INPUT, align: "end", story, minutes: offer.minutes, when: () => true, next: true, nextLabel: t => t("tree:guide.start"), say: intro },
     // A Task the request made may ask back: its question, or its row while the question is not open.
     // A question that came back is the person's to answer before anything more happens; not while what they just sent is
     // still with the coordinator, which is how an answer travels.
@@ -472,6 +470,9 @@ export function advanceGuide(guide: GuideDefinition, f: GuideFacts, presented: s
   return guide.practice && f.away && progress.entry && !progress.entry.anywhere ? instead(guide.practice) : progress;
 }
 
+/** Whether what the guide is for has come of it: it is cleared from its last words on, however they are put away. */
+export const achieved = (guide: GuideDefinition, f: GuideFacts) => !guide.achieved || guide.achieved(f);
+
 /** Resolve the head before looking at its target. A missing element only hides its balloon. */
 function headOf(guide: GuideDefinition, f: GuideFacts, presented: string | null): GuideProgress {
   const { stage } = f;
@@ -510,12 +511,12 @@ function headOf(guide: GuideDefinition, f: GuideFacts, presented: string | null)
     const engaged = (ready && presented === step.id && !goal) || stage.active === step.id;
     const active = engaged ? step.id : undefined;
     const next = progressAt(stage, step, active, [...seen]);
-    if (ready) return { entry: step, again: false, acknowledge: goal, next };
+    if (ready) return { entry: step, again: false, acknowledge: goal, next: step.last && achieved(guide, f) ? { ...next, read: true } : next };
     const prior = reminder(index);
     return { entry: prior, again: !!prior, acknowledge: false, next };
   }
   // Each step of it read or passed over (a closing one only once a confirmed completion has opened the close).
-  if (index === steps.length) return { entry: null, again: false, acknowledge: false, next: { stage: "done", ...(stage.read || !guide.achieved || guide.achieved(f)) && { read: true as const } } };
+  if (index === steps.length) return { entry: null, again: false, acknowledge: false, next: { stage: "done", ...(stage.read || achieved(guide, f)) && { read: true as const } } };
   // Before the close, familiar hints can accompany subsequent turns.
   const next = progressAt(stage, steps[index], undefined, [...seen]);
   const repeat = reminder(index);

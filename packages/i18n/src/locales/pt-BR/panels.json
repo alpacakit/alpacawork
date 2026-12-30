@@ -612,9 +612,9 @@
       "awayAfter": "Tempo de inatividade para ausente",
       "awayAfterHelp": "As notificações só são enviadas enquanto você está ausente.",
       "guide": "Como usar",
-      "guideHelp": "Comece o tutorial ou experimente cada recurso.",
+      "guideHelp": "Leia como usar cada recurso e experimente.",
       "guideShow": "Abrir",
-      "howItWorks": "Mostrar Como usar no menu",
+      "howItWorks": "Mostrar “Como usar” no menu",
       "howItWorksHelp": "Mostra “Como usar” no menu que abre pelo nome do projeto. Vale apenas para este navegador.",
       "checkHint": "Ao verificar, a alteração será salva se necessário.",
       "issue": {

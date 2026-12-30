@@ -26,9 +26,9 @@ import {
 } from "./balloon-frame";
 import { acted, endGuide, going, guideStage, pauseGuide, putAway, resumeGuide, type GoingStage } from "./guide-state";
 import { useNextRow } from "./learn";
-import { PARTS, partSelector, showHome, stepsLeft, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
+import { achieved, PARTS, partSelector, showHome, stepsLeft, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
-import { StoryPicture } from "./StoryPicture";
+import { openCourse, useCourse } from "@/features/course/course-state";
 import { useGuide } from "./use-guide";
 
 export { bringInAt, frontPart, placeBalloon, roomUnder, seenPart };
@@ -81,8 +81,9 @@ export function GoingBalloon({ guide, stage }: { guide: GuideDefinition; stage: 
   const [shownStep, setShownStep] = useState<string | null>(null);
   const [restoreTick, setRestoreTick] = useState(0);
   const [confirmExit, setConfirmExit] = useState(false);
-  // The exit dialog puts the page aside, so what is on the screen is held as it was meanwhile.
-  const { entry, again, acknowledge, facts, closed } = useGuide(guide, stage, reads, shownStep, confirmExit);
+  const reading = useCourse()?.reading === true;
+  // The exit dialog and a page of How to use put the app aside, so what is on the screen is held as it was meanwhile.
+  const { entry, again, acknowledge, facts, closed } = useGuide(guide, stage, reads, shownStep, confirmExit || reading);
   const dialog = useDialogStore((state) => state.dialog);
   useEffect(() => { if (closed) showHome(); }, [closed]);
   const named = entry?.part ? partSelector(entry.part, facts.made) : null;
@@ -162,11 +163,13 @@ function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }
   const leads = !!action && (!next || !!action.primary);
   // Read and put away, by "Got it" or by doing what the step offers: the guide goes on.
   const read = () => { putAway(guide, entry.id); };
+  const end = () => { endGuide(guide, entry, facts); entry.leave?.(); };
+  // Over with its last words, there is nothing left to put aside: the × ends it as Finish does.
+  const exit = entry.last ? t("guide.finishTour") : guide.offer ? t("guide.pause") : t("guide.close");
   return <BalloonSurface placed={placed}>
     {/* The × has a column of its own, so it keeps the top right corner beside words and pictures alike. */}
     <div className="flex items-start gap-1">
       <div className="min-w-0 flex-1">
-        {entry.story && !again && <StoryPicture story={entry.story(t as TFunction)} />}
         {/* A little room between sentences, so a sentence's own second line reads as part of it; a lead bold as a whole
             stands a little further apart. */}
         <p ref={words} className="m-0 py-1.5 text-sm [&>span]:py-0.5 [&>span[data-bold]:first-child]:mb-1">
@@ -174,14 +177,13 @@ function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }
         </p>
         {entry.swipe && !again && <PhoneSwipePicture />}
       </div>
-      <BalloonClose data-guide-close aria-haspopup="dialog" aria-label={guide.offer ? t("guide.pause") : t("guide.close")} title={guide.offer ? t("guide.pause") : t("guide.close")}
-        onClick={event => { event.currentTarget.focus({ preventScroll: true }); onExit(); }} />
+      <BalloonClose data-guide-close aria-haspopup={entry.last ? undefined : "dialog"} aria-label={exit} title={exit}
+        onClick={event => { if (entry.last) return end(); event.currentTarget.focus({ preventScroll: true }); onExit(); }} />
     </div>
-    {entry.last && <Ending guide={guide} entry={entry} facts={facts} />}
+    {entry.last && <Ending guide={guide} facts={facts} end={end} />}
     {/* Its buttons side by side at the right, the leading one last; one under the other where they do not fit beside each
         other. */}
     {(next || action) && <div className="mt-1.5 flex flex-wrap items-center justify-end gap-2 pr-1">
-      {entry.minutes && !again && <span data-guide-minutes className="me-auto text-xs text-raised/60">{t("guide.minutes", { minutes: entry.minutes })}</span>}
       {action && <Button variant={leads ? "primary" : "outline"} data-guide-action
         className={cn(leads ? BALLOON_PRIMARY : BALLOON_SECONDARY, action.primary && "order-last")}
         onClick={() => { if (action.run(t as TFunction, facts) === false) return; read(); acted(guide); }}>{action.label(t as TFunction)}</Button>}
@@ -192,11 +194,10 @@ function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }
 }
 
 /** Under a guide's last words: that it is cleared, the next one there is, and the buttons that end this one here or go on to that. */
-function Ending({ guide, entry, facts }: { guide: GuideDefinition; entry: GuideStep; facts: GuideFacts }) {
+function Ending({ guide, facts, end }: { guide: GuideDefinition; facts: GuideFacts; end: () => void }) {
   const { t } = useTranslation(["tree", "chrome"]);
   const next = useNextRow(guide.id);
-  const cleared = !guide.achieved || guide.achieved(facts);
-  const end = () => { endGuide(guide, entry, facts); entry.leave?.(); };
+  const cleared = achieved(guide, facts);
   return <div data-guide-ending className="mt-1 pr-2 text-sm">
     {(cleared || next) && <div className="flex flex-col gap-1 border-t border-raised/25 pt-2">
       {cleared && <span data-guide-cleared className="flex items-center gap-1.5 font-semibold"><Icon name="check" className="size-4" />{t("chrome:howItWorks.done")}</span>}
@@ -204,7 +205,7 @@ function Ending({ guide, entry, facts }: { guide: GuideDefinition; entry: GuideS
     </div>}
     <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
       <Button variant="outline" data-guide-end className={next ? BALLOON_SECONDARY : BALLOON_PRIMARY} onClick={end}>{t("guide.finishTour")}</Button>
-      {next && <Button variant="primary" data-guide-on className={BALLOON_PRIMARY} onClick={() => { end(); next.action.run(); }}>{t("guide.goOn")}</Button>}
+      {next && <Button variant="primary" data-guide-on className={BALLOON_PRIMARY} onClick={() => { end(); openCourse(next.key); }}>{t("guide.goOn")}</Button>}
     </div>
   </div>;
 }

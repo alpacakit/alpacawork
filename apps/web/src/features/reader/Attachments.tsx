@@ -19,6 +19,7 @@ import { VideoPoster } from "./TaskMedia";
 import { wrote } from "@/features/coordinator/editor/lifecycle";
 import { updateDraft, useDraftStore, type DraftEntry } from "@/features/forms/draft-store";
 import { useReloadHolds } from "@/features/update/reload-holds";
+import { appCovered } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
 import { notify, recordFailure } from "@/lib/notify";
 import { describeProblem, problemText, SaidFailure } from "@/features/forms/problem-text";
@@ -411,7 +412,7 @@ export function AttachButton({ attachments }: { attachments: Attachments }) {
   </>;
 }
 
-/** Files dragged anywhere over the window are dropped into the reader's one input (`enabled`). */
+/** Files dragged anywhere over the window are dropped into the reader's one input (`enabled`), unless a page covers the app. */
 function useFileDrop(add: (files: File[]) => void, enabled: boolean) {
   const [over, setOver] = useState(false);
   const depth = useRef(0);
@@ -419,17 +420,17 @@ function useFileDrop(add: (files: File[]) => void, enabled: boolean) {
   latest.current = { add, enabled };
   useEffect(() => {
     const carriesFiles = (event: DragEvent) => !!event.dataTransfer?.types.includes("Files");
-    const enter = (event: DragEvent) => { if (carriesFiles(event)) { depth.current++; setOver(true); } };
+    const enter = (event: DragEvent) => { if (carriesFiles(event)) { depth.current++; setOver(!appCovered()); } };
     // While the input is locked a drop is refused, still without the browser opening the file in place of the screen.
     const leave = (event: DragEvent) => { if (carriesFiles(event) && --depth.current <= 0) { depth.current = 0; setOver(false); } };
     // Without this the browser opens a dropped file in place of the screen.
-    const overWindow = (event: DragEvent) => { if (carriesFiles(event)) { event.preventDefault(); event.dataTransfer!.dropEffect = "copy"; } };
+    const overWindow = (event: DragEvent) => { if (carriesFiles(event)) { event.preventDefault(); event.dataTransfer!.dropEffect = appCovered() ? "none" : "copy"; } };
     const dropped = (event: DragEvent) => {
       if (!carriesFiles(event)) return;
       event.preventDefault();
       depth.current = 0;
       setOver(false);
-      if (latest.current.enabled) latest.current.add([...event.dataTransfer!.files]);
+      if (latest.current.enabled && !appCovered()) latest.current.add([...event.dataTransfer!.files]);
     };
     window.addEventListener("dragenter", enter);
     window.addEventListener("dragleave", leave);

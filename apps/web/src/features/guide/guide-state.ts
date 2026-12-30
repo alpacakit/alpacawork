@@ -50,10 +50,23 @@ export function guideStage({ id }: GuideDefinition): DeviceValue<GuideStage | nu
   if (!value) stages.set(store, value = deviceValue<GuideStage | null>(store, jsonCodec<GuideStage | null>(check), null));
   return value;
 }
+/** The guide put aside last on this browser, by ID: where How to use, opened anew, goes on. */
+export const lastPutAside = deviceValue<string>("alpacawork.guideAside", { read: raw => raw, write: id => id }, "");
+/** What a guide going on is put aside as: partway, or over where only its last words were left. */
+const asPutAside = (guide: GuideDefinition, stage: GoingStage): GuideStage =>
+  atLastWords(guide, stage) ? { stage: "done", read: true } : { ...stage, paused: true };
 /** Puts a guide aside where it is, to go on from there when it is started again. */
 export const pauseGuide = (guide: GuideDefinition) => {
   const stored = guideStage(guide), stage = going(stored.get());
-  if (stage) stored.set({ ...stage, paused: true });
+  if (!stage) return;
+  const aside = asPutAside(guide, stage);
+  stored.set(aside);
+  if (aside.stage !== "done") lastPutAside.set(guide.id);
+};
+/** Whether the guide put aside last is still partway. */
+export const leftPartway = (guides = GUIDES) => {
+  const guide = guides.find(({ id }) => id === lastPutAside.get()), stage = guide && guideStage(guide).get();
+  return !!stage && stage.stage !== "done" && !!stage.paused;
 };
 /**
  * Puts aside the walkthroughs going on, other than `but`. One whose steps are not said on this kind of screen takes no
@@ -88,7 +101,15 @@ export function startGuide(id: string, guides = GUIDES, afresh = false) {
 /** Takes back putting a guide aside by hand: it goes on from `before`, and any other walkthrough begun since is put aside. */
 export function resumeGuide(guide: GuideDefinition, before: GoingStage, guides = GUIDES) {
   if (guide.kind === "course") pauseOthers(guides, guide);
-  moveGuide(guide, { ...before, paused: true }, before);
+  moveGuide(guide, asPutAside(guide, before), before);
+}
+/** Puts aside the walkthrough going on, and returns what takes that back, unless another was begun since; null where none was. */
+export function putWalkthroughAside(guides = GUIDES) {
+  const now = () => guides.flatMap(guide => { const stage = going(guideStage(guide).get()); return stage && guide.kind === "course" ? [{ guide, stage }] : []; });
+  const before = now();
+  if (!before.length) return null;
+  pauseOthers(guides);
+  return () => { if (!now().length) for (const { guide, stage } of before) resumeGuide(guide, stage, guides); };
 }
 /**
  * Asks what a screen offers apart from any walkthrough: one going on is put aside first. `of`: the guide whose request
@@ -103,6 +124,9 @@ export function askApartFromGuides(request: string, of?: GuideDefinition, guides
 /** A guide going on, or none (never started, put aside, or over): what decides whether anything else is read for it. */
 export type GoingStage = Exclude<GuideStage, { stage: "done" }>;
 export const going = (stage: GuideStage | null): GoingStage | null => stage && stage.stage !== "done" && !stage.paused ? stage : null;
+/** Cleared and at its last words: over but for putting them away. */
+export const atLastWords = ({ steps }: GuideDefinition, stage: GuideStage | null) =>
+  !!stage && stage.stage !== "done" && !!stage.read && stage.cursor === steps.at(-1)!.id;
 /**
  * A guide moved on from `from` to `to`: stored only while `from` is still what is stored, so a stage decided
  * on what this tab saw never overwrites what another tab stored meanwhile (put aside there, say).

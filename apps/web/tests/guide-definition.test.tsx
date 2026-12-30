@@ -6,13 +6,14 @@ import type { Task } from "../src/data/types";
 import { advanceGuide, partSelector, finishedHere, guideScreen, startsGuide, stillReads, tour, type GuideDefinition, type GuideFacts } from "../src/features/guide/guide-definition";
 import { going, guideStage, moveGuide, pauseGuide, endGuide, putAway, resumeGuide, startGuide, type GoingStage } from "../src/features/guide/guide-state";
 import { FIRST_GUIDE, GUIDES } from "../src/features/guide/guides";
-import { LearnList, useGuideRows, useNextSteps } from "../src/features/guide/learn";
+import { useGuideRows, useNextSteps } from "../src/features/guide/learn";
 import { awaiting, coordinatorFacts, doneSince, foundDraft, handedOnSince, pushOff, standingSince, useMade } from "../src/features/guide/use-guide";
 import { attachmentsValue } from "../src/domain/attachments";
 import { draftDocument, emptyDocument, serialize } from "../src/features/coordinator/editor/document";
 import { afterSend, edited, givenBack, guideAsked, offered, replaced, restored } from "../src/features/coordinator/editor/lifecycle";
 import { bringInAt, frontPart, placeBalloon, roomUnder, seenPart } from "../src/features/guide/Guide";
 import { seenBoxOf, useBalloonPlacement } from "../src/features/guide/balloon-frame";
+import { closeCourse, openCourse } from "../src/features/course/course-state";
 import { TestWorkspace } from "./fixtures";
 
 const started = { stage: "started", at: 1, seen: [] } as const;
@@ -127,14 +128,14 @@ test("phone notifications wait through unloaded and closed cards until both card
 });
 
 function Rows({ guides }: { guides: GuideDefinition[] }) {
-  return <LearnList rows={useGuideRows(undefined, guides)} />;
+  return useGuideRows(undefined, guides).map(row => <p key={row.key}>{row.title} <b>{row.lead}</b> {row.done && <i data-how-to-done />}
+    <button onClick={row.action.run}>{row.action.label}</button></p>);
 }
 
 /** A walkthrough of two rounds: one sets something, and one asks as before to see it hold. */
 const FICTION = tour({
-  id: "fiction", offer: { level: "rules", trouble: () => "A trouble", gain: () => "What it gives", cleared: () => "What is there now", minutes: 1,
+  id: "fiction", offer: { level: "rules", name: () => "A name", does: () => ["One step"], trouble: () => "A trouble", gain: () => "What it gives", cleared: () => "What is there now", minutes: 1,
     tips: [{ label: () => "One more thing", request: () => "Do that too" }] },
-  story: () => ({ flow: ["one"] }), intro: () => "intro",
   beats: [
     { request: () => "Set it", ask: { say: () => "ask" }, wait: () => "wait", makes: ["automation"] },
     { ask: { say: () => "use it", part: "snippetMark" }, wait: () => "wait", makes: ["task"], open: { part: "madeTask", until: "openTask", say: () => "open" },
@@ -157,12 +158,10 @@ const fictionPress = (id: string) => act(() => putAway(FICTION, id));
 test("one definition is all a walkthrough takes: it is offered in the lists, goes through its rounds to its end, and is marked cleared", () => {
   if (!i18n.isInitialized) startI18n();
   render(<I18nextProvider i18n={i18n}><TestWorkspace><Rows guides={FICTIONS} /></TestWorkspace></I18nextProvider>);
-  expect([screen.getByText("A trouble"), screen.getByText("What it gives")]).toHaveLength(2);
+  expect([screen.getByText(/A trouble/), screen.getByText("What it gives")]).toHaveLength(2);
   const tryIt = (name: "try" | "again") => act(() => { fireEvent.click(screen.getByRole("button", { name: i18n.t(`chrome:howItWorks.${name}`) })); });
   const at = fictionAt, press = fictionPress;
   tryIt("try");
-  expect(at()).toBe("fiction-intro");
-  press("fiction-intro");
   expect(at()).toBe("fiction-ask");
   expect(at({ asked: "fiction" })).toBe("fiction-send");
   expect(at({ sent: true })).toBe("fiction-wait");
@@ -197,6 +196,10 @@ test("one definition is all a walkthrough takes: it is offered in the lists, goe
   expect(at({ sent: true, made, on: part => part === "openTask" || part === "report" })).toBe("fiction-look");
   press("fiction-look");
   expect(at({ sent: true, made })).toBe("fiction-end");
+  // Its last words say it is cleared, and so do the lists, before they are put away.
+  expect(guideStage(FICTION).get()).toMatchObject({ stage: "started", read: true });
+  expect(document.querySelector("[data-how-to-done]")).not.toBeNull();
+  expect(screen.getByRole("button", { name: i18n.t("chrome:howItWorks.again") })).toBeTruthy();
   act(() => endGuide(FICTION, FICTION.steps.at(-1)!, facts({ sent: true, made, stage: guideStage(FICTION).get() as GoingStage })));
   expect(guideStage(FICTION).get()).toEqual({ stage: "done", read: true });
   expect([document.querySelector("[data-how-to-done]") !== null, !!screen.getByText("What is there now")]).toEqual([true, true]);
@@ -228,6 +231,11 @@ test("a feature tried over a half-done first guide puts that one aside: no first
   act(() => pauseGuide(guideOf("policy")));
   expect(screen.getByText("not offered")).toBeTruthy();
   act(() => guideStage(guideOf("policy")).set({ stage: "done", read: true }));
+  expect(screen.getByText("next steps offered")).toBeTruthy();
+  // How to use, open beside it, lists the next one itself.
+  act(() => openCourse());
+  expect(screen.getByText("not offered")).toBeTruthy();
+  act(() => closeCourse());
   expect(screen.getByText("next steps offered")).toBeTruthy();
   act(() => startGuide("checks"));
   expect(screen.getByText("not offered")).toBeTruthy();

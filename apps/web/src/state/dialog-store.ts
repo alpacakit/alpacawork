@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { projectIdSchema } from "@alpacawork/contract";
+import { showApp } from "@/features/course/course-state";
 import { guardPersonMove, navigate } from "@/lib/history";
 import type { ReaderCard } from "@/features/reader/next-question";
 
@@ -74,7 +75,10 @@ type DialogState = {
   back: () => void;
   /** Closes the open dialog. Settings go back over every step taken in them, so a later Back does not open them again. */
   close: (afterClose?: () => void) => void;
-  /** Leaves the settings for another place, which becomes a step of its own: Back opens them again where they were. */
+  /**
+   * Leaves what lies over the app for another place in it: a page of How to use, and the settings, for which that place
+   * becomes a step of its own (Back opens them again where they were).
+   */
   leaveSettings: (move: () => void) => void;
 };
 
@@ -140,7 +144,10 @@ export function guardDialogLeave(kind: DialogKind, guard: LeaveGuard) {
 }
 
 export const useDialogStore = create<DialogState>((set, get) => {
-  const openPage = (next: SettingsOpening) => leaveDialog(() => navigate(() => set(opened(next))), next);
+  const openPage = (next: SettingsOpening) => {
+    showApp();
+    leaveDialog(() => navigate(() => set(opened(next))), next);
+  };
   const openModal = (next: OpenDialog) => leaveDialog(() => set(state => over(state, next)));
 
   return {
@@ -168,6 +175,7 @@ export const useDialogStore = create<DialogState>((set, get) => {
       afterClose?.();
     }),
     leaveSettings: (move) => {
+      showApp();
       if (openSettingsAddress(get()) === null) { move(); return; }
       // Closed first and written with the move's own step, which reads the settings from the URL it leaves.
       leaveDialog(() => { set(CLOSED); move(); navigate(() => {}); });
@@ -184,8 +192,9 @@ export function leaveDialog(leave: () => void, next?: SettingsOpening) {
   else leave();
 }
 
-// Back and Forward leave a draft as every other move out of the settings does.
+// Back and Forward leave a page of How to use, and a draft, as every other move does.
 guardPersonMove((move) => {
+  showApp();
   if (new URLSearchParams(location.search).get("settings") === openSettingsAddress()) move();
   else leaveDialog(move);
 });

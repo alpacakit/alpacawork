@@ -32,28 +32,27 @@ test("at a phone's width the guide shows no balloon and keeps its stage for a co
   expect(document.querySelector("[data-guide-balloon]")).toBeNull();
   expect(document.querySelector("[data-welcome-try]")).not.toBeNull();
   expect(guideStage(FIRST_GUIDE).get()).toEqual(going);
-  // A walkthrough that made no Task leaves the welcome in the list's place: the next steps stand in it.
+  // What to try next opens a lesson, which a phone's width has no room for: nothing is offered there.
   act(() => { guideStage(FIRST_GUIDE).set({ stage: "done" }); guideStage(GUIDES.find(guide => guide.id === "policy")!).set({ stage: "done", read: true }); });
-  expect(document.querySelector("[data-welcome] [data-next-steps]")).not.toBeNull();
+  expect(document.querySelector("[data-next-steps]")).toBeNull();
 });
 
-test("on a phone, where the first request's guide is not shown, a Task finished since it began clears it, and leads to the next step", async () => {
+test("on a phone, where the first request's guide is not shown, a Task finished since it began clears it", async () => {
   const original = window.matchMedia;
   vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === NARROW_QUERY || query.includes("coarse") }));
   const value = tree({ tasks: [dto({ state: "done" })], home: homeFixture([{ taskId: "T1", section: "done" }]) });
-  const offered = async (at: number | null) => {
+  const stageAfter = async (at: number | null) => {
     act(() => guideStage(FIRST_GUIDE).set(at === null ? null : { stage: "started", at, seen: [] }));
     const data = screenData(value);
     data.info.counts.closed = { root: { finished: 1, shelved: 0 } };
     const { unmount } = render(<TestWorkspace data={data}><Welcome /><GuideHost /></TestWorkspace>);
     await act(() => new Promise(resolve => setTimeout(resolve, 50)));
-    const row = document.querySelector("[data-next-steps] [data-how-to-row]")?.getAttribute("data-how-to-row");
     unmount();
-    return row;
+    return guideStage(FIRST_GUIDE).get()?.stage;
   };
   // Finished before it began, or never begun here: not what this guide asked for.
-  expect([await offered(Date.now()), await offered(null)]).toEqual([undefined, undefined]);
-  expect(await offered(1)).toBe("snippet");
+  expect([await stageAfter(Date.now()), await stageAfter(null)]).toEqual(["started", undefined]);
+  expect(await stageAfter(1)).toBe("done");
   expect(guideStage(FIRST_GUIDE).get()).toEqual({ stage: "done", read: true });
 });
 
