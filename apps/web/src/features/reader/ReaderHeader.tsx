@@ -192,7 +192,7 @@ function PathStep({ task, onFollow }: { task: Pick<Task, "id" | "title">; onFoll
     {...trigger}>{task.id}</Button>{card}</>;
 }
 
-/** The current list's ordinary row-opening action, in its displayed order. */
+/** Goes on to the row before or after in the current list, in its displayed order. */
 export function ListPager({ id, labels, navigation }: { id: string; labels?: { previous: string; next: string }; navigation?: ListNavigation }) {
   const { t } = useTranslation("reader");
   const current = useListNavigation();
