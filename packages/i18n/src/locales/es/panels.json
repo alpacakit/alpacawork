@@ -35,7 +35,7 @@
     "addModel": "Añadir un modelo",
     "alreadyListed": "Ya está en la lista.",
     "follow": "Volver a la actualización automática",
-    "offered": "Opciones de {{option}}",
+    "offered": "{{option}}: opciones",
     "title": "Modelos",
     "removeModel": "Quitar {{model}} de la lista",
     "manualHint": "Tú gestionas esta lista. Los modelos nuevos no se añaden automáticamente."
