@@ -202,3 +202,24 @@ test('the focus on the pill goes to the fold button as the conversation opens, a
   await page.keyboard.press('Enter');
   await expect(pill).toBeFocused();
 });
+
+test('Ctrl+J opens the conversation to write in and folds it; with Shift it stands at its tallest, from the fold too', async ({ page, runtime }) => {
+  configureCoordinator(runtime.root);
+  await open(page, runtime);
+  const panel = page.locator('[data-coordinator-panel]');
+  const height = async () => { await settled(page); return panel.evaluate(element => (element as HTMLElement).offsetHeight); };
+  await page.keyboard.press('Control+j');
+  await expect(page.locator('[data-one-input]')).toBeFocused();
+  const first = await height();
+  await page.keyboard.press('Control+Shift+j');
+  await expect.poll(height).toBeGreaterThan(first);
+  const tallest = await height();
+  await page.keyboard.press('Control+Shift+j');
+  await expect.poll(height).toBe(first);
+  await page.keyboard.press('Control+j');
+  await expect(panel).toHaveCount(0);
+  await page.keyboard.press('Control+Shift+j');
+  await expect.poll(height).toBe(tallest);
+  await page.keyboard.press('Control+Shift+j');
+  await expect.poll(height).toBe(first);
+});

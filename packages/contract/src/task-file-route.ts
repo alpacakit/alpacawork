@@ -12,7 +12,7 @@ export function parseTaskFileRoute(url: Pick<URL, 'pathname' | 'searchParams'>):
 }
 
 /**
- * The keys, pressed with ⌘ or Ctrl, that an HTML file's page hands to the screen around it: close a tab, go back, go
- * forward. The page sends only these, and the screen takes only these from it, since the file can post anything.
+ * The keys, pressed with ⌘ or Ctrl, that an HTML file's page hands to the screen around it: those that close,
+ * move and choose tabs, open the conversation, go back and go forward, with `shift+` before one pressed with Shift. The page sends only these, and the screen takes only these from it, since the file can post anything.
  */
-export const PAGE_HANDED_KEYS: readonly string[] = ['w', '[', ']'];
+export const PAGE_HANDED_KEYS: readonly string[] = ['w', '[', ']', 'j', 'shift+j', 'd', 'shift+d', 'shift+[', 'shift+{', 'shift+]', 'shift+}'];

@@ -440,6 +440,20 @@ export function moveTab(layout: DeskArrangement, tasks: Record<string, TaskTabs>
   return moveToSlot(split.layout, split.tasks, task, id, { at: plan.at }, false);
 }
 
+/** Where a tab goes in the other column: the pane that stands there, else its first row. */
+export function targetBeside(layout: DeskLayout, task: TaskTabs, tab: Entry): TabBarTarget {
+  const other = opposite(columnOf(tab.at));
+  return { at: visibleSlots(layout, task).find((at) => columnOf(at) === other) ?? topOf(other) };
+}
+
+/** What a tab does to the rows of its column: puts the two together, else takes the lower one. None where it cannot. */
+export function targetInRows(layout: DeskArrangement, task: TaskTabs, tab: Entry): MoveTarget | undefined {
+  const column = columnOf(tab.at);
+  if (visibleSlots(layout, task).filter((at) => columnOf(at) === column).length === 2) return { column, merge: true };
+  const lower: SplitTarget = { column, split: "bottom" };
+  return planSplit(layout, task, tab.id, lower) && lower;
+}
+
 /** Within the pane it is drawn in, a tab changes its order and keeps its slot. */
 function moveToSlot(layout: DeskArrangement, tasks: Record<string, TaskTabs>, task: string, id: string, target: TabBarTarget, oneColumn: boolean): DeskChange {
   const tabs = tasks[task] ?? emptyTabs;

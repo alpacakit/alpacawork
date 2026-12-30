@@ -147,6 +147,68 @@ test("of the tabs two panes show, only the one ⌘W closes names the key", () =>
   expect([first, named()]).toEqual([[true, false], [false, true]]);
 });
 
+test("⌘D takes the front tab to the other column and back, and ⌘⇧D below the others and back", () => {
+  const { getByTestId } = stand();
+  act(() => getByTestId("center.top").focus());
+  open("a.md", "center.top");
+  press("d");
+  const beside = shown();
+  press("d");
+  expect([beside, shown()]).toEqual([{ "center.top": "file:a.md" }, { "center.top": "history", "right.top": "file:a.md" }]);
+  press("d");
+  press("D", { shiftKey: true });
+  const split = shown();
+  press("D", { shiftKey: true });
+  expect([split, shown()]).toEqual([{ "center.top": "history", "center.bottom": "file:a.md" }, { "center.top": "file:a.md" }]);
+});
+
+test("⌘⇧] and ⌘⇧[ go through the tabs of every pane in view, and round again", () => {
+  const { getByTestId } = stand();
+  open("a.md", "center.top"); open("b.md", "right.top");
+  act(() => getByTestId("center.top").focus());
+  const front = () => { press("{", { shiftKey: true }); return ids().map(id => deskModel("T1").store.getState().tasks.T1!.open.find(tab => tab.id === id)!).sort((a, b) => b.lastUsed - a.lastUsed)[0]!.id; };
+  const seen = [front(), front(), front()];
+  expect(new Set(seen)).toEqual(new Set(["history", "file:a.md", "file:b.md"]));
+  press("}", { shiftKey: true });
+  expect(front()).toBe(seen[2]);
+});
+
+test("the keys that arrange tabs leave them under a dialog, held down, or with Option", () => {
+  stand();
+  open("a.md");
+  const before = shown();
+  press("d", { repeat: true });
+  expect(press("d", { altKey: true })).toBe(true);
+  useDialogStore.setState({ dialog: { kind: "diagnostics" } });
+  expect(press("d")).toBe(false);
+  useDialogStore.setState({ dialog: null });
+  expect(shown()).toEqual(before);
+});
+
+test("⌘J opens the conversation and folds it, from an input too; on a Mac, Ctrl+J is left to the text", () => {
+  const { getByTestId } = stand();
+  expect(press("j", {}, getByTestId("outside"))).toBe(false);
+  expect(useConversation.getState().expanded).toBe(true);
+  press("j");
+  expect(useConversation.getState().expanded).toBe(false);
+  press("j", { shiftKey: true });
+  expect(useConversation.getState().expanded).toBe(true);
+  vi.spyOn(navigator, "platform", "get").mockReturnValue("MacIntel");
+  expect(press("j", { metaKey: false, ctrlKey: true })).toBe(true);
+  expect(useConversation.getState().expanded).toBe(true);
+});
+
+test("the keys that arrange tabs reach the screen from an HTML page", () => {
+  const { container, getByTestId } = stand();
+  act(() => getByTestId("center.top").focus());
+  open("a.md", "center.top");
+  const frame = container.querySelector("iframe")!;
+  act(() => frame.focus());
+  act(() => { dispatchEvent(new MessageEvent("message", { source: frame.contentWindow,
+    data: { alpacaworkFrame: 1, shortcut: { key: "d", metaKey: true, ctrlKey: false, shiftKey: false, repeat: false } } })); });
+  expect(shown()).toEqual({ "center.top": "file:a.md" });
+});
+
 test("⌘W on a narrow window closes the tab its panel shows", async () => {
   narrowScreen(true);
   stand();
