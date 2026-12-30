@@ -177,7 +177,7 @@ function Lesson({ row, rows }: { row: LearnRow; rows: readonly LearnRow[] }) {
       <h1 className="m-0 text-display font-semibold">{row.name}</h1>
       <p className="m-0 flex flex-col text-md"><span><Sentences words={row.title} /></span><span className="text-muted"><Sentences words={row.lead} /></span></p>
     </header>
-    {row.story && <div className="rounded-box border border-line px-6 py-5"><StoryPicture story={row.story} /></div>}
+    {row.story && <StoryPicture story={row.story} />}
     <section>
       <h2 className="m-0 mb-3 text-base font-semibold">{t("course.steps")}</h2>
       <ol className="m-0 flex list-none flex-col gap-3 p-0">{row.steps.map((step, index) => <li key={step} className="flex items-start gap-3 text-read">

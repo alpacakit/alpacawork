@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useInfiniteQuery, useIsMutating, useQueries } from "@tanstack/react-query";
 import { z } from "zod";
 import { userTurn } from "@alpacawork/contract";
@@ -15,9 +15,9 @@ import { useDeviceValue } from "@/lib/device-storage";
 import { useNarrow, useCurrentReader, useViewStore } from "@/state/view-store";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { currentInputDraftValues, inputSetAside, returnSetAside, useInputDraftKey, useInputDraftSelector } from "@/features/coordinator/editor/draft";
-import { hasContent, serialize } from "@/features/coordinator/editor/document";
+import { hasContent, serialize, taskReferencesIn, textDocument, type Document } from "@/features/coordinator/editor/document";
 import { givenBack, guideAsked, holdsTheirs } from "@/features/coordinator/editor/lifecycle";
-import { outgoing } from "@/features/coordinator/editor/outbox";
+import { outgoing, outgoingItem } from "@/features/coordinator/editor/outbox";
 import { graceReady } from "@/data/send-grace";
 import { useDraftStore } from "@/features/forms/draft-store";
 import { useSitting } from "@/features/reader/next-question";
@@ -26,7 +26,7 @@ import { useSubmittedTurns } from "@/features/reader/submitted-turns";
 import type { Task } from "@/data/types";
 import { laidOut } from "./balloon-frame";
 import { going, guideStage, moveGuide, type GoingStage, type Made } from "./guide-state";
-import { usePracticeProject } from "./practice";
+import { showPractice, usePracticeProject } from "./practice";
 import { advanceGuide, hasClose, stillReads, finishedHere, guideScreen, partSelector, startsGuide, turnKind, type GuideDefinition,
   type GuideFacts, type GuideRead, type GuideScreen } from "./guide-definition";
 import { GUIDES } from "./guides";
@@ -41,21 +41,22 @@ const UNDER_WAY = new Set(["queued", "sending", "joined", "running"]);
 const CHOOSING = /(?:^|\s)[#/;；]\s*$/;
 
 /** What the guide reads of one message of the conversation: when it was sent, and how far it has gone. */
-export type CoordinatorTurn = { id: string; at: string; status: string };
+export type CoordinatorTurn = { id: string; at: string; status: string; ask?: string };
 
 /**
  * What the guide knows of the coordinator, from its conversation and what this device is still sending to it (by
  * request ID, its grace included):
- * - `sent`: a message is in the conversation from after `since` (the guide's start), or is still being sent;
+ * - `sent`: a message of the guide's (`ours`, by its ID) is in the conversation from after `since` (the guide's start),
+ *   or is still being sent;
  * - `busy`: a message is still being sent, or one in the conversation is not answered yet (a request, an answer, or
  *   one more alike).
  */
-export function coordinatorFacts({ since, turns, sending }: {
-  since: number | null; turns: readonly CoordinatorTurn[]; sending: readonly string[];
+export function coordinatorFacts({ since, turns, sending, ours = () => true }: {
+  since: number | null; turns: readonly CoordinatorTurn[]; sending: readonly string[]; ours?: (id: string) => boolean;
 }): Pick<GuideFacts, "sent" | "busy"> {
   const busy = sending.length > 0 || turns.some(turn => UNDER_WAY.has(turn.status));
   return {
-    sent: since !== null && (sending.length > 0 || turns.some(turn => Date.parse(turn.at) >= since)),
+    sent: since !== null && (sending.some(ours) || turns.some(turn => Date.parse(turn.at) >= since && ours(turn.id))),
     busy,
   };
 }
@@ -176,47 +177,51 @@ export function doneSince(stage: GoingStage, done: readonly DonePress[], before:
   return { at, presses, fresh: done.filter(each => !presses.includes(each.press)).map(each => each.task) };
 }
 
-const stateRead = z.object({ task: z.object({ state: z.string(), lifecycle: z.string() }) });
+const stateRead = z.object({ task: z.object({ state: z.string(), lifecycle: z.string() }), row: z.object({ projectId: z.string().nullable() }) });
+/** The one project a guide is gone through in: null while there is none, undefined where it is gone through anywhere. */
+type GuideProject = string | null | undefined;
+const inProject = (task: { projectId?: string | null }, project: GuideProject) => project === undefined || task.projectId === project;
 /**
  * Each of `ids`' state as the server says it now: the list's row while it holds one; once the list lets it go (finished,
  * stopped, or anything else), the Task read again from the server, each time it is let go and on each load. Undefined
- * while the read is pending, null when the Task is deleted or the read failed permanently.
+ * while the read is pending, null when the Task is deleted, is not in the guide's `project`, or the read failed permanently.
  */
-function useFinishedHere(ids: readonly string[], byId: ReadonlyMap<string, Task>) {
+function useFinishedHere(ids: readonly string[], byId: ReadonlyMap<string, Task>, project: GuideProject) {
   const root = useWorkspaceInfo((info) => info.root);
   const reads = useQueries({ queries: ids.map(id => ({
     queryKey: ["guide-task-state", root, id] as const,
-    queryFn: ({ signal }: { signal: AbortSignal }) => api.request(`task/view?task=${encodeURIComponent(id)}`, stateRead, signal).then(({ task }) => task.lifecycle === "deleted" ? null : task.state),
+    queryFn: ({ signal }: { signal: AbortSignal }) => api.request(`task/view?task=${encodeURIComponent(id)}`, stateRead, signal).then(({ task, row }) => task.lifecycle === "deleted" ? null : { state: task.state, projectId: row.projectId }),
     enabled: !byId.has(id), staleTime: 0,
     retry: (count: number, error: Error) => count < READ_RETRIES && (unreachable(error) || error instanceof ApiError && error.code === "unavailable"),
     refetchOnWindowFocus: false, refetchOnReconnect: false,
   })) });
   return finishedHere(ids.map((id, index) => {
     const listed = byId.get(id);
-    if (listed) return listed.state;
+    if (listed) return inProject(listed, project) ? listed.state : null;
     const read = reads[index]!;
     if (read.fetchStatus !== "idle") return undefined;
-    return read.isError ? null : read.data;
+    return read.isError || !read.data || !inProject(read.data, project) ? null : read.data.state;
   }));
 }
 
 /**
- * The Tasks asked for and finished since `at`, as the server lists them, so one finished while the guide was put aside,
+ * The Tasks asked for in the guide's `project` and finished since `at`, as the server lists them, so one finished while the guide was put aside,
  * or before this load of the page, is known. Read only for a time given, and where any Task is finished; the rows read
  * join the workspace's Tasks (serverReadFacts). `unread`: they are being read (again), or could not be.
  */
-function useFinishedSince(at: number | null) {
+function useFinishedSince(at: number | null, project: GuideProject) {
   const { root, any } = useWorkspaceInfo(useShallow(info => ({ root: info.root, any: (info.counts.closed.root?.finished ?? 0) > 0 })));
   const wanted = at !== null && any;
   const { data, isFetching } = useInfiniteQuery({ ...resources.finished(root, null), enabled: wanted });
-  const ids = wanted ? data?.pages.flatMap(page => page.rows).filter(row => !row.madeBy && !!row.createdAt && Date.parse(row.createdAt) >= at).map(row => row.id) : undefined;
+  const ids = wanted ? data?.pages.flatMap(page => page.rows).filter(row => !row.madeBy && inProject(row, project) && !!row.createdAt && Date.parse(row.createdAt) >= at).map(row => row.id) : undefined;
   return { ids: ids ?? NO_TASKS, unread: wanted && (isFetching || !data) };
 }
 
 /** Clears a guide going on where its steps are not said, once what was asked for from there is finished. */
 export function useClearElsewhere(guide: GuideDefinition) {
   const stage = useGoingGuide(guide);
-  const finished = useFinishedSince(stage?.at ?? null).ids.length > 0;
+  const practice = usePracticeProject() ?? null;
+  const finished = useFinishedSince(stage?.at ?? null, guide.practice && practice).ids.length > 0;
   useEffect(() => { if (stage && finished) moveGuide(guide, stage, { stage: "done", read: true }); }, [finished]);
 }
 
@@ -242,7 +247,8 @@ export function useGuideStart() {
   const begun = GUIDES.some((guide, at) => guide.kind === "course" && stored[at] !== null);
   const opening = { screen: useGuideScreen(), welcome: useListPlace() === "welcome", tasks: useWorkspaceInfo((info) => info.counts.tasks.root ?? 0) };
   const starting = GUIDES.filter((guide, at) => startsGuide(guide, stored[at]!, opening, begun));
-  useEffect(() => { for (const guide of starting) moveGuide(guide, null, { stage: "started", at: Date.now(), seen: [] }); },
+  // Begun unasked, it makes no project: where the practice one is gone, the guide's own button does (GuideDefinition.practice).
+  useEffect(() => { for (const guide of starting) { moveGuide(guide, null, { stage: "started", at: Date.now(), seen: [] }); if (guide.practice) showPractice(); } },
     [starting.map(guide => guide.id).join()]);
 }
 
@@ -328,7 +334,7 @@ function useCoordinatorTurns() {
     .filter(item => !item.taken && !item.cancelled && item.stage !== "refused" && !turns.some(turn => turn.id === item.requestId))
     .map(item => item.requestId).join("\0"));
   const sending = useMemo(() => sendingKey ? sendingKey.split("\0") : NO_TASKS, [sendingKey]);
-  return { turns, sending };
+  return { root, turns, sending };
 }
 
 /** Whether something the person sent is not answered yet (coordinatorFacts). */
@@ -362,44 +368,65 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   // The Task seen in the detail: open there, and not under the card that says every turn is answered.
   const shown = useCurrentReader(reader => reader.task);
   const answeredAll = useSitting(state => state.emptied?.taskId ?? null);
-  const selected = shown === answeredAll ? null : shown;
+  // What another project's list and detail show is none of a guide's that is gone through in the practice project.
+  const practice = usePracticeProject() ?? null, inView = useViewStore(state => state.project);
+  const away = !practice || inView !== practice, apart = !!guide.practice && away;
+  const selected = apart || shown === answeredAll ? null : shown;
   // The rows awaiting the person, and which of them is seen in the detail (awaiting).
   const { submitted } = useSubmittedTurns();
-  const awaited = awaiting(rows, index.byId, submitted, selected);
+  const awaited = awaiting(apart ? [] : rows, index.byId, submitted, selected);
   const { questions, results } = awaited;
   let { open } = awaited;
-  const working = (home?.doing ?? 0) + (home?.todo ?? 0) + (home?.awaited ?? 0);
+  const working = apart ? 0 : (home?.doing ?? 0) + (home?.todo ?? 0) + (home?.awaited ?? 0);
   const opened = selected ? index.byId.get(selected) : undefined;
   // Seen in the detail and not the person's turn: being worked on, where the AI on it can be stopped.
   if (!open && opened?.state === "doing") open = "working";
-  const { turns, sending } = useCoordinatorTurns();
+  const { root, turns, sending } = useCoordinatorTurns();
   const soon = sending.length > 0;
+  // Gone through in the practice project, only what is about it, or a Task of it, is the guide's to send. What names no
+  // project or Task (the person can take the label off) is about the project it is written in or sent from (`from`).
+  const practised = !!guide.practice;
+  const about = useCallback((doc: Document, from: string | null) => {
+    if (!practised) return true;
+    const named = [...taskReferencesIn(doc, [])];
+    return !!practice && (named.length ? named.some(id => id === practice || index.byId.get(id)?.projectId === practice) : from === practice);
+  }, [practised, practice, index]);
   // What the input holds now: anything to send (foundDraft), and a label.
   const draftKey = useInputDraftKey();
-  const introAt = stage.stage === "started" && stage.intro ? stage.at : null;
-  // Snapshot what the input held when the intro began; depend only on introAt and draftKey so
+  const introAt = !apart && stage.stage === "started" && stage.intro ? stage.at : null;
+  // Snapshot what the input held when the intro began, or when its project came into view; depend only on introAt and draftKey so
   // unrelated progress fields on `stage` (cursor, active, seen) do not overwrite the baseline mid-typing.
   const baseline = useMemo<FoundDraft>(() => introAt === null ? null
     : foundDraft({ stage: "started", at: introAt, intro: true, seen: [] }, currentInputDraftValues(draftKey).doc ?? "", null), [introAt, draftKey]);
   const { drafting, theirs, asked } = useInputDraftSelector(draftKey, (values, doc) => {
     const current = doc();
     const same = foundDraft(stage, values.doc ?? "", baseline)?.same ?? false;
+    const asked = guideAsked(values, current);
     return {
-      drafting: hasContent(current) && !same && !CHOOSING.test(serialize(current)),
+      drafting: hasContent(current) && (asked === guide.id || !same && about(current, inView)) && !CHOOSING.test(serialize(current)),
       theirs: holdsTheirs(values),
-      asked: guideAsked(values, current),
+      asked,
     };
   });
   const aside = useDeviceValue(inputSetAside) !== null;
   // Settings hold the app and phone steps wherever the pointer is not a touch (SettingsDialog).
   // Read only while a step left reads it (stepsLeft).
   const pushOffHere = usePushOff(guide, reads.has("push"));
-  const coordinator = coordinatorFacts({ since: stage.stage === "started" ? stage.at : null, turns, sending });
+  const since = stage.stage === "started" ? stage.at : null;
+  // The conversation does not say where a message was sent from: what was the guide's while being sent stays so there.
+  const sentHere = useRef<ReadonlySet<string>>(new Set());
+  const ours = useMemo(() => {
+    if (since === null) return new Set<string>();
+    const going = sending.filter(id => { const item = outgoingItem(useDraftStore.getState().entries, root, id); return !!item && about(item.doc, item.project); });
+    if (going.some(id => !sentHere.current.has(id))) sentHere.current = new Set([...sentHere.current, ...going]);
+    return new Set([...going, ...turns.filter(turn => Date.parse(turn.at) >= since
+      && (sentHere.current.has(turn.id) || about(textDocument(turn.ask ?? ""), null))).map(turn => turn.id)]);
+  }, [since, turns, sending, root, about]);
+  const coordinator = coordinatorFacts({ since, turns, sending, ours: id => ours.has(id) });
   const sent = coordinator.sent || !!stage.sent;
-  const finished = useFinishedSince(sent ? stage.at : null);
+  const finished = useFinishedSince(sent ? stage.at : null, guide.practice && practice);
   const pressed = closes ? [...new Set([...stage.finished ?? [], ...fresh, ...finished.ids])] : NO_TASKS;
-  const doneHere = useFinishedHere(pressed, index.byId);
-  const practice = usePracticeProject() ?? null, inView = useViewStore(state => state.project);
+  const doneHere = useFinishedHere(pressed, index.byId, guide.practice && practice);
   const { noting, read, made, found } = useMade(guide.makes ?? [], stage, index.byId, guide.practice && practice, inView);
   const on = usePresent(guide, made, held);
   // A Task the guide has the person finish, finished by Done pressed on this page (GuideStep.closes).
@@ -415,7 +442,7 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   const noted: GoingStage = stage.stage !== "started" ? stage : { ...stage, ...noting && { known: noting },
     ...Object.keys(found).length && { made: { ...stage.made, ...found } } };
   // Kept once the coordinator has it, on the round it was sent in: one begun by this very step leaves it behind.
-  const facts: GuideFacts = { made, on, settled, lost, stage: sent && !soon ? { ...noted, sent: true } : noted, away: !practice || inView !== practice, tasks, doneHere, unknownReviews: rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, sent, soon, drafting, asked, theirs, aside, reading: selected !== null, open,
+  const facts: GuideFacts = { made, on, settled, lost, stage: sent && !soon ? { ...noted, sent: true } : noted, away, tasks, doneHere, unknownReviews: !apart && rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, sent, soon, drafting, asked, theirs, aside, reading: selected !== null, open,
     pushOff: pushOffHere };
   const ready = useConversation(state => state.conversation !== null);
   const progress = ready ? advanceGuide(guide, facts, presented) : null;

@@ -9,11 +9,12 @@ import { FIRST_GUIDE, GUIDES } from "../src/features/guide/guides";
 import { useGuideRows, useNextSteps } from "../src/features/guide/learn";
 import { awaiting, coordinatorFacts, doneSince, foundDraft, handedOnSince, pushOff, standingSince, useMade } from "../src/features/guide/use-guide";
 import { attachmentsValue } from "../src/domain/attachments";
-import { draftDocument, emptyDocument, serialize } from "../src/features/coordinator/editor/document";
-import { afterSend, edited, givenBack, guideAsked, offered, replaced, restored } from "../src/features/coordinator/editor/lifecycle";
+import { draftDocument, emptyDocument, serialize, taskLabel, taskReferencesIn } from "../src/features/coordinator/editor/document";
+import { afterSend, edited, givenBack, guideAsked, observed, offered, replaced, restored } from "../src/features/coordinator/editor/lifecycle";
 import { bringInAt, frontPart, placeBalloon, roomUnder, seenPart } from "../src/features/guide/Guide";
 import { seenBoxOf, useBalloonPlacement } from "../src/features/guide/balloon-frame";
 import { closeCourse, openCourse } from "../src/features/course/course-state";
+import { SAMPLE_PROJECT_NAME } from "@alpacawork/contract";
 import { TestWorkspace } from "./fixtures";
 
 const started = { stage: "started", at: 1, seen: [] } as const;
@@ -265,6 +266,7 @@ test("the coordinator is busy while anything sent is still with it, and a reques
   expect(coordinatorFacts({ since: null, sending: [], turns: [{ id: "a", at, status: "running" }] })).toMatchObject({ sent: false, busy: true });
   expect(coordinatorFacts({ since: null, sending: ["b"], turns: [] }).busy).toBe(true);
   expect(coordinatorFacts({ since: Date.parse(at), sending: [], turns: [{ id: "a", at, status: "succeeded" }] })).toMatchObject({ sent: true, busy: false });
+  expect(coordinatorFacts({ since: Date.parse(at), sending: ["b"], turns: [{ id: "a", at, status: "succeeded" }], ours: () => false }).sent).toBe(false);
 });
 
 test("a balloon stands right by its part, clear of the boxes it is told to, on the side where that is nearest", () => {
@@ -525,12 +527,12 @@ test("a request put in whole is not the person's own while it reads as put in, a
   const written = (...lines: ReturnType<typeof line>[]) => () => ({ type: "doc" as const, content: lines });
   const files = attachmentsValue([{ name: "a.png", path: "attachments/r0/a.png", absolutePath: "/a.png", size: 1 }]);
   const own = { doc: JSON.stringify(written(line("Agenda for tomorrow"))()), phase: "composing", requestId: "r0", ...files };
-  const { values: put, aside } = replaced(own, line("Register a check"), "checks", null);
+  const { values: put, aside } = replaced(own, line("Register a check"), "checks", null, null);
   expect(serialize(draftDocument(put))).toBe("Register a check");
   expect(put.attachments).toBeUndefined();
   const takenBack = restored(put, put);
   const addedTo = edited(put, written(line("Register a check, please")))!.values;
-  const screens = replaced(own, line("Find checks"), "", null).values;
+  const screens = replaced(own, line("Find checks"), "", null, null).values;
   const rows: readonly [string, Record<string, string>, boolean][] = [
     ["as put in", put, true],
     ["sent and taken back", takenBack, true],
@@ -546,9 +548,23 @@ test("a request put in whole is not the person's own while it reads as put in, a
   const back = givenBack(takenBack, aside!)!;
   expect(back).toMatchObject({ doc: own.doc, phase: "composing", ...files });
   expect(back.asked).toBeUndefined();
+  // It goes to the project in view, whatever the person's own was about, and stays when the screen is next read.
+  const sample = { id: "P100", title: SAMPLE_PROJECT_NAME }, mine = { id: "P2", title: "Mine" };
+  const about = { ...own, doc: JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [taskLabel(mine), { type: "text", text: " Agenda" }] }] }), seenProject: "P2" };
+  const seeded = observed({ doc: JSON.stringify(emptyDocument()), phase: "prepared" }, { panel: null, project: mine })!;
+  // Nor does it matter what the input shows of the screen: the label taken off and the words sent, or a Task of theirs open in the panel.
+  const unlabelled = afterSend({ ...about, seenProject: "P100" }, emptyDocument());
+  const panel = observed({ doc: JSON.stringify(emptyDocument()), phase: "prepared", seenProject: "P100" }, { panel: { id: "T9", title: "Theirs" }, project: sample })!;
+  expect([...taskReferencesIn(draftDocument(panel), [])]).toEqual(["T9"]);
+  for (const before of [about, { ...about, seenProject: "P100" }, seeded, unlabelled]) {
+    const addressed = replaced(before, line("Register a check"), "checks", null, sample).values;
+    expect([...taskReferencesIn(draftDocument(addressed), [])]).toEqual(["P100"]);
+    expect(observed(addressed, { panel: null, project: sample })).toBeNull();
+  }
+  expect([...taskReferencesIn(draftDocument(replaced(panel, line("Register a check"), "checks", null, sample).values), [])]).toEqual(["P100"]);
   // The next request takes an unchanged one's place; with a file added to it, the file alone is the person's.
-  expect(replaced(takenBack, line("Register a policy"), "policy", aside).aside).toEqual(aside);
-  expect(serialize(draftDocument(replaced({ ...takenBack, ...files }, line("Register a policy"), "policy", null).aside!))).toBe("");
+  expect(replaced(takenBack, line("Register a policy"), "policy", aside, null).aside).toEqual(aside);
+  expect(serialize(draftDocument(replaced({ ...takenBack, ...files }, line("Register a policy"), "policy", null, null).aside!))).toBe("");
   // Whose request the input holds, written on too.
   expect([put, takenBack, addedTo, edited(put, emptyDocument)!.values, screens].map(input => guideAsked(input, draftDocument(input))))
     .toEqual(["checks", "checks", "checks", null, null]);
@@ -611,6 +627,17 @@ test("a walkthrough of the practice project goes on only there: elsewhere it say
   };
   expect([at("checks-ask", {}), at("checks-send", { asked: "checks" }), at("checks-wait", { sent: true }), at("checks-open", { sent: true, made: { task: { key: "T9", id: "T9" } } })])
     .toEqual(["checks-away", "checks-away", "checks-wait", "checks-away"]);
+  // The first one too: a person with projects of their own may begin it from any of them.
+  const first = (over: Partial<GuideFacts>) => advanceGuide(FIRST_GUIDE, facts({ stage: started, away: true, ...over })).entry?.id;
+  expect([first({}), first({ asked: FIRST_GUIDE.id }), first({ away: false })]).toEqual(["computer-away", "computer-away", "send"]);
+  // Not sent yet, it asks again once they are back: what they wrote elsewhere is not its request. Sent, it goes on.
+  const ready = { ...started, cursor: "send-ready", seen: ["send"] };
+  const left = advanceGuide(FIRST_GUIDE, facts({ stage: ready, away: true, drafting: true })).next as GoingStage;
+  expect(left).toMatchObject({ cursor: "send", seen: [], intro: true });
+  expect(advanceGuide(FIRST_GUIDE, facts({ stage: left })).entry?.id).toBe("send");
+  expect(advanceGuide(FIRST_GUIDE, facts({ stage: { ...ready, sent: true }, away: true, sent: true, working: 1 })).next).not.toHaveProperty("intro");
+  act(() => { guideStage(FIRST_GUIDE).set({ ...ready, paused: true }); startGuide(FIRST_GUIDE.id); });
+  expect(guideStage(FIRST_GUIDE).get()).toMatchObject({ cursor: "send", seen: [], intro: true });
   // One that asks where the person is has nowhere to go back to.
   expect(advanceGuide(guideOf("analysis"), facts({ stage: { ...started, cursor: "analysis-ask", seen: ["analysis-intro"] }, away: true })).entry?.id).toBe("analysis-ask");
   const task = { id: "T9", state: "waiting", ball: { holder: "user", reason: "review" }, parent: null, stateLog: [], projectId: "P1", createdAt: new Date().toISOString() } as unknown as Task;

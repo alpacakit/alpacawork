@@ -1,45 +1,32 @@
-import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
+import { Sentences } from "@/components/ui/sentences";
 import { cn } from "@/lib/utils";
-import { Box, TONE } from "./RolesPicture";
-import type { GuideStory, StoryCard } from "./guide-definition";
+import type { GuideStory, StoryLine } from "./guide-definition";
 
-/**
- * What a walkthrough changes, on its page (GuideStory), in the boxes, lines and colours of the picture of who does
- * what: what the person does now over what it becomes, or the steps of a way of working. The words over it say the same,
- * so the picture is hidden from a screen reader.
- */
+/** What a walkthrough changes, on its page (GuideStory): the same work as it goes now, beside how it goes from then on. */
 export function StoryPicture({ story }: { story: GuideStory }) {
   const { t } = useTranslation("tree");
-  const card = (each: StoryCard, lit = false) => <Box lit={lit} title={each.title} under={each.note}
-    className={cn("min-w-0 justify-center py-1 [&>span]:max-w-full [&>span]:whitespace-normal", !lit && "px-0.5")} />;
-  const row = (cards: readonly StoryCard[]) => cards.map((each, at) => <Fragment key={at}>{card(each)}</Fragment>);
-  return <div aria-hidden="true" data-guide-story className="w-full py-1.5 text-xs">
-    {"flow" in story ? <div className="flex items-stretch">
-      {/* The second step, the AI's proposal, is what is new. A step breaks at a space, or at a zero-width one in words written without them. */}
-      {story.flow.map((step, at) => <Fragment key={step}>
-        {at > 0 && <span className={cn("w-2.5 flex-none self-center border-t", TONE.line)} />}
-        <span className={cn("flex min-w-min flex-auto items-center justify-center rounded-control border px-1 py-1 text-center font-semibold text-balance [word-break:keep-all]", at === 1 ? TONE.lit : TONE.box)}>{step}</span>
-      </Fragment>)}
-    </div> : <>
-      <div className={cn("mb-1", TONE.under)}>{t("guide.story.now")}</div>
-      <div className="grid grid-cols-3 gap-2">{row(story.now)}</div>
-      <div className={cn("mt-2 mb-1", TONE.under)}>{t("guide.story.then")}</div>
-      {story.rule && <>
-        <div className="flex flex-col items-center">{card(story.rule, true)}</div>
-        {/* From the rule down to each card: a bar between the outer cards' middles (drawn by column, to half of each
-            gap), and an upright from it to each card. The rule's own line is drawn in the middle column too, so it
-            stands on the same pixel as the upright under it at any width. */}
-        <div className="grid grid-cols-3 gap-x-2">
-          {story.then.map((_, at) => <span key={at} className="relative h-4">
-            {at === 1 && <span className={cn("absolute top-0 h-2 start-[calc(50%-0.5px)] border-s", TONE.line)} />}
-            <span className={cn("absolute top-2 border-t", at === 0 ? "start-[calc(50%-0.5px)]" : "-start-1",
-              at === story.then.length - 1 ? "end-[calc(50%-0.5px)]" : "-end-1", TONE.line)} />
-            <span className={cn("absolute top-[calc(0.5rem+1px)] bottom-0 start-[calc(50%-0.5px)] border-s", TONE.line)} />
-          </span>)}
-        </div>
-      </>}
-      <div className="grid grid-cols-3 gap-2">{row(story.then)}</div>
-    </>}
+  return <div data-guide-story className="grid grid-cols-2 gap-3">
+    {([["now", t("guide.story.now")], ["then", t("guide.story.then")]] as const).map(([side, name]) =>
+      <section key={side} className={cn("rounded-box border p-4", side === "then" ? "border-soft bg-well" : "border-line")}>
+        <h2 className={cn("m-0 mb-3 text-sm font-semibold", side === "now" && "text-muted")}>{name}</h2>
+        <StoryLines lines={story[side]} />
+      </section>)}
   </div>;
+}
+
+/** The person's lines at the end, in the colour of their turn, so how much is left to them is seen at a glance; the AIs' at the start; what the person does by hand, said to no one, in outline; what was set, across. */
+const LOOK = {
+  you: { line: "items-end", words: "border-turn bg-turn-wash" },
+  ai: { line: "items-start", words: "border-line bg-raised" },
+  hand: { line: "items-end", words: "border-dashed border-turn" },
+  set: { line: "items-stretch", words: "border-transparent bg-ink text-raised" },
+};
+/** What is said and done, line by line, as a conversation. */
+export function StoryLines({ lines }: { lines: readonly StoryLine[] }) {
+  return <ol className="m-0 flex list-none flex-col gap-3 p-0">{lines.map(({ by, name, says }, at) =>
+    <li key={at} data-guide-story-line={by} className={cn("flex flex-col gap-1", LOOK[by].line)}>
+      <span className="text-xs text-muted">{name}</span>
+      <span className={cn("max-w-[92%] rounded-control border px-3 py-1.5 text-sm", by === "set" && "max-w-full", LOOK[by].words)}><Sentences words={says} /></span>
+    </li>)}</ol>;
 }

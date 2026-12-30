@@ -41,9 +41,36 @@ test("the tutorial stays when its exit is cancelled, and once put aside it waits
   // A balloon is also away for a moment while it is placed, so its end is read from what the browser keeps.
   await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("alpacawork.guide.computer")!).paused)).toBe(true);
   await expect(balloon).toHaveCount(0);
-  await open(page, runtime);
+  // The tutorial asked in the practice project, so that is the one in view on the next visit.
+  await page.goto(runtime.origin);
   await expect(page.locator("[data-inbox-task-list]")).toBeVisible();
   await expect(page.locator("[data-guide-balloon]")).toHaveCount(0);
+});
+
+test("the first tutorial, started while another project is in view, asks in the practice project", async ({ page, runtime }) => {
+  configureCoordinator(runtime.root);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const { task: own } = await post(page, runtime, "commands/task/new", { kind: "project", color: "#39659b", parent: "none", title: "My own work" });
+  const { task: practice } = await post(page, runtime, "commands/task/new", { kind: "project", color: "#39659b", parent: "none", title: "Sample Project" });
+  await page.goto(`${runtime.origin}/?project=${own.id}`);
+  await page.locator("[data-project-trigger]").click();
+  await page.locator("[data-bar-menu-how-it-works]").click();
+  await page.locator('[data-course-item="computer"]').click();
+  await page.locator("[data-course-page]").getByRole("button", { name: "Try", exact: true }).click();
+  await expect(page.locator('[data-guide-balloon="send"]')).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("project")).toBe(practice.id);
+  // Words written while back in their own project are not its request: it asks again on return, and sets them aside for its own.
+  await page.goto(`${runtime.origin}/?project=${own.id}`);
+  await expect(page.locator('[data-guide-balloon="computer-away"]')).toBeVisible();
+  await field(page).click();
+  await page.keyboard.insertText("About my own work");
+  await page.locator('[data-guide-balloon="computer-away"] [data-guide-action]').click();
+  await expect(page.locator('[data-guide-balloon="send"]')).toBeVisible();
+  await expect(field(page)).toContainText("About my own work");
+  await page.locator('[data-guide-balloon="send"] [data-guide-action]').click();
+  await expect(page.locator('[data-guide-balloon="send-ready"]')).toBeVisible();
+  await expect(field(page)).not.toContainText("About my own work");
+  await expect(field(page).locator('[data-label-slot="taskLabel"]')).toHaveAttribute("aria-label", /Sample Project/);
 });
 
 test("an empty project shows the welcome alone; the conversation's examples go into the input; any first task takes it away", async ({ page, runtime }) => {

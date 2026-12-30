@@ -15,11 +15,14 @@ import { useSitting } from "../src/features/reader/next-question";
 import { NARROW_QUERY, useViewStore } from "../src/state/view-store";
 import { SERVED, setConversationState } from "./conversation-fixture";
 import { SAMPLE_PROJECT_NAME } from "@alpacawork/contract";
-import { dto, homeFixture, project, screenData, TestWorkspace, tree } from "./fixtures";
+import { dto, homeFixture, project, screenData, taskFixture, type TaskFixture, TestWorkspace, tree } from "./fixtures";
 
+/** The practice project alone, and with a finished Task in it or in another project. */
+const practice = (tasks: TaskFixture[] = [], home?: ReturnType<typeof homeFixture>) =>
+  screenData(tree({ tasks: [project({ id: "P100", title: SAMPLE_PROJECT_NAME }), ...tasks], ...home && { home } }));
 const PHONE_GUIDE = GUIDES.find(guide => guide.id === "phone")!;
 beforeAll(() => startI18n());
-afterEach(() => { cleanup(); vi.restoreAllMocks(); act(() => { for (const guide of GUIDES) guideStage(guide).set(null); }); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); act(() => { useViewStore.getState().setProject(null); for (const guide of GUIDES) guideStage(guide).set(null); }); });
 
 test("at a phone's width the guide shows no balloon and keeps its stage for a computer; the welcome offers its request", () => {
   const original = window.matchMedia;
@@ -37,13 +40,12 @@ test("at a phone's width the guide shows no balloon and keeps its stage for a co
   expect(document.querySelector("[data-next-steps]")).toBeNull();
 });
 
-test("on a phone, where the first request's guide is not shown, a Task finished since it began clears it", async () => {
+test("on a phone, where the first request's guide is not shown, a Task finished in the practice project since it began clears it", async () => {
   const original = window.matchMedia;
   vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === NARROW_QUERY || query.includes("coarse") }));
-  const value = tree({ tasks: [dto({ state: "done" })], home: homeFixture([{ taskId: "T1", section: "done" }]) });
-  const stageAfter = async (at: number | null) => {
+  const stageAfter = async (at: number | null, projectId = "P100") => {
     act(() => guideStage(FIRST_GUIDE).set(at === null ? null : { stage: "started", at, seen: [] }));
-    const data = screenData(value);
+    const data = practice([taskFixture({ state: "done", projectId })], homeFixture([{ taskId: "T1", section: "done" }]));
     data.info.counts.closed = { root: { finished: 1, shelved: 0 } };
     const { unmount } = render(<TestWorkspace data={data}><Welcome /><GuideHost /></TestWorkspace>);
     await act(() => new Promise(resolve => setTimeout(resolve, 50)));
@@ -52,17 +54,21 @@ test("on a phone, where the first request's guide is not shown, a Task finished 
   };
   // Finished before it began, or never begun here: not what this guide asked for.
   expect([await stageAfter(Date.now()), await stageAfter(null)]).toEqual(["started", undefined]);
+  // Nor is the person's own work, finished in another project meanwhile.
+  expect(await stageAfter(1, "P1")).toBe("started");
   expect(await stageAfter(1)).toBe("done");
   expect(guideStage(FIRST_GUIDE).get()).toEqual({ stage: "done", read: true });
 });
 
-test("on a phone, the first request goes on under another walkthrough begun meanwhile, so what comes of it still clears it", () => {
+test("on a phone, the first request goes on under another walkthrough begun meanwhile, so what comes of it still clears it", async () => {
   const original = window.matchMedia;
   vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === NARROW_QUERY || query.includes("coarse") }));
   const going = { stage: "started", at: 1, seen: [], sent: true } as const;
   act(() => { guideStage(FIRST_GUIDE).set(going); startGuide("snippet"); askApartFromGuides("Find checks"); });
   expect(guideStage(FIRST_GUIDE).get()).toEqual(going);
   expect(guideStage(GUIDES.find(guide => guide.id === "snippet")!).get()).toMatchObject({ paused: true });
+  // The request goes in a frame later: not into the next test.
+  await act(() => new Promise(resolve => requestAnimationFrame(resolve)));
 });
 
 test("on a phone, writing the welcome's request took the place of comes back once that is sent, and it was said that it would", async () => {
@@ -70,10 +76,11 @@ test("on a phone, writing the welcome's request took the place of comes back onc
   vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === NARROW_QUERY || query.includes("coarse") }));
   const said = vi.spyOn(notify, "info");
   guideStage(FIRST_GUIDE).set({ stage: "started", at: 1, seen: [] });
-  render(<TestWorkspace><Welcome /><GuideHost /></TestWorkspace>);
+  render(<TestWorkspace data={practice()}><Welcome /><GuideHost /></TestWorkspace>);
   const input = openInput({ doc: JSON.stringify(textDocument("Agenda")), phase: "composing" });
   act(() => document.querySelector<HTMLElement>("[data-welcome-try]")!.click());
-  expect(serialize(draftDocument(input()))).toBe(firstRequest(i18n.t as never));
+  await waitFor(() => expect(serialize(draftDocument(input()))).toBe(`P100（${SAMPLE_PROJECT_NAME}）  ${firstRequest(i18n.t as never)}`));
+  expect(useViewStore.getState().project).toBe("P100");
   expect(said).toHaveBeenCalledOnce();
   // Sent: the input is empty again.
   openInput({ doc: JSON.stringify(emptyDocument()), phase: "composing" });
@@ -83,12 +90,13 @@ test("on a phone, writing the welcome's request took the place of comes back onc
 test("How to use on a phone lists the first request too, which its button puts in the input", async () => {
   const original = window.matchMedia;
   vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === NARROW_QUERY || query.includes("coarse") }));
-  const { result } = renderHook(() => useGuideRows(), { wrapper: ({ children }) => <TestWorkspace data={screenData()}>{children}</TestWorkspace> });
+  const { result } = renderHook(() => useGuideRows(), { wrapper: ({ children }) => <TestWorkspace data={practice()}>{children}</TestWorkspace> });
   expect(result.current[0]).toMatchObject({ key: "computer", level: "first", done: false });
   expect(result.current[0]!.restart).toBeUndefined();
   const input = openInput({ doc: JSON.stringify(emptyDocument()), phase: "composing" });
   act(() => result.current[0]!.action.run());
-  await waitFor(() => expect(serialize(draftDocument(input()))).toBe(firstRequest(i18n.t as never)));
+  await waitFor(() => expect(serialize(draftDocument(input()))).toBe(`P100（${SAMPLE_PROJECT_NAME}）  ${firstRequest(i18n.t as never)}`));
+  expect(useViewStore.getState().project).toBe("P100");
   // It goes on from here, so that what comes of it clears it.
   expect(guideStage(FIRST_GUIDE).get()).toMatchObject({ stage: "started" });
 });
@@ -163,16 +171,18 @@ test("a word said in passing does not follow a walkthrough on the same load of t
 test("a snippet's mark with nothing chosen yet is not something to send: the step that says what to choose stays", { timeout: 20_000 }, async () => {
   await import("../src/features/guide/Guide");
   const snippet = guideStage(GUIDES.find(guide => guide.id === "snippet")!);
+  act(() => useViewStore.getState().setProject("P100"));
   const at = async (words: string) => {
     act(() => snippet.set({ stage: "started", at: Date.now(), cursor: "snippet-2-ask", seen: ["snippet-intro", "snippet-ask", "snippet-send", "snippet-wait"], known: [], made: { snippet: { key: "S1", id: "S1" } } }));
     const { unmount } = render(<TestWorkspace data={screenData(tree({ tasks: [project({ id: "P100", title: SAMPLE_PROJECT_NAME })] }))}><GuideHost /></TestWorkspace>);
-    openInput({ doc: JSON.stringify(textDocument(words)), phase: "composing" });
+    openInput({ doc: JSON.stringify(textDocument(`P100（${SAMPLE_PROJECT_NAME}） ${words}`)), phase: "composing" });
     await act(() => new Promise(resolve => setTimeout(resolve, 400)));
     const { cursor } = snippet.get() as { cursor?: string };
     unmount();
     return cursor;
   };
   expect([await at(";"), await at("Show the status")]).toEqual(["snippet-2-ask", "snippet-2-send"]);
+  act(() => useViewStore.getState().setProject(null));
 });
 
 test("a walkthrough's end closes the report Done was pressed on here, and nothing the person has open otherwise", { timeout: 20_000 }, async () => {
@@ -197,4 +207,46 @@ test("a walkthrough's end closes the report Done was pressed on here, and nothin
   await act(() => new Promise(resolve => setTimeout(resolve, 300)));
   expect(open()).toBe(true);
   act(() => { useSitting.setState({ departures: {} }); useViewStore.getState().closeReader(); });
+});
+
+test("only a message about the practice project counts as a guide's request: one about the person's own work does not", { timeout: 20_000 }, async () => {
+  await import("../src/features/guide/Guide");
+  const snippet = guideStage(GUIDES.find(guide => guide.id === "snippet")!), at = Date.now();
+  act(() => useViewStore.getState().setProject("P100"));
+  const after = async (ask: string) => {
+    act(() => snippet.set({ stage: "started", at, seen: ["snippet-intro"], cursor: "snippet-ask", known: [] }));
+    const turn = { id: "m1", at: new Date(at + 1000).toISOString(), ask, attachments: [], status: "running" as const, waiting: false, answer: null, seen: true, answeredAt: null, error: null, result: null };
+    const { unmount } = render(<TestWorkspace data={practice()}><GuideHost /></TestWorkspace>);
+    act(() => setConversationState({ conversation: { id: "c1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: false, turns: [turn] } }));
+    await act(() => new Promise(resolve => setTimeout(resolve, 400)));
+    unmount();
+    return !!(snippet.get() as { sent?: true }).sent;
+  };
+  expect([await after("P2（Mine） Fix the menu"), await after("Fix the menu"), await after(`P100（${SAMPLE_PROJECT_NAME}） Register a snippet`)]).toEqual([false, false, true]);
+  act(() => useViewStore.getState().setProject(null));
+});
+
+test("a message that names no project counts by the project it was sent from, also once the conversation holds it", { timeout: 20_000 }, async () => {
+  await import("../src/features/guide/Guide");
+  const snippet = guideStage(GUIDES.find(guide => guide.id === "snippet")!), at = Date.now(), words = "Register a snippet";
+  const talk = (turns: object[]) => act(() => setConversationState({ conversation: { id: "c1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: false, turns: turns as never } }));
+  const settle = () => act(() => new Promise(resolve => setTimeout(resolve, 400)));
+  const sentFrom = async (project: string) => {
+    act(() => useViewStore.getState().setProject("P100"));
+    act(() => snippet.set({ stage: "started", at, seen: ["snippet-intro"], cursor: "snippet-ask", known: [] }));
+    const { unmount } = render(<TestWorkspace data={practice()}><GuideHost /></TestWorkspace>);
+    talk([]);
+    act(() => useDraftStore.setState({ entries: { [draftKey("/fixture", "coordinator", "send:m2")]: { status: "editing", values: {
+      requestId: "m2", stage: "posted", last: "ask", at: new Date(at + 1000).toISOString(), seenProject: project,
+      doc: JSON.stringify(textDocument(words)), submitted: JSON.stringify({ conversationId: "c1", text: words, attachments: [] }) } } } }));
+    await settle();
+    // Taken in: the device's own record of it goes, and the conversation does not say where it was sent from.
+    act(() => useDraftStore.setState({ entries: {} }));
+    talk([{ id: "m2", at: new Date(at + 1000).toISOString(), ask: words, attachments: [], status: "running", waiting: false, answer: null, seen: true, answeredAt: null, error: null, result: null }]);
+    await settle();
+    unmount();
+    return !!(snippet.get() as { sent?: true }).sent;
+  };
+  expect([await sentFrom("P2"), await sentFrom("P100")]).toEqual([false, true]);
+  act(() => useViewStore.getState().setProject(null));
 });
