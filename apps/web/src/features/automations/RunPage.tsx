@@ -31,7 +31,7 @@ import { useNow } from "@/state/clock";
 import { useNarrow } from "@/state/view-store";
 import { failureRecovery } from "./attention";
 import { ChangeLines, countOf, useChangeLines } from "./ChangeLines";
-import { useMadeTaskLook, useRunDetail, useRunRow, useRunStop, useRunWork, type RunWork } from "./data";
+import { useMadeTaskLook, useRunDetail, useRunRow, useRunStop, useRunWork, useUpcoming, type RunWork } from "./data";
 import { noteOpenedRun } from "./open";
 import { PassPart } from "./PassPart";
 import { runView, type AutomationView } from "./place";
@@ -83,6 +83,7 @@ function StateWords({ result }: { result: Pick<Result, "outcome" | "run" | "foll
 function RunNote({ automation, run, onSettings }: { automation: Automation; run: Run; onSettings: () => void }) {
   const { t, i18n } = useTranslation("automations"), { t: peopleT } = useTranslation("people");
   const now = useNow();
+  const next = useUpcoming(automation, automation.enabled && run.state === "failed" && !run.recoveredAt);
   const settings = <Button variant="ref" data-run-settings onClick={onSettings}>{t("runs.openSettings")}</Button>;
   const facts = (automation.live ?? automation.latest).facts;
   // Nothing was held up by it: whoever waits for the words has them.
@@ -94,11 +95,10 @@ function RunNote({ automation, run, onSettings }: { automation: Automation; run:
   if (run.state !== "failed") return null;
   const { recoveredAt } = run;
   if (recoveredAt) return <div data-run-recovered className="mb-4 text-sm">{passedOn}<p className="m-0">{t("runs.recoveredNote", { time: dayClockLabel(Date.parse(recoveredAt), now, peopleT, i18n.language, Date.parse(run.at)) })}</p></div>;
-  const [next] = automation.enabled ? automation.next : [];
   return <div data-run-failed className="mb-4 rounded-control border border-error-line bg-error-wash px-3 py-2 text-sm">
     {passedOn}
     <p className="m-0">{t(failureRecovery(run).next)}</p>
-    <p className="m-0 mt-1 flex flex-wrap gap-x-3">{next && <span>{t("runs.nextRun", { time: nextText(t, next, new Date(now), i18n.language) })}</span>}{settings}</p>
+    <p className="m-0 mt-1 flex flex-wrap gap-x-3">{automation.enabled && next && <span>{t("runs.nextRun", { time: nextText(t, next, new Date(now), i18n.language) })}</span>}{settings}</p>
   </div>;
 }
 

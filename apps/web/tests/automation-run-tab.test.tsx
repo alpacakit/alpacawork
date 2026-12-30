@@ -104,6 +104,27 @@ test("the bar steps to the run after or before, as the server names them", () =>
   expect(document.querySelector('[data-run-page="42"]')).toBeTruthy();
 });
 
+test("a failed run names the next run still ahead, never one that has passed, and none while it is off", () => {
+  const data = screenData(tree({ tasks: [] }));
+  const day = 86_400_000, past = new Date(Date.now() - 3 * day).toISOString(), ahead = new Date(Date.now() + 5 * day).toISOString();
+  const said = (next: string[], enabled = true) => {
+    const one = automation({ id: "A1", name: "Morning report", project: null, enabled, next });
+    seedAutomations(data, listOf([one]));
+    const failed = run(43, { automationId: "A1", state: "failed", summary: null, reasonKind: "program_failed", reasonText: "boom" });
+    seedResults(data, { automation: "A1" }, [result(failed)], "A1");
+    seedRunWhole(data, runWhole(failed, {}));
+    const { unmount } = render(<TestWorkspace data={data}><RunTab from={43} /></TestWorkspace>);
+    const words = text("[data-run-failed]");
+    unmount();
+    return words;
+  };
+  const upcoming = said([ahead]);
+  expect(upcoming).toContain("Next run");
+  expect(said([past, ahead])).toBe(upcoming);
+  expect(said([past])).not.toContain("Next run");
+  expect(said([ahead], false)).not.toContain("Next run");
+});
+
 test("a run on words on their way says what it did with them, above how it went", () => {
   const data = screenData(tree({ tasks: [] })), passing = (number: number, extra: Parameters<typeof runWhole>[1]) => seedRunWhole(data, runWhole(run(number, { automationId: "A1", ...extra }), extra));
   const one = automation({ id: "A1", name: "Tidy words", project: null });
