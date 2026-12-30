@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { useGlobalShortcuts } from "@/features/chrome/use-shortcuts";
-import { deskModel, openDeskTab, useDeskPlacement } from "@/features/inbox/desk-tabs";
+import { deskModel, moveDeskTab, openDeskTab, useDeskPlacement } from "@/features/inbox/desk-tabs";
 import { drawnDesk, emptyTabs, shownAt, slots } from "@/features/inbox/desk-layout";
 import { ItemTab } from "@/features/inbox/TaskTabs";
 import { usePhoneTabs } from "@/features/inbox/phone-tabs";
@@ -48,6 +48,8 @@ function shown() {
   return Object.fromEntries(slots.flatMap(at => { const id = shownAt(layout, tabs, at)?.id; return id ? [[at, id]] : []; }));
 }
 const open = (path: string, from?: "center.top" | "right.top") => act(() => openDeskTab("T1", { kind: "file", path }, { from }));
+/** Opens a file and puts it in the left pane, as the person does by dragging its tab. */
+const openLeft = (path: string) => { open(path); act(() => moveDeskTab("T1", `file:${path}`, { at: "center.top" })); };
 const ids = () => deskModel("T1").store.getState().tasks.T1!.open.map(tab => tab.id);
 /** False when the page took the key. */
 const press = (key: string, more: KeyboardEventInit = {}, at: Element = document.body) => {
@@ -71,7 +73,7 @@ test("⌘W closes the tab just opened, then leaves History and the window's own 
 test("⌘W closes the tab of the pane the person went to, not the newest one", () => {
   const { getByTestId } = stand();
   open("a.md", "center.top");
-  open("b.md", "right.top");
+  openLeft("b.md");
   expect(shown()).toEqual({ "center.top": "file:b.md", "right.top": "file:a.md" });
   act(() => getByTestId("right.top").focus());
   press("w");
@@ -106,7 +108,7 @@ test("⌘[ and ⌘] go back and forward, from an input too, once for a held key"
 test("a key an HTML page passes on works only while the person is in that page", () => {
   const { container, getByTestId } = stand();
   open("a.md", "center.top");
-  open("b.md", "right.top");
+  openLeft("b.md");
   expect(shown()).toEqual({ "center.top": "file:b.md", "right.top": "file:a.md" });
   const count = ids().length;
   const frame = container.querySelector("iframe")!;
@@ -133,7 +135,7 @@ test("of the tabs two panes show, only the one ⌘W closes names the key", () =>
   vi.stubGlobal("alpacaworkDesktop", {});
   const { getByTestId } = stand();
   act(() => getByTestId("center.top").focus());
-  open("a.md", "center.top"); open("b.md", "right.top");
+  open("a.md", "center.top"); openLeft("b.md");
   const at = shown();
   const tabs = render(<>{(["center.top", "right.top"] as const).map(slot =>
     <ItemTab key={slot} kind="file" icon="file" name={slot} desktopId={at[slot]!} active onPick={() => {}} onClose={() => {}} />)}</>);
@@ -164,7 +166,7 @@ test("⌘D takes the front tab to the other column and back, and ⌘⇧D below t
 
 test("⌘⇧] and ⌘⇧[ go through the tabs of every pane in view, and round again", () => {
   const { getByTestId } = stand();
-  open("a.md", "center.top"); open("b.md", "right.top");
+  open("a.md", "center.top"); openLeft("b.md");
   act(() => getByTestId("center.top").focus());
   const front = () => { press("{", { shiftKey: true }); return ids().map(id => deskModel("T1").store.getState().tasks.T1!.open.find(tab => tab.id === id)!).sort((a, b) => b.lastUsed - a.lastUsed)[0]!.id; };
   const seen = [front(), front(), front()];

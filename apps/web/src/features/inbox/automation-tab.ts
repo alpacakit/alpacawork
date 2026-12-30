@@ -1,7 +1,7 @@
 import { useContext } from "react";
 import { sameView, type AutomationView } from "@/features/automations/place";
 import { automationViewOf } from "@/domain/viewer-target";
-import { changeDeskTab, DeskTabsContext } from "./desk-tabs";
+import { changeDeskTab, deskModel, DeskTabsContext } from "./desk-tabs";
 import { changePhoneTab } from "./phone-tabs";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
 import { tabFromView, type TabRef } from "./tab-kinds";
@@ -18,6 +18,12 @@ export function useAutomationTab(task: string, tab: TabRef<"automation">, inPane
     else if (desk) changeDeskTab(desk, tab, change, write);
   };
   return { view, show };
+}
+
+/** Whether the automations' own tab stands open on the desk this is drawn in, in view or covered; never in a phone's panel. */
+export function useAutomationListOpen(): boolean {
+  const desk = useContext(DeskTabsContext);
+  return deskModel(desk).store(state => !!desk && !!state.tasks[desk]?.open.some(tab => tab.ref.kind === "automation-list"));
 }
 
 /** The automation being read, in the reader's window or in the tab in front beside a task: the lists mark its row. */

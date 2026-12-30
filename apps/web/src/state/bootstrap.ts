@@ -106,7 +106,7 @@ function validImage(value: string | null, pane: ReaderPane, path: string | null,
 function usesTaskPane(target: ViewerTarget | null, task: string | null): boolean {
   if (!target || !task) return false;
   if (target.kind === "checklist" || target.kind === "turns" || target.kind === "changes" || target.kind === "automations" || target.kind === "automation-calendar") return target.task === task;
-  return target.kind === "deliverable" || target.kind === "deliverable-diff" || target.kind === "deliverable-html" || target.kind === "automation" || target.kind === "check-catalog" || target.kind === "change-list";
+  return target.kind === "deliverable" || target.kind === "deliverable-diff" || target.kind === "deliverable-html" || target.kind === "automation" || target.kind === "check-catalog" || target.kind === "change-history" || target.kind === "change-list" || target.kind === "automation-list";
 }
 
 /** The phone panel accepts any resource it can place. */

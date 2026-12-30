@@ -7,7 +7,7 @@ import { automation, listOf, result, run, runWhole, seedAutomations, seedResults
 import { dto, pointerCanHover, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 import { queryClient } from "../src/data/query-client";
 import { madeTasksKey } from "../src/features/automations/data";
-import { openAutomations } from "../src/features/automations/open";
+import { showAutomationsFace } from "../src/features/automations/open";
 import { AutomationWindow } from "../src/features/automations/AutomationWindow";
 import type { AutomationView } from "../src/features/automations/place";
 import { presentRunDetail } from "../src/features/automations/run-presentation";
@@ -226,7 +226,7 @@ test("a task named in the run's report opens when pressed", () => {
 });
 
 test("on wide screens in the automations or analysis face, openInboxAutomationRun opens the automation window", () => {
-  act(() => openAutomations());
+  act(() => showAutomationsFace());
   act(() => openInboxAutomationRun("T2", "A7", { pane: "log", run: 1 }));
   expect(useViewStore.getState().automation).toEqual({ id: "A7", pane: "log", run: 1 });
   expect(useViewStore.getState().view).toBeNull();

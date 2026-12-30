@@ -18,6 +18,12 @@ export const taskAutomationsSurface = defineLazySurface(
   <PendingRegion pending shape="rows" />,
 );
 
+export const automationListSurface = defineLazySurface(
+  () => import("./AutomationListTab"),
+  (mod) => mod.AutomationListTab,
+  <PendingRegion pending shape="automations" />,
+);
+
 export const taskCalendarSurface = defineLazySurface(
   () => import("./TaskCalendarTab"),
   (mod) => mod.TaskCalendarTab,

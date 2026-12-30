@@ -570,9 +570,9 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
   let tabs = isFaceDeskKind(task) ? tasks[task] ?? emptyTabs : turnedTabs(task);
   if (last !== task) store.setState({ last: task });
   const stood = { layout, tabs };
-  // What was read where no desk stood comes along as a tab of the face opened from it, which would close it otherwise.
+  // What was read where no desk stood comes along in the face's own pane: it would close otherwise, and it is what was pressed.
   const read = opening && !previous && isFaceDeskKind(task) ? openedFaceTab(before) : null;
-  const readFrom = read ? openOn(task, layout, tabs, read, {}) : null;
+  const readFrom = read ? openOn(task, layout, tabs, read, { at: fixedSlot(layout, layout.fixedOrder[0]!) }) : null;
   if (readFrom) ({ layout, tabs } = readFrom);
   // A task turned to with no tab named is at its History.
   const destination = deskAddress(after, task) ?? (sameTask || isFaceDeskKind(task) ? null : { kind: "history" } as const);
