@@ -56,7 +56,7 @@ function InboxListFace() {
   return (
     <div data-inbox-list-skeleton className="flex min-h-0 flex-1 flex-col">
       <div ref={measureScrollGutter} data-inbox-list-scroll className="min-h-0 flex-1 overflow-hidden">
-        <section data-inbox-section="doing" className="mb-4">
+        <section data-inbox-section="doing" className="mb-2">
           <div data-inbox-doing-card>
             <div data-inbox-doing-head className="flex items-center justify-between gap-3 px-[calc(var(--pane-inset)-1px)]">
               <div className="flex items-center gap-1">
@@ -173,7 +173,7 @@ const QuietRow = ({ row }: { row: number }) => <HistoryRow><div className="mt-1 
 
 /** A turn's work, folded: its head over the one line of its box (WorkRow). */
 const WorkRow = () => <HistoryRow words={false}>
-  <div className="mt-2.25 flex h-10 items-center rounded-control bg-well px-4 narrow:px-3"><Bar className="h-3 w-16" /><Bar className="ml-auto size-3" /></div>
+  <div className="mt-2.25 flex h-10 items-center rounded-box bg-well px-4 narrow:px-3"><Bar className="h-3 w-16" /><Bar className="ml-auto size-3" /></div>
 </HistoryRow>;
 
 /**

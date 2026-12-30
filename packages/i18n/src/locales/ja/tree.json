@@ -182,7 +182,7 @@
     "held": "保留",
     "restFold_other": "{{count}}件だけ表示",
     "restOverdue_other": "超過 {{count}}",
-    "rest_other": "あと{{count}}件",
+    "rest_other": "ほか {{count}}件",
     "running": "作業中",
     "started": "「{{title}}」の作業が始まりました",
     "todo": "未着手",

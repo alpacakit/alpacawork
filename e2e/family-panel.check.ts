@@ -47,9 +47,18 @@ test.describe('pc', () => {
     await expect(column).toHaveAttribute('data-inbox-right', 'peek', { timeout: 500 });
     // The strip's pin fixes the panel; the pinned panel's pin releases it back to the strip.
     const stripPin = column.locator('[data-inbox-right-strip] [data-inbox-right-pin]');
+    const pinBox = (await stripPin.boundingBox())!;
+    const pinAt = pinBox.x;
+    expect(pinBox.x - strip.x, 'the pin stands mid-strip').toBeCloseTo(strip.x + strip.width - pinBox.x - pinBox.width, 0);
     await stripPin.click();
     await expect(column).toHaveAttribute('data-inbox-right', 'pinned');
     await expect(panelPin).toHaveAttribute('aria-pressed', 'true');
+    // The pin stays under the pointer that pressed it.
+    await settleMotion(page, surface, true);
+    const pinned = (await panelPin.boundingBox())!;
+    expect(pinned.x).toBe(pinAt);
+    const card = (await surface.locator('[data-inbox-widget]').first().boundingBox())!;
+    expect(pinned.x + pinned.width).toBeCloseTo(card.x + card.width, 0);
     await panelPin.click();
     await expect(column).toHaveAttribute('data-inbox-right', 'closed');
     await expect(column.locator('[data-inbox-right-pin]')).toHaveCount(1);

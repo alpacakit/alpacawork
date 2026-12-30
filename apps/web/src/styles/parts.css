@@ -151,12 +151,14 @@
   &:focus-visible { outline-style: none; }
   :root[data-input="keyboard"] &:focus-visible::after { @apply ring-within; }
 }
-/* The same for a band that runs from edge to edge of a card, whose sides are lines too: the one room on every side,
-   and a control's corners in every card, as the check rows inside one have. */
-@utility band-ground {
-  @apply row-ground;
-  --row-side: var(--row-room);
+/* A row inside a card whose ground does not lie along the card's corner: a control's corners, whatever the card's. */
+@utility row-apart {
   --row-corner: var(--radius-control);
+}
+/* The same for a band that runs from edge to edge of a card, whose sides are lines too: the one room on every side. */
+@utility band-ground {
+  @apply row-ground row-apart;
+  --row-side: var(--row-room);
 }
 @utility band-lit {
   @apply row-lit band-ground;

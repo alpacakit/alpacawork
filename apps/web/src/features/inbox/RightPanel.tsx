@@ -522,7 +522,7 @@ export function useArrivals(task: Task | undefined, widgets: Widget[], columnOpe
 
 export type Arrived = (card: InboxSectionKey, itemKey: string) => boolean;
 
-/** Placeholder right column before the first snapshot: pinned overview panel or 44px strip. */
+/** Placeholder right column before the first snapshot: pinned overview panel or strip. */
 export const RightPanelSkeleton = memo(function RightPanelSkeleton({ placement }: { placement: OverviewPlacement }) {
   if (placement === "pinned") {
     return (
