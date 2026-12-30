@@ -13,6 +13,7 @@ vi.mock("../src/data/first-run", () => ({
     run.data = { state: { step: "project", project: "P1", finishedAt: "2026-11-22T00:00:00Z" } }; } }),
 }));
 vi.mock("../src/data/workspace-store", () => ({ useFrameSelector: () => true }));
+vi.mock("../src/features/setup/SkillsStep", () => ({ SkillsStep: () => null }));
 vi.mock("../src/features/setup/entrance", () => ({ leaveSetup: (url: URL) => run.left.push(url.pathname + url.search) }));
 vi.mock("../src/features/setup/ProjectStep", () => ({
   ProjectStep: ({ onFinish }: { onFinish: () => Promise<void> }) => <button onClick={() => void onFinish()}>Finish setup</button>,
@@ -32,4 +33,13 @@ test("the setup follows the keyboard, so a focused press shows its ring", () => 
   render(<SetupScreen />);
   fireEvent.keyDown(document.body, { key: "Tab" });
   expect(document.documentElement.dataset.input).toBe("keyboard");
+});
+
+test("each step opens at its heading, wherever the last one was left", () => {
+  const to = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+  render(<SetupScreen />);
+  to.mockClear();
+  fireEvent.click(document.querySelector<HTMLElement>('[data-setup-step="skills"] button')!);
+  expect(to).toHaveBeenCalledWith(0, 0);
+  to.mockRestore();
 });

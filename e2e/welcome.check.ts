@@ -20,7 +20,7 @@ const field = (page: Page) => page.locator("[data-one-input]");
 
 const sections = (page: Page) => page.locator("[data-section]").evaluateAll(heads => heads.map(head => head.getAttribute("data-section")));
 
-test("the tutorial stays when its exit is cancelled, and once ended it does not come back", async ({ page, runtime }) => {
+test("the tutorial stays when its exit is cancelled, and once put aside it waits under How to use", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await open(page, runtime);
   await page.locator('[data-project-trigger]').click();
@@ -36,9 +36,9 @@ test("the tutorial stays when its exit is cancelled, and once ended it does not 
   await expect(balloon).toBeVisible();
 
   await balloon.locator("[data-guide-close]").click();
-  await exit.getByRole("button", { name: "End", exact: true }).click();
+  await exit.getByRole("button", { name: "Pause", exact: true }).click();
   // A balloon is also away for a moment while it is placed, so its end is read from what the browser keeps.
-  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("alpacawork.guide.computer")!).stage)).toBe("done");
+  await expect.poll(() => page.evaluate(() => JSON.parse(localStorage.getItem("alpacawork.guide.computer")!).paused)).toBe(true);
   await expect(balloon).toHaveCount(0);
   await open(page, runtime);
   await expect(page.locator("[data-inbox-task-list]")).toBeVisible();

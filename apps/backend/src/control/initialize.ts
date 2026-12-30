@@ -1,7 +1,7 @@
 /** Create a fresh workspace once, then return the identity owned by its control database. */
 import { buildControlDatabaseImage, controlDatabasePath, openControlDatabase } from '@alpacawork/db';
 import { CONFIG_FILE, initialControlDocument } from '@alpacawork/raw';
-import { initialFirstRun, canonicalLanguageTag, newProjectColor } from '@alpacawork/contract';
+import { initialFirstRun, canonicalLanguageTag, newProjectColor, SAMPLE_PROJECT_NAME } from '@alpacawork/contract';
 import { defaultUiLocale, matchUiLocale } from '@alpacawork/core/ui-language';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { randomUUID } from 'node:crypto';
@@ -13,7 +13,6 @@ import { FileWriter } from '../raw/storage.js';
 import { TaskRepository } from './task-store.js';
 import { FIRST_RUN_FILE } from '../receiver/person-state.js';
 
-export const SAMPLE_PROJECT_NAME = 'Sample Project';
 export async function initializeWorkspace(root: string, detected: readonly DetectedSetupAgent[] = [], options: { firstRun?: boolean; language?: string } = {}) {
   const language = options.language === undefined ? null : canonicalLanguageTag(options.language);
   if (options.language !== undefined && !language) throw new Problem(PROBLEM_CODE.invalidInput, '--lang must be a BCP 47 language tag');

@@ -1,6 +1,9 @@
 import { z } from 'zod';
 import { projectIdSchema } from './fields.js';
 
+/** The project a new workspace starts with: a place to try things in, and where the walkthroughs do. */
+export const SAMPLE_PROJECT_NAME = 'Sample Project';
+
 /** The setup screen's steps, in the order they are taken. */
 export const setupSteps = ['display', 'agents', 'skills', 'project'] as const;
 export const setupStepSchema = z.enum(setupSteps);
