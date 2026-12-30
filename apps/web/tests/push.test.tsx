@@ -118,7 +118,7 @@ test("the notifications tab shows the existing subscription without writing or c
   render(<TestWorkspace><SettingsDialog /></TestWorkspace>);
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Notifications" }), { button: 0, ctrlKey: false });
   expect(await screen.findByRole("button", { name: "Stop receiving on this device" })).toBeTruthy();
-  // The AI tab's save row stays with it until Notifications is read.
+  // The Agents tab's save row stays with it until Notifications is read.
   await waitFor(() => expect(screen.queryByRole("button", { name: /^Save$/ })).toBeNull());
   expect(browser.requestPermission).not.toHaveBeenCalled();
   expect(browser.pushManager.subscribe).not.toHaveBeenCalled();

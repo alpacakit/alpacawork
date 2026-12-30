@@ -77,7 +77,7 @@
     "snippetCleared": "Use {{mark}} para chamar o texto que você salvou.",
     "policyCleared": "Suas regras ficam em “Política”, nas Configurações.",
     "checksCleared": "A IA passa pelas suas verificações antes de entregar.",
-    "modelCleared": "Mude os modelos em “Modelos”, nas Configurações.",
+    "modelCleared": "Mude os modelos em “Atribuição de modelos”, nas Configurações.",
     "review": "Procura você mesmo o que a IA deixou passar?",
     "reviewLead": "Peça que outro modelo revise o trabalho.",
     "reviewCleared": "Outro modelo revisa o trabalho antes da entrega.",

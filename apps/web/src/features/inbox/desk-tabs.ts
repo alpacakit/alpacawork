@@ -8,7 +8,7 @@ import { layerName } from "@/features/analysis/place";
 import { reducedMotion, duration, easing } from "@/lib/motion";
 import type { ViewerPosition } from "@/state/history-step";
 import { faceOf, isNarrow, readerOn, screenNavigation, useViewStore, type Navigation } from "@/state/view-store";
-import { closeTab, columnOf, defaultAnalysisLayout, defaultLayout, defaultResourceLayout, deskFromStep, deskStepOf, drawnAt, drawnDesk, emptyTabs, maxLastUsed, moveTab, openTab, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, shownIn, slots, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots, type DeskArrangement, type DeskStep, type DrawnDesk, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
+import { closeTab, columnOf, defaultAnalysisLayout, defaultLayout, defaultResourceLayout, deskFromStep, deskStepOf, drawnAt, drawnDesk, emptyTabs, maxLastUsed, moveTab, openTab, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, shownIn, slots, switchTask, tabsAt, targetBeside, targetInRows, toggleMaximize, trimSplits, visibleSlots, type DeskArrangement, type DeskStep, type DrawnDesk, type Entry, type MoveTarget, type TaskTabs } from "./desk-layout";
 import { analysisDeskLayout, deskLayout, resourceDeskLayout } from "./desk-preferences";
 import { ANALYSIS_DESK, addressAnalysisTab, analysisDeskTab, analysisLayerTabs } from "./analysis-desk-address";
 import { roomForNewColumn, startNewColumn } from "./column-width";
@@ -239,10 +239,10 @@ export function closeDeskTab(task: string, tab: Entry) {
 }
 
 /**
- * The tab in front, which the key closes: the one in the pane the person is in, or one opened or chosen since they went there. Where
- * that one never closes (History), the newest other tab in view.
+ * The tab in front, which the keys act on: the one in the pane the person is in, or one opened or chosen since they went there.
+ * Where that one is not among the `fitting`, the newest other tab in view.
  */
-export function frontDeskTab(): { desk: string; id: string } | undefined {
+function frontTab(fitting: (tab: Entry) => boolean) {
   const key = deskTask(screenNavigation());
   if (!key) return undefined;
   const { layout, tabs } = deskInView(key);
@@ -253,8 +253,40 @@ export function frontDeskTab(): { desk: string; id: string } | undefined {
   const inFrame = held instanceof HTMLIFrameElement ? slotOf(held) : undefined;
   const at = inFrame ?? (shown[0] && shown[0].lastUsed > focusedAt ? undefined : focusedSlot);
   const here = at && visible.includes(at) ? shownAt(layout, tabs, at) : undefined;
-  const front = [here, ...shown].find(tab => tab && !isFixedKind(tab.ref.kind));
-  return front && { desk: key, id: front.id };
+  const tab = [here, ...shown].find(tab => tab && fitting(tab));
+  return tab && { desk: key, layout, tabs, tab };
+}
+
+/** The front tab among those that close: History never does. */
+export function frontDeskTab(): { desk: string; id: string } | undefined {
+  const front = frontTab(tab => !isFixedKind(tab.ref.kind));
+  return front && { desk: front.desk, id: front.tab.id };
+}
+
+/** Moves the front tab to the other column, as its menu does. */
+export function moveFrontTabBeside() {
+  const front = frontTab(() => true);
+  // A window with room for one column has no other to move to.
+  if (!front || deskModel(front.desk).store.getState().oneColumn) return;
+  moveDeskTab(front.desk, front.tab.id, targetBeside(front.layout, front.tabs, front.tab));
+}
+
+/** Splits the front tab's column under it, or puts the two rows together, as its menu does. */
+export function splitFrontTab() {
+  const front = frontTab(() => true);
+  const target = front && targetInRows(front.layout, front.tabs, front.tab);
+  if (target) moveDeskTab(front.desk, front.tab.id, target);
+}
+
+/** Brings the tab after the front one (or before it) forward, on through the other panes in view and round again. */
+export function stepFrontTab(by: 1 | -1) {
+  const front = frontTab(() => true);
+  if (!front) return;
+  const all = visibleSlots(front.layout, front.tabs).flatMap(at => tabsAt(front.layout, front.tabs, at));
+  const next = all[(all.findIndex(tab => tab.id === front.tab.id) + by + all.length) % all.length]!;
+  if (next.id === front.tab.id) return;
+  activateDeskTab(front.desk, next);
+  focusDeskTab(next.id);
 }
 
 /** False when no tab in view closes. */
@@ -347,7 +379,7 @@ export function moveDeskTab(task: string, id: string, target: MoveTarget) {
     const change = moveTab(layout, state.tasks, task, id, target, state.oneColumn);
     applyArrangement(change, task);
     const moved = change.tasks[task]?.open.find((entry) => entry.id === id);
-    if (moved && !("merge" in target)) {
+    if (moved) {
       selectDeskTab(task, moved);
       if (!isFixedKind(moved.ref.kind)) addressTab(task, moved);
     }

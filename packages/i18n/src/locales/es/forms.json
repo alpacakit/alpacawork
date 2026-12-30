@@ -6,8 +6,8 @@
     "none": "Ninguno",
     "problem": {
       "invalid_value": "El valor anterior de {{row}}, {{previous}}, ya no está disponible. Elige de nuevo",
-      "no_models": "No hay modelos activados para esta IA. Activa un modelo en Configuración → IA",
-      "required_option": "El campo {{row}} es obligatorio, pero no hay valores disponibles. Configura los valores disponibles en Configuración → IA",
+      "no_models": "No hay modelos activados para este agente. Activa un modelo en Configuración → Agentes",
+      "required_option": "El campo {{row}} es obligatorio, pero no hay valores disponibles. Configura los valores disponibles en Configuración → Agentes",
       "null_required": "{{row}} ya no puede ser Ninguno. Elige un valor",
       "removed": "{{row}} (antes {{previous}}) se quitó de la configuración, así que esta conversación no se puede continuar. {{next}}",
       "unused": "{{row}} (antes {{previous}}) ya no se usa en las opciones de inicio, así que esta conversación no se puede continuar. {{next}}"
@@ -96,7 +96,7 @@
     "legend": "Responsable de esta tarea",
     "model": "Modelo",
     "newPerson": "Nuevo agente",
-    "noProfiles": "No hay ninguna IA activada. Instala una IA, inicia sesión en ella y actívala en Configuración → IA",
+    "noProfiles": "No hay ningún agente activado. Instala un agente, inicia sesión en él y actívalo en Configuración → Agentes",
     "promote": "{{name}} toma el relevo",
     "replaceNote": "{{name}} deja de ser responsable y queda en el Historial sin pasar a ser miembro",
     "taskUnavailable": "Esta tarea ya no está disponible. Este formulario se cerró.",
