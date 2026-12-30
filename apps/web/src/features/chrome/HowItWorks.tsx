@@ -62,7 +62,7 @@ export function HowItWorksPopup({ anchorRef, side, align = "end", onClose }: {
       </> : <>
         <LearnLevels rows={rows} />
         <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-line pt-3">{more.map(({ key, label, run }) =>
-          <Button key={key} variant="ref" data-how-to-more={key} className="touch-target-y" onClick={run}>{label}</Button>)}</div>
+          <Button key={key} variant="ref" data-how-to-more={key} className="touch-target-y text-start" onClick={run}><Sentences words={label} /></Button>)}</div>
         <div className="flex items-center justify-between gap-3 border-t border-line pt-3">
           <span className="text-xs text-muted"><Sentences words={t("howItWorks.hideHint", { settings: t("chrome:appBar.settings"), tab: t("panels:settings.tabs.general"), name: t("panels:settings.personal.howItWorks") })} /></span>
           <Button variant="quiet" data-how-it-works-hide className="flex-none"

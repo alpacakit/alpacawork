@@ -40,6 +40,16 @@ describe("Sentences", () => {
     expect(runs.filter(run => /^[，。”]/.test(run) || /[“]$/.test(run))).toEqual([]);
   });
 
+  it("keeps a short name in quotes on one line, and lets a longer quotation break", async () => {
+    const { container } = render(<p><Sentences words={'Turn on "Show How to use in the menu" there. It works in “Sample Project”. Say “Tell me what moved forward and what is left today”.'} /></p>);
+    expect(container.textContent).toBe('Turn on "Show\u00a0How\u00a0to\u00a0use\u00a0in\u00a0the\u00a0menu" there. It works in “Sample\u00a0Project”. Say “Tell me what moved forward and what is left today”.');
+    if (!i18n.isInitialized) startI18n();
+    const chineseUi = i18n.cloneInstance();
+    await chineseUi.changeLanguage("zh-CN");
+    const chinese = render(<I18nextProvider i18n={chineseUi}><p><Sentences words="可在“菜单中显示使用方法”中重新显示。" /></p></I18nextProvider>);
+    expect(chinese.container.innerHTML).toContain("“菜单中显示使用方法”");
+  });
+
   it("keeps the kana that ends a phrase on the line of the quote or the Latin word before it in Japanese", async () => {
     if (!i18n.isInitialized) startI18n();
     const japaneseUi = i18n.cloneInstance();

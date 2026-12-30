@@ -105,7 +105,7 @@ export function LearnLevels({ rows }: { rows: readonly LearnRow[] }) {
           {tips.length > 0 && <div data-how-to-tips className="border-t border-line pt-2">
             <span className="text-xs text-muted">{t("howItWorks.tips")}</span>
             <ul className="m-0 mt-1 flex list-none flex-col items-start gap-1 p-0">{tips.map(tip =>
-              <li key={tip.label}><Button variant="ref" className="touch-target-y text-start" onClick={tip.run}>{tip.label}</Button></li>)}</ul>
+              <li key={tip.label}><Button variant="ref" className="touch-target-y text-start" onClick={tip.run}><Sentences words={tip.label} /></Button></li>)}</ul>
           </div>}
         </div>
       </DisclosureBody>
@@ -154,6 +154,6 @@ export function NextSteps({ className }: { className?: string }) {
       <Button variant="quiet" data-next-steps-hide className="flex-none" onClick={() => nextStepsHidden.set(true)}>{t("howItWorks.nextHide")}</Button>
     </div>
     <LearnList rows={[next]} primary={next.key} />
-    {own && <div><Button variant="ref" data-next-own className="touch-target-y text-start" onClick={own.run}>{own.label}</Button></div>}
+    {own && <div><Button variant="ref" data-next-own className="touch-target-y text-start" onClick={own.run}><Sentences words={own.label} /></Button></div>}
   </section>;
 }
