@@ -11,8 +11,18 @@ export function parseTaskFileRoute(url: Pick<URL, 'pathname' | 'searchParams'>):
   try { return { task: decodeURIComponent(route[1]!), path }; } catch { return { task: route[1]!, path }; }
 }
 
+/** A key by its name, with `shift+` before one pressed with Shift. */
+export const keyName = (key: string, shift?: boolean) => `${shift ? 'shift+' : ''}${key}`;
+
 /**
- * The keys, pressed with ⌘ or Ctrl, that an HTML file's page hands to the screen around it: those that close,
- * move and choose tabs, open the conversation, go back and go forward, with `shift+` before one pressed with Shift. The page sends only these, and the screen takes only these from it, since the file can post anything.
+ * The keys (keyName), pressed with ⌘ or Ctrl, that arrange what is in view: the conversation, and the tabs side by side.
+ * The screen has what each does. With Shift, a keyboard may give a bracket as a brace.
  */
-export const PAGE_HANDED_KEYS: readonly string[] = ['w', '[', ']', 'j', 'shift+j', 'd', 'shift+d', 'shift+[', 'shift+{', 'shift+]', 'shift+}'];
+export const ARRANGING_KEYS = ['j', 'shift+j', 'd', 'shift+d', 'shift+[', 'shift+{', 'shift+]', 'shift+}'] as const;
+
+/**
+ * The keys (keyName), pressed with ⌘ or Ctrl, that an HTML file's page hands to the screen around it: those that close a
+ * tab, go back and go forward, and all that arrange what is in view. The page sends only these, and the screen takes only
+ * these from it, since the file can post anything.
+ */
+export const PAGE_HANDED_KEYS: readonly string[] = ['w', '[', ']', ...ARRANGING_KEYS];
