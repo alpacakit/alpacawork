@@ -60,7 +60,7 @@ import { useAutomation, useCachedAutomationList } from "@/features/automations/h
 import { openAutomationInFace } from "@/features/automations/open";
 import { automationResults, automationsStepped } from "@/features/automations/place";
 import { RunBar } from "@/features/automations/RunBar";
-import { useAutomationTab } from "./automation-tab";
+import { useAutomationListTab, useAutomationTab } from "./automation-tab";
 import { automationListSurface, LazyAutomationWindow, taskAutomationsSurface, taskCalendarSurface } from "@/features/automations/lazy";
 import { useChangeGroups } from "@/features/change-history/data";
 import { groupTitle } from "@/features/change-history/format";
@@ -568,16 +568,20 @@ const TabBody = memo(function TabBody({
 /** The list one thing was opened from: where it already stands, else in the place of the button that goes back to it. */
 const backToList = (task: string, kind: AddedTab) => addInboxTab(task, kind, deskSourceSlot() ?? undefined);
 
-/** One automation beside a task: over it, the way back to what the automations came to, and over a run of it, to its results; at the end, on to all of them. */
+/**
+ * One automation beside a task: over it, the way back to the automations where their tab is open, else to what they came
+ * to, with the way on to them at the end; over a run of it, back to its results.
+ */
 function AutomationTab({ task, tab, inPanel, onDeleted }: { task: string; tab: TabRef<"automation">; inPanel: boolean; onDeleted: () => void }) {
   const { t } = useTranslation("automations");
   const id = tab.automationId, shown = useAutomationTab(task, tab, inPanel);
   const name = useCachedAutomationList().data?.automations.find(each => each.id === id)?.name;
-  const { view, show } = shown;
-  const screen = <GearButton data-automations-open-screen {...inPanel ? { label: t("openInScreen"), onClick: () => openAutomationInFace(id, view) }
+  const { view, show } = shown, listed = useAutomationListTab() !== undefined;
+  const back = listed ? { back: t("list.title"), onBack: openAutomations } : { back: t("taskTab.title"), onBack: () => backToList(task, "app-automations") };
+  const screen = !listed && <GearButton data-automations-open-screen {...inPanel ? { label: t("openInScreen"), onClick: () => openAutomationInFace(id, view) }
     : { label: t("openScreen"), onClick: openAutomations }} />;
   return <>
-    <PaneBar className="pane-side">{view.run === undefined ? <DetailBar back={t("taskTab.title")} onBack={() => backToList(task, "app-automations")}><HeadAction>{screen}</HeadAction></DetailBar>
+    <PaneBar className="pane-side">{view.run === undefined ? <DetailBar {...back}><HeadAction>{screen}</HeadAction></DetailBar>
       : <RunBar id={id} name={name} run={view.run} show={show} onBack={() => show(automationResults)}>{screen}</RunBar>}</PaneBar>
     <LazyAutomationWindow id={id} mode="embedded" tab={shown} onDeleted={onDeleted} />
   </>;

@@ -386,8 +386,8 @@ export function openAutomationBeside(id: string, { view = automationResults, ...
  */
 export function openAutomations() {
   leaveSettingsFace(() => {
-    const state = useViewStore.getState(), face = faceOf(state);
-    const task = isNarrow() ? null : hostTask(), desk = task ?? (isNarrow() || face === "use" || face === "automations" ? null : face);
+    if (isNarrow()) return showAutomationsFace();
+    const face = faceOf(useViewStore.getState()), task = hostTask(), desk = task ?? (face === "use" || face === "automations" ? null : face);
     if (!desk) return showAutomationsFace();
     const open = openedDeskTab(desk, "automation-list"), automations = placeLeft();
     if (open) activateDeskTab(desk, open);

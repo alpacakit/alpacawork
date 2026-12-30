@@ -58,12 +58,12 @@ const moveFace: AutomationsStand["move"] = (place, query) => {
 /** The automations as a face of the app, narrowed by its search. */
 export function AutomationsFace({ place, inlineSearch = false }: { place: AutomationsPlace; inlineSearch?: boolean }) {
   const query = useViewStore(state => state.query), search = useViewStore(state => state.setQuery), opened = useOpenAutomation("automations");
-  return <AutomationsPane stand={{ place, query, appSearch: true, move: moveFace, search, open: openAutomation, opened }} inlineSearch={inlineSearch}
+  return <AutomationsBoard stand={{ place, query, appSearch: true, move: moveFace, search, open: openAutomation, opened }} inlineSearch={inlineSearch}
     data-list-scroll className="pane-read" />;
 }
 
 /** The automations in their views, wherever they stand. */
-export function AutomationsPane({ stand, inlineSearch, className, ref, ...port }: {
+export function AutomationsBoard({ stand, inlineSearch, className, ref, ...port }: {
   stand: AutomationsStand; inlineSearch: boolean; className?: string; ref?: Ref<HTMLElement>;
 } & DataAttributes) {
   const { t } = useTranslation("automations");
