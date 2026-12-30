@@ -403,9 +403,10 @@ checklistPlaceTest.describe('phone task details', () => {
     await expect(more).toHaveAttribute('aria-expanded', 'true');
     await settleMotion(page, reader, true);
     const column = reader.locator('[data-reader-content]');
-    // Scroll down to short of the end of the column: the header comes back at the end.
-    for (const short of [400, 150]) await column.evaluate(async (element, short) => {
-      element.scrollTop = element.scrollHeight - element.clientHeight - short;
+    // Scroll down, in two steps of reading, to where the row that closes the list stands in the middle.
+    for (const short of [250, 0]) await more.evaluate(async (row, short) => {
+      const area = row.closest('[data-reader-content]')!, box = area.getBoundingClientRect();
+      area.scrollTop += row.getBoundingClientRect().top - box.top - box.height / 2 - short;
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }, short);
     const header = reader.locator('[data-reader-header]');

@@ -234,8 +234,8 @@
     flex-direction: column;
     border-bottom: 1px solid var(--line);
     background: var(--surface);
-    transform: translateY(0);
-    transition: transform var(--motion-base) var(--ease-out);
+    transform: translateY(calc(var(--chrome-away) * -1 * var(--phone-panel-away, 0px)));
+    @apply chrome-bound;
   }
   /* Bars under the header end in the line: one ground down to it. */
   [data-viewer-dock-sheet]:has([data-panel-bar]) [data-viewer-dock-grip] {
@@ -312,8 +312,8 @@
     position: relative;
     z-index: 1;
     background: var(--surface);
-    transform: translateY(0);
-    transition: transform var(--motion-base) var(--ease-out), visibility var(--motion-base);
+    transform: translateY(calc(var(--chrome-away) * -1 * var(--phone-panel-top, 0px)));
+    transition: --chrome-away var(--motion-base) var(--ease-out), visibility var(--motion-base);
   }
   [data-phone-panel-footer] {
     position: absolute;
@@ -326,8 +326,8 @@
     background: var(--surface);
     /* The column of the coordinator's row that stands under it. */
     padding-inline: --spacing(3);
-    transform: translateY(0);
-    transition: transform var(--motion-base) var(--ease-out);
+    transform: translateY(calc(100% * var(--chrome-away)));
+    @apply chrome-bound;
   }
   [data-phone-tab-rail] {
     position: relative;
@@ -390,17 +390,10 @@
     pointer-events: auto;
   }
   [data-viewer-dock-sheet][data-panel-chrome-away="hidden"] :is([data-viewer-dock-grip], [data-panel-bar], [data-phone-panel-footer]) {
-    transition-timing-function: var(--ease-in-out);
-  }
-  [data-viewer-dock-sheet][data-panel-chrome-away="hidden"] [data-viewer-dock-grip] {
-    transform: translateY(calc(-1 * var(--phone-panel-away, 0px)));
+    @apply chrome-gone;
   }
   [data-viewer-dock-sheet][data-panel-chrome-away="hidden"] [data-panel-bar] {
-    transform: translateY(calc(-1 * var(--phone-panel-top, 0px)));
     visibility: hidden;
-  }
-  [data-viewer-dock-sheet][data-panel-chrome-away="hidden"] [data-phone-panel-footer] {
-    transform: translateY(100%);
   }
   [data-phone-panel-tabs][data-scroll-start] {
     --tab-clear-start: var(--header-h);
