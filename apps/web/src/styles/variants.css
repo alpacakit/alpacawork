@@ -7,6 +7,11 @@
 /* A video too narrow for all its controls at their full size, and one too low for a picture over them. Asked of the video's
    own frame, never of the screen. */
 @custom-variant tightrow (@container media-row (width < 440px));
+/* No room for the time of an hour's recording beside the buttons, which are larger for a finger but one fewer. */
+@custom-variant minirow {
+  @media (pointer: coarse) { @container media-row (width < 230px) { @slot; } }
+  @media not (pointer: coarse) { @container media-row (width < 256px) { @slot; } }
+}
 @custom-variant shortrow (@container media-row (height < 220px));
 /* A phone held sideways: height is what is short, and there is room beside a picture. */
 @custom-variant low {

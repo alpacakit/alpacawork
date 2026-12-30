@@ -115,8 +115,8 @@ function VideoSpeed({ speed, choose, className }: { speed: number; choose: (spee
 
 /** A control over the picture: round and white; a finger's reach runs on past it (`touch-target`). It stands on a `ground` of its own or shares one. */
 const face = "size-9 focus-inset rounded-full text-current hover:bg-current/15 hover:text-current focus-visible:outline-current pointer-coarse:size-10";
-/** Two that share a ground stand closer in a narrow row, so that a long recording's whole time fits beside them. */
-const sharedFace = cn(face, "tightrow:pointer-coarse:w-9");
+/** Those that share a ground stand closer where a row is narrow: in a finger's, so that a long recording's whole time fits beside them; in a mouse's narrowest, so that all the buttons do. */
+const sharedFace = cn(face, "minirow:pointer-fine:w-7 tightrow:pointer-coarse:w-9");
 /** What tells controls from the picture under them, whatever it shows: dark enough for white on a white picture. */
 const ground = "flex flex-none cursor-default items-center rounded-full bg-scrim/70 ring-1 ring-current/15 ring-inset group-data-shown/controls:pointer-events-auto";
 
@@ -146,7 +146,7 @@ export function VideoControls({ src, shown, look, act, grow, viewer, paged }: {
     <VideoSeek src={src} name="seek" data-video-seek aria-label={t("imageSlider.seek")} aria-valuetext={known ? `${timeWords} / ${durationWords}` : timeWords}
       max={look.duration ?? 0} step="any" value={known ? time : 0} pace={look.paused || look.waiting ? 0 : look.speed} disabled={!known}
       onChange={event => act.seek(Number(event.currentTarget.value))} className="relative mx-1 group-data-shown/controls:pointer-events-auto" />
-    <div className="flex items-center gap-2 tightrow:gap-1">
+    <div className="flex flex-wrap items-center gap-2 tightrow:gap-1">
       <span className={ground}>
         <Button type="button" variant="quiet" size="icon" data-video-play {...named(look.paused ? t("imageSlider.play") : t("imageSlider.pause"), "Space")}
           onClick={act.toggle} className={face}><Icon name={look.paused ? "play" : "pause"} /></Button>
@@ -158,14 +158,17 @@ export function VideoControls({ src, shown, look, act, grow, viewer, paged }: {
         {viewer && look.volumeSettable && <MediaRange name="volume" data-video-volume aria-label={t("imageSlider.volume")} aria-valuetext={`${Math.round(level * 100)}%`}
           max={1} step={0.05} value={level} onChange={event => act.setVolume(Number(event.currentTarget.value))} className="mr-4 h-9 w-20 flex-none tightrow:hidden low:hidden" />}
       </span>
-      {/* The length joins once the video knows it (until then the seek waits; no made-up 0:00). Where both do not fit
-          beside each other, it stands under the time: the ground is high enough for two lines. */}
-      <span data-video-time className={cn(ground, "h-9 min-w-0 flex-initial flex-wrap content-center justify-center gap-x-1 gap-y-2 px-3 *:cap-box font-medium whitespace-nowrap tabular-nums tightrow:px-1.5 tightrow:text-xs pointer-coarse:h-10")}>
-        <span>{timeWords}</span>{known && <span className="font-normal opacity-80">/ {durationWords}</span>}
+      {/* The length joins once the video knows it (until then the seek waits; no made-up 0:00). The time takes the room
+          the buttons leave: too little for both beside each other, the length stands under the time; too little for that,
+          the two go to a line above, so that the buttons stay on one. */}
+      <span className="flex min-w-min flex-[1_0_min-content] minirow:order-first minirow:basis-full">
+        <span data-video-time className={cn(ground, "h-9 min-w-min flex-initial flex-wrap content-center justify-center gap-x-1 gap-y-2 px-3 *:cap-box font-medium whitespace-nowrap tabular-nums tightrow:px-1.5 tightrow:text-xs pointer-coarse:h-10")}>
+          <span>{timeWords}</span>{known && <span className="font-normal opacity-80">/ {durationWords}</span>}
+        </span>
       </span>
       <span className={cn(ground, "ml-auto")}>
         <VideoSpeed speed={look.speed} choose={act.setSpeed} className={sharedFace} />
-        <VideoKeys viewer={viewer} paged={paged} duration={look.duration} grow={grow.label} className={cn(face, "pointer-coarse:hidden")} />
+        <VideoKeys viewer={viewer} paged={paged} duration={look.duration} grow={grow.label} className={cn(sharedFace, "pointer-coarse:hidden")} />
         <Button type="button" variant="quiet" size="icon" data-video-grow {...grow.props} {...named(grow.label, "F")} onClick={grow.act} className={sharedFace}>
           <Icon name="expand" /></Button>
       </span>
