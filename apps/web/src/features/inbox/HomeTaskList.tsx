@@ -203,7 +203,7 @@ function DoingSection({
   const shown = held.current;
   return (
     <DisclosureBody open={rows.length > 0} release>
-      <section data-inbox-section="doing" className="pb-3">
+      <section data-inbox-section="doing" className="pb-2">
         <div data-inbox-doing-card data-fold-surface="" data-open={open || undefined}>
           <div
             data-section="doing"

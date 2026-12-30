@@ -36,8 +36,8 @@ test("as the window narrows a pinned Overview goes back to its strip first, then
   const at = (room: number, two = true) => fitColumns(room, { two, overview: true, pinned: true });
   expect(at(1400)).toEqual({ oneColumn: false, placement: "pinned" });
   expect(at(1399)).toEqual({ oneColumn: false, placement: "compact" });
-  expect(at(1164)).toEqual({ oneColumn: false, placement: "compact" });
-  expect(at(1163)).toEqual({ oneColumn: true, placement: "compact" });
+  expect(at(1168)).toEqual({ oneColumn: false, placement: "compact" });
+  expect(at(1167)).toEqual({ oneColumn: true, placement: "compact" });
   // With nothing opened beside History, the Overview stays pinned in a narrower window.
   expect(at(992, false).placement).toBe("pinned");
   expect(fitColumns(1112, { two: true, overview: false, pinned: false }).oneColumn).toBe(false);
@@ -59,8 +59,8 @@ test("a new column needs room for two of 500 px beside the list and the Overview
 test("a new right column starts at the person's width as far as both columns stay readable", () => {
   const start = (view: number, width: number) =>
     readableRight(width, view - 24, { overview: true, pinned: false }, { view, list: null, overview: null });
-  // The desk at 1684 has 1154 px for its two columns.
-  expect([400, 600, 900].map(width => start(1684, width))).toEqual([500, 600, 654]);
+  // The desk at 1684 has 1150 px for its two columns.
+  expect([400, 600, 900].map(width => start(1684, width))).toEqual([500, 600, 650]);
   // Without room for two that read well, a column the person put there keeps their width.
   expect(start(1440, 420)).toBe(420);
 });

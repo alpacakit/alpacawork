@@ -76,7 +76,7 @@ export function useTakenAsIs(task: string, turn: string | null, head: TurnHead |
 }
 
 /** Shared tray frame for standalone TurnWork, WorkRow, and rail-only check rows on --surface. */
-export const WORK_TRAY = "frame-control-0 stack overflow-clip bg-well text-xs";
+export const WORK_TRAY = "frame-box-0 stack overflow-clip bg-well text-xs";
 
 /** How a turn's result was answered, under the record it was answered on, when the work hangs elsewhere (under its result). */
 export const HeldVerdicts = memo(function HeldVerdicts({ task, turn, head, result, all = false }: {
