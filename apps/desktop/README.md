@@ -219,7 +219,7 @@ Extract and run the `.deb` without installing it using `dpkg-deb` (included on D
 
 ### Apple silicon Mac (`.zip`)
 
-Opening the built Mac package has not been verified on a real Mac yet. In this section, `<version>` is the `version` field in `apps/desktop/package.json`.
+In this section, `<version>` is the `version` field in `apps/desktop/package.json`.
 
 1. Unzip the GitHub artifact `alpacawork-desktop-mac-arm64.zip`:
    ```sh
