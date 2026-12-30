@@ -67,7 +67,7 @@ Their state appears under "Settings → Agents".
   | GitHub Copilot | `gh auth login` |
 
 - "Not found": Install it if you haven't. If it is installed, set where it is in "Executable" on its card.
-- "No agents are enabled": Turn on the AIs to use.
+- "No agents are enabled": Turn on the agents to use.
 
 After fixing it, use "Continue with the same AI" to move the tasks that had stopped.
 

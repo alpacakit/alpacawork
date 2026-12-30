@@ -67,7 +67,7 @@ O estado aparece em “Configurações → Agentes”.
   | GitHub Copilot | `gh auth login` |
 
 - “Não encontrado”: se não estiver instalado, instale. Se estiver, indique o local em “Executável”, no cartão.
-- “Nenhum agente está ativado”: ative as IAs que vai usar.
+- “Nenhum agente está ativado”: ative os agentes que vai usar.
 
 Depois de corrigir, use “Continuar com a mesma IA” nas tarefas que tinham parado.
 

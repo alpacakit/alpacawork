@@ -1,8 +1,8 @@
 {
   "agentModels": {
-    "removeNote": "This AI will be unavailable after you save.",
-    "removeRules_one": "This AI will be skipped in {{count}} row in Model rules.",
-    "removeRules_other": "This AI will be skipped in {{count}} rows in Model rules.",
+    "removeNote": "This agent will be unavailable after you save.",
+    "removeRules_one": "This agent will be skipped in {{count}} row in Model rules.",
+    "removeRules_other": "This agent will be skipped in {{count}} rows in Model rules.",
     "initial": "Initial",
     "initialOption": "Initial {{option}}",
     "singleChoice": "Only one value is available.",

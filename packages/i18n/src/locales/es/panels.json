@@ -1,8 +1,8 @@
 {
   "agentModels": {
-    "removeNote": "Esta IA dejará de estar disponible al guardar.",
-    "removeRules_one": "Esta IA se omitirá en {{count}} fila de Reglas de modelos.",
-    "removeRules_other": "Esta IA se omitirá en {{count}} filas de Reglas de modelos.",
+    "removeNote": "Este agente dejará de estar disponible al guardar.",
+    "removeRules_one": "Este agente se omitirá en {{count}} fila de Reglas de modelos.",
+    "removeRules_other": "Este agente se omitirá en {{count}} filas de Reglas de modelos.",
     "initial": "Inicial",
     "initialOption": "{{option}} inicial",
     "singleChoice": "Solo hay un valor disponible.",

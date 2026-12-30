@@ -60,7 +60,7 @@
     "aiUnavailable": "Não foi possível usar {{ai}}.",
     "awaitingTitle": "Nova versão disponível ({{time}})",
     "beforeTitle": "Antes de ativar",
-    "checkAi": "Confira as configurações de IA ou mude para outra IA.",
+    "checkAi": "Confira as configurações de agentes ou mude para outro agente.",
     "checkDelivery": "Verifique se chegou ao destino antes de tentar novamente.",
     "checkDestination": "Verifique as configurações do destino e se ele está respondendo antes de tentar novamente.",
     "checkProgram": "Veja o que falhou e peça ao coordenador para corrigir, se necessário.",

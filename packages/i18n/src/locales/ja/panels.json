@@ -1,8 +1,8 @@
 {
   "agentModels": {
-    "removeNote": "保存すると、この AI は使えなくなります。",
-    "removeRules_one": "モデル表の{{count}}行で、この AI の候補がスキップされます。",
-    "removeRules_other": "モデル表の{{count}}行で、この AI の候補がスキップされます。",
+    "removeNote": "保存すると、このエージェントは使えなくなります。",
+    "removeRules_one": "モデル表の{{count}}行で、このエージェントの候補がスキップされます。",
+    "removeRules_other": "モデル表の{{count}}行で、このエージェントの候補がスキップされます。",
     "initial": "初期",
     "initialOption": "{{option}} の初期値",
     "singleChoice": "選べる値が1つだけです。",
@@ -26,7 +26,7 @@
     "unavailable": "最新の一覧を取得できませんでした。組み込みの一覧を使っています。",
     "bundled": "組み込みの一覧",
     "duplicateTitle": "{{name}} を複製して編集しますか",
-    "duplicateNote": "複製した AI は、モデルや effort などの一覧が自動で更新されなくなります。元の {{name}} はそのまま残り、引き続き自動で更新されます。",
+    "duplicateNote": "複製したエージェントは、モデルや effort などの一覧が自動で更新されなくなります。元の {{name}} はそのまま残り、引き続き自動で更新されます。",
     "duplicateRules_one": "モデル表で {{name}} を選んでいる{{count}}行は、{{name}} のままです。",
     "duplicateRules_other": "モデル表で {{name}} を選んでいる{{count}}行は、{{name}} のままです。",
     "nameRequired": "名前を入力してください。",
