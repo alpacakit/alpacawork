@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/switch";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { Textarea } from "@/components/ui/textarea";
 import { ApiError, errorText } from "@/data/client";
+import { useStayWhileSending } from "@/lib/close-on-back";
 import { focusSoon } from "@/lib/focus-soon";
 import { notify } from "@/lib/notify";
 import { useSaveField, type FieldView } from "@/data/fields";
@@ -31,6 +32,7 @@ const kindOf = (def: FieldDef): Kind => def.type === "text" ? (def.many ? "list"
 export function FieldDefEditor({ view, onSaved, onCancel }: { view: FieldView | null; onSaved: (def: FieldDef) => void; onCancel?: () => void }) {
   const { t } = useTranslation("panels");
   const save = useSaveField();
+  useStayWhileSending(save.isPending);
   const [opened] = useState<FieldDef>(() => {
     if (!view) return NEW_FIELD;
     const shown = shownField(view);

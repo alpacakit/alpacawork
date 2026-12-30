@@ -6,6 +6,7 @@ import { automationDestinationListSchema } from "@alpacawork/contract/automation
 import { Button } from "@/components/ui/button";
 import { Field, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { useStayWhileSending } from "@/lib/close-on-back";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { errorText } from "@/data/client";
 import { useSendDisabled } from "@/data/send-wait";
@@ -79,6 +80,7 @@ function Destination({ project, name, host, ready, others, onEnter }: {
   };
   // Being sent, it stays: closing would look like taking it back, as a dialog's would (Dialog `sending`).
   useEscapeLayer(editing, ESCAPE_LAYER.input, () => { if (!save.isPending) close(); });
+  useStayWhileSending(save.isPending);
   useEffect(() => {
     if (!editing || !onEnter) return;
     onEnter(true);

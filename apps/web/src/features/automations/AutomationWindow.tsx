@@ -20,6 +20,7 @@ import { TAB, TAB_ROW, TabLabel, TabMarker } from "@/components/ui/tabs";
 import { SheetScrollRoom } from "@/components/ui/bottom-sheet";
 import { inlineNodes, nodeWords } from "@/domain/markdown";
 import { groupOf } from "@/domain/automations";
+import { useStayWhileSending } from "@/lib/close-on-back";
 import { useGivenUp } from "@/lib/line-room";
 import { cn } from "@/lib/utils";
 import { syncScrolled, watchScrollEdge } from "@/lib/scroll-edge";
@@ -544,6 +545,7 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
   const latest = automation.latest;
   const missing = missingDestination(latest);
   const [reason, setReason] = useState("");
+  useStayWhileSending(busy && !!onBack);
   const held = writeDisabled || busy || missing;
   const intents = latest.preview?.intents ?? [], changes = changesTexts(t, latest.facts.when, i18n.language);
   const block = missing ? t("band.destinationsMissing") : null;
@@ -559,7 +561,7 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
     </BandActs>
   </div>;
   return <BandFrame data-automation-band="before-on" title={base ? <NewVersionTitle version={latest} /> : t("band.beforeTitle")}
-    action={onBack && <Button variant="outline" data-automation-band-back onClick={onBack}>{t("cancel")}</Button>}>
+    action={onBack && <Button variant="outline" data-automation-band-back disabled={busy} onClick={onBack}>{t("cancel")}</Button>}>
     {base && <NewVersion id={automation.id} latest={latest} base={base} />}
     <SummaryGrid stackOnNarrow className="my-2 text-sm empty:hidden">
       {missing && latest.facts.outside.length > 0 && <Fact name={t("about.destinations")}><DestinationRows automation={automation} names={latest.facts.outside} onEnter={enter} /></Fact>}

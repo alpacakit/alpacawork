@@ -24,7 +24,8 @@ export async function run() { return { summary: 'ok' }; }`;
   if (on) await post('enable', { automation: made.id, expectedHash: made.hash });
 }
 
-for (const [size, viewport] of Object.entries({ computer: { width: 1280, height: 860 }, phone: { width: 412, height: 860 } })) {
+const sizes = { computer: { width: 1280, height: 860 }, phone: { width: 412, height: 860 } };
+for (const [size, viewport] of Object.entries(sizes)) {
   test(`a return to the page moves and dims nothing on a task, in its forms or on the coordinator (${size})`, async ({ page, runtime }) => {
     await page.setViewportSize(viewport);
     seedReview(runtime.root, 'T113');
@@ -113,7 +114,8 @@ test('an automation switched while the feed comes back is switched once, when it
   expect(sent).toHaveLength(1);
 });
 
-test('what was confirmed while the feed comes back is not called off by closing, and is sent once', async ({ page, runtime }) => {
+for (const [size, viewport] of Object.entries(sizes)) test(`what was confirmed while the feed comes back is not called off by closing or going back, and is sent once (${size})`, async ({ page, runtime }) => {
+  await page.setViewportSize(viewport);
   const post = async (command: string, data: object) => {
     const answer = await commandPost(page.request, `${runtime.origin}/api/commands/automation/${command}`, { headers: { Origin: runtime.origin }, data });
     expect(answer.ok(), await answer.text()).toBe(true);
@@ -135,8 +137,11 @@ export async function run(event, context) { await context.destinations.send({ to
     await confirm.click();
     await expect(form.getByRole('button', { name: 'Cancel', exact: true })).toBeDisabled();
     await page.keyboard.press('Escape');
+    const address = page.url();
+    await page.evaluate(() => window.history.back());
     await page.waitForTimeout(200);
     await expect(form).toBeVisible();
+    expect(page.url()).toBe(address);
     expect(sent).toEqual([]);
     await back;
     await expect(form).toHaveCount(0);

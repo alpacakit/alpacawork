@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { giveFocusBack, openerChain, rememberOpener } from "@/lib/focus-return";
-import { useCloseOnPhoneBack } from "@/lib/close-on-back";
+import { useCloseOnPhoneBack, useStayWhileSending } from "@/lib/close-on-back";
 import { useLeaveMotion } from "@/lib/leave-motion";
 import { notify } from "@/lib/notify";
 import { ScrollEdgeBox } from "@/lib/scroll-edge";
@@ -39,13 +39,14 @@ function Dialog({ addressed, sending, onOpenChange, ...props }: Omit<React.Compo
   useEscapeLayer(!!props.open, ESCAPE_LAYER.dialog, dismiss);
   // Open for a moment only: on a phone Back closes it along with the page's step.
   useCloseOnPhoneBack(!!props.open && !addressed, dismiss);
+  useStayWhileSending(!!props.open && !!sending);
   return <DialogPrimitive.Root data-slot="dialog" {...props} onOpenChange={change} modal />;
 }
 
 type Sends = {
   /**
-   * What was confirmed in it is being sent, or waits for a connection being opened to be: it no longer closes, since
-   * closing would look like taking that back. Its own Cancel is the caller's to disable meanwhile.
+   * What was confirmed in it is being sent, or waits for a connection being opened to be: it no longer closes, nor
+   * does Back leave its screen, since either would look like taking that back. Its own Cancel is the caller's to disable meanwhile.
    */
   sending?: boolean;
 };
@@ -61,6 +62,7 @@ function Drawer({ children, sending, onOpenChange, ...props }: Omit<React.Compon
   const change = openUnlessSending(sending, onOpenChange), dismiss = () => change(false);
   useEscapeLayer(!!props.open, ESCAPE_LAYER.popup, dismiss);
   useCloseOnPhoneBack(!!props.open, dismiss);
+  useStayWhileSending(!!props.open && !!sending);
   return <DialogPrimitive.Root data-slot="drawer" {...props} onOpenChange={change} modal={false}>{children}</DialogPrimitive.Root>;
 }
 
