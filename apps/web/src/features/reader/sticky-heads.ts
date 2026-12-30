@@ -1,9 +1,9 @@
 import { createContext, useContext, useLayoutEffect, type RefObject } from "react";
-import { duration, easing, reducedMotion } from "@/lib/motion";
+import { duration, easing, reducedMotion, syncStartTimes } from "@/lib/motion";
 import { observeSubtree } from "./observe-subtree";
 
 const SENTINEL = "[data-sticky-sentinel]";
-const STICKY_FLIP_TARGETS = '[data-day-head], [data-lane-head], [data-panel-sticky]';
+const STICKY_HEADS = '[data-day-head], [data-lane-head], [data-panel-sticky]';
 
 type InsetState = {
   inset: number;
@@ -14,7 +14,7 @@ type InsetState = {
 export const StickyInsetContext = createContext<RefObject<number> | null>(null);
 
 const insetStates = new WeakMap<HTMLElement, InsetState>();
-const activeFlips = new WeakMap<HTMLElement, Animation>();
+const carrying = new WeakMap<HTMLElement, Animation>();
 
 function getInsetState(area: HTMLElement): InsetState {
   let state = insetStates.get(area);
@@ -37,40 +37,61 @@ export function setStickyHeadInset(area: HTMLElement, inset: number): void {
   state.apply?.(next);
 }
 
+/** `layer`'s own move, and how it goes: shorter than a full step when it turns back midway. */
+function moveOf(layer: HTMLElement, hidden: boolean) {
+  const move = layer.getAnimations().find(each => each instanceof CSSTransition && each.transitionProperty === "transform");
+  const timing = move?.effect?.getTiming();
+  return { move, pace: { duration: typeof timing?.duration === "number" ? timing.duration : duration("base"), easing: timing?.easing ?? easing(hidden ? "in-out" : "out") } };
+}
+
 /**
- * Runs a header visibility mutation and applies a one-shot composited `transform` FLIP
- * to any sticky headings whose visual top moved across the toggle — avoiding `transition: top`
- * per-frame layouts while keeping stuck headings gliding with the phone reading header.
+ * Runs a header visibility mutation and carries the sticky headings of `area` along with `layer`, the header over them:
+ * a stuck heading keeps to the header's lower edge on every frame, also when the header turns back midway.
+ *
+ * The scroll goes on during the move. A heading that can come to the edge, leave it or be pushed out by the next one
+ * meanwhile moves by the edge it sticks to (`top`): only the browser's own sticking places it right on each of those
+ * frames, and a transform set beforehand drew it up to 60px off. That is a layout per frame of the move, measured at
+ * about 1 ms on a CPU slowed four times, and it waits while the page is busy. So a heading with half a screen of its section
+ * on both sides, which stays stuck at any scroll up to about 2400 px/s, moves by a transform, which goes on by itself.
  */
-export function flipStickyHeads(area: HTMLElement, hidden: boolean, mutate: () => void): void {
-  const candidates = [...area.querySelectorAll<HTMLElement>(STICKY_FLIP_TARGETS)]
+export function carryStickyHeads(area: HTMLElement, layer: HTMLElement, hidden: boolean, mutate: () => void): void {
+  const candidates = [...area.querySelectorAll<HTMLElement>(STICKY_HEADS)]
     .filter(el => !el.closest("li.history-row:not([data-near]):not([data-open-work])"));
-  if (candidates.length === 0 || (typeof matchMedia === "function" && reducedMotion())) {
+  const still = typeof area.animate !== "function" || (typeof matchMedia === "function" && reducedMotion());
+  if (candidates.length === 0 || still) {
     mutate();
     return;
   }
-  const before = candidates.map(el => el.getBoundingClientRect().top);
+  const shift = new DOMMatrix(getComputedStyle(layer).transform).m42;
   for (const el of candidates) {
-    activeFlips.get(el)?.cancel();
-    activeFlips.delete(el);
+    carrying.get(el)?.cancel();
+    carrying.delete(el);
   }
+  const edges = () => candidates.map(el => Number.parseFloat(getComputedStyle(el).top));
+  const before = edges();
   mutate();
-  const ms = duration("base");
-  if (ms <= 0) return;
-  const ease = easing(hidden ? "in-out" : "out");
-  for (let i = 0; i < candidates.length; i++) {
-    const el = candidates[i]!;
-    if (typeof el.animate !== "function") continue;
-    const after = el.getBoundingClientRect().top;
-    const dy = before[i]! - after;
-    if (Math.abs(dy) < 0.5) continue;
-    const anim = el.animate(
-      [{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }],
-      // Backwards: a frame drawn before its clock has started shows its first place, not its last.
-      { duration: ms, easing: ease, fill: "backwards" },
-    );
-    activeFlips.set(el, anim);
-    const clear = () => { if (activeFlips.get(el) === anim) activeFlips.delete(el); };
+  const after = edges();
+  const { move, pace } = moveOf(layer, hidden);
+  if (pace.duration <= 0) return;
+  // Every place is read before the first move starts: a read after one lays the page out again, once per heading.
+  const view = area.getBoundingClientRect();
+  const boxes = candidates.map(el => ({ box: el.getBoundingClientRect(), section: el.parentElement!.getBoundingClientRect() }));
+  for (const [at, el] of candidates.entries()) {
+    const edge = after[at]!, travel = edge - before[at]!;
+    if (!(Math.abs(travel) >= 0.5)) continue;
+    const { box, section } = boxes[at]!;
+    // One out of sight can be scrolled in before the move ends.
+    if (box.bottom <= view.top - view.height || box.top >= view.bottom + view.height) continue;
+    const staysStuck = Math.min(box.top - section.top, section.bottom - box.bottom) > view.height / 2;
+    // How far the header is from where it goes: all of the way, or what is left of it when it turns back.
+    const lag = shift - (hidden ? travel : 0);
+    // Backwards: a frame drawn before its clock has started shows its first place, not its last.
+    const anim = el.animate(staysStuck ? [{ transform: `translateY(${lag}px)` }, { transform: "translateY(0)" }] : [{ top: `${edge + lag}px` }, { top: `${edge}px` }],
+      { ...pace, fill: "backwards" });
+    carrying.set(el, anim);
+    // The browser may start two moves asked for together a frame apart.
+    move?.ready.then(() => { if (carrying.get(el) === anim) syncStartTimes([anim], move.startTime); }, () => {});
+    const clear = () => { if (carrying.get(el) === anim) carrying.delete(el); };
     anim.addEventListener?.("finish", clear, { once: true });
     anim.addEventListener?.("cancel", clear, { once: true });
   }
