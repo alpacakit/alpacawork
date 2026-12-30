@@ -94,15 +94,12 @@ function Rows({ children }: { children: ReactNode }) {
   return <SettingList as="ul">{children}</SettingList>;
 }
 /**
- * The text stands under its key at every width, as a setting's hint does under its name. The category is the row's, at
- * its end, and heads no section: one list keeps the new and the most used first whatever their categories.
+ * The text stands under its key at every width, as a setting's hint does under its name. The category stands
+ * beside the key and heads no section: one list keeps the new and the most used first whatever their categories.
  */
 function SnippetRow({ snippet, open, shown }: { snippet: Snippet; open: () => void; shown: (id: string) => void }) {
   return <li>
-    <SettingLinkRow data-snippet={snippet.id} onClick={open} end={<>
-      {snippet.auto && <AiAddedMark />}
-      {snippet.category !== null && <span dir="auto" data-snippet-category className="max-w-24 truncate text-sm text-muted">{snippet.category}</span>}
-    </>}
+    <SettingLinkRow data-snippet={snippet.id} onClick={open} end={snippet.auto && <AiAddedMark />}
       className="focus:[--row-ground:var(--hover)]">
       <span className="flex min-w-0 flex-1 flex-col"><SnippetFace snippet={snippet} shown={shown} wraps /></span>
     </SettingLinkRow>
