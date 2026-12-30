@@ -5,7 +5,7 @@ import { useNarrow, useViewStore } from "@/state/view-store";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { ViewerEntryId, ViewerReadingScope, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
-import { deliverableFrame, type TaskChecklistView } from "@alpacawork/contract";
+import { GLOBAL_POLICY, deliverableFrame, type TaskChecklistView } from "@alpacawork/contract";
 import { DetailBar, PaneBar } from "@/components/ui/detail-bar";
 import { GearButton } from "@/components/ui/gear-button";
 import { HeadAction } from "@/components/ui/head-action";
@@ -176,8 +176,13 @@ export function useTabPresentation(
         name = t("inbox.view.changes");
         icon = "changeHistory";
         break;
+      case "change-history":
       case "change-list":
-        name = [t("inbox.view.changes"), shown.changes.target].filter(Boolean).join(" · ");
+        // The tab beside a task is named "Change history" too; what is not one item's is told apart from it.
+        {
+          const target = shown.kind === "change-list" ? shown.changes.target : undefined;
+          name = target ? `${t("inbox.view.changes")} · ${target === GLOBAL_POLICY ? tc("scope.global") : target}` : tc("titleWhole");
+        }
         icon = "changeHistory";
         break;
       case "app-group":
@@ -546,9 +551,9 @@ const TabBody = memo(function TabBody({
       }} /></DeskTabReading>;
   }
 
-  if (activeTab.kind === "change-list") {
+  if (activeTab.kind === "change-history" || activeTab.kind === "change-list") {
     const { Surface } = changeListSurface;
-    return <DeskTabReading key={id} desk={desk} tabId={id}><Surface place={activeTab.changes} current={current}
+    return <DeskTabReading key={id} desk={desk} tabId={id}><Surface whole={activeTab.kind === "change-history"} place={activeTab.changes} current={current}
       onChange={(changes) => change(activeTab, { changes }, changeHistoryMoved(activeTab.changes, changes))} /></DeskTabReading>;
   }
 

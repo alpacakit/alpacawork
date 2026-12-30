@@ -7,7 +7,7 @@ import { openCheckSettings, openHarnessChanges } from "@/features/analysis/open"
 import { openedFaceTab } from "@/features/inbox/desk-reader-address";
 import { drawnDesk, emptyTabs, shownAt, slots } from "@/features/inbox/desk-layout";
 import { activateDeskTab, changeDeskTab, closeDeskTabById, deskModel, useDeskPlacement } from "@/features/inbox/desk-tabs";
-import { openAutomationBeside, openAutomations, openChanges, openReaderFile, openAsTab } from "@/features/inbox/state";
+import { openAllChanges, openAutomationBeside, openAutomations, openChanges, openReaderFile, openAsTab } from "@/features/inbox/state";
 import { openView } from "@/features/reader/viewer/Viewer";
 import { PhoneBesideSheet } from "@/features/inbox/PhoneBesideSheet";
 import { useUrlBootstrap } from "@/state/bootstrap";
@@ -111,11 +111,35 @@ test("the automations opened beside one task stand as they were left beside the 
   expect(deskModel("T2").store.getState().tasks.T2!.open.map(tab => tab.ref)).toContainEqual(expect.objectContaining({ kind: "automation-list", automations: expect.objectContaining({ scope: "P1" }) }));
 });
 
-test.each([["with nothing read", "/", false], ["on a phone", task, true]] as const)("%s the automations are their own face", async (_, address, phone) => {
-  if (phone) onTestFinished(narrowScreen(true).restore);
-  stand(address, "T1");
-  act(() => openAutomations());
-  await waitFor(() => expect(face()).toBe("automations"));
+test("the change history stays on the left, from task to task too, as an item's history opens over the right column", () => {
+  stand(task, "T1");
+  act(() => openAllChanges({ kind: "check" }));
+  expect(onScreen("T1")).toEqual(["change-history"]);
+  const history = () => deskModel("T1").store.getState().tasks.T1!.open.find(tab => tab.id === "history")!;
+  act(() => activateDeskTab("T1", history()));
+  act(() => openAsTab("deliverable:D1"));
+  expect(onScreen("T1")).toEqual(["history", "deliverable:D1"]);
+  act(() => openChanges({ kind: "check", target: "K12" }));
+  expect(onScreen("T1")).toEqual(["history", "change-list"]);
+  act(() => openAllChanges({}));
+  expect(onScreen("T1")).toEqual(["change-history", "change-list"]);
+  act(() => useViewStore.getState().openTask("T2", { reader: true }));
+  expect(deskModel("T2").store.getState().tasks.T2!.open.map(tab => tab.id)).toContain("change-history");
+  expect(face()).toBe("use");
+});
+
+test.each([
+  ["the automations", "automations", () => openAutomations()],
+  ["the change history", "changes", () => openAllChanges({})],
+] as const)("%s have their own face with nothing read, and on a phone", async (_, own, open) => {
+  stand("/", "T1");
+  act(open);
+  await waitFor(() => expect(face()).toBe(own));
+  cleanup();
+  onTestFinished(narrowScreen(true).restore);
+  stand(task, "T1");
+  act(open);
+  await waitFor(() => expect(face()).toBe(own));
 });
 
 test.each([

@@ -16,7 +16,8 @@ import { fileKind, isAbsolutePath, TASK_ID_PATTERN, type CheckListScope } from "
  * - `deliverable-diff:<D#>@<ver>?kind=pr|commit&part=<label>`: one version’s Git diff.
  * - `automation:<A#>[/runs/<run>][/<run>][?pane=<pane>|changes=1]`: an automation on what its runs came to or another pane; over its
  *   results the runs that share a row with `runs`, one run, and what the tasks that run created changed (`changes`).
- * - `change-list[?<filters>]`: the change history, narrowed as the filters say (`change-history/place.ts` reads them).
+ * - `change-history[?<filters>]`: the change history itself, standing as the filters say (`change-history/place.ts` reads them).
+ * - `change-list[?<filters>]`: the changes something pressed asks for (an item's, a day's), with the same filters.
  */
 export type FileViewerTarget = { kind: "file"; owner: string; path: string; where: "task" | "code"; reads: "diff" | "file" };
 export type DeliverableMode = "whole" | "change" | "compare";
@@ -50,13 +51,13 @@ type CheckCatalogTarget = { kind: "check-catalog"; task: string } & CheckCatalog
 export type TurnsViewerTarget = { kind: "turns"; task: string; turnKey?: string };
 export type AppContentKind = "changes" | "automations" | "automation-calendar";
 export type AppContentViewerTarget = { kind: AppContentKind; task: string; group?: number; seq?: number };
-type ListViewerTarget = { kind: "change-list" | "automation-list"; query: string };
+type ListViewerTarget = { kind: "change-history" | "change-list" | "automation-list"; query: string };
 export type ViewerTarget = ListViewerTarget | AppContentViewerTarget | CheckCatalogTarget | FileViewerTarget | ChecklistViewerTarget | DeliverableViewerTarget | DeliverableDiffViewerTarget | DeliverableHtmlViewerTarget | AutomationViewerTarget | TurnsViewerTarget;
 const filePattern = new RegExp('^(' + TASK_ID_PATTERN + ')/(.+)$');
 const checkCatalogPattern = new RegExp('^check-catalog:(' + TASK_ID_PATTERN + ')(?:/(K\\d+))?(?:\\?(\\S+))?$');
 
 export function viewerTarget(value: string): ViewerTarget | null {
-  const list = /^(change-list|automation-list)(?:\?(\S*))?$/.exec(value);
+  const list = /^(change-history|change-list|automation-list)(?:\?(\S*))?$/.exec(value);
   if (list) return { kind: list[1] as ListViewerTarget["kind"], query: list[2] ?? "" };
   const automation = /^automation:(A[1-9][0-9]{0,8})(?:\/([1-9]\d*))?(?:\?(\S+))?$/.exec(value);
   if (automation) {

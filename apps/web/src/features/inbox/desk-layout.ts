@@ -233,7 +233,7 @@ export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, option
   if (existing && (at || existing.at !== from || shownAt(layout, task, from)?.id === id)) return existing.at;
   if (at) return at;
   const source = from ?? fixedSlot(layout, layout.fixedOrder[0]!);
-  if (wayOf(ref) === "here") return source;
+  if (wayOf(ref.kind) === "here") return source;
   const visible = visibleSlots(layout, task);
   const reachable = columns.flatMap((column) => {
     const panes = visible.filter((slot) => columnOf(slot) === column);

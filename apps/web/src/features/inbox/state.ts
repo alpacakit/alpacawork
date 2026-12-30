@@ -8,7 +8,7 @@ import { openAnalysis } from "@/features/analysis/open";
 import { automationListAddress, automationResults, type AutomationView } from "@/features/automations/place";
 import { leaveCalendarAt, openAutomation, placeLeft, showAutomationsFace, showAutomationsTab, type SoughtRun } from "@/features/automations/open";
 import { openChangeHistory } from "@/features/change-history/open";
-import { changeListAddress, type ChangeHistoryPlace } from "@/features/change-history/place";
+import { changeHistoryAddress, changeListAddress, type ChangeHistoryPlace } from "@/features/change-history/place";
 import { CHANGES_TAB, groupTabPlace, updateTabFilters, type ChangesContent } from "@/features/change-history/tab-places";
 import { dismissSearch } from "@/features/chrome/search-ref";
 import { foldConversation } from "@/features/coordinator/coordinator";
@@ -23,7 +23,7 @@ import { besideTab } from "./beside-tab";
 import { closeOpenedTab, openBeside } from "./desk-reader-address";
 import type { InboxSectionKey } from "./overview-layout";
 import { returnToTasks } from "./task-face";
-import { ofProject, tabAddress, tabFromView, tabId, wayOf, type InboxTab, type InboxPage, type TabRef, type ItemKind, type Slot } from "./tab-kinds";
+import { ofProject, tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind, type Slot } from "./tab-kinds";
 export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
 
 export function expandMobileSheetIfNarrow() {
@@ -383,10 +383,15 @@ export function openAutomations() {
   });
 }
 
-/**
- * Opens the change history at `place`: on its own face where that is shown, else as a tab. The whole of it, or of a group,
- * has its face where no desk stands.
- */
+/** Opens the change history itself at `place`. */
+export function openAllChanges(place: ChangeHistoryPlace) {
+  leaveSettingsFace(() => {
+    if (deskForList("changes")) openAsTab(changeHistoryAddress(place));
+    else openChangeHistory(place);
+  });
+}
+
+/** Opens the changes something pressed asks for (an item's, a day's, one of them): on the change history's face where that is shown or nothing is read, else as a tab. */
 export function openChanges(place: ChangeHistoryPlace) {
   leaveSettingsFace(() => {
     const state = useViewStore.getState(), task = hostTask(), onFace = !task && state.changes;
@@ -396,8 +401,8 @@ export function openChanges(place: ChangeHistoryPlace) {
       const tab = isNarrow() ? openedPhoneTab(desk, "change-list") : openedDeskTab(desk, "change-list")?.ref;
       place = { ...onFace || (tab?.kind === "change-list" ? tab.changes : undefined), ...place };
     }
-    const whole = wayOf({ kind: "change-list", changes: place }) === "here";
-    if (onFace || whole && !deskForList("changes")) openChangeHistory(place);
+    const nothingRead = !task && faceOf(state) === "use" && !state.automation;
+    if (onFace || nothingRead) openChangeHistory(place);
     else openAsTab(changeListAddress(place));
   });
 }

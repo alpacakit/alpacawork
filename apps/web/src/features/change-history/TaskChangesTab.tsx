@@ -50,16 +50,16 @@ export function TaskGroupTab({ task, group: asked, seq, onMove, current }: Tab &
   </div>;
 }
 
-/** The change history opened beside another content, on what was pressed there: its filters stand in the tab's address. */
-export function ChangeListTab({ place, onChange, current }: { place: ChangeHistoryPlace; onChange: (place: ChangeHistoryPlace) => void; current: boolean }) {
+/** The change history itself (`whole`) as a tab, or the changes something pressed asks for: its filters stand in the tab's address. */
+export function ChangeListTab({ whole, place, onChange, current }: { whole: boolean; place: ChangeHistoryPlace; onChange: (place: ChangeHistoryPlace) => void; current: boolean }) {
   const at = useRef({ place, onChange });
   at.current = { place, onChange };
   const update = useCallback((patch: Partial<ChangeHistoryPlace>) => {
     const { place, onChange } = at.current;
     onChange(changeHistoryPlace({ ...place, ...patch }));
   }, []);
-  return <div data-app-content="change-list" className="flex min-h-0 flex-1 flex-col">
-    <ChangeHistoryTimeline beside={{}} current={current} place={place} update={update} onOpenView={openAsTab} />
+  return <div data-app-content={whole ? "change-history" : "change-list"} className="flex min-h-0 flex-1 flex-col">
+    <ChangeHistoryTimeline beside={{ whole }} current={current} place={place} update={update} onOpenView={openAsTab} />
   </div>;
 }
 

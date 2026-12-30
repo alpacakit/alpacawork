@@ -71,7 +71,7 @@ test("History stays visible while an item is opened and its row stops showing wh
 test("what says more about the thing pressed opens to its right, and over it where nothing is to the right", () => {
   const layout = defaultLayout();
   const check = { kind: "checklist", itemId: "C1" } as const;
-  for (const ref of [deliverable, file, check]) {
+  for (const ref of [deliverable, file, check, { kind: "change-list", changes: {} } as const]) {
     expect(placeFor(layout, emptyTabs, ref, { from: "right.top" })).toBe("right.top");
     expect(placeFor(layout, emptyTabs, ref, { from: "center.top" })).toBe("right.top");
     expect(placeFor(layout, emptyTabs, ref, {})).toBe("right.top");
@@ -84,15 +84,12 @@ test("what says more about the thing pressed opens to its right, and over it whe
 test("what is gone on to takes the pane it was pressed in, or History's from outside the panes", () => {
   const layout = defaultLayout();
   const list = { kind: "automation-list", automations: { tab: "list" } } as const;
-  for (const ref of [list, { kind: "app-automation-calendar" }, { kind: "change-list", changes: {} }] as const) {
+  for (const ref of [list, { kind: "app-automation-calendar" }, { kind: "change-history", changes: { day: "today" } }] as const) {
     expect(placeFor(layout, emptyTabs, ref, {})).toBe("center.top");
     expect(placeFor(layout, emptyTabs, ref, { from: "center.top" })).toBe("center.top");
     expect(placeFor(layout, emptyTabs, ref, { from: "right.top" })).toBe("right.top");
     expect(placeFor({ ...layout, home: { ...layout.home, history: "right.top" } }, emptyTabs, ref, {})).toBe("right.top");
   }
-  // The changes of one day or one item, and the settings of the list, say more about what was pressed.
-  for (const changes of [{ day: "2026-12-22" }, { kind: "check", target: "K12" }, { settings: "exclusions" }] as const)
-    expect(placeFor(layout, emptyTabs, { kind: "change-list", changes }, { from: "center.top" })).toBe("right.top");
   // Open already, it comes forward where it stands.
   const open = openTab(layout, emptyTabs, list, { from: "right.top", now: 1 }).tabs;
   expect(placeFor(layout, open, list, {})).toBe("right.top");

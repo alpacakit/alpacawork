@@ -1,6 +1,6 @@
 import { automationListAddress, readAutomationList, type AutomationListView, type OpenAutomation } from "@/features/automations/place";
 import type { AnalysisLayer } from "@/features/analysis/place";
-import { changeListAddress, readChangeFilters, type ChangeHistoryPlace } from "@/features/change-history/place";
+import { changeHistoryAddress, changeListAddress, readChangeFilters, type ChangeHistoryPlace } from "@/features/change-history/place";
 import { automationAddress, automationCalendarAddress, automationsAddress, changesAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableDiffAddress, deliverableHtmlAddress, deliverableViewOf, turnsAddress, automationViewOf, viewerAddress, viewerTarget, type AutomationViewFields, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
 import type { ReaderPane } from "@/state/view-store";
 import { followsTask } from "./beside-scope";
@@ -38,7 +38,9 @@ type TabFields = {
   "app-automation-calendar": object;
   /** The change history seen through one of its groups: one tab, which moves from group to group. */
   "app-group": { group: number; seq?: number };
-  /** The change history as something pressed asks for it (a day, an item): one tab, which moves to what is asked next. */
+  /** The change history itself: one tab, which stays as it stands from task to task. */
+  "change-history": { changes: ChangeHistoryPlace };
+  /** The changes something pressed asks for (a day's, an item's): one tab, which moves to what is asked next. */
   "change-list": { changes: ChangeHistoryPlace };
   /** The automations themselves: one tab, which stays as it stands from task to task. */
   "automation-list": AutomationListView;
@@ -72,7 +74,7 @@ export type Way = "here" | "beside";
 interface TabKind<K extends Kind> {
   scope: "task" | "item";
   /** `beside` unless given. */
-  way?: Way | ((tab: TabRef<K>) => Way);
+  way?: Way;
   /** A tab that never closes, and the slot it starts in. */
   fixed?: Slot;
   /** What the next task's tab takes from this one, besides being open. */
@@ -219,10 +221,16 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
         ? { kind: "app-group", group: target.group, seq: target.seq } : null,
     address: (task, { group, seq }) => itemAddress(changesAddress(task, { group, seq })),
   },
+  "change-history": {
+    scope: "task",
+    way: "here",
+    carries: ({ changes }) => ({ changes }),
+    fromView: (_task, _pane, target, destination) => target?.kind === "change-history" && destination !== "analysis"
+      ? { kind: "change-history", changes: readChangeFilters(new URLSearchParams(target.query)) } : null,
+    address: (_, { changes }) => itemAddress(changeHistoryAddress(changes)),
+  },
   "change-list": {
     scope: "item",
-    // The changes of one item or one day, and the settings of the list, say more about what was pressed.
-    way: ({ changes }) => changes.target || changes.day || changes.settings ? "beside" : "here",
     fromView: (_task, _pane, target, destination) => target?.kind === "change-list" && destination !== "analysis"
       ? { kind: "change-list", changes: readChangeFilters(new URLSearchParams(target.query)) } : null,
     address: (_, { changes }) => itemAddress(changeListAddress(changes)),
@@ -270,10 +278,7 @@ export function takeOverTabs<T>(before: readonly T[], own: readonly T[], refOf: 
   ];
 }
 
-export function wayOf<K extends Kind>(tab: TabRef<K>): Way {
-  const { way = "beside" } = kinds[tab.kind as K];
-  return typeof way === "function" ? way(tab) : way;
-}
+export const wayOf = (kind: Kind): Way => kinds[kind].way ?? "beside";
 
 export function tabId<K extends Kind>(tab: TabRef<K>): string {
   return kinds[tab.kind as K].idOf?.(tab) ?? tab.kind;

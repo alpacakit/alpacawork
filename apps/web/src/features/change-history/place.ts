@@ -101,11 +101,13 @@ export function changeFilterValues(place: ChangeHistoryPlace): [typeof CHANGE_HI
 export const changeHistoryValues = (place: ChangeHistoryPlace | null): [typeof CHANGE_HISTORY_KEYS[number], string][] =>
   place ? [["face", "changes"], ...changeFilterValues(place)] : [];
 
-/** The address of the change history as a tab beside another content (`viewer-target.ts`). */
-export function changeListAddress(place: ChangeHistoryPlace): string {
+/** The address of a tab of the changes (`viewer-target.ts`): the change history itself, or the changes something pressed asks for. */
+const tabAddressOf = (kind: "change-history" | "change-list") => (place: ChangeHistoryPlace): string => {
   const query = String(new URLSearchParams(changeFilterValues(place)));
-  return query ? `change-list?${query}` : "change-list";
-}
+  return query ? `${kind}?${query}` : kind;
+};
+export const changeHistoryAddress = tabAddressOf("change-history");
+export const changeListAddress = tabAddressOf("change-list");
 
 /** Whether the change history was entered or left, or is of another item. */
 export function changeScopeMoved(before: ChangeHistoryPlace | null, after: ChangeHistoryPlace | null): boolean {
