@@ -540,15 +540,15 @@
       },
       "checks": {
         "links": {
-          "label": "Enlaces rotos",
+          "label": "Comprobar enlaces rotos",
           "words": "Registra «Sin enlaces rotos (todos los enlaces abren y muestran su página)» como comprobación de este proyecto"
         },
         "screens": {
-          "label": "Revisar pantallas",
+          "label": "Comprobar pantallas",
           "words": "Registra una comprobación: al cambiar una pantalla, nada se descuadra en el ancho de un ordenador ni en el de un teléfono"
         },
         "recent": {
-          "label": "De correcciones recientes",
+          "label": "Buscar en correcciones recientes",
           "words": "Revisa lo que te pedí corregir en las tareas recientes y propón comprobaciones. Registra solo las que yo elija"
         }
       }

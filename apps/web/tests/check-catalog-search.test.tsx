@@ -363,3 +363,29 @@ test("a closed folder does not read the detail of a check opened inside it when 
   await waitFor(() => expect(asked.filter(url => !url.searchParams.get("scope") && !url.searchParams.get("under")).length).toBeGreaterThan(allTopBefore));
   expect(detailReads()).toBe(1);
 });
+
+test("a match says the sentence it was found by, unless its own words already show it or it is open", async () => {
+  const check = (id: string, rest: object) => ({ id, project: "P1", path: "Screens", text: "Nothing shifts", when: "When a screen changes. Or a fold is fixed", ...rest });
+  vi.spyOn(api, "request").mockImplementation(url => Promise.resolve(new URL(String(url), "http://x").searchParams.get("text")
+    ? { ...found, checks: [check("K1", {}), check("K2", { text: "A fold ends in sight" }), check("K3", { when: "Always", pass: "It is measured. Every fold is recorded" })] }
+    : top) as never);
+  const { container } = render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><Catalog project="P1" /></QueryClientProvider>);
+  fireEvent.change(await once(() => container.querySelector('input[name="check-search"]')), { target: { value: "FOLD" } });
+  const said = (id: string) => container.querySelector(`[data-check="${id}"] [data-check-match]`)?.textContent;
+  await waitFor(() => expect(said("K1")).toBe("Or a fold is fixed"));
+  expect([said("K2"), said("K3")]).toEqual([undefined, "Every fold is recorded"]);
+});
+
+test("another project keeps the words searched and the scope", async () => {
+  const asked: string[] = [];
+  vi.spyOn(api, "request").mockImplementation(url => { asked.push(String(url)); return Promise.resolve(String(url).includes("text=") ? found : top) as never; });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const page = (project: string) => <QueryClientProvider client={client}><Catalog project={project} view={{ scope: "project" }} /></QueryClientProvider>;
+  const { container, rerender } = render(page("P1"));
+  const field = await once(() => container.querySelector<HTMLInputElement>('input[name="check-search"]'));
+  fireEvent.change(field, { target: { value: "phone" } });
+  await waitFor(() => expect(asked.some(url => url.includes("text=phone"))).toBe(true));
+  rerender(page("P2"));
+  await waitFor(() => expect(asked.some(url => ["P2", "text=phone", "scope=project"].every(part => url.includes(part)))).toBe(true));
+  expect(container.querySelector<HTMLInputElement>('input[name="check-search"]')!.value).toBe("phone");
+});

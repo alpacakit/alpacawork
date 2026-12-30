@@ -30,6 +30,7 @@ import { type Listed, waitingKey } from "@/features/tree/waiting";
 import { HeadingAgents, HeadingTokenSpeed } from "@/features/tree/token-speed";
 import { useWidthBucket } from "@/lib/element-width";
 import { useListMotion } from "@/lib/motion";
+import { scrollFoldBack } from "@/lib/reading-scroll";
 import { cn } from "@/lib/utils";
 import { type TaskList, useNarrow, useViewStore } from "@/state/view-store";
 import { NextSteps, useNextSteps } from "@/features/guide/learn";
@@ -246,16 +247,8 @@ function DoingSection({
   );
 }
 
-/** Folding what starts above the list's clear edge ends there, so the pressed control stays in sight, also below the phone's bar as it returns. */
-function scrollBack(fold: HTMLElement) {
-  const scroll = fold.closest("[data-inbox-list-scroll]");
-  if (!scroll) return 0;
-  const start = fold.getBoundingClientRect().top;
-  const hidden = scroll.getBoundingClientRect().top + (parseFloat(getComputedStyle(scroll).scrollPaddingBlockStart) || 0) - start;
-  if (hidden <= 1) return 0;
-  scroll.scrollTop -= hidden;
-  return fold.getBoundingClientRect().top - start;
-}
+/** Also below the phone's bar as it returns. */
+const scrollBack = (fold: HTMLElement) => scrollFoldBack(fold, fold.closest("[data-inbox-list-scroll]"));
 
 /** The In progress rows, the first ones and the rest, moving as one list. */
 function DoingRows({ rows, restOpen, onToggleRest }: {

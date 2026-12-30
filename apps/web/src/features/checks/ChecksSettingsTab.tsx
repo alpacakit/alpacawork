@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Button } from "@/components/ui/button";
@@ -24,20 +24,19 @@ export function ChecksSettingsTab() {
   const [scope, setScope] = useState<CheckCatalogView["scope"]>();
   const project = picked ?? (shown && projects.some(each => each.id === shown) ? shown : projects[0]?.id);
   if (!project) return null;
-  return <>
-    {projects.length > 1 && <NativeSelect aria-label={t("settings.tabs.projects")} value={project} className="mb-4 w-full"
-      onChange={event => setPicked(event.currentTarget.value)}>
-      {projects.map(each => <option key={each.id} value={each.id}>{each.title}</option>)}
-    </NativeSelect>}
-    <ProjectChecks key={project} project={project} scope={scope} onScopeChange={setScope} />
-  </>;
+  const picker = projects.length > 1 && <NativeSelect aria-label={t("settings.tabs.projects")} value={project} className="max-w-2/5 min-w-0 flex-none"
+    onChange={event => setPicked(event.currentTarget.value)}>
+    {projects.map(each => <option key={each.id} value={each.id}>{each.title}</option>)}
+  </NativeSelect>;
+  // One list for whichever project is picked: the words searched, the scope and the open folders stay as they were.
+  return <ProjectChecks project={project} scope={scope} onScopeChange={setScope} picker={picker} />;
 }
 
-function ProjectChecks({ project, scope, onScopeChange }: { project: string; scope: CheckCatalogView["scope"]; onScopeChange: (scope: CheckCatalogView["scope"]) => void }) {
+function ProjectChecks({ project, scope, onScopeChange, picker }: { project: string; picker: ReactNode; scope: CheckCatalogView["scope"]; onScopeChange: (scope: CheckCatalogView["scope"]) => void }) {
   const all = useCheckFolder(project, "", "", "all");
   const none = all.data && !all.data.folders.length && !all.data.checks.length;
-  if (none) return <ChecksEmpty />;
-  return <CheckCatalogPanel project={project} view={{ scope }} onScopeChange={onScopeChange} inPage />;
+  if (none) return <>{picker && <div className="mb-4 flex">{picker}</div>}<ChecksEmpty /></>;
+  return <CheckCatalogPanel project={project} view={{ scope }} onScopeChange={onScopeChange} picker={picker} inPage />;
 }
 
 function ChecksEmpty() {

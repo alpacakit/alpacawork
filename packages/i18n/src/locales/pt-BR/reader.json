@@ -105,10 +105,10 @@
     "count_many": "{{count}} verificações",
     "count_other": "{{count}} verificações",
     "empty": "Nenhuma ainda. Peça a uma IA para registrar uma verificação e ela aparecerá aqui.",
-    "noMatch": "Nenhuma verificação tem essas palavras.",
+    "noMatch": "Nenhuma verificação tem essas palavras. Tente outras.",
     "open": "Abrir a lista de verificações",
     "scope": "Verificações que {{project}} pode usar",
-    "search": "Filtrar por palavras",
+    "search": "Buscar verificações",
     "sources": "Tarefas de origem",
     "title": "Lista de verificações",
     "unread": "Não foi possível carregar as verificações",
@@ -119,7 +119,9 @@
     "registration": "Escopo de registro",
     "noFilterMatch": "Nenhuma verificação corresponde a estes filtros.",
     "scopeParent": "{{project}} (pai)",
-    "scopeAncestor": "{{project}} (ancestral)"
+    "scopeAncestor": "{{project}} (ancestral)",
+    "ask": "Pedir uma mudança",
+    "askWords": "Mude a verificação {{check}} “{{text}}” ({{project}}) assim: "
   },
   "delimited": {
     "empty": "Este arquivo está vazio.",

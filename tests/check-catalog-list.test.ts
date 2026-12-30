@@ -118,3 +118,16 @@ test('a folder stays listed before it has checks unless a scope filters it out',
   assert.deepEqual(paths({ scope: 'global' }), ['Used']);
   assert.deepEqual(paths({ scope: 'project' }), []);
 });
+
+test('a search also finds a check by its pass condition, and only then says that condition', t => {
+  const { db, current, event, folder } = catalogFixture(t);
+  folder('P2', 'Screens', 'Screen work');
+  const added = (id: string, text: string, pass: string) =>
+    event('P2', id, 'added', { path: 'Screens', text, when: 'When a screen changes', pass, how: 'self', from: [] });
+  added('K1', 'Nothing shifts', 'Every frame of a fold is recorded');
+  added('K2', 'Each frame is drawn once', 'No frame is dropped');
+  const found = (text: string) => listChecks(db, current, { text }).checks.map(check => [check.id, check.pass]);
+  assert.deepEqual(found('EVERY FRAME'), [['K1', 'Every frame of a fold is recorded']]);
+  assert.deepEqual(found('frame'), [['K1', 'Every frame of a fold is recorded'], ['K2', undefined]]);
+  assert.deepEqual(found('missing'), []);
+});

@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
-import type { checkListResultSchema } from "@alpacawork/contract";
+import { foldSnippet, type checkListResultSchema } from "@alpacawork/contract";
 import { AiAddedMark, AiAddedNote } from "@/components/ui/ai-added-mark";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
@@ -19,9 +19,11 @@ import { CheckFolderTag, Part } from "@/features/reader/turns/Checklist";
 import { followingGlobal } from "./check-registration";
 import { CheckRegistration } from "./CheckRegistration";
 import { CheckVerification } from "./CheckVerification";
-import { useProjects } from "@/data/queries";
+import { useProjects, useWriteDisabled } from "@/data/queries";
+import { exampleInDraft } from "@/features/coordinator/editor/draft";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
-import { viewTop } from "@/lib/reading-scroll";
+import { scrollFoldBack, viewTop } from "@/lib/reading-scroll";
+import { findScrollContainer } from "@/lib/motion";
 import { panelBar } from "@/lib/panel-bar";
 import { cn } from "@/lib/utils";
 import type { CheckCatalogView } from "@/domain/viewer-target";
@@ -49,9 +51,10 @@ const readKey = (scope: CheckScopeFilter, text = "") => `${scope}\0${text}`;
 /**
  * The panel stands on the right column's text line unless its caller passes the pane it sits in. With `inPage` it is part
  * of a page that scrolls and keeps its own side room (settings), so it adds neither, only how far a heading's ground hangs.
+ * `picker` chooses the project where the page can: it names the project, and stands on the search's line.
  */
-export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange, className, inPage = false }: {
-  project: string; view?: CheckCatalogView; onScopeChange: (scope: CheckCatalogView["scope"]) => void; className?: string; inPage?: boolean;
+export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange, className, inPage = false, picker }: {
+  project: string; view?: CheckCatalogView; onScopeChange: (scope: CheckCatalogView["scope"]) => void; className?: string; inPage?: boolean; picker?: ReactNode;
 }) {
   const { t } = useTranslation("reader");
   const project = useProjects().find(({ id }) => id === projectId);
@@ -97,20 +100,33 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
       <ReadFailure error={failure.error} retry={missing ? undefined : failure.retry} />
     </div>}
     <div onFocusCapture={clearFocus} {...!inPage && { ref: measureScrollGutter, "data-sheet-scroll": "", className: "min-h-0 flex-1 overflow-auto pt-(--page-top) pb-6 scroll-gutter [--page-top:--spacing(3)]" }}>
-      <p className="m-0 flex items-center gap-1.5 text-sm text-muted">
+      {!picker && <p className="m-0 mb-3 flex items-center gap-1.5 text-sm text-muted">
         {project && <ProjectTile name={project.title} color={project.color} size={16} />}
         <span className="min-w-0 wrap-anywhere">{t("checkCatalog.scope", { project: project?.title ?? projectId })}</span>
-      </p>
-      <SearchInput paused name="check-search" value={text} onSearch={setText} label={t("checkCatalog.search")} className="mt-3 mb-2" />
-      <Seg label={t("checkCatalog.registration")} value={scope} className="mb-2"
-        items={[
-          ["all", t("checkCatalog.scopeAll")],
-          ["global", t("checkCatalog.scopeGlobal")],
-          ["project", t("checkCatalog.scopeProject")],
-        ]} onChange={next => { clearFocus(); onScopeChange(next === "all" ? undefined : next); }} />
+      </p>}
+      <div className="mb-2 flex items-center gap-2">
+        {picker}
+        <SearchInput paused name="check-search" value={text} onSearch={setText} label={t("checkCatalog.search")} className="min-w-0 flex-1" />
+      </div>
+      <div className="mb-2 flex flex-wrap items-center gap-x-2">
+        <span aria-hidden className="text-xs text-soft">{t("checkCatalog.registration")}</span>
+        <Seg label={t("checkCatalog.registration")} value={scope}
+          items={[
+            ["all", t("checkCatalog.scopeAll")],
+            ["global", t("checkCatalog.scopeGlobal")],
+            ["project", t("checkCatalog.scopeProject")],
+          ]} onChange={next => { clearFocus(); onScopeChange(next === "all" ? undefined : next); }} />
+      </div>
       {arrived ? <CheckFolder project={projectId} path="" text={text} scope={scope} state={state} top /> : <RegionSkeleton shape="text" />}
     </div>
   </section>;
+}
+
+/** The sentence a match was found by, where the check's own words, number or folder do not already show it. */
+function foundIn(check: Summary, text: string) {
+  const query = foldSnippet(text), holds = (words: string) => foldSnippet(words).includes(query);
+  if ([check.text, check.id, check.path, check.global?.check ?? ""].some(holds)) return undefined;
+  return [check.when, check.pass ?? ""].flatMap(words => words.split(/(?<=。)|(?<=[.!?])\s|\n/u)).find(holds)?.trim();
 }
 
 /**
@@ -165,7 +181,7 @@ function FolderContents({ read, failure, project, scope, state, when, top = fals
   }
   // A match is found wherever it stands, so it is drawn at the top's depth with its folder said under it.
   const flat = !!found;
-  const checkRows = checks.map(check => <CheckRow key={check.id} project={project} check={check} state={state} flat={flat} when={when} shown={shown} />);
+  const checkRows = checks.map(check => <CheckRow key={check.id} project={project} check={check} state={state} found={found} when={when} shown={shown} />);
   const folderRows = folders.map(folder => <FolderRow key={folder.path} project={project} folder={folder} scope={scope} state={state}
     flat={flat} heading={top} parentShown={shown} />);
   if (!top) return <SettingList as="ul">{checkRows}{folderRows}</SettingList>;
@@ -175,7 +191,14 @@ function FolderContents({ read, failure, project, scope, state, when, top = fals
   </div>;
 }
 
-/** A folder, its count beside its name and when it is needed under it: a heading over its framed rows, or a row of its parent's. */
+/** Closed from its heading kept in sight, a folder's rows go back under that heading, which stays where it was pressed. */
+const backUnderHeading = (rows: HTMLElement) =>
+  scrollFoldBack(rows, findScrollContainer(rows), rows.previousElementSibling!.getBoundingClientRect().bottom);
+
+/**
+ * A folder, its count beside its name and when it is needed under it: a heading over its framed rows, or a row of its
+ * parent's. An open heading stays in sight over its rows, so a long folder is known and closed from anywhere in it.
+ */
 function FolderRow({ project, folder, scope, state, flat, heading, parentShown }: {
   project: string; folder: Listed["folders"][number]; scope: CheckScopeFilter; state: CatalogState;
   flat: boolean; heading: boolean; parentShown: boolean;
@@ -189,13 +212,13 @@ function FolderRow({ project, folder, scope, state, flat, heading, parentShown }
   const line = useReadLine(open && parentShown, face === "wait");
   return <li data-check-folder={folder.path}>
     <button type="button" aria-expanded={open} aria-busy={line.busy || undefined}
-      onClick={() => state.toggleFolder(folder.path)} className={cn(CHECK_LINE, heading ? "hang row-lit" : "row-press")}>
+      onClick={() => state.toggleFolder(folder.path)} className={cn(CHECK_LINE, heading ? "hang row-lit stick-top z-1 bg-surface" : "row-press")}>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-baseline gap-2"><span className={cn("min-w-0 truncate font-semibold text-ink", heading && "text-read")}>{name}</span>
           <span className="flex-none text-xs tabular-nums">{t("checkCatalog.count", { count: folder.count })}</span></span>
         <span className="text-xs break-words">{folder.when}</span></span>
       <span className={cn("flex h-lh flex-none items-center", heading && "over-row-frame-end")}>{line.mark}</span></button>
-    <DisclosureBody open={line.shown} swap={face}>
+    <DisclosureBody open={line.shown} swap={face} scrollBack={heading ? backUnderHeading : undefined}>
       <div className={heading ? "pt-1 pb-3" : "ms-3 pb-2"}>
         <FolderContents read={read} failure={failure} project={project} scope={scope} state={state}
           when={folder.when} shown={line.shown} />
@@ -203,10 +226,11 @@ function FolderRow({ project, folder, scope, state, flat, heading, parentShown }
   </li>;
 }
 
-function CheckRow({ project, check, state, flat, when, shown }: {
-  project: string; check: Summary; state: CatalogState; flat: boolean; when?: string; shown: boolean;
+function CheckRow({ project, check, state, found, when, shown }: {
+  project: string; check: Summary; state: CatalogState; found: string; when?: string; shown: boolean;
 }) {
   const { t } = useTranslation("reader");
+  const flat = !!found, match = flat ? foundIn(check, found) : undefined;
   const follows = followingGlobal(check.project, check.id, check.global);
   const open = state.checks.has(check.id);
   const visible = open && shown;
@@ -235,6 +259,7 @@ function CheckRow({ project, check, state, flat, when, shown }: {
       onClick={() => state.toggleCheck(check.id)} className={cn(CHECK_LINE, "row-press")}>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="wrap-anywhere text-ink">{check.text}</span>
+        {match && !line.shown && <span data-check-match className="line-clamp-2 min-w-0 wrap-anywhere text-xs">{match}</span>}
         {flat && <span className="flex min-w-0 text-xs"><CheckFolderTag path={check.path} /></span>}
         {follows && <span data-check-follows className="min-w-0 wrap-anywhere text-xs">
           {t("turns.checklist.follows", { check: follows })}
@@ -243,7 +268,7 @@ function CheckRow({ project, check, state, flat, when, shown }: {
       <span className="flex h-lh flex-none items-center gap-1.5">
         {check.project !== project && <CheckRegistration owner={check.project} current={project} mark className="flex-none text-soft" />}
         {check.auto && <AiAddedMark />}
-        <span className="font-mono text-xs tabular-nums">{check.id}</span>
+        <span className="min-w-[4ch] text-end font-mono text-xs tabular-nums">{check.id}</span>
       </span>
       <span className="flex h-lh flex-none items-center">{line.mark}</span></button>
     <DisclosureBody open={line.shown} swap={face}>
@@ -255,10 +280,12 @@ function CheckRow({ project, check, state, flat, when, shown }: {
 /** The conditions, verification method, registration and source tasks of an expanded check, seen from `project`. */
 function CheckDetail({ read, failure, project, when }: { read: ReturnType<typeof useCatalogCheck>; failure: Failure; project: string; when?: string }) {
   const { t } = useTranslation("reader");
+  const projects = useProjects(), denied = useWriteDisabled();
   const face = checkFace(read, failure);
   if (face === "failed") return <ReadFailure what={t("checkCatalog.unread")} error={failure.error} retry={failure.retry} />;
   if (face === "wait") return <RegionSkeleton shape="text" />;
   const full = read.data!.check;
+  const projectName = projects.find(({ id }) => id === project)?.title ?? project;
   // A task it came from is read in the reader's place, the list closing for it.
   const open = (task: string) => useViewStore.getState().openTask(task, { reader: true });
   return <div className="flex flex-col gap-3 text-sm" data-check-detail>
@@ -273,7 +300,13 @@ function CheckDetail({ read, failure, project, when }: { read: ReturnType<typeof
       </div>
     </Part>}
     {full.auto && <AiAddedNote className="m-0 text-soft" />}
-    <div>
+    <div className="flex flex-wrap items-center gap-x-4">
+      {!denied && <Button type="button" variant="quiet" size="note" data-check-ask-change
+        onClick={() => exampleInDraft(t("checkCatalog.askWords", { check: full.id, text: full.text, project: projectName }))}
+        className="hang-start [--touch-room-y:--spacing(2)]">
+        <Icon name="edit" className="size-3.5" />
+        <span>{t("checkCatalog.ask")}</span>
+      </Button>}
       <Button type="button" variant="quiet" size="note" data-check-change-history
         onClick={() => openChangesBeside({ kind: "check", target: full.id })}
         className="hang-start [--touch-room-y:--spacing(2)]">
