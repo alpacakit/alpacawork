@@ -101,10 +101,10 @@
     "count_one": "{{count}} check",
     "count_other": "{{count}} checks",
     "empty": "None yet. Ask an AI to register a check, and it appears here.",
-    "noMatch": "No checks match these keywords.",
+    "noMatch": "No checks match these keywords. Try other words for it.",
     "open": "Open list of checks",
     "scope": "Checks {{project}} can use",
-    "search": "Filter by keyword",
+    "search": "Search checks",
     "sources": "Source tasks",
     "title": "List of checks",
     "unread": "Could not load the checks",
@@ -115,7 +115,9 @@
     "registration": "Registration scope",
     "noFilterMatch": "No checks match these filters.",
     "scopeParent": "{{project}} (parent)",
-    "scopeAncestor": "{{project}} (ancestor)"
+    "scopeAncestor": "{{project}} (ancestor)",
+    "ask": "Ask for a change",
+    "askWords": "Change check {{check}} “{{text}}” ({{project}}) as follows: "
   },
   "delimited": {
     "empty": "This file is empty.",

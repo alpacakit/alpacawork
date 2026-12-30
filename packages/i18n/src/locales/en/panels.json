@@ -533,15 +533,15 @@
       },
       "checks": {
         "links": {
-          "label": "Broken links",
+          "label": "Check for broken links",
           "words": "Register “No broken links (every link opens and shows its page)” as a check of this project"
         },
         "screens": {
-          "label": "Screen check",
+          "label": "Check for broken layouts",
           "words": "Register a check that, when a screen changes, nothing breaks at computer and phone widths"
         },
         "recent": {
-          "label": "From recent fixes",
+          "label": "Find checks in recent fixes",
           "words": "Look at what I had fixed in recent tasks and propose checks. Register only the ones I choose"
         }
       }
