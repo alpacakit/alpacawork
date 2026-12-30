@@ -128,7 +128,7 @@ export function AnnotatedImage({
   heightClass?: string;
   /** Fills a fixed-height parent frame and centers the image vertically so sibling controls never shift. */
   fillFrame?: boolean;
-  /** An SVG: sharp at any size, and free to state none, by which this frame would close to nothing. It takes the room there is. */
+  /** An SVG, which may state no size of its own. */
   vector?: boolean;
 }) {
   const { t } = useTranslation("reader");
@@ -191,7 +191,10 @@ export function AnnotatedImage({
   // The room of a picture still on its way: its own size where that is known, else a common one.
   const room = natural ? undefined : crop ?? mediaSize(src);
   const size = natural ?? room;
-  const grown = vector && !showCropped && size ? { aspectRatio: size.w / size.h, width: `calc(var(--picture-h) * ${size.w / size.h})` } : undefined;
+  // CSS fits an SVG that states no size within 300 by 150, so it measures one of the two. It has no width for this
+  // frame to close round, and takes the room there is; so does one that states that very size, as sharp as before.
+  const unsized = vector && !showCropped && size && (size.w === 300 || size.h === 150);
+  const roomy = unsized ? { aspectRatio: size.w / size.h, width: `calc(var(--picture-h) * ${size.w / size.h})` } : undefined;
   const pictureShape = showCropped && crop
     ? (crop.w > crop.h ? "wide" : "tall")
     : natural
@@ -227,7 +230,7 @@ export function AnnotatedImage({
         alt={alt}
         width={room?.w}
         height={room?.h}
-        style={grown}
+        style={roomy}
         onLoad={event => {
           const target = event.currentTarget;
           if (target.naturalWidth > 0 && target.naturalHeight > 0) {
