@@ -10,7 +10,6 @@ import { useCheckFolder } from "@/data/checks";
 import { useProjects } from "@/data/queries";
 import { conversationRequest } from "@/features/guide/guides";
 import { askApartFromGuides, startGuide } from "@/features/guide/guide-state";
-import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import type { CheckCatalogView } from "@/domain/viewer-target";
 import { CheckCatalogPanel } from "./CheckCatalogPanel";
@@ -21,9 +20,7 @@ export function ChecksSettingsTab() {
   const { t } = useTranslation("panels");
   const projects = useProjects();
   const shown = useViewStore(state => state.project);
-  // Opened at one check: its project is picked and the list opens down to it.
-  const at = useDialogStore(state => state.dialog?.kind === "settings" && typeof state.dialog.focus === "object" ? state.dialog.focus : undefined);
-  const [picked, setPicked] = useState<string | null>(at?.project ?? null);
+  const [picked, setPicked] = useState<string | null>(null);
   const [scope, setScope] = useState<CheckCatalogView["scope"]>();
   const project = picked ?? (shown && projects.some(each => each.id === shown) ? shown : projects[0]?.id);
   if (!project) return null;
@@ -32,15 +29,15 @@ export function ChecksSettingsTab() {
       onChange={event => setPicked(event.currentTarget.value)}>
       {projects.map(each => <option key={each.id} value={each.id}>{each.title}</option>)}
     </NativeSelect>}
-    <ProjectChecks key={project} project={project} check={at?.project === project ? at.check : undefined} scope={scope} onScopeChange={setScope} />
+    <ProjectChecks key={project} project={project} scope={scope} onScopeChange={setScope} />
   </>;
 }
 
-function ProjectChecks({ project, check, scope, onScopeChange }: { project: string; check?: string; scope: CheckCatalogView["scope"]; onScopeChange: (scope: CheckCatalogView["scope"]) => void }) {
+function ProjectChecks({ project, scope, onScopeChange }: { project: string; scope: CheckCatalogView["scope"]; onScopeChange: (scope: CheckCatalogView["scope"]) => void }) {
   const all = useCheckFolder(project, "", "", "all");
   const none = all.data && !all.data.folders.length && !all.data.checks.length;
   if (none) return <ChecksEmpty />;
-  return <CheckCatalogPanel project={project} view={{ scope, check }} onScopeChange={onScopeChange} inPage />;
+  return <CheckCatalogPanel project={project} view={{ scope }} onScopeChange={onScopeChange} inPage />;
 }
 
 function ChecksEmpty() {

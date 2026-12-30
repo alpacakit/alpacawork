@@ -181,7 +181,7 @@ function AllAnswered({ taskId, answers }: { taskId: string; answers: Departure[]
             strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1" />
         </svg>
         <div>
-          <p className="m-0 text-xl font-semibold text-ink">{t(shelf === "held" ? "nextQuestion.allAnsweredHeld" : "nextQuestion.allAnswered")}</p>
+          <p className="m-0 text-xl font-semibold text-balance text-ink">{t(shelf === "held" ? "nextQuestion.allAnsweredHeld" : "nextQuestion.allAnswered")}</p>
           <p data-answered-count className="mt-type-close mb-0 text-sm text-muted tabular-nums">
             {counts.map(([kind, n]) => t("nextQuestion.countPart", { word: said[kind], n })).join(" · ")}</p>
         </div>

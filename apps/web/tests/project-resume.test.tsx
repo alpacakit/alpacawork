@@ -6,7 +6,9 @@ import { useConnection } from '../src/data/connection';
 import { useUrlBootstrap } from '../src/state/bootstrap';
 import { useViewStore } from '../src/state/view-store';
 import { ProjectMenu } from '../src/features/chrome/ProjectMenu';
-import { TestWorkspace,screenData,tree,dto,project,viewsOf } from './fixtures';
+import { TestWorkspace,screenData,tree,dto,homeFixture,project,viewsOf } from './fixtures';
+import { useConversation } from '../src/features/coordinator/coordinator';
+import { SERVED, setConversationState, snapshotJson, type FixtureTurn } from './conversation-fixture';
 import { fakeNavigation,sessionHistory } from './navigation-fake';
 import { jsonAnswer } from './receipt-fixture';
 import { refusal } from './forms-fixture';
@@ -86,4 +88,25 @@ test('choosing a project while a URL task is unresolved saves the project withou
   history.replaceState(null, '', '/?task=T999'); vi.mocked(fetch).mockImplementation(() => new Promise(() => {})); mount();
   act(() => useViewStore.getState().setProject('P200'));
   expect(saved().search).toBe('project=P200');
+});
+
+test('opening new work from In progress, while its message is still being handled, keeps the list it stands over', async () => {
+  const value = tree({ tasks: [project(), dto({ id: 'T111' })], home: homeFixture([{ taskId: 'T111', section: 'todo' }]) });
+  const data = screenData(value);
+  for (const task of data.tasks) if (task.id === 'T111') task.createdByMessage = 'm1';
+  const turn: FixtureTurn = { id: 'm1', ask: 'make it', at: '2026-11-01T00:00:00Z', status: 'running', result: null, answer: null, answeredAt: null, seen: true, error: null, waiting: false, attachments: [] };
+  vi.mocked(fetch).mockImplementation(async url => String(url).includes('coordinator')
+    ? new Response(snapshotJson(useConversation.getState().conversation)) : jsonAnswer(viewsOf(value).find(view => String(url).includes(view.task.id))));
+  const open = async (turns: FixtureTurn[]) => {
+    setConversationState({ conversation: { id: 'c1', nextLaunch: { agent: 'claude', values: {} }, ...SERVED, busy: turns.length > 0, turns } });
+    const { unmount } = render(<TestWorkspace data={data}><Bootstrap /></TestWorkspace>);
+    await waitFor(() => expect(useViewStore.getState().navigationReady).toBe(true));
+    act(() => useViewStore.getState().openTask('T111', { reader: true }));
+    await waitFor(() => expect(location.search).toContain('task=T111'));
+    const { list } = useViewStore.getState();
+    unmount(); history.replaceState(null, '', '/'); useViewStore.setState(useViewStore.getInitialState());
+    return list;
+  };
+  expect(await open([])).toBe('other');
+  expect(await open([turn])).toBe('inbox');
 });
