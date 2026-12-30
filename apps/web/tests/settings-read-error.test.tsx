@@ -26,5 +26,5 @@ test("a settings read error shows a way to load the repaired file", () => {
   expect(ai.getByText("/fixture")).toBeTruthy();
   // General's Advanced options, which show the same draft, say the same in its place.
   act(() => useDialogStore.getState().showSettingsTab("general"));
-  expect(within(document.getElementById("server-advanced")!).getByText(/Cannot read config.yaml/)).toBeTruthy();
+  expect(within(document.getElementById("server-advanced")!.closest("section")!).getByText(/Cannot read config.yaml/)).toBeTruthy();
 });

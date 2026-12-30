@@ -451,101 +451,77 @@
   },
   "settings": {
     "ask": {
-      "label": "Examples",
+      "label": "Examples to ask AI",
       "placeholder": "Ask about or change any setting here anytime",
+      "thisProject": "this project",
+      "general": {
+        "parallel": "Change the max concurrent agents to 20",
+        "runMinutes": "Limit each run to 60 minutes",
+        "theme": "Switch the theme to dark"
+      },
       "ai": {
-        "setup": {
-          "label": "Recommend agent setup",
-          "words": "I mostly do design discussions and code implementation. From what is available, suggest a combination of models for the coordinator and for running tasks, explain why, and tell me how switching affects everyone on this server."
-        },
-        "fallback": {
-          "label": "Plan for when an AI stops",
-          "words": "In case the AI in use hits its usage limit, suggest which available AIs to use next and in what order. Apply the change after I confirm."
-        },
-        "specialist": {
-          "label": "Add specialist agent",
-          "words": "I want to add an agent for quick research tasks. Recommend options from the available models, explain what each fits best, and how it affects the AIs used now and their order."
-        }
+        "add": "Set up Codex so I can use it too",
+        "signIn": "Check that each agent is signed in",
+        "models": "Let me choose the newly released models"
+      },
+      "models": {
+        "coordinator": "Change the coordinator's model to Opus",
+        "research": "Use Sonnet for research",
+        "fallback": "Switch to Codex when a usage limit is reached"
+      },
+      "skills": {
+        "recommend": "Suggest skills that suit how I work",
+        "browser": "Install a skill that can operate a browser",
+        "update": "Update my installed skills"
       },
       "snippets": {
-        "review": {
-          "label": "Save review snippet",
-          "words": "Create a `review` snippet for review requests with placeholders for the target and focus areas, asking for location, impact, and a suggested fix. If that key already exists, show me the diff before saving."
-        },
-        "preface": {
-          "label": "Usual preface",
-          "words": "Let me call up the preface I write every time with `pre`"
-        },
-        "past": {
-          "label": "From what I send",
-          "words": "Look at the instructions I send often and propose snippets. Register only the ones I choose"
-        }
+        "short": "Save \"Answer briefly, conclusion first\" under the key short",
+        "review": "Make a snippet for asking for a review",
+        "past": "Suggest snippets from what I often send"
+      },
+      "checks": {
+        "links": "Add \"No broken links\" to the checks",
+        "phone": "Add a check that layouts hold at phone width",
+        "recent": "Suggest checks from recent fixes"
+      },
+      "policy": {
+        "publish": "Add \"Ask me before publishing\" to the policy",
+        "commits": "Add \"Write commits in English\" to the policy",
+        "tidy": "Tidy up overlaps and conflicts in the policy"
+      },
+      "projects": {
+        "create": "Create a project called \"Blog\"",
+        "folder": "Change the working folder of \"Blog\" to ~/blog",
+        "rename": "Rename \"Blog\" to \"Tech blog\""
       },
       "notifications": {
-        "actionOnly": {
-          "label": "Action-needed only",
-          "words": "Update my notification rules so I am only notified when a task asks a question, waits for review, or needs my reply."
-        },
-        "quiet": {
-          "label": "Quiet hours at night",
-          "words": "Pause notifications every night from 22:00 to 08:00 in my local time, and tell me what gets delivered in the morning."
-        },
-        "mobile": {
-          "label": "Phone notifications",
-          "words": "Notifications arrive on my computer but not on my phone. Check my registered devices and walk me through the steps needed on my phone."
-        }
+        "night": "Stop notifications from 22:00 to 8:00",
+        "load": "Stop notifying me when this PC is under heavy load",
+        "done": "Also notify me when a task is done"
       },
-      "general": {
-        "timeout": {
-          "label": "Review run time limit",
-          "words": "Longer research runs sometimes time out. Check recently stopped runs and the current time limit, then suggest a limit that fits both routine work and deep research."
-        }
+      "apps": {
+        "connect": "Help me set up access from my phone",
+        "trouble": "Find out why my phone can't open alpacawork"
       },
       "host": {
-        "load": {
-          "label": "Load & concurrency",
-          "words": "My computer slows down when several tasks run at once. Check the load history and runs during those times, and tell me whether to lower concurrency or investigate something else first."
-        }
+        "slow": "Find out why this PC is slow",
+        "lower": "Lower the max concurrent agents to 4",
+        "running": "Tell me which agents are running"
+      },
+      "update": {
+        "news": "Tell me what changed in the latest version",
+        "pause": "Pause the work so I can update"
       },
       "project": {
         "placeholder": "Ask to change · {{project}}",
-        "policy": {
-          "label": "Draft policy",
-          "words": "Review the goal and existing policy of \"{{project}}\" ({{id}}), ask me about anything missing, and draft a policy covering how work should proceed and which actions need confirmation."
-        },
-        "field": {
-          "label": "Add a task field",
-          "words": "I want to add a field for tasks in \"{{project}}\" ({{id}}) that is only filled when there is a deadline. Check existing fields and propose a name, writing guide, and placement."
-        },
-        "summary": {
-          "label": "Refine name & summary",
-          "words": "Look at recent tasks in \"{{project}}\" ({{id}}) and suggest a clearer name and one-sentence summary so someone new immediately understands what belongs here."
-        }
+        "policy": "Draft a policy for {{project}}",
+        "notifications": "For {{project}}, notify me only of questions",
+        "summary": "Rewrite the summary of {{project}} so it is clear"
       },
       "create": {
         "placeholder": "Describe the project to create",
-        "fromGoal": {
-          "label": "Create from goal",
-          "words": "I want a project to organize customer interview planning, notes, and reviews. Check for overlap with existing projects and suggest a name, summary, and parent."
-        },
-        "child": {
-          "label": "Add sub-project",
-          "words": "Create a \"User Research\" project under \"Product Development\", inherit its working folder, and add initial tasks \"Pick participants\" and \"Draft interview guide\". Ask first if multiple parents share that name."
-        }
-      },
-      "checks": {
-        "links": {
-          "label": "Check for broken links",
-          "words": "Register “No broken links (every link opens and shows its page)” as a check of this project"
-        },
-        "screens": {
-          "label": "Check for broken layouts",
-          "words": "Register a check that, when a screen changes, nothing breaks at computer and phone widths"
-        },
-        "recent": {
-          "label": "Find checks in recent fixes",
-          "words": "Look at what I had fixed in recent tasks and propose checks. Register only the ones I choose"
-        }
+        "blog": "Create a project for managing blog posts",
+        "child": "Create \"User research\" under \"Product development\""
       }
     },
     "desktopConnection": {
@@ -589,7 +565,7 @@
       "display": "Display",
       "guide": "Guides",
       "data": "Data",
-      "server": "This server",
+      "other": "Other",
       "behavior": "Behavior",
       "behaviorNote": "Defaults for all projects. Each project can change them under its settings → Behavior."
     },
@@ -713,7 +689,6 @@
         "depth": "Max request depth",
         "parallel": "Max concurrent runs"
       },
-      "limits": "Run limits",
       "problem": {
         "minimum": "Use a whole number of at least {{value}}",
         "range": "Use a whole number from {{min}} to {{max}}"
@@ -732,7 +707,13 @@
       "version": "Version",
       "saved": "Agent and limit settings saved",
       "aiSaved": "Agent settings saved",
-      "advancedSaved": "Limit settings saved"
+      "limitGroup": {
+        "requests": "Runs and requests",
+        "coordinator": "Coordinator",
+        "compaction": "Conversation compaction",
+        "attachments": "Attachments"
+      },
+      "limitsSaved": "Limit settings saved"
     },
     "skills": {
       "bulk": {

@@ -457,101 +457,77 @@
   },
   "settings": {
     "ask": {
-      "label": "Ejemplos",
+      "label": "Ejemplos para pedir a la IA",
       "placeholder": "Consulta la configuración o pide cambios aquí cuando quieras",
+      "thisProject": "este proyecto",
+      "general": {
+        "parallel": "Cambia a 20 el máximo de agentes simultáneos",
+        "runMinutes": "Limita cada ejecución a 60 minutos",
+        "theme": "Cambia el tema a oscuro"
+      },
       "ai": {
-        "setup": {
-          "label": "Consultar combinación de agentes",
-          "words": "Hago sobre todo diseño e implementación de código. Sugiere una combinación de modelos para el coordinador y para las tareas entre los disponibles, explica el motivo y cómo afecta el cambio a todos los que usan este servidor."
-        },
-        "fallback": {
-          "label": "Plan por si una IA se detiene",
-          "words": "Por si la IA en uso alcanza su límite, sugiere qué IA disponibles usar después y en qué orden. Aplica el cambio cuando lo confirme."
-        },
-        "specialist": {
-          "label": "Añadir agente dedicado",
-          "words": "Quiero añadir un agente para investigaciones rápidas. Sugiere modelos disponibles, para qué conviene cada uno y cómo afecta al orden actual de las IA."
-        }
+        "add": "Configura Codex para que también pueda usarlo",
+        "signIn": "Comprueba que cada agente tenga la sesión iniciada",
+        "models": "Permíteme elegir los modelos recién publicados"
+      },
+      "models": {
+        "coordinator": "Cambia el modelo del coordinador a Opus",
+        "research": "Usa Sonnet para la investigación",
+        "fallback": "Cambia a Codex al alcanzar el límite de uso"
+      },
+      "skills": {
+        "recommend": "Sugiéreme skills para mi forma de trabajar",
+        "browser": "Instala una skill que maneje el navegador",
+        "update": "Actualiza las skills instaladas"
       },
       "snippets": {
-        "review": {
-          "label": "Plantilla de revisión",
-          "words": "Crea el fragmento `review` para pedir revisiones, con campos para el objetivo y el foco, pidiendo ubicación, impacto y propuesta de corrección. Si ya existe esa clave, muéstrame las diferencias antes de guardar."
-        },
-        "preface": {
-          "label": "Introducción habitual",
-          "words": "Haz que pueda llamar con `pre` la introducción que escribo cada vez"
-        },
-        "past": {
-          "label": "De lo que suelo enviar",
-          "words": "Mira las instrucciones que envío a menudo y propón fragmentos. Registra solo los que yo elija"
-        }
+        "short": "Guarda «Responde breve, primero la conclusión» con la clave short",
+        "review": "Crea un fragmento para pedir revisiones",
+        "past": "Sugiere fragmentos a partir de lo que suelo enviar"
+      },
+      "checks": {
+        "links": "Añade «Sin enlaces rotos» a las comprobaciones",
+        "phone": "Añade «No se descuadra en el teléfono» a las comprobaciones",
+        "recent": "Sugiere comprobaciones a partir de arreglos recientes"
+      },
+      "policy": {
+        "publish": "Añade «Consúltame antes de publicar» a la política",
+        "commits": "Añade «Commits en inglés» a la política",
+        "tidy": "Ordena lo repetido o contradictorio de la política"
+      },
+      "projects": {
+        "create": "Crea un proyecto llamado «Blog»",
+        "folder": "Cambia la carpeta de trabajo de «Blog» a ~/blog",
+        "rename": "Cambia el nombre de «Blog» a «Blog técnico»"
       },
       "notifications": {
-        "actionOnly": {
-          "label": "Solo si requiere acción",
-          "words": "Configura las notificaciones para avisarme solo cuando una tarea haga una pregunta, quede pendiente de revisión o necesite mi respuesta."
-        },
-        "quiet": {
-          "label": "Silenciar por la noche",
-          "words": "Pausa las notificaciones cada noche de 22:00 a 08:00 en mi hora local y dime qué avisos llegan por la mañana."
-        },
-        "mobile": {
-          "label": "Avisos en el móvil",
-          "words": "Las notificaciones llegan al ordenador pero no al móvil. Revisa los dispositivos registrados y dime paso a paso qué hacer en el móvil."
-        }
+        "night": "Silencia las notificaciones de 22:00 a 8:00",
+        "load": "Deja de avisarme cuando este equipo tenga mucha carga",
+        "done": "Avísame también cuando se complete una tarea"
       },
-      "general": {
-        "timeout": {
-          "label": "Revisar límite de tiempo",
-          "words": "Las investigaciones largas a veces se cortan por tiempo. Revisa las ejecuciones detenidas y el límite actual, y sugiere uno adecuado para trabajo normal e investigaciones largas."
-        }
+      "apps": {
+        "connect": "Ayúdame a configurar el acceso desde el teléfono",
+        "trouble": "Averigua por qué no se abre en el teléfono"
       },
       "host": {
-        "load": {
-          "label": "Carga y concurrencia",
-          "words": "El equipo va lento cuando corren varias tareas a la vez. Revisa el historial de carga y las ejecuciones de ese horario, y dime si conviene bajar la concurrencia o revisar otra cosa antes."
-        }
+        "slow": "Averigua por qué va lento este equipo",
+        "lower": "Baja a 4 el máximo de agentes simultáneos",
+        "running": "Dime qué agentes están en ejecución"
+      },
+      "update": {
+        "news": "Dime qué ha cambiado en la última versión",
+        "pause": "Pausa el trabajo para poder actualizar"
       },
       "project": {
         "placeholder": "Pide cambios · {{project}}",
-        "policy": {
-          "label": "Borrador de política",
-          "words": "Revisa el objetivo y la política actual de «{{project}}» ({{id}}), pregúntame lo que falte y redacta un borrador sobre cómo trabajar y qué acciones requieren confirmación."
-        },
-        "field": {
-          "label": "Añadir un campo",
-          "words": "Quiero añadir un campo a las tareas de «{{project}}» ({{id}}) solo para cuando haya fecha límite. Revisa los campos actuales y propón nombre, guía y posición."
-        },
-        "summary": {
-          "label": "Mejorar nombre y resumen",
-          "words": "Mira las tareas recientes de «{{project}}» ({{id}}) y propón un nombre y un resumen de una frase para que alguien nuevo entienda enseguida qué se trata aquí."
-        }
+        "policy": "Redacta un borrador de política para {{project}}",
+        "notifications": "En {{project}}, avísame solo de las preguntas",
+        "summary": "Reescribe con claridad el resumen de {{project}}"
       },
       "create": {
         "placeholder": "Describe el proyecto a crear",
-        "fromGoal": {
-          "label": "Crear desde el objetivo",
-          "words": "Quiero un proyecto para planificar, registrar y revisar entrevistas a clientes. Comprueba si se solapa con proyectos existentes y propón nombre, resumen y ubicación."
-        },
-        "child": {
-          "label": "Crear subproyecto",
-          "words": "Crea «Investigación de usuarios» dentro de «Desarrollo de producto», heredando su carpeta de trabajo, y añade las tareas iniciales «Elegir participantes» y «Preparar guion». Pregunta antes si hay varios padres con ese nombre."
-        }
-      },
-      "checks": {
-        "links": {
-          "label": "Comprobar enlaces rotos",
-          "words": "Registra «Sin enlaces rotos (todos los enlaces abren y muestran su página)» como comprobación de este proyecto"
-        },
-        "screens": {
-          "label": "Comprobar pantallas",
-          "words": "Registra una comprobación: al cambiar una pantalla, nada se descuadra en el ancho de un ordenador ni en el de un teléfono"
-        },
-        "recent": {
-          "label": "Buscar en correcciones recientes",
-          "words": "Revisa lo que te pedí corregir en las tareas recientes y propón comprobaciones. Registra solo las que yo elija"
-        }
+        "blog": "Crea un proyecto para gestionar artículos de blog",
+        "child": "Crea «Estudio de usuarios» dentro de «Desarrollo de producto»"
       }
     },
     "desktopConnection": {
@@ -595,7 +571,7 @@
       "display": "Visualización",
       "guide": "Guías",
       "data": "Datos",
-      "server": "Este servidor",
+      "other": "Otros",
       "behavior": "Comportamiento",
       "behaviorNote": "Valores predeterminados para todos los proyectos. Cada proyecto puede cambiarlos en su configuración → Comportamiento."
     },
@@ -719,7 +695,6 @@
         "depth": "Profundidad máxima de solicitudes",
         "parallel": "Máximo de ejecuciones simultáneas"
       },
-      "limits": "Límites de ejecución",
       "problem": {
         "minimum": "Usa un número entero igual o mayor que {{value}}",
         "range": "Usa un número entero entre {{min}} y {{max}}"
@@ -738,7 +713,13 @@
       "version": "Versión",
       "saved": "Se guardó la configuración de agentes y límites",
       "aiSaved": "Se guardó la configuración de agentes",
-      "advancedSaved": "Se guardó la configuración de límites"
+      "limitGroup": {
+        "requests": "Ejecuciones y solicitudes",
+        "coordinator": "Coordinador",
+        "compaction": "Compactación de conversaciones",
+        "attachments": "Archivos adjuntos"
+      },
+      "limitsSaved": "Se guardó la configuración de límites"
     },
     "skills": {
       "bulk": {

@@ -18,51 +18,50 @@ function shortProjectName(title: string) {
 }
 
 const TAB_EXAMPLE_KEYS = {
-  models: ["settings.ask.ai.fallback"],
-  ai: ["settings.ask.ai.setup", "settings.ask.ai.specialist"],
-  snippets: ["settings.ask.snippets.review", "settings.ask.snippets.preface", "settings.ask.snippets.past"],
-  checks: ["settings.ask.checks.links", "settings.ask.checks.screens", "settings.ask.checks.recent"],
-  skills: [],
-  notifications: ["settings.ask.notifications.actionOnly", "settings.ask.notifications.quiet", "settings.ask.notifications.mobile"],
-  policy: [],
-  projects: [],
-  general: ["settings.ask.general.timeout"],
-  apps: [],
-  host: ["settings.ask.host.load"],
-  update: [],
+  general: ["settings.ask.general.parallel", "settings.ask.general.runMinutes", "settings.ask.general.theme"],
+  ai: ["settings.ask.ai.add", "settings.ask.ai.signIn", "settings.ask.ai.models"],
+  models: ["settings.ask.models.coordinator", "settings.ask.models.research", "settings.ask.models.fallback"],
+  skills: ["settings.ask.skills.recommend", "settings.ask.skills.browser", "settings.ask.skills.update"],
+  snippets: ["settings.ask.snippets.short", "settings.ask.snippets.review", "settings.ask.snippets.past"],
+  checks: ["settings.ask.checks.links", "settings.ask.checks.phone", "settings.ask.checks.recent"],
+  policy: ["settings.ask.policy.publish", "settings.ask.policy.commits", "settings.ask.policy.tidy"],
+  projects: ["settings.ask.projects.create", "settings.ask.projects.folder", "settings.ask.projects.rename"],
+  notifications: ["settings.ask.notifications.night", "settings.ask.notifications.load", "settings.ask.notifications.done"],
+  apps: ["settings.ask.apps.connect", "settings.ask.apps.trouble"],
+  host: ["settings.ask.host.slow", "settings.ask.host.lower", "settings.ask.host.running"],
+  update: ["settings.ask.update.news", "settings.ask.update.pause"],
 } as const satisfies Record<SettingsTab, readonly string[]>;
 
-const PROJECT_EXAMPLE_KEYS = ["settings.ask.project.policy", "settings.ask.project.field", "settings.ask.project.summary"] as const;
-const CREATE_EXAMPLE_KEYS = ["settings.ask.create.fromGoal", "settings.ask.create.child"] as const;
+const PROJECT_EXAMPLE_KEYS = ["settings.ask.project.policy", "settings.ask.project.notifications", "settings.ask.project.summary"] as const;
+const CREATE_EXAMPLE_KEYS = ["settings.ask.create.blog", "settings.ask.create.child"] as const;
 
-const labeledExample = (t: TFunction<"panels">, key: string, values?: Record<string, string>): Example => ({
-  label: t(`${key}.label`),
-  words: values ? t(`${key}.words`, values) : t(`${key}.words`),
-});
+/** A request shown whole on its press, and the same words put into the draft. */
+const example = (words: string): Example => ({ label: words, words });
 
-/** The settings' tabs share one always-available placeholder; tabs with quick-insert prompts also list short-labeled examples. */
+/** The settings' tabs share one placeholder; each page lists requests of its own, short enough to read on the press. */
 export function settingsGuidance(t: TFunction<"panels">, dialog: OpenDialog | null,
   projects: readonly { id: string; title: string }[]): Guidance | null {
   const face = settingsSurfaceKind(dialog);
   if (face === "create") return {
     placeholder: t("settings.ask.create.placeholder"),
-    examples: CREATE_EXAMPLE_KEYS.map(key => labeledExample(t, key)),
+    examples: CREATE_EXAMPLE_KEYS.map(key => example(t(key))),
   };
   if (face === "project" && dialog?.kind === "project") {
     const project = projects.find(each => each.id === dialog.project);
     if (!project) return null;
-    const values = { project: project.title, id: project.id };
     const display = { project: shortProjectName(project.title) };
     return {
       placeholder: t("settings.ask.project.placeholder", display),
-      examples: PROJECT_EXAMPLE_KEYS.map(key => labeledExample(t, key, values)),
+      // The press says "this project"; the words sent name it, as whoever reads them does not see this page.
+      examples: PROJECT_EXAMPLE_KEYS.map(key => ({ label: t(key, { project: t("settings.ask.thisProject") }),
+        words: t(key, { project: `${project.title} (${project.id})` }) })),
     };
   }
   if (face !== "settings" || dialog?.kind !== "settings") return null;
   const tab = dialog.tab ?? SETTINGS_TABS[0];
   return {
     placeholder: t("settings.ask.placeholder"),
-    examples: TAB_EXAMPLE_KEYS[tab].map(key => labeledExample(t, key)),
+    examples: TAB_EXAMPLE_KEYS[tab].map(key => example(t(key))),
   };
 }
 

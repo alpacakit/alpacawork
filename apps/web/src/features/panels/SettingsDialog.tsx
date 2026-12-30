@@ -104,8 +104,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
     apps: <AppGuideTab />,
     update: <UpdateSettingsTab />,
     host: <HostTab />,
-    general: <GeneralSettingsTab>
-      <AdvancedServerOptions />
+    general: <GeneralSettingsTab advanced={<AdvancedServerOptions />}>
       <ServerFolderLines />
       <VersionLine />
     </GeneralSettingsTab>,

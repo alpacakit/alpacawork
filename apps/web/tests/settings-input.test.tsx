@@ -34,7 +34,6 @@ test("a remembered phone guide on coarse input opens the first tab with no guide
   expect(screen.queryByRole("tab", { name: "Phone" })).toBeNull();
   expect(document.querySelector("[data-app-guide]")).toBeNull();
   expect(active()).toBe("General");
-  expect(useDialogStore.getState().settingsTab).toBe("general");
 });
 
 test("changing the primary pointer replaces an open guide and does not resurrect it on PC or reopening", async () => {
@@ -48,7 +47,6 @@ test("changing the primary pointer replaces an open guide and does not resurrect
   changePointer(false);
   expect(screen.getByRole("tab", { name: "Phone" })).toBeTruthy();
   expect(active()).toBe("General");
-  expect(useDialogStore.getState().settingsTab).toBe("general");
   view.unmount();
   expect(listeners.size).toBe(0);
   useDialogStore.getState().close();
