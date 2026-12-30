@@ -54,7 +54,7 @@ function useClose() {
     closeCourse();
     focusOn("[data-project-trigger]");
     notify.info(t("course.closed"), { id: CLOSED_TOAST, detail: howItWorksShown.get() ? t("course.closedDetail") : undefined,
-      action: { label: t("tree:guide.reopen"), run: () => { courseState.set(before); goOn(); } } });
+      action: { label: t("tree:guide.reopen"), run: () => { courseState.set(before); goOn(); focusOn("[data-course-fold], [data-course-unfold]"); } } });
   };
 }
 
