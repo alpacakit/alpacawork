@@ -224,3 +224,21 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
     }
   });
 });
+
+test('an SVG that states no size of its own fills the frame of its deliverable', async ({ page, runtime }) => {
+  const folder = mkdtempSync(join(tmpdir(), 'alpacawork-drawing-'));
+  try {
+    const drawing = join(folder, 'drawing.svg');
+    writeFileSync(drawing, '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400"><rect width="800" height="400" fill="#0a8"/></svg>');
+    const added = cliSync(runtime.origin, ['deliverable', 'add', '--task', 'T112', '--new', 'Drawing', '--file', `${drawing}=Drawing`], {}, folder);
+    expect(added.code, added.stderr || added.stdout).toBe(0);
+    seedReview(runtime.root, 'T112', { title: report, description: `![Drawing](deliverable:${JSON.parse(added.stdout).id}@1)` });
+    await open(page, runtime, '?agent=1&task=T112');
+    const frame = page.locator('[data-inline-image-frame]'), image = frame.locator('img');
+    const width = (locator: typeof frame) => locator.evaluate(element => element.getBoundingClientRect().width);
+    await expect.poll(async () => await width(image) / await width(frame)).toBeGreaterThan(0.9);
+    expect(await image.evaluate(element => element.clientWidth / element.clientHeight)).toBeCloseTo(2, 1);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
+});

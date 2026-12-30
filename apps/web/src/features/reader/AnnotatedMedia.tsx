@@ -114,8 +114,9 @@ export function AnnotatedImage({
   crop = null,
   onOpen,
   triggerProps,
-  maxHeightClass = "max-h-[28rem]",
+  heightClass = "[--picture-h:28rem]",
   fillFrame = false,
+  vector = false,
 }: {
   src: string;
   alt: string;
@@ -123,9 +124,12 @@ export function AnnotatedImage({
   crop?: MediaCrop | null;
   onOpen?: (from: HTMLElement | null) => void;
   triggerProps?: Record<string, string | undefined>;
-  maxHeightClass?: string;
+  /** Sets `--picture-h`, the height the picture is kept within. */
+  heightClass?: string;
   /** Fills a fixed-height parent frame and centers the image vertically so sibling controls never shift. */
   fillFrame?: boolean;
+  /** An SVG: sharp at any size, and free to state none, by which this frame would close to nothing. It takes the room there is. */
+  vector?: boolean;
 }) {
   const { t } = useTranslation("reader");
   const imgRef = useRef<HTMLImageElement>(null);
@@ -186,6 +190,8 @@ export function AnnotatedImage({
 
   // The room of a picture still on its way: its own size where that is known, else a common one.
   const room = natural ? undefined : crop ?? mediaSize(src);
+  const size = natural ?? room;
+  const grown = vector && !showCropped && size ? { aspectRatio: size.w / size.h, width: `calc(var(--picture-h) * ${size.w / size.h})` } : undefined;
   const pictureShape = showCropped && crop
     ? (crop.w > crop.h ? "wide" : "tall")
     : natural
@@ -210,8 +216,7 @@ export function AnnotatedImage({
           role="img"
           aria-label={alt}
           className={cn(
-            "rounded-control object-contain max-w-full",
-            maxHeightClass,
+            "max-h-(--picture-h) max-w-full rounded-control object-contain",
             cropDrawn ? "block" : "hidden",
           )}
         />
@@ -222,6 +227,7 @@ export function AnnotatedImage({
         alt={alt}
         width={room?.w}
         height={room?.h}
+        style={grown}
         onLoad={event => {
           const target = event.currentTarget;
           if (target.naturalWidth > 0 && target.naturalHeight > 0) {
@@ -231,9 +237,8 @@ export function AnnotatedImage({
         }}
         onError={() => setFailed(true)}
         className={cn(
-          "rounded-control object-contain max-w-full",
+          "max-h-(--picture-h) max-w-full rounded-control object-contain",
           showCropped && cropDrawn ? "hidden" : "block",
-          maxHeightClass,
         )}
       />
     </>
@@ -246,6 +251,7 @@ export function AnnotatedImage({
       data-cropped-region={showCropped && crop ? `${crop.x},${crop.y},${crop.w},${crop.h}` : undefined}
       className={cn(
         "relative flex w-full justify-center overflow-hidden rounded-box border border-transparent bg-well p-2 narrow:p-1",
+        heightClass,
         fillFrame
           ? "h-full items-center"
           : !natural && !room && "min-h-72",

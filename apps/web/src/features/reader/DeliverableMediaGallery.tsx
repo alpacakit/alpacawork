@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { deliverablePartPath } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { isVector } from "@/domain/task-files";
 import { STAGE_ICON } from "./deliverable-look";
 import { bringIntoRow, useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
@@ -272,7 +273,8 @@ function GalleryPartsStage({
           src={url}
           alt={mediaAlt}
           fillFrame
-          maxHeightClass="max-h-[20rem] narrow:max-h-[14.5rem]"
+          heightClass="[--picture-h:20rem] narrow:[--picture-h:14.5rem]"
+          vector={isVector(part.path ?? "")}
           onOpen={onOpenPart ? from => onOpenPart(slideKey, from) : undefined}
           triggerProps={triggerPropsFor?.(slideKey)}
         />
@@ -323,7 +325,8 @@ function GalleryFocusStage({
                 alt={mediaAlt}
                 crop={crop}
                 fillFrame
-                maxHeightClass="max-h-[17rem] @max-[30rem]/comparison:max-h-[10.5rem]"
+                heightClass="[--picture-h:17rem] @max-[30rem]/comparison:[--picture-h:10.5rem]"
+                vector={isVector(part.path ?? "")}
                 onOpen={onOpenPart ? from => onOpenPart(slideKey, from) : undefined}
                 triggerProps={triggerPropsFor?.(slideKey)}
               />

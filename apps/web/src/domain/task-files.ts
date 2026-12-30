@@ -1,5 +1,5 @@
 import type { TaskDetail } from "@/data/types";
-import { fileInline, fileKind, inGallery } from "@alpacawork/contract";
+import { fileFormat, fileInline, fileKind, inGallery } from "@alpacawork/contract";
 import { viewerAddress } from "./viewer-target";
 
 /**
@@ -69,6 +69,8 @@ export type MediaKind = "image" | "video" | "audio";
 /** How a file plays on screen, by the shared format table (EMBEDS' gallery kinds); null for any other file. */
 export const mediaKind = (name: string): MediaKind | null => { const kind = fileKind(name); return kind && inGallery(kind) ? kind : null; };
 export const isImage = (name: string) => mediaKind(name) === "image";
+/** A picture of lines instead of pixels. */
+export const isVector = (name: string) => fileFormat(name)?.id === "svg";
 export const isVideo = (name: string) => mediaKind(name) === "video";
 export const isAudio = (name: string) => mediaKind(name) === "audio";
 /** A file in the gallery: an image, a video or a sound. */

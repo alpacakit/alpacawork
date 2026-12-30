@@ -121,7 +121,9 @@ test('an SVG counts as a picture when a browser can draw it: well-formed XML wit
     `<svg ${xmlns}><text>A & B</text></svg>`, `<svg ${xmlns} width=24/>`, '<svg xmlns="http://example.com/"/>', `<?xml version="1.0" encoding="none"?><svg ${xmlns}/>`,
     '', 'plain text', '<svg></svg>', '<svg xmlns:xlink="http://www.w3.org/1999/xlink"></svg>', `<svg ${xmlns}><path d="M0`, `<svg ${xmlns}><g>`,
     `<html><svg ${xmlns}></svg></html>`, `<svg ${xmlns}></svg><p>`,
-  ]) assert.equal(valid(text), false, text);
+    Buffer.from(`<svg ${xmlns}><text>\xe9</text></svg>`, 'latin1'),
+    `<!DOCTYPE svg [<!ENTITY e "${'x'.repeat(1_000_000)}">]><svg ${xmlns} a="${'&e;'.repeat(600)}"/>`,
+  ]) assert.equal(valid(text), false, String(text).slice(0, 200));
   const from = performance.now();
   assert.equal(valid(`<svg ${xmlns}>${'<g>'.repeat(1_000_000)}`), false);
   assert(performance.now() - from < 1000, 'without a limit this takes minutes');

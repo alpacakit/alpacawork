@@ -9,6 +9,7 @@ import { Icon } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { CHANGE_FILL, CHANGE_INK } from "@/components/ui/tone";
 import { decodeText } from "@/domain/text-bytes";
+import { isVector } from "@/domain/task-files";
 import { textClip } from "@/lib/clipboard";
 import { useWidthBucket } from "@/lib/element-width";
 import { cn } from "@/lib/utils";
@@ -77,7 +78,7 @@ export function deliverableTypeBadge(path: string | null | undefined): string {
 }
 
 /** A picture or inline diff fills the width it is given up to this height, fitting one screen while keeping text readable. */
-const PICTURE_CAP = "max-h-[min(70vh,32rem)]";
+const PICTURE_CAP = "[--picture-h:min(70vh,32rem)]";
 
 const PART_MARK_CLASS: Record<PairMark, string> = {
   ...CHANGE_FILL,
@@ -351,7 +352,8 @@ export function DeliverablePartView({
         crop={imageCrop}
         onOpen={onOpenMedia}
         triggerProps={mediaTriggerProps}
-        maxHeightClass={PICTURE_CAP}
+        heightClass={PICTURE_CAP}
+        vector={isVector(part.path ?? "")}
       />
     );
   }
@@ -364,7 +366,7 @@ export function DeliverablePartView({
       <ExpandableTaskVideo
         src={url}
         label={videoAlt}
-        className={cn("block max-w-full rounded-box border border-line object-contain", PICTURE_CAP)}
+        className={cn("block max-h-(--picture-h) max-w-full rounded-box border border-line object-contain", PICTURE_CAP)}
         onExpand={onOpenMedia}
         triggerProps={mediaTriggerProps}
       />

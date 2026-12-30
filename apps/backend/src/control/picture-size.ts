@@ -3,10 +3,10 @@ import { fileFormat } from '@alpacawork/contract/file-formats';
 import { platform } from '@alpacawork/core';
 import { svgSize } from './svg.js';
 
-/** Width and height in pixels, as a browser gives them once it has loaded the picture. */
+/** Width and height in pixels, as a browser gives them once it has loaded the picture; an SVG that states none is `svgSize`'s to size. */
 export type PictureSize = [width: number, height: number];
 /** The bytes at `offset`, or fewer where the file ends. */
-type Read = (offset: number, length: number) => Buffer;
+export type Read = (offset: number, length: number) => Buffer;
 
 /** As far as any format read here states its size, a JPEG's and an SVG's aside. */
 const HEAD = 30;
@@ -15,8 +15,8 @@ const HEAD = 30;
 const JPEG_STEPS = 128;
 /** As far as an EXIF segment is read: its first directory, which holds the orientation, stands at its start. */
 const EXIF_HEAD = 4096;
-/** As far as an SVG's root is looked for: comments and declarations may stand before it. */
-const SVG_HEAD = 64 * 1024;
+/** As far as an SVG's root is looked for: editors keep a copy of their own document in it, or before it. */
+const SVG_HEAD = 4 * 1024 * 1024;
 
 /** EXIF orientations 5 to 8 lay a picture on its side, and browsers draw it upright. One that cannot be read says nothing. */
 function exifOnSide(segment: Buffer): boolean {
@@ -65,7 +65,7 @@ const sizeIn: Partial<Record<string, (head: Buffer, read: Read) => PictureSize |
   gif: head => head.toString('latin1', 0, 3) === 'GIF' ? [head.readUInt16LE(6), head.readUInt16LE(8)] : undefined,
   // The header of the oldest kind (12 bytes) states its sides in another form.
   bmp: head => head.toString('latin1', 0, 2) === 'BM' && head.readUInt32LE(14) >= 40 ? [head.readInt32LE(18), Math.abs(head.readInt32LE(22))] : undefined,
-  svg: (_head, read) => svgSize(read(0, SVG_HEAD)),
+  svg: (_head, read) => svgSize((offset, length) => read(offset, Math.min(length, Math.max(0, SVG_HEAD - offset)))),
 };
 
 /**
