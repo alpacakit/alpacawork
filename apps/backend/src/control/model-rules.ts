@@ -477,7 +477,8 @@ export class ModelRules {
     });
     const traversal = function* () {
       yield* stages;
-      if (!focus || rootFocus) yield completion();
+      // A Default that names its agents runs on those alone; one that names none runs on the enabled agents.
+      if ((!focus || rootFocus) && !orderOf(root).prefix.length) yield completion();
     };
     stagesLoop: for (const entry of traversal()) {
       const { source } = entry;

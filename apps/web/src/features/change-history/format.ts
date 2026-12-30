@@ -372,6 +372,7 @@ export function resolveDiffValue(
     }
     return versionText;
   }
+  if (change.label === "modelExpiry") return `${formatCalendarDate(Date.parse(value), Date.now(), language)} ${formatClock(value)}`;
   const savedAt = side === "before" ? change.beforeSavedAt : change.afterSavedAt;
   if (savedAt) {
     const at = `${formatCalendarDate(Date.parse(savedAt), Date.now(), language)} ${formatClock(savedAt)}`;

@@ -11,8 +11,8 @@
   "clearSearch": "検索を消す",
   "coordinatorCard": {
     "ai": {
-      "label": "コーディネーター AI: {{ai}}。",
-      "none": "コーディネーター AI が未設定のため送信できません。",
+      "label": "コーディネーター: {{ai}}。",
+      "none": "コーディネーターのモデルが未設定のため送信できません。",
       "settings": "AI の設定を開く",
       "setUp": "AI を設定"
     },
@@ -51,7 +51,7 @@
       "waiting": "次の応答で表示されます"
     },
     "conversationChanged": "会話が切り替わりました",
-    "coordinatorAiChanged": "コーディネーター AI が変更されたため、送信を中止しました。スキルを確認して再送信してください。",
+    "coordinatorAiChanged": "コーディネーターのモデルが変更されたため、送信を中止しました。スキルを確認して再送信してください。",
     "copyAnswer": "返答をコピー",
     "deliveryRefused": "エージェントが受け取れなかったため、列で待っています。",
     "done": "タスクを完了",

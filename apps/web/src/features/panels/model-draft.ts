@@ -22,7 +22,7 @@ import {
   type ModelRuleRow,
   type ModelAvailability,
 } from '@alpacawork/contract';
-import { activeStackRows, launched, readStack, repeatedRow, savedStackRows, sharedRows, stackIssues, syncAiStacks, withGiven, writeStack, type StackRowDraft } from './ai-stack-draft';
+import { activeStackRows, launched, readStack, repeatedRow, sharedRows, stackIssues, syncAiStacks, withGiven, writeStack, type StackRowDraft } from './ai-stack-draft';
 import type { AgentDraft } from './agent-settings-draft';
 
 const saveRefusalDetail = z.discriminatedUnion('kind', [
@@ -50,6 +50,8 @@ export function parseModelSaveRefusal(detail: unknown): ModelSaveRefusal | undef
 
 export type Scope = string | null;
 export const rootOrder = (key: ModelOrderKey) => !key.project && !key.work;
+/** The order owners and members start from. Nothing follows it: it runs only on the AIs it lists. */
+export const defaultOrder = (key: ModelOrderKey) => !key.work && !key.coordinator;
 
 /** Whether an order's exclusions keep one of its AIs from being used, given the values it would run with. */
 export function excludes(rules: ModelExclusion[], row: StackRowDraft, agents: AgentDraft[]) {
@@ -158,9 +160,8 @@ export function modelTable(rows: ListingView[], drafts: Map<string, Draft>, scop
     return next;
   };
   /**
-   * The AIs that take over once every AI of `active` has failed: those of the orders that follow, then the enabled
-   * agents no default order names. A work order's exclusions reach everything after it; a default's reach its own AIs
-   * and those last agents. An AI already tried is left out.
+   * The AIs that take over once every AI of `active` has failed: those of the orders that follow. A work order's
+   * exclusions reach everything after it; a default's reach its own AIs. An AI already tried is left out.
    */
   const followers = (key: ModelOrderKey, active: OrderDraft): StackRowDraft[] => {
     const chain = [active, ...continuation(key, active)];
@@ -170,12 +171,7 @@ export function modelTable(rows: ListingView[], drafts: Map<string, Draft>, scop
     for (const order of chain) {
       rules = [...inherited, ...order.order.exclude];
       if (order.key.work) inherited = rules;
-      if (order !== active) following.push(...allowed(savedStackRows(order.rows), rules));
-    }
-    if (!chain.at(-1)!.fixed) {
-      const named = chain.flatMap(order => order.key.work ? [] : savedStackRows(order.rows));
-      const filled = syncAiStacks({ aiStack: named, coordinatorAiStack: named }, agents);
-      following.push(...allowed((key.coordinator ? filled.coordinatorAiStack : filled.aiStack).filter(row => row.automatic), rules));
+      if (order !== active) following.push(...allowed(order.rows, rules));
     }
     const own = activeStackRows(active.rows, agents);
     const tried = [...own, ...activeStackRows(following, agents)];

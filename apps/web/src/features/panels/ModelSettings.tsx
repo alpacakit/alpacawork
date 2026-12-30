@@ -41,6 +41,8 @@ import { ReadFailure } from '@/components/ui/loadable';
 import { SettingGroupLabel } from '@/components/settings/SettingGroupLabel';
 import { AddButton } from '@/components/settings/AddButton';
 import { HeldWords, SettingOrigin, SettingOriginRoom, useAboveWords, type OriginWords } from '@/components/settings/SettingOrigin';
+import { openChangeHistory } from '@/features/change-history/open';
+import { changeHistoryPlace } from '@/features/change-history/place';
 import { SettingList } from '@/components/settings/SettingList';
 import { SettingRow } from '@/components/settings/SettingRow';
 import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
@@ -65,7 +67,7 @@ import { formatCalendarDate } from '@/domain/time';
 import { useSettingsDraft } from './settings-leave';
 import { readServerAgents } from './server-agent-draft';
 import { ChangeReasonField, changeReasonText } from '@/components/settings/ChangeReasonField';
-import { candidateModelName, Description, Fold, ModelRuleEditor } from './ModelRuleEditor';
+import { candidateModelName, DefinitionFold, Description, ModelRuleEditor } from './ModelRuleEditor';
 import {
   excludes,
   issue,
@@ -75,6 +77,7 @@ import {
   renumberNewWork,
   identifyNewWork,
   modelTable,
+  defaultOrder,
   parseModelSaveRefusal,
   serialize,
   type Draft,
@@ -420,7 +423,8 @@ export function ModelSettings({ project, actions, focus, request }: {
   /** Whose order `key` follows, when it has none of its own. */
   const followsText = (key: ModelOrderKey, followed: ModelOrderKey, source = table) =>
     followed.work !== key.work || followed.coordinator !== key.coordinator || !same(followed.target, key.target)
-      ? t(key.coordinator && !followed.coordinator ? 'models.inheritModels' : 'models.inherit', { name: orderSource(followed, source) })
+      ? key.work && !followed.work ? t('models.inheritDefault')
+        : t(key.coordinator && !followed.coordinator ? 'models.inheritModels' : 'models.inherit', { name: orderSource(followed, source) })
       : followed.project ? t('models.inheritScope', { name: name(followed.project) }) : t('models.inheritGlobal');
   const context = { table, scopes, agents, name, orderSource, followsText, change };
   const openOrder = (key: ModelOrderKey) => {
@@ -575,13 +579,14 @@ export function ModelSettings({ project, actions, focus, request }: {
   // The frames the tab opens with: the workspace's coordinator row, then the works under their heading. The row stands
   // with its words, its values still to come, so the heading under it stays where it is.
   if (!editor || !profiles) return <div className="grid min-w-0 gap-8 [--model-value-width:max(10.5rem,40cqi)] @container/model-table">
-    {!scope && <SettingList>
-      <ModelRow title={t('agentSettings.coordinatorStack.title')} description={t('models.coordinatorHint')}
-        order={<div className="py-2 text-sm" aria-busy="true"><Bar className="h-lh w-40 max-w-full" /><Bar className="h-lh w-28 max-w-full" /></div>} />
-    </SettingList>}
+    <SettingList>
+      {[...(!scope ? [[t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint')] as const] : []),
+        [t('models.default'), t('models.defaultHint')] as const].map(([title, description]) => <ModelRow key={title} title={title} description={description}
+        order={<div className="py-2 text-sm" aria-busy="true"><Bar className="h-lh w-40 max-w-full" /><Bar className="h-lh w-28 max-w-full" /></div>} />)}
+    </SettingList>
     <div>
       <h2 className={cn('m-0', SETTING_HEADING)}>{t('models.works')}</h2>
-      {project && <FieldHint className="mt-type-close">{t('models.worksHint')}</FieldHint>}
+      <FieldHint className="mt-type-close">{t('models.worksHint')}</FieldHint>
       <SettingPlaceholder className="mt-2"><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>
     </div>
   </div>;
@@ -731,12 +736,15 @@ export function ModelSettings({ project, actions, focus, request }: {
     const unavailable = current && !source.isDraft(current.key) ? current.base?.unavailable.length : 0;
     const deadline = current?.state !== 'normal' && current?.until
       ? t('models.endsOn', { date: formatCalendarDate(Date.parse(current.until), Date.now(), i18n.resolvedLanguage!) }) : undefined;
-    const fallback = current && orderWords(current).fallback;
+    // What is tried after the first AI, up to where it ends. A default goes no further than its own AIs, as its row says.
+    const next = current ? source.continuation(key, current) : [], last = next.at(-1) ?? current;
+    const after = [...new Set(next.map(each => defaultOrder(each.key) && !key.coordinator ? t('models.defaultShort') : orderSource(each.key, source))),
+      ...(last?.fixed && !defaultOrder(last.key) ? [t('models.afterStop')] : [])];
+    const fallback = current && [orderWords(current).fallback, ...after].filter(Boolean).join(' → ');
     return { follows, notes: [
       ...(inherited ? [{ text: inherited }] : []),
       ...(unavailable ? [{ text: t('models.unavailableCandidates', { count: unavailable }), warning: true }] : []),
       ...(fallback && !inherited ? [{ text: t('models.fallbackModels', { models: fallback }) }] : []),
-      ...(current?.fixed && !inherited ? [{ text: t('models.fixed') }] : []),
       ...(deadline ? [{ text: deadline }] : []),
     ] };
   };
@@ -875,14 +883,14 @@ export function ModelSettings({ project, actions, focus, request }: {
       return (
         <>
           <ModelRuleEditor key={modelRuleId(key)} rule={key} context={context}>
-            {defines && <Fold title={t('models.definition')} open={definitionOpen} onOpenChange={showDefinition} eager>
+            {defines && <DefinitionFold open={definitionOpen} toggle={showDefinition}>
               <fieldset className="row-inset grid min-w-0 gap-3 pb-3" data-rule={modelRuleId(row.key)} disabled={!!row.restore}>
                 <ModelRowNameField value={row.definition.name} duplicate={!row.restore && !!duplicateOf(row)} onChange={name =>
                   change({ ...row, definition: { ...row.definition, name } })} />
                 <Description value={row.definition.description} update={description =>
                   change({ ...row, definition: { ...row.definition, description } })} />
               </fieldset>
-            </Fold>}
+            </DefinitionFold>}
           </ModelRuleEditor>
           {!!available.length && <SettingRow id={targetPick} layout="field" label={t('models.addTarget')}>
             <NativeSelect id={targetPick} variant="field" className="w-full min-w-0" value=""
@@ -1015,9 +1023,17 @@ export function ModelSettings({ project, actions, focus, request }: {
   return (
     <div ref={top} className="@container/model-table min-w-0 wrap-anywhere">
       <fieldset disabled={pending || uncertain || !writable || !!restoring} className="grid min-w-0 gap-8 border-0 p-0 [--model-value-width:max(10.5rem,40cqi)]">
-        {!scope && <SettingList>
-          {stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'))}
-        </SettingList>}
+        <div className="grid min-w-0 gap-2">
+        <Button type="button" variant="ref" data-model-change-history className="gap-1.5 justify-self-end text-sm narrow:min-h-11"
+          onClick={() => openChangeHistory(changeHistoryPlace({ kind: 'model-rule' }))}>
+          <Icon name="changeHistory" className="size-3.5" />
+          <span>{t('models.openHistory')}</span>
+        </Button>
+        <SettingList>
+          {!scope && stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'))}
+          {stack(modelOrderKey(scope), t('models.default'), t('models.defaultHint'))}
+        </SettingList>
+        </div>
         <section aria-labelledby={worksHeading} className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-type-close">
             <h2 id={worksHeading} className={cn('m-0 min-w-0 flex-1 [word-break:auto-phrase]', SETTING_HEADING)}>{t('models.works')}</h2>
@@ -1045,7 +1061,7 @@ export function ModelSettings({ project, actions, focus, request }: {
                 </PopoverContent>
               </Popover>
             </div>
-            {project && <FieldHint className="mt-0 basis-full">{t('models.worksHint')}</FieldHint>}
+            <FieldHint className="mt-0 basis-full">{t('models.worksHint')}</FieldHint>
           </div>
           {showDeleted && (
             <DeletedModelRows heading={deletedHeading} scope={scope} query={deleted} live={workById}
@@ -1053,7 +1069,6 @@ export function ModelSettings({ project, actions, focus, request }: {
               disabled={row => !!restoring || drafts.has(modelRuleId(row.key))} />
           )}
           <SettingList className="mt-2">
-            {stack(modelOrderKey(scope), t('models.default'), t('models.defaultHint'))}
             {adding?.parent === null && addRow(null)}
             {topRows.length > 0 && <ul className="row-lines min-w-0 list-none p-0">
               {topRows.map(row => workBranch(row, matches(row)))}
