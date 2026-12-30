@@ -38,7 +38,7 @@ export function useGuideRows(before: () => void = () => {}, guides = GUIDES): Le
     const done = !!stage?.read;
     // Put aside or still going, it goes on where it is; from its start only where that is asked for.
     const over = atLastWords(guide, stage);
-    const begun = here && !!stage && stage.stage !== "done" && stage.seen.length > 0 && !over;
+    const begun = here && !!stage && stage.stage !== "done" && (stage.seen.length > 0 || !!stage.paused) && !over;
     const start = (afresh?: boolean) => () => { before(); startGuide(guide.id, guides, afresh); };
     const ask = (words: (t: TFunction) => string, of?: GuideDefinition) => () => { before(); askApartFromGuides(words(t), of); };
     return { shown: offered && (here || !!request), key: guide.id, level, name: name(t), title: trouble(t), lead: (done ? cleared : gain)(t), steps: does(t), story: story?.(t), practice: !!guide.practice, minutes, done, going: !!going(stage) && !over,

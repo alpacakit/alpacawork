@@ -65,7 +65,7 @@ test('what was left partway is offered next as such, not as something new', () =
   const note = () => at('[data-how-to-minutes]')!.textContent;
   const id = at('[data-how-to-row]')!.dataset.howToRow!;
   const fresh = note();
-  act(() => { startGuide(id); stageOf(id).set({ ...stageOf(id).get(), seen: ['first'] } as never); putWalkthroughAside(); });
+  act(() => { startGuide(id); putWalkthroughAside(); });
   expect(at('[data-how-to-row]')!.dataset.howToRow).toBe(id);
   expect(note()).toBe(i18n.t('chrome:course.paused'));
   expect(note()).not.toBe(fresh);
