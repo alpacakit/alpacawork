@@ -8,9 +8,10 @@ import { Field, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { errorText } from "@/data/client";
+import { useSendDisabled } from "@/data/send-wait";
 import { api } from "@/data/resources";
 import { workspaceWriteBasis } from "@/data/connection";
-import { useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
+import { useWorkspaceInfo } from "@/data/queries";
 import type { Automation } from "./shape";
 
 /**
@@ -61,7 +62,7 @@ function Destination({ project, name, host, ready, others, onEnter }: {
   const [editing, setEditing] = useState(false);
   const [url, setUrl] = useState(""), [header, setHeader] = useState("");
   const save = useSetDestination(project);
-  const writeDisabled = useWriteDisabled();
+  const writeDisabled = useSendDisabled();
   const fieldId = useId();
   const editButton = useRef<HTMLButtonElement>(null);
   // The whole form, so its buttons clear the phone's floating footer.

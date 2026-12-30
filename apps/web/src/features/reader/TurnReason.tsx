@@ -3,16 +3,17 @@ import { createContext } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Button } from "@/components/ui/button";
-import { useReaderPeople } from "@/data/queries";
+import { useReaderPeople, useWorkspaceWritable } from "@/data/queries";
+import { useSteadySend } from "@/data/send-wait";
 import type { Task } from "@/data/types";
 import type { ReasonedTurn } from "@/domain/lead";
 import { causeSentence, isUsageLimit, type ErrorCause } from "@/domain/run-labels";
 import { problemReasonText } from "@/data/client";
-import { intentAbout, sendIntent, useIntentReady } from "@/features/coordinator/reader-send";
+import { intentAbout, sendIntent, useIntentSendable } from "@/features/coordinator/reader-send";
 import { focusCoordinator, intendInDraft, useInputDraftKey, useInputDraftLocked, useInputDraftSelector } from "@/features/coordinator/editor/draft";
 import { hasReaderOperation } from "@/features/coordinator/editor/document";
 import { Icon } from "@/components/ui/icon";
-import { useReaderCard } from "./next-question";
+import { useReaderCard, useReaderTurnHeld } from "./next-question";
 import { useNow } from "@/state/clock";
 import { AutoResumeLine } from "./AutoResume";
 import { openSettings } from "@/state/dialog-store";
@@ -82,19 +83,21 @@ function TurnActions({ actions, task }: { actions: readonly TurnAction[]; task: 
   const { t } = useTranslation("ui");
   const people = useReaderPeople(task.id);
   const card = useReaderCard();
-  const ready = useIntentReady(task);
+  const writable = useWorkspaceWritable(), held = useReaderTurnHeld(task), sending = useSteadySend(!useIntentSendable());
   const draftKey = useInputDraftKey();
   const draftLocked = useInputDraftLocked(draftKey);
   const hasOp = useInputDraftSelector(draftKey, (_, doc) => hasReaderOperation(doc()));
   const report = useTaskReport(task, people, card);
+  const reporting = useSteadySend(report.unreachable, () => task.hash);
   const words: Record<TurnAction, string> = { continue: t("turn.continue"), retry: t("turn.retry"), switch: t("turn.switch"), stop: t("turn.stop") };
   const press = (action: TurnAction) => {
     if (action === "stop") report.submit("stop");
     else if (action === "switch") { if (intendInDraft(draftKey, task, intentAbout(task, action, people), t("reader:intent.switch"))) focusCoordinator(); }
     else sendIntent(intentAbout(task, action, people), card);
   };
-  const disabled = (action: TurnAction) => action === "stop" ? !report.ready
-    : action === "switch" ? !ready || draftLocked || hasOp : !ready;
+  const disabled = (action: TurnAction) => action === "stop" ? !report.settled || reporting.disabled
+    : held || (action === "switch" ? !writable || draftLocked || hasOp : sending.disabled);
+  const pressed = (action: TurnAction) => action === "switch" ? () => press(action) : (action === "stop" ? reporting : sending).press(() => press(action));
   return <span className="mt-2 flex flex-wrap gap-2">{actions.map((action) => <Button key={action} variant="outline" size="small" data-turn-action={action}
-    disabled={disabled(action)} onClick={() => press(action)}>{action === "switch" && <Icon name="edit" className="size-3.5" />}{words[action]}</Button>)}</span>;
+    disabled={disabled(action)} onClick={pressed(action)}>{action === "switch" && <Icon name="edit" className="size-3.5" />}{words[action]}</Button>)}</span>;
 }

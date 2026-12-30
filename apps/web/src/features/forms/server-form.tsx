@@ -156,12 +156,12 @@ export function FormError<T extends FieldValues>({ form, onReread, rereadLabel, 
   </FieldError>;
 }
 
-export function SubmitButton<T extends FieldValues>({ form, label, pendingLabel, disabled, onClick }: {
-  form: ServerForm<T>; label: string; pendingLabel?: string; disabled?: boolean; onClick?: MouseEventHandler<HTMLButtonElement>;
+export function SubmitButton<T extends FieldValues>({ form, label, pendingLabel, disabled, onClick, type = onClick ? "button" : "submit" }: {
+  form: ServerForm<T>; label: string; pendingLabel?: string; disabled?: boolean; onClick?: MouseEventHandler<HTMLButtonElement>; type?: "button" | "submit";
 }) {
   const { t } = useTranslation("forms");
   const { isSubmitting } = useFormState({ control: form.control });
-  return <Button type={onClick ? "button" : "submit"} onClick={onClick} disabled={disabled || isSubmitting || form.blocked}>
+  return <Button type={type} onClick={onClick} disabled={disabled || isSubmitting || form.blocked}>
     {isSubmitting ? pendingLabel ?? t("draft.saving") : label}
   </Button>;
 }

@@ -12,9 +12,8 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { useWriteDisabled } from "@/data/queries";
 import { SCOPED_LIMIT_KEYS, readScopedLimit, replacedValue, useChosenOver, useSaveWorkspaceSettings, useScopedSettings, useWorkspaceValue, type ChosenOver, type ScopedLimitKey } from "@/data/scoped-settings";
-import { useSteadySend } from "@/data/send-wait";
+import { useSendDisabled } from "@/data/send-wait";
 import type { WorkspaceInfo } from "@/data/types";
 import { followLabel } from "@/features/automations/approval-data";
 import { problemText } from "@/features/forms/problem-text";
@@ -161,7 +160,7 @@ export function ProjectBehaviorRows({ toFix, onFixShown, ...props }: ProjectRows
  */
 function useWorkspaceScoped() {
   const query = useScopedSettings(null);
-  const { disabled: denied } = useSteadySend(useWriteDisabled());
+  const denied = useSendDisabled();
   return { query, shown: useWorkspaceValue(query.data), denied };
 }
 type WorkspaceScoped = ReturnType<typeof useWorkspaceScoped>;

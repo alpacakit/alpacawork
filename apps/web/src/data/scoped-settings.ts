@@ -113,7 +113,6 @@ export function useSaveWorkspaceSettings(saved: ScopedSettingsResult | undefined
   const save = useMutation({
     mutationKey: workspaceSaves(root).mutationKey,
     scope: { id: "workspace-settings" },
-    meta: { waitsToSend: true },
     mutationFn: async ({ values, reason, over, session }: AskedChange) => {
       const { info } = store.getState();
       const now = await client.fetchQuery(scopedRead(info.root, null, scopedMark(info, null)));

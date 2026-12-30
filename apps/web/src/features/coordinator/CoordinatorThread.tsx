@@ -2,6 +2,7 @@ import { PassMarks } from "@/features/automations/PassMarks";
 import { replaceEqualDeep } from "@tanstack/react-query";
 import { Fragment, memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useState, useRef, type ReactNode, type Ref, type RefObject } from "react";
 import { COORDINATOR_HISTORY_LIMIT } from "@/data/coordinator-history";
+import { useSteadySend } from "@/data/send-wait";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "react-i18next";
 import { CopyButton } from "@/components/ui/copy-button";
@@ -11,7 +12,7 @@ import { DisclosureBody, InlineDisclosureMark, onArrival, SwapBody, type SwapBod
 import { Icon } from "@/components/ui/icon";
 import { HelpTip } from "@/components/ui/tip";
 import { ON_DISC, ON_RAIL, TimelineMark } from "@/components/ui/timeline-mark";
-import { useWriteDisabled } from "@/data/queries";
+import { useWorkspaceWritable, useWriteDisabled } from "@/data/queries";
 import type { CoordinatorReset, CoordinatorTurn } from "@/data/coordinator";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import { useImageViewer } from "@/features/reader/ImageSlider";
@@ -178,7 +179,7 @@ function useWordsArrive(said: string | null, answered: boolean, words: RefObject
 /** Who answered, when, and what can be done with the answer. */
 function AnswerFoot({ turn, under, ref }: { turn: CoordinatorTurn; under: keyof typeof REPLY_FOOT; ref: Ref<HTMLDivElement> }) {
   const { t, i18n } = useTranslation("ui");
-  const disabled = useWriteDisabled();
+  const writable = useWorkspaceWritable();
   const seconds = Math.max(0, Math.round((Date.parse(turn.answeredAt ?? turn.at) - Date.parse(turn.at)) / 1000));
   return <div ref={ref} data-coordinator-answer-meta className={cn(REPLY_FOOT[under], "flex flex-wrap items-center gap-x-1.5 text-xs text-muted")}>
     {/* A line high on its own, so a line it keeps when the presses wrap under it. */}
@@ -187,7 +188,7 @@ function AnswerFoot({ turn, under, ref }: { turn: CoordinatorTurn; under: keyof 
       <span className="cap-box">· {seconds < 60 ? t("coordinatorCard.seconds", { count: seconds }) : t("coordinatorCard.minutes", { count: Math.round(seconds / 60) })}</span></>}</span>
     <span className="inline-flex gap-0">
       <CopyButton clip={() => textClip(turn.answer!)} label={t("coordinatorCard.copyAnswer")} className="-my-1 h-8 w-7 narrow:-my-2 narrow:h-10 narrow:w-9" />
-      <Button type="button" variant="quiet" size="icon" disabled={disabled} data-reply-answer={turn.id}
+      <Button type="button" variant="quiet" size="icon" disabled={!writable} data-reply-answer={turn.id}
         aria-label={t('coordinatorCard.replyAnswer')} title={t('coordinatorCard.replyAnswer')}
         className="-my-1 h-8 w-7 text-muted hover:text-ink narrow:-my-2 narrow:h-10 narrow:w-9"
         onClick={() => replyInDraft({ id: turn.id, answeredAt: turn.answeredAt ?? turn.at })}><Icon name="reply" className="size-3.5" /></Button>
@@ -196,11 +197,11 @@ function AnswerFoot({ turn, under, ref }: { turn: CoordinatorTurn; under: keyof 
 }
 function Failure({ turn, retry, className, ref }: { turn: CoordinatorTurn; retry: (turn: CoordinatorTurn) => void; className?: string; ref: Ref<HTMLDivElement> }) {
   const { t } = useTranslation("ui");
-  const disabled = useWriteDisabled();
+  const steady = useSteadySend(useWriteDisabled());
   // The Run's own error words follow in full, even with a known cause: only they carry details such as when a limit resets.
   return <div ref={ref} role="alert" data-coordinator-reply-words className={cn(className, "text-error")}>{t("coordinatorCard.failed", { reason: coordinatorErrorReason(turn) })}
-    {turn.status === "failed" && !turn.attachments.length && !turn.sentAgain && <button type="button" disabled={disabled} className={LINE_ACTION}
-      onClick={() => retry(turn)}>{t("coordinatorCard.retry")}</button>}
+    {turn.status === "failed" && !turn.attachments.length && !turn.sentAgain && <button type="button" disabled={steady.disabled} className={LINE_ACTION}
+      onClick={steady.press(() => retry(turn))}>{t("coordinatorCard.retry")}</button>}
     {turn.failure && <span data-coordinator-failure-message className="mt-type-close block whitespace-pre-wrap text-xs [overflow-wrap:anywhere]">{turn.failure.message}</span>}</div>;
 }
 

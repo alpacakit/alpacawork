@@ -1,5 +1,6 @@
 import { countUse } from '@/features/telemetry/count';
-import { onBackInReach } from "@/data/connection";
+import { feedOpening, onBackInReach, waitToSend } from "@/data/connection";
+import { useSendDisabled } from "@/data/send-wait";
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
@@ -9,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { attachmentFileUrl, attachmentFromResult, getAttachmentOperation, uploadAttachment, removeAttachment, admitAttachmentRemoval, type AttachmentDestination, type AttachmentOperation } from "@/data/attachments";
 import { ApiError, retryOf } from "@/data/client";
-import { useAttachmentBytes, useWriteDisabled } from "@/data/queries";
+import { useAttachmentBytes } from "@/data/queries";
 import { attachmentLocation, attachmentsOf, attachmentsValue, kindText, linkSafeName, MAX_ATTACHMENTS, PASTE_AS_FILE_CHARACTERS,
   sizeText, type Attachment } from "@/domain/attachments";
 import { isAudio, isImage, isMedia, isVideo } from "@/domain/task-files";
@@ -97,7 +98,7 @@ export function useAttachments(key: string, destination: AttachmentDestination, 
   const pending = usePending(state => state[fileKey] ?? EMPTY);
   const removing = useRemoving(state => !!state[fileKey]);
   const editable = !locked && !unavailable && slice.exists;
-  const unreachable = useWriteDisabled();
+  const unreachable = useSendDisabled();
   // New capture needs the server; a picker already opened may return during its foreground connection check.
   const disabled = !editable || unreachable;
   const maxBytes = useAttachmentBytes();
@@ -306,6 +307,8 @@ export function useAttachments(key: string, destination: AttachmentDestination, 
   const remove = async (id: string) => {
     if (disabled || removing) return;
     try {
+      // A removal is admitted as it is sent: asked for while the connection is being opened, it waits for that.
+      if (feedOpening()) { await waitToSend(); if (useRemoving.getState()[fileKey]) return; }
       const waiting = onItsWay(id);
       if (waiting) {
         if ((waiting.file || settledUpload(waiting.recovery)) && !save(list => list, id)) return;

@@ -9,7 +9,7 @@ import { PendingRegion } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { formatLogTime } from "@/domain/time";
-import { useWriteDisabled } from "@/data/queries";
+import { useSendDisabled } from "@/data/send-wait";
 import { cn } from "@/lib/utils";
 import { watchCut } from "@/lib/words-cut";
 import { toEvent } from "./adapt";
@@ -50,7 +50,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
     : event ? { event } : null;
   const read = useTrialPreview(automation, candidates.data?.trial.directEffects ? null : choice, session.id);
   const go = useTry(automation, hash => setExpiredHashes(hashes => new Set(hashes).add(hash)));
-  const writeDisabled = useWriteDisabled();
+  const writeDisabled = useSendDisabled();
   const preview = choice ? read.data?.preview : null;
   const expired = !!preview && expiredHashes.has(preview.hash);
   const shown = !expired && !read.error ? preview ?? null : null;

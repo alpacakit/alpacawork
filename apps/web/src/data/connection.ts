@@ -149,8 +149,11 @@ export function waitUntil(ready: () => boolean, subscribe: (changed: () => void)
 }
 /** Whether sending only waits for a connection being opened: known out of reach, there is nothing to wait for. */
 export const feedOpening = () => useConnection.getState().state !== "live" && !feedOutOfReach(useConnection.getState(), onlineManager.isOnline());
-/** Until the workspace takes writes, where only a connection being opened keeps it from that. */
-export const waitToSend = () => !feedOpening() ? Promise.resolve() : waitUntil(() => canSendWrites(), (changed) => {
+const onSendingChanged = (changed: () => void) => {
   const client = writeClient?.deref(), connection = useConnection.subscribe(changed), reads = client && subscribeReads(client, changed);
   return () => { connection(); reads?.(); };
-});
+};
+/** Until the workspace takes writes, where only a connection being opened keeps it from that. */
+export const waitToSend = () => !feedOpening() ? Promise.resolve() : waitUntil(() => canSendWrites(), onSendingChanged);
+/** Until a write can also rest on this read: after a connection was opened, that is once the read is confirmed again. */
+export const waitToSendOn = (target: string | QueryKey) => waitUntil(() => canSendWrites(basisForRead(target)), onSendingChanged);

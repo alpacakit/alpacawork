@@ -6,7 +6,7 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import { Message } from "@/components/ui/message";
 import { ReadFailure } from "@/components/ui/loadable";
-import { useWriteDisabled } from "@/data/queries";
+import { useSendDisabled } from "@/data/send-wait";
 import { errorText } from "@/data/client";
 import { formatLogTime } from "@/domain/time";
 import { textClip } from "@/lib/clipboard";
@@ -35,7 +35,7 @@ function CopyLine({ text, label, data }: { text: string; label: string; data: st
 function CliWay({ automation }: { automation: Automation }) {
   const { t } = useTranslation("automations");
   const act = useAutomationAct();
-  const writeDisabled = useWriteDisabled();
+  const writeDisabled = useSendDisabled();
   const make = <Button variant="ref" data-automation-hook-create disabled={writeDisabled || act.isPending}
     onClick={() => act.mutate({ act: "hook-create", automation })} />;
   return <>
@@ -56,7 +56,7 @@ function HookWay({ automation }: { automation: Automation }) {
   const [shown, setShown] = useState(false);
   const [remaking, setRemaking] = useState(false);
   const [remade, setRemade] = useState(false);
-  const writeDisabled = useWriteDisabled();
+  const writeDisabled = useSendDisabled();
   const call = hookCall(automation.id);
   // The secret is the URL's last part: hidden, the rest still says where it goes.
   const hidden = url.data?.replace(/[^/]+$/, "••••••••••••");

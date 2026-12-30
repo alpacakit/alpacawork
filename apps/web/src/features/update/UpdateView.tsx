@@ -7,7 +7,6 @@ import { useTranslation } from "react-i18next";
 import { Switch } from "@/components/ui/switch";
 import { SettingList } from "@/components/settings/SettingList";
 import { SettingRow } from "@/components/settings/SettingRow";
-import { useWriteDisabled } from "@/data/queries";
 import { SettingFailure } from "@/components/settings/SettingReadFailure";
 import { FieldHint } from "@/components/ui/field";
 import { SettingSection } from "@/components/settings/SettingSection";
@@ -19,7 +18,7 @@ import { useReadFailure } from "@/components/ui/loadable";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
-import { useSteadySend } from "@/data/send-wait";
+import { useSendDisabled } from "@/data/send-wait";
 import { desktopShell } from "@/lib/desktop-shell";
 import { APP_VERSION } from "@/lib/app-version";
 import { formatNoticeTime } from "@/domain/time";
@@ -184,7 +183,7 @@ function ServerUpdateSettings({ desktop }: { desktop: boolean }) {
   const { card, automatic } = useUpdatePresentation();
   const status = useUpdateStatusRead(), statusFailure = useReadFailure(status);
   const sending = useUpdateLocal((local) => local.sending), chosen = useUpdateLocal((local) => local.automatic);
-  const { disabled } = useSteadySend(useWriteDisabled());
+  const disabled = useSendDisabled();
   const skills = useSkills().data?.skills;
   const next = card.kind !== "withdrawn" && card.kind !== "reload" && "version" in card ? card.version : null;
   // The release review names the candidate's targets. Otherwise show the ones the installation record lists.
