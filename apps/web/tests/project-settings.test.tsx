@@ -645,6 +645,26 @@ test("a project follows the workspace until it decides a setting itself; its cho
   await waitFor(() => expect(fetcher.scoped.sets[1]).toEqual({ project: PROJECT_TASK, expectedRevision: 1, values: { "push.done": null } }));
 });
 
+test("a setting overridden elsewhere while its settings are open does not say a reset waits for a save", async () => {
+  const fetcher = serve([written(goal("# Goal\n", SAVED_1))]);
+  useDialogStore.getState().openProject(PROJECT_TASK);
+  const data = screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }));
+  const screenOf = (shown: typeof data) => <TestWorkspace data={shown}><ProjectDialog /><Toaster /></TestWorkspace>;
+  const { rerender } = render(screenOf(data));
+  await waitFor(() => expect(body()?.value).toBe("# Goal"));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Notifications" }), { button: 0, ctrlKey: false });
+  const row = () => document.querySelector('[data-scoped-setting="push.done"]')?.closest("[data-slot=setting-row]");
+  await waitFor(() => expect(row()).toBeTruthy());
+  fetcher.scoped.reply("/api/commands/scoped-settings/set", { body: JSON.stringify({ project: PROJECT_TASK, expectedRevision: 0, values: { "push.done": true } }) });
+  const reads = () => fetcher.mock.calls.filter(([url]: unknown[]) => String(url).includes("/api/commands/scoped-settings/get")).length;
+  const before = reads();
+  rerender(screenOf({ ...data, info: { ...data.info, scopedSettingsRevisions: { [PROJECT_TASK]: 1 } } }));
+  await waitFor(() => expect(reads()).toBeGreaterThan(before));
+  await act(async () => { await new Promise(done => setTimeout(done)); });
+  expect(row()!.querySelector("[data-setting-origin]")).toBeNull();
+  expect(save().disabled).toBe(true);
+});
+
 test("what is typed in a project's settings and the tab it is on stay when the screen turns narrow and wide again", async () => {
   serve([written(goal("# Goal\n", OPEN))]);
   const width = narrowScreen(false);

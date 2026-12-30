@@ -3,7 +3,7 @@ import { clearedModelOrder, emptyModelOrder, modelOrderKey, modelRuleId, type Mo
 import { readServerAgents } from '../src/features/panels/server-agent-draft';
 import { rulesUsingAgent } from '../src/features/panels/agent-model-draft';
 import { launched } from '../src/features/panels/ai-stack-draft';
-import { draftOf, identifyNewWork, modelOrderPreview, modelTable, nextDraftWork, orderChanges, renumberNewWork, serialize, type Draft, type RowDraft } from '../src/features/panels/model-draft';
+import { draftOf, identifyNewWork, modelOrderPreview, modelTable, nextDraftWork, orderChanges, renumberNewWork, sameOrder, serialize, type Draft, type RowDraft } from '../src/features/panels/model-draft';
 import { resetModelDrafts, restorationDrafts, stageDrafts, stageModelRemoval, undoStage, type Drafts } from '../src/features/panels/model-settings-stage';
 
 const agentsText = `agents:
@@ -133,6 +133,17 @@ test('a version says what it changed against the one before', () => {
   expect(told([high, b, medium], [medium, b, high])).toEqual([0, 0, '', true]);
   expect(told([high, b], [b, medium])).toEqual([0, 0, 'high>medium', true]);
 
+});
+
+test('two orders are the same only when they also hold for as long, whichever of them ends', () => {
+  const order = (more: object = {}) => ({ ...draftOf(modelOrderKey(null), undefined, {
+    content: { ...emptyModelOrder, prefix: [{ agent: 'claude' }] } as never, state: 'normal', expiresAt: null, trial: null }), ...more });
+  const until = (day: number) => order({ state: 'temporary', until: `2026-12-${day}T00:00:00Z` });
+  expect(sameOrder(order(), order(), [])).toBe(true);
+  expect(sameOrder(until(18), until(18), [])).toBe(true);
+  expect(sameOrder(order(), until(18), [])).toBe(false);
+  expect(sameOrder(until(18), order(), [])).toBe(false);
+  expect(sameOrder(until(18), until(19), [])).toBe(false);
 });
 
 test('an AI an unsaved order excludes is not the one it starts from', () => {

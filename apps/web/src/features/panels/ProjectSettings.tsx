@@ -96,7 +96,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
   const fields = draft.fields ?? [];
   const scoped = draft.scoped ?? base.draft.scoped;
   const unreadable = unreadableLimits(scoped);
-  const scopedRows = { resolved: scopedQuery.data?.settings ?? {}, projects, draft: scoped,
+  const scopedRows = { resolved: scopedQuery.data?.settings ?? {}, projects, draft: scoped, saved: base.draft.scoped,
     onChange: (next: typeof scoped) => form.setValue("scoped", next, { shouldDirty: true }) };
   // A project at the top inherits the app's default fields; one inside another, what that project uses.
   const inheritedFields = project.parentId === null ? [...DEFAULT_SCHEMA] : above.data?.fields;

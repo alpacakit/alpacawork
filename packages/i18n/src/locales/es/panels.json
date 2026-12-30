@@ -1351,7 +1351,7 @@
     "saved": "Se guardaron los modelos",
     "onlyRow": "Fila solo de este proyecto",
     "onlyTarget": "IA asignada solo en este proyecto",
-    "otherwiseDiffers": "{{value}} (otros ajustes son distintos)",
+    "otherwiseDiffers": "{{value}} (hay otros ajustes distintos)",
     "withFallback": "{{first}}; si no está disponible: {{models}}",
     "withoutFallback": "{{first}}, sin alternativa definida"
   }

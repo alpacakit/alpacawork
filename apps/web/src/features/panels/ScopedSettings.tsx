@@ -20,7 +20,7 @@ import { SCOPED_LIMIT_KEYS, readScopedLimit, useSaveScopedSettings, useScopedSet
 import type { WorkspaceInfo } from "@/data/types";
 import { problemText } from "@/features/forms/problem-text";
 import { cn } from "@/lib/utils";
-import { scopedDraft, type ScopedDraft } from "./settings-draft";
+import type { ScopedDraft } from "./settings-draft";
 
 type Projects = WorkspaceInfo["projects"];
 type Resolved = ScopedSettingsResult["settings"];
@@ -55,19 +55,20 @@ function useShownValue() {
     return value === 0 ? t("panels:settings.scoped.shown.unlimited") : t("panels:settings.scoped.shown.run_minutes", { value });
   };
 }
-type ProjectRows = { resolved: Resolved; projects: Projects; draft: ScopedDraft; onChange: (next: ScopedDraft) => void };
+/** `saved`: what the draft is saved over, so a row says a reset waits for a save exactly when there is one to make. */
+type ProjectRows = { resolved: Resolved; projects: Projects; draft: ScopedDraft; saved: ScopedDraft; onChange: (next: ScopedDraft) => void };
 
 /**
  * One setting of a project, read and written the same way whatever its control. `value` is the one in effect as the
  * control takes it. `write` keeps a value as the project's own, also one equal to the value above; null follows the scope above.
  */
-function useProjectSetting(settingKey: ScopedSettingKey, { resolved, projects, draft, onChange }: ProjectRows) {
+function useProjectSetting(settingKey: ScopedSettingKey, { resolved, projects, draft, saved: savedDraft, onChange }: ProjectRows) {
   const name = useScopedSettingName()(settingKey), shown = useShownValue(), aboveWords = useAboveWords();
   const id = scopedFieldId(settingKey), own = draft[settingKey], setting = resolved[settingKey];
   const above = setting?.inherited?.value ?? scopedSettingDefaults[settingKey];
   const source = setting?.inherited?.source;
   const project = source && source.kind !== "global" ? projects.find(({ id }) => id === source.project)?.title ?? source.project : null;
-  const saved = scopedDraft(resolved)[settingKey];
+  const saved = savedDraft[settingKey];
   const write = (next: ScopedDraft[ScopedSettingKey]) => onChange({ ...draft, [settingKey]: next });
   const overriding = (value: ScopedDraft[ScopedSettingKey]) => aboveWords(project, shown(settingKey, above), String(value) === String(above));
   const line = { id: `${id}-origin`, focusId: id };

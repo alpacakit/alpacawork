@@ -1330,7 +1330,7 @@
     "worksHint": "Choose the models each kind of work uses.",
     "saved": "Models saved",
     "onlyRow": "Row only in this project",
-    "onlyTarget": "AI set only in this project",
+    "onlyTarget": "AI assigned only in this project",
     "otherwiseDiffers": "{{value}} (other settings differ)",
     "withFallback": "{{first}}, if unavailable: {{models}}",
     "withoutFallback": "{{first}}, no fallback set"
