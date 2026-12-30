@@ -7,7 +7,7 @@ const address = byId('address');
 const addressMessage = byId('address-message');
 const form = byId('remote');
 const connect = byId('connect');
-const progress = byId('progress');
+const steps = [...byId('steps').children];
 const cancel = byId('cancel');
 const language = byId('language');
 const theme = byId('theme');
@@ -97,18 +97,19 @@ function showFailure(reason) {
   show('failed');
 }
 
-const steps = { download: 42, install: 67, setup: 90 };
+/** Marks the steps before `step` done and `step` under way. The installer skips what an earlier run finished. */
+function showStep(step) {
+  const at = steps.findIndex(item => item.dataset.step === step);
+  steps.forEach((item, index) => { item.dataset.state = index < at ? 'done' : index === at ? 'doing' : 'waiting'; });
+  byId('step').textContent = text[step] ?? '';
+}
 
 async function install() {
   const previous = current;
-  progress.removeAttribute('value');
-  byId('step').textContent = '';
+  showStep();
   cancel.disabled = false;
   show('installing');
-  const result = await shell.installLocal(locale, (step) => {
-    progress.value = steps[step];
-    byId('step').textContent = text[step];
-  }).catch(() => 'other');
+  const result = await shell.installLocal(locale, showStep).catch(() => 'other');
   if (result === 'busy') {
     show(previous);
     return;
