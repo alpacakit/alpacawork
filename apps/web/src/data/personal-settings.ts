@@ -10,7 +10,7 @@ import { createApi, retryOf } from './client';
 import { onlineManager } from '@tanstack/react-query';
 import { queryClient } from './query-client';
 import { resources, fetchAcceptedResource, acceptPersonalRead, captureResourceRead, admitResourceRead, confirmPersonalRead, readState, sameReadScope, liveRead } from './resources';
-import { canSendWrites, feedOutOfReach, useConnection } from './connection';
+import { canSendWrites, feedOpening, feedOutOfReach, useConnection, waitUntil } from './connection';
 import { notify, recordFailure } from '@/lib/notify';
 import { useReloadHolds } from '@/features/update/reload-holds';
 import { confirmWriteIntent, conflictWriteIntent, intentKey, intentKeyParts, isLiveWrite, resetWriteIntent, submitWriteIntent, useWriteIntentStore } from './write-intent';
@@ -55,13 +55,12 @@ export function notifyUnsaved(key: string, issue: 'conflict' | 'error' | 'unsent
 }
 /** The last save asked for. Every setting is saved against one revision, so they go one at a time, in the order chosen. */
 let last: Promise<unknown> | undefined;
-/** How long a save that waited for an earlier one waits for the settings to be read again before it is refused. */
-const SETTLE_MS = 10_000;
 /**
- * Runs `save` after the saves asked for before it. A choice belongs to the read session it was made in (the workspace
- * and read scope then shown): `done` is called as soon as that session is left (seen at any index change), and when
- * the save ends. One that waited is sent only in that same session: a restore, a root change or a cleared and recreated
- * read since refuses it, so an old screen's choice never becomes a new write in another scope.
+ * Runs `save` after the saves asked for before it, and once a connection being opened is there to send it. A choice
+ * belongs to the read session it was made in (the workspace and read scope then shown): `done` is called as soon as
+ * that session is left (seen at any index change), and when the save ends. One that waited is sent only in that same
+ * session: a restore, a root change or a cleared and recreated read since refuses it, so an old screen's choice never
+ * becomes a new write in another scope.
  */
 function inTurn(save: () => Promise<boolean>, done: () => void): Promise<boolean> {
   const boundary = captureReadBoundary(queryClient);
@@ -71,7 +70,7 @@ function inTurn(save: () => Promise<boolean>, done: () => void): Promise<boolean
     left = true;
     done();
   });
-  const earlier = last;
+  const earlier = last ?? (feedOpening() ? Promise.resolve() : undefined);
   const run = earlier
     ? earlier.then(settled, settled).then(() => left || !sameReadSession(queryClient, boundary) ? false : save())
     : save();
@@ -87,15 +86,9 @@ function inTurn(save: () => Promise<boolean>, done: () => void): Promise<boolean
   }).catch(() => undefined);
   return run;
 }
-/** After an earlier save: until the settings are read again and may be written (refused by the save itself otherwise). */
-function settled() {
-  const ready = () => { const state = personalSnapshot(); return state.status === 'ready' && state.fresh; };
-  if (ready()) return Promise.resolve();
-  return new Promise<void>((resolve) => {
-    const stop = subscribePersonal(() => { if (ready()) { stop(); clearTimeout(timer); resolve(); } });
-    const timer = setTimeout(() => { stop(); resolve(); }, SETTLE_MS);
-  });
-}
+const settingsReady = () => { const state = personalSnapshot(); return state.status === 'ready' && state.fresh; };
+/** Until the settings are read again and may be written (refused by the save itself otherwise). */
+const settled = () => waitUntil(settingsReady, subscribePersonal);
 const controls = createStore<PersonControl>((set) => {
   const get = () => personalSnapshot();
   return {

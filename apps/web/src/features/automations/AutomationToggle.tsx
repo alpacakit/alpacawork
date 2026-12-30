@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 import { Switch } from "@/components/ui/switch";
 import { ChangeReasonDialog } from "@/components/settings/ChangeReasonDialog";
 import { ApiError } from "@/data/client";
-import { useWriteDisabled } from "@/data/queries";
+import { useSendDisabled } from "@/data/send-wait";
 import { problemText } from "@/features/forms/problem-text";
 import { cn } from "@/lib/utils";
 import { useAutomationAct } from "./data";
@@ -38,7 +38,7 @@ export function AutomationToggle({ automation, variant, brief, onNeedSetup }: {
 }) {
   const { t, i18n } = useTranslation("automations");
   const switchId = useId();
-  const writeDisabled = useWriteDisabled();
+  const writeDisabled = useSendDisabled();
   const act = useAutomationAct({ errorToast: false });
   const [asking, setAsking] = useState<"enable" | "disable" | null>(null);
 

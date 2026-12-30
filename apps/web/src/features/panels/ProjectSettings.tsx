@@ -12,6 +12,7 @@ import { ChangeReasonField } from "@/components/settings/ChangeReasonField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { useSteadySend } from "@/data/send-wait";
 import { notify } from "@/lib/notify";
 import { DEFAULT_SCHEMA, MAX_PROJECT_ALIAS_LENGTH, SCOPED_SETTING_KEYS } from "@alpacawork/contract";
 import { useFieldCatalog, useTaskSchema } from "@/data/fields";
@@ -63,6 +64,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
   const discard = () => { form.reset(undefined, { keepErrors: form.blocked }); setReason(""); setPolicyProblem(null); };
   useSettingsDraft({ dirty, busy: isSubmitting || pending, tabs: PROJECT_DRAFT_TABS, discard });
   const draft = useWatch({ control: form.control }) as ProjectDraft;
+  const steady = useSteadySend(writeDisabled, () => draft);
   const policyChanged = base !== null && isPolicyChanged(base.draft.policy, draft.policy ?? "");
   const approvalChanged = base !== null && draft.scoped !== undefined && draft.scoped[APPROVAL] !== base.draft.scoped[APPROVAL];
   const showReason = policyChanged || approvalChanged;
@@ -157,8 +159,8 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
       <SettingsActions status={fix || status}
         issues={issues && <SettingsSaveError checkKey={checkKey} form={form} reread={reread} unconfirmed={unconfirmed} unproven={unproven} disabled={isSubmitting || pending} />}>
         <Button variant="outline" disabled={!dirty || saving} onClick={discard}>{t("settings.discard")}</Button>
-        <SubmitButton form={form} disabled={!dirty || writeDisabled || saving || blocked || unreadable.length > 0}
-          label={t("settings.server.save")} onClick={() => void form.save()} />
+        <SubmitButton form={form} disabled={!dirty || steady.disabled || saving || blocked || unreadable.length > 0}
+          label={t("settings.server.save")} onClick={steady.press(() => void form.save())} />
       </SettingsActions>
     </div>, actions)}
   </FormProvider>;

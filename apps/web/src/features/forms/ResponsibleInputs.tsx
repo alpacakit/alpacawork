@@ -121,7 +121,7 @@ function ResponsibleFields({ task }: { task: Task }) {
     <InputSection data-responsible-section onDismiss={closeInput}>
       <InlineForm submitLabel={responsible ? t("responsibleForm.change") : t("responsibleForm.decide")}
         error={(intent.failure && formProblemText(intent.failure))}
-        pending={intent.status === "pending"} disabled={denied || form.blocked || intent.blocked || intent.status === "unconfirmed" || intent.status === "conflict"} onSubmit={() => void form.save()} onCancel={closeInput}
+        pending={intent.status === "pending"} blocked={denied} written={() => JSON.stringify([form.getValues(), agent.selected])} disabled={form.blocked || intent.blocked || intent.status === "unconfirmed" || intent.status === "conflict"} onSubmit={() => void form.save()} onCancel={closeInput}
         note={responsible ? t("responsibleForm.replaceNote", { name: placementAgentLabel(responsible, people) }) : undefined}>
         <FieldSet legend={t("responsibleForm.legend")} className="gap-0 text-sm">
           {members.map((member) => (

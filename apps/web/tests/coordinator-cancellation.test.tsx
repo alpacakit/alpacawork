@@ -311,7 +311,7 @@ test('device queued cancellation remains available offline and sends no HTTP', a
   try {
     act(() => { useConnection.setState({ offline: true }); });
     const buttons = screen.getAllByRole<HTMLButtonElement>('button', { name: '取り消す' }), local = buttons[buttons.length - 1]!;
-    expect(buttons[0]!.disabled).toBe(true);
+    await waitFor(() => expect(buttons[0]!.disabled).toBe(true), { timeout: 2000 });
     expect(local.disabled).toBe(false); fireEvent.click(local);
     expect(useDraftStore.getState().entries[outgoingKey(root, id)]).toBeUndefined();
     expect(useDraftStore.getState().entries[outgoingKey(root, head)]).toBeTruthy();

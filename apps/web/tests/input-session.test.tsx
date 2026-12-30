@@ -19,7 +19,7 @@ const show = (strict = false) => {
   render(<Wrapper><QueryClientProvider client={queryClient}>
     <div data-input-view="T9"><button>Retry same Task</button><button onClick={() => openInput({ form: 'move', taskId: 'T9' })}>Change parent</button></div>
     <div data-input-view="T8"><button>Another Task view</button></div>
-    <InputSection onDismiss={outside}><InlineForm submitLabel="Save" error={undefined} pending={false} onSubmit={() => {}} onCancel={closeInput}><textarea defaultValue="kept draft" /></InlineForm></InputSection>
+    <InputSection onDismiss={outside}><InlineForm submitLabel="Save" error={undefined} pending={false} written={() => ""} onSubmit={() => {}} onCancel={closeInput}><textarea defaultValue="kept draft" /></InlineForm></InputSection>
     <button>Outside</button>
   </QueryClientProvider></Wrapper>);
   return outside;
@@ -87,7 +87,7 @@ function AwaitingInput({ ready, choiceVisible = true }: { ready: boolean; choice
     if (!focusOpeningForm(form.current)) title.current?.focus();
   } }));
   return <OpeningForm value={form}><h2 ref={title} tabIndex={-1}>Waiting title</h2>{choiceVisible && <button>Later choice</button>}
-    {ready && <InlineForm submitLabel="Save" error={undefined} pending={false} onSubmit={() => {}}><textarea defaultValue="kept draft" /></InlineForm>}
+    {ready && <InlineForm submitLabel="Save" error={undefined} pending={false} written={() => ""} onSubmit={() => {}}><textarea defaultValue="kept draft" /></InlineForm>}
   </OpeningForm>;
 }
 for (const strict of [false, true]) for (const arrival of ['ready-first', 'waiting-first', 'later-choice', 'ready-later-choice'] as const)

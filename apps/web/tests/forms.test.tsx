@@ -416,11 +416,11 @@ test('report openers stay available while reconnecting, but sending and unavaila
   const anchor = document.querySelector<HTMLButtonElement>('[data-state-anchor]')!;
   expect(anchor.disabled).toBe(false);
   fireEvent.change(reportMemoField(), { target: { value: 'Prepared while reconnecting' } });
-  expect(submit('Update').disabled).toBe(true);
+  await waitFor(() => expect(submit('Update').disabled).toBe(true), { timeout: 2000 });
   await act(async () => { fireEvent.submit(reportMemoField().closest('form')!); });
   expect(reports).toEqual([]);
   await act(async () => { useConnection.setState({ state: 'live', offline: false }); });
-  expect(submit('Update').disabled).toBe(false);
+  await waitFor(() => expect(submit('Update').disabled).toBe(false));
   fireEvent.click(submit('Update'));
   await waitFor(() => expect(reports).toHaveLength(1));
   expect(reports[0]).toMatchObject({ task: task.id, expectedTaskHash: task.hash, description: 'Prepared while reconnecting' });

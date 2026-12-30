@@ -12,7 +12,7 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Tag } from "@/components/ui/tag";
 import { ChangeReasonField, changeReasonText } from "@/components/settings/ChangeReasonField";
 import { errorText } from "@/data/client";
-import { useWriteDisabled } from "@/data/queries";
+import { useSendDisabled } from "@/data/send-wait";
 import { formatLogTime } from "@/domain/time";
 import { automationAddress } from "@/domain/viewer-target";
 import { notify } from "@/lib/notify";
@@ -57,7 +57,7 @@ export function RestoreDrawer({
   const open = request !== null;
   const planQuery = useRestorePlan(request);
   const apply = useRestoreApply();
-  const writeDisabled = useWriteDisabled();
+  const writeDisabled = useSendDisabled();
   const projectNames = useProjectNames();
 
   const [selectedSeqs, setSelectedSeqs] = useState<Set<number>>(() => new Set());
@@ -164,7 +164,7 @@ export function RestoreDrawer({
   );
 
   return (
-    <Drawer open onOpenChange={(next) => { if (!next && !apply.isPending) onClose(); }}>
+    <Drawer open sending={apply.isPending} onOpenChange={(next) => { if (!next) onClose(); }}>
       <DrawerContent side="end" data-change-restore-drawer>
         <header className="flex flex-none items-start justify-between gap-2 border-b border-line px-pane pt-4 pb-3">
           <div className="flex min-w-0 flex-1 flex-col gap-1">

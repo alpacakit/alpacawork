@@ -20,10 +20,12 @@ import { TAB, TAB_ROW, TabLabel, TabMarker } from "@/components/ui/tabs";
 import { SheetScrollRoom } from "@/components/ui/bottom-sheet";
 import { inlineNodes, nodeWords } from "@/domain/markdown";
 import { groupOf } from "@/domain/automations";
+import { useStayWhileSending } from "@/lib/close-on-back";
 import { useGivenUp } from "@/lib/line-room";
 import { cn } from "@/lib/utils";
 import { syncScrolled, watchScrollEdge } from "@/lib/scroll-edge";
-import { useProjects, useWriteDisabled } from "@/data/queries";
+import { useProjects } from "@/data/queries";
+import { useSendDisabled } from "@/data/send-wait";
 import { useNow } from "@/state/clock";
 import { formatCalendarDate, formatClock, formatLogTime } from "@/domain/time";
 import { closeAutomationRun, closeReaderStep } from "@/state/history-step";
@@ -333,7 +335,7 @@ function DeleteSection({ automation, onDeleted }: { automation: Automation; onDe
   const { t } = useTranslation("automations");
   const [asking, setAsking] = useState(false);
   const remove = useAutomationAct({ errorToast: false });
-  const writeDisabled = useWriteDisabled();
+  const writeDisabled = useSendDisabled();
   const confirm = (reason: string) => remove.mutate({ act: "delete", automation, reason }, { onSuccess: () => {
     setAsking(false);
     if (onDeleted) onDeleted();
@@ -459,7 +461,7 @@ function NewVersion({ id, latest, base }: { id: string; latest: Version; base: N
 function AwaitingBand({ automation, live, onRead }: { automation: Automation; live: Version; onRead: () => void }) {
   const { t } = useTranslation("automations");
   const act = useAutomationAct();
-  const writeDisabled = useWriteDisabled();
+  const writeDisabled = useSendDisabled();
   const busy = useAutomationBusy(automation.id);
   const latest = automation.latest;
   const [always, setAlways] = useState(false);
@@ -475,7 +477,6 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
     act.mutate({ act: always ? "enable-without-review" : "enable", automation, reason: changeReasonText(reason) });
   };
   const closeDiscard = () => {
-    if (busy) return;
     setDiscarding(false);
     setDiscardReason("");
     act.reset();
@@ -491,7 +492,7 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
       <Button data-automation-band-act disabled={writeDisabled || busy} onClick={enable}>{t(needsBand ? "band.checkVersion" : "band.switchVersion")}</Button>
       <Button variant="outline" data-automation-discard disabled={writeDisabled || busy}
         onClick={() => { act.reset(); setDiscardReason(""); setDiscarding(true); }}>{t("band.discard")}</Button>
-      {discarding && <Dialog open onOpenChange={open => { if (!open) closeDiscard(); }}>
+      {discarding && <Dialog open sending={busy} onOpenChange={open => { if (!open) closeDiscard(); }}>
         <DialogContent data-automation-discard-confirm>
           <DialogHeading title={t("discard.title")} />
           <DialogBody>
@@ -540,10 +541,11 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
   const { t, i18n } = useTranslation("automations");
   const act = useAutomationAct();
   const busy = useAutomationBusy(automation.id);
-  const writeDisabled = useWriteDisabled();
+  const writeDisabled = useSendDisabled();
   const latest = automation.latest;
   const missing = missingDestination(latest);
   const [reason, setReason] = useState("");
+  useStayWhileSending(busy && !!onBack);
   const held = writeDisabled || busy || missing;
   const intents = latest.preview?.intents ?? [], changes = changesTexts(t, latest.facts.when, i18n.language);
   const block = missing ? t("band.destinationsMissing") : null;
@@ -559,7 +561,7 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
     </BandActs>
   </div>;
   return <BandFrame data-automation-band="before-on" title={base ? <NewVersionTitle version={latest} /> : t("band.beforeTitle")}
-    action={onBack && <Button variant="outline" data-automation-band-back onClick={onBack}>{t("cancel")}</Button>}>
+    action={onBack && <Button variant="outline" data-automation-band-back disabled={busy} onClick={onBack}>{t("cancel")}</Button>}>
     {base && <NewVersion id={automation.id} latest={latest} base={base} />}
     <SummaryGrid stackOnNarrow className="my-2 text-sm empty:hidden">
       {missing && latest.facts.outside.length > 0 && <Fact name={t("about.destinations")}><DestinationRows automation={automation} names={latest.facts.outside} onEnter={enter} /></Fact>}
@@ -641,7 +643,7 @@ function EditApprovalSection({ automation }: { automation: Automation }) {
   const labelOf = (value: AutomationApprovalSettingInput) => choices.find(([key]) => key === value)?.[1] ?? value;
   const act = useAutomationAct({ errorToast: false });
   const busy = useAutomationBusy(automation.id);
-  const writeDisabled = useWriteDisabled();
+  const writeDisabled = useSendDisabled();
   const [pending, setPending] = useState<AutomationApprovalSettingInput | null>(null);
   const id = `automation-approval-${automation.id}`;
   return <section data-automation-approval data-edit-approval={automation.editApproval.effective} data-edit-approval-setting={saved}
@@ -770,7 +772,7 @@ function CodePane({ automation }: { automation: Automation }) {
   const switchable = shown && digest !== latest.digest && digest !== live?.digest;
   const files = useVersionFiles(automation.id, digest, true);
   const act = useAutomationAct({ errorToast: false });
-  const writeDisabled = useWriteDisabled(), busy = useAutomationBusy(automation.id);
+  const writeDisabled = useSendDisabled(), busy = useAutomationBusy(automation.id);
   const [switching, setSwitching] = useState(false);
   const path = files.data?.some(each => each.path === file) ? file : files.data?.[0]?.path;
   const text = files.data?.find(each => each.path === path)?.text;

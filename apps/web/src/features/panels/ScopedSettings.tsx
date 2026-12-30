@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { SCOPED_PUSH_KEYS, scopedSettingDefaults, type ScopedSettingChanges, type ScopedSettingKey, type ScopedSettingValue,
+import { SCOPED_PUSH_KEYS, scopedSettingDefaults, type ScopedSettingKey, type ScopedSettingValue,
   type ScopedSettingsResult } from "@alpacawork/contract";
 import { ChangeReasonDialog } from "@/components/settings/ChangeReasonDialog";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
@@ -13,8 +12,8 @@ import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { useWriteDisabled } from "@/data/queries";
-import { SCOPED_LIMIT_KEYS, readScopedLimit, useSaveScopedSettings, useScopedSettings, type ScopedLimitKey } from "@/data/scoped-settings";
+import { SCOPED_LIMIT_KEYS, readScopedLimit, replacedValue, useChosenOver, useSaveWorkspaceSettings, useScopedSettings, useWorkspaceValue, type ChosenOver, type ScopedLimitKey } from "@/data/scoped-settings";
+import { useSendDisabled } from "@/data/send-wait";
 import type { WorkspaceInfo } from "@/data/types";
 import { followLabel } from "@/features/automations/approval-data";
 import { problemText } from "@/features/forms/problem-text";
@@ -156,26 +155,13 @@ export function ProjectBehaviorRows({ toFix, onFixShown, ...props }: ProjectRows
 }
 
 /**
- * The workspace's own values, each saved as it is changed, against the revision last read. One save runs at a time:
- * the rows wait for it, so the next is sent with the revision it answered. No line comes under a row while it is saved:
- * it would move everything below.
+ * The workspace's own values, each saved as it is changed. What is on its way is the saves' own (useSaveWorkspaceSettings):
+ * a control shows it and stays usable. No line comes under a row while it is saved: it would move everything below.
  */
 function useWorkspaceScoped() {
   const query = useScopedSettings(null);
-  const send = useSaveScopedSettings();
-  const denied = useWriteDisabled();
-  const save = useMutation({
-    mutationFn: ({ values, reason }: { values: ScopedSettingChanges; reason?: string }) =>
-      send({ project: null, expectedRevision: query.data!.revision, values, reason }, crypto.randomUUID()),
-    // Refused for a change made elsewhere: what is shown is read again.
-    onError: () => void query.refetch(),
-  });
-  /** The value in effect, or the one being saved while its save runs. */
-  const shown = <Key extends ScopedSettingKey>(key: Key) => {
-    const sending = save.isPending ? save.variables.values[key] : undefined;
-    return (sending ?? query.data?.settings[key]?.effective ?? scopedSettingDefaults[key]) as (typeof scopedSettingDefaults)[Key];
-  };
-  return { query, save, shown, denied, locked: denied || save.isPending || !query.data };
+  const denied = useSendDisabled();
+  return { query, shown: useWorkspaceValue(query.data), denied };
 }
 type WorkspaceScoped = ReturnType<typeof useWorkspaceScoped>;
 
@@ -189,13 +175,13 @@ function ScopedReadState({ scoped, rows }: { scoped: WorkspaceScoped; rows: numb
 /** Settings' Notifications: what every project's tasks tell the person of, unless the project decides otherwise. */
 export function WorkspacePushRows() {
   const { t } = useTranslation("panels");
-  const scoped = useWorkspaceScoped();
+  const scoped = useWorkspaceScoped(), save = useSaveWorkspaceSettings(scoped.query.data);
   if (!scoped.query.data) return <ScopedReadState scoped={scoped} rows={SCOPED_PUSH_KEYS.length} />;
   return <>{SCOPED_PUSH_KEYS.map((key) => {
     const id = `setting-${key.replace(".", "-")}`, label = t(PUSH_LABEL[key]);
     return <SettingRow key={key} id={id} label={label}>
-      <Switch id={id} aria-label={label} checked={scoped.shown(key)} disabled={scoped.locked}
-        onCheckedChange={(value) => scoped.save.mutate({ values: { [key]: value } })} />
+      <Switch id={id} aria-label={label} checked={scoped.shown(key)} disabled={scoped.denied}
+        onCheckedChange={(value) => save.mutate({ values: { [key]: value } })} />
     </SettingRow>;
   })}</>;
 }
@@ -216,74 +202,73 @@ export function WorkspaceBehaviorRows() {
 /** Whether a new version of an automation waits for the person, for every project; a change asks for its reason. */
 function WorkspaceApprovalRow({ scoped }: { scoped: WorkspaceScoped }) {
   const { t } = useTranslation(["panels", "automations"]);
-  const { save } = scoped;
-  const [pending, setPending] = useState<"manual" | "auto" | null>(null);
-  const current = scoped.query.data?.settings[APPROVAL]?.effective ?? scopedSettingDefaults[APPROVAL];
+  const save = useSaveWorkspaceSettings(scoped.query.data);
+  const [change, setChange] = useState<{ from: "manual" | "auto"; to: "manual" | "auto" } | null>(null);
+  const current = scoped.shown(APPROVAL);
   const label = t("automations:approval.globalLabel");
   return <SettingRow id="setting-automation-edit-approval" label={label} hint={t("automations:approval.globalHint")}>
-    <span data-global-automation-approval={current}>
-      <Switch id="setting-automation-edit-approval" aria-label={label} checked={current === "manual"} disabled={scoped.locked}
+    <span data-global-automation-approval={scoped.query.data?.settings[APPROVAL]?.effective}>
+      <Switch id="setting-automation-edit-approval" aria-label={label} checked={current === "manual"} disabled={scoped.denied}
         onCheckedChange={(on) => {
           const next = on ? "manual" : "auto";
           if (next === current) return;
           save.reset();
-          setPending(next);
+          setChange({ from: current, to: next });
         }} />
     </span>
-    {pending && <ChangeReasonDialog
+    {change && <ChangeReasonDialog
       title={t("automations:approval.globalDialogTitle")}
-      description={<p className="m-0 text-sm text-muted">{t(`automations:approval.${current}`)} → {t(`automations:approval.${pending}`)}</p>}
+      description={<p className="m-0 text-sm text-muted">{t(`automations:approval.${change.from}`)} → {t(`automations:approval.${change.to}`)}</p>}
       confirmLabel={t("automations:approval.dialogConfirm")} cancelLabel={t("automations:cancel")}
       pending={save.isPending} error={save.isError ? problemText(save.error) : undefined}
-      dialogData={{ "data-global-automation-approval-confirm": pending }}
+      dialogData={{ "data-global-automation-approval-confirm": change.to }}
       confirmData={{ "data-global-automation-approval-confirm-yes": "" }}
-      onCancel={() => { save.reset(); setPending(null); }}
-      onConfirm={(reason) => save.mutate({ values: { [APPROVAL]: pending }, reason }, { onSuccess: () => setPending(null) })} />}
+      onCancel={() => { save.reset(); setChange(null); }}
+      onConfirm={(reason) => save.mutate({ values: { [APPROVAL]: change.to }, reason }, { onSuccess: () => setChange(null) })} />}
   </SettingRow>;
 }
 
 /**
- * A limit for every project. The box shows the saved value until it is typed in; what is typed stays until it is
- * saved, also when the save is refused, and the row says why it is not saved. What is typed replaces the value it was
- * typed over (`over`): once that value is changed elsewhere nothing is sent until the person reads the new one.
+ * A limit for every project. The box shows the value saved, or on its way, until it is typed in; what is typed stays
+ * until it is sent, and comes back when its save is refused, the row saying why it is not saved. What is typed replaces
+ * the value it was typed over (`over`): once that value is changed elsewhere nothing is sent until the person reads the
+ * new one.
  */
 function WorkspaceLimitRow({ settingKey, scoped }: { settingKey: ScopedLimitKey; scoped: WorkspaceScoped }) {
   const { t } = useTranslation("panels");
-  const name = useScopedSettingName(), shown = useShownValue();
-  const { save } = scoped;
-  const saved = scoped.query.data?.settings[settingKey]?.effective ?? scopedSettingDefaults[settingKey];
+  const name = useScopedSettingName(), say = useShownValue();
+  const save = useSaveWorkspaceSettings(scoped.query.data);
+  const current = scoped.shown(settingKey), chosenOver = useChosenOver(scoped.query.data);
   const key = limitName(settingKey), id = `setting-${key.replaceAll("_", "-")}`;
   const box = useRef<HTMLInputElement>(null);
-  const [edit, setEdit] = useState<{ text: string; over: number } | null>(null);
+  const [edit, setEdit] = useState<{ text: string; over: ChosenOver } | null>(null);
   const [unreadable, setUnreadable] = useState(false);
-  const mine = save.variables !== undefined && settingKey in save.variables.values;
-  // Its own save answers the new value before the edit ends: that is no change made elsewhere.
-  const moved = edit !== null && edit.over !== saved && !save.isPending;
+  const moved = edit !== null && replacedValue(settingKey, edit.over) !== current;
   const commit = () => {
-    if (edit === null || moved || save.isPending) return;
+    if (edit === null || moved) return;
     const value = readScopedLimit(settingKey, edit.text);
     setUnreadable(value === null);
     if (value === null) return;
-    if (value === saved) setEdit(null);
-    else save.mutate({ values: { [settingKey]: value } }, { onSuccess: () => setEdit(null) });
+    setEdit(null);
+    if (value === current) return;
+    save.mutate({ values: { [settingKey]: value } }, { onError: () => setEdit(later => later ?? edit) });
   };
   const readLatest = () => { setEdit(null); setUnreadable(false); box.current?.focus(); };
-  const problem = moved ? t("settings.scoped.changedElsewhere", { value: shown(settingKey, saved) })
-    : unreadable ? t(`settings.scoped.problem.${key}`) : edit !== null && mine && save.isError ? problemText(save.error) : null;
+  const problem = moved ? t("settings.scoped.changedElsewhere", { value: say(settingKey, current) })
+    : unreadable ? t(`settings.scoped.problem.${key}`) : edit !== null && save.isError ? problemText(save.error) : null;
   return <SettingRow id={id} label={name(settingKey)}
     hint={t(`settings.scoped.workspaceHint.${key}`, { value: scopedSettingDefaults[settingKey] })}
     error={problem ? <>
       {t("settings.scoped.notSaved", { problem })}
       {moved && <Button variant="ref" className="ms-2 text-error decoration-current" onClick={readLatest}>{t("settings.server.reload")}</Button>}
     </> : undefined}>
-    {/* Read-only, not disabled, while a save runs: the box keeps the focus Enter was pressed in. */}
     <Input ref={box} id={id} type="number" min={0} step={settingKey === "limits.run_minutes" ? "any" : 1}
       inputMode={settingKey === "limits.run_minutes" ? "decimal" : "numeric"} aria-invalid={problem !== null}
-      disabled={scoped.denied} readOnly={save.isPending}
-      className={cn("w-24 text-right tabular-nums", REFUSED)} value={edit?.text ?? String(saved)} data-workspace-limit={settingKey}
+      disabled={scoped.denied}
+      className={cn("w-24 text-right tabular-nums", REFUSED)} value={edit?.text ?? String(current)} data-workspace-limit={settingKey}
       onChange={(event) => {
         const text = event.target.value;
-        setEdit((was) => ({ text, over: was?.over ?? saved }));
+        setEdit((was) => ({ text, over: was?.over ?? chosenOver(settingKey) }));
         if (readScopedLimit(settingKey, text) !== null) setUnreadable(false);
       }}
       onBlur={commit} onKeyDown={(event) => { if (event.key === "Enter") commit(); }} />
