@@ -2,6 +2,9 @@
 
 /* The right column: its panel and strip, sections, and the task tree standing in one. */
 
+/* Written on every frame as the hand scrolls back up (returnScroll): not inherited, so the cards are not restyled with the list. */
+@property --scroll-lent { syntax: "*"; inherits: false; }
+
 @layer components {
   /* The column and the phone sheet use the same card surface, including while loading. */
   [data-inbox] :is([data-inbox-widget], [data-inbox-widget-skeleton], [data-phone-link], [data-phone-skeleton]) {
