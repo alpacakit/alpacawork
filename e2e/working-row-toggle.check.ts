@@ -438,6 +438,26 @@ runningRunsTest('a check being checked half fills its circle and then becomes th
   expect(tops.some(top => top - tops[0]! > room * 0.1 && top - tops[0]! < room * 0.9), 'the details glide').toBe(true);
 });
 
+runningRunsTest('the overview heading keeps to one line as checks begin, so nothing under it shifts', async ({ page, runtime, scene }) => {
+  for (let id = 1; id <= 34; id++) {
+    scene.checkEvent(scene.single, id, { added: `Check ${id}` });
+    scene.checkEvent(scene.single, id, id > 4 ? { ok: 'Passes' } : { ng: 'Fails' });
+  }
+  for (const width of [1520, 1720]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(`${runtime.origin}/?agent=1&task=${scene.single}`);
+    const heading = page.locator('[data-inbox-widget="checklist"] [data-widget-caption]'), checking = heading.locator('[data-widget-checking]');
+    const height = () => heading.evaluate(el => el.getBoundingClientRect().height);
+    await expect(heading.locator('[data-widget-ng]')).toHaveText('NG 4');
+    const before = await height();
+    await scene.beginChecks('C1', 'C2');
+    await expect(checking).toHaveAttribute('title', 'Checking 2');
+    expect(await height(), `at ${width}px`).toBe(before);
+    for (const id of [1, 2]) scene.checkEvent(scene.single, id, { ng: 'Fails' });
+    await expect(checking).toHaveCount(0);
+  }
+});
+
 runningRunsTest('an NG looked at again keeps its name and its reason as they are while the new check begins and ends', async ({ page, runtime, scene }) => {
   for (let id = 1; id <= 3; id++) scene.checkEvent(scene.single, id, { added: `Pending check ${id}, in words that reach the end of a line` });
   const fail = (id: number) => scene.checkEvent(scene.single, id, { ng: 'The last column is cut' });

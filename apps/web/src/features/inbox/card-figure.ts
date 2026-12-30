@@ -34,6 +34,11 @@ export function saidOf(figure: Figure | undefined, of: FigureWord["of"], t: TFun
   return word && figureWord(word, t);
 }
 
+/** How many checks are being checked, in words and as the number alone, for a card that says it by its mark. */
+export function checkingOf(figure: Figure | undefined, t: TFunction<"ui">): { word: string; n: string } | undefined {
+  for (const said of figure?.says ?? []) if (said.of === "checking") return { word: figureWord(said, t), n: said.n };
+}
+
 const counted = (of: Counted, n: number): FigureWord[] => n > 0 ? [{ of, n: capCount(n) }] : [];
 
 /** The first count there is any of, in its colour, else how many of all are done. */

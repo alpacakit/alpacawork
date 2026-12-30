@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { CheckMark } from "@/components/ui/check-mark";
 import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { NewDot } from "@/components/ui/new-mark";
@@ -14,8 +15,8 @@ type DeskCardProps = {
   count?: ReactNode;
   /** How many of its checks fail, said after the count on a computer. */
   ng?: string;
-  /** How many of them are being checked now, said after that. */
-  checking?: string;
+  /** How many of them are being checked now, said after that: in words, and by their mark and number where the card is narrow. */
+  checking?: { word: string; n: string };
   /** Said in place of the count while the card stands folded on a computer. */
   brief?: ReactNode;
   /** It holds a record the reader has yet to see, which it says while folded, and unfolded too when none of its lines is that record. */
@@ -62,7 +63,14 @@ export function DeskCardFrame({ card, label, count, ng, checking, brief, fresh, 
               <span className="flex min-w-0 items-center gap-x-2 tabular-nums">
                 {counted !== undefined && <span data-widget-caption-count className="min-w-0 truncate">{counted}</span>}
                 {ng && <span data-widget-ng className="flex-none">{ng}</span>}
-                {checking && <span data-widget-checking className="flex-none">{checking}</span>}
+                {/* The words would take a second line in a narrow card, and the rows under it would shift as checks begin and end. */}
+                {checking && (
+                  <span data-widget-checking className="inline-flex flex-none items-center gap-1" title={checking.word}>
+                    <span className="hidden @max-[320px]/caption:inline-flex"><CheckMark look="checking" className="size-3" /></span>
+                    <span className="@max-[320px]/caption:sr-only">{checking.word}</span>
+                    <span aria-hidden="true" className="hidden @max-[320px]/caption:inline">{checking.n}</span>
+                  </span>
+                )}
               </span>
             )}
           </span>
@@ -85,7 +93,7 @@ export function DeskCardFrame({ card, label, count, ng, checking, brief, fresh, 
   const press = children ? fold : openTab;
   return (
     <section data-inbox-widget={card.key} data-motion-ground data-fold-surface="" aria-label={label} tabIndex={-1} className={cn("flex flex-col", GEAR_GIVES_WAY)}>
-      <div data-widget-caption className="grid flex-none items-center">
+      <div data-widget-caption className="@container/caption grid flex-none items-center">
         {press ? (
           <button type="button" data-widget-heading {...(children ? { "aria-expanded": !folded, "aria-controls": id } : { "data-widget-open": card.key })}
             data-active={active && !children || undefined} onClick={press} className="focus-inset grid cursor-pointer grid-cols-subgrid items-center text-start">

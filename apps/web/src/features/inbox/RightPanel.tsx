@@ -59,7 +59,7 @@ import { RightDock } from "./RightDock";
 import { DeskCardFrame, GEAR_GIVES_WAY, PressedBody } from "./DeskCard";
 import { useRightPeek } from "./right-peek";
 import { OverviewStrip } from "./OverviewStrip";
-import { checkFigure, childFigure, countFigure, figureWord, saidOf, waitFigure, type Figure } from "./card-figure";
+import { checkFigure, checkingOf, childFigure, countFigure, figureWord, saidOf, waitFigure, type Figure } from "./card-figure";
 import { OtherFiles } from "@/features/reader/files/OtherFiles";
 import { deliverableTurns, type TurnVersion } from "./deliverable-turns";
 import { DeliverableTurnList } from "./DeliverableTurnList";
@@ -1152,7 +1152,7 @@ function SummaryCard({ taskId, card, label, arrived, turn }: SummaryCardProps & 
   const checks = card.key === "checklist";
   const count = checks ? saidOf(card.figure, "ok", t) : card.count;
   return (
-    <DeskCard taskId={taskId} card={card} label={label} count={count} ng={saidOf(card.figure, "ng", t)} checking={saidOf(card.figure, "checking", t)}
+    <DeskCard taskId={taskId} card={card} label={label} count={count} ng={saidOf(card.figure, "ng", t)} checking={checkingOf(card.figure, t)}
       fresh={news.length > 0} unlisted={news.some(({ key }) => !lines.some(({ item }) => item.key === key))}
       gear={checks && <CheckCatalogButton taskId={taskId} />}>
       <SummaryLines taskId={taskId} summary={summary} arrived={(key) => arrived(card.key, key)} turn={turn} />
