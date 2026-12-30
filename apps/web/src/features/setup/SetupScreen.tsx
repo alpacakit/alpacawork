@@ -20,7 +20,7 @@ import { DisplayStep } from "./DisplayStep";
 import { AgentsStep } from "./AgentsStep";
 import { SkillsStep } from "./SkillsStep";
 import { ProjectStep } from "./ProjectStep";
-import logo from "../../../public/icons/icon-192-2c.png?inline";
+import logo from "../../../public/icons/icon-192-x2.png?inline";
 
 /**
  * Each step of a new workspace's setup saves when left forward, and the step reached is recorded for reloads.
@@ -179,7 +179,7 @@ function Frame({ aside, children }: { aside?: ReactNode; children: ReactNode }) 
   return <div data-setup-screen className="screen-cover min-h-dvh surface-page text-ink">
     <header className="flex flex-wrap items-center justify-between gap-3 px-8 py-4 narrow:px-4 narrow:py-3">
       <span className="inline-flex items-center gap-2 text-lg font-semibold">
-        <img src={logo} alt="" className="size-7 rounded-full" />alpacawork</span>
+        <img src={logo} alt="" className="size-7" />alpacawork</span>
     </header>
     <main className="mx-auto grid w-full max-w-272 grid-cols-[minmax(16rem,1fr)_minmax(0,37rem)] items-start gap-8 px-8 py-8 max-[60rem]:grid-cols-1 max-[60rem]:gap-6 narrow:px-4 narrow:pt-4">
       <div className="flex min-w-0 flex-col gap-8 narrow:gap-6">{aside}</div>

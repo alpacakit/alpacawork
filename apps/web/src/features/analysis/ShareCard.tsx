@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import icon from "../../../public/icons/icon-192-2c.png?inline";
+import icon from "../../../public/icons/icon-192-x2.png?inline";
 import { Button } from "@/components/ui/button";
 import { useWorked } from "@/components/ui/copy-button";
 import { Icon, shareIcon } from "@/components/ui/icon";

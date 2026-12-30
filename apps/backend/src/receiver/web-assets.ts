@@ -22,7 +22,7 @@ const SERVICE_WORKER = "sw.js";
 // Browser policy, independent of Mermaid grammar and diagram type. Only packaged JS can be fetched.
 const MERMAID_CSP = "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'none'; media-src 'none'; font-src 'none'; connect-src 'none'; frame-src 'none'; object-src 'none'; worker-src 'none'; frame-ancestors 'self'; base-uri 'none'; form-action 'none'";
 /** The images every notification shows; serve inlines them into sw.js so showing one needs no network. */
-const NOTIFICATION_IMAGES = { icon: "/icons/icon-192-2c.png", badge: "/icons/badge-96-2c.png" };
+const NOTIFICATION_IMAGES = { icon: "/icons/icon-192-x2.png", badge: "/icons/badge-96-x2.png" };
 /** Placeholder in sw.js that serve replaces with `{ version, files, precache, images }` for the Service Worker. */
 const BUILD_PLACEHOLDER = `/*__PWA_BUILD__*/{ version: "dev", files: [], precache: [], images: ${JSON.stringify(NOTIFICATION_IMAGES)} }`;
 /** Vite names `/assets/` files by their content, so a browser may keep them for good. */

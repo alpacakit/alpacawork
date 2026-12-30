@@ -24,7 +24,7 @@ import { createWindowStateStore, createWorkspaceRestoration, workspaceRestore } 
 import { createUpdaterStore } from './updater-store.js';
 import { createDesktopUpdates } from './updates.js';
 import { titlebarOptions } from './titlebar.js';
-import iconUrl from '../../web/public/icons/icon-512-2c.png?inline';
+import iconUrl from '../../web/public/icons/icon-512-x2.png?inline';
 import dockIconUrl from '../build/icon-macos.png?inline';
 
 const appIcon = nativeImage.createFromDataURL(iconUrl);
@@ -683,7 +683,7 @@ function setMenu() {
     });
   }
   const aboutIconPath = mac ? undefined : (
-    app.isPackaged ? join(process.resourcesPath, 'icon.png') : assetsPath('..', 'web', 'public', 'icons', 'icon-512-2c.png')
+    app.isPackaged ? join(process.resourcesPath, 'icon.png') : assetsPath('..', 'web', 'public', 'icons', 'icon-512-x2.png')
   );
   app.setAboutPanelOptions(aboutPanelOptions(app.getVersion(), text, aboutIconPath));
   Menu.setApplicationMenu(Menu.buildFromTemplate(menu));

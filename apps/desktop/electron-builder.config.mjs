@@ -57,7 +57,7 @@ export default {
     target: [
       { target: 'zip', arch: ['arm64'] },
     ],
-    // PWA maskable artwork on Apple's 824 px continuous-corner plate in a transparent 1024 px canvas.
+    // The web icon at Apple's 824 px plate size, centred in a transparent 1024 px canvas.
     icon: 'build/icon-macos.png',
     category: 'public.app-category.developer-tools',
     darkModeSupport: true,
