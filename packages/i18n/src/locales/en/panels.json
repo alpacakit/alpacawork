@@ -858,7 +858,6 @@
       "text": "Text to insert",
       "textHint": "Write {{open}}topic{{close}} for placeholders to fill in each time. Once inserted, press Tab to move between them or click one to select it",
       "textNeeded": "Enter the text",
-      "uncategorized": "No category",
       "undo": "Undo",
       "addShort": "Add",
       "loadError": "Could not load the snippets.",

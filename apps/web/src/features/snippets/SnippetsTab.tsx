@@ -46,7 +46,7 @@ const openPage = (before: Snippet | null, words = wordsOf(before)) => {
   useDraft.setState({ draft: { before, opened: words, now: words }, left: before?.id ?? null });
 };
 
-/** The snippets in Settings: a list by category, each row opening its own page, where it is written, saved or deleted. */
+/** The snippets in Settings: one list in the order of use, each row opening its own page, where it is written, saved or deleted. */
 export function SnippetsTab({ actions }: { actions: HTMLElement | null }) {
   const snippets = useSnippets(), draft = useDraft(state => state.draft);
   const failure = useReadFailure(snippets);
@@ -72,11 +72,9 @@ function SnippetList({ list }: { list: Snippet[] }) {
     row?.focus({ preventScroll: true });
     useDraft.setState({ left: null });
   }, [shown]);
-  const found = inUseOrder(searchSnippets(list, query)), categories = categoriesOf(list);
+  const found = inUseOrder(searchSnippets(list, query));
   // The new snippets that came into sight here are seen once the list closes, as in the input's list.
   const marks = useSnippetMarks();
-  const groups = [...categories, null].map(category => ({ category, own: found.filter(each => each.category === category) }))
-    .filter(group => group.own.length > 0);
   const row = (each: Snippet, open = () => openPage(each)) => <SnippetRow key={each.id} snippet={each} open={open} shown={marks.shown} />;
   return <div ref={root}>
     <div className="mb-6 flex items-center gap-2">
@@ -89,21 +87,22 @@ function SnippetList({ list }: { list: Snippet[] }) {
       <Rows>{row(example, () => openPage(null, wordsOf(example)))}</Rows>
     </SettingSection>}
     {list.length > 0 && !found.length && <Message tone="empty" icon="search" title={t('settings.snippets.noMatches')} />}
-    {/* Without any category there is nothing to head. */}
-    {groups.map(({ category, own }, at) => categories.length === 0 ? <Rows key="">{own.map(each => row(each))}</Rows>
-      : <SettingSection key={category ?? ''} id={`snippet-category-${at}`} title={category ?? t('settings.snippets.uncategorized')} spaced>
-        <Rows>{own.map(each => row(each))}</Rows>
-      </SettingSection>)}
+    {found.length > 0 && <Rows>{found.map(each => row(each))}</Rows>}
   </div>;
 }
-/** One category's snippets. */
 function Rows({ children }: { children: ReactNode }) {
   return <SettingList as="ul">{children}</SettingList>;
 }
-/** The text stands under its key at every width, as a setting's hint does under its name. */
+/**
+ * The text stands under its key at every width, as a setting's hint does under its name. The category is the row's, at
+ * its end, and heads no section: one list keeps the new and the most used first whatever their categories.
+ */
 function SnippetRow({ snippet, open, shown }: { snippet: Snippet; open: () => void; shown: (id: string) => void }) {
   return <li>
-    <SettingLinkRow data-snippet={snippet.id} onClick={open} end={snippet.auto && <AiAddedMark />}
+    <SettingLinkRow data-snippet={snippet.id} onClick={open} end={<>
+      {snippet.auto && <AiAddedMark />}
+      {snippet.category !== null && <span dir="auto" data-snippet-category className="max-w-24 truncate text-sm text-muted">{snippet.category}</span>}
+    </>}
       className="focus:[--row-ground:var(--hover)]">
       <span className="flex min-w-0 flex-1 flex-col"><SnippetFace snippet={snippet} shown={shown} wraps /></span>
     </SettingLinkRow>
