@@ -15,11 +15,13 @@ import { RightPanelSkeleton } from "./RightPanel";
 import { ColumnSlot } from "./column";
 import { useColumns } from "./column-width";
 import { useSettingsFaceKind } from "@/features/panels/settings-face";
+import { courseSurface, useCourse } from "@/features/course/course-state";
 import type { WorkbenchParts } from "@/features/shell/Workbench";
 
 export function InboxWorkbench({ ready, regionReady, progress, settings, dialogs, guide }: WorkbenchParts) {
   const settingsOpen = useSettingsFaceKind() !== null;
   const face = useViewStore(faceOf);
+  const course = useCourse();
   const mainRef = useRef<HTMLElement>(null);
   useInboxPage("columns");
   const urlOpensTask = Boolean(urlValue("task"));
@@ -40,12 +42,14 @@ export function InboxWorkbench({ ready, regionReady, progress, settings, dialogs
     <div
       data-page
       data-inbox="columns"
-      className="surface-page flex h-dvh overflow-hidden pt-(--screen-top)"
+      className="surface-page relative flex h-dvh overflow-hidden pt-(--screen-top)"
     >
       {progress}
+      {ready && course && <courseSurface.Surface state={course} />}
 
       <main
         ref={mainRef}
+        inert={course?.reading}
         id="main"
         data-inbox-desk={deskShown || undefined}
         data-desk-two={deskShown && desk.two && !oneColumn ? shape.columns.length === 2 ? "shown" : "covered" : undefined}

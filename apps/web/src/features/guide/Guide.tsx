@@ -28,7 +28,7 @@ import { acted, endGuide, going, guideStage, pauseGuide, putAway, resumeGuide, t
 import { useNextRow } from "./learn";
 import { PARTS, partSelector, showHome, stepsLeft, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
-import { StoryPicture } from "./StoryPicture";
+import { openCourse } from "@/features/course/course-state";
 import { useGuide } from "./use-guide";
 
 export { bringInAt, frontPart, placeBalloon, roomUnder, seenPart };
@@ -166,7 +166,6 @@ function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }
     {/* The × has a column of its own, so it keeps the top right corner beside words and pictures alike. */}
     <div className="flex items-start gap-1">
       <div className="min-w-0 flex-1">
-        {entry.story && !again && <StoryPicture story={entry.story(t as TFunction)} />}
         {/* A little room between sentences, so a sentence's own second line reads as part of it; a lead bold as a whole
             stands a little further apart. */}
         <p ref={words} className="m-0 py-1.5 text-sm [&>span]:py-0.5 [&>span[data-bold]:first-child]:mb-1">
@@ -181,7 +180,6 @@ function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }
     {/* Its buttons side by side at the right, the leading one last; one under the other where they do not fit beside each
         other. */}
     {(next || action) && <div className="mt-1.5 flex flex-wrap items-center justify-end gap-2 pr-1">
-      {entry.minutes && !again && <span data-guide-minutes className="me-auto text-xs text-raised/60">{t("guide.minutes", { minutes: entry.minutes })}</span>}
       {action && <Button variant={leads ? "primary" : "outline"} data-guide-action
         className={cn(leads ? BALLOON_PRIMARY : BALLOON_SECONDARY, action.primary && "order-last")}
         onClick={() => { if (action.run(t as TFunction, facts) === false) return; read(); acted(guide); }}>{action.label(t as TFunction)}</Button>}
@@ -204,7 +202,7 @@ function Ending({ guide, entry, facts }: { guide: GuideDefinition; entry: GuideS
     </div>}
     <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
       <Button variant="outline" data-guide-end className={next ? BALLOON_SECONDARY : BALLOON_PRIMARY} onClick={end}>{t("guide.finishTour")}</Button>
-      {next && <Button variant="primary" data-guide-on className={BALLOON_PRIMARY} onClick={() => { end(); next.action.run(); }}>{t("guide.goOn")}</Button>}
+      {next && <Button variant="primary" data-guide-on className={BALLOON_PRIMARY} onClick={() => { end(); openCourse(next.key); }}>{t("guide.goOn")}</Button>}
     </div>
   </div>;
 }

@@ -82,6 +82,8 @@
   /* The coordinator's input, one over its conversation, so the conversation's shadow passes under it. */
   --layer-coordinator-input: 26;
   --layer-bar: 28;
+  /* A page of How to use, over the whole app beside its contents; what is opened for a moment still comes over it. */
+  --layer-course: 30;
   --layer-edit-surface: 50;
   /* The answer crosses the folded controls above the coordinator input. */
   --layer-answer-cue: 51;

@@ -21,7 +21,9 @@ import { useReadState, useWriteDisabled } from '@/data/queries';
 import { WorkspaceBehaviorRows, WorkspacePushRows } from './ScopedSettings';
 import { resources } from '@/data/resources';
 import { useConnection } from '@/data/connection';
-import { HowItWorksPopup, howItWorksShown, useHowItWorksShown } from '@/features/chrome/HowItWorks';
+import { useNarrow } from '@/state/view-store';
+import { howItWorksShown, useHowItWorksShown } from '@/features/chrome/how-it-works';
+import { openCourse } from '@/features/course/course-state';
 import { useSteadySend } from '@/data/send-wait';
 import { desktopShell } from '@/lib/desktop-shell';
 
@@ -108,14 +110,10 @@ function QuietHoursRow() {
 /** How to use, opened from here: its rows start the walkthroughs or open a feature's screen. */
 function GuideRow() {
   const { t } = useTranslation('panels');
-  const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
   return <SettingRow id="setting-guide" group label={t('settings.personal.guide')} hint={t('settings.personal.guideHelp')}>
     {/* Named by its own words, the row's name said after it: the row's label names the setting, not the press. */}
-    <Button ref={button} variant="outline" aria-describedby="setting-guide-label" onClick={() => setOpen(true)}>
+    <Button variant="outline" aria-describedby="setting-guide-label" onClick={() => openCourse()}>
       {t('settings.personal.guideShow')}</Button>
-    {/* Beside the button, where the list has the whole height of the window: under or over it, its end is cut off. */}
-    {open && <HowItWorksPopup anchorRef={button} side="left" align="center" onClose={() => setOpen(false)} />}
   </SettingRow>;
 }
 
@@ -180,6 +178,7 @@ function DesktopConnectionRow() {
  */
 export function GeneralSettingsTab({ children }: { children?: ReactNode }) {
   const { t } = useTranslation('panels');
+  const narrow = useNarrow();
   const loading = usePersonalLoading();
   return <>
     <PersonalReadState />
@@ -187,10 +186,11 @@ export function GeneralSettingsTab({ children }: { children?: ReactNode }) {
       {loading ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>
         : shownIn('display').map(item => <PersonalSettingRow key={item.key} definition={item} />)}
     </SettingSection>
-    <SettingSection id="settings-general-guide" title={t('settings.general.guide')}>
+    {/* How to use is a computer's: a phone has no room for it beside the app. */}
+    {!narrow && <SettingSection id="settings-general-guide" title={t('settings.general.guide')}>
       <GuideRow />
       <HowItWorksRow />
-    </SettingSection>
+    </SettingSection>}
     <SettingSection id="settings-general-behavior" title={t('settings.general.behavior')} note={t('settings.general.behaviorNote')}>
       <WorkspaceBehaviorRows />
     </SettingSection>

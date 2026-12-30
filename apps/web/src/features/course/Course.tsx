@@ -1,0 +1,196 @@
+import { useEffect, useRef, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { useTranslation } from "react-i18next";
+import { SAMPLE_PROJECT_NAME } from "@alpacawork/contract";
+import type { TFunction } from "i18next";
+import { Button } from "@/components/ui/button";
+import { Icon, type IconName } from "@/components/ui/icon";
+import { menuRow } from "@/components/ui/menu-rows";
+import { Sentences } from "@/components/ui/sentences";
+import { Tag } from "@/components/ui/tag";
+import { GUIDE_LEVELS } from "@/features/guide/guide-definition";
+import { nextOf, useGuideRows, useOwnProject, type LearnRow } from "@/features/guide/learn";
+import { StoryPicture } from "@/features/guide/StoryPicture";
+import { howItWorksShown } from "@/features/chrome/how-it-works";
+import { columnMeasures } from "@/features/inbox/column-fit";
+import { inboxTip } from "@/features/inbox/ui/tooltip";
+import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
+import { giveFocusBackLater } from "@/lib/focus-return";
+import { notify } from "@/lib/notify";
+import { cn } from "@/lib/utils";
+import { openSettings, openSettingsAddress, useDialogStore } from "@/state/dialog-store";
+import { faceOf, useViewStore } from "@/state/view-store";
+import { closeCourse, courseState, foldCourse, openCourse, showApp, type CourseState } from "./course-state";
+import { RolesPage } from "./RolesPage";
+
+const ROLES = "roles";
+/** A window with no room for the contents beside the app's own two columns: while the app shows, they are a strip. */
+const TIGHT = "(width < 1000px)";
+const useTight = () => useSyncExternalStore(changed => {
+  const media = matchMedia(TIGHT);
+  media.addEventListener("change", changed);
+  return () => media.removeEventListener("change", changed);
+}, () => matchMedia(TIGHT).matches);
+
+/** The measures of the columns beside it, which they take on <main>. */
+const MEASURES = { "--desk-gutter": columnMeasures["--desk-gutter"], "--layout-strip-w": columnMeasures["--layout-strip-w"] } as CSSProperties;
+
+const CLOSED_TOAST = "course-closed";
+/** Moves the focus on to the button that takes back what was pressed, once it is there. */
+const focusOn = (selector: string) => giveFocusBackLater(() => [...document.querySelectorAll(selector)]);
+const fold = (folded: boolean) => { foldCourse(folded); focusOn(folded ? "[data-course-unfold]" : "[data-course-fold]"); };
+
+/**
+ * How to use as a course: its contents in a column of their own at the page's start, and the page picked from them over
+ * the app, or the app itself while the page's walkthrough is tried in it.
+ */
+export function Course({ state }: { state: CourseState }) {
+  const rows = useGuideRows(showApp), tight = useTight();
+  const at = state.page === ROLES ? ROLES : (rows.find(row => row.key === state.page) ?? nextOf(rows) ?? rows[0])?.key ?? ROLES;
+  // Open again, however it was: the way back its closing offered is over.
+  useEffect(() => { notify.hide(CLOSED_TOAST); }, []);
+  return <>
+    {!state.reading && (state.folded || tight) ? <Strip onUnfold={() => tight ? openCourse() : fold(false)} /> : <Contents rows={rows} at={at} reading={state.reading} />}
+    {state.reading && <Page rows={rows} at={at} />}
+  </>;
+}
+
+/** Says where it is opened from again, unless the person keeps it out of the menu, and takes the closing back. */
+function useClose() {
+  const { t } = useTranslation(["chrome", "tree"]);
+  return () => {
+    const before = courseState.get();
+    closeCourse();
+    focusOn("[data-project-trigger]");
+    notify.info(t("course.closed"), { id: CLOSED_TOAST, detail: howItWorksShown.get() ? t("course.closedDetail") : undefined,
+      action: { label: t("tree:guide.reopen"), run: () => { courseState.set(before); } } });
+  };
+}
+
+function HeadButton({ icon, label, side, ...button }: { icon: IconName; label: string; side?: "right"; onClick: () => void; [data: `data-${string}`]: boolean }) {
+  return <Button type="button" variant="quiet" size="icon" className="focus-inset" aria-label={label} {...inboxTip(label, side)} {...button}><Icon name={icon} className="size-4" /></Button>;
+}
+
+/** Folded: How to use's own mark, as the menu has it, over the way out. */
+function Strip({ onUnfold }: { onUnfold: () => void }) {
+  const { t } = useTranslation("chrome"), close = useClose();
+  return <aside data-course-pane data-course-strip aria-label={t("howItWorks.button")} style={MEASURES}
+    className="surface-list flex w-(--layout-strip-w) flex-none flex-col items-center gap-1 py-[calc((var(--header-h)-var(--control))/2)]">
+    <HeadButton icon="info" label={t("course.unfold")} side="right" data-course-unfold onClick={onUnfold} />
+    <HeadButton icon="close" label={t("course.close")} side="right" data-course-close onClick={close} />
+  </aside>;
+}
+
+/** How far a walkthrough has come, in the marks a Task's state has. */
+const markOf = (row: LearnRow) => row.done ? { icon: "done", tone: "text-done" } as const
+  : row.going ? { icon: "doing", tone: "text-working" } as const : { icon: "todo", tone: "text-soft" } as const;
+
+function Contents({ rows, at, reading }: { rows: readonly LearnRow[]; at: string; reading: boolean }) {
+  const { t } = useTranslation(["chrome", "tree"]), close = useClose();
+  const own = useOwnProject(rows, showApp);
+  // The one read, or the one tried in the app; beside anything else in the app, none is the place the person is at.
+  const here = reading || rows.some(row => row.key === at && row.going) ? at : null;
+  const item = (key: string, label: string, run: () => void, mark: ReactNode, end?: ReactNode) =>
+    <li key={key}><button type="button" data-course-item={key} aria-current={key === here ? "page" : undefined} onClick={run}
+      className={cn(menuRow(key === here), "px-3")}>
+      <span className="flex h-lh flex-none items-center self-start">{mark}</span>
+      <span className="min-w-0 flex-1 text-pretty">{label}</span>
+      {end && <span className="flex-none text-xs font-normal text-muted">{end}</span>}
+    </button></li>;
+  const list = "m-0 flex list-none flex-col gap-0.5 p-0";
+  return <nav data-course-pane data-course-contents aria-label={t("howItWorks.button")} style={MEASURES}
+    className="surface-list flex w-(--layout-course-w) flex-none flex-col">
+    <div data-course-head className="flex gap-0.5 ps-5 pe-1.5">
+      <h2 className="m-0 min-w-0 flex-1 truncate text-base font-semibold">{t("howItWorks.button")}</h2>
+      {!reading && <HeadButton icon="sidebar" label={t("course.fold")} data-course-fold onClick={() => fold(true)} />}
+      <HeadButton icon="close" label={t("course.close")} data-course-close onClick={close} />
+    </div>
+    <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-2 pt-3 pb-2">
+      {GUIDE_LEVELS.map(level => {
+        const own = rows.filter(row => row.level === level);
+        if (!own.length) return null;
+        return <section key={level} data-course-level={level}>
+          <h3 className="m-0 flex items-baseline gap-2 px-3 pb-1.5 text-xs font-normal text-muted">
+            <span className="font-semibold text-ink">{t(`howItWorks.level.${level}`)}</span>
+            <span className="min-w-0 flex-1">{t(`howItWorks.levelLead.${level}`)}</span>
+            <span className="tabular-nums">{own.filter(row => row.done).length}/{own.length}</span>
+          </h3>
+          <ul className={list}>{own.map(row => { const { icon, tone } = markOf(row); return item(row.key, row.name, () => openCourse(row.key),
+            <Icon name={icon} className={cn("size-4", tone)} {...row.done ? { "aria-label": t("howItWorks.done") } : { "aria-hidden": true }} />,
+            row.going ? t("course.going") : row.restart && t("course.paused")); })}</ul>
+        </section>;
+      })}
+      <section data-course-more className="mt-auto">
+        <div className="mx-3 mb-2 border-t border-line" />
+        <ul className={list}>
+          {item(ROLES, t("howItWorks.title"), () => openCourse(ROLES), <Icon name="human" className="size-4 text-muted" />)}
+          {item("phone", t("howItWorks.phone"), () => { showApp(); openSettings("apps"); }, <Icon name="share" className="size-4 text-muted" />)}
+          {own && item("own", own.label, own.run, <Icon name="folder" className="size-4 text-muted" />)}
+        </ul>
+      </section>
+    </div>
+  </nav>;
+}
+
+/** The page, over the app: going anywhere in the app (a shortcut, a notice) shows the app again. */
+function Page({ rows, at }: { rows: readonly LearnRow[]; at: string }) {
+  const t = useTranslation(["chrome", "tree"]).t as TFunction;
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => { scroller.current?.focus({ preventScroll: true }); scroller.current?.scrollTo(0, 0); }, [at]);
+  useEffect(() => {
+    const place = () => { const view = useViewStore.getState(); return [faceOf(view), view.selected, view.reader.open, view.automation, openSettingsAddress()].join(); };
+    const from = place(), moved = () => { if (place() !== from) showApp(); };
+    const stops = [useViewStore.subscribe(moved), useDialogStore.subscribe(moved)];
+    return () => stops.forEach(stop => stop());
+  }, []);
+  // Escape leaves the page for the app, as it leaves the settings.
+  useEscapeLayer(true, ESCAPE_LAYER.face, showApp);
+  const row = rows.find(each => each.key === at);
+  const level = row && rows.filter(each => each.level === row.level);
+  return <section data-course-pane data-course-page={at} aria-label={row?.name ?? t("howItWorks.title")} style={MEASURES}
+    className="surface-sheet absolute end-(--layout-gutter) top-(--screen-top) bottom-0 start-[calc(var(--layout-gutter)+var(--layout-course-w)+var(--desk-gutter))] z-(--layer-course) flex flex-col">
+    <div data-course-head className="flex gap-2 ps-5 pe-1.5 text-sm text-muted">
+      {row && level && <><span>{t(`howItWorks.level.${row.level}`)}</span><span className="tabular-nums">{level.indexOf(row) + 1}/{level.length}</span>
+        {row.done && <Tag data-how-to-done tone="ok-tint">{t("howItWorks.done")}</Tag>}</>}
+      <Button variant="outline" data-course-app className="ms-auto me-1" onClick={showApp}>{t("course.toApp")}</Button>
+    </div>
+    <div ref={scroller} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto px-8 py-10 outline-none">
+      <div key={at} className="mx-auto flex max-w-160 animate-read-appearance flex-col gap-8">{row ? <Lesson row={row} rows={rows} /> : <RolesPage />}</div>
+    </div>
+    {row && <div className="flex-none border-t border-line px-8 py-3">
+      <div className="mx-auto flex max-w-160 flex-wrap items-center gap-x-3 gap-y-2">
+        <Button data-how-to-action onClick={row.action.run}>{row.action.label}</Button>
+        {row.restart && <Button variant="outline" data-how-to-restart onClick={row.restart.run}>{row.restart.label}</Button>}
+        <span className="flex-none text-sm">{t("tree:guide.minutes", { minutes: row.minutes })}</span>
+        <p className="m-0 min-w-0 flex-1 basis-60 text-xs text-muted"><Sentences words={t(row.practice ? "howItWorks.practice" : "course.realAi", { project: SAMPLE_PROJECT_NAME })} /></p>
+      </div>
+    </div>}
+  </section>;
+}
+
+function Lesson({ row, rows }: { row: LearnRow; rows: readonly LearnRow[] }) {
+  const { t } = useTranslation("chrome");
+  const place = rows.indexOf(row), before = rows[place - 1], after = rows[place + 1];
+  return <>
+    <header className="flex flex-col gap-3">
+      <h1 className="m-0 text-display font-semibold">{row.name}</h1>
+      <p className="m-0 flex flex-col text-md"><span><Sentences words={row.title} /></span><span className="text-muted"><Sentences words={row.lead} /></span></p>
+    </header>
+    {row.story && <div className="rounded-box border border-line px-6 py-5"><StoryPicture on="page" story={row.story} /></div>}
+    <section>
+      <h2 className="m-0 mb-3 text-base font-semibold">{t("course.steps")}</h2>
+      <ol className="m-0 flex list-none flex-col gap-3 p-0">{row.steps.map((step, index) => <li key={step} className="flex items-start gap-3 text-read">
+        <span aria-hidden="true" className="flex size-6 flex-none items-center justify-center rounded-full border border-line text-xs font-semibold tabular-nums">{index + 1}</span>
+        <span><Sentences words={step} /></span></li>)}</ol>
+    </section>
+    {row.tips.length > 0 && <section data-how-to-tips>
+      <h2 className="m-0 text-base font-semibold">{t("howItWorks.tips")}</h2>
+      <p className="m-0 mt-1 mb-2 text-sm text-muted"><Sentences words={t("course.tipsHint")} /></p>
+      <ul className="m-0 flex list-none flex-col items-start gap-2 p-0 text-sm">{row.tips.map(tip =>
+        <li key={tip.label}><Button variant="ref" className="text-start" onClick={tip.run}><Sentences words={tip.label} /></Button></li>)}</ul>
+    </section>}
+    <footer className="-mx-3 flex items-center justify-between gap-3">
+      {before ? <Button variant="quiet" data-course-before onClick={() => openCourse(before.key)}><Icon name="left" className="size-4" />{before.name}</Button> : <span />}
+      {after && <Button variant="quiet" data-course-after onClick={() => openCourse(after.key)}>{after.name}<Icon name="right" className="size-4" /></Button>}
+    </footer>
+  </>;
+}

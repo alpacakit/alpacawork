@@ -199,6 +199,7 @@
     --layout-col-pad: --spacing(2); /* the list's pane edge → row box, conversation and input, on every side (the side column's rows hang out the same) */
     --layout-id-min: 2em;          /* a row's number keeps this width, so titles start on one line whatever the number's length */
     --layout-pad-section: 12px;    /* block padding of a right-column section */
+    --layout-course-w: 264px;      /* How to use's contents, beside the app */
     --layout-gutter: 12px;         /* the one frame gap: window edge → sheet, on every side */
     --layout-strip-cell-h: 44px;   /* a button of the Overview's strip that carries a figure */
     --layout-chat-share: 0.75;     /* height the chat panel opens with, as a share of its room */

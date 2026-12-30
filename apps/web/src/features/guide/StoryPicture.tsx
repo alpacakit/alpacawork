@@ -5,17 +5,17 @@ import { Box, TONES } from "./RolesPicture";
 import type { GuideStory, StoryCard } from "./guide-definition";
 
 /**
- * What a walkthrough changes, above its first words (GuideStory), in the boxes, lines and colours of the picture of who does
+ * What a walkthrough changes, on its page (GuideStory), in the boxes, lines and colours of the picture of who does
  * what: what the person does now over what it becomes, or the steps of a way of working. The words under it say the same,
  * so the picture is hidden from a screen reader.
  */
-export function StoryPicture({ story }: { story: GuideStory }) {
+export function StoryPicture({ story, on }: { story: GuideStory; on: keyof typeof TONES }) {
   const { t } = useTranslation("tree");
-  const c = TONES.balloon;
+  const c = TONES[on];
   const card = (each: StoryCard, lit = false) => <Box c={c} lit={lit} title={each.title} under={each.note}
     className={cn("min-w-0 justify-center py-1 [&>span]:max-w-full [&>span]:whitespace-normal", !lit && "px-0.5")} />;
   const row = (cards: readonly StoryCard[]) => cards.map((each, at) => <Fragment key={at}>{card(each)}</Fragment>);
-  return <div aria-hidden="true" data-guide-story className="w-90 min-w-full max-w-full py-1.5 text-xs">
+  return <div aria-hidden="true" data-guide-story className="w-full py-1.5 text-xs">
     {"flow" in story ? <div className="flex items-stretch">
       {/* The second step, the AI's proposal, is what is new. A step breaks at a space, or at a zero-width one in words written without them. */}
       {story.flow.map((step, at) => <Fragment key={step}>
@@ -23,9 +23,9 @@ export function StoryPicture({ story }: { story: GuideStory }) {
         <span className={cn("flex min-w-min flex-auto items-center justify-center rounded-control border px-1 py-1 text-center font-semibold text-balance [word-break:keep-all]", at === 1 ? c.lit : c.box)}>{step}</span>
       </Fragment>)}
     </div> : <>
-      <div className="mb-1 text-raised/60">{t("guide.story.now")}</div>
+      <div className={cn("mb-1", c.under)}>{t("guide.story.now")}</div>
       <div className="grid grid-cols-3 gap-2">{row(story.now)}</div>
-      <div className="mt-2 mb-1 text-raised/60">{t("guide.story.then")}</div>
+      <div className={cn("mt-2 mb-1", c.under)}>{t("guide.story.then")}</div>
       {story.rule && <>
         <div className="flex flex-col items-center">{card(story.rule, true)}</div>
         {/* From the rule down to each card: a bar between the outer cards' middles (drawn by column, to half of each

@@ -211,5 +211,37 @@
     "searchInputLabel": "Search title, body or ID",
     "searchLabel": "Search tasks",
     "searchPlaceholder": "Search"
+  },
+  "course": {
+    "close": "Close How to use",
+    "fold": "Fold the contents",
+    "unfold": "Open the contents",
+    "going": "In progress",
+    "toApp": "Back to the app",
+    "see": "See",
+    "steps": "What you do",
+    "realAi": "A real AI runs, using your plan's allowance.",
+    "name": {
+      "computer": "Ask for one example",
+      "snippet": "Call up your usual text",
+      "policy": "Have a rule kept",
+      "checks": "Have it fixed first",
+      "model": "Use a faster model",
+      "review": "Have another AI review",
+      "conversations": "Find rules to make",
+      "automation": "Get a morning summary",
+      "analysis": "Get a fix proposed"
+    },
+    "does": {
+      "computer": "Send the example request.\nAnswer the AI's question.\nLook at the result and finish it.",
+      "snippet": "Have a request that sums up your tasks registered.\nAsk for the same thing by picking its name.\nLook at the summary that comes.",
+      "policy": "Have “Start reports with how many are done and left” registered as a rule.\nAsk for other work without mentioning it.\nSee the report start with the counts.",
+      "checks": "Have “It says when it was made” registered as a check.\nThe AI makes a page and checks it before handing it over.\nSee that the missing time was fixed before you looked.",
+      "model": "Ask for research to go to a faster model.\nOpen settings and see what changed.",
+      "review": "Have “Another model reviews before handing over” registered as a rule.\nAsk for a page without mentioning the review.\nRead in the report what the review fixed.",
+      "conversations": "Have the last 30 days of conversations searched for what you keep correcting.\nPick what becomes a rule.\nSee it in the checks.",
+      "automation": "Have an automation made that brings a summary at 9 every morning.\nRun it once without waiting for the morning.\nRead the summary that comes.",
+      "analysis": "Have the records and settings read, and one fix proposed.\nRead the proposal.\nSee where time and tokens go in Analysis."
+    }
   }
 }

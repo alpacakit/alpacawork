@@ -120,6 +120,29 @@
     border-bottom-color: transparent;
   }
 
+  /* Role: How to use (features/course), beside <main>: panes of the desk's frame, one frame gap from the window and one
+     desk gutter from the list. Its head joins the header line as the list's does, and always while its page is read. */
+  [data-inbox] [data-course-pane] {
+    margin-block: var(--layout-gutter);
+    overflow: clip;
+  }
+  [data-inbox] :is([data-course-contents], [data-course-strip]) {
+    margin-inline-start: var(--layout-gutter);
+  }
+  [data-page][data-inbox="columns"] [data-course-pane] ~ main#main {
+    padding-inline-start: var(--desk-gutter);
+  }
+  [data-inbox] [data-course-head] {
+    flex: none;
+    height: var(--header-h);
+    align-items: center;
+    padding-block-start: 1px;
+    border-bottom: 1px solid var(--line);
+  }
+  html:not([data-page-inbox-tabbar]) [data-inbox] [data-course-contents]:not(:has(~ [data-course-page])) [data-course-head] {
+    border-bottom-color: transparent;
+  }
+
   /* Unified phone scroll-away chrome: matches reader-heading (200ms --motion-base, ease-out show / ease-in-out hide),
      animating transforms while keeping reserved bar/foot heights unchanged. */
   [data-inbox="sheet"] [data-bar-inner],
@@ -172,6 +195,7 @@
       border-inline-end: 1px solid CanvasText;
     }
   }
+  [data-inbox] [data-course-pane],
   [data-inbox] main#main[data-inbox-desk] :is([data-inbox-left], [data-inbox-center-pane], [data-desk-slot], [data-inbox-right-strip], [data-inbox-right-surface]) {
     background: var(--surface);
     border-radius: var(--radius-surface);
@@ -183,6 +207,7 @@
     border-end-start-radius: 0;
   }
   @media (forced-colors: active) {
+    [data-inbox] [data-course-pane],
     [data-inbox] main#main[data-inbox-desk] :is([data-inbox-left], [data-inbox-center-pane], [data-desk-slot], [data-inbox-right-strip], [data-inbox-right-surface]) {
       outline-color: CanvasText;
     }
