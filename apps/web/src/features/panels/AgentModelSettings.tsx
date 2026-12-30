@@ -1,6 +1,7 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from '@/components/ui/dialog';
 import { DisclosureBody } from '@/components/ui/disclosure';
 import { SettingOpenRow } from '@/components/settings/SettingOpenRow';
 import { Message } from '@/components/ui/message';
@@ -11,15 +12,16 @@ import { Tag } from '@/components/ui/tag';
 import { modelEffortLevels } from '@alpacawork/contract';
 import { Icon } from '@/components/ui/icon';
 import { Input } from '@/components/ui/input';
-import { cn } from '@/lib/utils';
 import { SETTING_FIELD } from '@/components/settings/SettingControl';
 import { SettingDisclosure } from '@/components/settings/SettingDisclosure';
 import { SettingList } from '@/components/settings/SettingList';
 import { SettingRow } from '@/components/settings/SettingRow';
+import { useAgentSettingsDisabled } from './agent-settings-editing';
 import { agentDraftIssueText } from './agent-settings-issues';
 import { AgentContextRow, contextModelKeys, type ReportedContext } from './AgentSettingsContext';
 import type { WrittenAgentSetting } from '@alpacawork/contract/agent-settings';
 import type { AgentChoice } from '@alpacawork/contract/agent-selection';
+import { useOpenOnIssue } from './use-open-on-issue';
 import { AGENT_ADAPTERS } from '@alpacawork/contract/agent-adapters';
 import { useChoiceText } from '@/features/forms/choice-text';
 import { draftAdapter, editModelList, followModelList, readableOffer, isOptionalDraftParam, modelNames, modelParam, unusedParamReason, type AgentDraft, type AgentDraftIssue } from './agent-settings-draft';
@@ -55,12 +57,20 @@ function ModelOption({ row, full, update, id }: {
     {row.candidates.length > 1 && <SettingRow id={`${id}-initial`} layout="drop" label={t('agentModels.initialOption', { option: keyName })}>
       <NativeSelect id={`${id}-initial`} variant="field" className={SETTING_FIELD}
         value={row.initial ?? unset} onChange={event => update(event.target.value === unset ? null : event.target.value)}>
-        {(row.candidates.includes(null) ? [null] : []).concat(inOrder(row.candidates.filter(value => value !== null)) as never[]).map(value => <option key={value ?? unset} value={value ?? unset}>
+        {[...row.candidates.filter(value => value === null), ...inOrder(row.candidates.filter(value => value !== null))].map(value => <option key={value ?? unset} value={value ?? unset}>
           {value ?? t('agentModels.automatic')}
         </option>)}
       </NativeSelect>
     </SettingRow>}
   </>;
+}
+
+const limitRefused = (issues: AgentDraftIssue[], model: string) => issues.some(issue => issue.field === 'context' && issue.path?.includes(model));
+
+/** The rest of the list stays where it is, so the focus passes to a neighbour before the row goes. */
+function focusNeighbour(row: Element | null) {
+  const next = row?.nextElementSibling, neighbour = next?.matches('[data-model]') ? next : row?.previousElementSibling;
+  neighbour?.querySelector<HTMLElement>('button[aria-expanded], select')?.focus();
 }
 
 function ModelRow({ agent, model, aliases, choices, listed, enabled, fresh, onChange, onRemove, issues, reported }: {
@@ -69,23 +79,24 @@ function ModelRow({ agent, model, aliases, choices, listed, enabled, fresh, onCh
   issues: AgentDraftIssue[]; reported: ReportedContext | undefined;
 }) {
   const { t } = useTranslation('panels');
-  const [opened, setOpen] = useState<boolean>();
-  // A refused limit stands inside, so the row shows it until the person folds it away.
-  const open = opened ?? issues.some(issue => issue.field === 'context' && issue.path?.includes(model));
+  // A refused limit stands inside.
+  const [open, setOpen] = useOpenOnIssue(limitRefused(issues, model));
   const id = useId();
+  // `-` is how the settings write that no model is named.
+  const name = model === unset ? t('agentModels.automatic') : model;
   const full = enabled ? withoutExcludedValues(agent, model)?.models[model] ?? choices : [];
   const summary = choices.flatMap(row => row.initial !== null ? [row.initial] : []);
   const patch = (change: NonNullable<AgentDraft['models']>[string]) => onChange(changeModel(agent, model, change));
   return <div className="min-w-0" data-model={model}>
     <SettingOpenRow summary={summary.join(' · ') || undefined}
-      control={listed ? <Switch checked={enabled} aria-label={t('agentModels.use', { model })} title={t('agentModels.use', { model })}
+      control={listed ? <Switch checked={enabled} aria-label={t('agentModels.use', { model: name })} title={t('agentModels.use', { model: name })}
         onCheckedChange={use => { if (!use) setOpen(false); patch({ use }); }} />
-        : onRemove && <Button type="button" variant="quiet" size="icon" aria-label={t('agentModels.removeModel', { model })} title={t('agentModels.removeModel', { model })}
-          onClick={onRemove}><Icon name="close" className="size-4" /></Button>}
+        : onRemove && <Button type="button" variant="quiet" size="icon" aria-label={t('agentModels.removeModel', { model: name })} title={t('agentModels.removeModel', { model: name })}
+          onClick={event => { focusNeighbour(event.currentTarget.closest('[data-model]')); onRemove(); }}><Icon name="close" className="size-4" /></Button>}
       toggle={{ open, onToggle: () => setOpen(!open), controls: `${id}-options`,
-        label: t(open ? 'agentSettings.collapse' : 'agentSettings.expand', { name: model }) }}>
+        label: t(open ? 'agentSettings.collapse' : 'agentSettings.expand', { name }) }}>
       <span className="flex min-w-0 flex-col [overflow-wrap:anywhere]">
-        <span>{model}</span>
+        <span>{name}</span>
         {aliases?.map(alias => <span key={alias} className="mt-type-close min-w-0 font-mono text-xs text-muted">{alias}</span>)}
       </span>
       {fresh && <Tag>{t('agentModels.new')}</Tag>}
@@ -115,7 +126,7 @@ function AddModel({ taken, error, onAdd }: { taken: string[]; error?: string; on
   const known = typed.length > 0 && !fresh.length;
   const add = () => { if (fresh.length) { onAdd(fresh); setName(''); } };
   return <SettingRow id={id} layout="field" label={t('agentModels.addModel')} error={known ? t('agentModels.alreadyListed') : error}>
-    <div data-add-model className="flex gap-2">
+    <div className="flex gap-2">
       <Input id={id} className="min-w-0 flex-1" value={name} placeholder={t('agentModels.modelName')} spellCheck={false} autoCapitalize="off"
         onChange={event => setName(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); add(); } }} />
       <Button type="button" variant="outline" disabled={!fresh.length} onClick={add}>{t('agentSettings.add')}</Button>
@@ -129,20 +140,24 @@ export function AgentModelSettings({ agent, onChange, refresh, onEdit, focusId, 
 }) {
   const { t, i18n } = useTranslation('panels');
   const id = useId();
+  const disabled = useAgentSettingsDisabled();
+  const [confirmFollow, setConfirmFollow] = useState(false);
+  const followButton = useRef<HTMLButtonElement>(null);
+  const initialId = focusId ?? `${id}-initial`;
   const catalog = catalogForAgent(agent);
   const adapter = draftAdapter(agent);
   const offer = readableOffer(agent);
   const listed = !!catalog, manual = modelParam(agent), written = modelNames(manual?.values ?? '');
-  // The hand-kept list is read as typed, so an error elsewhere in the agent leaves it in place.
-  if (!catalog && !manual && unusedParamReason(agent, 'model')) return null;
-  const available = offer?.model?.candidates ?? (listed ? [] : written.map(value => value === '-' ? null : value));
+  const unusedReason = listed ? null : unusedParamReason(agent, 'model');
+  const available = offer?.model?.candidates ?? (listed ? [] : written.map(value => value === unset ? null : value));
   const configured = offer?.models ?? {};
-  const models = catalog?.list.models.map(model => model.id) ?? written.filter(value => value !== '-');
+  const models = catalog?.list.models.map(model => model.id) ?? written;
   const fresh = (model: string) => listed && savedAgent?.params === undefined && isNewModel({ ...agent, models: savedAgent?.models }, model);
   const enabled = (model: string) => !listed || Object.hasOwn(configured, model);
   const freshCount = models.filter(fresh).length;
   const visible = models.filter(model => enabled(model) || fresh(model));
-  const unused = listed ? models.filter(model => !visible.includes(model)) : [];
+  const off = listed ? models.filter(model => !visible.includes(model)) : [];
+  const [offOpen, setOffOpen] = useOpenOnIssue(off.some(model => limitRefused(issues, model)));
   const removed = agent.initialModel && agent.initialModel !== unset && catalog && !models.includes(agent.initialModel);
   const canDuplicate = available.some(value => value !== null);
   const status = catalog?.list.status;
@@ -155,26 +170,46 @@ export function AgentModelSettings({ agent, onChange, refresh, onEdit, focusId, 
 
   const listErrors = issues.filter(issue => manual && issue.rowId === manual.id).map(issue => agentDraftIssueText(issue, t, agent));
   const render = (model: string) => <ModelRow key={model} model={model} agent={agent}
-    aliases={catalog?.list.models.find(entry => entry.id === model)?.aliases}
+    aliases={model === unset ? [unset] : catalog?.list.models.find(entry => entry.id === model)?.aliases}
     choices={(configured[model] ?? []).filter(choice => choice.active)}
     listed={listed} enabled={enabled(model)} issues={issues} reported={reported}
     onRemove={!listed && (written.length > 1 || isOptionalDraftParam(agent, 'model')) ? () => onChange(editModelList(agent, written.filter(value => value !== model))) : undefined}
     fresh={fresh(model)} onChange={onChange} />;
   const followable = !listed && !!adapter && !!AGENT_ADAPTERS[adapter].modelDiscovery;
+  const limits = contextModelKeys(agent).filter(model => !models.includes(model)).map(model =>
+    <AgentContextRow key={model} named agent={agent} model={model} onChange={onChange} issues={issues} reported={reported} />);
+  // An agent that is never passed a model has no list to keep, only the limit of its conversations.
+  if (!manual && unusedReason) return limits;
+  const followed = followModelList(agent);
   return <>
     <SettingRow id={`${id}-models`} group layout="action" label={t('agentModels.title')} hint={listed
       ? <span role="status" className={failed ? 'text-warn' : 'flex flex-wrap items-center gap-x-1.5'}>{state}</span>
+      : unusedReason ? t(unusedReason === 'adapter' ? 'agentSettings.unusedAdapter' : 'agentSettings.unusedOptions')
       : followable && t('agentModels.manualHint')}>
       <div className="flex flex-wrap items-center gap-2">
         {listed && refresh && <Button type="button" variant="outline" disabled={refresh.busy} onClick={refresh.refresh}>
           {t(failed ? 'agentModels.retry' : 'agentModels.refresh')}
         </Button>}
         {listed && <Button type="button" variant="outline" disabled={!canDuplicate} onClick={onEdit}>{t('agentModels.duplicate')}</Button>}
-        {followable && <Button type="button" variant="outline" onClick={() => onChange(followModelList(agent))}>{t('agentModels.follow')}</Button>}
+        {followable && <Button ref={followButton} type="button" variant="outline" onClick={() => setConfirmFollow(true)}>{t('agentModels.follow')}</Button>}
       </div>
+      <Dialog open={confirmFollow} onOpenChange={setConfirmFollow}>
+        {/* Drawn only while open: it gives the focus back to what had it when it was first drawn. Going back takes that
+            button away, and the next setting takes the focus. */}
+        {confirmFollow && <DialogContent onCloseAutoFocus={event => {
+          if (followButton.current) return;
+          event.preventDefault();
+          document.getElementById(initialId)?.focus({ preventScroll: true });
+        }}><DialogHeading title={t('agentModels.followTitle', { name: agent.name })} />
+          <DialogBody><p>{t('agentModels.followNote')}</p>{agent.options && !followed.options && <p>{t('agentModels.followOptions')}</p>}<DialogFooter>
+            <Button type="button" variant="outline" onClick={() => setConfirmFollow(false)}>{t('agentSettings.cancel')}</Button>
+            <Button type="button" disabled={disabled} onClick={() => { onChange(followed); setConfirmFollow(false); }}>{t('agentModels.follow')}</Button>
+          </DialogFooter></DialogBody>
+        </DialogContent>}
+      </Dialog>
     </SettingRow>
-    <SettingRow id={focusId ?? `${id}-initial`} layout="drop" label={t('agentModels.initialModel')}>
-      <NativeSelect id={focusId ?? `${id}-initial`} variant="field" className={cn(SETTING_FIELD, 'w-auto min-w-44')} value={offer?.model?.initial ?? unset} disabled={!available.length}
+    <SettingRow id={initialId} layout="field" label={t('agentModels.initialModel')}>
+      <NativeSelect id={initialId} variant="field" className="w-full" value={offer?.model?.initial ?? unset} disabled={!available.length}
         aria-describedby={!available.length ? `${id}-no-choices` : undefined}
         onChange={event => onChange({ ...agent, initialModel: event.target.value })}>
         {!available.length && <option value={unset}>{t(listed ? 'agentModels.noModels' : 'agentModels.automatic')}</option>}
@@ -189,11 +224,10 @@ export function AgentModelSettings({ agent, onChange, refresh, onEdit, focusId, 
       {freshCount > 0 && <p className="text-sm text-muted">{t('agentModels.newEnabled', { count: freshCount })}</p>}
     </div>}
     {visible.map(render)}
-    {!!unused.length && <SettingDisclosure summary={t('agentModels.unused')} count={unused.length}>
-      <SettingList>{unused.map(render)}</SettingList>
+    {!!off.length && <SettingDisclosure open={offOpen} onOpenChange={setOffOpen} summary={t('agentModels.unused')} count={off.length}>
+      <SettingList>{off.map(render)}</SettingList>
     </SettingDisclosure>}
     {!listed && <AddModel taken={written} error={listErrors.join('\n') || undefined} onAdd={added => onChange(editModelList(agent, [...written, ...added]))} />}
-    {contextModelKeys(agent).filter(model => !models.includes(model)).map(model =>
-      <AgentContextRow key={model} named agent={agent} model={model} onChange={onChange} issues={issues} reported={reported} />)}
+    {limits}
   </>;
 }

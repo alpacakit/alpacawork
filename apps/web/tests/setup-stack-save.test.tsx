@@ -149,7 +149,7 @@ test.each([
     return button!;
   });
   fireEvent.click(screen.getByRole('radio', { name: 'Codex' }));
-  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'AIs to use · Change reason (optional)' }).value).toBe('');
+  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Change reason (optional)' }).value).toBe('');
   expect(next.disabled).toBe(false);
   fireEvent.click(next);
 

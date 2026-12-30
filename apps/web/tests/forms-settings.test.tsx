@@ -143,7 +143,7 @@ test("a model with no required value stays editable while the initial model uses
   serverFetch([], [{ ...serverSettings(), agentsText, agents: checkAgentsText(agentsText).agents!, aiStack: [], coordinatorAiStack: [] }]);
   await openServer();
   fireEvent.click(screen.getByRole("button", { name: "Expand pi" }));
-  const initial = screen.getByRole<HTMLSelectElement>("combobox", { name: "Model selected first" });
+  const initial = screen.getByRole<HTMLSelectElement>("combobox", { name: "Preselected model" });
   expect(initial.value).toBe("beta");
   expect(Array.from(initial.options, option => option.value)).toEqual(["beta"]);
   fireEvent.click(screen.getByRole("button", { name: "Expand alpha" }));

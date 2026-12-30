@@ -91,12 +91,13 @@ export function AgentSettingsOptions({ agent, onChange, issues, base }: {
         onClick={() => onChange(beginDraftOptionsEdit(agent, base))}>{t('agentSettings.editAdvanced')}</Button></div>}
     </div>
     <Dialog open={confirmReset} onOpenChange={setConfirmReset}>
-      <DialogContent><DialogHeading title={t('agentSettings.resetTitle', { name: agent.name })} />
+      {/* Drawn only while open: it gives the focus back to what had it when it was first drawn. */}
+      {confirmReset && <DialogContent><DialogHeading title={t('agentSettings.resetTitle', { name: agent.name })} />
         <DialogBody><p>{t('agentSettings.resetDescription')}</p><DialogFooter>
           <Button type="button" variant="outline" onClick={() => setConfirmReset(false)}>{t('agentSettings.cancel')}</Button>
           <Button type="button" disabled={disabled} onClick={() => { onChange(resetDraftOptions(agent)); setConfirmReset(false); }}>{t('agentSettings.reset')}</Button>
         </DialogFooter></DialogBody>
-      </DialogContent>
+      </DialogContent>}
     </Dialog>
   </SettingRow>;
 }

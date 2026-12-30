@@ -6,7 +6,7 @@ import type { ServerSettings } from '@alpacawork/contract';
 import { Input } from '@/components/ui/input';
 import { SETTING_FIELD } from '@/components/settings/SettingControl';
 import { SettingRow } from '@/components/settings/SettingRow';
-import { readableOffer, draftAdapter, type AgentDraft, type AgentDraftIssue } from './agent-settings-draft';
+import { readableOffer, draftAdapter, modelNames, modelParam, type AgentDraft, type AgentDraftIssue } from './agent-settings-draft';
 import { agentDraftIssueText } from './agent-settings-issues';
 
 /* Hallmark · component: per-model context windows · genre: modern-minimal · theme: the app's own tokens (settings rows) */
@@ -22,7 +22,7 @@ export type ReportedContext = ServerSettings['reportedContext'];
 export function contextModelKeys(agent: AgentDraft): string[] {
   const offer = agent.listed ? readableOffer(agent) : undefined;
   const catalog = offer?.model ? Object.keys(offer.models) : undefined;
-  const listed = catalog ?? (agent.params.find(row => row.key === 'model')?.values ?? '').split(',').map(value => value.trim()).filter(Boolean);
+  const listed = catalog ?? modelNames(modelParam(agent)?.values ?? '');
   const candidates = listed.length ? [...listed.filter(value => value !== '-'), ...listed.includes('-') ? ['-'] : []] : ['-'];
   return [...candidates, ...Object.keys(agent.context ?? {}).filter(model => !candidates.includes(model))];
 }
@@ -56,7 +56,7 @@ export function AgentContextRow({ agent, model, named = false, onChange, issues,
   const shown = resolveContextLimits({ reported: reported?.[adapter]?.[model], default: AGENT_ADAPTERS[adapter].contextDefaults[model] });
   const name = model === '-' ? t('agentSettings.context.noModel') : model;
   const written = agent.context?.[model]?.window;
-  return <SettingRow id={id} layout="drop" label={named ? `${name}: ${t('agentSettings.context.title')}` : t('agentSettings.context.title')} hint={t('agentSettings.context.hint')}
+  return <SettingRow id={id} layout="drop" label={named ? t('agentSettings.context.windowOf', { model: name }) : t('agentSettings.context.title')} hint={t('agentSettings.context.hint')}
     error={errors.length ? errors.map(issue => agentDraftIssueText(issue, t, agent)).join('\n') : undefined}>
     <div data-context-model={model} className={SETTING_FIELD}>
       <Input id={id} inputMode="numeric" className="text-right tabular-nums" value={written === undefined ? '' : typing ? String(written) : count.format(written)}

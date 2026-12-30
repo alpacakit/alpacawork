@@ -43,7 +43,7 @@ export function AgentExtraFields({ agent, onChange, issues, environmentFile }: {
       </div>}
       <Textarea id={id} rows={1} className="min-h-(--control) resize-none py-1 font-mono [field-sizing:content]" value={agent.env?.join(', ') ?? ''} placeholder={t('agentSettings.envPlaceholder')} aria-invalid={issues.some(issue => issue.field === 'env')}
         aria-describedby={issues.some(issue => issue.field === 'env') ? `${id}-error` : undefined}
-        onChange={event => onChange(editDraftEnv(agent, event.target.value === '' ? [] : event.target.value.split(',').map(name => name.trim())))} />
+        onChange={event => onChange(editDraftEnv(agent, event.target.value === '' ? [] : event.target.value.split(/[,\n]/).map(name => name.trim())))} />
       {issues.some(issue => issue.field === 'env') && <FieldError id={`${id}-error`}>{issues.filter(issue => issue.field === 'env').map(issue => agentDraftIssueText(issue, t, agent)).join('\n')}</FieldError>}
       {adapter && AGENT_ADAPTERS[adapter].defaultEnv.length > 0 && <AgentDefaultMark isDefault={followsDefaultEnv(agent)}
         name={t('agentSettings.envNames')} field={id} onRestore={() => onChange(resetDraftEnv(agent))} />}

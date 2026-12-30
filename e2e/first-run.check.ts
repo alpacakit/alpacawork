@@ -101,7 +101,7 @@ test("a new person goes through the setup steps and lands on the welcome of thei
   await expect(setup.locator('[data-setup-agent="grok"]')).toHaveAttribute("data-setup-agent-status", "found");
   await setup.locator('[data-setup-agent="grok"] [role=switch]').click();
   await expect(setup.locator('[data-setup-panel="agents"]').getByRole("textbox", {
-    name: "AIs to use · Change reason (optional)", exact: true,
+    name: "Change reason (optional)", exact: true,
   })).toHaveValue("");
   await expect(setup.locator("[data-setup-next]")).toBeEnabled();
   const consent = setup.locator("[data-setup-consent] input");

@@ -62,7 +62,7 @@
     "liveVersion": "Running version",
     "modelOrder": "AIs to use",
     "modelRow": "Model rules row",
-    "modelState": "Effective period",
+    "modelState": "End date of this setting",
     "modelExpiry": "Active until",
     "modelTrial": "AI reviewing the trial",
     "modelReturnVersion": "Return version",

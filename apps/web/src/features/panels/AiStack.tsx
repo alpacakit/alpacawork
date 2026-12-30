@@ -20,8 +20,11 @@ import { useRowDrag } from '@/lib/row-drag';
 /** Which of the two workspace model orders a list edits: the one tasks run on, or the input's. */
 export type StackKind = 'tasks' | 'coordinator';
 
-/** The columns every row of a wide list shares: place, agent, model, effort, the other choices, remove. */
-const COLUMNS = '@min-[36.5rem]/ai-stack:grid @min-[36.5rem]/ai-stack:grid-cols-[auto_auto_minmax(0,max-content)_auto_minmax(min-content,1fr)_auto] @min-[36.5rem]/ai-stack:gap-x-2';
+/**
+ * The columns every row of a wide list shares: place, agent, model, effort, the other choices, remove. The model takes the
+ * room that is left and the short choices keep a least width, so picking another value leaves the columns where they are.
+ */
+const COLUMNS = '@min-[36.5rem]/ai-stack:grid @min-[36.5rem]/ai-stack:grid-cols-[auto_minmax(9rem,auto)_minmax(0,1fr)_minmax(7.5rem,auto)_auto_auto] @min-[36.5rem]/ai-stack:gap-x-2';
 const COLUMN_ROW = '@min-[36.5rem]/ai-stack:col-span-full @min-[36.5rem]/ai-stack:grid @min-[36.5rem]/ai-stack:grid-cols-subgrid';
 
 /** The order as a setting of its row's list: its name and how it is used, then its AIs. */
@@ -121,9 +124,9 @@ function ChoiceName({ name, className }: { name: string; className?: string }) {
 
 /**
  * One AI in the order: its place, which is also what moves it, then its agent and the values it runs with, each under the
- * list's column. In a narrow list the place, the agent and the remove button head the row and the values stand under them,
- * each naming itself; long values wrap inside their own box. Row errors stand below the choices and a refused value's box
- * is marked.
+ * list's column. In a narrow list the place and the remove button head the row, each value names itself, short
+ * choices share a line, and long values wrap inside their own box. Row errors stand below the choices and a refused
+ * value's box is marked.
  */
 function StackRow({ row, place, movable, agents, enabled, start, issues, repeats, excluded, onChange, drag, handle, dragging, onStep, onRemove }: {
   row: StackRowDraft; place: number; movable: boolean; agents: AgentDraft[]; enabled: AgentDraft[]; start: typeof startValues; issues: StackIssue[];
@@ -161,18 +164,19 @@ function StackRow({ row, place, movable, agents, enabled, start, issues, repeats
   return <li {...drag} data-motion-key={row.id} data-ai-stack-row={row.agent} data-ai-stack-row-id={row.id} data-invalid={issues.length ? '' : undefined} data-repeats={repeats === null ? undefined : repeats + 1}
     className={cn('relative flex flex-wrap items-start gap-2 border-t border-line py-2', COLUMN_ROW,
       'data-dragged:z-10 data-dragged:bg-raised data-dragged:rounded-control data-dragged:border-transparent data-dragged:shadow-float data-dragged:outline data-dragged:outline-lit-line', dragging && 'select-none')}>
-    <div className="flex min-w-0 flex-1 basis-[calc(100%-4rem)] items-start gap-2 @min-[36.5rem]/ai-stack:contents">
+    <div className="col-start-1 @max-[36.5rem]/ai-stack:grow @max-[36.5rem]/ai-stack:basis-[calc(100%-4rem)]">
       {movable ? <button type="button" {...handle} data-ai-stack-move
         aria-label={t('agentSettings.aiStack.move', { role: name })} title={t('agentSettings.aiStack.moveHint')}
-        className={cn(placeStyle, 'group/move touch-target-y hang-start flex-none touch-none rounded-control pe-2 enabled:cursor-grab enabled:hover:bg-hover enabled:active:cursor-grabbing')}
+        className={cn(placeStyle, 'group/move touch-target-y hang-start touch-none rounded-control pe-2 enabled:cursor-grab enabled:hover:bg-hover enabled:active:cursor-grabbing')}
         onKeyDown={event => {
           const by = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0;
           if (!by) return;
           event.preventDefault();
           onStep(by);
         }}><Icon name="dragHandle" className="size-3.5 flex-none text-soft group-hover/move:text-ink" />{name}</button>
-        : <span className={cn(placeStyle, 'flex-none')}>{name}</span>}
-    <StackSelect
+        : <span className={placeStyle}>{name}</span>}
+    </div>
+    <StackSelect className="col-start-2 @max-[36.5rem]/ai-stack:order-1"
       mark={<AgentMark name={row.agent} className="pointer-events-none size-4 flex-none" />}
       selectedText={row.agent} value={row.agent} aria-invalid={invalid || undefined}
       aria-label={t('agentSettings.aiStack.agentFor', { role: name })}
@@ -180,7 +184,6 @@ function StackRow({ row, place, movable, agents, enabled, start, issues, repeats
       {!listed && <option value={row.agent}>{row.agent}</option>}
       {enabled.map(each => <option key={each.id} value={each.name}>{each.name}</option>)}
     </StackSelect>
-    </div>
     {choice('model', 'col-start-3 @max-[36.5rem]/ai-stack:order-1')}
     {choice('effort', 'col-start-4 @max-[36.5rem]/ai-stack:order-1')}
     {others.length > 0 && <div className="col-start-5 flex min-w-0 flex-wrap gap-2 @max-[36.5rem]/ai-stack:order-1 @max-[36.5rem]/ai-stack:contents">

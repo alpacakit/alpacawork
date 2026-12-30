@@ -26,6 +26,7 @@ import { AddAgentControl, AgentDefaultMark, AgentExtraFields } from './AgentSett
 import { AgentExecutableRow, AgentNoticeLine, useAgentObservations } from './AgentSettingsExecutable';
 import { type ReportedContext } from './AgentSettingsContext';
 import { agentDraftIssueText } from './agent-settings-issues';
+import { useOpenOnIssue } from './use-open-on-issue';
 import { agentOptionsVersion } from './agent-options-version';
 import { draftAdapter, editDraftParam, followsDefaultParam, isCustomAgent, isDefaultParam, isOptionalDraftParam, modelParam, readableOffer, newAgentDraft, resetDraftParam, unusedParamReason, type AgentDraft, type AgentDraftIssue, type AgentsDraft, type ParamRowDraft } from './agent-settings-draft';
 
@@ -42,7 +43,7 @@ function ParamRows({ agent, onChange, issues, nextId }: {
   const update = (row: ParamRowDraft) => onChange({ ...agent, params: agent.params.map(was => was.id === row.id ? row : was) });
   const rowErrors = (row: ParamRowDraft, field: 'key' | 'values') => issues.filter(issue => issue.rowId === row.id && issue.field === field).map(issue => agentDraftIssueText(issue, t, agent)).join('\n');
   return <SettingRow id={id} group label={t('agentSettings.choices')} hint={t('agentSettings.choicesHint')} layout="editor">
-    <div role="group" aria-labelledby={`${id}-label`} data-agent-param-rows className="min-w-0">
+    <div role="group" aria-labelledby={`${id}-label`} className="min-w-0">
       <div className="grid grid-cols-[8rem_minmax(0,1fr)_2rem] gap-2 narrow:grid-cols-[fit-content(5.5rem)_minmax(0,1fr)_2rem]">
         <div className="col-span-full grid grid-cols-subgrid text-sm text-muted">
           <span>{t('agentSettings.key')}</span><span className="col-span-2">{t('agentSettings.values')}</span>
@@ -82,16 +83,16 @@ function ParamRows({ agent, onChange, issues, nextId }: {
   </SettingRow>;
 }
 
-function AgentSettingsCard({ agent, onChange, onRemove, issues, nextId, environmentFile, reportedContext, refresh, onEdit, focusCandidates, savedAgent, ref }: {
+function AgentSettingsCard({ agent, onChange, onRemove, issues, nextId, environmentFile, reportedContext, refresh, onEdit, showOpened, savedAgent, ref }: {
   agent: AgentDraft; onChange: (agent: AgentDraft) => void; onRemove?: () => void;
   issues: AgentDraftIssue[]; nextId: () => string; environmentFile: string | undefined; reportedContext: ReportedContext;
-  refresh?: Parameters<typeof AgentModelSettings>[0]['refresh']; onEdit: () => void; focusCandidates?: boolean; savedAgent?: SavedAgent;
+  refresh?: Parameters<typeof AgentModelSettings>[0]['refresh']; onEdit: () => void; showOpened?: boolean; savedAgent?: SavedAgent;
   ref?: Ref<AgentSettingsHandle>;
 }) {
   const { t } = useTranslation('panels');
   const id = useId();
   // Every card opens closed, so the section reads as a list of agents; a refused save opens the one with the problem.
-  const [expanded, setExpanded] = useState(!!focusCandidates);
+  const [expanded, setExpanded] = useState(!!showOpened);
   const section = useRef<HTMLElement>(null);
   const [focusRequest, setFocusRequest] = useState(0);
   useEffect(() => {
@@ -105,22 +106,25 @@ function AgentSettingsCard({ agent, onChange, onRemove, issues, nextId, environm
     return () => cancelAnimationFrame(frame);
   }, [focusRequest, expanded]);
   useEffect(() => {
-    if (!focusCandidates) return;
-    const frame = requestAnimationFrame(() => section.current?.querySelector<HTMLElement>('[data-add-model] input')?.focus());
+    if (!showOpened) return;
+    const frame = requestAnimationFrame(() => {
+      section.current?.scrollIntoView?.({ block: 'start' });
+      section.current?.querySelector<HTMLElement>('button[aria-expanded]')?.focus({ preventScroll: true });
+    });
     return () => cancelAnimationFrame(frame);
-  }, [focusCandidates]);
+  }, [showOpened]);
   const adapter = draftAdapter(agent);
   const custom = isCustomAgent(agent, adapter);
   const version = agentOptionsVersion(agent);
-  const [launchOpen, setLaunchOpen] = useState<boolean>();
   // An error says itself where it is: under the closed or open agent, among its models, or in the launch settings.
   const within = issues.filter(issue => !ON_AGENT.has(issue.field));
   const launchIssue = within.some(issue => issue.field !== 'context' && (!issue.rowId || issue.rowId !== modelParam(agent)?.id));
+  const [launchOpen, setLaunchOpen] = useOpenOnIssue(launchIssue);
   useImperativeHandle(ref, () => ({ focus() {
     setExpanded(true);
     if (launchIssue) setLaunchOpen(true);
     setFocusRequest(value => value + 1);
-  } }), [launchIssue]);
+  } }), [launchIssue, setLaunchOpen]);
   const starts = readableOffer(agent)?.model?.initial;
   // A disabled agent's words take the soft grey, which keeps them readable: they are read to choose which to turn on.
   // Its logo stays as it is (AgentMark), and the switch beside says off.
@@ -143,7 +147,7 @@ function AgentSettingsCard({ agent, onChange, onRemove, issues, nextId, environm
         the line that parts it from the next agent. */}
     <DisclosureBody id={`${id}-body`} open={expanded} release><SettingList className="ms-6">
       <AgentModelSettings agent={agent} onChange={onChange} refresh={refresh} onEdit={onEdit} savedAgent={savedAgent} issues={issues} reported={reportedContext} />
-      <SettingDisclosure eager open={launchOpen ?? launchIssue} onOpenChange={setLaunchOpen} summary={t('agentSettings.launch')}>
+      <SettingDisclosure eager open={launchOpen} onOpenChange={setLaunchOpen} summary={t('agentSettings.launch')}>
         <SettingList>
           <AgentExecutableRow agent={agent} onChange={onChange} issues={issues} />
           {version.changed && <FieldHint className="row-inset my-0 py-2">{t('agentSettings.defaultsChanged')}</FieldHint>}
@@ -200,27 +204,26 @@ export function AgentSettings({ draft, onChange, issues = [], disabled = false, 
   const detected = useAgentObservations()?.detected;
   // Detected standard profiles appear switched off until the person edits or enables them.
   const configured = new Set(draft.agents.map(agent => agent.name));
-  const present = new Set<string>(BUILTIN_ADAPTER_IDS.filter(name => {
+  const available: AgentDraft[] = BUILTIN_ADAPTER_IDS.flatMap(name => {
     const observation = detected?.[name];
-    return observation && (AGENT_ADAPTERS[name].command === null
+    const present = observation && (AGENT_ADAPTERS[name].command === null
       ? observation.status === 'ready'
       : observation.command !== null && observation.status !== 'not_found');
-  }));
-  const available: AgentDraft[] = BUILTIN_ADAPTER_IDS.filter(name => present.has(name) && !configured.has(name))
-    .map(name => ({ ...newAgentDraft(name, name, `detected-${name}`), enabled: false }));
+    return present && !configured.has(name) ? [{ ...newAgentDraft(name, name, `detected-${name}`), enabled: false }] : [];
+  });
   const rows = defaultAgentOrder([...draft.agents, ...available], agent => agent.name);
   const foundDuplicate = duplicating && { ...duplicating, modelLists: modelLists ?? duplicating.modelLists };
   return <AgentSettingsDisabled value={disabled}><fieldset ref={fieldset} disabled={disabled} className="min-w-0 border-0 p-0">
     <SettingSection id={`${id}-agents`} title={t('agentSettings.aiStack.agentsTitle')}
       action={<AddAgentControl names={draft.agents.map(agent => agent.name)} nextId={nextId} environmentFile={environmentFile} onAdd={add} />}>
       {rows.map(agent => <AgentSettingsCard key={agent.id} agent={{ ...agent, modelLists: modelLists ?? agent.modelLists }}
-        refresh={refresh} savedAgent={savedAgents?.[agent.originalName ?? agent.name]} onEdit={() => setDuplicating(agent)} focusCandidates={focusedCopy === agent.id}
+        refresh={refresh} savedAgent={savedAgents?.[agent.originalName ?? agent.name]} onEdit={() => setDuplicating(agent)} showOpened={focusedCopy === agent.id}
         ref={handle => { if (handle) cards.current.set(agent.id, handle); else cards.current.delete(agent.id); }}
         nextId={nextId} issues={issues.filter(issue => issue.agentId === agent.id)} environmentFile={environmentFile} reportedContext={reportedContext}
         onChange={updated => available.includes(agent) ? add(updated)
           : change({ ...draft, agents: draft.agents.map(was => was.id === agent.id ? updated : was) })}
-        // A standard agent found on this PC would only come back switched off, which its switch does.
-        onRemove={present.has(agent.name) ? undefined : () => requestRemoval(agent)} />)}
+        onRemove={available.includes(agent) ? undefined
+          : () => requestRemoval(agent)} />)}
     </SettingSection>
     {issues.filter(issue => !issue.agentId).map((issue, index) => <FieldError key={index} tabIndex={-1}>{agentDraftIssueText(issue, t)}</FieldError>)}
     {removing && <RemoveCustomAgentDialog name={removing.name} root={root} onCancel={() => setRemoving(undefined)}
