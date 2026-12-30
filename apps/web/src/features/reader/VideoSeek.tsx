@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef, useState, type ComponentProps, type PointerEvent } from "react";
+import { cn } from "@/lib/utils";
 import { durationText } from "@/lib/media-time";
 import { MEDIA_KNOB, MediaRange } from "./MediaRange";
 import { mediaSize } from "./media-size";
@@ -21,7 +22,7 @@ export function VideoSeek({ src, className, ...range }: ComponentProps<typeof Me
 /** The room of the picture shown ahead. */
 const PREVIEW = { w: 160, h: 112 };
 
-/** A second, silent player of the recording, there only while the pointer is over the seek. */
+/** A second, silent player of the recording, there only while the pointer is over the seek. The time stands alone until its first picture. */
 function SeekPreview({ src, x, time }: { src: string; x: number; time: number }) {
   const player = useRef<HTMLVideoElement | null>(null);
   const wanted = useRef(time);
@@ -43,10 +44,10 @@ function SeekPreview({ src, x, time }: { src: string; x: number; time: number })
   }, [src]);
   return <span data-video-preview aria-hidden="true" style={{ left: `clamp(${PREVIEW.w / 2}px, ${x}px, calc(100% - ${PREVIEW.w / 2}px))` }}
     className="pointer-events-none absolute bottom-full flex w-40 -translate-x-1/2 flex-col items-center gap-1">
-    {size && <span className="overflow-hidden rounded-control border border-current bg-scrim shadow-float shortrow:hidden"
+    {size && <span className={cn("overflow-hidden rounded-control border border-current shadow-float shortrow:hidden", !drawn && "invisible")}
       style={{ width: Math.min(PREVIEW.w, PREVIEW.h * size.w / size.h), aspectRatio: `${size.w} / ${size.h}` }}>
       <video ref={load} muted playsInline preload="auto" onLoadedMetadata={go} onSeeked={() => { setDrawn(true); go(); }}
-        className={drawn ? "size-full" : "size-full opacity-0"} />
+        className="size-full object-cover" />
     </span>}
     <span className="rounded-full bg-scrim/70 px-2 py-0.5 text-xs font-medium tabular-nums">{durationText(time)}</span>
   </span>;
