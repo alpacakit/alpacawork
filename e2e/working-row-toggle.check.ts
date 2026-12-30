@@ -311,7 +311,8 @@ runningRunsTest('a held queued turn keeps its NG check inside the WorkRow tray a
     let next = requestAnimationFrame(function tick() { frames.push(sample()); next = requestAnimationFrame(tick); });
     return { stop: () => { cancelAnimationFrame(next); return [...frames, sample()]; } };
   });
-  const body = tray.locator('[data-working-turn-checks] [data-disclosure-body]').first();
+  // What folds is under the heading, which has a body of its own.
+  const body = tray.locator('[data-working-turn-checks] [data-disclosure-body]:not(:has([data-turn-check-toggle]))').first();
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(body).toHaveAttribute('data-open', 'false');
