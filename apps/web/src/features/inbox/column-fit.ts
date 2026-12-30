@@ -2,7 +2,7 @@
 const LIST_MIN = 296; // its header still names the project beside a usage limit
 export const COLUMN_MIN = 400;
 const OVERVIEW_MIN = 280;
-const STRIP = 48; // a 32px control and the 8px of a list line at each side
+const STRIP = 48; // at its least: a wider scrollbar widens the line at its sides (`columnMeasures`), out of the middle's room
 export const GAP = 8;
 /** The least width a page reads well at, in px: below it, names in History are cut short and lines get choppy. */
 const READABLE_COLUMN = 500;
@@ -20,7 +20,8 @@ export const columnMeasures = {
   "--layout-left-min": `${LIST_MIN}px`,
   "--layout-column-min": `${COLUMN_MIN}px`,
   "--layout-overview-min": `${OVERVIEW_MIN}px`,
-  "--layout-strip-w": `${STRIP}px`,
+  // A control between two list lines, so the strip's buttons stand mid-strip and on the line the pinned Overview ends on.
+  "--layout-strip-w": "calc(var(--control) + 2 * var(--list-line))",
   "--desk-gutter": `${GAP}px`,
   "--layout-left-default": cssWidth(LIST_WIDTH),
   "--layout-overview-default": cssWidth(OVERVIEW_WIDTH),

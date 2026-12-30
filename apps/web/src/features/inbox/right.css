@@ -385,10 +385,10 @@
     display: flex;
     flex: 1;
     flex-direction: column;
-    align-items: flex-end;
+    /* Mid-strip is on the line the pinned Overview's pin and cards end on (--layout-strip-w), so the pin stays under the
+       pointer that pressed it. */
+    align-items: center;
     gap: --spacing(1);
-    /* On the line the pinned Overview's pin and cards end on, so the pin stays under the pointer that pressed it. */
-    padding-inline-end: var(--list-line);
     padding-block: calc((var(--header-h) - var(--control)) / 2);
   }
 
