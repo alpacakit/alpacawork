@@ -183,7 +183,7 @@ export function GeneralSettingsTab({ children }: { children?: ReactNode }) {
   const loading = usePersonalLoading();
   return <>
     <PersonalReadState />
-    <SettingSection id="settings-general-display" title={t('settings.general.display')}>
+    <SettingSection id="settings-general-display" title={t('settings.general.display')} note={t('settings.scope.server')}>
       {loading ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>
         : shownIn('display').map(item => <PersonalSettingRow key={item.key} definition={item} />)}
     </SettingSection>

@@ -96,10 +96,21 @@ test.describe('pc', () => {
       const passed: number[] = [];
       area.addEventListener('scroll', () => { passed.push(area.scrollTop); area.dataset.passed = passed.join(' '); });
     });
+    // The last card, with too little under it to come up by itself, still stands under the heading as the first one does.
+    const cards = scroll.locator('[data-overview-card]');
+    const under = (card: typeof cards) => card.evaluate((each) => Math.round(each.getBoundingClientRect().top - each.closest('[data-widget-right]')!.getBoundingClientRect().top));
+    const rest = await under(cards.first());
+    expect(rest).toBeGreaterThan(0);
     await marks.last().click();
-    await expect.poll(() => scroll.evaluate((area) => area.scrollTop + area.clientHeight >= area.scrollHeight - 1)).toBe(true);
+    await expect.poll(() => under(cards.last())).toBe(rest);
     const passed = (await scroll.getAttribute('data-passed'))!.split(' ').map(Number);
     expect(passed.filter((top) => top > 0 && top < passed.at(-1)!).length).toBeGreaterThan(2);
+    // What was lent under it is given back as the hand scrolls up.
+    const room = () => scroll.evaluate((area) => area.lastElementChild!.getBoundingClientRect().bottom - area.querySelector('[data-overview-choose]')!.getBoundingClientRect().bottom);
+    expect(await room()).toBeGreaterThan(1);
+    await cards.last().hover();
+    await page.mouse.wheel(0, -4000);
+    await expect.poll(room).toBeLessThan(1);
   });
 
   test('shows the family from a grandchild, picks task after task with the tree staying visible, and Back returns', async ({ page, runtime }) => {

@@ -56,7 +56,7 @@ Se o alpacawork não inicia depois de você atualizar o Node.js, execute `alpaca
 
 ## Os agentes de IA não funcionam
 
-O estado aparece em “Configurações de cada agente”, em “Configurações → IA”.
+O estado aparece em “Configurações → Agentes”.
 
 - “Login necessário”: execute o comando de login no terminal.
 
@@ -67,7 +67,7 @@ O estado aparece em “Configurações de cada agente”, em “Configurações 
   | GitHub Copilot | `gh auth login` |
 
 - “Não encontrado”: se não estiver instalado, instale. Se estiver, indique o local em “Executável”, no cartão.
-- “Nenhum agente está ativado”: ative as IAs que vai usar.
+- “Nenhum agente está ativado”: ative os agentes que vai usar.
 
 Depois de corrigir, use “Continuar com a mesma IA” nas tarefas que tinham parado.
 

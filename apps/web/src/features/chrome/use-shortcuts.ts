@@ -4,14 +4,41 @@ import { isComposingKey } from "@/components/ui/composing";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
 import { isNarrow, isSearchShown, useViewStore } from "@/state/view-store";
 import { closeReaderStep, closeView } from "@/state/history-step";
-import { useConversation } from "@/features/coordinator/coordinator";
-import { focusCoordinator as focusComposer, leaveCoordinator as leaveComposer, focusReader } from "@/features/coordinator/editor/draft";
-import { closeFrontDeskTab } from "@/features/inbox/desk-tabs";
+import { foldConversation, useConversation } from "@/features/coordinator/coordinator";
+import { focusCoordinator as focusComposer, leaveCoordinator as leaveComposer } from "@/features/coordinator/editor/draft";
+import { openChatTallest, toggleChatMaximize } from "@/features/inbox/chat-height";
+import { closeFrontDeskTab, moveFrontTabBeside, splitFrontTab, stepFrontTab } from "@/features/inbox/desk-tabs";
 import { closeShownPhoneTab } from "@/features/inbox/phone-tabs";
 import { ESCAPE_LAYER, escapeLayerOver, useEscapeLayer } from "@/lib/escape-layer";
 import { canGoBack, canGoForward } from "@/lib/history";
 import { stepBack, stepForward } from "@/state/reader-position";
 import { dismissSearch, focusSearchInput, openSearchAndFocus } from "./search-ref";
+import { onMac } from "./shortcut-label";
+
+/** ⌘J: the conversation opens to write in, or folds. */
+function toggleConversation() {
+  if (useConversation.getState().expanded) { countUse('coord.fold'); return foldConversation(isNarrow()); }
+  countUse('key.focus');
+  focusComposer();
+  useConversation.getState().setExpanded(true);
+}
+
+/** ⌘⇧J: the conversation at its tallest, opened first where it is folded, or back at the height it had. */
+function toggleTallConversation() {
+  if (useConversation.getState().expanded) return toggleChatMaximize();
+  openChatTallest();
+  toggleConversation();
+}
+
+/** The keys that arrange what is in view, by the key pressed, then whether Shift is held. A phone has no panes to arrange. */
+const ARRANGING: Record<string, { plain?: () => void; shift?: () => void; phone?: true }> = {
+  j: { plain: toggleConversation, shift: toggleTallConversation, phone: true },
+  d: { plain: moveFrontTabBeside, shift: splitFrontTab },
+  "[": { shift: () => stepFrontTab(-1) },
+  "]": { shift: () => stepFrontTab(1) },
+};
+/** Shift turns the brackets into braces. */
+const UNSHIFTED: Record<string, string> = { "{": "[", "}": "]" };
 
 /** Page-wide shortcuts; the shared Escape listener calls the lowest reading layer here. */
 export function useGlobalShortcuts() {
@@ -34,12 +61,14 @@ export function useGlobalShortcuts() {
     const onKey = (event: KeyboardEvent) => {
       if (isComposingKey(event)) return;
       const dialogs = useDialogStore.getState();
-      const view = useViewStore.getState();
-      const inComposer = event.target instanceof Element && !!event.target.closest("[data-one-input-area]");
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "j" && !dialogs.dialog && view.reader.open) {
+      const pressed = event.key.toLowerCase();
+      const arranging = ARRANGING[UNSHIFTED[pressed] ?? pressed];
+      const arrange = arranging?.[event.shiftKey ? "shift" : "plain"];
+      // On a Mac, Ctrl with a letter edits the text being written.
+      if (arrange && !event.altKey && (onMac() ? event.metaKey : event.metaKey || event.ctrlKey)) {
         event.preventDefault();
-        countUse('key.focus');
-        if (inComposer) focusReader(); else focusComposer();
+        const covered = dialogs.dialog || escapeLayerOver(ESCAPE_LAYER.popup - 1);
+        if (!event.repeat && !covered && (arranging.phone || !isNarrow())) arrange();
         return;
       }
       // ⌘, (Ctrl+, off a Mac) opens the settings at their usual tab, from an input too, as ⌘K does; already open, they stay as they are.

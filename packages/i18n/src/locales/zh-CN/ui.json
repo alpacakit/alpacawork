@@ -178,13 +178,13 @@
     "sentDuringWork": "工作期间发送",
     "serverRefused": "被服务器拒绝",
     "settingResult": {
-      "ai": "已更改 AI 设置",
+      "ai": "已更改智能体设置",
       "behavior": "已更改行为设置",
       "exclusions": "已更改变更历史设置",
       "general": "已更改通用设置",
       "notifications": "已更改通知设置",
       "snippets": "已更新快捷短语",
-      "models": "已更改模型设置",
+      "models": "已更改模型分配",
       "approval": "已更改“{{setting}}”设置"
     },
     "sheetHint": "拖动可调整高度\n上滑全屏，下滑关闭",

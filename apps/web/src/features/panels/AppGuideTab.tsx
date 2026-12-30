@@ -35,7 +35,7 @@ export function AppGuideTab() {
   const publicUrl = serving?.publicUrl;
   if (connection.isLoading) return <SettingPlaceholder><PendingRegion pending shape="settingRows" /></SettingPlaceholder>;
   return <div data-app-guide>
-    <SettingSection id="app-guide-phone" title={t("settings.apps.phoneTitle")} note={<>{t("settings.apps.phoneLead")}<span className="block">{t("settings.apps.keepAwake")}</span></>} spaced>
+    <SettingSection id="app-guide-phone" title={t("settings.apps.phoneTitle")} note={t("settings.apps.keepAwake")} spaced>
       <SettingList as="ol">
         <Step number={1} title={t("settings.apps.vpnTitle")} end={<OutLink href="https://tailscale.com/download">{t("settings.apps.vpnLink")}</OutLink>}>
           <FieldHint>{t("settings.apps.vpnBody")}</FieldHint>

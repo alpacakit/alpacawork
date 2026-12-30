@@ -63,7 +63,7 @@ test("later tab requests follow availability and retain the server draft", () =>
   useDialogStore.getState().open("settings", { tab: "ai" });
   render(<TestWorkspace data={data}><SettingsBody /></TestWorkspace>);
   const draft = document.querySelector('[role="tabpanel"][data-state="active"]');
-  expect(active()).toBe("AI");
+  expect(active()).toBe("Agents");
   act(() => useDialogStore.getState().open("settings", { tab: "apps" }));
   expect(active()).toBe("General");
   expect(document.querySelector("[data-app-guide]")).toBeNull();

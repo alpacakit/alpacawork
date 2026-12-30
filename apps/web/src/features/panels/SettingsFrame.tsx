@@ -199,7 +199,7 @@ function usePageScroll(box: RefObject<HTMLElement | null>, opening: OpenDialog |
  * Beside a wide bar its sides keep room for a ground that hangs past the words (--scroll-hang; the check catalog's headings).
  */
 export function SettingsBody({ children, heading, description, examples, page, ...props }: ComponentProps<"div"> & {
-  heading?: ReactNode; description?: string; examples?: boolean; page?: DraftTab;
+  heading?: ReactNode; description?: ReactNode; examples?: boolean; page?: DraftTab;
 }) {
   const opening = openingOn(useSettingsOpening(), page);
   const guidance = useSettingsGuidance(opening);

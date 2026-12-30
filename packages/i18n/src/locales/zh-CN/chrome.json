@@ -75,7 +75,7 @@
     "snippetCleared": "可以用 {{mark}} 调出登记的内容。",
     "policyCleared": "规则都在设置的“准则”里。",
     "checksCleared": "AI 会在交付前核对检查。",
-    "modelCleared": "使用的模型可以在设置的“模型”里更改。",
+    "modelCleared": "使用的模型可以在设置的“模型分配”里更改。",
     "review": "AI 的疏漏，要自己去找？",
     "reviewLead": "让另一个模型来审查。",
     "reviewCleared": "交付前，会由另一个模型审查。",
