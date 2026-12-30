@@ -138,14 +138,14 @@ test('an automation that runs when a Run ends waits for the words that arrive, a
   const echo = 'export const run = async event => `${event.kind}: ${event.title} | ${event.description}`;', ended = { event: 'run', where: { action: ['succeeded'], role: 'member' } };
   const all = await add(f, 'Ends and comments', watch([ended, { event: 'comment' }]), echo);
   const found = await add(f, 'Ends with the word', watch({ ...ended, where: { ...ended.where, contains: '[short]' } }), echo);
-  const comments = await add(f, 'Comments', watch({ event: 'comment' }), echo);
+  const owners = await add(f, 'Owner ends and comments', watch([{ ...ended, where: { ...ended.where, role: 'owner' } }, { event: 'comment' }]), echo);
   const member = await askMember(t, f, 'Asks a member');
   await eventually(() => passFor(f, member.runId), pass => pass?.state === 'passing');
   const noted = await sender(f, member.seat.runId)('task/comment', { task: member.seat.id, title: 'Noted', description: 'Meanwhile', expectedTaskHash: (await f.get(member.seat.id)).hash });
   assert.equal(noted.status, 200, JSON.stringify(noted.body));
   const done = (id: string, count: number) => eventually(() => f.runs(id), runs => runs.length === count && runs.every(run => run.state === 'done'))
     .then(runs => [...runs].reverse().map(run => run.summary));
-  assert.deepEqual(await done(comments.id, 1), ['comment: Noted | Meanwhile']);
+  assert.deepEqual(await done(owners.id, 1), ['comment: Noted | Meanwhile'], 'one that never takes this Run does not wait');
   assert.equal(passFor(f, member.runId)!.state, 'passing');
   assert.deepEqual([(await f.runs(all.id)).length, (await f.runs(found.id)).length], [0, 0], 'the words have not arrived yet');
   const recent = () => bundleNowRead(f.root, db => [...recentTaskEvents(db, null, new Date(0).toISOString(), new Date().toISOString())].flat()

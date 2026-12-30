@@ -17,6 +17,9 @@ type EventConfig = Pick<RunnableConfig, 'on' | 'timezone'>;
 const WEEK_MS = 7 * 86_400_000;
 const SKILL_EVIDENCE_WAIT_MS = 60_000;
 
+/** The trigger as far as it can be told before the words it may look for have arrived. */
+const withoutWords = (trigger: ProgramTrigger): ProgramTrigger =>
+  trigger.where && 'contains' in trigger.where ? { ...trigger, where: { ...trigger.where, contains: undefined } } as ProgramTrigger : trigger;
 const skillsOf = ({ where }: ProgramTrigger) => where && 'skills' in where ? where.skills : undefined;
 
 /**
@@ -26,11 +29,13 @@ const skillsOf = ({ where }: ProgramTrigger) => where && 'skills' in where ? whe
  */
 export function bundleRecordMatch(db: DatabaseSync, on: ProgramAutomationOn, events: readonly TaskEvent[], tallySince: number | null, now: Date):
   { match: 'match' | 'unavailable'; event: TaskProgramEvent } | { match: 'miss' | 'pending' } {
-  // What a filter would read has not arrived yet, so whether the automation takes it is not known either.
-  if (events.some(({ arriving, event }) => arriving && automationOnDeclares(on, event))) return { match: 'pending' };
   let unconfirmed: TaskProgramEvent | undefined;
   for (const trigger of automationTriggers(on)) for (const source of events) {
     const { event } = source, skills = skillsOf(trigger);
+    if (source.arriving) {
+      if (automationTriggerMatches(withoutWords(trigger), event)) return { match: 'pending' };
+      continue;
+    }
     if (!automationTriggerMatches(trigger, event, source)) continue;
     if (!skills) return { match: 'match', event };
     const deadline = Date.parse(event.at) + SKILL_EVIDENCE_WAIT_MS;
