@@ -5,6 +5,7 @@ import { defaultUiLocale } from "@alpacawork/core/ui-language";
 import { i18n, activateLocale } from "@alpacawork/i18n";
 import type { ModelRuleKey, ModelRuleView } from "@alpacawork/contract";
 import { SettingsDialog } from "./settings-fixture";
+import { ModelSettings } from "../src/features/panels/ModelSettings";
 import { useDirectWriteRecovery } from "../src/features/reader/recovery";
 import { Toaster } from "../src/components/ui/toaster";
 import { scopedAnswer } from "./scoped-fixture";
@@ -548,4 +549,43 @@ test("an AI taken out of use leaves the list it was picked from, and the history
   expect(offered()).not.toContain(sonnet);
   fireEvent.click(screen.getByRole("button", { name: /^Change history/ }));
   await waitFor(() => expect(screen.getByText("First set")).toBeTruthy());
+});
+
+test("a project's row says what it overrides and goes back to it without opening", async () => {
+  const bodies: { changes: Array<{ key: ModelRuleKey; content?: unknown }> }[] = [];
+  const globalOrder = rowView(modelOrderKey(null, "W1"), 8, {
+    prefix: [{ agent: "claude", values: { model: "opus", effort: "low" } }], exclude: [], preferTo: [],
+  });
+  const local = rowView({ kind: "row", project: PROJECT_TASK, work: "W5" }, 9, { name: "Alpha only", description: "", parent: null, deleted: false });
+  mockModelsApi({
+    addedOrders: async () => [globalOrder, local],
+    onSet: (body) => { bodies.push(body); return answer({ rows: [], hidden: [], changeId: "saved" }); },
+  });
+  await act(async () => { await activateLocale("en"); });
+  const actions = document.body.appendChild(document.createElement("div"));
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), project({ id: PROJECT_TASK, title: "Alpha" })] }))}>
+    <ModelSettings project={PROJECT_TASK} actions={actions} />
+  </TestWorkspace>);
+  const open = await screen.findByRole("button", { name: 'Edit "Build"' });
+  const row = open.closest<HTMLElement>("[data-model-row]")!;
+  const origin = () => row.querySelector("[data-setting-origin]")!.textContent;
+  expect(origin()).toContain("Overridden Global: opus(low)");
+
+  fireEvent.click(within(row).getByRole("button", { name: 'Reset "Build" to the global value' }));
+  expect(origin()).toContain("Resets on save");
+  expect(open.textContent).toContain("Unsaved");
+  expect(open.getAttribute("aria-expanded")).toBe("false");
+  fireEvent.click(within(row).getByRole("button", { name: "Undo" }));
+  expect(origin()).toContain("Overridden Global: opus(low)");
+
+  const only = screen.getByRole("button", { name: 'Edit "Alpha only"' }).closest<HTMLElement>("[data-model-row]")!;
+  expect(only.querySelector("[data-setting-origin]")!.textContent).toBe("Row only in this project");
+  expect(only.querySelector("[data-setting-reset]")).toBeNull();
+  expect(screen.getByRole("button", { name: 'Edit "Default"' }).closest("[data-model-row]")!.querySelector("[data-setting-origin]")).toBeNull();
+
+  fireEvent.click(within(row).getByRole("button", { name: 'Reset "Build" to the global value' }));
+  fireEvent.click(screen.getByRole("button", { name: /^Save$/ }));
+  await waitFor(() => expect(bodies).toHaveLength(1));
+  expect(bodies[0]!.changes).toMatchObject([{ key: modelOrderKey(PROJECT_TASK, "W1"), content: { cleared: true } }]);
+  actions.remove();
 });

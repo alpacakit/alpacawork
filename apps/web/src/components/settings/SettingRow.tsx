@@ -36,11 +36,11 @@ const LAYOUT = {
 export type SettingRowLayout = keyof typeof LAYOUT;
 
 /**
- * One setting: its name, an optional hint, a status (saving…), the control, and an error under them. The list the row stands in
+ * One setting: its name, an optional hint, whose value it holds (`origin`, a SettingOrigin), a status (saving…), the control, and an error under them. The list the row stands in
  * draws the lines between rows and says how much room the row keeps at its sides (SettingList).
  */
-export function SettingRow({ id, label, hint, status, error, className, group, layout = 'control', children }: {
-  id: string; label: ReactNode; hint?: ReactNode; status?: string; error?: ReactNode; className?: string; group?: boolean;
+export function SettingRow({ id, label, hint, origin, status, error, className, group, layout = 'control', children }: {
+  id: string; label: ReactNode; hint?: ReactNode; origin?: ReactNode; status?: string; error?: ReactNode; className?: string; group?: boolean;
   layout?: SettingRowLayout; children?: ReactNode;
 }) {
   const { row, words, body } = LAYOUT[layout];
@@ -48,8 +48,9 @@ export function SettingRow({ id, label, hint, status, error, className, group, l
     <div className={cn('min-w-0', words)}>
       {group ? <span id={`${id}-label`} className="block text-base font-normal [word-break:auto-phrase] narrow:min-w-0">{label}</span>
         : <Label id={`${id}-label`} htmlFor={id} className="block font-normal [word-break:auto-phrase] narrow:min-w-0">{label}</Label>}
-      {(hint || status) && <div>
+      {(hint || origin || status) && <div>
         {hint && <FieldHint id={`${id}-hint`} className="mt-type-close">{hint}</FieldHint>}
+        {origin}
         {status && <FieldHint role="status" className="mt-type-close">{status}</FieldHint>}
       </div>}
     </div>

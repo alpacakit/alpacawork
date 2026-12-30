@@ -239,6 +239,8 @@ const paths = {
   arrowRight: <path d="M5 12h13M13 7l5 5-5 5" />,
   /* Up to the folder above (FolderInput), and down to the latest (ToLatest, an update to fetch). */
   arrowUp: <path d="M12 19V6M7 11l5-5 5 5" />,
+  /* Back to the value a setting had before it was overridden. */
+  undo: <path d="M4.5 9.5h10a5.25 5.25 0 0 1 0 10.5H9M9 5 4.5 9.5 9 14" />,
   arrowDown: <path d="M12 5v13M7 13l5 5 5-5" />,
   /* A History row's place on its rail: one plain dot for every record, its colour whose turn it is after it (TimelineMark). */
   changes: <><circle cx="7" cy="5.5" r="2" /><circle cx="17" cy="15.5" r="2" /><path d="M7 7.5v12M7 10c0 3.5 3 5.5 8 5.5" /></>,

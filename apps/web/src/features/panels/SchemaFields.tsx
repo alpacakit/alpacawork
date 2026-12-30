@@ -4,6 +4,7 @@ import { FIELD_LIMITS, isPlaceableField, isSystemField } from "@alpacawork/contr
 import { SettingList } from "@/components/settings/SettingList";
 import { SettingSection } from "@/components/settings/SettingSection";
 import { SettingOpenRow } from "@/components/settings/SettingOpenRow";
+import { SettingOrigin } from "@/components/settings/SettingOrigin";
 import { AddButton } from "@/components/settings/AddButton";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody } from "@/components/ui/disclosure";
@@ -30,6 +31,8 @@ type Props = {
   fields: string[];
   /** Whether they are the project's own (false: inherited, as `inherited` names them). */
   own: boolean;
+  /** Whether they are its own as saved: an edit that comes back to the inherited list then stays its own. */
+  savedOwn: boolean;
   /** The workspace's definitions (`field list`). */
   views: FieldView[];
   /** Where the fields come from when inherited: a project's title, or null for the app's default. */
@@ -44,15 +47,15 @@ type Props = {
 /**
  * The fields a project's Tasks use, in order: move one up or down, add one (an existing definition or a new one),
  * open one to put its shared definition right or take it out (not a system field), or inherit again.
- * Any change makes the list the project's own; it is saved with the project.
+ * A list that differs from the inherited one is the project's own; it is saved with the project.
  */
-export function SchemaFields({ fields, own, views, inheritedFrom, inherited, onChange, heading }: Props) {
-  const { t } = useTranslation("panels");
+export function SchemaFields({ fields, own, savedOwn, views, inheritedFrom, inherited, onChange, heading }: Props) {
+  const { t, i18n } = useTranslation("panels");
   const [open, setOpen] = useState<string | null>(null);
   const [adding, setAdding] = useState<"closed" | "choose" | "new">("closed");
   const base = useId();
   const byId = new Map(views.map(view => [view.id, view]));
-  const change = (next: string[]) => onChange(next, true);
+  const change = (next: string[]) => onChange(next, savedOwn || JSON.stringify(next) !== JSON.stringify(inherited));
   /** A field added goes before the notes, the last thing written, where it is read with the others. */
   const add = (id: string) => {
     const notes = fields.indexOf("notes");
@@ -65,9 +68,19 @@ export function SchemaFields({ fields, own, views, inheritedFrom, inherited, onC
   };
   const addable = views.filter(view => !fields.includes(view.id) && isPlaceableField(view.id));
   const full = fields.length >= FIELD_LIMITS.fields;
-  // The app's own list needs no word: nothing was chosen, and changing it is what the rows are for.
-  const source = own ? t("fields.own") : inheritedFrom ? t("fields.inheritsFrom", { project: inheritedFrom }) : null;
-  return <SettingSection {...heading} note={<>{heading.note}{source && <span data-schema-source className="block">{source}</span>}</>} spaced
+  const titles = (ids: string[]) => new Intl.ListFormat(i18n.resolvedLanguage, { type: "unit" }).format(ids.map(id => { const view = byId.get(id); return view ? shownField(view).title : id; }));
+  /** How the project's own list differs from the one it stands over. */
+  const difference = () => {
+    if (!inherited) return "";
+    const added = fields.filter(id => !inherited.includes(id)), removed = inherited.filter(id => !fields.includes(id));
+    const kept = (list: string[], other: string[]) => list.filter(id => other.includes(id)).join();
+    return [added.length ? t("fields.added", { names: titles(added) }) : "", removed.length ? t("fields.removed", { names: titles(removed) }) : "",
+      kept(fields, inherited) !== kept(inherited, fields) ? t("fields.reordered") : ""].filter(Boolean).join(" · ") || t("fields.unchanged");
+  };
+  const origin = own ? <SettingOrigin kind="own" name={heading.title} source={inheritedFrom} above={difference()} focusId={heading.id}
+      onReset={inherited && (() => { onChange([...inherited], false); setOpen(null); })} />
+    : inheritedFrom !== null ? <SettingOrigin kind="inherited" project={inheritedFrom} /> : null;
+  return <SettingSection {...heading} note={<>{heading.note}{origin}</>} spaced
     action={<AddButton data-schema-add disabled={full || adding !== "closed"} onClick={() => setAdding(addable.length ? "choose" : "new")}>{t("fields.add")}</AddButton>}>
     <div data-schema-fields>
     <SettingList as="ul">
@@ -113,10 +126,6 @@ export function SchemaFields({ fields, own, views, inheritedFrom, inherited, onC
         </li>;
       })}
     </SettingList>
-    {own && <div className="mt-2 flex flex-wrap gap-2">
-      <Button type="button" variant="outline" size="small" disabled={!inherited} data-schema-inherit
-        onClick={() => { if (inherited) onChange([...inherited], false); setOpen(null); }}>{inheritedFrom ? t("fields.inheritFrom", { project: inheritedFrom }) : t("fields.inheritDefault")}</Button>
-    </div>}
     </div>
   </SettingSection>;
 }

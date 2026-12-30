@@ -302,20 +302,20 @@
       "title": "Heading",
       "size": "Target size"
     },
-    "inheritDefault": "Go back to the app's standard list",
-    "inheritFrom": "Go back to the list of {{project}}",
-    "inheritsFrom": "Uses the fields of {{project}}. Changing them makes them this project's own.",
     "kind": {
       "list": "Text (multiple)",
       "schema": "Field group",
       "schemaList": "Field group (multiple)",
       "text": "Text"
     },
-    "own": "This project's own fields. Projects inside it use them too.",
     "remove": "Remove",
     "system": "Every project needs this field, so it cannot be removed",
     "loadError": "Could not load the fields.",
-    "removeKeeps": "What was written stays, and shows again if you add the field back."
+    "removeKeeps": "What was written stays, and shows again if you add the field back.",
+    "added": "Added: {{names}}",
+    "removed": "Removed: {{names}}",
+    "reordered": "Order changed",
+    "unchanged": "Same fields"
   },
   "host": {
     "automationPreview": "Automation preview",
@@ -893,7 +893,6 @@
     "scoped": {
       "on": "On",
       "off": "Off",
-      "own": "Set for this project",
       "automation": "Automations",
       "runs": "Task runs",
       "readFailed": "Could not load these settings",
@@ -950,6 +949,19 @@
       "apps": "Open the alpacawork running on your PC from your phone. Follow the steps below to check tasks, make requests, and get notifications when you are out.",
       "host": "See the load on the PC running alpacawork and the agents active on it. When the load is high, lower “{{parallel}}” in “{{advanced}}” under <general>{{general}}</general> to run fewer agents at once.",
       "update": "Update alpacawork and the skills that come with it to a new version. You can also check the version you have."
+    },
+    "origin": {
+      "own": "Overridden",
+      "global": "Global: {{value}}",
+      "globalSame": "Same as global: {{value}}",
+      "source": "\"{{source}}\": {{value}}",
+      "sourceSame": "Same as \"{{source}}\": {{value}}",
+      "inherited": "Value from {{project}}",
+      "reset": "Reset",
+      "resetGlobal": "Reset \"{{name}}\" to the global value",
+      "resetSource": "Reset \"{{name}}\" to the value of \"{{source}}\"",
+      "willReset": "Resets on save",
+      "undo": "Undo"
     }
   },
   "telemetry": {
@@ -1178,7 +1190,6 @@
     "checkCategory": "Check category",
     "check": "Check",
     "addTarget": "Use a different AI for a check",
-    "local": "Overridden",
     "inherit": "Same as \"{{name}}\"",
     "inheritScope": "Same as {{name}}",
     "inheritGlobal": "Same as global settings",
@@ -1318,6 +1329,10 @@
     "olderVersions_other": "Show {{count}} older versions",
     "projectLead": "Only the items you change apply to this project and its subprojects. Changes on this tab are saved separately from the other tabs.",
     "worksHint": "Choose the models each kind of work uses.",
-    "saved": "Models saved"
+    "saved": "Models saved",
+    "onlyRow": "Row only in this project",
+    "onlyCheck": "Check only in this project",
+    "withFallback": "{{first}}, if unavailable: {{models}}",
+    "withoutFallback": "{{first}} only"
   }
 }
