@@ -207,12 +207,21 @@ try {
         // A record arriving on another listed task while a detail is open.
         await run(`arrival-${round}`, 2500, () => comment('T2', `Arrival ${width}-${round}`));
         // Resizing: across the layout's step (desktop 1440 to 1100 and back), within it (80px down and back in 4px steps
-        // 50ms apart), and turning a phone to landscape and back.
+        // 50ms apart), with the edge dragged, and turning a phone to landscape and back.
         if (!phone) {
           await run(`resize-narrow-${round}`, 1200, () => page.setViewportSize({ width: 1100, height: 900 }));
           await run(`resize-wide-${round}`, 1200, () => page.setViewportSize({ width, height: 900 }));
           await run(`resize-sweep-${round}`, 800, async () => {
             for (const step of [...Array(20).keys(), ...[...Array(20).keys()].reverse()]) { await page.setViewportSize({ width: width - 4 * (step + 1), height: 900 }); await page.waitForTimeout(50); }
+            await page.setViewportSize({ width, height: 900 });
+          });
+          // The window's edge dragged to 900px and back, a width a frame: it crosses the widths where columns fold.
+          await run(`resize-drag-${round}`, 800, async () => {
+            for (let step = 1; step <= 120; step++) {
+              const at = Math.round(width + (900 - width) * (1 - Math.abs(step - 60) / 60));
+              await cdp.send('Emulation.setDeviceMetricsOverride', { width: at, height: 900, deviceScaleFactor: 1, mobile: false });
+              await page.evaluate(() => new Promise(done => requestAnimationFrame(done)));
+            }
             await page.setViewportSize({ width, height: 900 });
           });
         } else {

@@ -12,6 +12,9 @@ const NEAR = `${NEAR_SCREENS * 100}% 0px`;
 const PLACING = "data-placing-row";
 /** A row skipped by the browser stands at the height it was last drawn at: sized, and not near. */
 const KEPT = "[data-sized]:not([data-near])";
+/** How long in ms the list's width stays as it is before the rows are drawn for it: a window's edge being dragged gives
+ * a new width every frame. */
+const WIDTH_RESTS = 150;
 
 /**
  * Marks the rows (History records and the work rows inside them, a conversation's messages) standing in what they scroll
@@ -22,7 +25,9 @@ const KEPT = "[data-sized]:not([data-near])";
  * A row the observer has reported on has been drawn as it now stands, and is marked so (`data-sized`): a list that
  * cannot absorb a row changing height as it comes back (a conversation keeps its own reading place) lets only such a row
  * be skipped. Whatever may change the height a row out of reach would be drawn at (what is in it rewritten, an image of
- * it loaded, a new width, a list with no box) takes the mark back, so the row is drawn and reported on again.
+ * it loaded, a new width, a list with no box) takes the mark back, so the row is drawn and reported on again. For a new
+ * width that is done once the width rests (WIDTH_RESTS), not on each of a drag's: every row would be marked anew every
+ * frame, and the observer brings near what comes near meanwhile all the same.
  *
  * `list` holds the rows (ReportFeed's feed, a conversation's thread) and `root` is what they scroll in. Rows drawn
  * initially or added later are checked against the root's near band before the first paint (one batched read before
@@ -141,12 +146,15 @@ export function watchNearRows(feed: HTMLElement, root: HTMLElement | null) {
   feed.addEventListener("load", loaded, true);
   feed.addEventListener("loadedmetadata", loaded, true);
   const unsize = () => { for (const row of watched) row.removeAttribute("data-sized"); };
-  let width = feed.clientWidth;
+  let width = feed.clientWidth, resting: ReturnType<typeof setTimeout> | undefined;
   const widths = new ResizeObserver(() => {
     if (feed.clientWidth === width) return;
     width = feed.clientWidth;
-    unsize();
-    watched.forEach(report);
+    clearTimeout(resting);
+    resting = setTimeout(() => {
+      unsize();
+      watched.forEach(report);
+    }, WIDTH_RESTS);
   });
   widths.observe(feed);
   const initial: HTMLElement[] = [];
@@ -162,6 +170,7 @@ export function watchNearRows(feed: HTMLElement, root: HTMLElement | null) {
     // preserving the marks keeps rendered heights intact for the first visible frame on return; `sight.observe(row)`
     // reconciles every row's `data-near` immediately on reconnect. A hidden list keeps no heights, so none stays sized.
     stop() {
+      clearTimeout(resting);
       unsize();
       widths.disconnect();
       arrivals.disconnect();

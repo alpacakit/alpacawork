@@ -24,3 +24,9 @@
 @import "./styles/toast.css";
 @import "./styles/surfaces.css";
 @import "./styles/reader.css";
+
+/* The browser works out every style on the page again each time the window crosses a width named in a media query, and a
+   dragged edge crosses it over and over: only a phone's width (`narrow:`) is asked of the window. A part that needs
+   another asks the room it stands in (`@container`). Tailwind reads the word "container" in the source as its class of
+   that name, which nothing wears and which asks for five widths. */
+@source not inline("{,!}container");

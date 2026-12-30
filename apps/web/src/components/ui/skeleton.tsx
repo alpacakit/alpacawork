@@ -274,12 +274,12 @@ const SHAPES = {
     </div>
   </div>,
   // Automations: group headings and names alongside the schedule.
-  automations: () => <div className="relative min-h-75 flex-1 basis-0 overflow-hidden narrow:min-h-67.5">
-    <div className="flex h-7.5 border-b border-line narrow:hidden"><div className="w-90 border-r border-line max-[900px]:w-82.5" /></div>
+  automations: () => <div className="@container/calendar relative min-h-75 flex-1 basis-0 overflow-hidden narrow:min-h-67.5">
+    <div className="flex h-7.5 border-b border-line narrow:hidden"><div className="w-90 border-r border-line @max-[900px]/calendar:w-82.5" /></div>
     {[2, 5, 3].map((count, group) => <div key={group}>
       <GroupHead first={group === 0} />
       {Array.from({ length: count }, (_, at) => <div key={at} className="flex">
-        <div className="w-90 flex-none border-r border-line max-[900px]:w-82.5 narrow:w-full narrow:border-r-0"><ListRow row={group + at} /></div>
+        <div className="w-90 flex-none border-r border-line @max-[900px]/calendar:w-82.5 narrow:w-full narrow:border-r-0"><ListRow row={group + at} /></div>
         <div className="flex flex-1 items-center justify-end border-b border-line pr-12 narrow:hidden"><Bar className={cn("h-0.5", length(group * 2 + at + 1))} /></div>
       </div>)}
     </div>)}
