@@ -108,15 +108,17 @@ function VideoSpeed({ speed, choose, className }: { speed: number; choose: (spee
   }, [speed]);
   return <select name="speed" data-video-speed aria-label={t("imageSlider.speed")} value={String(speed)}
     onChange={event => choose(Number(event.currentTarget.value))}
-    className={cn("cursor-pointer appearance-none text-center text-sm tabular-nums", className)}>
+    className={cn("cursor-pointer appearance-none text-center", className, words)}>
     {options}
   </select>;
 }
 
 /** A control over the picture: round and white; a finger's reach runs on past it (`touch-target`). It stands on a `ground` of its own or shares one. */
-const face = "size-9 focus-inset rounded-full text-current hover:bg-current/15 hover:text-current focus-visible:outline-current pointer-coarse:size-10";
-/** Those that share a ground stand closer where a row is narrow: in a finger's, so that a long recording's whole time fits beside them; in a mouse's narrowest, so that all the buttons do. */
-const sharedFace = cn(face, "minirow:pointer-fine:w-7 tightrow:pointer-coarse:w-9");
+const face = "size-9 [&_svg]:size-5 focus-inset rounded-full text-current hover:bg-current/15 hover:text-current focus-visible:outline-current tightrow:pointer-fine:size-8";
+/** Those that share a ground stand closer in a mouse's narrowest row, so that all the buttons fit on it. */
+const sharedFace = cn(face, "minirow:pointer-fine:w-7");
+/** What is read rather than drawn, the time and the speed: one size of type. */
+const words = "text-sm font-medium tabular-nums tightrow:text-xs";
 /** What tells controls from the picture under them, whatever it shows: dark enough for white on a white picture. */
 const ground = "flex flex-none cursor-default items-center rounded-full bg-scrim/70 ring-1 ring-current/15 ring-inset group-data-shown/controls:pointer-events-auto";
 
@@ -145,8 +147,8 @@ export function VideoControls({ src, shown, look, act, grow, viewer, paged }: {
     className="group/controls pointer-events-none absolute inset-0 flex flex-col justify-end px-2 pb-2 text-sm text-white opacity-0 transition-opacity duration-(--motion-fast) [container:media-row/size] data-shown:opacity-100">
     <VideoSeek src={src} name="seek" data-video-seek aria-label={t("imageSlider.seek")} aria-valuetext={known ? `${timeWords} / ${durationWords}` : timeWords}
       max={look.duration ?? 0} step="any" value={known ? time : 0} pace={look.paused || look.waiting ? 0 : look.speed} disabled={!known}
-      onChange={event => act.seek(Number(event.currentTarget.value))} className="relative mx-1 group-data-shown/controls:pointer-events-auto" />
-    <div className="flex flex-wrap items-center gap-2 tightrow:gap-1">
+      onChange={event => act.seek(Number(event.currentTarget.value))} className="relative mx-1 tightrow:mx-0 group-data-shown/controls:pointer-events-auto" />
+    <div className="mx-1 mb-1 flex flex-wrap items-center gap-2 tightrow:mx-0 tightrow:mb-0 minirow:gap-1">
       <span className={ground}>
         <Button type="button" variant="quiet" size="icon" data-video-play {...named(look.paused ? t("imageSlider.play") : t("imageSlider.pause"), "Space")}
           onClick={act.toggle} className={face}><Icon name={look.paused ? "play" : "pause"} /></Button>
@@ -162,14 +164,15 @@ export function VideoControls({ src, shown, look, act, grow, viewer, paged }: {
           the buttons leave: too little for both beside each other, the length stands under the time; too little for that,
           the two go to a line above, so that the buttons stay on one. */}
       <span className="flex min-w-min flex-[1_0_min-content] minirow:order-first minirow:basis-full">
-        <span data-video-time className={cn(ground, "h-9 min-w-min flex-initial flex-wrap content-center justify-center gap-x-1 gap-y-2 px-3 *:cap-box font-medium whitespace-nowrap tabular-nums tightrow:px-1.5 tightrow:text-xs pointer-coarse:h-10")}>
+        <span data-video-time className={cn(ground, words, "h-9 min-w-min flex-initial flex-wrap content-center justify-center gap-x-1 gap-y-2 px-3 *:cap-box whitespace-nowrap tightrow:px-2 tightrow:pointer-fine:h-8")}>
           <span>{timeWords}</span>{known && <span className="font-normal opacity-80">/ {durationWords}</span>}
         </span>
       </span>
       <span className={cn(ground, "ml-auto")}>
         <VideoSpeed speed={look.speed} choose={act.setSpeed} className={sharedFace} />
         <VideoKeys viewer={viewer} paged={paged} duration={look.duration} grow={grow.label} className={cn(sharedFace, "pointer-coarse:hidden")} />
-        <Button type="button" variant="quiet" size="icon" data-video-grow {...grow.props} {...named(grow.label, "F")} onClick={grow.act} className={sharedFace}>
+        {/* Drawn out to the edge of its box, unlike the others: a smaller box makes it look their size. */}
+        <Button type="button" variant="quiet" size="icon" data-video-grow {...grow.props} {...named(grow.label, "F")} onClick={grow.act} className={cn(sharedFace, "[&_svg]:size-4")}>
           <Icon name="expand" /></Button>
       </span>
     </div>

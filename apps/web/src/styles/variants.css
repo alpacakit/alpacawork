@@ -9,8 +9,8 @@
 @custom-variant tightrow (@container media-row (width < 440px));
 /* No room for the time of an hour's recording beside the buttons, which are larger for a finger but one fewer. */
 @custom-variant minirow {
-  @media (pointer: coarse) { @container media-row (width < 230px) { @slot; } }
-  @media not (pointer: coarse) { @container media-row (width < 256px) { @slot; } }
+  @media (pointer: coarse) { @container media-row (width < 236px) { @slot; } }
+  @media not (pointer: coarse) { @container media-row (width < 252px) { @slot; } }
 }
 @custom-variant shortrow (@container media-row (height < 220px));
 /* A phone held sideways: height is what is short, and there is room beside a picture. */

@@ -15,7 +15,7 @@ export function VideoSeek({ src, className, ...range }: ComponentProps<typeof Me
   const leave = () => setAt(null);
   return <span className={className} onPointerMove={range.disabled ? undefined : point} onPointerLeave={leave} onPointerCancel={leave}>
     {at && <SeekPreview src={src} {...at} />}
-    <MediaRange {...range} className="h-6 pointer-coarse:h-11 pointer-coarse:pt-4" />
+    <MediaRange {...range} className="h-6 pointer-coarse:h-11 pointer-coarse:pt-5" />
   </span>;
 }
 
