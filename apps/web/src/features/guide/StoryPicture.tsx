@@ -20,7 +20,7 @@ export function StoryPicture({ story }: { story: GuideStory }) {
       {/* The second step, the AI's proposal, is what is new. */}
       {story.flow.map((step, at) => <Fragment key={step}>
         {at > 0 && <span className={cn("w-2.5 flex-none self-center border-t", c.line)} />}
-        <span className={cn("flex min-w-0 flex-auto items-center justify-center rounded-control border px-1.5 py-1 text-center font-semibold text-balance", at === 1 ? c.lit : c.box)}>{step}</span>
+        <span className={cn("flex min-w-min flex-auto items-center justify-center rounded-control border px-1 py-1 text-center font-semibold text-balance", at === 1 ? c.lit : c.box)}>{step}</span>
       </Fragment>)}
     </div> : <>
       <div className="mb-1 text-raised/60">{t("guide.story.now")}</div>

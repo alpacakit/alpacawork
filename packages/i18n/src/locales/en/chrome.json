@@ -66,14 +66,14 @@
     "levelLead": {
       "first": "Ask and receive",
       "rules": "Say it only once",
-      "hands-off": "It arrives unasked"
+      "hands-off": "Results without asking"
     },
-    "practice": "A real AI works in the practice project, “{{project}}”, which counts toward your usage limit.",
+    "practice": "In the practice project, “{{project}}”, a real AI does the work, which counts toward your usage limit.",
     "tips": "More to ask for (inserts the request)",
     "requestCleared": "Ask, and questions and results arrive under “{{section}}”.",
     "snippet": "Typing the same text again and again?",
-    "snippetLead": "Call up a long request with {{mark}}.",
-    "snippetCleared": "Call up the text you saved with {{mark}}.",
+    "snippetLead": "Use {{mark}} to call up a long request.",
+    "snippetCleared": "Use {{mark}} to call up the text you saved.",
     "policyCleared": "Your rules are under “Policy” in Settings.",
     "checksCleared": "The AI goes through your checks before handing work over.",
     "modelCleared": "Change the models under “Models” in Settings.",
@@ -90,7 +90,7 @@
     "analysisCleared": "Ask what to fix whenever you like.",
     "weekly": "Get one proposed fix every week",
     "conflicts": "When settings change, look for conflicts with the others",
-    "upkeep": "Review once a month whether the improvement automations help"
+    "upkeep": "Check monthly that the improvement automations help"
   },
   "limits": {
     "barLabel": "AI plan limits: {{agent}}, {{window}}: {{percent}} used",

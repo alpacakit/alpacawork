@@ -73,8 +73,8 @@
     "tips": "Más ideas (se inserta la solicitud)",
     "requestCleared": "Pide algo, y las preguntas y los resultados llegarán a «{{section}}».",
     "snippet": "¿Escribes el mismo texto una y otra vez?",
-    "snippetLead": "Inserta una solicitud larga con {{mark}}.",
-    "snippetCleared": "Inserta con {{mark}} el texto que guardaste.",
+    "snippetLead": "Usa {{mark}} para insertar una solicitud larga.",
+    "snippetCleared": "Usa {{mark}} para insertar el texto que guardaste.",
     "policyCleared": "Tus reglas están en «Política», en Configuración.",
     "checksCleared": "La IA revisa tus comprobaciones antes de entregar.",
     "modelCleared": "Cambia los modelos en «Modelos», en Configuración.",
@@ -91,7 +91,7 @@
     "analysisCleared": "Pregunta qué mejorar cuando quieras.",
     "weekly": "Recibir una propuesta de mejora cada semana",
     "conflicts": "Buscar contradicciones cuando cambie la configuración",
-    "upkeep": "Revisar cada mes si las automatizaciones de mejora sirven"
+    "upkeep": "Revisar cada mes las automatizaciones de mejora"
   },
   "limits": {
     "barLabel": "Límites de uso de la IA: {{agent}}, {{window}}: {{percent}} usado",

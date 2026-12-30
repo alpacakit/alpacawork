@@ -44,7 +44,7 @@
     "automationRequest": "Create an automation that tells me the tasks waiting for review every day at 9:00",
     "checksRequest": "Create a task that sums up this project's progress on one HTML page. Register “The date and time the page was made is right under its title” as a check for this project, and verify it before handing the page over. I want to see how it works, so leave the date and time out at first and add it after the check comes back NG",
     "conversationRequest": "Create a task that looks through the last 30 days of Claude Code and Codex conversations on this PC for things I keep asking to have fixed. Show me up to 5 of them in a question as candidate checks, and register only the ones I choose",
-    "fillRequest": "Put the request in",
+    "fillRequest": "Insert the request",
     "open": "Open",
     "finishTour": "Finish",
     "tour": {
@@ -55,7 +55,7 @@
       "taskWait": "The AI is making it. The tutorial goes on when it is ready.",
       "away": "This tutorial takes place in the practice project, “{{project}}”.",
       "taskOpen": "It is ready. Press this row to open it.",
-      "snippetIntro": "Save a request you use often, and <b>next time send it with just {{mark}}.</b>",
+      "snippetIntro": "Save a request you use often, and <b>next time use just {{mark}} to send it.</b>",
       "snippetAsk": "You will have the AI save a request for a task overview under the name “Status”.",
       "snippetWait": "The AI is saving the snippet.",
       "snippetUse": "It is saved. <b>Now press {{mark}}, choose “Status”, and send it.</b>",
