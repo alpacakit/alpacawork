@@ -94,7 +94,7 @@ export type TurnOriginKind = "added" | "reopened" | "carry-ng" | "carry-un" | "r
 export type CheckSender = TaskChecklistView["senders"][string];
 
 /** Resolves the Run sender recorded on an OK/NG verdict event, or null when unchecked or unrecorded. */
-export function senderForEvent(event: Event | null, senders: TaskChecklistView["senders"] | undefined): CheckSender | null {
+function senderForEvent(event: Event | null, senders: TaskChecklistView["senders"] | undefined): CheckSender | null {
   if (!event || (event.kind !== "ok" && event.kind !== "ng") || !event.run || !senders) return null;
   return senders[event.run] ?? null;
 }
@@ -118,7 +118,7 @@ export type TurnCheckEntry = {
   ngTotalByEnd: number;
   /** Which of the item's results stands at the end (as `tries` numbers them, "3rd: NG"); null while none does. */
   result: Try | null;
-  /** The Run checking it now, where the span ends on its state now. */
+  /** The Run checking it now, in the open-ended span only: one that has ended says nothing of now. */
   checking?: string;
   /** Who sent the result it stands on, or who is checking it now. */
   sender: CheckSender | null;
@@ -225,7 +225,7 @@ export function turnChecks(list: TaskChecklistView, span: TurnCheckSpan): TurnCh
     const ngCountInSpan = inSpan.reduce((count, event) => count + Number(event.kind === "ng"), 0);
     const hadValidActivity = inSpan.some(event => event.kind === "reopened" || event.kind === "ok" || event.kind === "ng");
     const status = entryStatus(endEvent);
-    const checking = endEvent === standingAt(item) ? item.checking : undefined;
+    const checking = bounded ? undefined : item.checking;
     const result = tries(item).find(each => each.event === endEvent) ?? null;
     const base = {
       item,

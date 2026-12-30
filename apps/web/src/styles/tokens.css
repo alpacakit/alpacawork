@@ -18,7 +18,7 @@
    dim (under a sheet or a menu) · dim-dialog (under a dialog) · picked (an
    answer chosen) and picked-hover · found (a search hit, in the accent) · well (also the side of a diff side by side
    that a change has nothing on) · turn-wash (your turn's row in a drawing) · working-wash (a run under way in a
-   plan) · mark-done, mark-new, mark-warn and mark-quiet (the disc under a ToneMark) · error-wash (under words that
+   plan) and working-part (what is under way in a bar of shares) · mark-done, mark-new, mark-warn and mark-quiet (the disc under a ToneMark) · error-wash (under words that
    say a failure), error-line (that box's edge) and error-asking and -hover (a removal pressed once) ·
    placeholder (a part still reading) · tab-shown (the ground under the tab shown) ·
    strain (when the host was hard
@@ -448,6 +448,7 @@
   --color-error-asking: color-mix(in oklab, var(--error) 15%, transparent);
   --color-error-asking-hover: color-mix(in oklab, var(--error) 20%, transparent);
   --color-working-wash: color-mix(in oklab, var(--working) 13%, transparent);
+  --color-working-part: color-mix(in oklab, var(--working) 55%, var(--surface));
   --color-turn-wash: color-mix(in oklab, var(--turn) 15%, transparent);
   --color-mark-done: color-mix(in oklab, var(--done) 14%, transparent);
   --color-mark-new: color-mix(in oklab, var(--new) 14%, transparent);

@@ -58,12 +58,13 @@ const rowOpen = (item: Item, seq: number | undefined, open: string | undefined) 
   && (open === openCheckKey(item.id, seq) || (open === openCheckKey(item.id) && seq === standingAt(item)?.seq));
 const entryUnread = (entry: TurnCheckEntry, unread: Unread | undefined) => !!unread?.(entry.item.id) && standsNow(entry);
 const turnUnread = ({ checks }: IndexedTurn, unread: Unread | undefined) => [...checks.target, ...checks.added].some(entry => entryUnread(entry, unread));
-type Counts = { ok: number; ng: number; checking: number; unchecked: number };
+/** What a list's checks count as (`countedAs`); `ngAgain`, whether all that is being checked is NGs looked at again, which no count of its own says. */
+type Counts = { ok: number; ng: number; checking: number; unchecked: number; ngAgain: boolean };
 
 const countStatus = (entries: readonly TurnCheckEntry[]): Counts => {
   const counts = { ok: 0, ng: 0, checking: 0, unchecked: 0 };
   for (const entry of entries) counts[countedAs(entry.status, entry.checking)]++;
-  return counts;
+  return { ...counts, ngAgain: counts.checking === 0 && entries.some(entry => entry.status === "ng" && !!entry.checking) };
 };
 const countsOf = (checks: TurnChecks): Counts => countStatus([...checks.target, ...checks.added]);
 
@@ -77,7 +78,7 @@ function originSummary(checks: TurnChecks, t: ReturnType<typeof useTurnWords>["t
   return parts.join(" · ");
 }
 
-const countWords = (counts: Counts) => `${counts.ok} ${counts.ng} ${counts.checking} ${counts.unchecked}`;
+const countWords = (counts: Counts) => `${counts.ok} ${counts.ng} ${counts.checking} ${counts.unchecked} ${counts.ngAgain}`;
 type CompactCounts = "viewport" | "list";
 function TurnCounts({ counts, compact }: { counts: Counts; compact?: CompactCounts }) {
   const { t } = useTurnWords();
@@ -101,6 +102,7 @@ function TurnCounts({ counts, compact }: { counts: Counts; compact?: CompactCoun
         <span className="inline-flex items-center gap-1 whitespace-nowrap text-(--sent-back)">
           <TextMark><VerdictSquare kind="ng" size="sm" /></TextMark>
           {value(t("turns.checklist.ng", { n: counts.ng }), counts.ng)}
+          {counts.ngAgain && <CapCentred data-line-part><CheckMark named look="checking" className="size-3" /></CapCentred>}
         </span>
       )}
       {counts.checking > 0 && (
@@ -119,7 +121,7 @@ function TurnCounts({ counts, compact }: { counts: Counts; compact?: CompactCoun
   );
 }
 
-const PROGRESS_TONES = { ok: "bg-done", ng: "bg-(--sent-back)", checking: "bg-[color-mix(in_oklab,var(--working)_55%,var(--surface))]", unchecked: "bg-todo opacity-35" };
+const PROGRESS_TONES = { ok: "bg-done", ng: "bg-(--sent-back)", checking: "bg-working-part", unchecked: "bg-todo opacity-35" };
 function TurnProgress({ counts, short }: { counts: Counts; short: boolean }) {
   return <ShareBar data-turn-check-progress parts={checkShares(counts)} tones={PROGRESS_TONES} className={`h-1 flex-none gap-0.5 ${short ? "w-10" : "w-14"}`} />;
 }

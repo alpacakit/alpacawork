@@ -24,8 +24,15 @@ export function taskChecklistStarts(db: DatabaseSync, task: string): ChecklistSt
 export const later = (one: string, other: string) => Date.parse(one) >= Date.parse(other) ? one : other;
 
 /**
- * When a Run began checking an item: the start it sent, unless the item has had an event since, or, for an item a
- * review request names, when that request reached the Run.
+ * The event a Run's check of an item goes on from, and which ends the check when it comes: the item's last that counts,
+ * or the Run's own last. A result another Run sends late, for an earlier round, changes nothing here.
+ */
+export const checkedSince = (events: readonly ChecklistEvent[], uncounted: ReadonlyMap<number, unknown>, item: number, run: string) =>
+  events.filter(event => event.item === item && (event.run === run || !uncounted.has(event.seq))).at(-1)!.at;
+
+/**
+ * When a Run began checking an item: the start it sent, unless its check has ended since (`checkedSince`), or, for an
+ * item a review request names, when that request reached the Run.
  */
 export function checkBegan(start: { sent?: string; review?: { at: string; launchedAt: string } }, previousAt: string): string | undefined {
   if (start.sent !== undefined && Date.parse(start.sent) >= Date.parse(previousAt)) return start.sent;
@@ -41,27 +48,27 @@ function requestsTaken(run: CheckingRun, runs: readonly CheckingRun[]): Set<stri
 }
 
 /**
- * The Run checking each item now, by item. A check is under way from its start (`checkBegan`) until the item's next
- * event, whoever sent it, and only while its Run works.
+ * The Run checking each item now, by item. A check is under way from its start (`checkBegan`) until it ends
+ * (`checkedSince`), and only while its Run works. A Run started again does not check anew what it had answered.
  */
-export function checksUnderWay(events: readonly ChecklistEvent[], items: readonly { id: string; version: number; generation: number }[],
+export function checksUnderWay(events: readonly ChecklistEvent[], uncounted: ReadonlyMap<number, unknown>, items: readonly { id: string; version: number; generation: number }[],
   runs: readonly CheckingRun[], starts: ChecklistStarts | undefined): Map<string, string> {
   const working = starts ? runs.filter(run => run.state === 'running' && run.started_at !== null) : [];
   if (!starts || !working.length) return new Map();
-  const previous = new Map(events.map(event => [checklistId(event.item), event.at]));
   const rounds = new Map(items.map(item => [item.id, item]));
   const under = new Map<string, { run: string; at: string }>();
   for (const run of working) {
-    const taken = requestsTaken(run, runs), begun = new Map<string, Parameters<typeof checkBegan>[0]>();
+    const taken = requestsTaken(run, runs), begun = new Map<number, Parameters<typeof checkBegan>[0]>();
+    const since = (item: number) => checkedSince(events, uncounted, item, run.id);
     for (const { item, request, version, generation, at } of starts.reviews) {
-      const id = checklistId(item), round = rounds.get(id);
-      if (taken.has(request) && round?.version === version && round.generation === generation)
-        begun.set(id, { review: { at, launchedAt: run.started_at! } });
+      const round = rounds.get(checklistId(item));
+      if (taken.has(request) && round?.version === version && round.generation === generation && later(at, since(item)) === at)
+        begun.set(item, { review: { at, launchedAt: run.started_at! } });
     }
-    for (const { item, run: by, at } of starts.sent) if (by === run.id) begun.set(checklistId(item), { ...begun.get(checklistId(item)), sent: at });
-    for (const [id, start] of begun) {
-      const last = previous.get(id), at = last && checkBegan(start, last);
-      if (!at || Date.parse(at) < Date.parse(last)) continue;
+    for (const { item, run: by, at } of starts.sent) if (by === run.id) begun.set(item, { ...begun.get(item), sent: at });
+    for (const [item, start] of begun) {
+      const id = checklistId(item), at = checkBegan(start, since(item));
+      if (!at) continue;
       if (!under.has(id) || later(at, under.get(id)!.at) === at) under.set(id, { run: run.id, at });
     }
   }

@@ -1571,10 +1571,10 @@ function GistTaskWord({ task }: { task: LookTask }) {
   return <span className="sr-only">{useTaskLook(task).word} </span>;
 }
 
-/** The NG of a check being looked at again: the ring stands where its square was. */
+/** The NG of a check being looked at again: the ring stands where its square was. An NG keeps its place from the start, so that its name wraps the same as the check begins and ends. */
 function RecheckedNg({ item }: { item: CheckItem }) {
   const { t } = useTranslation("reader");
-  return item.status === "ng" && item.checking ? <Tag tone="ng-tint">{t("turns.checklist.status.ng")}</Tag> : null;
+  return item.status === "ng" ? <Tag tone="ng-tint" className={item.checking ? undefined : "invisible"}>{t("turns.checklist.status.ng")}</Tag> : null;
 }
 
 /** "OK 2/3", the failed count, and how the checks divide. */

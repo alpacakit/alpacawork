@@ -13,7 +13,7 @@ import { TAKEN_REQUEST_INPUTS_SQL } from '@alpacawork/runs';
 import type { z } from 'zod';
 import { savedHistoryLocale } from '../receiver/person-state.js';
 import type { Caller } from './authorize.js';
-import { checkBegan, later } from './checks-under-way.js';
+import { checkBegan, checkedSince, later } from './checks-under-way.js';
 import { findChecks, requireCatalogFolder, similarCatalogChecks, validateCheckMethod } from './check-catalog.js';
 import { appendChecklistEvent, checklistGroups, checklistItems, checklistSummary, eventsOf, foldChecklist,
   subjectVersionsOfEvent, type NewChecklistEvent } from './checklist-events.js';
@@ -156,7 +156,7 @@ export function startChecks(root: string, taskId: string, ids: readonly string[]
 
 /**
  * When the check behind a result began: the test's own start, or as `checkBegan` says. A check never reaches back past
- * the item's previous event, so a start sent is used once and a reviewer's second result on an item counts only the
+ * what ended the one before (`checkedSince`), so a start sent is used once and a reviewer's second result on an item counts only the
  * time since the first.
  */
 function checkStart(db: DatabaseSync, uuid: string, run: string, item: number, trial: { startedAt: string } | undefined,
@@ -376,7 +376,8 @@ export function writeChecklist(root: string, taskId: string, change: Change, act
       event = { ...identity, kind: 'reopened', detail: current };
     } else {
       const { kind, detail } = resultFor(db, caller, item, change, api);
-      const startedAt = checkStart(db, task.uuid, run, identity.item, detail.trial, events.filter(event => event.item === identity.item).at(-1)!.at);
+      const startedAt = checkStart(db, task.uuid, run, identity.item, detail.trial,
+        checkedSince(events, folded.uncounted, identity.item, run));
       event = { ...identity, kind, detail: { ...detail, ...(startedAt !== undefined && { startedAt }) } };
     }
     const warnings = change.kind === 'ok' ? okVersionWarnings(db, folded, identity.item, change.input.saw ?? []) : [];

@@ -344,49 +344,51 @@ export function CheckStage({
                   </div>
                 )}
 
-                {/* What stands of the check: what is going on with it now, then its result and the reason. As one takes the other's place, what is under them glides. */}
-                <DisclosureBody open swap={`${checkingNow}:${activeEntry?.verdict.seq ?? displayStatus}`}>
-                  <div className="flex min-w-0 flex-col gap-3">
-                    {checkingNow && activeEntry && <StatusRow look="checking" />}
-                    {/* The mark of now turns from one state into the next; a past result chosen is another mark. */}
-                    <StatusRow key={isPastVerdict ? activeEntry?.verdict.seq : "now"} look={activeEntry?.verdict.kind ?? (checkingNow ? "checking" : displayStatus)} result={activeEntry && {
-                      words: t("turns.checklist.timeline.nthResult", {
-                        n: activeEntry.round,
-                        what: t(activeEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
-                      }),
-                      about: <>
-                        <time className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted" dateTime={activeEntry.verdict.at}>
-                          {formatLogTime(activeEntry.verdict.at, i18n.language)}
-                        </time>
-                        {pairedComparison && activeEntry.verdict.kind === "ok" && !isPastVerdict && (
-                          <Tag tone={pairedComparison.addressed ? "ok-tint" : undefined}>
-                            {t(pairedComparison.addressed ? "deliverable.addressedByNg" : "deliverable.nextChecked")}
-                          </Tag>
-                        )}
-                      </>,
-                      end: activeSubjects.length === 1 && activeSubject && (
-                        <span className="min-w-0 truncate text-xs text-muted">
-                          {activeSubject.name} · {t("deliverable.version", { n: activeSubject.version })}
-                        </span>
-                      ),
-                    }} />
+                {/* What stands of the check: that it is looked at again, over the result and reason it goes on from, which glide whole as that line comes and goes. As one result takes another's place, what is under them glides. */}
+                <div className="min-w-0">
+                  <DisclosureBody open={checkingNow && !!activeEntry} release><div className="pb-3"><StatusRow look="checking" /></div></DisclosureBody>
+                  <DisclosureBody open swap={`${activeEntry?.verdict.seq ?? displayStatus}`}>
+                    <div className="flex min-w-0 flex-col gap-4">
+                      {/* The mark of now turns from one state into the next; a past result chosen is another mark. */}
+                      <StatusRow key={isPastVerdict ? activeEntry?.verdict.seq : "now"} look={activeEntry?.verdict.kind ?? (checkingNow ? "checking" : displayStatus)} result={activeEntry && {
+                        words: t("turns.checklist.timeline.nthResult", {
+                          n: activeEntry.round,
+                          what: t(activeEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
+                        }),
+                        about: <>
+                          <time className="shrink-0 whitespace-nowrap text-xs tabular-nums text-muted" dateTime={activeEntry.verdict.at}>
+                            {formatLogTime(activeEntry.verdict.at, i18n.language)}
+                          </time>
+                          {pairedComparison && activeEntry.verdict.kind === "ok" && !isPastVerdict && (
+                            <Tag tone={pairedComparison.addressed ? "ok-tint" : undefined}>
+                              {t(pairedComparison.addressed ? "deliverable.addressedByNg" : "deliverable.nextChecked")}
+                            </Tag>
+                          )}
+                        </>,
+                        end: activeSubjects.length === 1 && activeSubject && (
+                          <span className="min-w-0 truncate text-xs text-muted">
+                            {activeSubject.name} · {t("deliverable.version", { n: activeSubject.version })}
+                          </span>
+                        ),
+                      }} />
 
-                    {/* Reason callout */}
-                    {activeEntry?.verdict.note && (
-                      <div
-                        data-verdict-note={activeEntry.verdict.kind}
-                        className={cn(
-                          "mt-1 rounded-r-box border-l-2 px-3 py-2 text-sm text-ink",
-                          activeEntry.verdict.kind === "ng"
-                            ? "border-(--sent-back) bg-verdict-ng-wash"
-                            : "border-done bg-verdict-ok-wash",
-                        )}
-                      >
-                        <p className="m-0 whitespace-pre-wrap wrap-anywhere">{activeEntry.verdict.note}</p>
-                      </div>
-                    )}
-                  </div>
-                </DisclosureBody>
+                      {/* Reason callout */}
+                      {activeEntry?.verdict.note && (
+                        <div
+                          data-verdict-note={activeEntry.verdict.kind}
+                          className={cn(
+                            "rounded-r-box border-l-2 px-3 py-2 text-sm text-ink",
+                            activeEntry.verdict.kind === "ng"
+                              ? "border-(--sent-back) bg-verdict-ng-wash"
+                              : "border-done bg-verdict-ok-wash",
+                          )}
+                        >
+                          <p className="m-0 whitespace-pre-wrap wrap-anywhere">{activeEntry.verdict.note}</p>
+                        </div>
+                      )}
+                    </div>
+                  </DisclosureBody>
+                </div>
 
                 {activeEntry && (
                   <>

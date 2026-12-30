@@ -166,7 +166,7 @@ export function checkTimes(events: readonly ChecklistEvent[], counted: ReadonlyM
 export function checklistView(events: readonly ChecklistEvent[], runs: readonly SenderRun[], starts?: ChecklistStarts,
   verdictVersions?: readonly (ChecklistVerdictVersionRef & { seq: number })[]) {
   const { items, uncounted, counted } = foldChecklist(events);
-  const took = checkTimes(events, counted), checking = checksUnderWay(events, items, runs, starts);
+  const took = checkTimes(events, counted), checking = checksUnderWay(events, uncounted, items, runs, starts);
   const groups = checklistGroups(items.map(item => {
     const own = events.filter(event => checklistId(event.item) === item.id).map(event => {
       const tookMs = took.get(event.seq);
@@ -200,7 +200,7 @@ const sendersOf = (events: readonly ChecklistEvent[], runs: readonly SenderRun[]
 export function checklistVersion(events: readonly ChecklistEvent[], runs: readonly SenderRun[], starts?: ChecklistStarts): string | undefined {
   const last = events.at(-1);
   if (!last) return undefined;
-  const checking = checksUnderWay(events, checklistItems(events), runs, starts);
+  const { items, uncounted } = foldChecklist(events), checking = checksUnderWay(events, uncounted, items, runs, starts);
   return [last.seq, sendersOf(events, runs, checking).map(run => run.id).sort().join(','),
     ...checking.size ? [[...checking].map(([item, run]) => `${item}@${run}`).sort().join(',')] : []].join(':');
 }

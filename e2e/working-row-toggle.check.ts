@@ -405,14 +405,19 @@ runningRunsTest('a check being checked turns its circle into the ring and then i
   expect(await ending.evaluate(seen => seen.stop()), 'the verdict moves nothing in its row').toHaveLength(1);
   await expect(mark('C2')).toHaveAttribute('data-check-mark', 'checking');
 
-  // An NG checked again gains its tag within the line.
+  // An NG checked again gains its tag within the line; the counts, which a folded card shows alone, keep the NG and turn beside it.
   scene.checkEvent(scene.single, 2, { ng: 'Fails' });
   await expect(mark('C2')).toHaveAttribute('data-check-mark', 'ng');
   await settleMotion(page, card, true);
-  const again = await watch('C2');
+  const again = await watch('C2'), looking = card.locator('[data-turn-check-counts] [data-line-part] [data-check-mark="checking"]');
+  await expect(looking).toHaveCount(0);
   scene.beginChecks('C2');
   await expect(mark('C2')).toHaveAttribute('data-check-mark', 'checking');
   await expect(row('C2').locator('[data-turn-check-tag="ng"]')).toBeVisible();
+  await expect(looking).toHaveCount(1);
+  // With a count of checks under way, that count says it.
+  scene.beginChecks('C4');
+  await expect(looking).toHaveCount(0);
   await expect(mark('C2').locator('svg')).toHaveCount(1);
   expect(await again.evaluate(seen => seen.stop()), 'the second look moves nothing in its row').toHaveLength(1);
 
@@ -434,6 +439,56 @@ runningRunsTest('a check being checked turns its circle into the ring and then i
   const tops = await making.evaluate(seen => seen.stop()), room = tops.at(-1)! - tops[0]!;
   expect(room).toBeGreaterThan(20);
   expect(tops.some(top => top - tops[0]! > room * 0.1 && top - tops[0]! < room * 0.9), 'the details glide').toBe(true);
+});
+
+runningRunsTest('an NG looked at again keeps its name and its reason as they are while the new check begins and ends', async ({ page, runtime, scene }) => {
+  for (let id = 1; id <= 3; id++) scene.checkEvent(scene.single, id, { added: `Pending check ${id}, in words that reach the end of a line` });
+  const fail = (id: number) => scene.checkEvent(scene.single, id, { ng: 'The last column is cut' });
+  fail(1);
+  fail(2);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${runtime.origin}/?agent=1&task=${scene.single}`);
+
+  // The overview: the tag of the NG comes into a place kept for it, so the name wraps the same throughout.
+  const line = page.locator('[data-summary-line="C2"]'), name = line.locator('[data-widget-row-title]'), mark = line.locator('[data-check-mark]');
+  await expect(mark).toHaveAttribute('data-check-mark', 'ng');
+  const size = () => name.evaluate(el => { const { width, height } = el.getBoundingClientRect(); return `${width} ${height}`; }), still = await size();
+  await scene.beginChecks('C2');
+  await expect(mark).toHaveAttribute('data-check-mark', 'checking');
+  expect(await size()).toBe(still);
+  fail(2);
+  await expect(mark).toHaveAttribute('data-check-mark', 'ng');
+  expect(await size()).toBe(still);
+
+  // Opened: the line of the new check comes and goes over the reason, which glides whole.
+  await page.locator('[data-turn-check-row="C1"]').click();
+  const stage = page.locator('[data-check-stage]');
+  await expect(stage.locator('[data-verdict-note="ng"]')).toBeVisible();
+  await settleMotion(page, stage, true);
+  const watch = () => stage.locator('[data-verdict-note="ng"]').evaluateHandle(note => {
+    const seen: { shown: number; top: number }[] = [];
+    // As drawn: how much of it its clips let through, and where it stands.
+    const sample = () => {
+      const { top, bottom } = note.getBoundingClientRect();
+      let foot = bottom;
+      for (let up = note.parentElement; up && !up.matches('[data-check-stage]'); up = up.parentElement)
+        if (getComputedStyle(up).overflowY === 'clip') foot = Math.min(foot, up.getBoundingClientRect().bottom);
+      seen.push({ shown: Math.round(foot - top), top });
+    };
+    sample();
+    let next = requestAnimationFrame(function tick() { sample(); next = requestAnimationFrame(tick); });
+    const rests = async () => { do await new Promise(requestAnimationFrame); while (seen.at(-1)!.top === seen[0]!.top || new Set(seen.slice(-12).map(each => each.top)).size > 1); };
+    return { rests, stop: () => { cancelAnimationFrame(next); return seen; } };
+  });
+  for (const change of [() => scene.beginChecks('C1'), () => fail(1)]) {
+    const frames = await watch();
+    await change();
+    await frames.evaluate(seen => seen.rests());
+    const seen = await frames.evaluate(each => each.stop()), way = seen.at(-1)!.top - seen[0]!.top;
+    expect(Math.abs(way)).toBeGreaterThan(20);
+    expect(new Set(seen.map(each => each.shown)).size, 'the reason stays whole').toBe(1);
+    expect(seen.some(each => (each.top - seen[0]!.top) / way > 0.1 && (each.top - seen[0]!.top) / way < 0.9), 'it glides').toBe(true);
+  }
 });
 
 runningRunsTest('counts that take a second line in a narrow card glide the checks under them down', async ({ page, runtime, scene }) => {

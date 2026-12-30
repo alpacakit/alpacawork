@@ -306,5 +306,7 @@ test("a check being checked now leads those still to check and names who checks 
   expect(now.active.map(entry => [entry.item.id, entry.status, entry.checking])).toEqual([
     ["ngAgain", "ng", "R7"], ["begun", "unchecked", "R7"], ["sentLater", "unchecked", "R7"], ["waits", "unchecked", undefined]]);
   expect(now.active[1]!.sender).toBe(view.senders.R7);
-  expect(past.active.find(entry => entry.item.id === "sentLater")!.checking).toBeUndefined();
+  expect(past.active.map(entry => entry.item.id)).toEqual(expect.arrayContaining(["begun", "ngAgain", "sentLater"]));
+  expect(past.active.map(entry => entry.checking)).toEqual(past.active.map(() => undefined));
+  expect(past.active.find(entry => entry.item.id === "begun")!.sender).toBeNull();
 });

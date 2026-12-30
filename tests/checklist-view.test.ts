@@ -54,7 +54,7 @@ test('a check is under way from its start until its next event, while its Run wo
   const minute = (n: number) => new Date(Date.parse(at) + n * 60_000).toISOString();
   const event = (seq: number, item: number, kind: 'added' | 'reopened', on: number): ChecklistEvent => ({ seq, item, kind, at: minute(on), run: 'R1', because: null,
     detail: kind === 'added' ? { text: 'Fits a phone', pass: 'No overflow at 390px', how: 'review', path: null, source: { kind: 'none' } }
-      : { version: 1, generation: 1 } } as ChecklistEvent);
+      : { version: 1, generation: 0 } } as ChecklistEvent);
   const run = (id: string, over: object = {}) => ({ id, role: 'worker', agent: 'claude', state: 'running', requestId: `Q${id}`, into: null, started_at: minute(5),
     launch: { adapter: 'claude', argv: [], path: '', values: { model: 'opus' }, env: [] }, ...over });
   const sent = (item: number, by: string, on: number) => ({ item, run: by, at: minute(on) });
@@ -78,4 +78,9 @@ test('a check is under way from its start until its next event, while its Run wo
   assert.deepEqual(checking([run('R2')], { sent: [sent(1, 'R2', 6)], reviews: [asked(1, 'QR2')] }, after), {}, 'neither a start before the last event nor a review of the round before');
   assert.deepEqual(checking([run('R2')], { sent: [sent(1, 'R2', 8)] }, after), { C1: 'R2' });
   assert.deepEqual(checking([run('R2'), run('R3')], { sent: [sent(1, 'R2', 6), sent(1, 'R3', 7)] }), { C1: 'R3' }, 'of two, who began last');
+  const late = (by: string) => [...after, { ...result(4, 'ng', 0, by), at: minute(9) }];
+  assert.deepEqual(checking([run('R3')], { sent: [sent(1, 'R3', 8)] }, late('R2')), { C1: 'R3' }, 'a late result of the round before, from another Run, ends nothing');
+  assert.deepEqual(checking([run('R2')], { sent: [sent(1, 'R2', 8)] }, late('R2')), {}, 'its own result ends its check, counted or not');
+  const answered = [...events, { ...result(3, 'ok', 0, 'R2'), at: minute(3) }];
+  assert.deepEqual(checking([run('R4', { requestId: 'QR2' })], { reviews: [asked(1, 'QR2'), asked(2, 'QR2')] }, answered), { C2: 'R4' }, 'started again, a review goes on with what it had not answered');
 });
