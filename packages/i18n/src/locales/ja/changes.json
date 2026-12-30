@@ -225,6 +225,7 @@
       "removeTag": "削除",
       "removeCheck": "作成する前に戻すため、このチェックは一覧から削除されます。過去のタスク判定は残ります。",
       "removeAutomation": "作成する前に戻すため、この自動化は削除されます。作成済みのタスクは残ります。",
+      "removeModelRule": "この設定を保存する前に戻すため、ここで決めた内容はなくなります。",
       "clearPolicyTag": "方針を空にする",
       "clearPolicy": "方針の本文を空にします。",
       "recreateTag": "再登録",

@@ -69,7 +69,6 @@ import { readServerAgents } from './server-agent-draft';
 import { ChangeReasonField, changeReasonText } from '@/components/settings/ChangeReasonField';
 import { candidateModelName, DefinitionFold, Description, ModelRuleEditor } from './ModelRuleEditor';
 import {
-  excludes,
   issue,
   nextDraftWork,
   sameOrder,
@@ -455,30 +454,24 @@ export function ModelSettings({ project, actions, focus, request }: {
     );
     if (!block) return;
     top.current?.querySelector<HTMLElement>('[aria-pressed=true]')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
-    const reach = () => {
-      const field =
-        jump.field === 'description'
-          ? block.querySelector<HTMLElement>('textarea')
-          : jump.key.kind === 'row'
-            ? block.querySelector<HTMLElement>('input:not(:disabled)')
-            : jump.field === 'heading'
-            ? block.closest('section')?.querySelector<HTMLElement>('h3')
-            : jump.field === 'rule'
-              ? block.querySelector<HTMLElement>('button')
-              : (block.querySelector<HTMLElement>(
-                  jump.field === 'expiryError'
-                    ? '[data-expiry]'
-                    : jump.field === 'reviewerError'
-                      ? '[data-reviewer] select, [data-reviewer] button'
-                      : '[aria-invalid=true], [data-ai-stack-add]',
-                ) ?? block.querySelector('button'));
-      (field ?? block).scrollIntoView?.({ block: 'center' });
-      field?.focus({ preventScroll: true });
-    };
-    const more = block.querySelector<HTMLElement>('[data-details] > [aria-expanded=false]');
-    // What it goes to inside a closed fold can be reached once the fold has opened.
-    if (more && (jump.field === 'expiryError' || jump.field === 'reviewerError')) { more.click(); afterPaint(reach); }
-    else reach();
+    const field =
+      jump.field === 'description'
+        ? block.querySelector<HTMLElement>('textarea')
+        : jump.key.kind === 'row'
+          ? block.querySelector<HTMLElement>('input:not(:disabled)')
+          : jump.field === 'heading'
+          ? block.closest('section')?.querySelector<HTMLElement>('h3')
+          : jump.field === 'rule'
+            ? block.querySelector<HTMLElement>('button')
+            : (block.querySelector<HTMLElement>(
+                jump.field === 'expiryError'
+                  ? '[data-expiry]'
+                  : jump.field === 'reviewerError'
+                    ? '[data-reviewer] select, [data-reviewer] button'
+                    : '[aria-invalid=true], [data-ai-stack-add]',
+              ) ?? block.querySelector('button'));
+    (field ?? block).scrollIntoView?.({ block: 'center' });
+    field?.focus({ preventScroll: true });
     go(undefined);
   }, [jump, editor, shown, actions]);
   useEffect(() => {
@@ -668,7 +661,7 @@ export function ModelSettings({ project, actions, focus, request }: {
   };
   /** The AIs of an order as words: the first with its effort, then those behind it, with theirs when `detailed`. */
   const orderWords = (order: OrderDraft, detailed = false) => {
-    const [first, ...behind] = activeStackRows(order.rows, agents).filter(each => !excludes(order.order.exclude, each, agents));
+    const [first, ...behind] = activeStackRows(order.rows, agents);
     return {
       first: first ? candidateModelName(first, agents).full : t('models.unavailable'),
       fallback: behind.map(candidate => candidateModelName(candidate, agents)[detailed ? 'full' : 'model']).join(' → '),
@@ -1024,15 +1017,15 @@ export function ModelSettings({ project, actions, focus, request }: {
     <div ref={top} className="@container/model-table min-w-0 wrap-anywhere">
       <fieldset disabled={pending || uncertain || !writable || !!restoring} className="grid min-w-0 gap-8 border-0 p-0 [--model-value-width:max(10.5rem,40cqi)]">
         <div className="grid min-w-0 gap-2">
-        <Button type="button" variant="ref" data-model-change-history className="gap-1.5 justify-self-end text-sm narrow:min-h-11"
-          onClick={() => openChangeHistory(changeHistoryPlace({ kind: 'model-rule' }))}>
-          <Icon name="changeHistory" className="size-3.5" />
-          <span>{t('models.openHistory')}</span>
-        </Button>
-        <SettingList>
-          {!scope && stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'))}
-          {stack(modelOrderKey(scope), t('models.default'), t('models.defaultHint'))}
-        </SettingList>
+          <Button type="button" variant="ref" data-model-change-history className="gap-1.5 justify-self-end text-sm narrow:min-h-11"
+            onClick={() => openChangeHistory(changeHistoryPlace({ kind: 'model-rule' }))}>
+            <Icon name="changeHistory" className="size-3.5" />
+            <span>{t('models.openHistory')}</span>
+          </Button>
+          <SettingList>
+            {!scope && stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'))}
+            {stack(modelOrderKey(scope), t('models.default'), t('models.defaultHint'))}
+          </SettingList>
         </div>
         <section aria-labelledby={worksHeading} className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-type-close">

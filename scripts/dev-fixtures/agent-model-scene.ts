@@ -66,7 +66,7 @@ try {
       { key: { kind: 'row', project: null, work }, expectedVersion: 0, expectedActiveVersion: null,
         content: { name: 'Drafting', description: 'Prepare a first draft.', parent: null, deleted: false } },
       { key: { kind: 'order', project: null, work, coordinator: false, target: null }, expectedVersion: 0, expectedActiveVersion: null,
-        content: { prefix: [{ agent: 'codex' }, { agent: 'codex-custom' }], preferTo: [], exclude: [] } },
+        content: { prefix: [{ agent: 'codex' }, { agent: 'codex-custom' }], preferTo: [] } },
     ], { reason: 'Seed the model settings scene' });
   });
 } finally { store.close(); }

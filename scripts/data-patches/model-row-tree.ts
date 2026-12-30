@@ -76,7 +76,7 @@ export function applyModelRowLayout(db: DatabaseSync, root: string) {
     };
     save({ key, content, version: (row?.version ?? 0) + 1, beforeVersionId: row?.id ?? null, action: row ? 'updated' : 'created' });
     if (browser) save({ key: modelOrderKey(null, work), version: 1, beforeVersionId: null, action: 'created',
-      content: { prefix: [{ agent: 'claude-chrome' }, 'stop'], exclude: [], preferTo: [] } });
+      content: { prefix: [{ agent: 'claude-chrome' }, 'stop'], preferTo: [] } });
   }
   return changes;
 }

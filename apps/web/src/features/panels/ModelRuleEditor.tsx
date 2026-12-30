@@ -18,9 +18,9 @@ import { AgentLabel } from '@/features/people/AgentLabel';
 import { launchName, modelLabel } from '@/domain/agent-label';
 import { isoOfLocalInput, localInputOf } from '@/domain/time';
 import { AiStack, StackCard, useStackRole } from './AiStack';
-import { activeStackRows, launched, pinStackOrder, syncAiStacks, type StackRowDraft } from './ai-stack-draft';
+import { activeStackRows, launched, pinRows, pinStackOrder, syncAiStacks, type StackRowDraft } from './ai-stack-draft';
 import { draftAdapter, type AgentDraft } from './agent-settings-draft';
-import { defaultOrder, draftOf, excludes, rootOrder, type Draft, type OrderDraft, type Scope, type modelTable } from './model-draft';
+import { defaultOrder, draftOf, rootOrder, type Draft, type OrderDraft, type Scope, type modelTable } from './model-draft';
 
 export type EditorContext = {
   table: ReturnType<typeof modelTable>;
@@ -35,7 +35,6 @@ export function candidateModelName(candidate: StackRowDraft, agents: AgentDraft[
   const profile = agents.find(agent => agent.name === candidate.agent);
   return launchName({ ...candidate, values: { ...candidate.values, ...launched(agents, candidate) }, adapter: (profile && draftAdapter(profile)) ?? candidate.agent });
 }
-const pinRows = (rows: StackRowDraft[]) => rows.map(({ automatic: _, ...candidate }) => candidate);
 /** One of the parts folded under a row's order. Its heading says what of it differs from the usual. */
 export function Fold({ title, note, children, ...fold }: { title: string; note?: string }
   & Omit<ComponentProps<typeof Disclosure>, 'summary' | 'count' | 'rowClassName' | 'bodyClassName' | 'className'>) {
@@ -208,13 +207,15 @@ export function ModelRuleEditor({ rule, context, children }: { rule: ModelOrderK
   // The input's AI without an order of its own starts from the default's, or from the enabled agents when that has none.
   const automatic = rule.coordinator && !shared?.order.prefix.length;
   const rows = automatic
-    ? syncAiStacks({ aiStack: row.rows, coordinatorAiStack: row.rows }, agents, { tasks: row.fixed, coordinator: row.fixed }).coordinatorAiStack
+    ? syncAiStacks({ aiStack: [], coordinatorAiStack: row.rows }, agents, { tasks: false, coordinator: row.fixed }).coordinatorAiStack
     : common && !rule.coordinator ? active?.rows ?? row.rows : row.rows;
   const visible = activeStackRows(rows, agents);
   const followed = !local && !automatic && !!inherited && (rule.coordinator || !common);
   const candidates = followed ? table.listed(inherited) : [];
   const models = candidates.map(candidate => candidateModelName(candidate, agents));
-  const none = followed ? inherited.fixed && !candidates.length : row.fixed && visible.every(each => excludes(row.order.exclude, each, agents));
+  // Nothing is tried after the Default or an order that says so.
+  const ends = (order: OrderDraft) => order.fixed || defaultOrder(order.key);
+  const none = followed ? ends(inherited) && !candidates.length : ends(row) && !visible.length;
   const copy = () => {
     const source = inherited ?? draftOf(rule);
     // An order that is still tried after this one keeps its own fallbacks, so only its first AI is taken over.
@@ -253,7 +254,6 @@ export function ModelRuleEditor({ rule, context, children }: { rule: ModelOrderK
         kind={rule.coordinator ? 'coordinator' : 'tasks'}
         rows={visible}
         agents={agents}
-        excluded={each => excludes(row.order.exclude, each, agents)}
         onChange={(next) => change({ ...row, rows: pinStackOrder(next, rows, agents) })}
       />}
       {!followed && rows.length > visible.length && <p className="row-inset py-3 text-sm text-muted">

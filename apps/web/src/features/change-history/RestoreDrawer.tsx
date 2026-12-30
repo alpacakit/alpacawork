@@ -367,7 +367,9 @@ function RestoreItemRow({
     effect === "remove"
       ? item.entry.target.kind === "automation"
         ? t("restore.effect.removeAutomation")
-        : t("restore.effect.removeCheck")
+        : item.entry.target.kind === "model-rule"
+          ? t("restore.effect.removeModelRule")
+          : t("restore.effect.removeCheck")
       : effect === "clear-policy"
         ? t("restore.effect.clearPolicy")
         : effect === "recreate"
@@ -412,7 +414,7 @@ function RestoreItemRow({
 
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-muted">
               <span>{kindLabel(t, item.entry.target.kind)}</span>
-              <span className="font-mono tabular-nums">{item.entry.target.id}</span>
+              {item.entry.target.kind !== "model-rule" && <span className="font-mono tabular-nums">{item.entry.target.id}</span>}
               <span className="tabular-nums">
                 {formatLogTime(new Date(item.entry.at).toISOString(), i18n.language)}
               </span>

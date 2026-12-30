@@ -11,8 +11,8 @@
   "clearSearch": "Borrar búsqueda",
   "coordinatorCard": {
     "ai": {
-      "label": "IA coordinadora: {{ai}}.",
-      "none": "No hay ninguna IA coordinadora configurada, por lo que no se puede enviar.",
+      "label": "Coordinador: {{ai}}.",
+      "none": "No hay ningún modelo configurado para el coordinador, por lo que no se puede enviar.",
       "settings": "Abrir la configuración de IA",
       "setUp": "Configurar IA"
     },
@@ -51,7 +51,7 @@
       "waiting": "Aparecerá tras la próxima respuesta"
     },
     "conversationChanged": "La conversación cambió",
-    "coordinatorAiChanged": "No se envió: la IA coordinadora cambió. Revisa las skills y vuelve a enviar.",
+    "coordinatorAiChanged": "No se envió: el modelo del coordinador cambió. Revisa las skills y vuelve a enviar.",
     "copyAnswer": "Copiar respuesta",
     "deliveryRefused": "El agente no pudo recibir el mensaje. Sigue en cola.",
     "done": "Completar tarea",

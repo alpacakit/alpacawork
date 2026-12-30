@@ -28,7 +28,7 @@ test('rows are added, moved and removed in one ordered list, the same agent on s
   expect(screen.queryByRole('button', { name: 'Reorder AI 1' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Remove AI 1' })).toHaveProperty('disabled', false);
   // A fallback added starts as a copy of the last row, focused to be edited: it never picks a model by itself.
-  fireEvent.click(screen.getByRole('button', { name: 'Add the next AI' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Add a model' }));
   expect(writeStack(latest, agents)).toEqual([{ agent: 'claude', values: { model: 'opus', effort: 'medium' } }, { agent: 'claude', values: { model: 'opus', effort: 'medium' } }]);
   expect(document.activeElement).toBe(screen.getByLabelText('AI 2: Model'));
   // It repeats row 1, and the row says so.

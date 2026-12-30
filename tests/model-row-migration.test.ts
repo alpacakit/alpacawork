@@ -45,7 +45,7 @@ test('the preceding model schema migrates orders, row descriptions, frozen choic
   const saved = rules.get(work);
   assert.deepEqual(modelRuleOrderSchema.parse(saved.rows[0]?.active?.content), {
     prefix: [{ agent: 'claude', values: { model: 'opus' } }, 'stop'],
-    exclude: [{ agent: 'claude', model: 'sonnet' }], preferTo: ['P2'],
+    preferTo: ['P2'],
   });
   assert.equal(rules.preview({ project: 'P2', key }).candidates[0]?.effective.model, 'opus');
   const custom = rules.get(rules.commandKey({ project: 'P2', work: '集計' }));
@@ -61,6 +61,8 @@ test('the preceding model schema migrates orders, row descriptions, frozen choic
   assert.equal(request.inputs.request.policyCandidates?.[0]?.key.work, work.work);
   assert.equal(request.workVersion, saved.rows[0]?.activeVersion);
   assert.equal(request.inputs.workSelector, '実装');
+  assert.deepEqual(request.excluded.map(row => [row.rank, row.excludedBy.source]), [[1, 'placement'], [3, 'unavailable']],
+    'What a saved order set aside is dropped; what the placement set aside or could not start stays in order');
   const operation = db.prepare("SELECT response_json, fingerprint FROM cli_operations WHERE op_id='model-save'").get()!;
   assert.equal(operation.fingerprint, 'synthetic-fingerprint');
   assert.deepEqual(modelRulesResultSchema.parse(JSON.parse(String(operation.response_json))).rows,
@@ -68,6 +70,9 @@ test('the preceding model schema migrates orders, row descriptions, frozen choic
   assert.equal(db.prepare("SELECT count(*) AS n FROM change_history WHERE kind='model-rule'").get()?.n, 1);
   const seq = Number(db.prepare("SELECT seq FROM change_history WHERE kind='model-rule'").get()?.seq);
   assert.deepEqual(readChangeHistory(db, root, seq, () => true).modelKey, work);
+  assert.equal(db.prepare(`SELECT count(*) AS n FROM model_rule_versions
+    WHERE kind='order' AND json_type(content,'$.exclude') IS NOT NULL`).get()?.n, 0);
+  assert.throws(() => db.prepare("UPDATE model_rule_versions SET content='{}' WHERE id=1").run(), /immutable/);
   assert.throws(() => db.prepare("UPDATE requests SET model_pick=NULL WHERE id='request'").run(), /immutable/);
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
 });
