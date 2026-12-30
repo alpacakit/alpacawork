@@ -24,10 +24,12 @@ async function watchOpening(page: Page) {
     const note = () => {
       const now = new Map<string, number>(), body = document.querySelector('[data-settings-column] [data-slot=settings-body]');
       const top = body?.closest('[data-settings-column]')!.getBoundingClientRect().top ?? 0;
+      // A page's head stands outside its panel, and the same words head every page: they are told apart by the panel shown.
+      const shown = [...body?.querySelectorAll('[role=tabpanel]') ?? []].find(panel => panel.checkVisibility({ visibilityProperty: true }));
       for (const each of body?.querySelectorAll<HTMLElement>('h2, h3, p, label, button, [id$="-label"], [id$="-hint"]') ?? []) {
         const words = each.textContent!.slice(0, 40);
         if (!words || !each.checkVisibility({ visibilityProperty: true })) continue;
-        let key = `${each.closest('[role=tabpanel]')?.id} ${each.tagName} ${words}`;
+        let key = `${(each.closest('[role=tabpanel]') ?? shown)?.id} ${each.tagName} ${words}`;
         while (now.has(key)) key += '+';
         now.set(key, Math.round(each.getBoundingClientRect().top - top));
       }
