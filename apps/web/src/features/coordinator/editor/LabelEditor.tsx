@@ -49,7 +49,7 @@ import { VOICE_TRANSACTION } from '@/features/reader/VoiceInput';
 import { resolveReference, taskAtAddress } from '@/domain/tasks';
 import { skillsUnverified, type SkillCatalog } from './skills';
 import { SNIPPET_MARK, SNIPPET_MARKS, type Snippet } from '@alpacawork/contract';
-import { callsSnippet, categoriesOf, ENDS_STATEMENT, findSnippets, inUseOrder } from '@/domain/snippets';
+import { callsSnippet, categoriesOf, ENDS_STATEMENT, findSnippets, inInputOrder } from '@/domain/snippets';
 import { SNIPPET_COLUMNS, SnippetFace, useSnippetExample } from '@/features/snippets/SnippetFace';
 import { useConversation, type FocusAt } from '../coordinator';
 import { useSnippetMarks, useSnippets } from '@/data/snippets';
@@ -352,7 +352,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
     return { items, skillLimitReached: false };
   };
   const foundSnippets = (query: string, called: boolean, wanted: string | null): Found | null => {
-    const { saved, example } = latest.current, all = findSnippets(saved?.length === 0 ? [example] : inUseOrder(saved ?? []), query, !called), named = categoriesOf(all);
+    const { saved, example } = latest.current, all = findSnippets(saved?.length === 0 ? [example] : inInputOrder(saved ?? []), query, !called), named = categoriesOf(all);
     // Punctuation to whoever has saved nothing, and to a sentence that goes on.
     if (called ? query && !all.length : !saved?.length || !all.length) return null;
     // Narrowed to a category that holds nothing of what is typed, the list is all of it again.

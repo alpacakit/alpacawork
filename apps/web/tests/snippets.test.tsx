@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { searchSnippets, snippetSetInput } from '@alpacawork/contract';
-import { callsSnippet, findSnippets, inUseOrder, restoredSnippet } from '@/domain/snippets';
+import { callsSnippet, findSnippets, inInputOrder, inUseOrder, restoredSnippet } from '@/domain/snippets';
 
 const list = [
   { id: 'prerelease', key: 'prerelease', text: 'then ship it', category: 'GitHub' },
@@ -42,6 +42,14 @@ test('the lists show what is new first, then what is put into the input most, an
   expect(findSnippets(inUseOrder(used), 'r').map(each => each.id)).toEqual(['reply', 'review', 'prerelease']);
   // Put in as often, the latest added leads.
   expect(inUseOrder(list).map(each => each.id)).toEqual(['reply', 'ux', 'review', 'prerelease']);
+});
+test("the input's list keeps what was added in the last three days on top, seen and used or not, the latest first", () => {
+  const now = Date.parse('2026-11-24T09:00:00Z'), ago = (hours: number) => new Date(now - hours * 3_600_000).toISOString();
+  const [old, justOver, justUnder, latest] = list;
+  const saved = [{ ...old!, uses: 9 }, { ...justOver!, addedAt: ago(72) }, { ...justUnder!, addedAt: ago(71), uses: 1 }, { ...latest!, addedAt: ago(1) }];
+  expect(inInputOrder(saved, now)).toEqual([saved[3], saved[2], saved[0], saved[1]]);
+  // One an AI added and no list has shown is new however long ago that was.
+  expect(inInputOrder([saved[0]!, { ...saved[1]!, unseen: true }], now).map(each => each.id)).toEqual([justOver!.id, old!.id]);
 });
 test('a deleted snippet the lists counted and marked can be put back', () => {
   const held = { id: 'ai', key: 'pr', text: 'open a PR', category: null, uses: 2, unseen: true, auto: true } as const;
