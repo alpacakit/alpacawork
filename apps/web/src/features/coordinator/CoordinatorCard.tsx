@@ -152,7 +152,7 @@ function ThreadEnd({ area, active, phone, controls }: { area: React.RefObject<HT
   const row = useRef<HTMLDivElement>(null);
   const tools = useRef<HTMLDivElement>(null);
   useRowWords(row, tools, active, phone);
-  return <div ref={row} data-coordinator-end className="flex items-center gap-2 whitespace-nowrap p-(--foot-inset) data-[row-split]:flex-wrap narrow:pt-1 [&:not(:has(button))]:hidden [:root[data-keyboard-up]_&:has([data-keyboard-close])]:flex">
+  return <div ref={row} data-coordinator-end className="flex items-center gap-2 whitespace-nowrap p-2 data-[row-split]:flex-wrap narrow:pt-1 [&:not(:has(button))]:hidden [:root[data-keyboard-up]_&:has([data-keyboard-close])]:flex">
     {controls}
     {active && <ToLatest area={area} />}
     <RowReturns><ReplyReturn /><ParkedReturn /></RowReturns>
@@ -166,12 +166,12 @@ function ThreadEnd({ area, active, phone, controls }: { area: React.RefObject<HT
 
 /**
  * A conversation surface is its area (its head over its thread) over its foot, the end row (ThreadEnd). Lower than
- * both, the thread gives way first and the foot stays whole, with what closes the surface. The foot's inset is the
- * pane's corner less a control's (--foot-inset), so controls sit concentric with the outer corner. What passes under the
- * head or the foot fades (parts.css pane-head-fade, pane-foot-fade).
+ * both, the thread gives way first and the foot stays whole, with what closes the surface. What passes under the head or
+ * the foot fades (parts.css pane-head-fade, pane-foot-fade). The surface's corner is a box's (--radius-box), as that of
+ * the input under it.
  */
 const AREA_UNDER_HEAD = "relative flex min-h-5 flex-1 flex-col [&>[data-card-scroll]]:min-h-0";
-const PANE_FOOT = "pane-foot-fade flex-none [--foot-inset:calc(var(--radius-surface)-var(--radius-control))]";
+const PANE_FOOT = "pane-foot-fade flex-none";
 /**
  * What scrolls in a conversation surface, and the height of its head (--pane-head): 32px on a phone, only its grip, tall
  * enough for a finger to take it and no taller, so the thread keeps the room; none on a computer, where it holds nothing.
@@ -450,14 +450,14 @@ function Card({ column, foldedAccessory }: CardProps) {
     </div>
     {/* The conversation: a surface of its own over the input, with room between them and nothing round it. On a phone
         the input's ground (--foot-ground) lies under its foot too, from the screen's foot up to where its corners have
-        turned (no pane's corner is larger than --radius-surface): its edge and its shadow are drawn whole on that ground,
-        and what scrolls shows neither between it and the input nor round its corners. The ground is laid under the
-        conversation, never over it: laid over, a start a fraction of a pixel off covered its foot line. */}
+        turned (--radius-box): its edge and its shadow are drawn whole on that ground, and what scrolls shows neither
+        between it and the input nor round its corners. The ground is laid under the conversation, never over it:
+        laid over, a start a fraction of a pixel off covered its foot line. */}
     {shown && (mode === "viewport" ? <><div ref={ground} data-coordinator-ground aria-hidden="true" className="fixed inset-x-0 bottom-0 z-(--layer-coordinator) bg-(--foot-ground)"
-      style={{ bottom: footSize.offset, height: `calc(${footSize.below}px + var(--radius-surface))` }} />
+      style={{ bottom: footSize.offset, height: `calc(${footSize.below}px + var(--radius-box))` }} />
     <PhoneSheet ref={panel} data-coordinator-panel data-coordinator-phone role="dialog" aria-label={t("coordinatorCard.title")} label={t("coordinatorCard.height")}
       below={footSize.below} footOffset={footSize.offset} room={footSize.room} expanded={expanded} onLetGo={() => useConversation.getState().setExpanded(false)}
-      className={cn("[--surface-edge:1px] inset-x-(--list-line) z-(--layer-coordinator) origin-bottom rounded-surface border-hairline border-lit-line surface-raised text-base text-ink shadow-float", HEAD_GRIP_ONLY)}>
+      className={cn("[--surface-edge:1px] inset-x-(--list-line) z-(--layer-coordinator) origin-bottom rounded-box border-hairline border-lit-line surface-raised text-base text-ink shadow-float", HEAD_GRIP_ONLY)}>
       <div ref={holdArea} className={cn(AREA_UNDER_HEAD, "min-h-(--pane-head)")}>
         <div data-card-scroll className={cn(PANE_SCROLL, emptyConversation && "[container-type:size]")}><PanelHead /><div ref={drawn.holdBody} /></div>
       </div>
@@ -467,7 +467,7 @@ function Card({ column, foldedAccessory }: CardProps) {
       className={cn("relative col-start-1 row-start-1 z-(--layer-coordinator) flex min-h-0 w-full self-end origin-bottom flex-col text-base text-ink transition-opacity duration-(--motion-fast)", !expanded && "pointer-events-none")}>
       {expanded && column.chatEdge}
       {/* The surface owns a scrolling body and a fixed end row; its still copy keeps the same structure. */}
-      <div data-coordinator-surface className="[--surface-edge:1px] flex min-h-0 flex-1 flex-col overflow-hidden rounded-surface border-hairline border-lit-line surface-raised shadow-float">
+      <div data-coordinator-surface className="[--surface-edge:1px] flex min-h-0 flex-1 flex-col overflow-hidden rounded-box border-hairline border-lit-line surface-raised shadow-float">
         <div ref={holdArea} className={AREA_UNDER_HEAD}>
           <div data-card-scroll className={cn(PANE_SCROLL, emptyConversation && "[container-type:size]", NO_HEAD)}><div data-card-content><PanelHead /><div ref={drawn.holdBody} /></div></div>
         </div>
