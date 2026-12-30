@@ -68,6 +68,8 @@ function seeFrame(stamp: number, since: number) {
   frames.gaps = [...frames.gaps.slice(1), Math.min(gap, 1.5 * frames.usual)];
   frames.usual += ([...frames.gaps].sort((a, b) => a - b)[1]! - frames.usual) * 0.2;
 }
+/** The page's usual gap between frames, in ms: how far on something already moving is at the first frame it is drawn. */
+export const usualFrame = () => frames.usual;
 /**
  * A motion's own time, for one drawn frame by frame from requestAnimationFrame's stamps. WebKit (Safari) stamps a frame
  * with when its rendering update ran, rounded to the millisecond and later while the page is busy, rather than with the

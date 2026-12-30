@@ -1,4 +1,4 @@
-import { duration, glide, reducedMotion, type Moving } from "@/lib/motion";
+import { duration, glide, reducedMotion, usualFrame, type Moving } from "@/lib/motion";
 import { lendScroll, returnScroll } from "@/lib/scroll-hub";
 import { scrollToward } from "@/lib/scroll-toward";
 
@@ -23,7 +23,8 @@ export function scrollToCard(scroll: HTMLElement, list: HTMLElement, card: HTMLE
   scrollToward(scroll, {
     goal: () => card.isConnected ? { at: goal(), final: true } : null,
     path: (from, _goal, began) => {
-      let moving: Moving = { at: from, speed }, last = began;
+      // One already on its way has gone on for a frame by its first: it would stand still for one otherwise.
+      let moving: Moving = { at: from, speed }, last = speed ? began - usualFrame() : began;
       return {
         moved(by) { moving = { ...moving, at: moving.at + by }; },
         at(to, now) {

@@ -188,7 +188,7 @@ export function returnScroll(scroller: HTMLElement): void {
   lendTo(scroller, list, inSight ? Math.min(now.to, Math.ceil(scroller.scrollTop)) : 0);
   if (!lent.has(scroller)) return;
   now.unwatch();
-  now.unwatch = subscribeScroll(scroller, () => returnScroll(scroller));
+  now.unwatch = subscribeScroll(scroller, () => returnScroll(scroller), "write");
 }
 
 /** How far back `scroller` has to go from where it stands once what it holds is `shrink` px shorter. */

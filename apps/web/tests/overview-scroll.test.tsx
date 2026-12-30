@@ -57,7 +57,9 @@ test("a second press on the way goes on from the speed the scroll has", () => {
   const before = seen.at(-1)! - seen.at(-2)!, count = seen.length;
   scrollToCard(area, list, card, true);
   vi.advanceTimersByTime(60);
-  expect(seen[count + 2]! - seen[count + 1]!).toBeGreaterThan(before / 2);
+  const steps = seen.slice(count).map((top, index) => top - seen[count + index - 1]!);
+  expect(steps.length).toBeGreaterThan(2);
+  expect(Math.min(...steps)).toBeGreaterThan(before / 2); // From its first frame on.
 });
 
 test("the height lent to a card near the end is given back as the hand scrolls up", () => {
