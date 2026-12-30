@@ -1,7 +1,7 @@
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { commandRoute } from "@alpacawork/contract/command-path";
-import { scopedSetting, scopedSettingsResultSchema, type ScopedSettingChanges, type ScopedSettingKey,
-  type ScopedSettingsResult } from "@alpacawork/contract";
+import { scopedSetting, scopedSettingDefaults, scopedSettingsResultSchema, type ScopedSettingChanges, type ScopedSettingKey,
+  type ScopedSettingsResult, type ScopedSettingValue } from "@alpacawork/contract";
 import { i18n } from "@alpacawork/i18n";
 import { ApiError } from "./client";
 import { workspaceWriteBasis } from "./connection";
@@ -10,6 +10,7 @@ import { captureReadBoundary, sameReadSession } from "./read-model";
 import { api } from "./resources";
 import type { WorkspaceInfo } from "./types";
 import { useWorkspaceStore } from "./workspace-store";
+import { useReloadHolds } from "@/features/update/reload-holds";
 
 /** The keys of the settings a project can decide, by the kind of control each takes. */
 export const SCOPED_LIMIT_KEYS = ["limits.run_minutes", "limits.automatic_per_placement"] as const satisfies readonly ScopedSettingKey[];
@@ -67,29 +68,56 @@ export function useSaveScopedSettings() {
 }
 
 type WorkspaceChange = { values: ScopedSettingChanges; reason?: string };
+/** `over`: for each key, the values the change may replace: the one saved when it was made, and those then on their way. */
+type AskedChange = WorkspaceChange & { over: Partial<Record<ScopedSettingKey, readonly ScopedSettingValue[]>>; session: ReturnType<typeof captureReadBoundary> };
+const workspaceSaves = (root: string) => ({ mutationKey: ["workspace-settings", root], status: "pending" as const });
+
 /**
- * Saves the workspace's own values, one save at a time wherever each was asked for. A change asked for while the
- * connection is being opened is sent once that is there. It replaces the value it was made over and no other: made in
- * another read session, or once that value was changed elsewhere, it is refused and what is saved now is read.
+ * The workspace's own value of each setting as the controls show it: the last one asked for whose save has not ended,
+ * wherever it was asked, else the saved one.
  */
-export function useSaveWorkspaceSettings(shown: ScopedSettingsResult | undefined) {
+export function useWorkspaceValue(saved: ScopedSettingsResult | undefined) {
+  const root = useWorkspaceInfo(info => info.root);
+  const asked = useMutationState({ filters: workspaceSaves(root), select: ({ state }) => (state.variables as AskedChange).values });
+  return <Key extends ScopedSettingKey>(key: Key) => (asked.filter(values => key in values).at(-1)?.[key]
+    ?? saved?.settings[key]?.effective ?? scopedSettingDefaults[key]) as (typeof scopedSettingDefaults)[Key];
+}
+
+/**
+ * Saves the workspace's own values, one save at a time in the order asked, wherever each was asked for. The saves not
+ * ended are the one record of what is on its way (useWorkspaceValue). One asked for while the connection is being opened
+ * is sent once that is there. It replaces the values it was made over and no other: made in another read session, or once
+ * the value was changed elsewhere, it is refused and what is saved now is read.
+ */
+export function useSaveWorkspaceSettings(saved: ScopedSettingsResult | undefined) {
   const client = useQueryClient(), store = useWorkspaceStore(), send = useSaveScopedSettings();
-  type Asked = WorkspaceChange & { over: ScopedSettingsResult["settings"]; session: ReturnType<typeof captureReadBoundary> };
+  const root = useWorkspaceInfo(info => info.root), hold = useReloadHolds(state => state.hold);
   const save = useMutation({
+    mutationKey: workspaceSaves(root).mutationKey,
     scope: { id: "workspace-settings" },
     meta: { waitsToSend: true },
-    mutationFn: async ({ values, reason, over, session }: Asked) => {
+    mutationFn: async ({ values, reason, over, session }: AskedChange) => {
       const { info } = store.getState();
       const now = await client.fetchQuery(scopedRead(info.root, null, scopedMark(info, null)));
-      const kept = (Object.keys(values) as ScopedSettingKey[]).every(key => now.settings[key]?.effective === over[key]?.effective);
+      const kept = (Object.keys(values) as ScopedSettingKey[]).every(key => over[key]?.includes(now.settings[key]!.effective));
       if (!kept || session && !sameReadSession(client, session)) throw new ApiError(() => i18n.t("panels:settings.personal.issue.conflict"), "conflict", "reread");
       return send({ project: null, expectedRevision: now.revision, values, reason }, crypto.randomUUID());
     },
     // Refused for a change made elsewhere: what is shown is read again.
-    onError: () => void client.invalidateQueries({ queryKey: scopedKey(store.getState().info.root, null) }),
+    onError: () => void client.invalidateQueries({ queryKey: scopedKey(root, null) }),
+    // This one still counts as it ends.
+    onSettled: () => { if (client.isMutating(workspaceSaves(root)) <= 1) hold("workspace-settings", false); },
   });
-  const mutate = (change: WorkspaceChange, options?: { onSuccess?: () => void }) =>
-    save.mutate({ ...change, over: shown!.settings, session: captureReadBoundary(client) }, options);
+  const mutate = (change: WorkspaceChange, options?: { onSuccess?: () => void; onError?: () => void }) => {
+    const asked = client.getMutationCache().findAll(workspaceSaves(root)).map(({ state }) => state.variables as AskedChange);
+    const over = Object.fromEntries((Object.keys(change.values) as ScopedSettingKey[]).map(key => {
+      const before = asked.filter(({ values }) => key in values).at(-1);
+      return [key, before ? [...before.over[key]!, before.values[key]!] : [saved!.settings[key]!.effective]];
+    }));
+    // A reload would drop what still waits.
+    hold("workspace-settings", true);
+    save.mutate({ ...change, over, session: captureReadBoundary(client) }, options);
+  };
   return { ...save, mutate };
 }
 

@@ -14,7 +14,7 @@ import { PolicyNotSaved, policyChanged, usePolicies, useSavePolicy } from "@/dat
 import { useProjects, useWriteDisabled } from "@/data/queries";
 import { isAppFailure, problemText } from "@/features/forms/problem-text";
 import { useHoldReload } from "@/features/update/reload-holds";
-import { useSteadyControl } from "@/lib/steady-control";
+import { useSteadySend } from "@/data/send-wait";
 import { notify } from "@/lib/notify";
 import { InheritedPolicies, PolicyVersusAgentsMd } from "./PolicyContext";
 import { PolicyRow } from "./PolicyRow";
@@ -46,7 +46,7 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
     return draft && policyChanged(draft.over.text, draft.text) ? [{ project, draft }] : [];
   });
   const dirty = changed.length > 0;
-  const steady = useSteadyControl(denied, () => drafts);
+  const steady = useSteadySend(denied, () => drafts);
   const put = (project: string | null, draft: Draft | null) => setDrafts(({ [policyKey(project)]: _, ...rest }) =>
     draft ? { ...rest, [policyKey(project)]: draft } : rest);
   const discard = () => { setDrafts({}); setReason(""); };

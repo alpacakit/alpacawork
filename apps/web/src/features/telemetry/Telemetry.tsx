@@ -7,6 +7,7 @@ import { Switch } from '@/components/ui/switch';
 import { Disclosure } from '@/components/ui/disclosure';
 import { ReadFailure } from '@/components/ui/loadable';
 import { Message } from '@/components/ui/message';
+import { useHoldsOpening } from '@/components/ui/skeleton';
 import { SettingRow } from '@/components/settings/SettingRow';
 import { SettingReadFailure } from '@/components/settings/SettingReadFailure';
 import { i18n } from '@alpacawork/i18n';
@@ -133,6 +134,7 @@ function DeleteDialog({ id, sending, onClose }: { id: string; sending: boolean; 
 export function TelemetrySection() {
   const { t } = useTranslation('panels');
   const { status, choose, busy } = useTelemetry();
+  useHoldsOpening(status.isPending);
   const [preview, setPreview] = useState(false);
   // The ID the delete dialog was opened with: it stays open on it even if a later read loses the ID.
   const [deleting, setDeleting] = useState<string | null>(null);

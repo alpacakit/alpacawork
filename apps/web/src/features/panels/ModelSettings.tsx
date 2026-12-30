@@ -52,7 +52,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { menuRow } from '@/components/ui/menu-rows';
 import { Message } from '@/components/ui/message';
 import { moveMenuFocus } from '@/components/ui/menu-move';
-import { useSteadyControl } from '@/lib/steady-control';
+import { useSteadySend } from '@/data/send-wait';
 import { cn } from '@/lib/utils';
 import { afterPaint } from '@/lib/later';
 import { SettingsActions, useDraftStatus } from '@/components/settings/SettingsActions';
@@ -261,7 +261,7 @@ export function ModelSettings({ project, actions, focus, request }: {
   const [removalFocus, setRemovalFocus] = useState<{ key: string; action: 'undo' | 'order' }>();
   const [workName, setName] = useState('');
   const [drafts, setDrafts] = useState(new Map<string, Draft>());
-  const steady = useSteadyControl(denied, () => drafts);
+  const steady = useSteadySend(denied, () => drafts);
   const [reason, setReason] = useState('');
   const [separate, setSeparate] = useState(false);
   const [reasons, setReasons] = useState(new Map<string, string>());

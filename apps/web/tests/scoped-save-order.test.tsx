@@ -1,12 +1,13 @@
 import type { ReactNode } from "react";
 import { act, cleanup, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import type { ScopedSettingsResult } from "@alpacawork/contract";
+import type { ScopedSettingChanges, ScopedSettingsResult } from "@alpacawork/contract";
 import { useConnection } from "../src/data/connection";
 import { queryClient } from "../src/data/query-client";
-import { useSaveScopedSettings, useSaveWorkspaceSettings, useScopedSettings } from "../src/data/scoped-settings";
+import { useSaveScopedSettings, useSaveWorkspaceSettings, useScopedSettings, useWorkspaceValue } from "../src/data/scoped-settings";
 import { screenData, TestWorkspace } from "./fixtures";
-import { scopedAnswer } from "./scoped-fixture";
+import { scopedAnswer, scopedServer } from "./scoped-fixture";
+import { useReloadHolds } from "../src/features/update/reload-holds";
 
 const LIMIT = "limits.run_minutes";
 beforeEach(() => { queryClient.clear(); useConnection.setState({ state: "live", offline: false }); });
@@ -61,4 +62,27 @@ test.each([["the same value", LIMIT, 0], ["another value", "limits.automatic_per
   await waitFor(() => expect(result.current.save.isPending).toBe(false));
   expect(sent).toEqual(sends ? [{ expectedRevision: 1, values: { [LIMIT]: 33 } }] : []);
   expect(result.current.save.isError).toBe(!sends);
+});
+
+test("changes asked for while the connection is being opened are shown as made after their page is left, and sent in order", async () => {
+  const server = scopedServer();
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => server.reply(url, init)!);
+  const wrapper = ({ children }: { children: ReactNode }) => <TestWorkspace>{children}</TestWorkspace>;
+  const page = () => renderHook(() => { const { data } = useScopedSettings(null); return { data, value: useWorkspaceValue(data), save: useSaveWorkspaceSettings(data) }; }, { wrapper });
+  const first = page();
+  await waitFor(() => expect(first.result.current.data?.revision).toBe(0));
+  act(() => useConnection.setState({ state: "connecting" }));
+  const ask = (at: typeof first, values: ScopedSettingChanges) => act(() => at.result.current.save.mutate({ values }));
+  ask(first, { [LIMIT]: 33 });
+  ask(first, { "push.done": false });
+  first.unmount();
+  const again = page();
+  // Made over the one still waiting, it replaces what that one saves.
+  ask(again, { [LIMIT]: 44 });
+  await waitFor(() => expect([again.result.current.value(LIMIT), again.result.current.value("push.done")]).toEqual([44, false]));
+  expect([server.sets, [...useReloadHolds.getState().holds]]).toEqual([[], ["workspace-settings"]]);
+  act(() => useConnection.setState({ state: "live" }));
+  await waitFor(() => expect(server.sets.map(({ values }) => values)).toEqual([{ [LIMIT]: 33 }, { "push.done": false }, { [LIMIT]: 44 }]));
+  await waitFor(() => expect(useReloadHolds.getState().holds.size).toBe(0));
+  expect(again.result.current.value(LIMIT)).toBe(44);
 });

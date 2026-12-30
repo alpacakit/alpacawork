@@ -27,7 +27,7 @@ import { categoriesOf, inUseOrder, restoredSnippet } from '@/domain/snippets';
 import { useHoldReload } from '@/features/update/reload-holds';
 import { useSettingsDraft, useSettingsLeave } from '@/features/panels/settings-leave';
 import { notify, offerBack } from '@/lib/notify';
-import { useSteadyControl } from '@/lib/steady-control';
+import { useSteadySend } from '@/data/send-wait';
 import { cn } from '@/lib/utils';
 import { SnippetFace, useSnippetExample } from './SnippetFace';
 
@@ -123,7 +123,7 @@ function SnippetPage({ draft, list, actions }: { draft: Draft; list: Snippet[]; 
   const categories = categoriesOf(list), category = now.category.trim() || null, busy = save.isPending || remove.isPending;
   const form = useRef<HTMLFormElement>(null);
   const formId = useId();
-  const steady = useSteadyControl(denied, () => now);
+  const steady = useSteadySend(denied, () => now);
   const leave = useSettingsLeave()!.leave;
   useSettingsDraft({ dirty, busy, tabs: ['snippets'], discard: () => write(null) });
   useEffect(() => { form.current?.closest('[data-slot="settings-body"]')?.scrollTo(0, 0); }, []);

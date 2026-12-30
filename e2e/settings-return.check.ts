@@ -153,3 +153,77 @@ test('while the feed comes back, a switch pressed is saved once it is live, and 
   await expect(page.getByRole('alert')).toHaveCount(0);
   expect(sent).toBe(1);
 });
+
+test('changes made one after another while the feed comes back all stay as made, wherever the person goes meanwhile, and are all saved', async ({ page, runtime }) => {
+  await page.goto(`${runtime.origin}/?settings=notifications`);
+  const review = page.locator('#setting-push-review'), question = page.locator('#setting-push-question');
+  await expect(review).toBeEnabled();
+  const [was, asked] = [await value(review), await value(question)];
+  const other = (of: string | null) => of === 'true' ? 'false' : 'true';
+  await page.getByRole('tab', { name: 'General', exact: true }).click();
+  const minutes = page.locator('#setting-run-minutes'), automatic = page.locator('#setting-automatic-per-placement');
+  await expect(minutes).toBeEnabled();
+  const back = returnTo(page, 4000);
+  await page.waitForTimeout(100);
+  await minutes.fill('7');
+  await minutes.press('Enter');
+  await automatic.fill('9');
+  await automatic.press('Enter');
+  // The same one again goes over the one still waiting.
+  await minutes.fill('8');
+  await minutes.press('Enter');
+  await page.getByRole('tab', { name: 'Notifications', exact: true }).click();
+  await review.click();
+  // Longer than a press takes to look refused.
+  await page.waitForTimeout(250);
+  expect([await question.isEnabled(), await question.evaluate(each => getComputedStyle(each).opacity)]).toEqual([true, '1']);
+  await question.click();
+  await page.getByRole('tab', { name: 'General', exact: true }).click();
+  expect([await value(minutes), await value(automatic)]).toEqual(['8', '9']);
+  await page.getByRole('tab', { name: 'Notifications', exact: true }).click();
+  expect([await value(review), await value(question)]).toEqual([other(was), other(asked)]);
+  await back;
+  await page.waitForTimeout(1500);
+  await expect(page.locator('[data-toaster] [data-toast]')).toHaveCount(0);
+  await page.goto(`${runtime.origin}/?settings=notifications`);
+  await expect.poll(async () => [await value(review), await value(question)]).toEqual([other(was), other(asked)]);
+  await page.getByRole('tab', { name: 'General', exact: true }).click();
+  await expect.poll(async () => [await value(minutes), await value(automatic)]).toEqual(['8', '9']);
+});
+
+test('automatic updates switched while the feed comes back show the choice at once, undimmed, and save the last one', async ({ page, runtime }) => {
+  const status = (automatic: boolean) => ({ kind: 'managed', automatic, phase: { kind: 'current' }, checkOverdue: false, checkedAt: null, completion: null });
+  const sent: unknown[] = [];
+  await page.route('**/api/update/status', route => route.fulfill({ json: status(false) }));
+  await page.route('**/api/update/automatic', route => { sent.push(route.request().postDataJSON()); return route.fulfill({ json: status(true) }); });
+  await page.goto(`${runtime.origin}/?settings=update`);
+  const automatic = page.locator('#automatic-update');
+  await expect(automatic).toBeEnabled();
+  const back = returnTo(page, 900);
+  await page.waitForTimeout(100);
+  for (const shown of ['true', 'false', 'true']) {
+    await automatic.click();
+    expect([await value(automatic), await automatic.isEnabled()]).toEqual([shown, true]);
+  }
+  expect(sent).toEqual([]);
+  await back;
+  await expect.poll(() => sent).toEqual([{ enabled: true }]);
+  await page.waitForTimeout(300);
+  expect([await value(automatic), await automatic.isEnabled(), sent.length]).toEqual(['true', true, 1]);
+});
+
+test('a snippet written on a page opened while the feed comes back is saved', async ({ page, runtime }) => {
+  await page.goto(`${runtime.origin}/?settings=snippets`);
+  const add = page.locator('[data-add-snippet]').first();
+  await expect(add).toBeVisible();
+  const back = returnTo(page, 900);
+  await page.waitForTimeout(100);
+  await add.click();
+  const save = page.locator('[data-settings-column]').getByRole('button', { name: 'Save', exact: true });
+  await expect(save).toBeVisible();
+  expect(await save.isEnabled()).toBe(true);
+  await page.locator('#snippet-text').fill('Say it in one line');
+  await save.click();
+  await back;
+  await expect(page.locator('[data-snippet]', { hasText: 'Say it in one line' })).toBeVisible();
+});

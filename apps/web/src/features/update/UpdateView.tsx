@@ -14,7 +14,7 @@ import { SettingSection } from "@/components/settings/SettingSection";
 import { Button } from "@/components/ui/button";
 import { ConsequenceNote } from "@/components/ui/consequence-note";
 import { Message } from "@/components/ui/message";
-import { RegionSkeleton } from "@/components/ui/skeleton";
+import { RegionSkeleton, useHoldsOpening } from "@/components/ui/skeleton";
 import { useReadFailure } from "@/components/ui/loadable";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
@@ -183,12 +183,14 @@ function ServerUpdateSettings({ desktop }: { desktop: boolean }) {
   const { t: setup } = useTranslation("setup");
   const { card, automatic } = useUpdatePresentation();
   const status = useUpdateStatusRead(), statusFailure = useReadFailure(status);
-  const sending = useUpdateLocal((local) => local.sending);
+  const sending = useUpdateLocal((local) => local.sending), chosen = useUpdateLocal((local) => local.automatic);
   const { disabled } = useSteadySend(useWriteDisabled());
   const skills = useSkills().data?.skills;
   const next = card.kind !== "withdrawn" && card.kind !== "reload" && "version" in card ? card.version : null;
   // The release review names the candidate's targets. Otherwise show the ones the installation record lists.
-  const targets = useUpdateTargets("candidateId" in card ? card.candidateId : null)
+  const offered = useUpdateTargets("candidateId" in card ? card.candidateId : null);
+  useHoldsOpening(offered === undefined);
+  const targets = offered
     ?? (skills ? ["alpacawork", ...skills.filter(each => each.updatesWithApp).map(each => each.name)] : null);
   const skillTitle = (name: string) => name === "alpacawork" ? t("update.page.appSkill")
     : SKILL_OFFERS.some(offer => offer.name === name) ? setup(`skills.items.${name}.title`) : null;
@@ -203,7 +205,7 @@ function ServerUpdateSettings({ desktop }: { desktop: boolean }) {
         : <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={2} /></SettingPlaceholder>}
       {read && automatic !== null && <SettingList>
         <SettingRow id="automatic-update" label={t(desktop ? "update.automaticServer" : "update.automatic")}>
-          <Switch id="automatic-update" checked={automatic} disabled={sending || disabled}
+          <Switch id="automatic-update" checked={chosen ?? automatic} disabled={disabled || sending && chosen === null}
             onCheckedChange={(enabled) => void setAutomaticUpdate(enabled)} />
         </SettingRow>
       </SettingList>}

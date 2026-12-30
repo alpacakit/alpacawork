@@ -6,6 +6,7 @@ import { BackButton } from "@/components/ui/back-button";
 import { SheetScrollRoom } from "@/components/ui/bottom-sheet";
 import { OpenedPlace, useOpeningState } from "@/components/ui/opened-place";
 import { HEAD_ROW } from "@/components/ui/reading";
+import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useWorkspaceInfo } from "@/data/queries";
 import { FrameButton } from "@/features/reader/ReaderHeader";
 import { COLUMN } from "@/features/reader/reading-column";
@@ -71,7 +72,9 @@ export function SettingsFrame({ kind, children }: { kind: SettingsSurface; child
         : "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"}>
       <StandingGrip />
       <div ref={setHead} className="contents" />
-      <OpenedPlace id={openingId(opening)} within="settings" onShown={() => setShown(kind)}>
+      {/* The first page comes whole as well: drawn as each of its reads arrives, it would move under the reader. */}
+      <OpenedPlace id={openingId(opening)} within="settings" onShown={() => setShown(kind)}
+        waiting={<div className={cn(COLUMN.body, "py-6 narrow:py-5")}><RegionSkeleton shape="settingRows" /></div>}>
         <Surface value={{ label: project ?? t(SETTINGS_TITLE[kind]), opening, head, read }}>{children}</Surface>
       </OpenedPlace>
     </section>

@@ -37,13 +37,14 @@ test("a remembered phone guide on coarse input opens the first tab with no guide
   expect(useDialogStore.getState().settingsTab).toBe("general");
 });
 
-test("changing the primary pointer replaces an open guide and does not resurrect it on PC or reopening", () => {
+test("changing the primary pointer replaces an open guide and does not resurrect it on PC or reopening", async () => {
   useDialogStore.getState().open("settings", { tab: "apps" });
   const view = render(<TestWorkspace><SettingsBody /></TestWorkspace>);
   expect(document.querySelector("[data-app-guide]")).toBeTruthy();
   changePointer(true);
   expect(active()).toBe("General");
-  expect(document.querySelector("[data-app-guide]")).toBeNull();
+  // The guide stands until General is read.
+  await waitFor(() => expect(document.querySelector("[data-app-guide]")).toBeNull());
   changePointer(false);
   expect(screen.getByRole("tab", { name: "Phone" })).toBeTruthy();
   expect(active()).toBe("General");

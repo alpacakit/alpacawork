@@ -43,7 +43,7 @@ beforeEach(() => {
   calls.requests = []; calls.reviewFail = null; calls.confirmFail = null; calls.status = { kind: "unmanaged" }; failures.length = 0;
   calls.reviews = { "update/review?candidateId=c1": ready(), "update/review": { kind: "unavailable" } };
   queryClient.clear(); receiveFullIndex(queryClient, indexOf(tree()));
-  useUpdateLocal.setState({ confirm: null, sending: false });
+  useUpdateLocal.setState({ confirm: null, sending: false, automatic: null });
 });
 
 test("the button reads the review first and opens the one confirmation; nothing is confirmed before the person says so", async () => {
@@ -198,4 +198,21 @@ test("the automatic toggle and check publish their status with a workspace write
     { path: "update/automatic", data: { enabled: true }, opId: expect.any(String), basis: { kind: "workspace" } },
     { path: "update/check", data: {}, opId: expect.any(String), basis: { kind: "workspace" } },
   ]);
+});
+
+test("automatic updates switched while another press is answered, or over a choice not saved yet, save the last choice", async () => {
+  useConnection.setState({ state: "live" });
+  const sent = () => calls.requests.filter(({ path }) => path === "update/automatic").map(({ data }) => data);
+  useUpdateLocal.setState({ sending: true });
+  const saving = setAutomaticUpdate(true);
+  void setAutomaticUpdate(false);
+  void setAutomaticUpdate(true);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  expect([useUpdateLocal.getState().automatic, sent()]).toEqual([true, []]);
+  useUpdateLocal.setState({ sending: false });
+  // Changed again once that one is on its way: it follows.
+  await vi.waitFor(() => expect(sent()).toEqual([{ enabled: true }]));
+  void setAutomaticUpdate(false);
+  await saving;
+  await vi.waitFor(() => expect([useUpdateLocal.getState().automatic, sent()]).toEqual([null, [{ enabled: true }, { enabled: false }]]));
 });

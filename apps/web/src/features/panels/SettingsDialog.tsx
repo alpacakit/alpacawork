@@ -54,12 +54,8 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   useEffect(() => { if (tab !== requestedTab) setTab(tab); }, [tab, requestedTab, setTab]);
   // The page on screen: the one before stays, its head and its save row with it, until the picked one is read (OpenedPlace).
   const [shown, setShown] = useState(tab);
-  // Keep the shared draft's fields mounted after their first visit, including while a save moves focus between tabs.
   const [visited, setVisited] = useState(() => new Set([tab]));
-  const showPage = () => {
-    setShown(tab);
-    if (!visited.has(tab)) setVisited(new Set(visited).add(tab));
-  };
+  if (!visited.has(tab)) setVisited(new Set(visited).add(tab));
   const snippetEditing = useSnippetEditing();
   // What each tab is for, said at its head. A snippet's page is its own: the list's head steps aside for it.
   const writingSnippet = shown === "snippets" && snippetEditing;
@@ -109,14 +105,9 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
       <VersionLine />
     </GeneralSettingsTab>,
   }), [modelActions, focusStack, request, snippetActions, focus, policyActions]);
+  const page = (value: SettingsTab) => <TabsContent value={value} forceMount>{pages[value]}</TabsContent>;
+  // The shared draft's fields stay mounted after their first visit, including while a save moves focus between tabs.
   const draftTabs = Array.from(visited).filter(showsServerDraft);
-  const panels = <>
-      {draftTabs.map(value =>
-        <TabsContent key={value} value={value} forceMount hidden={shown !== value}>{pages[value]}</TabsContent>)}
-      <OpenedPlace id={tab} within="settings" onShown={showPage}>
-        {!showsServerDraft(tab) && <TabsContent value={tab} forceMount>{pages[tab]}</TabsContent>}
-      </OpenedPlace>
-  </>;
 
   const readDraft = draftTabs.length > 0;
   const readConfig = readDraft || tab === "models" || visited.has("models");
@@ -128,7 +119,9 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
       }}>
       <SettingsBar>{tabList}</SettingsBar>
       <SettingsBody description={writingSnippet ? undefined : description[shown]} examples={!writingSnippet} page={shown}>
-        {panels}
+        <OpenedPlace id={tab} within="settings" onShown={() => setShown(tab)} staying={draftTabs.map(id => ({ id, children: page(id) }))}>
+          {page(tab)}
+        </OpenedPlace>
       </SettingsBody>
       {showsServerDraft(shown) && <ServerDraftFooter tab={shown} />}
       {shown === "models" && <SettingsFooter ref={setModelActions} data-settings-foot />}

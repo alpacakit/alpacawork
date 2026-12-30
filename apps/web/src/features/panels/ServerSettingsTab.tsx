@@ -11,11 +11,12 @@ import { SettingDisclosure } from "@/components/settings/SettingDisclosure";
 import { SettingFailure } from "@/components/settings/SettingReadFailure";
 import { Button } from "@/components/ui/button";
 import { SettingsActions, useDraftStatus } from "@/components/settings/SettingsActions";
-import { useSteadyControl } from "@/lib/steady-control";
+import { useSteadySend } from "@/data/send-wait";
 import { notify } from "@/lib/notify";
 import { FieldError, FieldHint } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { PendingRegion } from "@/components/ui/loadable";
+import { useHoldsOpening } from "@/components/ui/skeleton";
 import { useSettingsDraft } from "./settings-leave";
 import { AgentSettings } from './AgentSettings';
 import { AgentObservationsProvider } from './AgentSettingsExecutable';
@@ -267,7 +268,7 @@ export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
   const hasIssues = errors.root?.server || recovery?.unconfirmed || recovery?.failure;
   const draftStatus = useDraftStatus();
   const drafted = useWatch({ control: form.control });
-  const steady = useSteadyControl(useWriteDisabled(), () => drafted);
+  const steady = useSteadySend(useWriteDisabled(), () => drafted);
   if (!ready || (tab !== "ai" && !advancedOpen && !changed.length && !recovery && !isSubmitting && !hasIssues)) return null;
 
   const unconfirmed = recovery?.unconfirmed ?? false;
@@ -290,7 +291,8 @@ export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
  * Agent profiles and their executable settings.
  */
 export function AiSettingsTab() {
-  const { ready, readFailure, actions, environmentFile: { data: environmentFile }, form } = useServerDraft();
+  const { ready, readFailure, actions, environmentFile: { data: environmentFile, isLoading: environmentFileLoading }, form } = useServerDraft();
+  useHoldsOpening(environmentFileLoading);
   // Read beside the form, not as part of it: it waits on each agent's own checks.
   const status = useAgentStatus();
   // A refused save from General needs its field immediately, even on the first visit during inspection.
