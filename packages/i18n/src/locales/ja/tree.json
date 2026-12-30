@@ -151,7 +151,7 @@
     "confirmPauseTitle": "チュートリアルを中断しますか？",
     "confirmPauseDescription": "「使い方」から、いつでも続きを再開できます。",
     "nextUp": "次（{{level}}）: {{title}}",
-    "goOn": "次を試す",
+    "goOn": "次を見る",
     "statusRequest": "このプロジェクトのタスクの今の状況（終わった物、私の確認待ち、作業中）を1枚の HTML ページにまとめるタスクを作って、報告の中に表示して",
     "snippetRequest": "次の文を、「状況」という名前のスニペットに登録して。\n{{request}}",
     "countRequest": "このプロジェクトのタスクの題を一覧にするタスクを作って",

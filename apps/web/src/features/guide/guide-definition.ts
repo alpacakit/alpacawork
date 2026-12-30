@@ -470,6 +470,9 @@ export function advanceGuide(guide: GuideDefinition, f: GuideFacts, presented: s
   return guide.practice && f.away && progress.entry && !progress.entry.anywhere ? instead(guide.practice) : progress;
 }
 
+/** Whether what the guide is for has come of it: it is cleared from its last words on, however they are put away. */
+export const achieved = (guide: GuideDefinition, f: GuideFacts) => !guide.achieved || guide.achieved(f);
+
 /** Resolve the head before looking at its target. A missing element only hides its balloon. */
 function headOf(guide: GuideDefinition, f: GuideFacts, presented: string | null): GuideProgress {
   const { stage } = f;
@@ -508,12 +511,12 @@ function headOf(guide: GuideDefinition, f: GuideFacts, presented: string | null)
     const engaged = (ready && presented === step.id && !goal) || stage.active === step.id;
     const active = engaged ? step.id : undefined;
     const next = progressAt(stage, step, active, [...seen]);
-    if (ready) return { entry: step, again: false, acknowledge: goal, next };
+    if (ready) return { entry: step, again: false, acknowledge: goal, next: step.last && achieved(guide, f) ? { ...next, read: true } : next };
     const prior = reminder(index);
     return { entry: prior, again: !!prior, acknowledge: false, next };
   }
   // Each step of it read or passed over (a closing one only once a confirmed completion has opened the close).
-  if (index === steps.length) return { entry: null, again: false, acknowledge: false, next: { stage: "done", ...(stage.read || !guide.achieved || guide.achieved(f)) && { read: true as const } } };
+  if (index === steps.length) return { entry: null, again: false, acknowledge: false, next: { stage: "done", ...(stage.read || achieved(guide, f)) && { read: true as const } } };
   // Before the close, familiar hints can accompany subsequent turns.
   const next = progressAt(stage, steps[index], undefined, [...seen]);
   const repeat = reminder(index);

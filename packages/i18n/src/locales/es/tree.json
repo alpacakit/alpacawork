@@ -151,7 +151,7 @@
     "confirmPauseTitle": "¿Pausar el tutorial?",
     "confirmPauseDescription": "Puedes continuarlo desde «Cómo usarlo».",
     "nextUp": "Siguiente ({{level}}): {{title}}",
-    "goOn": "Probar el siguiente",
+    "goOn": "Ver el siguiente",
     "statusRequest": "Crea una tarea que resuma en una página HTML cómo van ahora las tareas de este proyecto (terminadas, por revisar y en curso) y muestra la página en el informe",
     "snippetRequest": "Guarda el siguiente texto como fragmento con el nombre «Estado».\n{{request}}",
     "countRequest": "Crea una tarea que haga una lista con los títulos de las tareas de este proyecto",

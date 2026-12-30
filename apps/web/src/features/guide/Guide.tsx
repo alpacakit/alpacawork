@@ -26,7 +26,7 @@ import {
 } from "./balloon-frame";
 import { acted, endGuide, going, guideStage, pauseGuide, putAway, resumeGuide, type GoingStage } from "./guide-state";
 import { useNextRow } from "./learn";
-import { PARTS, partSelector, showHome, stepsLeft, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
+import { achieved, PARTS, partSelector, showHome, stepsLeft, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
 import { openCourse } from "@/features/course/course-state";
 import { useGuide } from "./use-guide";
@@ -162,6 +162,9 @@ function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }
   const leads = !!action && (!next || !!action.primary);
   // Read and put away, by "Got it" or by doing what the step offers: the guide goes on.
   const read = () => { putAway(guide, entry.id); };
+  const end = () => { endGuide(guide, entry, facts); entry.leave?.(); };
+  // Over with its last words, there is nothing left to put aside: the × ends it as Finish does.
+  const exit = entry.last ? t("guide.finishTour") : guide.offer ? t("guide.pause") : t("guide.close");
   return <BalloonSurface placed={placed}>
     {/* The × has a column of its own, so it keeps the top right corner beside words and pictures alike. */}
     <div className="flex items-start gap-1">
@@ -173,10 +176,10 @@ function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }
         </p>
         {entry.swipe && !again && <PhoneSwipePicture />}
       </div>
-      <BalloonClose data-guide-close aria-haspopup="dialog" aria-label={guide.offer ? t("guide.pause") : t("guide.close")} title={guide.offer ? t("guide.pause") : t("guide.close")}
-        onClick={event => { event.currentTarget.focus({ preventScroll: true }); onExit(); }} />
+      <BalloonClose data-guide-close aria-haspopup={entry.last ? undefined : "dialog"} aria-label={exit} title={exit}
+        onClick={event => { if (entry.last) return end(); event.currentTarget.focus({ preventScroll: true }); onExit(); }} />
     </div>
-    {entry.last && <Ending guide={guide} entry={entry} facts={facts} />}
+    {entry.last && <Ending guide={guide} facts={facts} end={end} />}
     {/* Its buttons side by side at the right, the leading one last; one under the other where they do not fit beside each
         other. */}
     {(next || action) && <div className="mt-1.5 flex flex-wrap items-center justify-end gap-2 pr-1">
@@ -190,11 +193,10 @@ function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }
 }
 
 /** Under a guide's last words: that it is cleared, the next one there is, and the buttons that end this one here or go on to that. */
-function Ending({ guide, entry, facts }: { guide: GuideDefinition; entry: GuideStep; facts: GuideFacts }) {
+function Ending({ guide, facts, end }: { guide: GuideDefinition; facts: GuideFacts; end: () => void }) {
   const { t } = useTranslation(["tree", "chrome"]);
   const next = useNextRow(guide.id);
-  const cleared = !guide.achieved || guide.achieved(facts);
-  const end = () => { endGuide(guide, entry, facts); entry.leave?.(); };
+  const cleared = achieved(guide, facts);
   return <div data-guide-ending className="mt-1 pr-2 text-sm">
     {(cleared || next) && <div className="flex flex-col gap-1 border-t border-raised/25 pt-2">
       {cleared && <span data-guide-cleared className="flex items-center gap-1.5 font-semibold"><Icon name="check" className="size-4" />{t("chrome:howItWorks.done")}</span>}

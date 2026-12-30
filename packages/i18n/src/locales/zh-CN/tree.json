@@ -151,7 +151,7 @@
     "confirmPauseTitle": "要暂停教程吗？",
     "confirmPauseDescription": "可以从“使用方法”继续。",
     "nextUp": "下一个（{{level}}）：{{title}}",
-    "goOn": "试试下一个",
+    "goOn": "查看下一个",
     "statusRequest": "建一个任务，把这个项目各任务的现状（已完成、待我验收、进行中）汇总成一个 HTML 页面，并在报告中展示",
     "snippetRequest": "把下面这段话登记为快捷短语，名称为“进度”。\n{{request}}",
     "countRequest": "建一个任务，列出这个项目所有任务的标题",

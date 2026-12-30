@@ -80,21 +80,21 @@ function Strip({ onUnfold }: { onUnfold: () => void }) {
   </aside>;
 }
 
-/** How far a walkthrough has come, in the marks a Task's state has. */
-const markOf = (row: LearnRow) => row.done ? { icon: "done", tone: "text-done" } as const
-  : row.going ? { icon: "doing", tone: "text-working" } as const : { icon: "todo", tone: "text-soft" } as const;
+/** How far a walkthrough has come, in the marks a Task's state has; going on says so over having been cleared before. */
+const markOf = (row: LearnRow) => row.going ? { icon: "doing", tone: "text-working", says: "course.going" } as const
+  : row.done ? { icon: "done", tone: "text-done", says: "howItWorks.done" } as const
+  : row.restart ? { icon: "doing", tone: "text-muted", says: "course.paused" } as const : { icon: "todo", tone: "text-soft" } as const;
 
 function Contents({ rows, at, reading }: { rows: readonly LearnRow[]; at: string; reading: boolean }) {
   const { t } = useTranslation(["chrome", "tree"]), close = useClose();
   const own = useOwnProject(rows, showApp);
   // The one read, or the one tried in the app; beside anything else in the app, none is the place the person is at.
   const here = reading || rows.some(row => row.key === at && row.going) ? at : null;
-  const item = (key: string, label: string, run: () => void, mark: ReactNode, end?: ReactNode) =>
+  const item = (key: string, label: string, run: () => void, mark: ReactNode) =>
     <li key={key}><button type="button" data-course-item={key} aria-current={key === here ? "page" : undefined} onClick={run}
       className={cn(menuRow(key === here), "px-3")}>
       <span className="flex h-lh flex-none items-center self-start">{mark}</span>
       <span className="min-w-0 flex-1 text-pretty">{label}</span>
-      {end && <span className="flex-none text-xs font-normal text-muted">{end}</span>}
     </button></li>;
   const list = "m-0 flex list-none flex-col gap-0.5 p-0";
   return <nav data-course-pane data-course-contents aria-label={t("howItWorks.button")} style={MEASURES}
@@ -114,9 +114,8 @@ function Contents({ rows, at, reading }: { rows: readonly LearnRow[]; at: string
             <span className="min-w-0 flex-1">{t(`howItWorks.levelLead.${level}`)}</span>
             <span className="tabular-nums">{own.filter(row => row.done).length}/{own.length}</span>
           </h3>
-          <ul className={list}>{own.map(row => { const { icon, tone } = markOf(row); return item(row.key, row.name, () => openCourse(row.key),
-            <Icon name={icon} className={cn("size-4", tone)} {...row.done ? { "aria-label": t("howItWorks.done") } : { "aria-hidden": true }} />,
-            row.going ? t("course.going") : row.restart && t("course.paused")); })}</ul>
+          <ul className={list}>{own.map(row => { const { icon, tone, says } = markOf(row); return item(row.key, row.name, () => openCourse(row.key),
+            <Icon name={icon} className={cn("size-4", tone)} {...says ? { role: "img", "aria-hidden": undefined, "aria-label": t(says) } : { "aria-hidden": true }} />); })}</ul>
         </section>;
       })}
       <section data-course-more className="mt-auto">
@@ -153,7 +152,7 @@ function Page({ rows, at }: { rows: readonly LearnRow[]; at: string }) {
         {row.done && <Tag data-how-to-done tone="ok-tint">{t("howItWorks.done")}</Tag>}</>}
       <Button variant="outline" data-course-app className="ms-auto me-1" onClick={showApp}>{t("course.toApp")}</Button>
     </div>
-    <div ref={scroller} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto px-8 py-10 outline-none">
+    <div ref={scroller} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto px-8 py-8 outline-none">
       <div key={at} className="mx-auto flex max-w-160 animate-read-appearance flex-col gap-8">{row ? <Lesson row={row} rows={rows} /> : <RolesPage />}</div>
     </div>
     {row && <div className="flex-none border-t border-line px-8 py-3">

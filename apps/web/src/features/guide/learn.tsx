@@ -38,11 +38,13 @@ export function useGuideRows(before: () => void = () => {}, guides = GUIDES): Le
     const stage = useGuideStage(guide), offered = useShown?.() !== false, here = saidOn(guide, screen);
     const done = !!stage?.read;
     // Put aside or still going, it goes on where it is; from its start only where that is asked for.
-    const begun = here && !!stage && stage.stage !== "done" && stage.seen.length > 0;
+    // At its last words, cleared, it is over but for putting them away.
+    const over = done && !!stage && stage.stage !== "done" && stage.cursor === guide.steps.at(-1)!.id;
+    const begun = here && !!stage && stage.stage !== "done" && stage.seen.length > 0 && !over;
     const start = (afresh?: boolean) => () => { before(); startGuide(guide.id, guides, afresh); };
     const ask = (words: (t: TFunction) => string, of?: GuideDefinition) => () => { before(); askApartFromGuides(words(t), of); };
-    return { shown: offered && (here || !!request), key: guide.id, level, name: name(t), title: trouble(t), lead: (done ? cleared : gain)(t), steps: does(t), story: story?.(t), practice: !!guide.practice, minutes, done, going: !!going(stage),
-      action: { label: t(begun ? "chrome:howItWorks.resume" : done ? "chrome:howItWorks.again" : "chrome:howItWorks.try"), run: here || !request ? start() : ask(request, guide) },
+    return { shown: offered && (here || !!request), key: guide.id, level, name: name(t), title: trouble(t), lead: (done ? cleared : gain)(t), steps: does(t), story: story?.(t), practice: !!guide.practice, minutes, done, going: !!going(stage) && !over,
+      action: { label: t(begun ? "chrome:howItWorks.resume" : done ? "chrome:howItWorks.again" : "chrome:howItWorks.try"), run: here || !request ? start(over) : ask(request, guide) },
       ...begun && { restart: { label: t("chrome:howItWorks.restart"), run: start(true) } },
       tips: tips.map(({ label, request }) => ({ label: label(t), run: ask(request) })) };
   }).filter(row => row.shown);

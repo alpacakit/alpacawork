@@ -52,8 +52,8 @@
     "restart": "Start over",
     "again": "Try again",
     "phone": "Use it on your phone",
-    "own": "Use what you tried in your own project",
-    "ownFirst": "Create your own project (you can bring over what you tried)",
+    "own": "Use these settings elsewhere",
+    "ownFirst": "Create your own project",
     "level": {
       "first": "Beginner",
       "rules": "Intermediate",

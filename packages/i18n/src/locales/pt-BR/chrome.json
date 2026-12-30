@@ -53,8 +53,8 @@
     "restart": "Começar de novo",
     "again": "Testar de novo",
     "phone": "Usar no celular",
-    "own": "Usar no seu projeto o que você testou",
-    "ownFirst": "Criar seu próprio projeto (dá para levar o que você testou)",
+    "own": "Usar isto em outro projeto",
+    "ownFirst": "Criar seu próprio projeto",
     "level": {
       "first": "Iniciante",
       "rules": "Intermediário",

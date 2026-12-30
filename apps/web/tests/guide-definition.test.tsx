@@ -194,6 +194,10 @@ test("one definition is all a walkthrough takes: it is offered in the lists, goe
   expect(at({ sent: true, made, on: part => part === "openTask" || part === "report" })).toBe("fiction-look");
   press("fiction-look");
   expect(at({ sent: true, made })).toBe("fiction-end");
+  // Its last words say it is cleared, and so do the lists, before they are put away.
+  expect(guideStage(FICTION).get()).toMatchObject({ stage: "started", read: true });
+  expect(document.querySelector("[data-how-to-done]")).not.toBeNull();
+  expect(screen.getByRole("button", { name: i18n.t("chrome:howItWorks.again") })).toBeTruthy();
   act(() => endGuide(FICTION, FICTION.steps.at(-1)!, facts({ sent: true, made, stage: guideStage(FICTION).get() as GoingStage })));
   expect(guideStage(FICTION).get()).toEqual({ stage: "done", read: true });
   expect([document.querySelector("[data-how-to-done]") !== null, !!screen.getByText("What is there now")]).toEqual([true, true]);
