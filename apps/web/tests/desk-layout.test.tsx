@@ -11,7 +11,7 @@ import { useTabPresentation } from "@/features/inbox/TaskTabs";
 import { analysisHome, normalizeDrill } from "@/features/analysis/place";
 import { openDeliverableFromCheck, openInboxCheck, openInboxDeliverable, openInboxDeliverableDiff, openInboxOverview, openReaderFile } from "@/features/inbox/state";
 import { openListedTask } from "@/features/tree/listed-tasks";
-import { useUrlBootstrap } from "@/state/bootstrap";
+import { openScreenLink, useUrlBootstrap } from "@/state/bootstrap";
 import { screenNavigation, useViewStore } from "@/state/view-store";
 import { dto, narrowScreen, screenData, TestWorkspace, tree } from "./fixtures";
 import { fakeNavigation, sessionHistory } from "./navigation-fake";
@@ -179,6 +179,12 @@ test.each([
   act(() => openListedTask("T1"));
   expect([useViewStore.getState().selected, desk.front(), desk.addressed()]).toEqual(["T1", "history", "history"]);
   expect(useDeskTabs.getState().tasks.T1!.open.map(tab => tab.id), "the tab stays open behind it").toContain(kind);
+});
+
+test("an address of another task followed inside the screen opens its History, not the pane being read", () => {
+  const desk = deskOver({ kind: "stats" });
+  act(() => openScreenLink("/?task=T2"));
+  expect([useViewStore.getState().selected, desk.front(), desk.addressed()]).toEqual(["T2", "history", "history"]);
 });
 
 test("opening a task after the last one was closed over a shared tab shows its History", () => {

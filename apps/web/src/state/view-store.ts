@@ -32,13 +32,13 @@ export const isSearchShown = (state: { searchOpen: boolean; query: string }) => 
 export type ReaderPane = "task" | "files" | "about" | "stats";
 
 /**
- * The pane a task opens on. Moving the open reader to another task keeps the pane shown, since every task has one of
- * each; what is open over it (a file, a deliverable, a check) is the left task's own and is let go with it. A row or a
- * picture named, a pane named, or the same task opened again opens History or what is named.
+ * The pane a task opens on: the one named, else History. On a phone, whose panes take each other's place, moving the
+ * open reader to another task keeps the pane shown, since every task has one of each, unless a row or a picture is
+ * named; what is open over it (a file, a deliverable, a check) is the left task's own and is let go with it.
  */
 export function openingPane({ task, pane, event, image }: { task: string; pane?: ReaderPane; event?: string | null; image?: string | null },
   from?: { task: string | null; pane: ReaderPane }): ReaderPane {
-  return pane ?? (event || image || !from?.task || task === from.task ? "task" : from.pane);
+  return pane ?? (!isNarrow() || event || image || !from?.task || task === from.task ? "task" : from.pane);
 }
 
 /**
@@ -425,7 +425,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
       // panes take each other's place, the pane and the summary go on to the next task.
       const faceDesk = !isNarrow() && !leaveFace && faceOf(state) !== "use";
       const pane = openingPane({ task: id, pane: requestedPane ?? kept?.pane, event },
-        !isNarrow() ? undefined : { task: storedReaderAddress(state), pane: state.reader.pane });
+        { task: storedReaderAddress(state), pane: state.reader.pane });
       const here = reader && state.reader.open && state.selected === id && state.reader.pane === pane && !(leaveFace && (state.automations || state.analysis || state.changes));
       const nextEvent = event !== undefined ? event : here ? state.event : null;
       return {
