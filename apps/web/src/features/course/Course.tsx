@@ -28,12 +28,15 @@ const CLOSED_TOAST = "course-closed";
 const focusOn = (selector: string) => giveFocusBackLater(() => [...document.querySelectorAll(selector)]);
 const fold = (folded: boolean) => { foldCourse(folded); focusOn(folded ? "[data-course-unfold]" : "[data-course-fold]"); };
 
+/** Back to the app from the page, the focus on the page's place in the contents unless what comes next takes it. */
+const toApp = () => { showApp(); focusOn("[data-course-item][aria-current], [data-course-unfold]"); };
+
 /**
  * How to use as a course: its contents in a column of their own at the page's start, and the page picked from them over
  * the app, or the app itself while the page's walkthrough is tried in it.
  */
 export function Course({ state }: { state: CourseState }) {
-  const rows = useGuideRows(showApp), tight = useTight();
+  const rows = useGuideRows(toApp), tight = useTight();
   const at = state.page === ROLES ? ROLES : (rows.find(row => row.key === state.page) ?? nextOf(rows) ?? rows[0])?.key ?? ROLES;
   // Open again, however it was: the way back its closing offered is over.
   useEffect(() => { notify.hide(CLOSED_TOAST); }, []);
