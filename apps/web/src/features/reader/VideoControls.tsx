@@ -118,7 +118,7 @@ const face = "size-9 focus-inset rounded-full text-current hover:bg-current/15 h
 /** Two that share a ground stand closer in a narrow row, so that a long recording's whole time fits beside them. */
 const sharedFace = cn(face, "tightrow:pointer-coarse:w-9");
 /** What tells controls from the picture under them, whatever it shows: dark enough for white on a white picture. */
-const ground = "flex flex-none items-center rounded-full bg-scrim/70 ring-1 ring-current/15 ring-inset group-data-shown/controls:pointer-events-auto";
+const ground = "flex flex-none cursor-default items-center rounded-full bg-scrim/70 ring-1 ring-current/15 ring-inset group-data-shown/controls:pointer-events-auto";
 
 /**
  * A Task video's controls, over the foot of its picture: the same in a body and in the viewer. Each group stands on its
@@ -158,9 +158,9 @@ export function VideoControls({ src, shown, look, act, grow, viewer, paged }: {
         {viewer && look.volumeSettable && <MediaRange name="volume" data-video-volume aria-label={t("imageSlider.volume")} aria-valuetext={`${Math.round(level * 100)}%`}
           max={1} step={0.05} value={level} onChange={event => act.setVolume(Number(event.currentTarget.value))} className="mr-4 h-9 w-20 flex-none tightrow:hidden low:hidden" />}
       </span>
-      {/* The length joins once the video knows it (until then the seek waits; no made-up 0:00). Where both do not fit, it
-          folds to a second line, which is out of sight: every line is as high as the ground. */}
-      <span data-video-time className={cn(ground, "h-9 min-w-0 flex-initial flex-wrap justify-center gap-x-1 overflow-hidden px-3 font-medium whitespace-nowrap tabular-nums tightrow:px-1.5 tightrow:text-xs *:flex *:h-9 *:items-center pointer-coarse:h-10 pointer-coarse:*:h-10")}>
+      {/* The length joins once the video knows it (until then the seek waits; no made-up 0:00). Where both do not fit
+          beside each other, it stands under the time: the ground is high enough for two lines. */}
+      <span data-video-time className={cn(ground, "h-9 min-w-0 flex-initial flex-wrap content-center justify-center gap-x-1 gap-y-2 px-3 *:cap-box font-medium whitespace-nowrap tabular-nums tightrow:px-1.5 tightrow:text-xs pointer-coarse:h-10")}>
         <span>{timeWords}</span>{known && <span className="font-normal opacity-80">/ {durationWords}</span>}
       </span>
       <span className={cn(ground, "ml-auto")}>

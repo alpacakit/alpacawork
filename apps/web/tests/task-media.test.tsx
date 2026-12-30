@@ -325,6 +325,25 @@ test("the black beside a picture takes a press as the picture does", async () =>
   expect(element().paused).toBe(true);
 });
 
+test("a press that began on a control and is let go over the picture leaves the video playing", async () => {
+  const { frame } = await playingVideo("slipped.webm");
+  // The browser gives such a click to what holds both.
+  await act(async () => { fireEvent.pointerDown(screen.getByRole("button", { name: "Mute" }), { pointerType: "mouse" }); fireEvent.pointerUp(element(), { pointerType: "mouse" }); fireEvent.click(frame); });
+  expect(element().paused).toBe(false);
+});
+
+test("the speed list, whose letting go the system may keep to itself, does not hold the controls", async () => {
+  const { frame, shown, pass } = await playingVideo("list.webm");
+  act(() => { fireEvent.pointerDown(screen.getByRole("combobox"), { pointerType: "mouse" }); });
+  fireEvent.pointerLeave(frame, { pointerType: "mouse" }); pass(200); expect(shown()).toBe(false);
+});
+
+test("a body's frame is black past the picture, not the report's ground", () => {
+  render(<TaskVideo src="black.webm" />);
+  const frame = document.querySelector<HTMLElement>("[data-video-frame]")!;
+  expect([frame.classList.contains("bg-scrim"), frame.classList.contains("bg-surface")]).toEqual([true, false]);
+});
+
 test("a finger's first tap on a playing video brings its controls, and the next one pauses it", async () => {
   const { shown, pass } = await playingVideo("tapped.webm");
   const tap = () => act(async () => { fireEvent.pointerDown(element(), { pointerType: "touch" }); fireEvent.click(element()); });

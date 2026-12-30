@@ -24,6 +24,8 @@ import { loadedSize } from "./media-size";
 
 // Portals can put the viewer in another realm, so input ownership uses DOM capabilities, not instanceof Element.
 const within = (target: EventTarget | null, selector: string) => typeof (target as Element | null)?.closest === "function" && !!(target as Element).closest(selector);
+const onBackdrop = (target: EventTarget | null) =>
+  !within(target, "button,a,video,audio,[data-video-frame],[data-video-poster],[data-image-slider-details],[data-image-slider-large],[data-image-slider-neighbor],[data-image-slider-pager]");
 const viewerInFullscreen = (root: Element | null) => !!root && (!!root.ownerDocument.fullscreenElement || !!root.querySelector("[data-video-fullscreen]"));
 const input = "input,textarea,select,[contenteditable]";
 /** The browser's own players, whose controls a finger, a key or a click works rather than the slider. */
@@ -52,6 +54,7 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
 }) {
   const { t } = useTranslation("reader");
   const dialog = useRef<HTMLDivElement>(null);
+  const fromBackdrop = useRef(true);
   const image = images[active]!;
   // Opened from a body's player: its video goes on here from the same moment, and there again once this closes.
   const [from] = useState(() => openedVideo(image.src));
@@ -183,11 +186,13 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
   };
   // An image a tab can show opens there; any other file, or one that failed here, saves its original.
   const link: FileLink = image.showable !== false && !brokenSrc.has(image.src) && showsInTab(image.path) ? { href: image.src, saves: false } : savedFileLink(image.src);
-  // Embla swallows the click that ends a drag, so a click reaching here is a tap on the backdrop.
+  // Embla swallows the click that ends a drag, so a click reaching here is a tap. One that began on a control and was let
+  // go past it is a click on what holds both, not on the backdrop.
   return createPortal(<PopoverOver.Provider value={overViewer}><div ref={leaving.ref} data-image-slider-modal className="screen-cover fixed inset-0 z-(--layer-image-viewer) flex animate-fade items-center justify-center bg-scrim text-white"
+    onPointerDownCapture={event => { fromBackdrop.current = onBackdrop(event.target); }}
     onClick={event => {
       event.stopPropagation();
-      if (!within(event.target, "button,a,video,audio,[data-video-frame],[data-video-poster],[data-image-slider-details],[data-image-slider-large],[data-image-slider-neighbor],[data-image-slider-pager]")) close();
+      if (fromBackdrop.current && onBackdrop(event.target)) close();
     }}>
     {leaving.departure}
     <div ref={dialog} role="dialog" aria-modal="true" aria-label={image.alt || image.path} tabIndex={-1}

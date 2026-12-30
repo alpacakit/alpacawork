@@ -249,7 +249,13 @@ test("a report image traps focus in its modal and restores focus on Escape or th
   fireEvent.keyDown(trigger, { key: "Escape" });
   expect(useViewStore.getState().reader.open).toBe(false);
   fireEvent.click(trigger);
-  fireEvent.click(document.querySelector("[data-image-slider-modal]")!);
+  // Begun on a button and let go past it, a press is no press on the backdrop.
+  const viewer = document.querySelector("[data-image-slider-modal]")!;
+  fireEvent.pointerDown(viewer.querySelector("button")!);
+  fireEvent.click(viewer);
+  expect(document.querySelector("[data-image-slider-modal]")).toBe(viewer);
+  fireEvent.pointerDown(viewer);
+  fireEvent.click(viewer);
   await waitFor(() => expect(trigger).toBe(document.activeElement));
   expect(document.querySelector("[data-image-slider-modal]")).toBeNull();
   useViewStore.setState(useViewStore.getInitialState());

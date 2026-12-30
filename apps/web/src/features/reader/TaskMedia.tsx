@@ -168,6 +168,8 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
   const { shown, wake, left, focused, press } = useControlsShown(frame, !look.paused);
   /** A finger pressed the picture while its controls were hidden: the tap brings them, and only the next one pauses. */
   const uncovers = useRef(false);
+  /** The press began on a control. Let go over the picture, it is a click on the frame, which both stand in. */
+  const fromControl = useRef(false);
   // What a press on the video comes to when it fails is said as the app says any failure, in the video's window.
   const said = { play: () => t("imageSlider.playFailed"), fullscreen: () => t("imageSlider.fullScreenFailed"), controls: () => t("imageSlider.controlsFailed") };
   const fail = (kind: keyof typeof said, cause?: unknown) => {
@@ -354,7 +356,7 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
       </span>;
   const player = <video ref={setVideo} data-task-video data-video-fullscreen={busy ? "" : undefined}
     src={`${src}#t=${restoreAt}`} controls={busy} playsInline preload="metadata"
-    data-unsized={unsized ? "" : undefined} poster={poster ?? (room && emptyPicture(room))} className={cn(controls && (shown ? "cursor-pointer" : "cursor-none"), className)} {...props} onPlay={event => { if (controls) wake(); pauseTaskMedia(event.currentTarget); onPlay?.(event); }}
+    data-unsized={unsized ? "" : undefined} poster={poster ?? (room && emptyPicture(room))} className={className} {...props} onPlay={event => { if (controls) wake(); pauseTaskMedia(event.currentTarget); onPlay?.(event); }}
     onLoadedMetadata={event => {
       noteMediaSize(src, event.currentTarget.videoWidth, event.currentTarget.videoHeight);
       setRoom(undefined);
@@ -376,10 +378,10 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
     onError={event => { setFailed(true); onError?.(event); }} />;
   if (!controls) return player;
   // A press with the mouse leaves the focus on the player, not on the button pressed, so Space still plays and pauses.
-  return <span ref={frame} tabIndex={-1} data-video-frame className={cn(videoFrame, "outline-none", viewer ? viewerVideoFrame : cn(embedFrame, "keys:focus:outline-2 keys:focus:outline-solid keys:focus:outline-(--focus-ring)"))}
+  return <span ref={frame} tabIndex={-1} data-video-frame className={cn(!viewer && embedFrame, videoFrame, shown ? "cursor-pointer" : "cursor-none", "outline-none", viewer ? viewerVideoFrame : "keys:focus:outline-2 keys:focus:outline-solid keys:focus:outline-(--focus-ring)")}
     onPointerMove={event => { if (event.pointerType === "mouse") wake(onControls(event)); }} onPointerLeave={event => { if (event.pointerType === "mouse") left(); }}
-    onPointerDown={event => { uncovers.current = event.pointerType !== "mouse" && !shown; if (onControls(event)) press(event.pointerType === "mouse"); }} onFocus={focused}
-    onClick={event => { if (event.target === frame.current) pressed(); }}
+    onPointerDown={event => { uncovers.current = event.pointerType !== "mouse" && !shown; fromControl.current = onControls(event); if (fromControl.current) press(event); }} onFocus={focused}
+    onClick={event => { if (event.target === frame.current && !fromControl.current) pressed(); }}
     onMouseDown={event => {
       if ((event.target as Element).closest("input,select")) return;
       event.preventDefault();

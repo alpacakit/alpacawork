@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { useEffect, useRef, useState, type PointerEvent, type RefObject } from "react";
 
 /** How long the controls stay over a playing picture once nothing is done (ms), and once the mouse has left it. */
 const REST = 3000;
@@ -30,8 +30,8 @@ export function useControlsShown(frame: RefObject<HTMLElement | null>, playing: 
   const wake = (control = onControl.current) => { onControl.current = control; setAwake(true); sleepIn(REST); };
   const left = () => { onControl.current = false; sleepIn(LEFT); };
   const focused = () => { walked.current = document.documentElement.dataset.input === "keyboard"; wake(); };
-  /** A press on a control, by the mouse or a finger: it may be let go anywhere. */
-  const press = (mouse: boolean) => { held.current = true; wake(mouse); };
+  /** A press on a control, by the mouse or a finger: it may be let go anywhere. A list is open instead, and the system's own may keep the letting go to itself. */
+  const press = (event: PointerEvent) => { held.current = !(event.target as Element).closest("select"); wake(event.pointerType === "mouse"); };
   const release = useRef(() => {});
   release.current = () => { if (held.current) { held.current = false; sleepIn(REST); } };
   useEffect(() => {
