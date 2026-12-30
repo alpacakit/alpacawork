@@ -21,10 +21,7 @@ const turnSection = (t: TFunction) => t("tree:home.turn");
  * them until what comes of it is known.
  */
 const openTurn = (f: GuideFacts, kind: "question" | "result") => f.open === kind && !f.busy;
-const finish = (t: TFunction) => t("ui:coordinatorCard.done");
 const close = (t: TFunction) => t("reader:nextQuestion.close");
-/** What a swipe of the open card does, in the screen's own words: Done, and the hold swipe's. */
-const swipeWords = (t: TFunction) => ({ finish: finish(t), hold: t("reader:swipe.hold") });
 
 const existingWork = (f: GuideFacts) => f.tasks > 0 && !f.stage.cursor && !(f.stage.stage === "started" && f.stage.intro);
 const hasRow = (f: GuideFacts) => f.working + f.questions + f.results > 0;
@@ -91,9 +88,9 @@ const PHONE_GUIDE: GuideDefinition = {
   // Said once a choice is made: until then the question is what is read.
   { id: "phone-swipe", part: "send", clear: ["words", "overInput"], side: "top", align: "end", next: true, nextLabel: close, swipe: true,
     past: f => f.open === "result", when: f => f.open === "question" && f.drafting,
-    say: t => t("tree:guide.say.phoneQuestion", swipeWords(t)) },
+    say: t => t("tree:guide.say.phoneQuestion") },
   { id: "phone-accept", part: "finish", side: "top", align: "end", next: true, nextLabel: close, when: f => f.open === "result" && !f.drafting,
-    say: t => t("tree:guide.say.phoneResult", swipeWords(t)) },
+    say: t => t("tree:guide.say.phoneResult") },
   { id: "phone-notify", part: "settingsOverList", side: "bottom", align: "end", next: true, nextLabel: close, reads: ["push"],
     past: f => f.pushOff === false, when: f => !!f.pushOff && !f.reading,
     action: { label: t => t("tree:guide.openNotifications"), run: () => openSettings("notifications") },
