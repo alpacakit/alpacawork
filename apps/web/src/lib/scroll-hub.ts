@@ -151,9 +151,51 @@ export function afterDrawn(task: (lead: number) => void, moves: readonly Animati
   return () => cancel();
 }
 
+/** How far each scroller scrolls on height lent to the list it holds, past what that list needs by itself. */
+const lent = new WeakMap<Element, { list: HTMLElement; to: number; unwatch: () => void }>();
+
+function lendTo(scroller: HTMLElement, list: HTMLElement, to: number): void {
+  const was = lent.get(scroller);
+  const now = was?.list === list ? was : { list, to: 0, unwatch: () => {} };
+  if (was !== now) was?.unwatch();
+  if (now.to !== to) {
+    now.to = to;
+    if (to) list.style.setProperty("--scroll-lent", `calc(100% + ${to}px)`);
+    else list.style.removeProperty("--scroll-lent");
+  }
+  if (to) { lent.set(scroller, now); return; }
+  now.unwatch();
+  lent.delete(scroller);
+}
+
+/**
+ * Lends `list`, all that `scroller` holds, the height to scroll down to `top`, however little stands there. Its sheet
+ * takes it as `min-height: var(--scroll-lent, 0)`. It only grows, until `returnScroll`:
+ * giving it back on the way of a scroll would lay the list out on every frame.
+ */
+export function lendScroll(scroller: HTMLElement, list: HTMLElement, top: number): void {
+  const was = lent.get(scroller);
+  was?.unwatch();
+  lendTo(scroller, list, Math.max(was?.list === list ? was.to : 0, Math.ceil(top)));
+}
+
+/** Gives back what was lent to `scroller` past where it stands, now and as the hand scrolls back up. */
+export function returnScroll(scroller: HTMLElement): void {
+  const now = lent.get(scroller);
+  if (!now) return;
+  const { list } = now, end = list.isConnected ? list.lastElementChild : null;
+  const inSight = !!end && end.getBoundingClientRect().bottom < scroller.getBoundingClientRect().bottom;
+  lendTo(scroller, list, inSight ? Math.min(now.to, Math.ceil(scroller.scrollTop)) : 0);
+  if (!lent.has(scroller)) return;
+  now.unwatch();
+  now.unwatch = subscribeScroll(scroller, () => returnScroll(scroller));
+}
+
 /** How far back `scroller` has to go from where it stands once what it holds is `shrink` px shorter. */
-export const scrollLost = (scroller: Element, shrink: number): number =>
-  scroller.scrollTop - Math.max(0, scroller.scrollHeight - shrink - scroller.clientHeight);
+export function scrollLost(scroller: Element, shrink: number): number {
+  const room = lent.get(scroller);
+  return scroller.scrollTop - Math.max(0, room?.list.isConnected ? room.to : 0, scroller.scrollHeight - shrink - scroller.clientHeight);
+}
 
 /** The carries under way on each scroller. */
 const carries = new WeakMap<Element, Set<{ shrink: number; done: number; live: () => boolean }>>();

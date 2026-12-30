@@ -3,8 +3,8 @@ import { overviewPin } from "./preferences";
 import { useCallback, useEffectEvent, useLayoutEffect, useRef, useState, type MouseEvent } from "react";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { openerChain } from "@/lib/focus-return";
-import { scrollToward } from "@/lib/scroll-toward";
 import type { InboxSectionKey } from "./overview-layout";
+import { scrollToCard } from "./overview-scroll";
 
 const PEEK_OPEN_DELAY_MS = 120;
 const PEEK_CLOSE_DELAY_MS = 300;
@@ -261,13 +261,8 @@ export function useRightPeek(pinned: boolean, opened: string) {
       const section = scroll?.querySelector<HTMLElement>(`[data-inbox-widget="${key}"]`);
       const card = section?.closest<HTMLElement>("[data-overview-card]"), list = section?.closest<HTMLElement>("[data-overview-list]");
       if (!scroll || !section || !card || !list) return;
-      // Scrolling the card into view can also scroll the page while the panel slides in. It lands as far under the
-      // panel's heading as the first card stands.
-      const room = Number.parseFloat(getComputedStyle(card).scrollMarginTop) || 0;
       // Over a panel already in sight the cards scroll past to the one asked for; one just opening starts at it.
-      scrollToward(scroll, list, () => card.isConnected
-        ? Math.max(0, scroll.scrollTop + card.getBoundingClientRect().top - scroll.getBoundingClientRect().top - room)
-        : null, peek);
+      scrollToCard(scroll, list, card, peek);
       if (!byKeyboard) return;
       const first = section.matches(FOCUSABLE) ? section
         : [...section.querySelectorAll<HTMLElement>(FOCUSABLE)].find((element) => element.getClientRects().length);
