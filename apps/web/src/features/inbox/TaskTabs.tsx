@@ -8,6 +8,7 @@ import { ViewerEntryId, ViewerReadingScope, useViewerEntry, useViewerReading, us
 import { deliverableFrame, type TaskChecklistView } from "@alpacawork/contract";
 import { DetailBar, PaneBar } from "@/components/ui/detail-bar";
 import { GearButton } from "@/components/ui/gear-button";
+import { HeadAction } from "@/components/ui/head-action";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { useReaderTask, useReferenceTask, useTaskHistory, useWorkspaceInfo } from "@/data/queries";
 import { useChecklistRead, useTaskTurnChecks } from "@/features/reader/turns/turn-checks";
@@ -16,6 +17,7 @@ import { NewsList } from "@/components/ui/news-list";
 import { useComposedRefs } from "radix-ui/internal";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
+import { panelBar } from "@/lib/panel-bar";
 import { cn } from "@/lib/utils";
 import { closeTabShortcut } from "@/features/chrome/shortcut-label";
 import { addInboxTab, jumpFromInboxTurns, openInboxCheck, showInboxHistory, useInboxStore, type AddedTab } from "./state";
@@ -325,7 +327,7 @@ export function PresentedItemTab({ refOfTab, describe, ...props }: Omit<Paramete
 const DESK_TAB = "min-w-(--desk-tab-min) data-desk-tucked:hidden transition-transform duration-(--motion-base) data-active:transition-transform [&:not([data-active]):active]:duration-(--motion-base) motion-reduce:transition-none motion-reduce:data-active:transition-none data-desk-dragging:bg-transparent! not-data-active:data-desk-menu:bg-hover not-data-active:data-desk-menu:text-ink";
 
 /** One opened item's tab: its face shows the item, its × closes it. */
-export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibleName, tip = name, active, onPick, onClose, desktopId, fresh, tabProps, inStrip }: {
+export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibleName, tip = name, active, onPick, onClose, desktopId, fresh, tabProps }: {
   kind: string;
   icon: IconName;
   tone?: string;
@@ -338,9 +340,6 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibl
   onClose?: () => void;
   desktopId?: string;
   fresh?: boolean;
-  /** In the phone's row, beside the views it is not one of: an outline marks what can be closed, the tab shown lays its
-   *  own ground, and a finger reaches 44px. Elsewhere it stands in a tab bar. */
-  inStrip?: boolean;
   tabProps?: Pick<React.ComponentProps<"button">, "id" | "tabIndex" | "aria-controls">;
 }) {
   const { t } = useTranslation("ui");
@@ -350,14 +349,14 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibl
   const readFront = desktopId ? () => setFront(frontDeskTab()?.id === desktopId) : undefined;
   return (
     <div data-inbox-tab={kind} data-desk-tab={desktopId} data-desk-fixed={desktopId && kind in kinds && isFixedKind(kind as keyof typeof kinds) ? "" : undefined} data-active={active || undefined}
-      className={cn(ITEM_TAB, desktopId && DESK_TAB, inStrip && "min-w-0 pe-0 outline -outline-offset-1 outline-line data-active:bg-tint")}>
+      className={cn(ITEM_TAB, desktopId && DESK_TAB)}>
       <button
         type="button"
         role="tab"
         aria-label={accessibleName}
         aria-selected={active}
         onClick={onPick}
-        className={cn("flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-control pe-1 text-left", inStrip && "touch-target-y focus-inset", desktopId && "cursor-grab touch-none active:cursor-grabbing")}
+        className={cn("flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-control pe-1 text-left", desktopId && "cursor-grab touch-none active:cursor-grabbing")}
         // A tip that only repeats the name shows where the name is cut (a title does that itself).
         {...(tip === name ? { title: name } : inboxTip(tip))}
         {...tabProps}
@@ -374,7 +373,7 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibl
         data-inbox-tab-close
         aria-label={closeLabel}
         onClick={onClose}
-        className={cn(ITEM_TAB_CLOSE, inStrip ? "size-9 touch-target focus-inset" : "size-5 text-soft in-data-active:text-muted")}
+        className={cn(ITEM_TAB_CLOSE, "size-5 text-soft in-data-active:text-muted")}
         {...inboxTip(closeLabel)}
         {...tipKey((desktopId ? front : active) ? closeTabShortcut() : undefined)}
         onPointerEnter={readFront}
@@ -483,7 +482,7 @@ const TabBody = memo(function TabBody({
   }
 
   if (activeTab.kind === "files") {
-    return files ? <FilesPane key={task} task={files} project={project} path={filesPath ?? activeTab.path ?? ""} view={inPanel ? null : filesView} entry={fileEntry} /> : <RegionSkeleton shape="reports" />;
+    return files ? <FilesPane inPanel={inPanel} key={task} task={files} project={project} path={filesPath ?? activeTab.path ?? ""} view={inPanel ? null : filesView} entry={fileEntry} /> : <RegionSkeleton shape="reports" />;
   }
 
   if (activeTab.kind === "context") {
@@ -509,7 +508,8 @@ const TabBody = memo(function TabBody({
   if (activeTab.kind === "turns") {
     const owner = tabOwner(task, activeTab);
     return <>
-      {task !== ANALYSIS_DESK && <PaneBar className="pane-side"><div className="flex justify-end"><CheckCatalogButton taskId={owner} /></div></PaneBar>}
+      {task !== ANALYSIS_DESK && (inPanel ? <HeadAction><CheckCatalogButton taskId={owner} /></HeadAction>
+        : <PaneBar className="pane-side"><div className="flex justify-end"><CheckCatalogButton taskId={owner} /></div></PaneBar>)}
       <DeskTabReading key={`${task}:${owner}`} desk={desk} tabId={tabId(activeTab)}><OpenTaskTurnsBody taskId={owner} focusedTurn={activeTab.turnKey} /></DeskTabReading>
     </>;
   }
@@ -566,7 +566,7 @@ function AutomationTab({ task, tab, inPanel, onDeleted }: { task: string; tab: T
   const { view, show } = shown;
   const screen = <GearButton data-automations-open-screen label={t("openInScreen")} onClick={() => openAutomationInFace(id, view)} />;
   return <>
-    <PaneBar className="pane-side">{view.run === undefined ? <DetailBar back={t("taskTab.title")} onBack={() => backToList(task, "app-automations")}>{screen}</DetailBar>
+    <PaneBar className="pane-side">{view.run === undefined ? <DetailBar back={t("taskTab.title")} onBack={() => backToList(task, "app-automations")}><HeadAction>{screen}</HeadAction></DetailBar>
       : <RunBar id={id} name={name} run={view.run} show={show} onBack={() => show(automationResults)}>{screen}</RunBar>}</PaneBar>
     <LazyAutomationWindow id={id} mode="embedded" tab={shown} onDeleted={onDeleted} />
   </>;
@@ -575,7 +575,7 @@ function AutomationTab({ task, tab, inPanel, onDeleted }: { task: string; tab: T
 /** Over one check beside a task: back to the list its checks stand in, and on to the checks to reuse. */
 function CheckTabBar({ task, owner }: { task: string; owner: string }) {
   const { t } = useTranslation("reader");
-  return <PaneBar className="pane-side"><DetailBar back={t("turns.checklist.back")} onBack={() => backToList(task, "turns")}><CheckCatalogButton taskId={owner} /></DetailBar></PaneBar>;
+  return <PaneBar className="pane-side"><DetailBar back={t("turns.checklist.back")} onBack={() => backToList(task, "turns")}><HeadAction><CheckCatalogButton taskId={owner} /></HeadAction></DetailBar></PaneBar>;
 }
 
 /** Keeps a desk tab's place in its reading; a phone's panel keeps its own. */
@@ -615,8 +615,8 @@ function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTur
 }
 
 /** The list of the deliverables and the other files, and the file the URL opens over it. */
-function FilesPane({ task, project, path, view, entry }: {
-  task: FilesTask; project: string; path: string; view: string | null; entry: ReturnType<typeof useViewerEntry>;
+function FilesPane({ task, project, path, view, entry, inPanel }: {
+  task: FilesTask; project: string; path: string; view: string | null; entry: ReturnType<typeof useViewerEntry>; inPanel?: boolean;
 }) {
   const content = useRef<HTMLDivElement>(null);
   const placing = useRef<string | null>(null);
@@ -630,7 +630,7 @@ function FilesPane({ task, project, path, view, entry }: {
         <div ref={scroller} data-sheet-scroll data-widget-page="files" data-reader-content className="min-h-0 flex-1 overflow-auto text-base scroll-gutter [overflow-wrap:anywhere]"
           onScroll={(event) => noteScroll(event.currentTarget.scrollTop)}>
           <div data-reading-column="" className={COLUMN.body}>
-            <FilesTab task={task} path={path} />
+            <FilesTab task={task} path={path} named={inPanel} />
           </div>
         </div>
       </div>
@@ -748,7 +748,7 @@ function CenterFileViewer({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {(!failed || showPath || date || hasTools) && <div data-inbox-subbar data-inbox-file-bar data-panel-bar="" className="flex flex-none flex-wrap items-center gap-x-2 gap-y-1 py-1">
+      {(!failed || showPath || date || hasTools) && <div ref={panelBar} data-inbox-subbar data-inbox-file-bar data-panel-bar="" className="flex flex-none flex-wrap items-center gap-x-2 gap-y-1 py-1">
         {/* The path takes its width first: what no longer fits beside it goes to the next line. */}
         {showPath && (
           <span className="flex min-w-0 items-center gap-2">

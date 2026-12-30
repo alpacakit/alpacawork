@@ -176,10 +176,16 @@ export async function pressFileRow(page: Page, runtime: Runtime, task: string, p
   await row.click();
 }
 
-/** A phone's panel shows the item last opened in its row; the task's others are behind its +N. */
+/** A phone's panel shows the item last opened in its row; every opened item is in the menu beside it. */
 export async function openOtherOnPhone(page: Page, kind: string, name?: string | RegExp) {
   await page.locator("[data-viewer-dock-sheet][data-open] [data-phone-more]").tap();
   await page.locator(`[data-phone-other-tab="${kind}"]`).filter({ hasText: name }).tap();
+}
+
+/** Closes the opened item of a kind from that menu. */
+export async function closeOnPhone(page: Page, kind: string) {
+  await page.locator("[data-viewer-dock-sheet][data-open] [data-phone-more]").tap();
+  await page.locator(`[data-phone-other-tab="${kind}"] ~ [data-phone-close-tab]`).first().tap();
 }
 
 /** The Overview stands open as a column, for a check that is not about how it is opened. */

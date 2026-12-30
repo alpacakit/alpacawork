@@ -591,7 +591,8 @@
         "task": "Tarea"
       },
       "wholeApp": "Toda la app",
-      "opened": "Pestañas abiertas"
+      "opened": "Pestañas abiertas",
+      "others": "Otras pestañas"
     },
     "page": {
       "stats": "Estadísticas",
@@ -628,7 +629,9 @@
         "done": "Previa"
       },
       "moved": "{{name}} pasó a la posición {{place}}",
-      "choose": "Añadir o quitar secciones",
+      "choose": "Elegir y ordenar secciones",
+      "move": "Mover {{name}}",
+      "resetOrder": "Volver al orden original",
       "open": "Abrir {{name}}",
       "setUp": "Configurar",
       "guide": {
@@ -646,7 +649,6 @@
         "builtinGroup": "Cambios en la configuración que guía a la IA.\nLos de hoy aparecen aquí.",
         "group": "Cambios en lo que abarca este grupo.\nLos de hoy aparecen aquí."
       },
-      "orderHint": "Arrastra una sección por su título para cambiar el orden.",
       "contextOf": "Objetivo y antecedentes"
     },
     "side": "Resumen",

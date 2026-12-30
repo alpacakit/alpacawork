@@ -66,7 +66,8 @@ export function flipStickyHeads(area: HTMLElement, hidden: boolean, mutate: () =
     if (Math.abs(dy) < 0.5) continue;
     const anim = el.animate(
       [{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }],
-      { duration: ms, easing: ease },
+      // Backwards: a frame drawn before its clock has started shows its first place, not its last.
+      { duration: ms, easing: ease, fill: "backwards" },
     );
     activeFlips.set(el, anim);
     const clear = () => { if (activeFlips.get(el) === anim) activeFlips.delete(el); };

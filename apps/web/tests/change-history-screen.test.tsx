@@ -10,7 +10,7 @@ import { queryClient } from "../src/data/query-client";
 import { WorkspaceContext, createWorkspaceStore } from "../src/data/workspace-store";
 import { formatClock } from "../src/domain/time";
 import { updateTabFilters } from "@/features/change-history/tab-places";
-import { chooseBesideScope } from "@/features/inbox/beside-scope";
+import { chooseBesideScope, chosenScopes } from "@/features/inbox/beside-scope";
 import { BesideScopeSwitch } from "@/features/inbox/BesideScopeSwitch";
 import { ChangesCardBody } from "@/features/change-history/ChangesCard";
 import { TaskChangesTab } from "@/features/change-history/TaskChangesTab";
@@ -49,7 +49,7 @@ beforeEach(() => {
   desk.store.setState(desk.store.getInitialState(), true);
   desk.preferences.remove();
   usePhoneTabs.setState(usePhoneTabs.getInitialState(), true);
-  chooseBesideScope("changes", undefined);
+  chosenScopes.remove();
 });
 
 afterEach(() => {
@@ -239,9 +239,11 @@ describe("ChangeHistoryFace screen behavior", () => {
     render(<TestWorkspace data={makeWorkspace()}><OpenTab /></TestWorkspace>);
     const last = () => Object.fromEntries(["kind", "q", "taskTree", "taskProject"].map((key) => [key, asked.at(-1)?.get(key)]));
     const chosen = { kind: "check", q: "phone" };
-    await waitFor(() => expect(last()).toEqual({ ...chosen, taskTree: null, taskProject: null }));
+    await waitFor(() => expect(last()).toEqual({ ...chosen, taskTree: "T1", taskProject: null }));
     fireEvent.click(document.querySelector('[data-seg="project"]')!);
     await waitFor(() => expect(last()).toEqual({ ...chosen, taskTree: null, taskProject: "P100" }));
+    fireEvent.click(document.querySelector('[data-seg="all"]')!);
+    await waitFor(() => expect(last()).toEqual({ ...chosen, taskTree: null, taskProject: null }));
     fireEvent.click(document.querySelector('[data-seg="task"]')!);
     await waitFor(() => expect(last()).toEqual({ ...chosen, taskTree: "T1", taskProject: null }));
     // A card that leads to the rest of its list is not answered by what the tab was narrowed to.

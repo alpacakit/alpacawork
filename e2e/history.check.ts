@@ -89,27 +89,27 @@ checklistTest('the checklist opens from task details and returns to History wher
   await expect(center.getByRole('tab', { name: 'History', selected: true })).toBeFocused();
 });
 
-// Spanish words make the first figure too wide for the narrowest phones: it is left out whole as well.
-checklistTest.describe('es-ES', () => {
-  checklistTest.use({ locale: 'es-ES' });
-  checklistTest('the phone summary beside the tabs shows whole figures side by side, leaving out one that does not fit', async ({ page, runtime }) => {
+// Spanish names are the longest of the row's: they stay whole beside an opened tab, whose own name gives way.
+test.describe('es-ES', () => {
+  test.use({ locale: 'es-ES' });
+  test('the phone row keeps the names of its three tabs whole beside an opened one', async ({ page, runtime }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, runtime, '?task=T111&agent=1');
-    const figures = page.locator('aside[data-reader-mode=sheet] [data-phone-figures]');
-    await expect(figures.locator('[data-figure]')).toHaveCount(2);
+    await page.locator('[data-reader-header] [data-phone-more]').click();
+    await page.locator('[data-add-tab="turns"]').click();
+    const row = page.locator('[data-viewer-dock-sheet][data-open] [data-phone-tabbar]');
+    await expect(row.locator('[data-phone-placed]')).toBeVisible();
     for (const width of [320, 360, 390, 430]) {
       await page.setViewportSize({ width, height: 844 });
-      const shown = await figures.evaluate(area => {
-        const box = area.getBoundingClientRect();
-        return [...area.querySelectorAll<HTMLElement>('[data-figure]')].map(figure => ({ figure, box: figure.getBoundingClientRect() }))
-          .filter(({ box: own }) => own.top < box.bottom)
-          .map(({ figure, box: own }) => ({ left: own.left, right: own.right, inside: own.left >= box.left - 0.5 && own.right <= box.right + 0.5,
-            whole: figure.scrollWidth <= Math.ceil(own.width) }));
-      });
-      for (const figure of shown) expect(figure, `${width}px`).toMatchObject({ inside: true, whole: true });
-      const [first, second] = shown;
-      if (first && second) expect(first.right, `${width}px`).toBeLessThanOrEqual(second.left);
+      const at = await row.evaluate(bar => ({
+        cut: [...bar.querySelectorAll('[data-phone-views] [data-text] > span')].filter(name => name.scrollWidth > name.clientWidth).map(name => name.textContent),
+        inside: bar.lastElementChild!.getBoundingClientRect().right <= bar.getBoundingClientRect().right + 0.5,
+      }));
+      expect(at, `${width}px`).toEqual({ cut: [], inside: true });
     }
+    await row.locator('[data-phone-more]').click();
+    await page.locator('[data-add-tab="turns"] ~ [data-phone-close-tab]').click();
+    await expect(page.locator('[data-phone-placed]:visible')).toHaveCount(0);
   });
 });
 
@@ -422,6 +422,67 @@ checklistPlaceTest.describe('phone task details', () => {
     expect(Math.abs((await more.boundingBox())!.y - top)).toBeLessThanOrEqual(1);
     await expect(header).toHaveAttribute('data-reader-header', 'hidden');
     await keepShot(page, 'phone-checklist-after-close');
+  });
+
+  checklistPlaceTest('opened tabs close one after another in the phone row\'s menu', async ({ page, runtime }) => {
+    await page.addInitScript(() => localStorage.setItem('alpacawork.guide.phone', '{"stage":"done"}'));
+    await open(page, runtime, '?task=T111&agent=1');
+    const reader = page.locator('aside[data-reader-mode="sheet"]'), menu = page.getByRole('dialog').filter({ has: page.locator('[data-add-tab-menu]') });
+    await reader.locator('[data-phone-more]').tap();
+    await menu.locator('[data-add-tab="context"]').tap();
+    const panel = page.locator('[data-viewer-dock-sheet][data-open]');
+    await panel.locator('[data-phone-more]').tap();
+    await menu.locator('[data-add-tab="turns"]').tap();
+    await panel.locator('[data-phone-more]').tap();
+    await expect(menu.locator('[data-phone-close-tab]')).toHaveCount(2);
+    // A finger's press outside is told after its click, which takes this row's × away.
+    await menu.locator('[data-phone-close-tab]').last().tap();
+    await expect(menu.locator('[data-phone-close-tab]')).toHaveCount(1);
+    await settleMotion(page, menu, true);
+    await expect(menu).toBeVisible();
+    // With nothing left to close, the menu leaves the screen behind it in view.
+    await menu.locator('[data-phone-close-tab]').tap();
+    await expect(menu).toHaveCount(0);
+  });
+
+  checklistPlaceTest('the turn list scrolls under its header: a stuck turn head keeps to the header\'s lower edge as it leaves and comes back', async ({ page, runtime }) => {
+    await page.addInitScript(() => localStorage.setItem('alpacawork.guide.phone', '{"stage":"done"}'));
+    await open(page, runtime, '?task=T111&agent=1');
+    const reader = page.locator('aside[data-reader-mode="sheet"]');
+    await reader.locator('[data-reader-grow]').tap();
+    await reader.locator('[data-phone-more]').tap();
+    await page.getByRole('dialog').getByRole('button', { name: /^Turns/ }).tap();
+    const sheet = page.locator('[data-viewer-dock-sheet][data-open]');
+    const scroller = sheet.locator('[data-phone-panel="turns"] [data-sheet-scroll]').first();
+    await expect(scroller.locator('[data-panel-sticky]').first()).toBeVisible();
+    // The gear stands in the heading, not in a row of its own.
+    await expect(sheet.locator('[data-viewer-dock-head] [data-check-catalog-open]')).toBeVisible();
+    await expect(sheet.locator('[data-panel-bar]')).toHaveCount(0);
+    const more = scroller.locator('[data-widget-more]').first();
+    if (await more.isVisible()) await more.tap();
+    await settleMotion(page, sheet, true);
+    // Scrolled in steps down and back up, a head stuck well inside its turn is never under the header, nor away from it.
+    const seen = await scroller.evaluate(async element => {
+      const sheet = element.closest('[data-viewer-dock-sheet]')!, header = sheet.querySelector('[data-viewer-dock-grip]')!;
+      const heads = [...element.querySelectorAll('[data-panel-sticky]')], off: number[] = [], states = new Set<string>();
+      const measure = () => {
+        const edge = Math.max(header.getBoundingClientRect().bottom, sheet.getBoundingClientRect().top);
+        for (const head of heads) {
+          const box = head.getBoundingClientRect(), turn = head.parentElement!.getBoundingClientRect();
+          if (turn.top > edge - 60 || turn.bottom - box.height < edge + 60) continue;
+          off.push(Math.abs(box.top - edge));
+          states.add(sheet.getAttribute('data-panel-chrome-away')!);
+        }
+      };
+      const frame = (by: number) => new Promise<void>(resolve => requestAnimationFrame(() => {
+        element.scrollTop += by;
+        requestAnimationFrame(() => { measure(); resolve(); });
+      }));
+      for (const by of [...Array(30).fill(12), ...Array(12).fill(-6), ...Array(12).fill(0), ...Array(12).fill(6), ...Array(12).fill(0)]) await frame(by);
+      return { most: Math.max(...off), frames: off.length, states: [...states].sort() };
+    });
+    expect(seen.states).toEqual(['hidden', 'shown']);
+    expect(seen.most).toBeLessThanOrEqual(2);
   });
 });
 

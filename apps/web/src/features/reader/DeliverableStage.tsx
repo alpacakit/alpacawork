@@ -15,6 +15,7 @@ import { formatLogTime } from "@/domain/time";
 import { deliverableAddress, type DeliverableMode, type DeliverableViewerTarget, type DeliverableView } from "@/domain/viewer-target";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { useWidthBucket } from "@/lib/element-width";
+import { panelBar } from "@/lib/panel-bar";
 import { cn } from "@/lib/utils";
 import type { FollowLink } from "@/state/bootstrap";
 import { useNarrow } from "@/state/view-store";
@@ -566,6 +567,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
       {inPanel ? (
         current && (
           <div
+            ref={panelBar}
             data-deliverable-modebar=""
             data-panel-bar=""
             className={cn(

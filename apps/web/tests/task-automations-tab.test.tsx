@@ -4,14 +4,14 @@ import { i18n, startI18n } from "@alpacawork/i18n";
 import { automation, listOf, result, run, seedAutomations, seedLatest, seedResults } from "./automation-fixture";
 import { dto, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 import { queryClient } from "../src/data/query-client";
-import { chooseBesideScope } from "../src/features/inbox/beside-scope";
+import { chooseBesideScope, chosenScopes } from "../src/features/inbox/beside-scope";
 import { openInboxAutomationRun } from "../src/features/inbox/state";
 import { useViewStore } from "../src/state/view-store";
 import { AutomationsCardBody } from "../src/features/automations/AutomationsCard";
 import { TaskAutomationsTab } from "../src/features/automations/TaskAutomationsTab";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
-afterEach(() => { cleanup(); queryClient.clear(); useViewStore.setState(useViewStore.getInitialState()); chooseBesideScope("automations", undefined); });
+afterEach(() => { cleanup(); queryClient.clear(); useViewStore.setState(useViewStore.getInitialState()); chosenScopes.remove(); });
 
 const at = (minute: number) => `2026-12-13T01:${String(minute).padStart(2, "0")}:00.000Z`;
 const listed = (attribute: string) => [...document.querySelectorAll(`[${attribute}]`)].map(row => row.getAttribute(attribute));
@@ -23,9 +23,9 @@ test("the tab shows what the runs of every automation in view came to, or this t
   seedResults(data, { taskTree: "T1" }, own.map(one => result(one)));
   seedResults(data, {}, [run(1, { automationId: "A2", at: at(30) }), ...own].map(one => result(one)));
   render(<TestWorkspace data={data}><TaskAutomationsTab task="T1" /></TestWorkspace>);
-  expect(listed("data-automation-run")).toEqual(["A2:1", "A1:9", "A4:2"]);
-  fireEvent.click(screen.getByRole("button", { name: "Task" }));
   expect(listed("data-automation-run")).toEqual(["A1:9", "A4:2"]);
+  fireEvent.click(document.querySelector('[data-seg="all"]')!);
+  expect(listed("data-automation-run")).toEqual(["A2:1", "A1:9", "A4:2"]);
 });
 
 test("the card tells what came of the automations: failures, then what asks for the person, then the latest", () => {
@@ -46,6 +46,7 @@ test("the card tells what came of the automations: failures, then what asks for 
     cameOf("back", 12, { state: "failed", summary: null, reasonText: "Fixed since" }),
     cameOf("working", 10, { tasks: [task("doing")] }), { ...cameOf("again", 5, { state: "failed", summary: null, reasonText: "Synthetic failure" }), running: true },
     cameOf("asking", 3, { tasks: [{ id: "T2", title: "Work asking", state: "waiting" }] }), cameOf("broken", 2, { tasks: [{ id: "T3", title: "Work broken", state: "error" }] })]);
+  chooseBesideScope("automations", "all");
   render(<TestWorkspace data={data}><AutomationsCardBody task="T1" /></TestWorkspace>);
   const row = (name: keyof typeof ID) => document.querySelector(`[data-automation-row="${ID[name]}"]`)!;
   const names = () => [...document.querySelectorAll("[data-automation-row] [data-automation-name]")].map(each => each.textContent);

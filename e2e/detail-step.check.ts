@@ -178,7 +178,7 @@ test.describe('summary tab on a phone', () => {
     await expect(summary).toHaveAttribute('aria-current', 'page');
   });
 
-  test('is what closing a tab opened from it comes back to, after the next task opens', async ({ page, runtime }) => {
+  test('is what putting away a tab opened from it comes back to, after the next task opens', async ({ page, runtime }) => {
     await open(page, runtime, '?agent=1');
     await page.locator('[data-read="T112"]:visible').first().click();
     await shown(page, 'T112');
@@ -191,7 +191,7 @@ test.describe('summary tab on a phone', () => {
     await next(page).click();
     await shown(page, order[order.indexOf('T112') + 1]!);
     await expect(context).toBeVisible();
-    await page.locator('[data-viewer-dock-sheet][data-open] [data-inbox-tab="context"] [data-inbox-tab-close]').click();
+    await page.keyboard.press('Escape');
     await expect(summary).toHaveAttribute('aria-current', 'page');
     await expect(reader(page).locator('[data-widget-right]')).toBeVisible();
 

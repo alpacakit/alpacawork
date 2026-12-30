@@ -596,7 +596,7 @@ test.each(["desk", "maximized", "center", "one-column", "phone"] as const)(
 
 test("reopening the phone Turns tab highlights the turn reached in History and keeps its address", async () => {
   const { row } = await twoTurns({ surface: "phone" });
-  const reopen = () => document.querySelector<HTMLButtonElement>('[data-reader-header] [data-phone-opened] [role="tab"][aria-selected="false"]');
+  const reopen = () => document.querySelector<HTMLButtonElement>('[data-reader-header] [data-phone-placed]:not([aria-current])');
   const current = () => document.querySelector('[data-phone-panel="turns"] [aria-current="location"]')?.closest("[data-turn-index-row]")?.getAttribute("data-turn-index-row");
   const view = () => new URL(location.href).searchParams.get("view");
   act(() => jumpFromInboxTurns("T1", "D0"));
@@ -622,7 +622,7 @@ test("on a phone a turn's tag opens its checks every time, and the turn list com
     ] };
   const { row } = await twoTurns({ surface: "phone", checklist: { summary, senders: {}, groups: [{ path: null, summary, items: [item] }] } });
   const toggle = () => document.querySelector<HTMLButtonElement>('[data-phone-panel="turns"] [data-turn-accordion-toggle]')!;
-  const reopen = () => document.querySelector<HTMLButtonElement>('[data-reader-header] [data-phone-opened] [role="tab"][aria-selected="false"]')!;
+  const reopen = () => document.querySelector<HTMLButtonElement>('[data-reader-header] [data-phone-placed]:not([aria-current])')!;
   const leave = async () => { act(() => closePhonePanel()); await waitFor(() => expect(toggle()).toBeNull()); };
 
   act(() => openInboxTurns("T1"));

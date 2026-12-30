@@ -92,7 +92,8 @@ export function useRowDrag(list: RefObject<HTMLElement | null>, drop: (id: strin
     };
     const onUp = (event: PointerEvent) => { if (event.pointerId === pointer) end.current?.(true); };
     const onCancel = (event: PointerEvent) => { if (event.pointerId === pointer) end.current?.(false); };
-    const onLost = () => end.current?.(false);
+    // A finger is held by the part it came down on until the handle takes it: that part's loss is no letting go.
+    const onLost = (event: PointerEvent) => { if (event.target === handle) end.current?.(false); };
     // The dialog around the list closes on Escape too: this press only puts the row back.
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || !lifted) return;
