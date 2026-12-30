@@ -174,10 +174,10 @@ function DesktopConnectionRow() {
 /**
  * General, in five groups: how the screen looks, the ways to learn it, how every project's agents and automations
  * behave unless the project decides otherwise, what is sent by itself, and this server
- * (the desktop app's connection, then what the dialog adds, `children`: its advanced options, folder, environment file
- * and version).
+ * (the desktop app's connection, then what the dialog adds, `children`: its folder, environment file and version). The
+ * dialog also gives `advanced`, the section of the server's limits.
  */
-export function GeneralSettingsTab({ children }: { children?: ReactNode }) {
+export function GeneralSettingsTab({ advanced, children }: { advanced?: ReactNode; children?: ReactNode }) {
   const { t } = useTranslation('panels');
   const narrow = useNarrow();
   const loading = usePersonalLoading();
@@ -198,6 +198,7 @@ export function GeneralSettingsTab({ children }: { children?: ReactNode }) {
     <SettingSection id="settings-general-data" title={t('settings.general.data')}>
       <TelemetrySection />
     </SettingSection>
+    {advanced}
     <SettingSection id="settings-general-other" title={t('settings.general.other')}>
       <DesktopConnectionRow />
       {children}

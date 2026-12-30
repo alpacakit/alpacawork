@@ -457,101 +457,77 @@
   },
   "settings": {
     "ask": {
-      "label": "Exemplos",
+      "label": "Exemplos para pedir à IA",
       "placeholder": "Tire dúvidas ou peça mudanças nas configurações aqui",
+      "thisProject": "este projeto",
+      "general": {
+        "parallel": "Mude para 20 o máximo de agentes simultâneos",
+        "runMinutes": "Limite cada execução a 60 minutos",
+        "theme": "Mude o tema para escuro"
+      },
       "ai": {
-        "setup": {
-          "label": "Consultar combinação de agentes",
-          "words": "Faço principalmente design e implementação de código. Sugira uma combinação de modelos para o coordenador e para as tarefas entre os disponíveis, explique o motivo e como a troca afeta todos no servidor."
-        },
-        "fallback": {
-          "label": "Plano caso uma IA pare",
-          "words": "Caso a IA em uso atinja o limite, sugira quais IAs disponíveis usar em seguida e em que ordem. Aplique a mudança depois que eu confirmar."
-        },
-        "specialist": {
-          "label": "Agente para tarefa específica",
-          "words": "Quero adicionar um agente para pesquisas rápidas. Sugira modelos disponíveis, para que cada um serve melhor e como isso afeta a ordem atual das IAs."
-        }
+        "add": "Configure o Codex para eu também poder usá-lo",
+        "signIn": "Verifique se cada agente está conectado à conta",
+        "models": "Deixe-me escolher os modelos recém-lançados"
+      },
+      "models": {
+        "coordinator": "Mude o modelo do coordenador para Opus",
+        "research": "Use o Sonnet para pesquisa",
+        "fallback": "Mude para o Codex ao atingir o limite de uso"
+      },
+      "skills": {
+        "recommend": "Sugira skills para o meu jeito de trabalhar",
+        "browser": "Instale uma skill que opere o navegador",
+        "update": "Atualize as skills instaladas"
       },
       "snippets": {
-        "review": {
-          "label": "Padronizar solicitação de revisão",
-          "words": "Crie o trecho `review` para solicitações de revisão, com espaços para o alvo e os pontos de foco, pedindo local, impacto e sugestão de correção. Se a chave já existir, mostre as diferenças antes de salvar."
-        },
-        "preface": {
-          "label": "Introdução de sempre",
-          "words": "Deixe que eu chame com `pre` a introdução que escrevo toda vez"
-        },
-        "past": {
-          "label": "Do que costumo enviar",
-          "words": "Veja as instruções que envio com frequência e proponha trechos. Registre só os que eu escolher"
-        }
+        "short": "Salve \"Responda curto, conclusão primeiro\" como short",
+        "review": "Crie um trecho para pedir revisões",
+        "past": "Sugira trechos a partir do que costumo enviar"
+      },
+      "checks": {
+        "links": "Adicione \"Sem links quebrados\" às verificações",
+        "phone": "Adicione uma verificação do layout no celular",
+        "recent": "Sugira verificações a partir de correções recentes"
+      },
+      "policy": {
+        "publish": "Adicione \"Consulte-me antes de publicar\" à política",
+        "commits": "Adicione \"Commits em inglês\" à política",
+        "tidy": "Organize repetições e contradições da política"
+      },
+      "projects": {
+        "create": "Crie um projeto chamado \"Blog\"",
+        "folder": "Mude a pasta de trabalho do \"Blog\"",
+        "unused": "Diga quais projetos não uso há algum tempo"
       },
       "notifications": {
-        "actionOnly": {
-          "label": "Só quando precisar agir",
-          "words": "Configure as notificações para me avisar apenas quando uma tarefa fizer uma pergunta, aguardar revisão ou precisar da minha resposta."
-        },
-        "quiet": {
-          "label": "Pausar à noite",
-          "words": "Pause as notificações todas as noites das 22:00 às 08:00 no meu horário local e me diga o que chega pela manhã."
-        },
-        "mobile": {
-          "label": "Notificações no celular",
-          "words": "As notificações chegam no computador, mas não no celular. Verifique os dispositivos registrados e explique passo a passo o que fazer no celular."
-        }
+        "night": "Pause as notificações das 22:00 às 8:00",
+        "questions": "Avise só quando chegar uma pergunta",
+        "done": "Avise também quando uma tarefa for concluída"
       },
-      "general": {
-        "timeout": {
-          "label": "Rever limite de tempo",
-          "words": "Pesquisas longas às vezes atingem o tempo limite. Verifique as execuções interrompidas e o limite atual, e sugira um valor adequado para trabalho normal e pesquisas longas."
-        }
+      "apps": {
+        "connect": "Ajude a configurar o acesso pelo celular",
+        "trouble": "Descubra por que não abre no celular"
       },
       "host": {
-        "load": {
-          "label": "Carga e concorrência",
-          "words": "O computador fica lento quando várias tarefas rodam juntas. Veja o histórico de carga e as execuções nesses horários e diga se devo reduzir a concorrência ou checar outra coisa antes."
-        }
+        "slow": "Descubra por que este PC está lento",
+        "lower": "Reduza para 4 o máximo de agentes simultâneos",
+        "running": "Diga quais agentes estão em execução"
+      },
+      "update": {
+        "news": "Diga o que muda na versão mais recente",
+        "pause": "Pause o trabalho para eu poder atualizar"
       },
       "project": {
         "placeholder": "Peça mudanças nas configurações · {{project}}",
-        "policy": {
-          "label": "Rascunho de política",
-          "words": "Revise o objetivo e a política atual de “{{project}}” ({{id}}), pergunte o que faltar e monte um rascunho sobre como conduzir o trabalho e quais ações exigem confirmação."
-        },
-        "field": {
-          "label": "Adicionar campo",
-          "words": "Quero adicionar um campo às tarefas de “{{project}}” ({{id}}) apenas para quando houver prazo. Verifique os campos atuais e sugira nome, orientação e posição."
-        },
-        "summary": {
-          "label": "Rever nome e resumo",
-          "words": "Veja as tarefas recentes de “{{project}}” ({{id}}) e sugira um nome e um resumo em uma frase para que alguém novo entenda logo o que pertence aqui."
-        }
+        "policy": "Faça um rascunho de política para {{project}}",
+        "notifications": "Em {{project}}, avise só sobre perguntas",
+        "summary": "Reescreva com clareza o resumo de {{project}}"
       },
       "create": {
         "placeholder": "Descreva o projeto a criar",
-        "fromGoal": {
-          "label": "Criar pelo objetivo",
-          "words": "Quero um projeto para organizar planejamento, notas e revisões de entrevistas com clientes. Verifique se sobrepõe projetos existentes e sugira nome, resumo e local."
-        },
-        "child": {
-          "label": "Criar subprojeto",
-          "words": "Crie “Pesquisa com usuários” dentro de “Desenvolvimento de produto”, herdando a pasta de trabalho, e adicione as tarefas iniciais “Escolher participantes” e “Montar roteiro”. Confirme antes se houver mais de um pai com esse nome."
-        }
-      },
-      "checks": {
-        "links": {
-          "label": "Verificar links quebrados",
-          "words": "Registre “Sem links quebrados (todos os links abrem e mostram a página)” como verificação deste projeto"
-        },
-        "screens": {
-          "label": "Verificar telas",
-          "words": "Registre uma verificação: ao mudar uma tela, nada quebra nas larguras de computador e de celular"
-        },
-        "recent": {
-          "label": "Buscar nas correções recentes",
-          "words": "Veja o que pedi para corrigir nas tarefas recentes e proponha verificações. Registre só as que eu escolher"
-        }
+        "blog": "Crie um projeto para gerenciar posts do blog",
+        "child": "Crie \"Pesquisa de usuários\" dentro de \"Produto\""
       }
     },
     "desktopConnection": {
@@ -719,7 +695,6 @@
         "depth": "Profundidade máx. de solicitações",
         "parallel": "Máx. de execuções simultâneas"
       },
-      "limits": "Limites de execução",
       "problem": {
         "minimum": "Use um número inteiro igual ou maior que {{value}}",
         "range": "Use um número inteiro de {{min}} a {{max}}"
@@ -738,7 +713,13 @@
       "version": "Versão",
       "saved": "Configurações de agentes e limites salvas",
       "aiSaved": "Configurações de agentes salvas",
-      "advancedSaved": "Configurações de limites salvas"
+      "limitGroup": {
+        "requests": "Execuções e solicitações",
+        "coordinator": "Coordenador",
+        "compaction": "Compactação de conversas",
+        "attachments": "Anexos"
+      },
+      "limitsSaved": "Configurações de limites salvas"
     },
     "skills": {
       "bulk": {

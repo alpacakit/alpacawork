@@ -110,7 +110,7 @@ test('while the feed comes back, a switch pressed is saved once it is live, and 
   const back = returnTo(page, 700);
   await page.waitForTimeout(100);
   await review.click();
-  await page.getByRole('button', { name: 'Action-needed only', exact: true }).click();
+  await page.getByRole('button', { name: 'Notify me only when a question arrives', exact: true }).click();
   await expect(page.locator('[data-coordinator-input] [contenteditable=true], [contenteditable=true]').first()).not.toBeEmpty();
   expect(sent).toBe(0);
   await back;

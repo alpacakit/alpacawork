@@ -100,10 +100,7 @@ const renderServer = (data = serverWorkspace(), tab: "general" | "ai" = "ai") =>
 const openServer = async (tab: "general" | "ai" = "ai") => {
   const view = renderServer(undefined, tab);
   await waitFor(() => expect(queryClient.getQueryState(configKey)?.fetchStatus).toBe("idle"));
-  if (tab === "general") {
-    openAdvanced();
-    return view;
-  }
+  if (tab === "general") return view;
   await waitFor(() => expect(document.getElementById("server-agents")).toBeTruthy());
   // The agents' cards open closed; the tests edit claude's values where there is a claude.
   const expand = screen.queryByRole("button", { name: "Expand claude" });
@@ -113,9 +110,6 @@ const openServer = async (tab: "general" | "ai" = "ai") => {
 
 const parallel = () => screen.getByLabelText("Max concurrent runs") as HTMLInputElement;
 
-/** General's Advanced options, where the limits stand. */
-const limitsFold = () => document.getElementById("server-advanced")!.querySelector<HTMLButtonElement>(":scope > button")!;
-const limitsOpen = () => limitsFold().getAttribute("aria-expanded") === "true";
 /** The tab shown: a save row's messages stand in both tabs that show the draft. */
 const shown = () => within(screen.getByRole("region", { name: "Settings" }));
 
@@ -171,7 +165,6 @@ test.each([
   queryClient.setQueryData(configKey, settings(OPEN));
   const fetcher = serverFetch([refusal(409)], [pending]);
   renderServer(undefined, "general");
-  openAdvanced();
   expect(savable()).toBe(false);
   expect(parallel().value).toBe(String(DEFAULT_LIMITS.parallel));
   parallel().focus();
@@ -201,8 +194,6 @@ test("a server save sends edited agent values with comments and limits, and the 
   expect(listedModels()).toEqual(["opus", "sonnet"]);
   expect(savable()).toBe(false);
   showTab("General");
-  expect(limitsOpen()).toBe(false);
-  openAdvanced();
   fireEvent.change(parallel(), { target: { value: "4" } });
   showTab("Agents");
   addModel("new-model");
@@ -224,7 +215,7 @@ test("a server save sends edited agent values with comments and limits, and the 
   fireEvent.change(parallel(), { target: { value: "5" } });
   await waitFor(() => expect(savable()).toBe(true));
   fireEvent.click(save());
-  await waitFor(() => expect(successToasts()).toEqual([i18n.t("panels:settings.server.advancedSaved")]));
+  await waitFor(() => expect(successToasts()).toEqual([i18n.t("panels:settings.server.limitsSaved")]));
   expect(saveBody(fetcher, 1).expectedConfigHash).toBe(SAVED_1);
 });
 
@@ -266,7 +257,7 @@ test("an agent value refused on a save from General, before the Agents tab was e
   useDialogStore.getState().open("settings", { tab: "general" });
   render(<TestWorkspace data={serverWorkspace()}><SettingsDialog /><Toaster /></TestWorkspace>);
   await waitFor(() => expect(queryClient.getQueryState(configKey)?.fetchStatus).toBe("idle"));
-  await waitFor(() => expect(document.getElementById("server-limits")).toBeTruthy());
+  await waitFor(() => expect(screen.queryByLabelText("Max concurrent runs")).toBeTruthy());
   fireEvent.change(parallel(), { target: { value: "3" } });
   fireEvent.click(save());
   await waitFor(() => expect(screen.getByRole("tab", { name: "Agents", selected: true })).toBeTruthy());
@@ -320,7 +311,6 @@ test("loading server settings again leaves changes typed while the read was pend
   serverFetch([refusal(409)], [serverSettings(), pending, latest]);
   await openServer();
   showTab("General");
-  openAdvanced();
   fireEvent.change(parallel(), { target: { value: "3" } });
   fireEvent.click(save());
   const reread = await shown().findByRole("button", { name: "Load the latest" }) as HTMLButtonElement;
@@ -414,26 +404,25 @@ test('attachment limit: default, invalid 501 and save 80 MiB', async () => {
   await openServer("general");
   const field = document.getElementById('limit-attachment_mib') as HTMLInputElement;
   expect(field.value).toBe('50');
-  // Saved from the Agents tab, the refused limit is shown where it stands: General, its fold open, the field focused.
+  // Saved from the Agents tab, the refused limit is shown where it stands: General, the field focused.
   fireEvent.change(field, { target: { value: '501' } });
-  fireEvent.click(limitsFold());
   showTab('Agents');
   fireEvent.click(save());
   await screen.findByText('Use a whole number from 1 to 500');
   expect(screen.getByRole('tab', { name: 'General', selected: true })).toBeTruthy();
-  expect(limitsOpen()).toBe(true);
   await waitFor(() => expect(document.activeElement).toBe(field));
   expect(saveCalls(fetcher)).toHaveLength(0);
   fireEvent.change(field, { target: { value: '80' } }); fireEvent.click(save());
   await waitFor(() => expect(saveCalls(fetcher)).toHaveLength(1));
   expect(parse(saveBody(fetcher).config).limits.attachment_mib).toBe(80);
-  await waitFor(() => expect(document.querySelector('[data-settings-foot] [role=status]')?.textContent).toBe('Saved'));
+  // Saved, General has nothing left to say in its foot.
+  await waitFor(() => expect(document.querySelector('[data-settings-foot]')).toBeNull());
+  expect(successToasts()).toEqual([i18n.t("panels:settings.server.limitsSaved")]);
 });
 
 /** The foot of the tab shown, and a tab chosen as a person would. */
 const shownFoot = () => within(document.querySelector<HTMLElement>("[data-settings-foot]")!);
 const showTab = (name: string) => fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0, ctrlKey: false });
-const openAdvanced = () => { if (!limitsOpen()) fireEvent.click(limitsFold()); };
 
 test("a tab named in an introduction opens like the tab itself, asking first when a draft would be lost", async () => {
   serverFetch([]);
@@ -443,7 +432,6 @@ test("a tab named in an introduction opens like the tab itself, asking first whe
   fireEvent.click(await screen.findByRole("button", { name: "Agents" }));
   expect(screen.getByRole("tab", { name: "Agents", selected: true })).toBeTruthy();
   showTab("General");
-  openAdvanced();
   fireEvent.change(parallel(), { target: { value: "3" } });
   showTab("Agents");
   fireEvent.click(screen.getByRole("button", { name: "Model assignment" }));
@@ -458,14 +446,13 @@ test('while a save is out, departure waits for the answer and the next save send
   fireEvent.click(save());
   await waitFor(() => expect(saveCalls(fetcher)).toHaveLength(1));
   showTab('General');
-  openAdvanced();
   expect(parallel().matches(':disabled')).toBe(true);
   showTab('Notifications');
   expect(screen.getByRole('tab', { name: 'General', selected: true })).toBeTruthy();
   expect(screen.queryByRole('dialog', { name: 'Discard unsaved changes?' })).toBeNull();
   expect((shownFoot().getByRole('button', { name: 'Discard changes' }) as HTMLButtonElement).disabled).toBe(true);
   answerFirst(answer(serverSettings(SAVED_1)));
-  await waitFor(() => expect(shownFoot().getByRole('status').textContent).toBe('Saved'));
+  await waitFor(() => expect(document.querySelector('[data-settings-foot]')).toBeNull());
   expect(parallel().matches(':disabled')).toBe(false);
   fireEvent.change(parallel(), { target: { value: '3' } });
   await waitFor(() => expect(savable()).toBe(true));

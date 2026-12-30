@@ -6,14 +6,13 @@ import { test, expect, open } from './fixtures.ts';
 // Saves and refusals go through config/set, so each case has a server of its own.
 test.use({ isolated: true });
 
+/** Opens the settings where they start, on General, whose Advanced options stand open. */
 async function openAdvancedOptions(page: Page) {
   await page.keyboard.press('Control+,');
-  await page.getByRole('tab', { name: 'General', exact: true }).click();
-  await page.locator('#server-advanced > button').click();
   await expect(page.locator('#limit-attachment_mib')).toBeVisible();
 }
 
-/** The save row of the tab shown (here General's Advanced options): what is saved, and its two buttons. */
+/** The save row of the tab shown (here General, while a limit is changed): what is saved, and its two buttons. */
 const foot = (page: Page) => page.locator('[data-settings-foot]');
 
 test("the settings' foot says what is saved, and its buttons do what they say: discard, save, and a refused save", async ({ page, runtime }) => {
@@ -22,8 +21,8 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   await openAdvancedOptions(page);
   const status = foot(page).getByRole('status');
   const discard = foot(page).getByRole('button', { name: 'Discard changes' }), save = foot(page).getByRole('button', { name: 'Save', exact: true });
-  await expect(status).toHaveText('Saved');
-  await expect(discard).toBeDisabled();
+  // Most of General applies at once, so its foot stands only while a limit waits to be saved.
+  await expect(foot(page)).toHaveCount(0);
   const settings = page.getByRole('region', { name: 'Settings', exact: true });
   const scroll = settings.locator('[data-settings-face-scroll]');
   await scroll.evaluate(element => element.scrollTo({ top: element.scrollHeight }));
@@ -36,13 +35,15 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   const before = await attachment.inputValue();
   await attachment.fill('60');
   await expect(status).toHaveText('Unsaved: Max size per attachment (MiB)');
+  // The foot that came up leaves the field being typed in on the screen.
+  await expect(attachment).toBeInViewport({ ratio: 1 });
   await expect(discard).toBeEnabled();
   await scroll.evaluate(element => element.scrollTo({ top: element.scrollHeight }));
   await expect(save).toBeInViewport();
   await discard.click();
   await expect(page.locator('[data-toast]')).toHaveCount(0);
   await expect(attachment).toHaveValue(before);
-  await expect(status).toHaveText('Saved');
+  await expect(foot(page)).toHaveCount(0);
 
   // A save refused because config.yaml changed elsewhere keeps the draft, says so by the buttons, and reads the latest.
   const file = join(runtime.root, 'config.yaml');
@@ -55,23 +56,22 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   // Said where the save was pressed, with the fields above still in view.
   const refusal = foot(page).getByRole('button', { name: 'Load the latest' });
   await expect(refusal).toBeInViewport();
-  await expect(page.locator('#server-advanced > button')).toBeInViewport();
+  await expect(page.locator('#limit-parallel')).toBeInViewport();
   await expect(limit).toHaveValue('60');
   // The refusal is the one thing said: the waiting change is not reported over its reason.
   await expect(foot(page).getByText('Unsaved:')).toHaveCount(0);
   await scroll.evaluate(element => element.scrollTo({ top: element.scrollHeight }));
   await refusal.click();
   await expect(limit).toHaveValue(limitBefore);
-  await expect(refusal).toHaveCount(0);
-  await expect(status).toHaveText('Saved');
+  await expect(foot(page)).toHaveCount(0);
 
-  // A successful save is acknowledged where it was pressed.
+  // A successful save says so and leaves nothing waiting.
   await limit.fill('60');
   await save.click();
-  await expect(status).toHaveText('Saved');
+  await expect(page.locator('[data-toast]')).toHaveCount(1);
+  await expect(foot(page)).toHaveCount(0);
   // With a change waiting, the save row is still in reach even at the top of General on a phone.
   await page.setViewportSize({ width: 390, height: 800 });
-  // The settings stay as they were when the width changes, so Advanced options are still open.
   await expect(attachment).toBeVisible();
   await expect(attachment).toHaveValue('60');
   await attachment.fill('70');
@@ -150,5 +150,5 @@ test('departing from a dirty settings editor confirms and only an explicit disca
   await page.keyboard.press('Control+,');
   await expect(ask).toBeVisible();
   await ask.getByRole('button', { name: 'Discard changes' }).click();
-  await expect(settings.getByRole('tab', { name: 'Projects' })).toHaveAttribute('aria-selected', 'true');
+  await expect(settings.getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true');
 });
