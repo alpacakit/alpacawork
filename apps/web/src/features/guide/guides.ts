@@ -14,7 +14,8 @@ import { AT_INPUT, tour, withDraftKept, type GuideDefinition, type GuideFacts, t
  * (PARTS); only a new kind of thing its request makes needs a reader (records.ts).
  */
 
-const turnSection = (t: TFunction) => t("tree:home.turn");
+/** Where questions and results arrive, by the name of the tab a person looks for it on (ListModeBar). */
+export const reviewTab = (t: TFunction) => t("ui:inbox.reviewHeading");
 /**
  * The person's turn open in the detail, as a question or a report, while nothing they sent is still with the
  * coordinator: what they just sent (an answer in their own words, one more) answers it, so it is not said to be awaiting
@@ -45,7 +46,7 @@ export const FIRST_GUIDE: GuideDefinition = {
   on: "computer",
   starts: at => at.welcome && at.tasks === 0,
   offer: { level: "first", trouble: t => t("chrome:howItWorks.request"), gain: t => t("chrome:howItWorks.requestLead"),
-    cleared: t => t("chrome:howItWorks.requestCleared", { section: turnSection(t) }), minutes: 4, request: firstRequest },
+    cleared: t => t("chrome:howItWorks.requestCleared", { section: reviewTab(t) }), minutes: 4, request: firstRequest },
   steps: [
   { id: "send", part: "input", ...AT_INPUT, align: "end", fresh: true,
     completed: f => f.drafting || f.sent, past: existingWork,
@@ -60,7 +61,7 @@ export const FIRST_GUIDE: GuideDefinition = {
     say: t => t("tree:guide.say.openRow") },
   // Said while the AI is at work, in every turn, until something comes back.
   { id: "working", part: "workingRow", side: "bottom", completed: f => f.questions > 0 || f.results > 0, repeatWhen: f => f.working > 0 && !rowsFolded(f) && !f.busy && !f.questions && !f.results, when: f => f.working > 0 && !rowsFolded(f) && !f.busy,
-    say: t => t("tree:guide.say.working", { section: turnSection(t) }) },
+    say: t => t("tree:guide.say.working", { section: reviewTab(t) }) },
   { id: "question", turn: true, part: "questionRow", side: "bottom", repeatWhen: f => f.questions > 0 && f.open !== "question", completed: f => f.open === "question", past: reportInstead, when: f => f.questions > 0,
     say: t => t("tree:guide.say.question"), again: t => t("tree:guide.again.question") },
   { id: "answer", turn: true, part: "asked", clear: ["detail", "foot", "overInput"], side: "left", align: "start", repeatWhen: f => openTurn(f, "question") && !f.drafting, past: reportInstead, goal: f => f.drafting, when: f => openTurn(f, "question"),
@@ -84,7 +85,7 @@ const PHONE_GUIDE: GuideDefinition = {
   starts: at => at.screen === "phone",
   steps: [
   { id: "phone-working", part: "doingFolded", side: "bottom", next: true, nextLabel: close, past: f => f.questions > 0 || f.results > 0, when: f => f.working > 0 && !f.reading,
-    say: t => t("tree:guide.say.working", { section: turnSection(t) }) },
+    say: t => t("tree:guide.say.working", { section: reviewTab(t) }) },
   // Said once a choice is made: until then the question is what is read.
   { id: "phone-swipe", part: "send", clear: ["words", "overInput"], side: "top", align: "end", next: true, nextLabel: close, swipe: true,
     past: f => f.open === "result", when: f => f.open === "question" && f.drafting,

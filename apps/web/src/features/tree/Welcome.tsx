@@ -6,7 +6,7 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { Sentences } from "@/components/ui/sentences";
 import { askInDraft } from "@/features/coordinator/editor/draft";
-import { FIRST_GUIDE, firstRequest } from "@/features/guide/guides";
+import { FIRST_GUIDE, firstRequest, reviewTab } from "@/features/guide/guides";
 import { NextSteps, useNextSteps } from "@/features/guide/learn";
 import { useCoordinatorBusy, useGoingGuide, useGuideScreen } from "@/features/guide/use-guide";
 import { useNarrow } from "@/state/view-store";
@@ -55,7 +55,7 @@ function WorkPicture() {
   const parts: { name: string; picture: ReactNode; words: string }[] = [
     { name: "send", picture: <SendPicture />, words: t("welcome.picture.send") },
     { name: "split", picture: <SplitPicture />, words: t("welcome.picture.split") },
-    { name: "listed", picture: <ListedPicture />, words: t("welcome.picture.listed", { section: t("home.turn") }) },
+    { name: "listed", picture: <ListedPicture />, words: t("welcome.picture.listed", { section: reviewTab(t) }) },
   ];
   return <ol data-welcome-picture className="m-0 mt-8 flex list-none items-start justify-center gap-2 p-0 @max-[40rem]/welcome:mt-4 @max-[40rem]/welcome:flex-col @max-[40rem]/welcome:items-stretch @max-[40rem]/welcome:gap-1">
     {parts.map((part, at) => <li key={part.name} data-welcome-picture-part={part.name} className="contents">
