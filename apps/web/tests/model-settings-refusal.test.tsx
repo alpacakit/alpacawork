@@ -571,7 +571,16 @@ test("a project's row says what it overrides and goes back to it without opening
   const origin = () => row.querySelector("[data-setting-origin]")!.textContent;
   expect(origin()).toContain("Overridden Global: opus(low)");
 
+  // What the row says has the same room open and closed, and that of the saved words until a save.
+  const head = () => row.querySelector("[data-setting-origin]")!.outerHTML + open.querySelector("span")!.outerHTML;
+  const closed = head();
+  fireEvent.click(open);
+  expect(open.getAttribute("aria-expanded")).toBe("true");
+  expect(head()).toBe(closed);
+  fireEvent.click(open);
+
   fireEvent.click(within(row).getByRole("button", { name: 'Reset "Build" to its inherited value' }));
+  expect(row.querySelector("[data-setting-origin] > .invisible")!.textContent).toContain("Overridden Global: opus(low)");
   expect(origin()).toContain("Resets on save");
   expect(open.textContent).toContain("Unsaved");
   expect(open.getAttribute("aria-expanded")).toBe("false");

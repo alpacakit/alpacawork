@@ -39,7 +39,7 @@ import { FieldError, FieldHint } from '@/components/ui/field';
 import { ReadFailure } from '@/components/ui/loadable';
 import { SettingGroupLabel } from '@/components/settings/SettingGroupLabel';
 import { AddButton } from '@/components/settings/AddButton';
-import { SettingOrigin, SettingOriginRoom, useAboveWords } from '@/components/settings/SettingOrigin';
+import { HeldWords, SettingOrigin, SettingOriginRoom, useAboveWords } from '@/components/settings/SettingOrigin';
 import { SettingList } from '@/components/settings/SettingList';
 import { SettingRow } from '@/components/settings/SettingRow';
 import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
@@ -191,36 +191,44 @@ function ModelChildren({ children, id, hidden, headed }: { children: ReactNode; 
   </div>;
 }
 
-/** What a row runs on. A row with an order of its own reads in ink; one that follows another (`follows`) stays quiet, and says whom when that is another row (`inherited`). */
-function ModelOrderButton({ label, open, onClick, preview, follows, inherited, status, notes, ruleKey, resettable }: {
+const NOTE_GAP = ' · ';
+const joinNotes = (notes: { text: string }[]) => notes.map(({ text }) => text).join(NOTE_GAP);
+
+/** What a row runs on. A row with an order of its own reads in ink; one that follows another (`follows`) stays quiet. */
+function ModelOrderButton({ label, open, onClick, preview, follows, status, notes, ruleKey, saved }: {
   label: string;
   open: boolean;
   onClick: () => void;
   preview?: { agent: string; model: ModelLabel };
   follows: boolean;
-  inherited?: string;
   status?: string;
   notes: { text: string; warning?: boolean }[];
   ruleKey: string;
-  /** In a project's settings a reset changes the order in place: under the words, it keeps the room of two lines, so no row below moves. While the row is open, what follows the AI stays on one line for the same reason: the panel lists it all. */
-  resettable: boolean;
+  /**
+   * In a project's settings, the notes as saved. A reset changes the order in place there, so under the words the button
+   * keeps the room of two lines, and the notes the room of the saved ones: others stay on one line, cut short, until a save.
+   */
+  saved?: string;
 }) {
   const { t } = useTranslation('panels');
   const description = useId();
-  const lines = inherited ? [{ text: inherited, warning: false }, ...notes] : notes;
+  const words = 'min-w-0 text-sm text-muted [text-spacing-trim:trim-start]', wraps = 'wrap-anywhere [word-break:auto-phrase]';
   return (
     <button type="button" data-model-order={ruleKey}
-      className={cn('flex w-full min-w-0 items-center justify-between gap-2 py-2 text-start focus-cover enabled:cursor-pointer', resettable ? 'narrow:min-h-15' : 'narrow:min-h-11')}
+      className={cn('flex w-full min-w-0 items-center justify-between gap-2 py-2 text-start focus-cover enabled:cursor-pointer', saved !== undefined ? 'narrow:min-h-15' : 'narrow:min-h-11')}
       aria-label={label} aria-describedby={description} aria-expanded={open} onClick={onClick}>
       <span id={description} className="flex min-w-0 flex-wrap items-center gap-x-2">
         <span className={cn('flex min-h-[1lh] min-w-0 items-center text-base', follows ? 'text-muted' : 'font-medium')}>
           {preview ? <AgentLabel agent={preview.agent} label={preview.model} wrap /> : t('models.unavailable')}
         </span>
         {status && <span className="text-sm text-muted">{status}</span>}
-        {!!lines.length && <span className={cn('min-w-0 basis-full text-sm text-muted [text-spacing-trim:trim-start]', resettable && open ? 'truncate' : 'wrap-anywhere [word-break:auto-phrase]')}>
-          {lines.map(({ text, warning }, index) => (
-            <span key={text} className={warning ? 'text-warn' : undefined}>{index > 0 && ' · '}{text}</span>
-          ))}
+        {(!!notes.length || !!saved) && <span className="grid min-w-0 basis-full grid-cols-[minmax(0,1fr)]">
+          {!!saved && <HeldWords className={cn(words, wraps)}>{saved}</HeldWords>}
+          <span className={cn('col-start-1 row-start-1', words, saved === undefined || saved === joinNotes(notes) ? wraps : 'truncate')}>
+            {notes.map(({ text, warning }, index) => (
+              <span key={text} className={warning ? 'text-warn' : undefined}>{index > 0 && NOTE_GAP}{text}</span>
+            ))}
+          </span>
         </span>}
       </span>
       <DisclosureChevron open={open} />
@@ -315,6 +323,8 @@ export function ModelSettings({ project, actions, focus, request }: {
   const onScreen = useRef<ReturnType<typeof modelTable>>(undefined);
   const table = useMemo(() => modelTable(ruleViews, drafts, scopes, agents, onScreen.current), [ruleViews, drafts, scope, projects, agents]);
   useEffect(() => { onScreen.current = table; }, [table]);
+  /** The rows with nothing of what is being edited: a project's rows keep the heights these give them until a save. */
+  const savedTable = useMemo(() => modelTable(ruleViews, new Map(), scopes, agents), [ruleViews, scope, projects, agents]);
   const name = (project: Scope) => (project ? (projects.find((item) => item.id === project)?.title ?? project) : t('models.global'));
   const orderTargetName = (value: NonNullable<Target>) => value.kind === 'folder' ? value.folder : value.check;
   const checkText = (value: CheckTarget) => editor?.targets.find(entry => same(entry.target, value))?.text;
@@ -658,20 +668,20 @@ export function ModelSettings({ project, actions, focus, request }: {
   /** An order the row `key` runs on that stands on the same row, there or in a scope above. */
   const sameRow = (key: ModelOrderKey, order: OrderDraft) => modelRuleId({ ...order.key, project: key.project }) === modelRuleId(key);
   /** Whether nothing above has this row, or this check's own order: there is nothing on it to go back to. */
-  const onlyHere = (key: ModelOrderKey, ownRow: boolean) => {
+  const onlyHere = (key: ModelOrderKey, ownRow: boolean, source = table) => {
     if (!scope) return false;
     if (!key.target) return ownRow;
-    const above = table.resolve(key, true);
+    const above = source.resolve(key, true);
     return ownRow || !above || !sameRow(key, above);
   };
   /** Whether the row runs on the project's own order. */
-  const isLocal = (key: ModelOrderKey) => {
-    const current = table.resolve(key);
+  const isLocal = (key: ModelOrderKey, source = table) => {
+    const current = source.resolve(key);
     return !!current && modelRuleId(current.key) === modelRuleId(key);
   };
   /** The order the project's own one stands over, which its row names and goes back to. */
-  const overridden = (key: ModelOrderKey, ownRow: boolean) =>
-    scope && isLocal(key) && !onlyHere(key, ownRow) ? table.resolve(key, true) : undefined;
+  const overridden = (key: ModelOrderKey, ownRow: boolean, source = table) =>
+    scope && isLocal(key, source) && !onlyHere(key, ownRow, source) ? source.resolve(key, true) : undefined;
   /** An order that goes back to the one above, on a row that stays: its value there shows at once. */
   const resets = (key: ModelOrderKey, ownRow: boolean) => !!scope && !onlyHere(key, ownRow) && removesRule(drafts.get(modelRuleId(key)));
   /** What `above` holds, as far as it takes to tell it from the project's `current`. */
@@ -689,25 +699,23 @@ export function ModelSettings({ project, actions, focus, request }: {
       : own.fallback && own.first === other.first ? t('models.withoutFallback', { first: other.first }) : other.first;
     return aboveWords(from, detailed && alike(true) ? t('models.otherwiseDiffers', { value }) : value, same);
   };
-  /** Whose order a row runs on. Under an open row's words stands what is being edited: there the line keeps one height, also while it says nothing. */
-  const orderOrigin = (key: ModelOrderKey, title: string, open: boolean, ownRow = false) => {
+  /** Whose order a row runs on. It has the room of a line also while it says nothing, so no row moves when an override comes or goes. */
+  const orderOrigin = (key: ModelOrderKey, title: string, ownRow = false) => {
     if (!scope) return;
-    const room = open && <SettingOriginRoom whole />;
     const id = modelRuleId(key);
     // A check just picked has no order yet, so nothing of it is the project's.
-    if (onlyHere(key, ownRow)) return ownRow && !key.target || isLocal(key) ? <SettingOrigin clip={open} kind="only" text={t(key.target ? 'models.onlyTarget' : 'models.onlyRow')} /> : room;
-    if (resets(key, ownRow)) {
-      const before = beforeRemoval.get(id), was = before?.resolve(key), over = before?.resolve(key, true);
-      return <SettingOrigin clip={open} kind="reset" undoKey={id} over={was && over && [orderAbove(key, was, over)]} onUndo={removals.has(id) ? () => undoRemoval(key) : undefined} />;
-    }
+    if (onlyHere(key, ownRow)) return ownRow && !key.target || isLocal(key) ? <SettingOrigin kind="only" text={t(key.target ? 'models.onlyTarget' : 'models.onlyRow')} /> : <SettingOriginRoom whole />;
+    const was = savedTable.resolve(key), over = overridden(key, ownRow, savedTable);
+    const saved = was && over ? orderAbove(key, was, over) : null;
+    if (resets(key, ownRow)) return <SettingOrigin kind="reset" undoKey={id} saved={saved} onUndo={removals.has(id) ? () => undoRemoval(key) : undefined} />;
     const current = table.resolve(key), above = overridden(key, ownRow);
-    if (current && above) return <SettingOrigin clip={open} kind="own" name={title} onReset={() => stageRemoval(key)} above={orderAbove(key, current, above)} />;
+    if (current && above) return <SettingOrigin kind="own" name={title} saved={saved} onReset={() => stageRemoval(key)} above={orderAbove(key, current, above)} />;
     return current?.key.project && current.key.project !== scope && sameRow(key, current)
-      ? <SettingOrigin clip={open} kind="inherited" project={name(current.key.project)} /> : room;
+      ? <SettingOrigin kind="inherited" saved={saved} project={name(current.key.project)} /> : <SettingOriginRoom whole />;
   };
-  const orderButton = (key: ModelOrderKey, title: string, source = table) => {
+  /** What stands after the AI a row runs on. */
+  const orderNotes = (key: ModelOrderKey, source: typeof table) => {
     const current = source.resolve(key);
-    const status = source.isDraft(key) ? t('models.draft') : undefined;
     const follows = !!current && modelRuleId(current.key) !== modelRuleId(key);
     // The same row of a scope above needs no word here: the row's origin says whose it is.
     const inherited = follows && !sameRow(key, current) ? followsText(key, current.key, source) : undefined;
@@ -715,18 +723,22 @@ export function ModelSettings({ project, actions, focus, request }: {
     const deadline = current?.state !== 'normal' && current?.until
       ? t('models.endsOn', { date: formatCalendarDate(Date.parse(current.until), Date.now(), i18n.resolvedLanguage!) }) : undefined;
     const fallback = current && orderWords(current).fallback;
-    const notes = [
+    return { follows, notes: [
+      ...(inherited ? [{ text: inherited }] : []),
       ...(unavailable ? [{ text: t('models.unavailableCandidates', { count: unavailable }), warning: true }] : []),
       ...(fallback && !inherited ? [{ text: t('models.fallbackModels', { models: fallback }) }] : []),
       ...(current?.fixed && !inherited ? [{ text: t('models.fixed') }] : []),
       ...(deadline ? [{ text: deadline }] : []),
-    ];
-    return <ModelOrderButton resettable={!!scope} ruleKey={modelRuleId(key)} preview={preview(key, source)} follows={follows} inherited={inherited} status={status} notes={notes} label={t('models.editOrder', { name: title })}
-      open={section === sectionOf(key) && same(target, key.target)} onClick={() => openOrder(key)} />;
+    ] };
   };
+  const orderButton = (key: ModelOrderKey, title: string, source = table) =>
+    <ModelOrderButton ruleKey={modelRuleId(key)} preview={preview(key, source)} {...orderNotes(key, source)}
+      saved={scope ? joinNotes(orderNotes(key, savedTable).notes) : undefined}
+      status={source.isDraft(key) ? t('models.draft') : undefined} label={t('models.editOrder', { name: title })}
+      open={section === sectionOf(key) && same(target, key.target)} onClick={() => openOrder(key)} />;
   const stack = (key: ModelOrderKey, title: string, description: string) => (
     <div className="min-w-0">
-      <ModelRow title={title} description={description} origin={orderOrigin(key, title, section === sectionOf(key))} order={orderButton(key, title)} open={section === sectionOf(key)}>
+      <ModelRow title={title} description={description} origin={orderOrigin(key, title)} order={orderButton(key, title)} open={section === sectionOf(key)}>
         <ModelRuleEditor rule={key} context={context} />
       </ModelRow>
     </div>
@@ -888,7 +900,7 @@ export function ModelSettings({ project, actions, focus, request }: {
       const removed = targetRemoved(item);
       const source = beforeRemoval.get(modelRuleId(row.definition.deleted ? row.key : key));
       return <ModelRow title={title} tag={t(item.kind === 'folder' ? 'models.checkCategory' : 'models.check')}
-        description={item.kind === 'check' ? checkText(item) : undefined} origin={orderOrigin(key, title, targetOpen(item), own)}
+        description={item.kind === 'check' ? checkText(item) : undefined} origin={orderOrigin(key, title, own)}
         removal={resets(key, own) ? undefined : { active: removed, gone: true, note: removalNote(key, false, !row.definition.deleted) }}
         order={orderButton(key, title, removed ? source : undefined)} open={targetOpen(item)}>
         {panel(item, title)}
@@ -900,7 +912,7 @@ export function ModelSettings({ project, actions, focus, request }: {
     const source = removed ? beforeRemoval.get(modelRuleId(removalKey)) ?? table : table;
     return (
       <li key={row.localWork ?? work} className="row-lines min-w-0">
-        <ModelRow title={definitionName} description={row.definition.description} origin={orderOrigin(order, definitionName, !removed && active && !target, own)}
+        <ModelRow title={definitionName} description={row.definition.description} origin={orderOrigin(order, definitionName, own)}
           order={orderButton(order, definitionName, source)}
           removal={resets(order, own) ? undefined : { active: removed, gone: row.definition.deleted, note: removalNote(removalKey, row.definition.deleted || own && !cleared,
             !row.definition.parent || !table.definition(row.definition.parent)?.definition.deleted) }}

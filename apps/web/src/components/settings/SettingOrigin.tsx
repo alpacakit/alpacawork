@@ -12,6 +12,12 @@ export function useAboveWords() {
     : same ? t('settings.origin.sourceSame', { source }) : t('settings.origin.source', { source, value });
 }
 
+/**
+ * Words kept unseen in a one-cell grid, for the room they take there: what stands with them in the cell can change without moving what is under it.
+ */
+export const HeldWords = ({ className, children }: { className?: string; children: ReactNode }) =>
+  <span aria-hidden className={cn('invisible col-start-1 row-start-1', className)}>{children}</span>;
+
 /** `over`: every wording the line may take while the setting is the project's own. Kept unseen under what it says, they hold its height, so nothing under it moves when it changes. */
 type Origin =
   /**
@@ -42,10 +48,10 @@ export const SettingOriginRoom = ({ whole = false }: { whole?: boolean }) =>
  * Whose value a setting of a project holds, on a line under the setting's words: the one place and form for every tab.
  * The control beside it shows only the value in effect.
  */
-export function SettingOrigin({ id, clip = false, ...origin }: Origin & {
+export function SettingOrigin({ id, saved, ...origin }: Origin & {
   id?: string;
-  /** Hold the height of one line whatever it says, cutting long words short: for a line whose words change while what stands under it is being edited. */
-  clip?: boolean;
+  /** For a line that can say too much to hold the room of every wording: what `above` is as saved, or null when the setting is not overridden there. Until a save the line keeps the height of that one, and other words stay on one line, cut short. */
+  saved?: string | null;
 }) {
   const { t } = useTranslation('panels');
   /** A press goes with its line: made with the keyboard, it hands the focus to the setting's control. */
@@ -53,17 +59,18 @@ export function SettingOrigin({ id, clip = false, ...origin }: Origin & {
     act();
     if (event.detail === 0 && 'focusId' in origin && origin.focusId) document.getElementById(origin.focusId)?.focus();
   };
-  const own = (above: string) => <span className={cn('me-3', clip && 'min-w-0 truncate')} title={clip ? above : undefined}><span className="me-1"><Mark>{t('settings.origin.own')}</Mark></span> {above}</span>;
+  const clip = saved !== undefined && (origin.kind !== 'own' || origin.above !== saved);
+  const own = (above: string, clip = false) => <span className={cn('me-3', clip && 'min-w-0 truncate')} title={clip ? above : undefined}><span className="me-1"><Mark>{t('settings.origin.own')}</Mark></span> {above}</span>;
   const line = clip ? 'flex min-w-0 items-baseline whitespace-nowrap' : 'block';
-  const over = 'over' in origin ? origin.over : undefined;
+  const over = saved ? [saved] : 'over' in origin ? origin.over : undefined;
   const reset = <span><Icon name="undo" className="me-1 inline size-3.5 align-[-0.125em]" />{t('settings.origin.reset')}</span>;
   const held = (children: ReactNode) => over ? <>
-    {over.map((above, index) => <span key={index} aria-hidden className={cn('invisible col-start-1 row-start-1', line)}>{own(above)}<span className="shrink-0 text-sm font-medium">{reset}</span></span>)}
+    {over.map((above, index) => <HeldWords key={index}>{own(above)}<span className="text-sm font-medium">{reset}</span></HeldWords>)}
     <span className={cn('col-start-1 row-start-1', line)}>{children}</span>
   </> : children;
   return <span id={id} data-setting-origin={origin.kind} className={cn('mt-type-close', LINE, over ? 'grid grid-cols-[minmax(0,1fr)]' : line)}>
     {origin.kind === 'own' && held(<>
-      {own(origin.above)}
+      {own(origin.above, clip)}
       {origin.onReset && <LinePress onClick={press(origin.onReset)} data-setting-reset="" aria-label={t('settings.origin.resetNamed', { name: origin.name })}>{reset}</LinePress>}
     </>)}
     {origin.kind === 'inherited' && held(<span className={cn(clip && 'truncate')}>{t('settings.origin.inherited', { project: origin.project })}</span>)}
