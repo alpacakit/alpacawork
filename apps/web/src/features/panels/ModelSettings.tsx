@@ -1073,8 +1073,10 @@ export function ModelSettings({ project, actions, focus, request }: {
                     {attempted &&
                       issues.filter(({ field }) => field !== 'duplicateName').map(({ key, field, peer }) => (
                         <div key={modelRuleId(key)}>
-                          {t('models.issueAt', { place: quote(rulePlace(key)), message: t('models.' + field) })}
-                          {(field !== 'restoreDuplicateName' || peer) &&
+                          {peer && peer.key.project !== scope
+                            ? <ModelRefusalText refusal={{ kind: 'duplicate_work_name', row: peer.key }} places={places} restoring />
+                            : t('models.issueAt', { place: quote(rulePlace(key)), message: t('models.' + field) })}
+                          {(field !== 'restoreDuplicateName' || peer?.key.project === scope) &&
                             <Button variant="ref" className="ms-1.5" onClick={() => visit(peer?.key ?? key, field)}>
                               {t('agentSettings.aiStack.showRow')}
                             </Button>}

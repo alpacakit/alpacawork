@@ -92,7 +92,7 @@ function makeModelRows() {
 function mockModelsApi(options: {
   coordinatorAvailable?: boolean;
   nextWork?: () => string;
-  addedOrders?: () => Promise<ReturnType<typeof rowView>[]>;
+  addedOrders?: (scope: string | null) => Promise<ReturnType<typeof rowView>[]>;
   child?: boolean;
   deleted?: boolean;
   history?: unknown[];
@@ -130,7 +130,7 @@ function mockModelsApi(options: {
       const rows = scope === PROJECT_TASK
         ? [globalRow, defaultOrder, coordinatorOrder, projectWorkOrder]
         : [globalRow, defaultOrder, coordinatorOrder];
-      if (options.addedOrders) rows.push(...await options.addedOrders());
+      if (options.addedOrders) rows.push(...await options.addedOrders(scope));
       return answer({
         rows: [...rows, ...(options.child ? [child] : [])],
         editor: {
@@ -215,6 +215,29 @@ test('a restoration conflict directs the user to the editable row with the same 
   fireEvent.click(within(alert).getByRole('button', { name: 'Go to what needs fixing' }));
   await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Name of the work' })));
   expect(onSet).not.toHaveBeenCalled();
+});
+
+test("restoring a project's row whose name the workspace has taken says where that name is, not to a row this tab cannot rename", async () => {
+  const gone = rowView({ kind: "row", project: PROJECT_TASK, work: "W9" }, 9, { name: "Build", description: "", parent: null, deleted: true });
+  const { availability: _availability, ...base } = gone;
+  const version = { ...gone.latest!, id: 8, content: { name: "Build", description: "", parent: null, deleted: false } };
+  const models = mockModelsApi({ onSet: vi.fn() }).getMockImplementation()!;
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => String(url).includes("deleted=true")
+    ? answer({ rows: [gone], editor: { nextWork: "W10", previews: [], targets: [], restoration: [{ base, version }] } }) : models(url, init));
+  await act(async () => { await activateLocale("en"); });
+  const actions = document.body.appendChild(document.createElement("div"));
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), project({ id: PROJECT_TASK, title: "Alpha" })] }))}>
+    <ModelSettings project={PROJECT_TASK} actions={actions} />
+  </TestWorkspace>);
+  await screen.findByRole("button", { name: 'Edit "Build"' });
+  fireEvent.click(screen.getByRole("button", { name: "More actions" }));
+  fireEvent.click(screen.getByRole("menuitem", { name: "Deleted work" }));
+  fireEvent.click(await screen.findByRole("button", { name: 'Restore "Build"' }));
+  fireEvent.click(await screen.findByRole("button", { name: /^Save$/ }));
+  const alert = await screen.findByRole("alert");
+  expect(alert.textContent).toContain('"Build" is already used in Global');
+  expect(within(alert).queryByRole("button", { name: "Go to what needs fixing" })).toBeNull();
+  actions.remove();
 });
 
 test("saving or discarding an edit leaves the AI's row on screen instead of bringing in a new one", async () => {
@@ -655,6 +678,10 @@ test.each([
     says: ["unavailable now: codex"], button: "Open agent settings", opens: { kind: "settings", tab: "ai" } },
   { refused: "an order of a work row deleted since", detail: { key: modelOrderKey(PROJECT_TASK, "W3"), detail: { kind: "work_in_use", work: "W3", orders: [modelOrderKey(PROJECT_TASK, "W3")] } },
     says: ['"Build" has been deleted', "Deleted work"], button: "Open model assignment", opens: { kind: "settings", tab: "models" } },
+  { refused: "a name a project below has taken", detail: { key: buildRow, detail: { kind: "duplicate_work_name", row: { kind: "row", project: PROJECT_TASK, work: "W9" } } },
+    says: ['"Billing" is already used in Alpha', "Rename the existing one"], button: "Open project settings", opens: { kind: "project", project: PROJECT_TASK } },
+  { refused: "a name the workspace has taken", detail: { key: { kind: "row", project: PROJECT_TASK, work: "W9" }, detail: { kind: "duplicate_work_name", row: buildRow } },
+    says: ['"Build" is already used in Global', "Rename the existing one"], button: "Open model assignment", opens: { kind: "settings", tab: "models" } },
 ])("undoing a change says why it cannot go back and leads to what to change: $refused", async ({ detail, says, button, opens }) => {
   const entry: HistoryRestorePlan["items"][number]["entry"] = {
     seq: 7, at: Date.parse(NOW), target: { kind: "model-rule", id: modelRuleId(buildRow) }, project: null, title: "Build", action: "created",
@@ -663,7 +690,8 @@ test.each([
   };
   const plan: HistoryRestorePlan = { request: { seq: 7, mode: "undo" }, token: "tok", git: [],
     items: [{ entry, changes: [], status: "ready", expected: 7 }] };
-  const models = mockModelsApi({ deleted: true, onSet: vi.fn() }).getMockImplementation()!;
+  const billing = rowView({ kind: "row", project: PROJECT_TASK, work: "W9" }, 9, { name: "Billing", description: "", parent: null, deleted: false });
+  const models = mockModelsApi({ deleted: true, addedOrders: async scope => scope === PROJECT_TASK ? [billing] : [], onSet: vi.fn() }).getMockImplementation()!;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
     if (String(url).includes("/api/change-history/restore-plan")) return answer(plan);
     if (String(url).includes("/api/change-history/restore")) return problemResponse("invalid_input", "Refused", detail);

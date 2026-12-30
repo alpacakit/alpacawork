@@ -38,7 +38,9 @@ export function refusalDestination(refusal: ModelSaveRefusal): { key: ModelRuleK
     const reference = refusal.children?.[0] ?? refusal.checks?.[0] ?? refusal.overrides?.[0] ?? refusal.orders?.[0];
     return reference ? { key: reference, field: 'rule' } : undefined;
   }
-  return refusal.key && { key: refusal.key };
+  // Two rows want one name, and the one that has it is the one there to rename: the other was not saved.
+  const key = refusal.kind === 'duplicate_work_name' && refusal.row || refusal.key;
+  return key && { key };
 }
 
 /** Why the server saved nothing, and what to change, said alike where rules are edited and where a change is undone. */
