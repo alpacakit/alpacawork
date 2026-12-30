@@ -68,6 +68,8 @@ function seeFrame(stamp: number, since: number) {
   frames.gaps = [...frames.gaps.slice(1), Math.min(gap, 1.5 * frames.usual)];
   frames.usual += ([...frames.gaps].sort((a, b) => a - b)[1]! - frames.usual) * 0.2;
 }
+/** The page's usual gap between frames, in ms: how far on something already moving is at the first frame it is drawn. */
+export const usualFrame = () => frames.usual;
 /**
  * A motion's own time, for one drawn frame by frame from requestAnimationFrame's stamps. WebKit (Safari) stamps a frame
  * with when its rendering update ran, rounded to the millisecond and later while the page is busy, rather than with the
@@ -112,11 +114,11 @@ export const settleTime = (path: readonly number[]) => (path.length - 1) * FRAME
 export type Moving = { at: number; speed: number };
 /**
  * Where something gliding to `to` is `ms` after it was at `from`. A spring damped just enough not to swing: it sets off
- * and settles gently, and is nine tenths of the way there after --motion-rise. Sent to another place on its way, it
+ * and settles gently, and is nine tenths of the way there after `pace` ms. Sent to another place on its way, it
  * goes on from the speed it has, so one move grows out of the other instead of starting anew.
  */
-export function glide(from: Moving, to: number, ms: number): Moving {
-  const rate = 3.9 / duration("rise"), off = from.at - to, pull = from.speed + rate * off, left = Math.exp(-rate * ms);
+export function glide(from: Moving, to: number, ms: number, pace = duration("rise")): Moving {
+  const rate = 3.9 / pace, off = from.at - to, pull = from.speed + rate * off, left = Math.exp(-rate * ms);
   return { at: to + (off + pull * ms) * left, speed: (from.speed - rate * pull * ms) * left };
 }
 /** How long a glide takes until nothing of it is seen any more, in ms, and its keyframes: `frame` for each 60th of a second. */
