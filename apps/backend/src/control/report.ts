@@ -16,8 +16,9 @@ import { hasOpenUserQuestion } from '@alpacawork/raw/questions';
 import type { taskReportResultSchema } from '@alpacawork/contract/control';
 import type { RunId } from '@alpacawork/contract/fields';
 import type { taskReportInput } from '@alpacawork/contract/inputs';
-import { type ControlTask, type TaskActor } from '@alpacawork/raw';
+import { type ControlTask, type FieldItem, type TaskActor } from '@alpacawork/raw';
 import type { z } from 'zod';
+import type { RecordWords } from '../automations/record-pass.js';
 import type { Caller } from './authorize.js';
 import { ReviewService } from './review.js';
 import { ask, withdraw } from './task-questions.js';
@@ -27,7 +28,8 @@ import { checkpointForReport } from './conversation-context.js';
 import { assertRequiredValues, writtenValues } from './task-values-store.js';
 import { withControlWrite, type ControlTx } from './task-transition.js';
 
-type ReportInput = z.output<typeof taskReportInput> & { opId: string };
+type ReportInput = z.output<typeof taskReportInput> & { opId: string;
+  /** The question's items after automations changed their wording. */ decide?: FieldItem[] };
 type ReportResult = z.output<typeof taskReportResultSchema>;
 
 function invalid(path: string, message: string, reason: ProblemReason): never {
@@ -47,6 +49,19 @@ function reportingRun(caller: Caller): RunId {
     throw new Problem(PROBLEM_CODE.forbidden, "Only the Task's responsible Run asks or withdraws a question", undefined,
       { reason: { kind: 'only_task_s_responsible_run_asks_or_withdraws_question' } });
   return caller.runId;
+}
+
+/** What a Run is about to say with this report, for the automations that change it first. */
+export function reportWords(root: string, input: ReportInput, actor: TaskActor, caller: Caller): RecordWords | null {
+  if (caller.kind !== 'run' || input.withdraw !== undefined) return null;
+  const { state, askTo } = input, task = reportedTask(input, caller);
+  const said: RecordWords['said'] | null = state === 'doing' ? { kind: 'report', action: 'progress' } : state === 'done' ? { kind: 'report', action: 'done' }
+    : state === 'waiting' && askTo !== undefined ? { kind: 'question', askTo, decide: db => {
+      const tasks = new TaskRepository(root, db), { values } = tasks.get(task);
+      return ((input.values === undefined ? values : writtenValues(db, tasks.ancestry(task), { id: task, values }, input.values)).decide ?? []) as FieldItem[];
+    } } : null;
+  return said && { id: input.opId, actor, writer: caller.runId, task, expectedTaskHash: input.expectedTaskHash,
+    title: input.title, description: input.description, said };
 }
 
 export class TaskReportService {
@@ -125,7 +140,9 @@ export class TaskReportService {
       if (input.askTo === undefined)
         invalid('askTo', 'A question requires --ask-to <ancestor Task ID>|user', { kind: 'question_requires_ask_to' });
       ask(tx, { ...report, askTo: input.askTo, runId: reportingRun(caller), title: input.title!, description: input.description!,
-        values: input.values, written, reason, reasonInput, nextConversation: input.nextConversation, compactFocus: input.compactFocus, checkpoint });
+        values: input.values, written: input.decide === undefined || replayed ? written
+          : writtenValues(tx.store.connection, path, { id: task.id, values: written ?? task.values }, { decide: input.decide }),
+        reason, reasonInput, nextConversation: input.nextConversation, compactFocus: input.compactFocus, checkpoint });
       return recorded;
     }
     // Finishing needs every required field: checked on the values the report itself leaves, never on a partial write.

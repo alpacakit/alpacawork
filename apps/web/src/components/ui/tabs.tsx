@@ -43,9 +43,6 @@ export const ITEM_TAB_CLOSE = "flex flex-none cursor-pointer items-center justif
  */
 export const FILTER_TAB = cn(TAB, "gap-1 data-active:bg-tab-shown data-active:font-medium data-active:text-ink");
 
-/** A count beside a tab's name, on a chip; on the tab shown it takes the surface's own ground, off the mark's grey. */
-export const TAB_COUNT = "rounded-full bg-hover px-1.5 py-0.5 text-xs tabular-nums group-aria-[current=page]:bg-surface";
-
 /**
  * A tab's name, as wide as its bold self whether it is shown or not, so marking one never moves the tabs beside it:
  * the bold self is drawn unseen in the same place, as generated content with no words of its own for a screen reader

@@ -101,10 +101,10 @@
       "refused": "{{task}} 未接受这条指示",
       "resend": "请重新发送",
       "open": "打开",
-      "request": "已向 {{task}} 发送请求",
+      "request": "已向 {{task}} 发送委托",
       "answer": "已向 {{task}} 发送回答",
       "target": "对象",
-      "schedule": "执行时间",
+      "schedule": "运行时间",
       "count_other": "{{count}} 条"
     },
     "height": "卡片高度",
@@ -335,7 +335,7 @@
     "openProject": "在列表中查看",
     "openTask": "打开",
     "placeholder": "工作委托或设置修改，都在这里提出",
-    "placeholderAutomation": "输入对 {{id}} 的修改或提问（例如：将执行时间改到 8:30）",
+    "placeholderAutomation": "输入对 {{id}} 的修改或提问（例如：将运行时间改到 8:30）",
     "placeholderAutomations": "说明要创建或修改的自动化（例如：创建一个每天早上 9 点汇总待验收任务的自动化）",
     "placeholderResult": "安排后续工作或提问",
     "resultOf": "{{time}} 的结果",
@@ -556,7 +556,8 @@
         "task": "任务"
       },
       "wholeApp": "整个应用",
-      "opened": "已打开的标签页"
+      "opened": "已打开的标签页",
+      "others": "其他标签页"
     },
     "page": {
       "stats": "统计",
@@ -593,7 +594,9 @@
         "done": "前置"
       },
       "moved": "{{name}}已移到第 {{place}} 位",
-      "choose": "添加或移除栏目",
+      "choose": "选择栏目和顺序",
+      "move": "移动{{name}}",
+      "resetOrder": "恢复初始顺序",
       "open": "打开{{name}}",
       "setUp": "设置",
       "guide": {
@@ -611,7 +614,6 @@
         "builtinGroup": "决定 AI 行为的设置的更改。\n今天有更改时，会列在这里。",
         "group": "本组所选内容的更改。\n今天有更改时，会列在这里。"
       },
-      "orderHint": "拖动栏目标题可调整顺序。",
       "contextOf": "目标与背景"
     },
     "side": "概览",

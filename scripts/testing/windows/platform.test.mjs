@@ -113,7 +113,7 @@ test('a named Job contains detached children and grandchildren until the stop se
     assert.equal(group.started, run.started(agent.pid));
     assert.equal(run.bootId(), run.bootId());
     assert(run.processes().some(row => row.pid === agent.pid && row.command.includes(marker)));
-    const members = run.groupProcesses(group);
+    const members = await run.groupProcesses(group);
     assert(pids.every(pid => members.includes(pid)), 'every descendant belongs to the Job');
     assert.equal(run.forceStop({ ...group, started: String(BigInt(group.started) + 1n) }), false);
     assert.equal(run.requestStop(group), 'requested');

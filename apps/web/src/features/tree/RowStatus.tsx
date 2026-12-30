@@ -301,7 +301,7 @@ export function AwaitedNote({ task }: { task: Task }) {
   return task.homeRow?.section === "awaited" ? <AwaitedBadge task={task} /> : null;
 }
 
-function AwaitedBadge({ task }: { task: Task }) {
+export function AwaitedBadge({ task }: { task: Task }) {
   const index = useTaskIndexFor(task.id);
   const found = useMemo(() => awaitedReasons(task.id, index), [task.id, index]);
   return found ? <ReasonBadge found={found} /> : null;

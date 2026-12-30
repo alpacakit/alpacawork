@@ -14,7 +14,7 @@ export const periods = ["day", "week", "month"] as const;
 export type CalendarPeriod = typeof periods[number];
 /** The scope of an automation that belongs to no project. */
 export const GLOBAL_SCOPE = "global";
-export const triggers = ["schedule", "request", "question", "report", "comment", "run", "task", "signal"] as const satisfies readonly AutomationEventKind[];
+export const triggers = ["schedule", "request", "question", "report", "reply", "comment", "run", "task", "signal"] as const satisfies readonly AutomationEventKind[];
 /** Who can be chosen as the one behind it: anyone over every trigger, and whose AI among runs. */
 export const actors = { any: ["user", "coordinator", "ai"], run: ["owner", "member"] } as const;
 const allActors = [...actors.any, ...actors.run] as const;
@@ -114,21 +114,18 @@ export const calendarStand = (place: AutomationsPlace | null): string | null =>
 /** The automation open in the reader's window (`automation=A12` and its view), on any face. */
 export type OpenAutomation = { id: string } & AutomationView;
 export const automationResults: AutomationView = { pane: "log" };
-/** Where a result opens: the one run it stands for, or its runs by their times. */
-export const runsView = (newest: number, count: number): AutomationView => count > 1 ? { pane: "log", runs: newest } : { pane: "log", run: newest };
-/** What stands under the page on top: a run under its changes, the runs under one run, the results under the runs. */
-export const underPage = ({ pane, runs, run, runChanges }: AutomationView): AutomationView => runChanges ? { pane, ...runs !== undefined && { runs }, run } : run !== undefined && runs !== undefined ? { pane, runs } : { pane };
-export const sameView = (a: AutomationView, b: AutomationView) => a.pane === b.pane && a.runs === b.runs && a.run === b.run && a.runChanges === b.runChanges;
+export const runView = (run: number): AutomationView => ({ pane: "log", run });
+export const sameView = (a: AutomationView, b: AutomationView) => a.pane === b.pane && a.run === b.run;
 
-export const OPEN_AUTOMATION_KEYS = ["automation", "automationTab", "automationRuns", "automationRun", "automationRunChanges"] as const;
+export const OPEN_AUTOMATION_KEYS = ["automation", "automationTab", "automationRun"] as const;
 /** The automation the URL opens, or null. */
 export function readOpenAutomation(url: Values): OpenAutomation | null {
   const id = url.get("automation");
   if (id === null || !automationIdSchema.safeParse(id).success) return null;
   const pane = choice(automationPanes, url.get("automationTab")) ?? "log";
   if (pane !== "log") return { id, pane };
-  const runs = runNumber(url.get("automationRuns")), run = runNumber(url.get("automationRun"));
-  return { id, pane, ...runs !== undefined && { runs }, ...run !== undefined && { run, ...url.get("automationRunChanges") === "1" && { runChanges: true } } };
+  const run = runNumber(url.get("automationRun"));
+  return { id, pane, ...run !== undefined && { run } };
 }
 function runNumber(value: string | null): number | undefined {
   const number = Number(value);
@@ -138,8 +135,6 @@ export function openAutomationValues(open: OpenAutomation | null): [typeof OPEN_
   if (!open) return [];
   const values: ReturnType<typeof openAutomationValues> = [["automation", open.id]];
   if (open.pane !== "log") values.push(["automationTab", open.pane]);
-  if (open.runs !== undefined) values.push(["automationRuns", String(open.runs)]);
   if (open.run !== undefined) values.push(["automationRun", String(open.run)]);
-  if (open.runChanges) values.push(["automationRunChanges", "1"]);
   return values;
 }

@@ -122,7 +122,7 @@ export const windowsRun: HostAdapter['run'] = {
     await handshake(process, ACCEPTED, () => process.send!(CLAIMED));
     process.disconnect!();
   },
-  groupProcesses(group) {
+  async groupProcesses(group) {
     if (group.started === null) return [];
     return jobMembers(groupName(group)) ?? (started(group.pid) === group.started ? [group.pid] : []);
   },

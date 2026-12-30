@@ -2,14 +2,15 @@
  * Single authoritative Owner for automation operation context, DB reservation/completion recording,
  * operation budgets (daily AI calls, per-run task cap, remaining time), and fault normalization.
  */
+import type { HeldWords, RecordWords } from './record-pass.js';
 import type { DatabaseSync } from 'node:sqlite';
 import {
-  AUTOMATION_AI_CALL_OPERATIONS, automationOperations, isAutomationAiCallOperation,
+  AUTOMATION_AI_CALL_OPERATIONS, automationEventTaskId, automationOperations, isAutomationAiCallOperation,
   type AutomationAiCallOperation, type AutomationOperation,
   type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
 import { nextLocalTime, type PersonalSettingsResponse } from '@alpacawork/contract';
-import { redactSecrets } from '@alpacawork/core';
+import { redactRecord } from '@alpacawork/core';
 import { addAutomationStats } from '@alpacawork/db';
 import type { Caller } from '../control/authorize.js';
 import { automationRunTouchedTaskIds, hasAutomationTaskBudget } from './automation-task-records.js';
@@ -45,6 +46,8 @@ export type BundleOperationContext = {
 };
 
 export type OperatorDependencies = {
+  /** Takes the words of a record through the automations that change them. */
+  passWords?(words: RecordWords): Promise<HeldWords>;
   prepareHttp?: PrepareHttp;
   timing?: AutomationTimingOptions;
   changed?: (task: string) => void | Promise<void>;
@@ -62,17 +65,10 @@ export type OperationResult = {
 
 export const hasPreview = (ctx: BundleOperationContext) => 'previewId' in ctx.target;
 export const isTrial = (ctx: BundleOperationContext) => 'runNumber' in ctx.target && ctx.target.trial;
-export const taskTriggerId = (ctx: BundleOperationContext) => 'task' in ctx.event ? ctx.event.task.id : null;
+export const taskTriggerId = (ctx: BundleOperationContext) => automationEventTaskId(ctx.event);
 
 const WORKSPACE_AI_DAILY_LIMIT = 200;
 const PREVIEW_AI_DAILY_LIMIT = 50;
-
-function safeRecord(value: unknown): unknown {
-  if (typeof value === 'string') return redactSecrets(value);
-  if (Array.isArray(value)) return value.map(safeRecord);
-  if (value === null || typeof value !== 'object') return value;
-  return Object.fromEntries(Object.entries(value).map(([key, part]) => [redactSecrets(key), safeRecord(part)]));
-}
 
 export function operationRows(ctx: BundleOperationContext) {
   if ('previewId' in ctx.target) return { where: 'preview_id=?', values: [ctx.target.previewId] as const };
@@ -116,7 +112,7 @@ export function operationTouch(db: DatabaseSync, ctx: BundleOperationContext): v
 }
 
 function operationData(record: OperationRecord, result: unknown): string {
-  return JSON.stringify(safeRecord({ input: record.input ?? null, result: result ?? null, replaced: record.replaced }));
+  return JSON.stringify(redactRecord({ input: record.input ?? null, result: result ?? null, replaced: record.replaced }));
 }
 
 export function reserveOperation(db: DatabaseSync, ctx: BundleOperationContext, record: OperationRecord, call?: string): void {
@@ -126,7 +122,7 @@ export function reserveOperation(db: DatabaseSync, ctx: BundleOperationContext, 
     record.id, ctx.project?.uuid ?? null, ctx.automation?.uuid ?? null, 'runNumber' in ctx.target ? ctx.target.runNumber : null,
     'previewId' in ctx.target ? ctx.target.previewId : null, record.ordinal, record.name, at,
     automationLocalDay(ctx.config.timezone, record.at), automationLocalDay(ctx.workspaceTimezone, record.at),
-    record.target === null ? null : JSON.stringify(safeRecord(record.target)), call ?? null, +isTrial(ctx));
+    record.target === null ? null : JSON.stringify(redactRecord(record.target)), call ?? null, +isTrial(ctx));
   db.prepare('INSERT INTO automation_operation_data(operation_id,data) VALUES (?,?)').run(record.id, operationData(record, null));
   operationTouch(db, ctx);
 }

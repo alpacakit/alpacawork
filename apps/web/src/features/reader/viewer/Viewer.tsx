@@ -27,6 +27,7 @@ import { sheetDepartureTiming, sheetHand, sheetMotion } from "@/lib/sheet-motion
 import { duration, easing, reducedMotion } from "@/lib/motion";
 import { giveFocusBackLater, openerChain, rememberOpener } from "@/lib/focus-return";
 import { deviceValue, jsonCodec, useDeviceValue, type DeviceValue } from "@/lib/device-storage";
+import { panelBar } from "@/lib/panel-bar";
 import { cn } from "@/lib/utils";
 import { isNarrow, useViewStore } from "@/state/view-store";
 import { openReaderFile } from "../../inbox/state";
@@ -420,7 +421,7 @@ function ViewerHead({ title, actions, below, nav, takes, desktop, named, under }
       {under}
     </div>;
   }
-  return <div data-viewer-head="" data-panel-bar="" data-fold-surface="" className="flex flex-none flex-col gap-1 border-b border-line bg-surface px-pane py-1">
+  return <div ref={panelBar} data-viewer-head="" data-panel-bar="" data-fold-surface="" className="flex flex-none flex-col gap-1 border-b border-line bg-surface px-pane py-1">
     {named && <div className="min-w-0">{title}</div>}
     {/* What opens under the row hangs from it, so closed it takes no gap of its own. */}
     <div>

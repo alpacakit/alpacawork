@@ -2,16 +2,21 @@ import { useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody, InlineDisclosureMark } from "@/components/ui/disclosure";
-import { Icon } from "@/components/ui/icon";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { formatClock } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import type { FollowLink } from "@/state/bootstrap";
-import { useAutomationChangeSummary } from "./data";
 import { presentRunDetail } from "./run-presentation";
 import type { Automation, Facts, Operation, RunDetail } from "./shape";
 import { happeningText, operationText, reasonText, runLine, statsDurationText, taskStateText, usd, whoText } from "./words";
+
+/** The heading of one part of a run's page, with how many it holds. `first`: nothing stands over it. */
+export function SectionHead({ first = false, count, className, children }: { first?: boolean; count?: number; className?: string; children: ReactNode }) {
+  const { t } = useTranslation("automations");
+  return <h3 className={cn("mb-0 border-b border-line pb-1.5 text-xs font-semibold text-ink", first ? "mt-0" : "mt-6", className)}>{children}
+    {!!count && <span className="ms-2 font-normal text-muted tabular-nums">{t("runs.items", { count })}</span>}</h3>;
+}
 
 /** A run's report as Markdown, through the reader's renderer, at the text size of where it stands. */
 export function RunReport({ text, onFollow }: { text: string; onFollow: FollowLink }) {
@@ -20,24 +25,11 @@ export function RunReport({ text, onFollow }: { text: string; onFollow: FollowLi
   </div>;
 }
 
-/** The way to what the tasks of this run changed, shown only when they changed something. */
-export function RunChanges({ automation, run, onShow }: { automation: string; run: number; onShow: () => void }) {
-  const { t } = useTranslation("automations");
-  const total = useAutomationChangeSummary(automation, { madeBy: automation, madeByRun: run }).data?.lines;
-  if (!total) return null;
-  return <button type="button" data-automation-run-changes onClick={onShow}
-    className="hang mt-1 flex min-h-(--control) w-full items-center gap-2 rounded-control text-start text-sm text-ink hover:bg-hover narrow:min-h-11">
-    <Icon name="changeHistory" className="size-3.5 flex-none text-muted" />
-    <span className="min-w-0 flex-1">{t("changes.ofRun", { count: total })}</span>
-    <Icon name="right" className="size-3 flex-none text-muted" />
-  </button>;
-}
-
 /**
  * How the run went: what started it, whether `condition` let it through, what each short question to an AI answered,
  * what alpacawork did for it, how long it took and what it cost, and the end of what it printed (on a press).
  */
-export function RunFacts({ run, facts }: { run: RunDetail; facts: Facts }) {
+export function RunFacts({ run, facts, children }: { run: RunDetail; facts: Facts; /** What else is known of it, before what it printed. */ children?: ReactNode }) {
   const { t } = useTranslation("automations"), { t: treeT } = useTranslation("tree");
   const [output, setOutput] = useState(false);
   const { conditionAsks, runAsks, runOperations, errorBanner, showDidNothing } = presentRunDetail(run, reasonText(t, run), {
@@ -61,7 +53,8 @@ export function RunFacts({ run, facts }: { run: RunDetail; facts: Facts }) {
       {errorBanner.message && <span className="whitespace-pre-wrap text-error">{errorBanner.message}</span>}
       {errorBanner.file && <span className={cn("font-mono text-xs text-muted", errorBanner.message && "ms-1")}>{errorBanner.file}{errorBanner.line ? `:${errorBanner.line}` : ""}</span>}
     </Fact>}
-    {took !== null && took > 0 && <Fact name={t("runs.took")}>{statsDurationText(took, t, treeT)}{cost > 0 && <span className="text-muted">{t("join")}${usd(cost)}</span>}</Fact>}
+    {took !== null && took >= 1000 && <Fact name={t("runs.took")}>{statsDurationText(took, t, treeT)}{cost > 0 && <span className="text-muted">{t("join")}${usd(cost)}</span>}</Fact>}
+    {children}
     {run.output && (run.output.stdout || run.output.stderr) && <Fact name={t("runs.printed")}>
       <Button variant="ref" className="items-baseline" data-automation-run-output aria-expanded={output} onClick={() => setOutput(!output)}>
         {t("runs.output")}<InlineDisclosureMark open={output} /></Button>

@@ -1,7 +1,7 @@
 import type { Operation, RunDetail } from "./shape";
 
 const isReadOnlyOperation = (op: Operation) =>
-  op.name.startsWith("tasks.list") || op.name.endsWith(".read") || op.name === "coordinator.getContext";
+  op.name.startsWith("tasks.list") || op.name.endsWith(".read") || op.name.endsWith(".get") && op.name !== "destinations.get" || op.name === "coordinator.getContext";
 
 const isAiRunOperation = (op: Operation) =>
   op.name === "agent.run" || op.name === "coordinator.run";

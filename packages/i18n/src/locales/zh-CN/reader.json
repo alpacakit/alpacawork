@@ -333,7 +333,7 @@
     "contextHelpOthersBody": "开始新工作时传入。子任务会将其作为父任务的内容收到。",
     "contextHelpOthersTitle": "成员（协助的 AI）与子任务",
     "contextHelpOwnerBody": "每次发送委托时，都会一并传入当时的内容。",
-    "contextHelpOwnerTitle": "任务的负责人 AI",
+    "contextHelpOwnerTitle": "任务负责人",
     "contextHelpUserNote": "顶层任务的“用户指示”会传给其下所有任务的 AI。",
     "createdAt": "创建于 {{time}}",
     "empty": "还没有正文。",

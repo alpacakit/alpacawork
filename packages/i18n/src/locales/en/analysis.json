@@ -439,7 +439,7 @@
       "withoutChoiceOrCorrection": "Accepted without the AI asking you to choose, and without you asking for a fix.",
       "withChoiceWithoutCorrection": "The AI asked you to choose, and you accepted without asking for a fix.",
       "withCorrections": "You asked for a fix before accepting. Send-backs are counted separately.",
-      "sentBack": "You sent the finished report back before accepting.",
+      "sentBack": "You sent the completion report back before accepting.",
       "withoutCorrection": "Accepted without a fix or a send-back, whether or not the AI asked a question.",
       "withoutQuestionsOneSubmission": "No question of any kind, and the first report was accepted.",
       "rolling7": "The average of the 7 days up to that day.",

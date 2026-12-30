@@ -18,6 +18,7 @@ vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnRe
   work: (...key: string[]) => ({ queryKey: ["turn", ...key], queryFn: async () => ({ work: await read.work() }), staleTime: Infinity, retry: false }),
   request: (_root: string, _task: string, _turn: string, id: string) => ({ queryKey: ["request", id], queryFn: async () => ({ text: `Whole instruction ${id}` }) }),
 } }));
+vi.mock("@/features/automations/PassMarks", async original => ({ ...await original<object>(), RecordPassMarks: ({ record }: { record: string }) => <i data-marks-of={record} /> }));
 import { TurnFlow } from "@/features/reader/turns/TurnFlow";
 import { VerdictHead } from "@/features/reader/turns/TurnVerdict";
 import { EVERYONE, HeldVerdicts, LastLiveTurn, plainlyAdopted, TurnWork, type TurnWorkProps, type WorkOpen } from "@/features/reader/turns/TurnWork";
@@ -268,6 +269,13 @@ test("a record says whom it went to where that seat has no lane in the work", ()
   const { container } = render(page(client(), <Flow work={work([])} records={rows} named={null}
     task={task} taskId="T1" turnKey="t" onFollow={none} />));
   expect(container.querySelector('[data-turn-record="asked"] [data-turn-to]')?.textContent).toContain("reportFeed.row.party.child T2");
+});
+
+test("what automations did with a record or a request is said on its row, closed or open", () => {
+  const rows = historyRows([{ key: "noted", id: "noted", at: at(5), kind: "comment", taskId: "T1", text: "Noted", description: null, mark: null, by: "main" } as ReportEvent], { id: "T1", parentId: null }, () => undefined);
+  const { container } = render(page(client(), <Flow work={work([job("asked", 1)])} records={rows} named={null}
+    task={task} taskId="T1" turnKey="t" onFollow={none} />));
+  expect([...container.querySelectorAll("[data-marks-of]")].map(each => each.getAttribute("data-marks-of")).sort()).toEqual(["asked", "noted"]);
 });
 
 test("the parent history gives titleless child records a heading from the state change or note", () => {

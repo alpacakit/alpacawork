@@ -13,6 +13,7 @@ import { formatClock, formatLogTime } from "@/domain/time";
 import type { ChecklistViewerTarget, DeliverableView } from "@/domain/viewer-target";
 import { CheckVerification } from "@/features/checks/CheckVerification";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
+import { panelBar } from "@/lib/panel-bar";
 import { cn } from "@/lib/utils";
 import { openTaskLink } from "@/state/bootstrap";
 import type { CheckSubjectPosition } from "@/state/history-step";
@@ -168,6 +169,7 @@ export function CheckStage({
           When the surrounding sheet already shows this check's title, omit the header unless history is available. */}
       {showHeader && (
         <header
+          ref={panelBar}
           data-check-header=""
           data-panel-bar=""
           className={cn(

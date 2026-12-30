@@ -68,7 +68,7 @@
       "policyEnd": "Da próxima solicitação em diante, é seguido sem você escrever.",
       "checksIntro": "Você pede a mesma correção depois que o resultado chega? <b>Salve como verificação e a IA confere antes de entregar.</b>",
       "checksAsk": "Você vai pedir um aviso e que “no máximo 120 caracteres” seja registrado como verificação. Insira a solicitação com o botão abaixo.",
-      "checksWait": "A IA responsável está escrevendo. Quando terminar, chega para sua revisão.",
+      "checksWait": "A IA responsável está escrevendo. Quando terminar, aparece em “Aguardando revisão”.",
       "checksOpen": "Está pronto. Clique nesta linha para abrir.",
       "checksList": "Cada condição mostra o que a IA conferiu. Clique na linha com OK.",
       "checksEvidence": "Foi nisto que a IA se baseou para aprovar.",
@@ -284,7 +284,7 @@
     }
   },
   "welcome": {
-    "guideOnComputer": "O guia do seu primeiro pedido aparece em uma tela mais larga, como a de um computador. Os guias de cada recurso também podem ser testados aqui.",
+    "guideOnComputer": "O guia da sua primeira solicitação aparece em uma tela mais larga, como a de um computador. Os guias de cada recurso também podem ser testados aqui.",
     "lead": "Controle várias IAs em um só chat",
     "picture": {
       "listed": "As tarefas entram na lista e perguntas ou relatórios vão para <b>“{{section}}”</b>",

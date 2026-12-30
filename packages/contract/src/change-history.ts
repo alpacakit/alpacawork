@@ -76,6 +76,14 @@ export const gitLineKey = (entry: { task: string | null; workCopy: string | null
 const historyValueLabelSchema = z.enum(['text', 'path', 'when', 'pass', 'how', 'command', 'howText',
   'name', 'trigger', 'condition', 'limits', 'ai', 'destinations', 'coordinator', 'code', 'savedVersion', 'liveVersion', 'editApproval', 'policy', 'modelOrder', 'modelRow', 'modelState', 'modelExpiry', 'modelTrial', 'modelReturnVersion']);
 
+export const historyValueSchema = z.object({
+  label: historyValueLabelSchema,
+  before: z.string().nullable(),
+  after: z.string().nullable(),
+  beforeSavedAt: z.iso.datetime().optional(),
+  afterSavedAt: z.iso.datetime().optional(),
+});
+
 /**
  * Given to an entry the reader has yet to open, anew each time it changes and always above those given before: reading
  * the mark reads the entry as it stood then. Null where there is nothing to read.
@@ -127,6 +135,8 @@ export const historyEntrySchema = z.object({
   files: z.number().int().nonnegative().nullable(),
   /** The names of the first of them; empty where the row is itself a file. */
   fileNames: z.array(z.string()),
+  /** In the list of one automation's own changes, what it changed, its code by the saved version alone; null elsewhere. */
+  changes: z.array(historyValueSchema).nullable(),
   /** Why it was made: the code of alpacawork's own reason, or in a group's list the start of any other. Null elsewhere, and where none is recorded or may be read. */
   reason: z.object({ source: z.enum(['user', 'system']), text: z.string() }).nullable(),
 });
@@ -191,14 +201,6 @@ export const historySummarySchema = z.object({
   git: z.number().int().nonnegative(),
   /** The newest that are not Git work. */
   latest: z.array(historyEntrySchema),
-});
-
-export const historyValueSchema = z.object({
-  label: historyValueLabelSchema,
-  before: z.string().nullable(),
-  after: z.string().nullable(),
-  beforeSavedAt: z.iso.datetime().optional(),
-  afterSavedAt: z.iso.datetime().optional(),
 });
 
 /** Whether a planned restore can put a setting back, or what stands in its way. */

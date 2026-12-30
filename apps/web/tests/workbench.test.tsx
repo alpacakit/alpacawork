@@ -4,6 +4,7 @@ import { startI18n } from "@alpacawork/i18n";
 import { Workbench } from "../src/features/shell/Workbench";
 import { useDialogStore } from "../src/state/dialog-store";
 import { useViewStore } from "../src/state/view-store";
+import { usePhoneTabs } from "../src/features/inbox/phone-tabs";
 import { useConversation } from "../src/features/coordinator/coordinator";
 import { navigate } from "../src/lib/history";
 import { useConnection } from "../src/data/connection";
@@ -18,6 +19,7 @@ beforeEach(() => {
   useDialogStore.setState({ dialog: null });
   useConversation.setState(useConversation.getInitialState());
   useViewStore.setState(useViewStore.getInitialState());
+  usePhoneTabs.setState(usePhoneTabs.getInitialState());
   history.replaceState(null, "", "/");
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -133,7 +135,7 @@ test("the phone opens details over the list, lets the reader reach files and res
     fireEvent.click(file);
     expect(new URLSearchParams(location.search).get("view")).toBe("T1/notes.md");
     const panel = screen.getByRole("dialog", { name: "notes.md" });
-    expect(within(panel).getByRole("tab", { name: "notes.md", selected: true })).toBeTruthy();
+    expect(within(panel).getByRole("button", { name: "notes.md", current: "page" })).toBeTruthy();
     // Escape dismisses the panel and returns focus to the file in the still-open task.
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(new URLSearchParams(location.search).get("view")).toBeNull());

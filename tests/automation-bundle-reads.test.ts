@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import type { DatabaseSync } from 'node:sqlite';
 import { test, type TestContext } from 'node:test';
 import {
-  automationCalendarSchema, automationLatestResultsViewSchema, automationProgramListResultSchema, automationProgramRunsViewSchema, automationProgramInputs, automationProgramRunViewSchema, automationRunResultsViewSchema,
+  automationCalendarSchema, automationLatestResultsViewSchema, automationProgramListResultSchema, automationProgramRunsViewSchema, automationProgramInputs, automationProgramRunViewSchema, automationRunResultsViewSchema, automationRunWorkSchema,
   automationProgramViewResultSchema, type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
 import { errorBody } from '@alpacawork/core';
@@ -23,12 +23,13 @@ import {
 } from '@alpacawork/backend/test-dist/automations/bundle-store.js';
 import { automationNotices } from '@alpacawork/backend/test-dist/automations/push.js';
 import { systemChangeReason } from '@alpacawork/backend/test-dist/control/change-history-record.js';
+import { comment } from '@alpacawork/backend/test-dist/control/task-questions.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { createPersonSettings, savedTimeZone } from '@alpacawork/backend/test-dist/receiver/person-state.js';
 import { callerWorkspace } from './coordinator-caller.fixture.ts';
 import { assignResponsible } from './helpers/control-fixture.ts';
-import { taskFlow } from './task-flow.fixture.ts';
+import { DECIDE, taskFlow } from './task-flow.fixture.ts';
 
 const human = { kind: 'human' } as const;
 const when = (at: string) => new Date(at);
@@ -219,6 +220,10 @@ test('shared automation reads show only execution evidence from the caller’s p
     automationProgramRunViewSchema.parse(bundleCommands['automation/run/get'].run(root, { automation, number }, context));
   assert.equal(runDetail(id, ownRun, scoped).run.report, 'Report 1');
   assert.equal(runDetail(id, foreignRun, person).run.report, 'Report 2');
+  // The runs on either side are the ones the reader can see.
+  const beside = (number: number, context: typeof person | typeof scoped) => { const { newer, older } = runDetail(id, number, context); return { newer, older }; };
+  assert.deepEqual([beside(Math.min(ownRun, foreignRun), person).newer, beside(Math.max(ownRun, foreignRun), person).older], [Math.max(ownRun, foreignRun), Math.min(ownRun, foreignRun)]);
+  assert.deepEqual(beside(ownRun, scoped), { newer: null, older: null });
   assert.throws(() => runDetail(id, foreignRun, scoped), error => errorBody(error).error.code === 'not_found');
   assert.throws(() => runDetail(scheduledId, unknownRun, scoped), error => errorBody(error).error.code === 'not_found');
   const window = { start: at, end: new Date(end.getTime() + 120_000).toISOString() };
@@ -684,6 +689,53 @@ test('a task created from a follow-up on a result is news of the automation and 
     caller: () => ({ kind: 'run', runId: 'R1', role: 'owner', responsible: true, taskId: followed.id, placementId: placement.id } as const) };
   assert.deepEqual(results().at(-1), [asked, [own, { id: elsewhere.id, title: 'Tell the other project', state: 'todo' }]]);
   assert.deepEqual(results(scoped).at(-1), [asked, [own]]);
+});
+
+test('a run speaks through one record of its task, the same in its row and on its page, and a result sent back gives way to what came after', async t => {
+  const flow = await taskFlow(t), { root, project } = flow;
+  const prepared = prepareAutomationVersion(root, [{ path: 'main.ts', source: `
+    export const config = { on: { event: 'signal' }, timezone: 'UTC', limits: { perDay: 5 } };
+    /** Hand on synthetic work. */
+    export function run() {}
+  ` }]);
+  const at = '2026-01-08T12:00:00Z';
+  const [automation, number] = await bundleNowWrite(root, db => {
+    const draft = createBundleAutomation(db, project, 'Hand on', prepared, human, '2025-12-31T00:00:00Z', 'Synthetic setup').automation;
+    const a = bundleLifecycle(db, root, draft, { kind: 'enabled' }, 'Synthetic setup', human, now);
+    return [a, admit(db, root, a, at, at).number] as const;
+  });
+  const { id } = withControlWrite(root, tx => ControlTaskCommands.createAutomationTask(tx, { project, title: 'Synthetic work', awaitReview: true,
+    origin: { automationId: automation.id, revision: 1, runNumber: number, digest: automation.latest, name: automation.name } }));
+  await bundleNowWrite(root, db => settleBundleRun(db, root, automation, number, when(at), { state: 'done' }));
+  await flow.commands.update({ id, values: DECIDE, expectedTaskHash: (await flow.get(id)).hash });
+  const context = { actor: human, caller: () => human };
+  /** What the page of the run says of the task, and what its row says once the task waits or is over. */
+  const said = () => {
+    const [task] = automationRunWorkSchema.parse(bundleCommands['automation/run/work'].run(root, { automation: automation.id, number }, context)).tasks;
+    const [row] = automationRunResultsViewSchema.parse(bundleCommands['automation/run/results'].run(root, { automation: automation.id, run: number, timezone: 'UTC' }, context)).days[0]!.rows;
+    assert.deepEqual([task!.id, task!.made], [id, []]);
+    return [task!.words && [task!.words.as, task!.words.title], row!.reported];
+  };
+  const note = async (title: string) => {
+    const expectedTaskHash = (await flow.get(id)).hash;
+    withControlWrite(root, tx => comment(tx, { actor: human, runId: null, taskId: id, opId: title, expectedTaskHash, title }));
+  };
+  assert.deepEqual(said(), [null, null]);
+  const seat = await flow.work({ id, placementId: (await assignResponsible(root, await flow.get(id), 'fake')).id });
+  await note('Halfway');
+  assert.deepEqual(said(), [['progress', 'Halfway'], null]);
+  const question = await flow.ask(seat, 'user');
+  assert.deepEqual(said(), [['question', 'Which way?'], 'Which way?']);
+  await flow.withdraw(seat, question);
+  assert.deepEqual(said(), [['progress', 'Halfway'], null], 'a question no longer asked is not what the task says');
+  await flow.report(seat, 'done');
+  assert.equal(await flow.state(id), 'waiting');
+  await note('One more remark');
+  assert.deepEqual(said(), [['result', 'done report'], 'done report'], 'a remark on a result does not stand in for it');
+  flow.end(seat);
+  await flow.work(seat);
+  await note('Doing it over');
+  assert.deepEqual(said(), [['progress', 'Doing it over'], null]);
 });
 
 test('a day of many runs is a row for each thing they came to, and what came of a run is never folded into the rest', async t => {

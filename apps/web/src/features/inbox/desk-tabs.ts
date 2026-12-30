@@ -521,7 +521,7 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
   if (last !== task) store.setState({ last: task });
   let layout = preferences.get();
   let tabs = tasks[task] ?? emptyTabs;
-  if (last && last !== task && !isFaceDeskKind(task)) tabs = switchTask(layout, tasks[last] ?? emptyTabs, tabs, after.project);
+  if (last && last !== task && !isFaceDeskKind(task)) tabs = switchTask(layout, tasks[last] ?? emptyTabs, tabs);
   const stood = { layout, tabs };
   // What was read where no desk stood comes along as a tab of the face opened from it, which would close it otherwise.
   const read = opening && !previous && isFaceDeskKind(task) ? openedFaceTab(before) : null;

@@ -82,7 +82,7 @@ import {
   type InboxSectionKey,
   useInboxStore,
 } from "./state";
-import { groupCard, groupOfCard, orderWith, overviewLayout, showCard, type TaskCardKey } from "./overview-layout";
+import { foldCard, groupCard, groupOfCard, orderWith, overviewLayout, showCard, useCardFolded, type TaskCardKey } from "./overview-layout";
 import { CardChooser, OverviewStack } from "./OverviewStack";
 import { TaskLine } from "./TaskLine";
 import { Button } from "@/components/ui/button";
@@ -671,7 +671,7 @@ export const Widgets = memo(function Widgets({
   shelves,
   index,
   lists,
-  widgets: inView,
+  widgets,
   offered,
   failures,
   checklist,
@@ -683,8 +683,6 @@ export const Widgets = memo(function Widgets({
 }: OverviewContent & { arrived: Arrived; phone?: boolean }) {
   const { t } = useTranslation(["ui", "reader"]);
   const filled = offered.filter((card) => !card.empty);
-  // The phone folds every card already and has no way to add one, so it shows each the task has something for.
-  const widgets = phone ? filled : inView;
   const artifacts = offered.find(({ key }) => key === "artifacts");
   const deliverableNames = useMemo(() => new Map([...artifacts?.rows ?? [], ...artifacts?.rest ?? []]
     .flatMap((item): [string, string][] => item.kind === "deliverable" ? [[item.item.id, item.item.name]] : [])), [artifacts]);
@@ -783,7 +781,7 @@ export const Widgets = memo(function Widgets({
       : <OverviewStack list={stack} cards={cards} />}
     {files}
     {nothing}
-    {!phone && <CardChooser cards={offered.map((card) => ({ key: card.key, label: cardLabel(card, t) }))} shown={new Set(widgets.map(({ key }) => key))} onShow={showInView} />}
+    <CardChooser cards={offered.map((card) => ({ key: card.key, label: cardLabel(card, t) }))} shown={new Set(widgets.map(({ key }) => key))} onShow={showInView} />
   </div>;
 });
 
@@ -853,13 +851,15 @@ const emptyGuide = (key: TaskCardKey, task: Task, t: Words): string =>
 
 /** A card of what the whole app shares, with its marks: one group of the change history, the change history or the automations. */
 function AppWideCard({ taskId, card, label, phone, scope, gear, children }: { taskId: string; card: Widget; label: string; phone?: boolean; scope: ReactNode; gear: ReactNode; children: ReactNode }) {
+  const { t } = useTranslation("reader");
   const body = <><div data-card-choice className="on-words flex pb-2">{scope}</div>{children}</>;
   if (!phone) return <DeskCard taskId={taskId} card={card} label={label} gear={gear}>{body}</DeskCard>;
-  const openTab = () => opensOf(card.key)!.open(taskId);
-  return <PhoneSection card={card} label={label} action={/* The arrow is narrower than the gear, and so is its button: what is seen of the marks stands evenly. */
-    <span className="flex">{gear}
-      <Button type="button" variant="quiet" size="icon" className="w-7" data-widget-open={card.key} aria-label={label} onClick={openTab}><Icon name="right" className="size-3" /></Button>
-    </span>}>{body}</PhoneSection>;
+  const openLabel = t("deliverable.openInTab");
+  return <PhoneSection card={card} label={label} action={<span className="flex">{gear}
+    <Button type="button" variant="quiet" size="icon" data-widget-open={card.key} aria-label={`${label} ${openLabel}`} title={openLabel} onClick={() => opensOf(card.key)!.open(taskId)}>
+      <Icon name="externalLink" className="size-4" />
+    </Button>
+  </span>}>{body}</PhoneSection>;
 }
 
 /** A line that only leads elsewhere: its name and the arrow. */
@@ -1394,39 +1394,33 @@ function DeskCard({ taskId, ...section }: SectionProps) {
 }
 
 /**
- * On a phone a card with a gist stands folded to it: pressed anywhere it unfolds in place to what it lists, and its
- * heading folds it back.
+ * On a phone a card's heading folds and unfolds it in place. One with a gist starts folded to it and, folded, unfolds
+ * pressed anywhere; any other starts open and, as on a computer, stays folded for every task (overview-layout.ts).
  */
 function PhoneSection({ card, label, count, unread, action, onPress, children }: Pick<SectionProps, "card" | "label" | "count" | "action" | "onPress" | "children"> & {
   /** The keys of its unread records, for a card that tells them from the read ones. */
   unread?: readonly string[];
 }) {
-  const [open, setOpen] = useState(false);
-  const { gist } = card;
-  if (!gist) {
-    return (
-      <section data-inbox-widget={card.key} data-motion-ground data-fold-surface="" aria-label={label} tabIndex={-1} className={cn("flex flex-col", GEAR_GIVES_WAY)}>
-        <Caption icon={card.icon} label={label} count={count} action={action} />
-        <PressedBody label={label} onPress={onPress}>{children}</PressedBody>
-      </section>
-    );
-  }
+  const [unfolded, setUnfolded] = useState(false);
+  const { gist } = card, kept = useCardFolded(card.key);
+  const open = gist ? unfolded : !kept;
+  const toggle = () => gist ? setUnfolded(!open) : overviewLayout.set(foldCard(overviewLayout.get(), card.key));
   return (
-    <section data-inbox-widget={card.key} data-motion-ground data-fold-surface="" data-widget-fold={open ? "open" : "folded"} aria-label={label} tabIndex={-1} className="flex flex-col">
+    <section data-inbox-widget={card.key} data-motion-ground data-fold-surface="" data-widget-fold={open ? "open" : "folded"} aria-label={label} tabIndex={-1} className={cn("flex flex-col", GEAR_GIVES_WAY)}>
       <Caption
         icon={card.icon}
         label={label}
         count={count}
-        figure={<GistFigure figure={card.figure} hidden={open} />}
-        fresh={!open && unread?.some((key) => !gist.lines.some(({ item }) => item.key === key))}
-        fold={{ open, toggle: () => setOpen((prev) => !prev) }}
+        figure={gist && <GistFigure figure={card.figure} hidden={open} />}
+        fresh={!open && unread?.some((key) => !gist?.lines.some(({ item }) => item.key === key))}
+        fold={{ open, toggle }}
         action={action}
       />
-      <DisclosureBody open={!open}>
+      {gist && <DisclosureBody open={!open}>
         <GistBody gist={gist} unread={unread} />
-      </DisclosureBody>
+      </DisclosureBody>}
       <DisclosureBody open={open}>
-        <div className="flex flex-col">{children}</div>
+        <PressedBody label={label} onPress={onPress}>{children}</PressedBody>
       </DisclosureBody>
     </section>
   );

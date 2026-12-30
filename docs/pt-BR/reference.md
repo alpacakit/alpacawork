@@ -36,7 +36,7 @@ Aparecem na linha em “Requer atenção”. O que fazer está em [Solução de 
 | Recebimento não confirmado | Não foi possível confirmar se chegou à IA. Veja o andamento no “Histórico” |
 | Recusada | A solicitação seguinte não foi aceita |
 | Sem perfil de inicialização | Esse agente de IA não está nas configurações ou não está ativado |
-| Não pode iniciar | Não foi possível iniciar a IA responsável |
+| Não pode iniciar | Não foi possível iniciar a IA responsável pela tarefa |
 | Não pode continuar | Não é possível continuar a conversa anterior. Dê a instrução “Continue em uma nova conversa” |
 | Limite de profundidade, Limite de solicitações | Chegou ao limite de níveis de subtarefas ou ao número de solicitações de uma execução |
 | Tempo esgotado | Passou do tempo máximo de uma execução |

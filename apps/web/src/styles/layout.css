@@ -92,13 +92,13 @@
   @variant narrow { --pane-inset: --spacing(4); }
 }
 /* A head that stays at its scroller's edge while its rows pass under it, taking back the scroller's own top room
-   (--page-top); in a phone's panel whose header is away, the header's room too. With data-panel-sticky,
-   sticky-heads.ts carries it there. */
+   (--page-top); in a phone's panel whose header is away, the room of what lay over the text too. With
+   data-panel-sticky, sticky-heads.ts carries it there and back along with the header's edge. */
 @utility stick-top {
   position: sticky;
   top: calc(-1 * var(--page-top, 0px));
   [data-panel-chrome-away="hidden"] & {
-    top: calc(-1 * (var(--phone-panel-header-h, 0px) + var(--page-top, 0px)));
+    top: calc(-1 * (var(--phone-panel-top, 0px) + var(--page-top, 0px)));
   }
 }
 

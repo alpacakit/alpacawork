@@ -132,7 +132,7 @@ export type HostAdapter = {
     /** Establish ownership of inherited fd 3 before publishing any manager evidence. */
     receiveManagerLock(): Promise<void>;
     /** Live process IDs in the captured group, for supervision and recovery witnesses. */
-    groupProcesses(group: ProcessGroup): number[];
+    groupProcesses(group: ProcessGroup): Promise<number[]>;
     /**
      * Sweep processes that left their group but remain inside this Run's containment unit.
      * Returns `'contained'` when the host isolated the whole Run and confirmed nothing remains, or `'uncontained'` when no whole-Run scope existed beyond the process group.

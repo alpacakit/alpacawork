@@ -105,9 +105,14 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
       const stage = page.locator(`[data-deliverable-stage="${id}"]:not([data-deliverable-embedded]):visible`);
       // On a phone the task under the panel carries the same row.
       const row = phone ? '[data-viewer-dock-sheet][data-open]' : '[data-desk-slot]';
-      const itemTab = page.locator(`${row} [data-inbox-tab="deliverable"]:visible`).getByRole('tab', { name });
+      const tabOf = (kind: string, tabName: string | RegExp) => phone
+        ? page.locator(`${row} [data-phone-placed][data-inbox-tab="${kind}"]`).filter({ hasText: tabName })
+        : page.locator(`${row} [data-inbox-tab="${kind}"]:visible`).getByRole('tab', { name: tabName });
+      const shownTab = (tab: ReturnType<typeof tabOf>) => phone
+        ? expect(tab).toHaveAttribute('aria-current', 'page') : expect(tab).toHaveAttribute('aria-selected', 'true');
+      const itemTab = tabOf('deliverable', name);
       const showItem = () => phone ? openOtherOnPhone(page, 'deliverable', name) : itemTab.click();
-      await expect(itemTab).toHaveAttribute('aria-selected', 'true');
+      await shownTab(itemTab);
       if (phone) {
         // A finding above the reading position must not make the text jump, even for one frame.
         const paragraph = stage.getByText('Entry 10', { exact: true });
@@ -172,18 +177,17 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
       await expect(stage.getByRole('heading', { name: 'PR', exact: true })).toBeVisible();
       await expect(stage.getByRole('heading', { name: 'コミット', exact: true })).toBeVisible();
       await pr.click();
-      const diffTab = (pattern: RegExp) => page.locator(`${row} [data-inbox-tab="deliverable-diff"]:visible`).filter({ has: page.getByRole('tab', { name: pattern }) });
-      const prTab = diffTab(/PR.*42/);
-      await expect(prTab.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
+      const prTab = tabOf('deliverable-diff', /PR.*42/);
+      await shownTab(prTab);
       await expect(page.locator('[data-deliverable-git-diff="pr"]').getByText('Reviewed catalog headings', { exact: true })).toBeVisible();
 
       await showItem();
       await expect(versionImage(last)).toBeVisible();
       await commit.click();
-      const commitTab = diffTab(/コミット/);
-      await expect(commitTab.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
+      const commitTab = tabOf('deliverable-diff', /コミット/);
+      await shownTab(commitTab);
       await expect(page.locator('[data-deliverable-git-diff="commit"]').getByText('Revised leaf shapes', { exact: true })).toBeVisible();
-      await (phone ? openOtherOnPhone(page, 'deliverable-diff', /PR.*42/) : prTab.getByRole('tab').click());
+      await (phone ? openOtherOnPhone(page, 'deliverable-diff', /PR.*42/) : prTab.click());
       await expect(page.locator('[data-deliverable-git-diff="pr"]')).toBeVisible();
       await showItem();
       await expect(stage).toHaveAttribute('data-deliverable-view', 'compare');
@@ -214,7 +218,7 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
       await slider.locator('[data-image-slider-close]').click();
       await expect(slider).toHaveCount(0);
       await expect(versionImage('01・植物の一覧', 1)).toBeVisible();
-      await expect(itemTab).toHaveAttribute('aria-selected', 'true');
+      await shownTab(itemTab);
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }

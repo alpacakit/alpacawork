@@ -229,8 +229,8 @@
   .reader-reading[data-reading-header="hidden"] .lane-head {
     @variant narrow { top: calc(var(--history-sticky-edge) - var(--reader-header-h, 0px) + var(--day-over) - 1px); }
   }
-  [data-panel-chrome-away="hidden"] .day-head { top: calc(var(--history-sticky-edge) - var(--phone-panel-header-h, 0px)); }
-  [data-panel-chrome-away="hidden"] .lane-head { top: calc(var(--history-sticky-edge) - var(--phone-panel-header-h, 0px) + var(--day-over) - 1px); }
+  [data-panel-chrome-away="hidden"] .day-head { top: calc(var(--history-sticky-edge) - var(--phone-panel-top, 0px)); }
+  [data-panel-chrome-away="hidden"] .lane-head { top: calc(var(--history-sticky-edge) - var(--phone-panel-top, 0px) + var(--day-over) - 1px); }
   /* History shares one set of lane centers between the heading and the timeline. */
   .turn-lines {
     --turn-words: calc(var(--turn-track) + --spacing(1.5));

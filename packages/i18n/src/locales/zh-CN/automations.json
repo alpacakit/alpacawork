@@ -78,7 +78,32 @@
     "turnOn": "开启",
     "updateProgram": "请让协调员更新，然后开启新版本。",
     "checkVersion": "确认后切换",
-    "writeReason": "填写理由"
+    "writeReason": "填写理由",
+    "changes": "加工",
+    "changesWords": "在传递之前改写{{items}}。",
+    "changesSendBack": "也可能让 AI 重写。",
+    "change": {
+      "your": {
+        "requests": "你的委托与消息",
+        "answers": "你的回答",
+        "sendBacks": "你的退回说明",
+        "notes": "你的记录"
+      },
+      "ai": {
+        "requests": "来自 AI 的委托",
+        "answers": "来自 AI 的回答",
+        "sendBacks": "来自 AI 的退回说明",
+        "notes": "来自 AI 的记录",
+        "questions": "来自 AI 的提问",
+        "reports": "来自 AI 的报告"
+      },
+      "replies": "协调员的回复",
+      "results": "成员的结果",
+      "automations": {
+        "requests": "自动化的委托",
+        "notes": "自动化的记录"
+      }
+    }
   },
   "cancel": "取消",
   "calendar": {
@@ -225,13 +250,15 @@
       "tasksPerRun": "创建任务",
       "timeout": "单次时间上限",
       "timezone": "时区",
-      "until": "有效期"
+      "until": "有效期",
+      "valueWithin": "加工等待时间"
     },
     "perDay_other": "每天最多 {{count}} 次",
     "tasksPerRun_other": "每次最多 {{count}} 个",
     "tasksPerRunZero": "不创建（0 个）",
     "until": "截至 {{date}}",
-    "waitsForPrevious": "等待完成后再继续"
+    "waitsForPrevious": "等待完成后再继续",
+    "valueWithin_other": "最多 {{count, number}} 秒"
   },
   "list": {
     "failed": "无法加载自动化",
@@ -414,7 +441,19 @@
       "temporary": "因临时错误失败",
       "unknown": "未能创建任务",
       "unknown_result": "无法确认结果（请在发送目标确认是否送达）",
-      "version_changed": "版本已更新"
+      "version_changed": "版本已更新",
+      "value_invalid": "没有返回可传递的值",
+      "value_timeout": "超时",
+      "value_total_timeout": "加工等待的总时间已达上限",
+      "passed_as_written": "已按下“按原文传递”",
+      "restarted": "因重启而中断",
+      "landing_failed": "加工后的内容未被接受",
+      "reject_limit": "已退回 3 次",
+      "background_limit": "结果已记录。后台继续的处理因同时运行数已达上限而中止。",
+      "background_interrupted": "结果已记录。后台继续的处理中途被中止。",
+      "background_failed": "结果已记录。后台继续的处理失败。",
+      "background_cancelled": "结果已记录。仍在后台进行的处理已手动停止。",
+      "background_timeout": "结果已记录。仍在后台进行的处理因达到时间上限而停止。"
     },
     "rejected": "未满足条件（{{reason}}）",
     "seconds": "{{seconds}} 秒",
@@ -432,11 +471,9 @@
     "openSettings": "查看设置",
     "usually": "通常 {{time}}",
     "recovered": "{{time}} 恢复",
-    "recoveredNote": "{{time}} 的运行已恢复，无需处理。",
-    "times": "运行时间",
+    "recoveredNote": "已在 {{time}} 的运行中恢复，无需处理。",
     "newer": "较新的运行",
     "older": "较早的运行",
-    "tasks": "创建的任务",
     "record": "运行记录",
     "range": "{{from}} – {{to}}",
     "hour": "{{hour}} 时",
@@ -449,7 +486,31 @@
     "moreOfDay_other": "另有 {{count}} 项",
     "earlier": "显示更早的",
     "from": "来自 {{task}}",
-    "besides_other": "另有 {{count, number}} 次"
+    "besides_other": "另有 {{count, number}} 次",
+    "passedOn": "文本没有被搁置，已跳过此自动化的加工继续传递。",
+    "valueTotalLimits": "一条文本因加工而等待的总时间，委托、回答、退回说明和回复最多 5 分钟，报告、提问和记录最多 60 秒。",
+    "alike": "结果相同的运行",
+    "changed": "变更",
+    "changedNone": "没有变更",
+    "changedNotYet": "暂无变更",
+    "items_other": "{{count, number}} 项",
+    "made": "交付物",
+    "commits_other": "{{count, number}} 个提交",
+    "commitsHide_other": "收起提交",
+    "asksNote": "正在等待你的回答",
+    "reviewNote": "正在等待你验收",
+    "belowNote": "有子任务正在等待",
+    "answer": "在 {{task}} 中回答",
+    "review": "验收 {{task}}",
+    "openTask": "打开 {{task}}",
+    "reportOf": "{{task}} 的完成报告",
+    "soFarOf": "{{task}} 的进度报告",
+    "asksOf": "来自 {{task}} 的提问",
+    "workOf": "{{task}} 的工作",
+    "sameBeside": "与 {{task}} 的历史内容相同",
+    "ownReport": "本次运行的报告",
+    "goesOn": "{{word}}，后台仍在继续",
+    "number": "第 {{number}} 次运行"
   },
   "schedule": {
     "betweenHours_other": "{{from}}–{{to}}（每 {{count}} 小时）",
@@ -534,6 +595,9 @@
         "unheld": "任务取消搁置时",
         "archived": "任务归档时",
         "restored": "任务恢复时"
+      },
+      "reply": {
+        "sent": "AI 回复时"
       }
     },
     "what": {
@@ -566,6 +630,30 @@
         "unheld": "取消搁置",
         "archived": "任务归档",
         "restored": "任务恢复"
+      },
+      "reply": {
+        "sent": "回复"
+      }
+    },
+    "manyBefore": "以下任一内容送达之前：{{items}}",
+    "before": {
+      "request": {
+        "sent": "委托送达 AI 之前"
+      },
+      "question": {
+        "asked": "AI 的提问被记录之前",
+        "answered": "对提问的回答送达 AI 之前"
+      },
+      "report": {
+        "progress": "AI 的进度报告被记录之前",
+        "done": "AI 的完成报告被记录之前",
+        "sent_back": "退回说明送达 AI 之前"
+      },
+      "comment": {
+        "added": "添加记录之前"
+      },
+      "reply": {
+        "sent": "AI 的回复送达之前"
       }
     }
   },
@@ -596,7 +684,11 @@
     "startFailed": "无法开始试运行。",
     "which": "测试事件",
     "write": "手动输入 JSON",
-    "writeLabel": "试运行数据（JSON）"
+    "writeLabel": "试运行数据（JSON）",
+    "change": "加工结果",
+    "unchanged": "无改动（按原文传递）",
+    "rejected": "退回给 AI（{{reason}}）",
+    "valueStays": "试运行时，加工后的文本不会交给任何人。"
   },
   "toggleDialog": {
     "enableTitle": "确定要开启 {{id}}“{{name}}”吗？",
@@ -647,7 +739,8 @@
       "comment": "记录",
       "run": "AI 运行",
       "task": "任务变化",
-      "signal": "外部调用"
+      "signal": "外部调用",
+      "reply": "AI 的回复"
     },
     "triggerHint": {
       "schedule": "在指定时间",
@@ -657,7 +750,8 @@
       "comment": "任务中添加记录时",
       "run": "AI 运行开始或结束时",
       "task": "任务创建、状态变化、搁置、归档等时",
-      "signal": "通过 HTTP 或 CLI 调用时"
+      "signal": "通过 HTTP 或 CLI 调用时",
+      "reply": "协调员的回复或成员的结果送达之前或送达时"
     },
     "from": "原状态",
     "to": "新状态",
@@ -748,10 +842,7 @@
     "body": "在 {{time}} 之前，自动化无法调用 AI。任务的 AI 和不使用 AI 的自动化会继续运行。"
   },
   "changes": {
-    "run": "第 {{number}} 次运行的变更",
-    "emptyRun": "本次运行创建的任务没有变更",
-    "emptySettings": "没有设置变更",
-    "ofRun_other": "本次运行的变更 {{count}} 项"
+    "emptySettings": "没有设置变更"
   },
   "taskTab": {
     "empty": "没有与此任务相关的自动化。",
@@ -785,5 +876,31 @@
     "comment": "记录",
     "signal": "外部调用",
     "empty": "没有启用的自动化由任务的变化或外部调用触发"
+  },
+  "pass": {
+    "passing": "{{name}} 正在加工",
+    "passAsWritten": "按原文传递",
+    "changed": "{{name}} 已加工",
+    "skipped": "{{name}} 未能加工（{{reason}}），已跳过。",
+    "asWritten": "未加工，已按原文传递。",
+    "failed": "无法读取加工前后的内容",
+    "compare": "加工前后的差异",
+    "waiting": {
+      "report": "报告“{{title}}”：{{name}} 正在加工",
+      "question": "提问“{{title}}”：{{name}} 正在加工",
+      "comment": "记录“{{title}}”：{{name}} 正在加工"
+    },
+    "word": {
+      "changed": "加工后传递",
+      "unchanged": "无改动",
+      "rejected": "退回给 AI"
+    },
+    "head": {
+      "changed": "加工的部分",
+      "unchanged": "未改动直接传递的内容",
+      "asWritten": "按原文传递的内容",
+      "rejected": "退回给 AI 的内容"
+    },
+    "sentBack": "退回原因：{{reason}}"
   }
 }

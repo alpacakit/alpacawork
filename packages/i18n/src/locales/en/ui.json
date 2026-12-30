@@ -574,7 +574,8 @@
         "task": "Task"
       },
       "wholeApp": "Whole app",
-      "opened": "Open tabs"
+      "opened": "Open tabs",
+      "others": "Other tabs"
     },
     "page": {
       "stats": "Stats",
@@ -611,14 +612,16 @@
         "done": "Before"
       },
       "moved": "{{name}} moved to place {{place}}",
-      "choose": "Add or remove sections",
+      "choose": "Choose and order sections",
+      "move": "Move {{name}}",
+      "resetOrder": "Back to the original order",
       "open": "Open {{name}}",
       "setUp": "Set up",
       "guide": {
         "policyGlobal": "Nothing is set.\nInstructions set here reach every agent.",
         "policyProject": "Nothing is set.\nInstructions set here reach every agent in this project.",
         "automations": "AI work that starts by itself.\nAdd one to run it at set times or on events.",
-        "checklist": "Checks for the results.\nRegister one, and the AI checks it before finishing.",
+        "checklist": "Checks for deliverables.\nRegister one, and the AI checks it before finishing.",
         "projectContext": "A summary of the project.\nWrite it, and the AIs working here get it.",
         "context": "The task's purpose and background.\nThe AI writes it as it works.",
         "artifacts": "Screens and documents the AI makes.\nThey are listed here once ready.",
@@ -629,7 +632,6 @@
         "builtinGroup": "Changes to the settings that steer the AI.\nToday's are listed here.",
         "group": "Changes to what this group covers.\nToday's are listed here."
       },
-      "orderHint": "Drag a section by its heading to change the order.",
       "contextOf": "Goal and background"
     },
     "side": "Overview",
@@ -655,5 +657,5 @@
       "minutes": "{{n}}m"
     }
   },
-  "betaNote": "On trial: what it does and how it is used may change."
+  "betaNote": "Still being tested: what it does and how it is used may change."
 }

@@ -85,7 +85,7 @@ IP addresses are not included in reports, and the receiver doesn't keep them. Ho
 
 ## See what is sent
 
-- **Screen**: "See what's sent" under the usage data switch in Settings → General shows today's draft, reports waiting to send, and the requests made by alpacawork. Each attempt records the destination, the exact content, and the result if known, including retries and in-app deletion requests
+- **Screen**: "View sent data" under the usage data switch in Settings → General shows today's draft, reports waiting to send, and the requests made by alpacawork. Each attempt records the destination, the exact content, and the result if known, including retries and in-app deletion requests
 - **Command**: `alpacawork telemetry show` shows the same history and the list of names and values that can be sent
 
 About the record of each attempt:

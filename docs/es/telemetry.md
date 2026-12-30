@@ -85,7 +85,7 @@ Las direcciones IP no se incluyen en el informe, y el receptor tampoco las conse
 
 ## Ver lo que se envía
 
-- **Pantalla**: con “Ver lo que se envía”, debajo del interruptor de datos de uso en Configuración → General, puedes ver el borrador de hoy, los informes pendientes y las solicitudes que hace alpacawork. Cada intento muestra el destino, el contenido exacto y el resultado si se conoce. También aparecen los reintentos y las solicitudes de eliminación hechas desde la aplicación
+- **Pantalla**: con “Ver datos enviados”, debajo del interruptor de datos de uso en Configuración → General, puedes ver el borrador de hoy, los informes pendientes y las solicitudes que hace alpacawork. Cada intento muestra el destino, el contenido exacto y el resultado si se conoce. También aparecen los reintentos y las solicitudes de eliminación hechas desde la aplicación
 - **Comando**: `alpacawork telemetry show` muestra el mismo historial y la lista de nombres y valores que se pueden enviar
 
 Sobre el registro de cada intento:

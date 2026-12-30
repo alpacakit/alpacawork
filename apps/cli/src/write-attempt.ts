@@ -14,6 +14,11 @@ export function operationId(explicit: unknown): string {
   return explicit;
 }
 
+/** An automation may take this long over the words of a write, on top of what the write itself is given. */
+const PASSING_MS = 55_000, PASSING_PAUSE_MS = 250;
+/** The server is alive and has recorded nothing yet: the same request, sent again, waits for it further. */
+const isPassing = (body: RemoteProblem['body']) => (body.error.reason as { kind?: string } | undefined)?.kind === 'automation_passing';
+
 type Clock = { now: () => number; wait: (ms: number) => Promise<void> };
 const clock: Clock = { now: () => performance.now(), wait: ms => new Promise(resolve => setTimeout(resolve, ms)) };
 /** POSIX shell quoting, including literal dollar substitutions, backticks and single quotes. */
@@ -22,7 +27,8 @@ const shellArgument = (value: string) => "'" + value.replaceAll("'", "'\"'\"'") 
 export async function writeAttempt(prepared: PreparedRequest, opId: string, server: string,
   runtime: Clock = clock, send: typeof sendPrepared = sendPrepared,
   pin?: (prepared:PreparedRequest,opId:string,server:string,timeoutMs:number)=>Promise<PreparedRequest>): Promise<unknown> {
-  const deadline = runtime.now() + 65_000;
+  const started = runtime.now();
+  let deadline = started + 65_000;
   let pinned = pin ? undefined : prepared;
   let attempts = 0, postAttempts = 0, unconfirmed = false;
   let last: RemoteProblem['body'] | undefined;
@@ -43,6 +49,12 @@ export async function writeAttempt(prepared: PreparedRequest, opId: string, serv
     catch (error) {
       last = error instanceof RemoteProblem ? error.body
         : errorBody(sending && error instanceof LostAnswer ? new Problem(error.code, SAVE_WORDS[error.seen]) : error);
+      if (isPassing(last)) {
+        deadline = started + 65_000 + PASSING_MS;
+        attempts--;
+        await runtime.wait(PASSING_PAUSE_MS);
+        continue;
+      }
       unconfirmed ||= sending && last.error.retry === 'check';
       if (last.error.retry !== 'check' || last.error.code === PROBLEM_CODE.publicationNeedsReview || attempts === 3) break;
       const delay = attempts === 1 ? 250 : 1000;

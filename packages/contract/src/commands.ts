@@ -50,12 +50,13 @@ import {
   automationListInput,
   automationHookResultSchema, automationInputInput, automationInputResultSchema, automationRunStopInput,
   automationSignalResultSchema, automationRunInput, automationTargetInput,
+  automationPassInput, automationPassAsWrittenResultSchema,
 } from './automation.js';
 import {
   automationApprovalSetResultSchema,
   automationBundleSchema, automationCalendarSchema, automationDeclarationsSchema, automationDestinationListSchema, automationProgramInputs, automationProgramListResultSchema, jsonInput, jsonRecord, jsonValue,
-  automationProgramPreviewResultSchema, automationTrialCandidatesResultSchema, automationTrialCandidateDisplaySchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
-  automationProgramRunsViewSchema, automationLatestResultsViewSchema, automationRunResultsViewSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationVersionsResultSchema, automationDeleteResultSchema,
+  automationPassViewSchema, automationProgramPreviewResultSchema, automationTrialCandidatesResultSchema, automationTrialCandidateDisplaySchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
+  automationProgramRunsViewSchema, automationLatestResultsViewSchema, automationRunResultsViewSchema, automationRunWorkSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationVersionsResultSchema, automationDeleteResultSchema,
   AUTOMATION_DESTINATION_MAX_CHARS, automationPullResultSchema, coordinatorContextSchema,
   sdkCommandInputs, sdkCommandOutputs,
 } from './automation-program.js';
@@ -114,6 +115,7 @@ const groups: Readonly<Record<string, string>> = {
   automation: 'Manage work that starts on a schedule or trigger',
   'automation run': 'Automation runs: list, read, stop, or run once now',
   'automation approval': 'How edited versions of an automation are applied',
+  'automation pass': 'What automations did with words before they arrived',
   'automation result': 'How an automation tells its results',
   'automation destination': 'Named private HTTPS destinations for automations',
   'automation hook': 'Private HTTP hooks for signal automations',
@@ -697,6 +699,8 @@ const definitions = {
     [automationUnder, text('taskTree', 'Runs started by, or that made or asked, this task or a task below it')], { output: automationLatestResultsViewSchema, cli: false }),
   'automation/run/get': command('read', 'Read an automation run and its retained reference data', automationRunInput,
     [automationId, number('number', 'Run number within the automation')], { output: automationProgramRunViewSchema }),
+  'automation/run/work': command('read', 'Read what the tasks of a run say and what they made', automationRunInput,
+    [automationId, number('number', 'Run number within the automation')], { output: automationRunWorkSchema, cli: false }),
   'automation/trial-candidates': command('read', 'Read recent event choices and one input example for an automation trial',
     automationProgramInputs.trialCandidates, [automationId, text('version', 'Saved version digest')], { output: automationTrialCandidatesResultSchema, cli: false }),
   'automation/trial-candidate-detail': command('read', 'Read display fields for one retained signal', automationProgramInputs.trialCandidateDetail,
@@ -734,6 +738,10 @@ const definitions = {
   'automation/result/set': command('write', 'Choose how an automation tells its results', automationProgramInputs.resultSet,
     [automationId, text('choice', 'urgent (list results and notify the urgent ones), list (list only), or history (run history only)')],
     { output: automationProgramViewResultSchema }),
+  'automation/pass/get': command('read', 'Read words as they were written and as automations left them', automationPassInput,
+    [text('pass', 'ID of the pass')], { output: automationPassViewSchema, cli: false }),
+  'automation/pass/as-written': command('write', 'Pass words on as they were written, without waiting for automations', automationPassInput,
+    [text('pass', 'ID of the pass')], { output: automationPassAsWrittenResultSchema, cli: false }),
   'automation/result/read': command('write', 'Mark an automation’s results as read up to one run', automationProgramInputs.resultRead,
     [automationId, number('number', 'Run number within the automation')], { output: automationProgramViewResultSchema, cli: false }),
   'automation/disable': command('write', 'Disable an automation', automationProgramInputs.disable, [automationId, automationReason],
@@ -956,8 +964,8 @@ const definitions = {
   ], { output: taskPlacementResultSchema, help: help(TAKEN_GUIDE, ...takenMeanings, 'Releasing a member: --expected-responsible-revision required.',
     'A responsible is released only from a Task without children or work under way; replace any other ' +
       'by agent handover or agent assign --replace.') }),
-  'run/get': command('read', 'Read a bounded run prompt or result with explicit file status', runGetInput,
-    [text('run', 'Run ID'), text('kind', 'result (default) or prompt, the delivered start text')], { output: controlRunFilesSchema }),
+  'run/get': command('read', 'Read a bounded run prompt, request or result with explicit file status', runGetInput,
+    [text('run', 'Run ID'), text('kind', 'result (default); result_original, the result before automations changed it; prompt, the delivered start text; or request_original, the request as it was written, before automations changed it')], { output: controlRunFilesSchema }),
   'run/steps': command('read', 'Read a Run\'s steps (tool calls) in order: what each ran on one line, how it ended, when it started and ' +
     'ended and where those times came from (reported: the agent\'s output said it; observed: the time the line was read, within about a second; ' +
     'transcript: read afterwards from the agent\'s own conversation record), a ' +

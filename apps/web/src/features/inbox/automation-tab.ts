@@ -11,7 +11,7 @@ export function useAutomationTab(task: string, tab: TabRef<"automation">, inPane
   const desk = useContext(DeskTabsContext);
   const view = automationViewOf(tab);
   const show = (next: AutomationView) => {
-    const { runs, run, runChanges } = next, change = { pane: next.pane, runs, run, runChanges };
+    const change = { pane: next.pane, run: next.run };
     // A page over the results is a step to go back from; another pane is not, as in the reader's window.
     const write = sameView({ ...view, pane: next.pane }, next) ? "over" : "step";
     if (inPanel) changePhoneTab(task, tab, change, write);
