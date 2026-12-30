@@ -1,8 +1,10 @@
 import { countUse } from '@/features/telemetry/count';
 import { useEffect } from "react";
+import { flushSync } from "react-dom";
 import { isComposingKey } from "@/components/ui/composing";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
 import { isNarrow, isSearchShown, useViewStore } from "@/state/view-store";
+import { showApp } from "@/features/course/course-state";
 import { closeReaderStep, closeView } from "@/state/history-step";
 import { foldConversation, useConversation } from "@/features/coordinator/coordinator";
 import { focusCoordinator as focusComposer, leaveCoordinator as leaveComposer } from "@/features/coordinator/editor/draft";
@@ -74,6 +76,7 @@ export function useGlobalShortcuts() {
       // ⌘, (Ctrl+, off a Mac) opens the settings at their usual tab, from an input too, as ⌘K does; already open, they stay as they are.
       if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key === ",") {
         event.preventDefault();
+        showApp();
         if (dialogs.dialog?.kind === "settings") return;
         countUse('key.settings');
         if (!dialogs.dialog) return openSettings();
@@ -103,6 +106,8 @@ export function useGlobalShortcuts() {
       if ((event.metaKey || event.ctrlKey) && event.key === "k") {
         event.preventDefault();
         countUse('key.search');
+        // The search is in the app: a page of How to use over it goes first, so that the box can take the focus.
+        flushSync(showApp);
         const focusSearch = () => {
           const focused = focusSearchInput();
           if (focused?.dataset.searchScope === "automations") return;

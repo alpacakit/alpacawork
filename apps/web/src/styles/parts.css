@@ -406,9 +406,6 @@
   /* The next card behind: its corners and edge as a sheet's, the ground filling what its corners leave. */
   [data-next-sheet] { border: 1px solid var(--behind-edge); border-radius: var(--radius-surface); outline: 7px solid var(--behind-card); }
 
-  /* How to use, open, lists the next step itself: it is offered in one place at a time. */
-  body:has([data-how-it-works-card]) [data-next-steps] { visibility: hidden; }
-
   /* The getting-started guide's picture of answering on a phone (PhoneSwipePicture), one loop: the finger touches the
      card (it taps a choice and that is picked), drags it right, the swipe's stamp is drawn and
      fills, the card goes, and the next comes. Each part plays the same loop, so they keep in step. With motion reduced,

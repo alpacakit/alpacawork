@@ -28,7 +28,7 @@ import { acted, endGuide, going, guideStage, pauseGuide, putAway, resumeGuide, t
 import { useNextRow } from "./learn";
 import { achieved, PARTS, partSelector, showHome, stepsLeft, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
-import { openCourse } from "@/features/course/course-state";
+import { openCourse, useCourse } from "@/features/course/course-state";
 import { useGuide } from "./use-guide";
 
 export { bringInAt, frontPart, placeBalloon, roomUnder, seenPart };
@@ -81,8 +81,9 @@ export function GoingBalloon({ guide, stage }: { guide: GuideDefinition; stage: 
   const [shownStep, setShownStep] = useState<string | null>(null);
   const [restoreTick, setRestoreTick] = useState(0);
   const [confirmExit, setConfirmExit] = useState(false);
-  // The exit dialog puts the page aside, so what is on the screen is held as it was meanwhile.
-  const { entry, again, acknowledge, facts, closed } = useGuide(guide, stage, reads, shownStep, confirmExit);
+  const reading = useCourse()?.reading === true;
+  // The exit dialog and a page of How to use put the app aside, so what is on the screen is held as it was meanwhile.
+  const { entry, again, acknowledge, facts, closed } = useGuide(guide, stage, reads, shownStep, confirmExit || reading);
   const dialog = useDialogStore((state) => state.dialog);
   useEffect(() => { if (closed) showHome(); }, [closed]);
   const named = entry?.part ? partSelector(entry.part, facts.made) : null;

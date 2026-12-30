@@ -8,6 +8,7 @@ import { menuRow } from "@/components/ui/menu-rows";
 import { Sentences } from "@/components/ui/sentences";
 import { Tag } from "@/components/ui/tag";
 import { GUIDE_LEVELS } from "@/features/guide/guide-definition";
+import { putWalkthroughAside } from "@/features/guide/guide-state";
 import { nextOf, useGuideRows, useOwnProject, type LearnRow } from "@/features/guide/learn";
 import { StoryPicture } from "@/features/guide/StoryPicture";
 import { howItWorksShown } from "@/features/chrome/how-it-works";
@@ -17,8 +18,7 @@ import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { giveFocusBackLater } from "@/lib/focus-return";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
-import { openSettings, openSettingsAddress, useDialogStore } from "@/state/dialog-store";
-import { faceOf, useViewStore } from "@/state/view-store";
+import { openSettings } from "@/state/dialog-store";
 import { closeCourse, courseState, foldCourse, openCourse, showApp, type CourseState } from "./course-state";
 import { RolesPage } from "./RolesPage";
 
@@ -54,15 +54,18 @@ export function Course({ state }: { state: CourseState }) {
   </>;
 }
 
-/** Says where it is opened from again, unless the person keeps it out of the menu, and takes the closing back. */
+/**
+ * Closes How to use and puts aside the walkthrough tried from it. Says where it is opened from again, unless the person
+ * keeps it out of the menu, and takes both back.
+ */
 function useClose() {
   const { t } = useTranslation(["chrome", "tree"]);
   return () => {
-    const before = courseState.get();
+    const before = courseState.get(), goOn = putWalkthroughAside();
     closeCourse();
     focusOn("[data-project-trigger]");
     notify.info(t("course.closed"), { id: CLOSED_TOAST, detail: howItWorksShown.get() ? t("course.closedDetail") : undefined,
-      action: { label: t("tree:guide.reopen"), run: () => { courseState.set(before); } } });
+      action: { label: t("tree:guide.reopen"), run: () => { courseState.set(before); goOn(); } } });
   };
 }
 
@@ -70,12 +73,15 @@ function HeadButton({ icon, label, side, ...button }: { icon: IconName; label: s
   return <Button type="button" variant="quiet" size="icon" className="focus-inset" aria-label={label} {...inboxTip(label, side)} {...button}><Icon name={icon} className="size-4" /></Button>;
 }
 
-/** Folded: How to use's own mark, as the menu has it, over the way out. */
+/** Folded: its name along the strip under the button that unfolds it, all one press, over the way out. */
 function Strip({ onUnfold }: { onUnfold: () => void }) {
   const { t } = useTranslation("chrome"), close = useClose();
   return <aside data-course-pane data-course-strip aria-label={t("howItWorks.button")} style={MEASURES}
     className="surface-list flex w-(--layout-strip-w) flex-none flex-col items-center gap-1 py-[calc((var(--header-h)-var(--control))/2)]">
-    <HeadButton icon="info" label={t("course.unfold")} side="right" data-course-unfold onClick={onUnfold} />
+    <Button type="button" variant="quiet" className="focus-inset h-auto w-(--control) flex-col gap-2 px-0 pt-2 pb-3 font-semibold text-ink" aria-label={t("course.unfold")}
+      {...inboxTip(t("course.unfold"), "right")} data-course-unfold onClick={onUnfold}>
+      <Icon name="sidebar" className="size-4 text-muted" /><span className="[writing-mode:vertical-rl]">{t("howItWorks.button")}</span>
+    </Button>
     <HeadButton icon="close" label={t("course.close")} side="right" data-course-close onClick={close} />
   </aside>;
 }
@@ -92,7 +98,7 @@ function Contents({ rows, at, reading }: { rows: readonly LearnRow[]; at: string
   const here = reading || rows.some(row => row.key === at && row.going) ? at : null;
   const item = (key: string, label: string, run: () => void, mark: ReactNode) =>
     <li key={key}><button type="button" data-course-item={key} aria-current={key === here ? "page" : undefined} onClick={run}
-      className={cn(menuRow(key === here), "px-3")}>
+      className={cn(menuRow(key === here), "px-3", reading && key === at && "cursor-default")}>
       <span className="flex h-lh flex-none items-center self-start">{mark}</span>
       <span className="min-w-0 flex-1 text-pretty">{label}</span>
     </button></li>;
@@ -130,19 +136,13 @@ function Contents({ rows, at, reading }: { rows: readonly LearnRow[]; at: string
   </nav>;
 }
 
-/** The page, over the app: going anywhere in the app (a shortcut, a notice) shows the app again. */
+/** The page, over the app: a window of its own to the keys, so none of them moves what is under it. */
 function Page({ rows, at }: { rows: readonly LearnRow[]; at: string }) {
   const t = useTranslation(["chrome", "tree"]).t as TFunction;
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => { scroller.current?.focus({ preventScroll: true }); scroller.current?.scrollTo(0, 0); }, [at]);
-  useEffect(() => {
-    const place = () => { const view = useViewStore.getState(); return [faceOf(view), view.selected, view.reader.open, view.automation, openSettingsAddress()].join(); };
-    const from = place(), moved = () => { if (place() !== from) showApp(); };
-    const stops = [useViewStore.subscribe(moved), useDialogStore.subscribe(moved)];
-    return () => stops.forEach(stop => stop());
-  }, []);
-  // Escape leaves the page for the app, as it leaves the settings.
-  useEscapeLayer(true, ESCAPE_LAYER.face, showApp);
+  const leave = () => { showApp(); focusOn(`[data-course-item="${at}"], [data-course-unfold]`); };
+  useEscapeLayer(true, ESCAPE_LAYER.dialog, leave);
   const row = rows.find(each => each.key === at);
   const level = row && rows.filter(each => each.level === row.level);
   return <section data-course-pane data-course-page={at} aria-label={row?.name ?? t("howItWorks.title")} style={MEASURES}
@@ -150,7 +150,7 @@ function Page({ rows, at }: { rows: readonly LearnRow[]; at: string }) {
     <div data-course-head className="flex gap-2 ps-5 pe-1.5 text-sm text-muted">
       {row && level && <><span>{t(`howItWorks.level.${row.level}`)}</span><span className="tabular-nums">{level.indexOf(row) + 1}/{level.length}</span>
         {row.done && <Tag data-how-to-done tone="ok-tint">{t("howItWorks.done")}</Tag>}</>}
-      <Button variant="outline" data-course-app className="ms-auto me-1" onClick={showApp}>{t("course.toApp")}</Button>
+      <Button variant="outline" data-course-app className="ms-auto me-1" onClick={leave}>{t("course.toApp")}</Button>
     </div>
     <div ref={scroller} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto px-8 py-8 outline-none">
       <div key={at} className="mx-auto flex max-w-160 animate-read-appearance flex-col gap-8">{row ? <Lesson row={row} rows={rows} /> : <RolesPage />}</div>
@@ -174,7 +174,7 @@ function Lesson({ row, rows }: { row: LearnRow; rows: readonly LearnRow[] }) {
       <h1 className="m-0 text-display font-semibold">{row.name}</h1>
       <p className="m-0 flex flex-col text-md"><span><Sentences words={row.title} /></span><span className="text-muted"><Sentences words={row.lead} /></span></p>
     </header>
-    {row.story && <div className="rounded-box border border-line px-6 py-5"><StoryPicture on="page" story={row.story} /></div>}
+    {row.story && <div className="rounded-box border border-line px-6 py-5"><StoryPicture story={row.story} /></div>}
     <section>
       <h2 className="m-0 mb-3 text-base font-semibold">{t("course.steps")}</h2>
       <ol className="m-0 flex list-none flex-col gap-3 p-0">{row.steps.map((step, index) => <li key={step} className="flex items-start gap-3 text-read">

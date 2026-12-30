@@ -106,7 +106,7 @@
   /* Role: header row. One height for the first row of every column, closed by one hairline that runs on across the
      list, the middle and the side column. */
   :is([data-inbox-left-head], [data-inbox-search]),
-  [data-inbox] :is([data-inbox-tabbar], [data-inbox-right-head]) {
+  [data-inbox] :is([data-inbox-tabbar], [data-inbox-right-head], [data-course-head]) {
     flex: none;
     height: var(--header-h);
     align-items: center;
@@ -132,12 +132,9 @@
   [data-page][data-inbox="columns"] [data-course-pane] ~ main#main {
     padding-inline-start: var(--desk-gutter);
   }
-  [data-inbox] [data-course-head] {
-    flex: none;
-    height: var(--header-h);
-    align-items: center;
-    padding-block-start: 1px;
-    border-bottom: 1px solid var(--line);
+  /* Under a page read, the app is one layer: nothing in it, however high in its own order, is drawn over the page. */
+  [data-inbox] [data-course-page] ~ main#main {
+    isolation: isolate;
   }
   html:not([data-page-inbox-tabbar]) [data-inbox] [data-course-contents]:not(:has(~ [data-course-page])) [data-course-head] {
     border-bottom-color: transparent;

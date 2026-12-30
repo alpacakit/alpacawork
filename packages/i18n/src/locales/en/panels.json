@@ -607,7 +607,7 @@
       "awayAfter": "Idle time before away",
       "awayAfterHelp": "Notifications are sent only while you are away.",
       "guide": "How to use",
-      "guideHelp": "Start the tutorial or try each feature.",
+      "guideHelp": "Read how each feature works and try it.",
       "guideShow": "Open",
       "howItWorks": "Show How to use in the menu",
       "howItWorksHelp": "Shows \"How to use\" in the menu that opens from the project name. Applies to this browser only.",

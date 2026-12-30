@@ -601,7 +601,7 @@
       "awayAfter": "判定离开的无操作时间",
       "awayAfterHelp": "仅在离开时发送通知。",
       "guide": "使用方法",
-      "guideHelp": "可以开始教程或体验各项功能。",
+      "guideHelp": "可以阅读各项功能的用法并实际试用。",
       "guideShow": "打开",
       "howItWorks": "菜单中显示使用方法",
       "howItWorksHelp": "在点击项目名称打开的菜单中显示“使用方法”。仅对此浏览器生效。",

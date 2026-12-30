@@ -11,9 +11,11 @@ import { queryClient } from '../src/data/query-client';
 import { receiveFullIndex } from '../src/data/resources';
 import { GUIDES } from '../src/features/guide/guides';
 import { NextSteps } from '../src/features/guide/learn';
-import { going, guideStage } from '../src/features/guide/guide-state';
+import { going, guideStage, startGuide } from '../src/features/guide/guide-state';
 import { useToasts } from '../src/lib/notify';
-import { useDialogStore } from '../src/state/dialog-store';
+import { escapeLayerOver, ESCAPE_LAYER } from '../src/lib/escape-layer';
+import { openSettings, useDialogStore } from '../src/state/dialog-store';
+import { useViewStore } from '../src/state/view-store';
 import { indexOf, project, screenData, tree, TestWorkspace } from './fixtures';
 
 const stageOf = (id: string) => guideStage(GUIDES.find(guide => guide.id === id)!);
@@ -72,11 +74,12 @@ test('back in the app with nothing being tried, no item stands as the place the 
   expect(at('[data-course-contents] [aria-current]')).toBeNull();
 });
 
-test('Escape leaves the page for the app, and folding keeps a way back', () => {
+test('Escape leaves the page for the app, and folding keeps a way back', async () => {
   render(<TestWorkspace data={sample()}><Open /></TestWorkspace>);
   act(() => openCourse('policy'));
   fireEvent.keyDown(document.body, { key: 'Escape' });
   expect(at('[data-course-page]')).toBeNull();
+  await vi.waitFor(() => expect(document.activeElement).toBe(at('[data-course-item="policy"]')));
   press('[data-course-fold]');
   expect(at('[data-course-contents]')).toBeNull();
   press('[data-course-unfold]');
@@ -112,4 +115,33 @@ test('taking what was tried to a project of their own asks for it, or first make
   };
   expect(taken()).toBe(1);
   expect(taken('Mine')).toBe(0);
+});
+
+test('closing puts the walkthrough being tried aside, and taking it back goes on with it', () => {
+  render(<TestWorkspace data={sample()}><Open /></TestWorkspace>);
+  act(() => openCourse('policy'));
+  press('[data-course-page] [data-how-to-action]');
+  const step = stageOf('policy').get();
+  press('[data-course-close]');
+  expect(going(stageOf('policy').get())).toBeNull();
+  act(() => useToasts.getState().toasts[0]!.action!.run());
+  expect(stageOf('policy').get()).toEqual(step);
+  expect(at('[data-course-contents]')).not.toBeNull();
+  // One begun meanwhile is not cut short by taking the closing back.
+  press('[data-course-close]');
+  act(() => startGuide('checks'));
+  act(() => useToasts.getState().toasts[0]!.action!.run());
+  expect([going(stageOf('policy').get()), !!going(stageOf('checks').get())]).toEqual([null, true]);
+});
+
+test('a page read is over the app: its keys are held, and any move to a place in the app shows it', () => {
+  render(<TestWorkspace data={sample()}><Open /></TestWorkspace>);
+  const reading = () => courseState.get()?.reading;
+  act(() => openCourse('policy'));
+  expect(escapeLayerOver(ESCAPE_LAYER.popup - 1)).toBe(true);
+  for (const move of [() => openSettings(), () => useDialogStore.getState().leaveSettings(() => {}), () => useViewStore.getState().showChanges?.({} as never)]) {
+    act(() => openCourse('policy'));
+    act(() => { move(); });
+    expect(reading(), String(move)).toBe(false);
+  }
 });

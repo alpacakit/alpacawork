@@ -18,7 +18,10 @@ export const useCourse = () => useDeviceValue(courseState);
 /** Opens How to use at `page`, or where it was left: with none, its own next one to go on to. */
 export const openCourse = (page?: string) =>
   courseState.set({ page: page ?? courseState.get()?.page ?? null, reading: true, folded: false });
-/** Back to the app, the contents staying beside it. */
+/**
+ * Back to the app, the contents staying beside it. Every move to a place in the app does so too (`leaveSettings` and
+ * opening the settings, state/dialog-store.ts), so what was asked for is never left under the page.
+ */
 export const showApp = () => {
   const now = courseState.get();
   if (now?.reading) courseState.set({ ...now, reading: false });
