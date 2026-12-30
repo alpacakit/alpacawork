@@ -3,6 +3,8 @@ import { changeHistoryKindSchema, type ChangeHistoryKind } from "@alpacawork/con
 export const CHANGE_HISTORY_KINDS = changeHistoryKindSchema.options;
 export const CHANGE_HISTORY_DAY_PRESETS = ["today", "yesterday", "7d", "30d"] as const;
 
+export const isDayPreset = (day: string): day is typeof CHANGE_HISTORY_DAY_PRESETS[number] => (CHANGE_HISTORY_DAY_PRESETS as readonly string[]).includes(day);
+
 /** Whether a day filter asks for a single day, not for a stretch of days or all of them. */
 export const isOneDay = (day: string | undefined): boolean => day !== undefined && day !== "7d" && day !== "30d";
 
@@ -29,7 +31,7 @@ const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export function isValidDayKey(value: string | null | undefined): value is string {
   if (!value) return false;
-  if ((CHANGE_HISTORY_DAY_PRESETS as readonly string[]).includes(value)) return true;
+  if (isDayPreset(value)) return true;
   const match = ISO_DAY.exec(value);
   if (!match) return false;
   const year = Number(match[1]);
@@ -100,6 +102,9 @@ export function changeFilterValues(place: ChangeHistoryPlace): [typeof CHANGE_HI
 
 export const changeHistoryValues = (place: ChangeHistoryPlace | null): [typeof CHANGE_HISTORY_KEYS[number], string][] =>
   place ? [["face", "changes"], ...changeFilterValues(place)] : [];
+
+/** Whether `place` shows a part of the change history (an item's changes, a day's), which stands in a tab of its own beside all of it. */
+export const isPartOfHistory = ({ target, day }: ChangeHistoryPlace): boolean => !!(target || day);
 
 /** The address of a tab of the changes (`viewer-target.ts`): the change history itself, or the changes something pressed asks for. */
 const tabAddressOf = (kind: "change-history" | "change-list") => (place: ChangeHistoryPlace): string => {

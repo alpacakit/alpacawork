@@ -5,7 +5,7 @@ import { useNarrow, useViewStore } from "@/state/view-store";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { ViewerEntryId, ViewerReadingScope, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
-import { GLOBAL_POLICY, deliverableFrame, type TaskChecklistView } from "@alpacawork/contract";
+import { deliverableFrame, type TaskChecklistView } from "@alpacawork/contract";
 import { DetailBar, PaneBar } from "@/components/ui/detail-bar";
 import { GearButton } from "@/components/ui/gear-button";
 import { HeadAction } from "@/components/ui/head-action";
@@ -63,7 +63,7 @@ import { RunBar } from "@/features/automations/RunBar";
 import { useAutomationListOpen, useAutomationTab } from "./automation-tab";
 import { automationListSurface, LazyAutomationWindow, taskAutomationsSurface, taskCalendarSurface } from "@/features/automations/lazy";
 import { useChangeGroups } from "@/features/change-history/data";
-import { groupTitle } from "@/features/change-history/format";
+import { groupTitle, historyPartName } from "@/features/change-history/format";
 import { changeHistoryMoved } from "@/features/change-history/place";
 import { changeListSurface, taskChangesSurface, taskGroupSurface } from "@/features/change-history/lazy";
 import { CHECK_TONE, CHECK_MARK } from "@/components/ui/check-look";
@@ -120,7 +120,7 @@ export function useTabPresentation(
   deliverableEntities: readonly DeliverableSummary[],
 ) {
   const { t } = useTranslation(["ui", "reader", "analysis"]);
-  const { t: tc } = useTranslation("changes");
+  const { t: tc, i18n } = useTranslation("changes");
   const changeGroups = useChangeGroups();
   // Fast map of check items by ID for tab titles & status icons.
   const checkById = useMemo(() => {
@@ -177,12 +177,12 @@ export function useTabPresentation(
         icon = "changeHistory";
         break;
       case "change-history":
+        // The tab beside a task is named "Change history" too.
+        name = tc("titleWhole");
+        icon = "changeHistory";
+        break;
       case "change-list":
-        // The tab beside a task is named "Change history" too; what is not one item's is told apart from it.
-        {
-          const target = shown.kind === "change-list" ? shown.changes.target : undefined;
-          name = target ? `${t("inbox.view.changes")} · ${target === GLOBAL_POLICY ? tc("scope.global") : target}` : tc("titleWhole");
-        }
+        name = [t("inbox.view.changes"), historyPartName(tc, i18n.language, shown.changes)].filter(Boolean).join(" · ");
         icon = "changeHistory";
         break;
       case "app-group":

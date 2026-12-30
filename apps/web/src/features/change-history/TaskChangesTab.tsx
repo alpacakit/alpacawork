@@ -2,10 +2,10 @@ import { useCallback, useMemo, useRef } from "react";
 import { PendingRegion } from "@/components/ui/loadable";
 import { BesideScopeSwitch } from "@/features/inbox/BesideScopeSwitch";
 import { useBesideScope } from "@/features/inbox/use-beside-scope";
-import { openAsTab } from "@/features/inbox/state";
+import { openAsTab, openChanges } from "@/features/inbox/state";
 import { ChangeHistoryTimeline } from "./ChangeHistoryTimeline";
 import { useChangeGroups, useTaskChangeVersion } from "./data";
-import { changeHistoryPlace, type ChangeHistoryPlace } from "./place";
+import { changeHistoryPlace, isPartOfHistory, type ChangeHistoryPlace } from "./place";
 import { CHANGES_TAB, groupTabPlace, updateTabFilters, useTabPlace, type ChangesContent } from "./tab-places";
 
 type Tab = {
@@ -56,8 +56,11 @@ export function ChangeListTab({ whole, place, onChange, current }: { whole: bool
   at.current = { place, onChange };
   const update = useCallback((patch: Partial<ChangeHistoryPlace>) => {
     const { place, onChange } = at.current;
-    onChange(changeHistoryPlace({ ...place, ...patch }));
-  }, []);
+    const to = changeHistoryPlace({ ...place, ...patch });
+    // A part widened to all of it is the change history itself, which has one tab.
+    if (whole || isPartOfHistory(to)) onChange(to);
+    else openChanges(to);
+  }, [whole]);
   return <div data-app-content={whole ? "change-history" : "change-list"} className="flex min-h-0 flex-1 flex-col">
     <ChangeHistoryTimeline beside={{ whole }} current={current} place={place} update={update} onOpenView={openAsTab} />
   </div>;

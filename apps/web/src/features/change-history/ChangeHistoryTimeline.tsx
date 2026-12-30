@@ -27,7 +27,7 @@ import { ChangeSteps } from "./ChangeSteps";
 import { NARROWING, useChangeGroups, useChangeHistoryList, useProjectNames, useReadAllChanges, WHOSE } from "./data";
 import { groupName, historyEntryTitle } from "./format";
 import { groupEntriesByDay, listedForTask } from "./grouping";
-import { openAllChanges } from "@/features/inbox/state";
+import { openChanges } from "@/features/inbox/state";
 import { changeHistoryPlace, changeHistoryValues, isOneDay, type ChangeHistoryPlace } from "./place";
 import { useDetailEscape } from "./use-detail-escape";
 import { DETAIL_WIDTH, LIST_WIDTH } from "./widths";
@@ -102,7 +102,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
       list: { project: asked.project ?? undefined, taskProject: asked.taskProject, taskTree, group: asked.group, kind: asked.kind, target: asked.target },
       through,
     })}>{t("list.readAll")}</BlockedButton>;
-  const wholeHistory = beside && !beside.whole && <HeadAction><GearButton data-change-open-screen label={t("openScreen")} onClick={() => openAllChanges(changeHistoryPlace({ group: place.group, kind: place.kind, seq: place.seq }))} /></HeadAction>;
+  const wholeHistory = beside && !beside.whole && <HeadAction><GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChanges(changeHistoryPlace({ group: place.group, kind: place.kind, seq: place.seq }))} /></HeadAction>;
   const ofProject = !!asked.taskProject;
   const isFiltered = Boolean(asked.q || asked.kind || asked.target || asked.day);
   const narrowed = isFiltered || !!taskTree || ofProject;
@@ -143,7 +143,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
 
   const clearAllFilters = () => update({ q: undefined, kind: undefined, target: undefined, day: undefined });
 
-  const viewFilter = groups && <ChangeViewFilter place={place} update={update} groups={groups} groupsOnly={!!task && inGroup && group !== undefined} settings={!beside} />;
+  const viewFilter = groups && <ChangeViewFilter place={place} update={update} groups={groups} groupsOnly={!!task && inGroup && group !== undefined} settings={!beside || beside.whole} />;
   const dayFilter = <ChangeDayFilter day={place.day} days={dayGroups} onChange={(day) => update({ day })} />;
   // Where the two do not fit on one line they take one each, whole: the search asks for 13rem, and gives way only on a phone.
   const narrowing = <div className="flex max-w-full min-w-0 items-center gap-2">{viewFilter}{dayFilter}</div>;

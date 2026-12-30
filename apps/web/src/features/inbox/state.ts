@@ -8,7 +8,7 @@ import { openAnalysis } from "@/features/analysis/open";
 import { automationListAddress, automationResults, type AutomationView } from "@/features/automations/place";
 import { leaveCalendarAt, openAutomation, placeLeft, showAutomationsFace, showAutomationsTab, type SoughtRun } from "@/features/automations/open";
 import { openChangeHistory } from "@/features/change-history/open";
-import { changeHistoryAddress, changeListAddress, type ChangeHistoryPlace } from "@/features/change-history/place";
+import { changeHistoryAddress, changeListAddress, isPartOfHistory, type ChangeHistoryPlace } from "@/features/change-history/place";
 import { CHANGES_TAB, groupTabPlace, updateTabFilters, type ChangesContent } from "@/features/change-history/tab-places";
 import { dismissSearch } from "@/features/chrome/search-ref";
 import { foldConversation } from "@/features/coordinator/coordinator";
@@ -383,27 +383,24 @@ export function openAutomations() {
   });
 }
 
-/** Opens the change history itself at `place`. */
-export function openAllChanges(place: ChangeHistoryPlace) {
-  leaveSettingsFace(() => {
-    if (deskForList("changes")) openAsTab(changeHistoryAddress(place));
-    else openChangeHistory(place);
-  });
-}
-
-/** Opens the changes something pressed asks for (an item's, a day's, one of them): on the change history's face where that is shown or nothing is read, else as a tab. */
+/**
+ * Opens the change history at `place`: a part of it (an item's changes, a day's) beside what is read, or all of it where
+ * the automations would open. The face shows either where it is on screen or nothing is read.
+ */
 export function openChanges(place: ChangeHistoryPlace) {
   leaveSettingsFace(() => {
     const state = useViewStore.getState(), task = hostTask(), onFace = !task && state.changes;
     // Settings sit over the list as it stands, in a tab covered by another one too.
     if (place.settings) {
-      const desk = task ?? faceOf(state);
-      const tab = isNarrow() ? openedPhoneTab(desk, "change-list") : openedDeskTab(desk, "change-list")?.ref;
-      place = { ...onFace || (tab?.kind === "change-list" ? tab.changes : undefined), ...place };
+      const desk = task ?? faceOf(state), standing = (kind: "change-list" | "change-history") => {
+        const tab = isNarrow() ? openedPhoneTab(desk, kind) : openedDeskTab(desk, kind)?.ref;
+        return tab?.kind === kind ? tab.changes : undefined;
+      };
+      place = { ...onFace || (standing("change-list") ?? standing("change-history")), ...place };
     }
-    const nothingRead = !task && faceOf(state) === "use" && !state.automation;
-    if (onFace || nothingRead) openChangeHistory(place);
-    else openAsTab(changeListAddress(place));
+    const part = isPartOfHistory(place), nothingRead = !task && faceOf(state) === "use" && !state.automation;
+    if (part ? onFace || nothingRead : !deskForList("changes")) openChangeHistory(place);
+    else openAsTab(part ? changeListAddress(place) : changeHistoryAddress(place));
   });
 }
 

@@ -7,7 +7,8 @@ import { openCheckSettings, openHarnessChanges } from "@/features/analysis/open"
 import { openedFaceTab } from "@/features/inbox/desk-reader-address";
 import { drawnDesk, emptyTabs, shownAt, slots } from "@/features/inbox/desk-layout";
 import { activateDeskTab, changeDeskTab, closeDeskTabById, deskModel, useDeskPlacement } from "@/features/inbox/desk-tabs";
-import { openAllChanges, openAutomationBeside, openAutomations, openChanges, openReaderFile, openAsTab } from "@/features/inbox/state";
+import { ChangeListTab } from "@/features/change-history/TaskChangesTab";
+import { openAutomationBeside, openAutomations, openChanges, openReaderFile, openAsTab } from "@/features/inbox/state";
 import { openView } from "@/features/reader/viewer/Viewer";
 import { PhoneBesideSheet } from "@/features/inbox/PhoneBesideSheet";
 import { useUrlBootstrap } from "@/state/bootstrap";
@@ -103,6 +104,33 @@ test("the automations open in the pane that is read, stay as one of them opens b
   expect(face()).toBe("use");
 });
 
+test("what shows all of the change history is its one tab, wherever it is asked for", () => {
+  stand(task, "T1");
+  const kinds = () => deskModel("T1").store.getState().tasks.T1!.open.map(tab => tab.ref.kind).filter(kind => kind.startsWith("change-"));
+  act(() => openChanges({ kind: "check" }));
+  act(() => openChanges({ seq: 7 }));
+  act(() => changeLink({ kind: "setting", area: "exclusions", project: null }).open());
+  expect(kinds()).toEqual(["change-history"]);
+  expect(deskModel("T1").store.getState().tasks.T1!.open.find(tab => tab.id === "change-history")!.ref)
+    .toMatchObject({ changes: { seq: 7, settings: "exclusions" } });
+  act(() => openChanges({ day: "2026-12-22" }));
+  expect(kinds()).toEqual(["change-history", "change-list"]);
+});
+
+test("an item's changes widened to every item lead to the change history, and stay as they were", async () => {
+  await startI18n();
+  vi.spyOn(globalThis, "fetch").mockImplementation(async input => String(input).includes("change-groups")
+    ? Response.json({ groups: [] }) : Response.json({ entries: [], nextBefore: null, through: null }));
+  stand(task, "T1");
+  act(() => openChanges({ kind: "check", target: "K12" }));
+  const onChange = vi.fn();
+  render(<TestWorkspace data={screenData()}><ChangeListTab whole={false} place={{ kind: "check", target: "K12" }} onChange={onChange} current /></TestWorkspace>);
+  act(() => document.querySelector<HTMLElement>("[data-change-clear-target]")!.click());
+  expect(onChange).not.toHaveBeenCalled();
+  expect(deskModel("T1").store.getState().tasks.T1!.open.map(tab => tab.ref)).toMatchObject([{ kind: "history" },
+    { kind: "change-list", changes: { kind: "check", target: "K12" } }, { kind: "change-history", changes: {} }]);
+});
+
 test("the automations opened beside one task stand as they were left beside the next", () => {
   stand(task, "T1");
   act(() => openAutomations());
@@ -113,7 +141,7 @@ test("the automations opened beside one task stand as they were left beside the 
 
 test("the change history stays on the left, from task to task too, as an item's history opens over the right column", () => {
   stand(task, "T1");
-  act(() => openAllChanges({ kind: "check" }));
+  act(() => openChanges({ kind: "check" }));
   expect(onScreen("T1")).toEqual(["change-history"]);
   const history = () => deskModel("T1").store.getState().tasks.T1!.open.find(tab => tab.id === "history")!;
   act(() => activateDeskTab("T1", history()));
@@ -121,7 +149,7 @@ test("the change history stays on the left, from task to task too, as an item's 
   expect(onScreen("T1")).toEqual(["history", "deliverable:D1"]);
   act(() => openChanges({ kind: "check", target: "K12" }));
   expect(onScreen("T1")).toEqual(["history", "change-list"]);
-  act(() => openAllChanges({}));
+  act(() => openChanges({}));
   expect(onScreen("T1")).toEqual(["change-history", "change-list"]);
   act(() => useViewStore.getState().openTask("T2", { reader: true }));
   expect(deskModel("T2").store.getState().tasks.T2!.open.map(tab => tab.id)).toContain("change-history");
@@ -130,7 +158,7 @@ test("the change history stays on the left, from task to task too, as an item's 
 
 test.each([
   ["the automations", "automations", () => openAutomations()],
-  ["the change history", "changes", () => openAllChanges({})],
+  ["the change history", "changes", () => openChanges({})],
 ] as const)("%s have their own face with nothing read, and on a phone", async (_, own, open) => {
   stand("/", "T1");
   act(open);
