@@ -8,11 +8,12 @@ import { menuRow } from "@/components/ui/menu-rows";
 import { Sentences } from "@/components/ui/sentences";
 import { Tag } from "@/components/ui/tag";
 import { GUIDE_LEVELS } from "@/features/guide/guide-definition";
-import { putWalkthroughAside } from "@/features/guide/guide-state";
+import { lastPutAside, putWalkthroughAside } from "@/features/guide/guide-state";
 import { nextOf, useGuideRows, useOwnProject, type LearnRow } from "@/features/guide/learn";
 import { StoryPicture } from "@/features/guide/StoryPicture";
 import { howItWorksShown } from "@/features/chrome/how-it-works";
 import { inboxTip } from "@/features/inbox/ui/tooltip";
+import { useDeviceValue } from "@/lib/device-storage";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { giveFocusBackLater } from "@/lib/focus-return";
 import { notify } from "@/lib/notify";
@@ -36,8 +37,10 @@ const toApp = () => { showApp(); focusOn("[data-course-item][aria-current], [dat
  * the app, or the app itself while the page's walkthrough is tried in it.
  */
 export function Course({ state }: { state: CourseState }) {
-  const rows = useGuideRows(toApp), tight = useTight();
-  const at = state.page === ROLES ? ROLES : (rows.find(row => row.key === state.page) ?? nextOf(rows) ?? rows[0])?.key ?? ROLES;
+  const rows = useGuideRows(toApp), tight = useTight(), aside = useDeviceValue(lastPutAside);
+  // Opened anew, it goes on with the walkthrough left partway last, as its closing said, and else with the next one.
+  const left = rows.find(row => row.key === aside && row.restart);
+  const at = state.page === ROLES ? ROLES : (rows.find(row => row.key === state.page) ?? left ?? nextOf(rows) ?? rows[0])?.key ?? ROLES;
   // Open again, however it was: the way back its closing offered is over.
   useEffect(() => { notify.hide(CLOSED_TOAST); }, []);
   return <>
@@ -78,21 +81,22 @@ function Strip({ onUnfold }: { onUnfold: () => void }) {
   </aside>;
 }
 
-/** How far a walkthrough has come, in the marks a Task's state has; going on says so over having been cleared before. */
+/** How far a walkthrough has come, in the marks a Task's state has; going on, or left partway, says so over having been cleared before, and in a word. */
 const markOf = (row: LearnRow) => row.going ? { icon: "doing", tone: "text-working", says: "course.going" } as const
-  : row.done ? { icon: "done", tone: "text-done", says: "howItWorks.done" } as const
-  : row.restart ? { icon: "doing", tone: "text-muted", says: "course.paused" } as const : { icon: "todo", tone: "text-soft" } as const;
+  : row.restart ? { icon: "doing", tone: "text-muted", says: "course.paused" } as const
+  : row.done ? { icon: "done", tone: "text-done" } as const : { icon: "todo", tone: "text-soft" } as const;
 
 function Contents({ rows, at, reading }: { rows: readonly LearnRow[]; at: string; reading: boolean }) {
   const { t } = useTranslation(["chrome", "tree"]), close = useClose();
   const own = useOwnProject(rows, showApp);
   // The one read, or the one tried in the app; beside anything else in the app, none is the place the person is at.
   const here = reading || rows.some(row => row.key === at && row.going) ? at : null;
-  const item = (key: string, label: string, run: () => void, mark: ReactNode) =>
+  const item = (key: string, label: string, run: () => void, mark: ReactNode, note?: string) =>
     <li key={key}><button type="button" data-course-item={key} aria-current={key === here ? "page" : undefined} onClick={run}
       className={cn(menuRow(key === here), "px-3", reading && key === at && "cursor-default")}>
       <span className="flex h-lh flex-none items-center self-start">{mark}</span>
       <span className="min-w-0 flex-1 text-pretty">{label}</span>
+      {note && <span data-course-note className="flex h-lh flex-none items-center text-xs text-muted">{note}</span>}
     </button></li>;
   const list = "m-0 flex list-none flex-col gap-0.5 p-0";
   return <nav data-course-pane data-course-contents aria-label={t("howItWorks.button")} style={COURSE_MEASURES}
@@ -113,7 +117,7 @@ function Contents({ rows, at, reading }: { rows: readonly LearnRow[]; at: string
             <span className="tabular-nums">{own.filter(row => row.done).length}/{own.length}</span>
           </h3>
           <ul className={list}>{own.map(row => { const { icon, tone, says } = markOf(row); return item(row.key, row.name, () => openCourse(row.key),
-            <Icon name={icon} className={cn("size-4", tone)} {...says ? { role: "img", "aria-hidden": undefined, "aria-label": t(says) } : { "aria-hidden": true }} />); })}</ul>
+            <Icon name={icon} className={cn("size-4", tone)} {...icon === "done" ? { role: "img", "aria-hidden": undefined, "aria-label": t("howItWorks.done") } : { "aria-hidden": true }} />, says && t(says)); })}</ul>
         </section>;
       })}
       <section data-course-more className="mt-auto">

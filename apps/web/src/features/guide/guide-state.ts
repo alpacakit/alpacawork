@@ -50,10 +50,14 @@ export function guideStage({ id }: GuideDefinition): DeviceValue<GuideStage | nu
   if (!value) stages.set(store, value = deviceValue<GuideStage | null>(store, jsonCodec<GuideStage | null>(check), null));
   return value;
 }
+/** The guide put aside last on this browser, by ID: where How to use, opened anew, goes on. */
+export const lastPutAside = deviceValue<string>("alpacawork.guideAside", { read: raw => raw, write: id => id }, "");
 /** Puts a guide aside where it is, to go on from there when it is started again. */
 export const pauseGuide = (guide: GuideDefinition) => {
   const stored = guideStage(guide), stage = going(stored.get());
-  if (stage) stored.set({ ...stage, paused: true });
+  if (!stage) return;
+  stored.set({ ...stage, paused: true });
+  lastPutAside.set(guide.id);
 };
 /**
  * Puts aside the walkthroughs going on, other than `but`. One whose steps are not said on this kind of screen takes no

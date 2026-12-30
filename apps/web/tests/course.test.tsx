@@ -12,7 +12,7 @@ import { queryClient } from '../src/data/query-client';
 import { receiveFullIndex } from '../src/data/resources';
 import { GUIDES } from '../src/features/guide/guides';
 import { NextSteps } from '../src/features/guide/learn';
-import { going, guideStage, putWalkthroughAside, startGuide } from '../src/features/guide/guide-state';
+import { going, guideStage, lastPutAside, putWalkthroughAside, startGuide } from '../src/features/guide/guide-state';
 import { useToasts } from '../src/lib/notify';
 import { namesPlace } from '../src/state/resume';
 import { appCovered, escapeLayerOver, ESCAPE_LAYER } from '../src/lib/escape-layer';
@@ -33,6 +33,7 @@ afterEach(() => {
   cleanup();
   howItWorksShown.set(true);
   courseState.set(null);
+  lastPutAside.set('');
   for (const guide of GUIDES) guideStage(guide).set(null);
   useToasts.setState(useToasts.getInitialState());
   useDialogStore.setState(useDialogStore.getInitialState());
@@ -147,6 +148,28 @@ test('closing puts the walkthrough being tried aside, and taking it back goes on
   act(() => startGuide('checks'));
   act(() => useToasts.getState().toasts[0]!.action!.run());
   expect([going(stageOf('policy').get()), !!going(stageOf('checks').get())]).toEqual([null, true]);
+});
+
+test('opened again after closing partway, it goes on with the walkthrough left, not with the next one', () => {
+  const t = i18n.getFixedT('en');
+  stageOf('policy').set({ stage: 'done', read: true });
+  render(<TestWorkspace data={sample()}><Open /></TestWorkspace>);
+  const noted = () => [...document.querySelectorAll<HTMLElement>('[data-course-item]:has([data-course-note])')].map(item => [item.dataset.courseItem, item.querySelector('[data-course-note]')!.textContent]);
+  // One not cleared yet, then one tried again after it was cleared, with the first still partway.
+  for (const id of ['checks', 'policy']) {
+    act(() => openCourse(id));
+    press('[data-course-page] [data-how-to-action]');
+    expect(noted()).toContainEqual([id, t('chrome:course.going')]);
+    // Another page looked at since is not the one left partway.
+    act(() => openCourse('roles'));
+    press('[data-course-close]');
+    act(() => openCourse());
+    expect(at('[data-course-page]')!.dataset.coursePage).toBe(id);
+    expect(noted()).toContainEqual([id, t('chrome:course.paused')]);
+  }
+  // Read to its end, it is no longer what to go on with.
+  act(() => { stageOf('policy').set({ stage: 'done', read: true }); courseState.set(null); openCourse(); });
+  expect(at('[data-course-page]')!.dataset.coursePage).not.toBe('policy');
 });
 
 test('a page read is over the app: its keys are held, and any move to a place in the app shows it', () => {
