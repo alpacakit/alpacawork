@@ -29,7 +29,7 @@ test('coordinator attachments survive reload, open in its viewer and reach the a
   await expect(card(page).locator('[data-attachment-state=saved]')).toHaveCount(2);
   const sent = coordinatorMessage(page);
   // The keys send nothing until the reloaded screen knows the AI the message goes to, which it then shows.
-  await expect(card(page).getByRole('button', { name: /^Coordinator AI: / })).toBeVisible();
+  await expect(card(page).getByRole('button', { name: /^Coordinator: / })).toBeVisible();
   // Focusing swaps the reloaded input's light stand-in for the editor; keys pressed during the swap are lost.
   await input(page).press('End');
   await expect(input(page)).toHaveClass(/ProseMirror/);

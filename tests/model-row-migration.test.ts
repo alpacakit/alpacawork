@@ -72,7 +72,7 @@ test('the preceding model schema migrates orders, row descriptions, frozen choic
   assert.deepEqual(readChangeHistory(db, root, seq, () => true).modelKey, work);
   assert.equal(db.prepare(`SELECT count(*) AS n FROM model_rule_versions
     WHERE kind='order' AND json_type(content,'$.exclude') IS NOT NULL`).get()?.n, 0);
-  assert.throws(() => db.prepare("UPDATE model_rule_versions SET content='{}' WHERE id=1").run(), /immutable/);
+  assert.throws(() => db.prepare("UPDATE model_rule_versions SET content='{}'").run(), /immutable/);
   assert.throws(() => db.prepare("UPDATE requests SET model_pick=NULL WHERE id='request'").run(), /immutable/);
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
 });
