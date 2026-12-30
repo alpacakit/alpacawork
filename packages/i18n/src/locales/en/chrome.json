@@ -52,7 +52,7 @@
     "restart": "Start over",
     "again": "Try again",
     "phone": "Use it on your phone",
-    "own": "Reuse your settings",
+    "own": "Use the settings in your work",
     "ownFirst": "Create your own project",
     "level": {
       "first": "Beginner",
@@ -73,7 +73,7 @@
     "policyCleared": "Review the rules you registered under “Policy” in Settings.",
     "checksCleared": "The AI goes through your checks every time before handing work over.",
     "modelCleared": "Change the model for each kind of work under “Model assignment” in Settings.",
-    "review": "Looking for what the AI missed yourself?",
+    "review": "Still looking for the AI's mistakes yourself?",
     "reviewLead": "Have a model other than the one that did the work review it before you get it.",
     "reviewCleared": "In this project, a different model reviews the work before it is handed over.",
     "twoModels": "Have two models think separately and combine their ideas (about twice the usage)",
@@ -225,7 +225,7 @@
     "name": {
       "computer": "Ask for one thing",
       "snippet": "Call up text you reuse",
-      "policy": "Have rules remembered",
+      "policy": "Teach it your rules",
       "checks": "Have work checked first",
       "model": "Use the right model",
       "review": "Have another AI review",

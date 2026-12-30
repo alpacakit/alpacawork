@@ -53,7 +53,7 @@
     "restart": "Começar de novo",
     "again": "Testar de novo",
     "phone": "Usar no celular",
-    "own": "Reutilizar as configurações",
+    "own": "Usar as configurações no seu trabalho",
     "ownFirst": "Criar seu próprio projeto",
     "level": {
       "first": "Iniciante",
@@ -233,8 +233,8 @@
     "name": {
       "computer": "Faça o primeiro pedido",
       "snippet": "Reutilize seus textos",
-      "policy": "Faça lembrar das regras",
-      "checks": "Faça conferir antes",
+      "policy": "Ensine suas regras",
+      "checks": "Peça para conferir antes",
       "model": "Use o modelo certo",
       "review": "Peça revisão a outra IA",
       "conversations": "Busque verificações",
@@ -249,7 +249,7 @@
       "model": "Peça que só a pesquisa vá para um modelo rápido.\nAbra as configurações e veja o que mudou.",
       "review": "Peça para registrar na política “outro modelo revisa o trabalho antes da entrega”.\nPeça uma página sem mencionar a revisão.\nLeia no relatório o que a revisão corrigiu.",
       "conversations": "Peça para procurar, nas conversas dos últimos 30 dias com o Claude Code e o Codex neste PC, o que você sempre pede para corrigir.\nEntre as sugestões, escolha o que registrar como verificação.\nVeja que as escolhidas foram registradas.",
-      "automation": "Peça uma automação que traga um resumo toda manhã às 9:00.\nExecute uma vez ali mesmo, sem esperar a manhã.\nLeia o resumo que chega.",
+      "automation": "Peça uma automação que traga um resumo toda manhã às 9h.\nExecute uma vez ali mesmo, sem esperar a manhã.\nLeia o resumo que chega.",
       "analysis": "Peça uma sugestão de melhoria com base nos registros e nas configurações.\nLeia a sugestão.\nVeja na tela de análise para onde foram o tempo e os tokens."
     }
   }

@@ -41,7 +41,7 @@ You can point to a task by its number (such as T12) or by words from its title. 
 | Refresh the model list | `refresh the Codex model list` | — |
 | Change the project policy | `add "use opus for design work" to the project policy` | — |
 | Change the policy for every project | `add "reply briefly" to the global policy` | — |
-| Save a snippet (text called in the input with `;` and its key or first words) | `save "Have another agent review it" as the snippet review` | — |
+| Save a snippet (text called in the input box with `;` and its key or first words) | `save "Have another agent review it" as the snippet review` | — |
 | Update to the latest version | `update to the latest version` | `alpacawork deploy npm:alpacawork` |
 | Stop, start or restart | `restart alpacawork` | `alpacawork stop`, `start`, `restart` |
 | Uninstall | `uninstall alpacawork` | `alpacawork uninstall`, then `npm uninstall -g alpacawork` |
