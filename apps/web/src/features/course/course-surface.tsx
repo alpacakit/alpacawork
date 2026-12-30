@@ -1,5 +1,6 @@
 import { useSyncExternalStore, type CSSProperties } from "react";
 import { columnMeasures } from "@/features/inbox/column-fit";
+import { putWalkthroughAside } from "@/features/guide/guide-state";
 import { defineLazySurface, LazyFailureView, type LazyFailureActions, type LazyModuleFailure } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -32,7 +33,7 @@ function CourseFailure(props: { failure: LazyModuleFailure } & LazyFailureAction
   const { t } = useTranslation("chrome");
   return <aside data-course-pane aria-label={t("howItWorks.button")} style={COURSE_MEASURES} className="surface-list flex w-(--layout-course-w) flex-none flex-col items-center gap-2 p-3">
     <LazyFailureView {...props} />
-    <Button type="button" variant="quiet" data-course-close onClick={closeCourse}>{t("course.close")}</Button>
+    <Button type="button" variant="quiet" data-course-close onClick={() => { putWalkthroughAside(); closeCourse(); }}>{t("course.close")}</Button>
   </aside>;
 }
 

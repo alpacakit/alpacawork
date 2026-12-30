@@ -82,7 +82,9 @@ export function useVoiceInput(field: RefObject<Editor | null>, disabled: boolean
   useEffect(() => {
     if (!enabled || disabled) return;
     const key = (event: KeyboardEvent) => {
-      if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 'm' && !isComposingKey(event) && !appCovered()) {
+      if (event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 'm' && !isComposingKey(event)) {
+        // Under a page a recording can still be ended, not begun.
+        if (appCovered() && !session.current) return;
         event.preventDefault(); latest.current();
       }
     };
