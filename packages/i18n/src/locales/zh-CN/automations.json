@@ -402,7 +402,7 @@
     "pending_other": "{{count, number}} 次调用等待处理",
     "reason": {
       "aborted": "操作已中断",
-      "ai_unavailable": "智能体不可用（设置 → AI）",
+      "ai_unavailable": "智能体不可用（设置 → 智能体）",
       "answered": "目标返回了 HTTP {{status}}",
       "automation_expired": "已过有效期",
       "cancelled": "手动停止",

@@ -420,7 +420,7 @@
     "pending_other": "{{count, number}} calls waiting",
     "reason": {
       "aborted": "The operation was cancelled",
-      "ai_unavailable": "The agent was not available (Settings → AI)",
+      "ai_unavailable": "The agent was not available (Settings → Agents)",
       "answered": "The destination responded with HTTP {{status}}",
       "automation_expired": "Past its end date",
       "cancelled": "Stopped manually",

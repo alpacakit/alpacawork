@@ -196,7 +196,7 @@ test("a server save sends edited agent values with comments and limits, and the 
   expect(limitsOpen()).toBe(false);
   openAdvanced();
   fireEvent.change(parallel(), { target: { value: "4" } });
-  showTab("AI");
+  showTab("Agents");
   fireEvent.change(agentsField(), { target: { value: typed } });
   act(() => useDialogStore.getState().close());
   const confirmation = await screen.findByRole("dialog", { name: "Discard unsaved changes?" });
@@ -249,7 +249,7 @@ test("a relative command serve refuses is shown under that agent's command field
   expect(saveCalls(fetcher)).toHaveLength(1);
 });
 
-test("an agent value refused on a save from General, before the AI tab was ever shown, takes the eye to it there", async () => {
+test("an agent value refused on a save from General, before the Agents tab was ever shown, takes the eye to it there", async () => {
   // A value the screen itself finds wrong, already in the file: saving anything refuses it.
   const fetcher = serverFetch([], [{ ...serverSettings(), agentsText: "agents:\n  claude:\n    adapter: codex\n" }]);
   useDialogStore.getState().open("settings", { tab: "general" });
@@ -258,7 +258,7 @@ test("an agent value refused on a save from General, before the AI tab was ever 
   await waitFor(() => expect(document.getElementById("server-limits")).toBeTruthy());
   fireEvent.change(parallel(), { target: { value: "3" } });
   fireEvent.click(save());
-  await waitFor(() => expect(screen.getByRole("tab", { name: "AI", selected: true })).toBeTruthy());
+  await waitFor(() => expect(screen.getByRole("tab", { name: "Agents", selected: true })).toBeTruthy());
   await waitFor(() => expect(document.activeElement?.closest('[data-agent-name="claude"]')).toBeTruthy());
   expect(saveCalls(fetcher)).toHaveLength(0);
 });
@@ -267,7 +267,7 @@ test("a broken YAML read and a limit below its minimum block saving without drop
   const fetcher = serverFetch([answer(serverSettings())], [{ ...serverSettings(), agentsText: 'agents:\n  codex: *missing\n' }]);
   await openServer("general");
   fireEvent.change(parallel(), { target: { value: '0' } });
-  showTab("AI");
+  showTab("Agents");
   fireEvent.click(save());
   expect(await screen.findByText('Use a whole number of at least 1')).toBeTruthy();
   expect(screen.getByText('Cannot read agents in config.yaml. Fix the file, then choose "Load the latest".')).toBeTruthy();
@@ -279,7 +279,7 @@ test("a server 409 keeps the draft blocked until loading the latest succeeds", a
   const fetcher = serverFetch([refusal(409), answer(serverSettings(SAVED_1))], reads);
   await openServer("general");
   fireEvent.change(parallel(), { target: { value: "3" } });
-  showTab("AI");
+  showTab("Agents");
   fireEvent.click(save());
   await shown().findByText(/Another change conflicts with this one/);
   expect(savable()).toBe(false);
@@ -288,7 +288,7 @@ test("a server 409 keeps the draft blocked until loading the latest succeeds", a
   fireEvent.click(reload);
   const footer = document.querySelector<HTMLElement>("[data-settings-foot]")!;
   await waitFor(() => expect(footer.querySelector("[data-read-failure]")).toBeTruthy());
-  expect(within(shown().getByRole("tabpanel", { name: "AI" })).queryByRole("button", { name: "Retry" })).toBeNull();
+  expect(within(shown().getByRole("tabpanel", { name: "Agents" })).queryByRole("button", { name: "Retry" })).toBeNull();
   expect(within(footer).getAllByRole("button", { name: "Load the latest" })).toEqual([reload]);
   expect(parallel().value).toBe("3");
   expect(savable()).toBe(false);
@@ -359,7 +359,7 @@ test("a failed initial read can be retried while a prior save still needs confir
     // A page reload retains the save attempt, but starts without a settings response.
     queryClient.removeQueries({ queryKey: configKey });
   } });
-  const panel = shown().getByRole("tabpanel", { name: "AI" });
+  const panel = shown().getByRole("tabpanel", { name: "Agents" });
   const retry = await within(panel).findByRole("button", { name: "Retry" });
 
   reads[0] = answer(serverSettings(LATEST));
@@ -403,10 +403,10 @@ test('attachment limit: default, invalid 501 and save 80 MiB', async () => {
   await openServer("general");
   const field = document.getElementById('limit-attachment_mib') as HTMLInputElement;
   expect(field.value).toBe('50');
-  // Saved from the AI tab, the refused limit is shown where it stands: General, its fold open, the field focused.
+  // Saved from the Agents tab, the refused limit is shown where it stands: General, its fold open, the field focused.
   fireEvent.change(field, { target: { value: '501' } });
   fireEvent.click(limitsFold());
-  showTab('AI');
+  showTab('Agents');
   fireEvent.click(save());
   await screen.findByText('Use a whole number from 1 to 500');
   expect(screen.getByRole('tab', { name: 'General', selected: true })).toBeTruthy();
@@ -423,6 +423,21 @@ test('attachment limit: default, invalid 501 and save 80 MiB', async () => {
 const shownFoot = () => within(document.querySelector<HTMLElement>("[data-settings-foot]")!);
 const showTab = (name: string) => fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0, ctrlKey: false });
 const openAdvanced = () => { if (!limitsOpen()) fireEvent.click(limitsFold()); };
+
+test("a tab named in an introduction opens like the tab itself, asking first when a draft would be lost", async () => {
+  serverFetch([]);
+  await openServer();
+  fireEvent.click(screen.getByRole("button", { name: "Model assignment" }));
+  expect(screen.getByRole("tab", { name: "Model assignment", selected: true })).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", { name: "Agents" }));
+  expect(screen.getByRole("tab", { name: "Agents", selected: true })).toBeTruthy();
+  showTab("General");
+  openAdvanced();
+  fireEvent.change(parallel(), { target: { value: "3" } });
+  showTab("Agents");
+  fireEvent.click(screen.getByRole("button", { name: "Model assignment" }));
+  expect(await screen.findByRole("dialog", { name: "Discard unsaved changes?" })).toBeTruthy();
+});
 
 test('while a save is out, departure waits for the answer and the next save sends the returned hash', async () => {
   let answerFirst!: (response: Response) => void;

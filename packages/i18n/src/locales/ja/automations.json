@@ -402,7 +402,7 @@
     "pending_other": "受信待ち {{count, number}}件",
     "reason": {
       "aborted": "操作が中断されました",
-      "ai_unavailable": "エージェントを利用できませんでした（設定 → AI）",
+      "ai_unavailable": "エージェントを利用できませんでした（設定 → エージェント）",
       "answered": "送信先が HTTP {{status}} を返しました",
       "automation_expired": "有効期限を過ぎていました",
       "cancelled": "手動で停止しました",

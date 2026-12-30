@@ -56,7 +56,7 @@ Si no se inicia desde que actualizaste Node.js, ejecuta `alpacawork setup` y pre
 
 ## Los agentes de IA no están disponibles
 
-El estado aparece en “Ajustes de cada agente” de “Configuración → IA”.
+El estado aparece en “Configuración → Agentes”.
 
 - “Requiere iniciar sesión”: ejecuta en una terminal el comando para iniciar sesión.
 

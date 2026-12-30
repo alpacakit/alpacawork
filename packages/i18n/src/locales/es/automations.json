@@ -438,7 +438,7 @@
     "pending_other": "{{count, number}} llamadas en espera",
     "reason": {
       "aborted": "La operación se canceló",
-      "ai_unavailable": "El agente no estaba disponible (Configuración → IA)",
+      "ai_unavailable": "El agente no estaba disponible (Configuración → Agentes)",
       "answered": "El destino devolvió HTTP {{status}}",
       "automation_expired": "Había vencido su plazo de vigencia",
       "cancelled": "Detenida manualmente",
