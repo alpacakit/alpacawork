@@ -24,7 +24,7 @@ class Sight {
   deliverEntries(entries: IntersectionObserverEntry[]) { this.report(entries, this as unknown as IntersectionObserver); }
 }
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); watching = []; options = []; sights = []; observed = []; });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); watching = []; options = []; sights = []; observed = []; });
 
 function Feed({ rows }: { rows: string[] }) {
   const list = useRef<HTMLOListElement>(null);
@@ -251,7 +251,8 @@ test("rows mounted or added within a screen of the reading column are marked nea
   expect(row("near-2").hasAttribute("data-near")).toBe(false);
 });
 
-test("a row is sized only once it was reported on with a box, and a new width takes that back until it is again", async () => {
+test("a row is sized only once it was reported on with a box, and a new width takes that back once it rests", () => {
+  vi.useFakeTimers();
   vi.stubGlobal("IntersectionObserver", Sight);
   let resized = () => {};
   vi.stubGlobal("ResizeObserver", class { constructor(changed: () => void) { resized = changed; } observe() {} unobserve() {} disconnect() {} });
@@ -265,9 +266,12 @@ test("a row is sized only once it was reported on with a box, and a new width ta
   // Only its height changed (a row was added): what was drawn still stands.
   resized();
   expect(sized()).toEqual([true, true]);
+  // While an edge is dragged every frame has another width: the rows are left as they are, and marked anew once after it.
   observed = [];
-  width = 300;
-  resized();
+  for (width of [380, 340, 300]) { resized(); vi.advanceTimersByTime(100); }
+  expect(sized()).toEqual([true, true]);
+  expect(observed).toEqual([]);
+  vi.advanceTimersByTime(100);
   expect(sized()).toEqual([false, false]);
   expect(observed).toEqual(["a", "c"].map(row));
   // With no box there is nothing to keep a height of.

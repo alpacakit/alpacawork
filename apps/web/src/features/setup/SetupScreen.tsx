@@ -165,7 +165,7 @@ function Steps({ steps, current, onPick }: { steps: readonly SetupStep[]; curren
 function Heading({ title, lead }: { title: string; lead?: string }) {
   return <div className="flex animate-welcome flex-col gap-3">
     {/* Beside the settings the column is narrow: a step down keeps a short name such as "First project" on one line. */}
-    <h1 className="m-0 text-display font-semibold [word-break:auto-phrase] min-[60rem]:text-display-compact">{title}</h1>
+    <h1 className="m-0 text-display font-semibold [word-break:auto-phrase] @min-[60rem]/setup:text-display-compact">{title}</h1>
     {/* Phrase breaks with lines of even length: filled line by line, the narrow column left a run of short lines. A
         phrase longer than the line still breaks inside it: the column's width (the settings take 37rem) avoids that beside
         the settings, and a phone, whose full-width lines are long enough, fills them instead of narrowing them to balance. */}
@@ -176,12 +176,12 @@ function Heading({ title, lead }: { title: string; lead?: string }) {
 /** The header, then the step's description on the left and its settings on the right. */
 function Frame({ aside, children }: { aside?: ReactNode; children: ReactNode }) {
   // It stands in the workbench's place (main.tsx), so it keeps clear of the screen's edges itself.
-  return <div data-setup-screen className="screen-cover min-h-dvh surface-page text-ink">
+  return <div data-setup-screen className="@container/setup screen-cover min-h-dvh surface-page text-ink">
     <header className="flex flex-wrap items-center justify-between gap-3 px-8 py-4 narrow:px-4 narrow:py-3">
       <span className="inline-flex items-center gap-2 text-lg font-semibold">
         <img src={logo} alt="" className="size-7" />alpacawork</span>
     </header>
-    <main className="mx-auto grid w-full max-w-272 grid-cols-[minmax(16rem,1fr)_minmax(0,37rem)] items-start gap-8 px-8 py-8 max-[60rem]:grid-cols-1 max-[60rem]:gap-6 narrow:px-4 narrow:pt-4">
+    <main className="mx-auto grid w-full max-w-272 grid-cols-[minmax(16rem,1fr)_minmax(0,37rem)] items-start gap-8 px-8 py-8 @max-[60rem]/setup:grid-cols-1 @max-[60rem]/setup:gap-6 narrow:px-4 narrow:pt-4">
       <div className="flex min-w-0 flex-col gap-8 narrow:gap-6">{aside}</div>
       <section className="pane-dialog min-w-0 rounded-surface border-hairline border-lit-line surface-raised p-pane">{children}</section>
     </main>
