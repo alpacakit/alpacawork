@@ -225,3 +225,28 @@ test("only a message about the practice project counts as a guide's request: one
   expect([await after("P2（Mine） Fix the menu"), await after("Fix the menu"), await after(`P100（${SAMPLE_PROJECT_NAME}） Register a snippet`)]).toEqual([false, false, true]);
   act(() => useViewStore.getState().setProject(null));
 });
+
+test("a message that names no project counts by the project it was sent from, also once the conversation holds it", { timeout: 20_000 }, async () => {
+  await import("../src/features/guide/Guide");
+  const snippet = guideStage(GUIDES.find(guide => guide.id === "snippet")!), at = Date.now(), words = "Register a snippet";
+  const talk = (turns: object[]) => act(() => setConversationState({ conversation: { id: "c1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: false, turns: turns as never } }));
+  const settle = () => act(() => new Promise(resolve => setTimeout(resolve, 400)));
+  const sentFrom = async (project: string) => {
+    act(() => useViewStore.getState().setProject("P100"));
+    act(() => snippet.set({ stage: "started", at, seen: ["snippet-intro"], cursor: "snippet-ask", known: [] }));
+    const { unmount } = render(<TestWorkspace data={practice()}><GuideHost /></TestWorkspace>);
+    talk([]);
+    act(() => useDraftStore.setState({ entries: { [draftKey("/fixture", "coordinator", "send:m2")]: { status: "editing", values: {
+      requestId: "m2", stage: "posted", last: "ask", at: new Date(at + 1000).toISOString(), seenProject: project,
+      doc: JSON.stringify(textDocument(words)), submitted: JSON.stringify({ conversationId: "c1", text: words, attachments: [] }) } } } }));
+    await settle();
+    // Taken in: the device's own record of it goes, and the conversation does not say where it was sent from.
+    act(() => useDraftStore.setState({ entries: {} }));
+    talk([{ id: "m2", at: new Date(at + 1000).toISOString(), ask: words, attachments: [], status: "running", waiting: false, answer: null, seen: true, answeredAt: null, error: null, result: null }]);
+    await settle();
+    unmount();
+    return !!(snippet.get() as { sent?: true }).sent;
+  };
+  expect([await sentFrom("P2"), await sentFrom("P100")]).toEqual([false, true]);
+  act(() => useViewStore.getState().setProject(null));
+});

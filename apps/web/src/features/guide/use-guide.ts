@@ -383,10 +383,14 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   if (!open && opened?.state === "doing") open = "working";
   const { root, turns, sending } = useCoordinatorTurns();
   const soon = sending.length > 0;
-  // Gone through in the practice project, only what is about it, or a Task of it, is the guide's to send.
+  // Gone through in the practice project, only what is about it, or a Task of it, is the guide's to send. What names no
+  // project or Task (the person can take the label off) is about the project it is written in or sent from (`from`).
   const practised = !!guide.practice;
-  const about = useCallback((doc: Document) => !practised || [...taskReferencesIn(doc, [])]
-    .some(id => id === practice || !!practice && index.byId.get(id)?.projectId === practice), [practised, practice, index]);
+  const about = useCallback((doc: Document, from: string | null) => {
+    if (!practised) return true;
+    const named = [...taskReferencesIn(doc, [])];
+    return !!practice && (named.length ? named.some(id => id === practice || index.byId.get(id)?.projectId === practice) : from === practice);
+  }, [practised, practice, index]);
   // What the input holds now: anything to send (foundDraft), and a label.
   const draftKey = useInputDraftKey();
   const introAt = !apart && stage.stage === "started" && stage.intro ? stage.at : null;
@@ -399,7 +403,7 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
     const same = foundDraft(stage, values.doc ?? "", baseline)?.same ?? false;
     const asked = guideAsked(values, current);
     return {
-      drafting: hasContent(current) && (asked === guide.id || !same && about(current)) && !CHOOSING.test(serialize(current)),
+      drafting: hasContent(current) && (asked === guide.id || !same && about(current, inView)) && !CHOOSING.test(serialize(current)),
       theirs: holdsTheirs(values),
       asked,
     };
@@ -409,10 +413,15 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   // Read only while a step left reads it (stepsLeft).
   const pushOffHere = usePushOff(guide, reads.has("push"));
   const since = stage.stage === "started" ? stage.at : null;
-  const ours = useMemo(() => new Set(since === null ? [] : [
-    ...turns.filter(turn => Date.parse(turn.at) >= since && about(textDocument(turn.ask ?? ""))).map(turn => turn.id),
-    ...sending.filter(id => { const item = outgoingItem(useDraftStore.getState().entries, root, id); return !!item && about(item.doc); }),
-  ]), [since, turns, sending, root, about]);
+  // The conversation does not say where a message was sent from: what was the guide's while being sent stays so there.
+  const sentHere = useRef<ReadonlySet<string>>(new Set());
+  const ours = useMemo(() => {
+    if (since === null) return new Set<string>();
+    const going = sending.filter(id => { const item = outgoingItem(useDraftStore.getState().entries, root, id); return !!item && about(item.doc, item.project); });
+    if (going.some(id => !sentHere.current.has(id))) sentHere.current = new Set([...sentHere.current, ...going]);
+    return new Set([...going, ...turns.filter(turn => Date.parse(turn.at) >= since
+      && (sentHere.current.has(turn.id) || about(textDocument(turn.ask ?? ""), null))).map(turn => turn.id)]);
+  }, [since, turns, sending, root, about]);
   const coordinator = coordinatorFacts({ since, turns, sending, ours: id => ours.has(id) });
   const sent = coordinator.sent || !!stage.sent;
   const finished = useFinishedSince(sent ? stage.at : null, guide.practice && practice);

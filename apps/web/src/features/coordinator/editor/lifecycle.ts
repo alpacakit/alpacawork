@@ -168,13 +168,12 @@ const THEIRS = ['doc', 'phase', 'attachments', 'readerDraftTask', 'readerDraftTu
 /**
  * A whole request in the input, noted as `by`'s: it takes the place of what is there. An example or an earlier request
  * is simply replaced; the person's own, files and all, is handed back to be set aside (`aside`, added after what is set
- * aside already). It goes where the screen is: after the labels the screen put there, or that of `project`, the one in
- * view, where the draft was the person's or the screen has moved on since; noted as seen, so that it is not seeded over.
+ * aside already). It is about `project`, the one in view, and always says so, whatever labels the input held or had
+ * lost; noted as seen, so that it is not seeded over. With no project in view it keeps the labels the screen put there.
  */
 export function replaced(values: Values, line: Document['content'][number], by: string, setAside: Values | null, project: TaskSeed | null): { values: Values; aside: Values | null } {
   const put = (base: Values): Values => {
-    const moved = !!project && (written(values) || values.seenProject !== project.id);
-    const next = alone(moved ? { ...base, seenProject: project.id } : base, line, moved ? [taskLabel(project)] : screenLabels(values));
+    const next = project ? alone({ ...base, seenProject: project.id }, line, [taskLabel(project)]) : alone(base, line, screenLabels(values));
     return swappedIn({ ...next, asked: JSON.stringify([by, draftDocument(next)] satisfies Asked) });
   };
   if (!held(values)) return { values: put(values), aside: setAside };

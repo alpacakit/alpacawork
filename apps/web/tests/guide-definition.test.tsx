@@ -552,11 +552,16 @@ test("a request put in whole is not the person's own while it reads as put in, a
   const sample = { id: "P100", title: SAMPLE_PROJECT_NAME }, mine = { id: "P2", title: "Mine" };
   const about = { ...own, doc: JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [taskLabel(mine), { type: "text", text: " Agenda" }] }] }), seenProject: "P2" };
   const seeded = observed({ doc: JSON.stringify(emptyDocument()), phase: "prepared" }, { panel: null, project: mine })!;
-  for (const before of [about, { ...about, seenProject: "P100" }, seeded]) {
+  // Nor does it matter what the input shows of the screen: the label taken off and the words sent, or a Task of theirs open in the panel.
+  const unlabelled = afterSend({ ...about, seenProject: "P100" }, emptyDocument());
+  const panel = observed({ doc: JSON.stringify(emptyDocument()), phase: "prepared", seenProject: "P100" }, { panel: { id: "T9", title: "Theirs" }, project: sample })!;
+  expect([...taskReferencesIn(draftDocument(panel), [])]).toEqual(["T9"]);
+  for (const before of [about, { ...about, seenProject: "P100" }, seeded, unlabelled]) {
     const addressed = replaced(before, line("Register a check"), "checks", null, sample).values;
     expect([...taskReferencesIn(draftDocument(addressed), [])]).toEqual(["P100"]);
     expect(observed(addressed, { panel: null, project: sample })).toBeNull();
   }
+  expect([...taskReferencesIn(draftDocument(replaced(panel, line("Register a check"), "checks", null, sample).values), [])]).toEqual(["P100"]);
   // The next request takes an unchanged one's place; with a file added to it, the file alone is the person's.
   expect(replaced(takenBack, line("Register a policy"), "policy", aside, null).aside).toEqual(aside);
   expect(serialize(draftDocument(replaced({ ...takenBack, ...files }, line("Register a policy"), "policy", null, null).aside!))).toBe("");
