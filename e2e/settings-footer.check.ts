@@ -7,7 +7,7 @@ import { test, expect, open } from './fixtures.ts';
 test.use({ isolated: true });
 
 /** Opens the settings where they start, on General, whose Advanced options stand open. */
-async function openAdvancedOptions(page: Page) {
+async function openGeneral(page: Page) {
   await page.keyboard.press('Control+,');
   await expect(page.locator('#limit-attachment_mib')).toBeVisible();
 }
@@ -18,7 +18,7 @@ const foot = (page: Page) => page.locator('[data-settings-foot]');
 test("the settings' foot says what is saved, and its buttons do what they say: discard, save, and a refused save", async ({ page, runtime }) => {
   await page.setViewportSize({ width: 1280, height: 720 });
   await open(page, runtime);
-  await openAdvancedOptions(page);
+  await openGeneral(page);
   const status = foot(page).getByRole('status');
   const discard = foot(page).getByRole('button', { name: 'Discard changes' }), save = foot(page).getByRole('button', { name: 'Save', exact: true });
   // Most of General applies at once, so its foot stands only while a limit waits to be saved.
@@ -83,7 +83,7 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
 test('departing from a dirty settings editor confirms and only an explicit discard loses the draft', async ({ page, runtime }) => {
   await page.setViewportSize({ width: 390, height: 800 });
   await open(page, runtime);
-  await openAdvancedOptions(page);
+  await openGeneral(page);
   const settings = page.getByRole('region', { name: 'Settings', exact: true });
   const ask = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
   const attachment = page.locator('#limit-attachment_mib');
@@ -107,7 +107,7 @@ test('departing from a dirty settings editor confirms and only an explicit disca
   await ask.getByRole('button', { name: 'Discard changes' }).click();
   await expect(settings).toHaveCount(0);
 
-  await openAdvancedOptions(page);
+  await openGeneral(page);
   await expect(attachment).toHaveValue(before);
   await page.getByRole('tab', { name: 'Snippets' }).click();
   await page.locator('[data-add-snippet]').click();

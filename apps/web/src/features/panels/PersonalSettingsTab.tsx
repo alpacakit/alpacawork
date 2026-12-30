@@ -172,10 +172,10 @@ function DesktopConnectionRow() {
 }
 
 /**
- * General, in five groups: how the screen looks, the ways to learn it, how every project's agents and automations
- * behave unless the project decides otherwise, what is sent by itself, and this server
- * (the desktop app's connection, then what the dialog adds, `children`: its folder, environment file and version). The
- * dialog also gives `advanced`, the section of the server's limits.
+ * General, in six groups: how the screen looks, the ways to learn it, how every project's agents and automations
+ * behave unless the project decides otherwise, what is sent by itself, the server's limits (`advanced`, given by the
+ * dialog, whose draft holds them), and the rest: the desktop app's connection, then what the dialog adds (`children`:
+ * its folder, environment file and version).
  */
 export function GeneralSettingsTab({ advanced, children }: { advanced?: ReactNode; children?: ReactNode }) {
   const { t } = useTranslation('panels');
