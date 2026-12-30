@@ -47,7 +47,7 @@ export function Welcome() {
  * How work goes, in three small pictures joined by arrows, each with a few words under it: a request is sent from
  * the input; AIs split the work and do it at once; what needs the person comes under Awaiting review. One example goes
  * through all three, in the shapes the screen has. Side by side in a wide column, one under
- * another in a narrow column (the picture left of its words). The words say what the pictures show, so the pictures are
+ * another in a narrow column (the picture left of its words, narrower where the words would break mid-phrase). The words say what the pictures show, so the pictures are
  * hidden from a screen reader; the words are read in order.
  */
 function WorkPicture() {
@@ -60,8 +60,8 @@ function WorkPicture() {
   return <ol data-welcome-picture className="m-0 mt-8 flex list-none items-start justify-center gap-2 p-0 @max-[40rem]/welcome:mt-4 @max-[40rem]/welcome:flex-col @max-[40rem]/welcome:items-stretch @max-[40rem]/welcome:gap-1">
     {parts.map((part, at) => <li key={part.name} data-welcome-picture-part={part.name} className="contents">
       {/* The arrow centres on the pictures it joins: a box as high as they are in a wide column, as wide as they are in a narrow one. */}
-      {at > 0 && <span className={`flex ${PICTURE_HEIGHT} flex-none items-center @max-[40rem]/welcome:h-auto @max-[40rem]/welcome:w-38 @max-[40rem]/welcome:justify-center`}><Icon name="arrowRight" aria-hidden="true" className="size-4 text-soft @max-[40rem]/welcome:rotate-90" /></span>}
-      <div className="flex max-w-56 flex-1 flex-col items-center gap-2 text-center @max-[40rem]/welcome:max-w-none @max-[40rem]/welcome:flex-row @max-[40rem]/welcome:gap-4 @max-[40rem]/welcome:text-left">
+      {at > 0 && <span className={`flex ${PICTURE_HEIGHT} flex-none items-center @max-[40rem]/welcome:h-auto @max-[40rem]/welcome:w-38 @max-[40rem]/welcome:justify-center @max-[19rem]/welcome:w-32`}><Icon name="arrowRight" aria-hidden="true" className="size-4 text-soft @max-[40rem]/welcome:rotate-90" /></span>}
+      <div className="flex max-w-56 flex-1 flex-col items-center gap-2 text-center @max-[40rem]/welcome:max-w-none @max-[40rem]/welcome:flex-row @max-[40rem]/welcome:gap-4 @max-[40rem]/welcome:text-left @max-[19rem]/welcome:gap-3">
         {part.picture}
         <span className="text-sm text-ink"><Sentences words={part.words} /></span>
       </div>
@@ -71,7 +71,7 @@ function WorkPicture() {
 
 const PICTURE_HEIGHT = "h-24";
 function Picture({ children }: { children: ReactNode }) {
-  return <div aria-hidden="true" className={cn(PICTURE_HEIGHT, "flex w-38 flex-none flex-col justify-center gap-1 text-left text-xs")}>{children}</div>;
+  return <div aria-hidden="true" className={cn(PICTURE_HEIGHT, "flex w-38 flex-none flex-col justify-center gap-1 text-left text-xs @max-[19rem]/welcome:w-32")}>{children}</div>;
 }
 const ROW = "flex items-center gap-1.5 rounded-control border px-2 py-1";
 
@@ -79,14 +79,14 @@ const ROW = "flex items-center gap-1.5 rounded-control border px-2 py-1";
 function SendPicture() {
   const { t } = useTranslation("tree");
   return <Picture><span className={cn(ROW, "border-soft bg-surface py-2")}>
-    <span className="min-w-0 flex-1">{t("welcome.picture.request")}</span><Icon name="plane" className="size-3.5 flex-none text-muted" /></span></Picture>;
+    <span className="min-w-0 flex-1"><Sentences words={t("welcome.picture.request")} /></span><Icon name="plane" className="size-3.5 flex-none text-muted" /></span></Picture>;
 }
 
 /** The work it was split into, each part being done by an AI. */
 function SplitPicture() {
   const { t } = useTranslation("tree");
   return <Picture>{[t("welcome.picture.research"), t("welcome.picture.write"), t("welcome.picture.design")].map(part =>
-    <span key={part} className={cn(ROW, "border-line bg-surface")}><Icon name="doing" className="size-3.5 flex-none text-working" />{part}</span>)}</Picture>;
+    <span key={part} className={cn(ROW, "border-line bg-surface")}><Icon name="doing" className="size-3.5 flex-none text-working" /><span className="min-w-0"><Sentences words={part} /></span></span>)}</Picture>;
 }
 
 /** Awaiting review, with the result in the colour of the person's turn. */
@@ -94,5 +94,5 @@ function ListedPicture() {
   const { t } = useTranslation("tree");
   return <Picture>
     <span className="text-muted">{reviewTab(t as TFunction)}</span>
-    <span className={cn(ROW, "border-turn bg-turn-wash py-2")}><span className="size-1.5 flex-none rounded-full bg-turn" />{t("welcome.picture.result")}</span></Picture>;
+    <span className={cn(ROW, "border-turn bg-turn-wash py-2")}><span className="size-1.5 flex-none rounded-full bg-turn" /><span className="min-w-0"><Sentences words={t("welcome.picture.result")} /></span></span></Picture>;
 }
