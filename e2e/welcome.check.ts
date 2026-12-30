@@ -27,7 +27,8 @@ test("the tutorial stays when its exit is cancelled, and once put aside it waits
   await page.locator('[data-bar-menu-settings]').click();
   await page.getByRole("tab", { name: "General", exact: true }).click();
   await page.locator('button[aria-describedby="setting-guide-label"]').click();
-  await page.locator('[data-how-to-row="computer"]').getByRole("button", { name: "Try", exact: true }).click();
+  await page.locator('[data-course-item="computer"]').click();
+  await page.locator("[data-course-page]").getByRole("button", { name: "Try", exact: true }).click();
   const balloon = page.locator('[data-guide-balloon="send"]');
   const exit = page.getByRole("dialog");
   await balloon.locator("[data-guide-close]").click();
