@@ -48,14 +48,14 @@ alpacawork 通过官方 Antigravity CLI 的无界面模式运行，符合 [Antig
 
 要让 Antigravity 找到 alpacawork 技能，请将 `~/.agents/skills` 的绝对路径添加到 `~/.gemini/config/skills.json` 的 `entries` 中。参见 [Google 配置示例](https://antigravity.google/docs/customization-discovery?tab=cli#share-customizations-across-projects)。
 
-在“设置 → 智能体”中启用要使用的 AI，然后按“保存”。想按工作区分使用时，写进准则（“实现用 Codex，检查用 Claude Code”）。
+在“设置 → 智能体”中启用要使用的 AI，然后按“保存”。如果“设置 → 模型分配”的“负责人和成员的默认模型”中已选了模型，则只会使用那些模型，因此也要在那里添加新 AI 的模型。想按工作区分使用时，写进准则（“实现用 Codex，检查用 Claude Code”）。
 
 如果提供商要求登录，请在服务器电脑上启动 OpenCode 2 并使用 `/connect`。OpenCode 会使用其配置的模型，也可以在 alpacawork 中指定 `provider/model`。追加 `#变体名` 即可选择模型变体。OpenCode 遵循其[工具权限设置](https://opencode.ai/docs/permissions/)，并在运行时拒绝需要确认的操作。
 
-连接 OpenCode Go 后，打开“设置 → 智能体”，打开 `opencode` 一行，用“添加模型”加入下面两个模型并保存。然后打开“设置 → 模型分配”，在下面各行中的 OpenCode 项里选择对应的值并保存。
+连接 OpenCode Go 后，打开“设置 → 智能体”，打开 `opencode` 一行，用“添加模型”加入下面两个模型并保存。然后打开“设置 → 模型分配”，在下面两处分别添加对应的模型并保存。
 
-- **默认** — `opencode-go/glm-5.3#high`
-- **协调员 AI** — `opencode-go/glm-5.3-flash#low`
+- **负责人和成员的默认模型** — `opencode-go/glm-5.3#high`
+- **协调员** — `opencode-go/glm-5.3-flash#low`
 
 如果只想在其他 AI 不可用时使用 OpenCode，请将其放在它们之后。OpenCode Go 的用量耗尽时，OpenCode 的运行会以失败结束，工作不会交给下一个 AI。可以在 `config.yaml` 中添加 OpenCode 配置和可用模型。在设置中为每种角色选择顺序和模型。[OpenCode Go 配置示例](../opencode-go.yaml)
 
@@ -65,7 +65,7 @@ AI 的套餐和设置，直接沿用你现有的。费用也按套餐计算。
 
 ## 选择模型
 
-输入框的发送按钮旁边显示负责对接的 AI 所用的模型（例如 `opus(low)`）。点按它，再点按齿轮，会打开“设置 → 模型分配”中的“协调员 AI”，在那里选择这个 AI，以及它不可用时接着使用的 AI。任务使用的 AI、模型及其顺序在同一画面的“模型表”（含“默认”）中设置。只想让某项工作换用其他模型时，写在委托或准则里（“这项工作用 opus 来做”）。因用量上限或容量不足而换成下一个 AI 的对话，会继续由该 AI 接着进行。要换回第 1 个 AI，请按“清空对话”，或在设置中更改那一行。
+输入框的发送按钮旁边显示负责对接的 AI 所用的模型（例如 `opus(low)`）。点按它，再点按齿轮，会打开“设置 → 模型分配”中的“协调员”，在那里选择这个 AI，以及它不可用时接着使用的 AI。任务使用的模型及其顺序在同一画面的“负责人和成员的默认模型”中设置。要按工作种类更换时，在“按工作设置模型”中设置。只想让某项工作换用其他模型时，写在委托或准则里（“这项工作用 opus 来做”）。因用量上限或容量不足而换成下一个 AI 的对话，会继续由该 AI 接着进行。要换回第 1 个 AI，请按“清空对话”，或在设置中更改那一行。
 
 可用的模型和选项在“设置 → 智能体”中配置。对于从列表选择模型的 AI（Claude Code、Codex、Antigravity、Grok Build），打开该行，在“模型”列表中启用要使用的模型，选择“默认选中的模型”，然后按“保存”（按“更新”可获取最新列表）。如需手动编辑列表，请按“复制并编辑”：会弹出确认框，在其中再按“复制并编辑”后会保留原 AI 继续随列表更新，并创建一个可手动编辑的自定义副本。对于自由填写模型的 AI（GitHub Copilot、pi、OpenCode 以及自定义 AI），在“添加模型”中填写模型名，按“添加”，再按“保存”。
 

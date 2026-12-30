@@ -31,7 +31,7 @@ test('coordinator attachments survive reload, open in its viewer and reach the a
   await expect(card(page).locator('[data-attachment-state=saved]')).toHaveCount(2);
   const sent = coordinatorMessage(page);
   // The keys send nothing until the reloaded screen knows the AI the message goes to, which it then shows.
-  await expect(card(page).getByRole('button', { name: /^Coordinator AI: / })).toBeVisible();
+  await expect(card(page).getByRole('button', { name: /^Coordinator: / })).toBeVisible();
   // Focusing swaps the reloaded input's light stand-in for the editor; keys pressed during the swap are lost.
   await input(page).press('End');
   await expect(input(page)).toHaveClass(/ProseMirror/);
@@ -69,7 +69,7 @@ test('an SVG shows as a picture before and after it is sent, and nothing written
     await expect(card(page).locator('[data-attachment-state=saved]')).toHaveCount(1);
     await expect.poll(async () => centre(await card(page).locator('[data-attachment=drawing\\.svg] img').screenshot())).toEqual(green);
     const sent = coordinatorMessage(page);
-    await expect(card(page).getByRole('button', { name: /^Coordinator AI: / })).toBeVisible();
+    await expect(card(page).getByRole('button', { name: /^Coordinator: / })).toBeVisible();
     await card(page).locator('[data-ask-send]').click();
     const { id } = await coordinatorCompleted(page, runtime, await sent);
     const served = page.locator(`[data-coordinator-panel] [data-coordinator-message="${id}"]:not([data-coordinator-local]) [data-coordinator-files] img`);

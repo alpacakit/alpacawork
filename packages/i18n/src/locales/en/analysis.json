@@ -221,7 +221,7 @@
       "activity": "Tasks accepted or stopped on each day. All recorded days are shown, whatever period is chosen.",
       "cost": "Tokens at each model's price (yours from the settings, otherwise the public one). Reviews can be told apart from December 4; before that they count under \"Members (other work)\".",
       "modelCost": "Every AI started in the period. It includes tasks not accepted yet.",
-      "rules": "Launches since the current rule took effect, on the model it names. Open a row to also see the models a request named.",
+      "rules": "Launches since the current model assignment took effect, on the model it names. Open a row to also see the models a request named.",
       "models": "Each task counts for the model that produced the most output, reviews aside.",
       "costlyFixes": "Spent from the first NG to the last verdict.",
       "reasons": "Reasons recorded when a result was fixed or redone. One result can have several.",
@@ -381,7 +381,7 @@
       "activity": "Tasks finished by day",
       "cost": "Cost of accepted tasks",
       "modelCost": "Cost by model",
-      "rules": "Results of the current model rules",
+      "rules": "Results of the current model assignment",
       "models": "Model comparison",
       "reviewers": "Reviewer model comparison",
       "skillUse": "With and without the skill",
@@ -677,7 +677,7 @@
     "any": "All",
     "search": "Search",
     "noChoice": "Nothing found",
-    "sinceRule": "After the model rules changed on {{at}}",
+    "sinceRule": "After the model assignment changed on {{at}}",
     "dotSize": "Dot size: tasks",
     "times": "×",
     "quality": "Quality",
@@ -699,8 +699,8 @@
     "costlyTasks": "Costliest tasks",
     "of_one": "{{count}} task",
     "of_other": "{{count}} tasks",
-    "afterRules_one": "After the model rules changed ({{at}}): {{count}} task, {{share}}, {{cost}}",
-    "afterRules_other": "After the model rules changed ({{at}}): {{count}} tasks, {{share}}, {{cost}}",
+    "afterRules_one": "After the model assignment changed ({{at}}): {{count}} task, {{share}}, {{cost}}",
+    "afterRules_other": "After the model assignment changed ({{at}}): {{count}} tasks, {{share}}, {{cost}}",
     "few_one": "{{count}} model with fewer than 10 tasks",
     "few_other": "{{count}} models with fewer than 10 tasks",
     "filter": {
@@ -746,7 +746,7 @@
     "unclear": "No clear difference",
     "baseNote_one": "{{count}} task compared · baseline: {{model}}",
     "baseNote_other": "{{count}} tasks compared · baseline: {{model}}",
-    "checkOnly": "While a check is chosen, the results of the model rules and the breakdown by model are not shown.",
+    "checkOnly": "While a check is chosen, the results of the model assignment and the breakdown by model are not shown.",
     "openRow": "Open its row in the table",
     "members": "Members",
     "roleWhole": {
@@ -764,7 +764,7 @@
     "order": "{{first}} (if unavailable: {{others}})",
     "join": ", ",
     "onlySize": "Only the work size filter applies to this table.",
-    "changes": "See model rule changes in the Changes tab",
+    "changes": "See model assignment changes in the Changes tab",
     "costOne": "Cost per launch (median)",
     "named": "Named in the request",
     "tasks_one": "{{count}} task",
@@ -773,7 +773,7 @@
     "whole": "Whole period",
     "before": "Before the change",
     "unused": "Requests fixed or not used",
-    "settings": "Open the model rules"
+    "settings": "Open model assignment"
   },
   "skills": {
     "used": "Used",
@@ -820,7 +820,7 @@
       "check": "Check",
       "automation": "Automation",
       "skill": "Skill",
-      "model-rule": "Model rules"
+      "model-rule": "Model assignment"
     },
     "edits_one": "{{count}} edit compared",
     "edits_other": "{{count}} edits compared together",

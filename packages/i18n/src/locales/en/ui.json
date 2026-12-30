@@ -11,8 +11,8 @@
   "clearSearch": "Clear search",
   "coordinatorCard": {
     "ai": {
-      "label": "Coordinator AI: {{ai}}.",
-      "none": "No coordinator AI is set, so nothing can be sent.",
+      "label": "Coordinator: {{ai}}.",
+      "none": "No model is set for the coordinator, so nothing can be sent.",
       "settings": "Open the AI settings",
       "setUp": "Set up AI"
     },
@@ -51,7 +51,7 @@
       "waiting": "Shows after the next reply"
     },
     "conversationChanged": "The conversation changed",
-    "coordinatorAiChanged": "Not sent: the coordinator AI changed. Check the skills, then send again.",
+    "coordinatorAiChanged": "Not sent: the coordinator's model changed. Check the skills, then send again.",
     "copyAnswer": "Copy reply",
     "deliveryRefused": "The agent could not take the message. It remains queued.",
     "done": "Complete task",

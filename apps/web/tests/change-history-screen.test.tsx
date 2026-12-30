@@ -1420,7 +1420,7 @@ describe("ChangeHistoryFace screen behavior", () => {
       </TestWorkspace>,
     );
     await waitFor(() => expect(document.querySelector('[data-change-line="201"]')).toBeTruthy());
-    expect(document.querySelector('[data-change-line="204"]')?.textContent).toContain("Model rules updated");
+    expect(document.querySelector('[data-change-line="204"]')?.textContent).toContain("Model assignment updated");
     // Reasons stay out of the timeline rows.
     expect(document.querySelector("[data-change-timeline-scroll]")?.textContent).not.toContain("Keep the old procedure");
 
@@ -1450,7 +1450,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(modelDetail.textContent).toContain("Prefer Japanese review");
     // The work row is named, not shown as its internal ID.
     expect(modelDetail.querySelector("[data-change-applies-to]")?.textContent).toBe("Project Alpha › Release review");
-    expect(modelDetail.querySelector('[data-change-diff-row="modelOrder"]')?.textContent).toContain("AIs to use");
+    expect(modelDetail.querySelector('[data-change-diff-row="modelOrder"]')?.textContent).toContain("Models to use");
     expect(modelDetail.querySelector('[data-change-restore-undo="204"]')).toBeNull();
     fireEvent.click(modelDetail.querySelector('[data-change-open-target="204"]')!);
     expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: "P1", tab: "models" });

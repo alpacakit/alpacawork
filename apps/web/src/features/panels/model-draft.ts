@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import {
   modelRuleId,
-  modelExclusionMatches,
   modelExpirySchema,
   modelOrderKey,
   modelWorkOrderStages,
@@ -10,7 +9,6 @@ import {
   modelRuleOrderSchema,
   modelRuleRowSchema,
   restoredModelContent,
-  type ModelExclusion,
   type ModelOrderKey,
   type ModelRowKey,
   type ModelRuleEdit,
@@ -22,7 +20,7 @@ import {
   type ModelRuleRow,
   type ModelAvailability,
 } from '@alpacawork/contract';
-import { activeStackRows, launched, readStack, repeatedRow, savedStackRows, sharedRows, stackIssues, syncAiStacks, withGiven, writeStack, type StackRowDraft } from './ai-stack-draft';
+import { activeStackRows, launched, pinRows, readStack, repeatedRow, sharedRows, stackIssues, syncAiStacks, withGiven, writeStack, type StackRowDraft } from './ai-stack-draft';
 import type { AgentDraft } from './agent-settings-draft';
 
 const saveRefusalDetail = z.discriminatedUnion('kind', [
@@ -33,29 +31,24 @@ const saveRefusalDetail = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('duplicate_work_name'), row: modelRuleKeySchema.optional() }),
   z.object({ kind: z.literal('invalid_work_parent') }),
   z.object({ kind: z.literal('work_parent_changed') }),
-  z.object({ kind: z.literal('no_launch_candidates') }),
+  z.object({ kind: z.literal('unavailable_models'), models: z.array(z.object({ agent: z.string() })) }),
+  z.object({ kind: z.literal('no_launch_candidates'), availability: z.object({
+    invalid: z.array(z.object({ agent: z.string() })), candidates: z.array(z.object({ agent: z.string() })) }) }),
 ]);
 export type ModelSaveRefusal = z.infer<typeof saveRefusalDetail> & { key?: ModelRuleKey };
 
-export function parseModelSaveRefusal(detail: unknown): ModelSaveRefusal | undefined {
-  if (detail && typeof detail === 'object' && 'detail' in detail) {
-    const wrapped = detail as { key?: unknown; detail?: unknown };
-    const inner = saveRefusalDetail.safeParse(wrapped.detail);
-    const key = modelRuleKeySchema.safeParse(wrapped.key);
-    return inner.success ? { ...inner.data, ...(key.success && { key: key.data }) } : undefined;
-  }
-  const direct = saveRefusalDetail.safeParse(detail);
-  return direct.success ? direct.data : undefined;
+/** `only`: the one rule sent, which a refusal of a lone rule does not name. */
+export function parseModelSaveRefusal(detail: unknown, only?: ModelRuleKey): ModelSaveRefusal | undefined {
+  const wrapped = z.object({ key: modelRuleKeySchema, detail: z.unknown() }).safeParse(detail);
+  const refusal = saveRefusalDetail.safeParse(wrapped.success ? wrapped.data.detail : detail);
+  const key = wrapped.success ? wrapped.data.key : only;
+  return refusal.success ? { ...refusal.data, ...(key && { key }) } : undefined;
 }
 
 export type Scope = string | null;
 export const rootOrder = (key: ModelOrderKey) => !key.project && !key.work;
-
-/** Whether an order's exclusions keep one of its AIs from being used, given the values it would run with. */
-export function excludes(rules: ModelExclusion[], row: StackRowDraft, agents: AgentDraft[]) {
-  const effective = launched(agents, row);
-  return !!effective && rules.some(rule => modelExclusionMatches(rule, row.agent, effective));
-}
+/** The order owners and members start from. Nothing follows it: it runs only on the AIs it lists. */
+export const defaultOrder = (key: ModelOrderKey) => !key.work && !key.coordinator;
 
 type ListingView = ModelRuleView & { availability?: ModelAvailability | null };
 type Common = { base?: ListingView; restore?: number; localWork?: string };
@@ -114,7 +107,7 @@ export function modelTable(rows: ListingView[], drafts: Map<string, Draft>, scop
     return row && 'order' in row ? row : draftOf(key);
   };
   const defaultKey = modelOrderKey(null);
-  const automaticRows = syncAiStacks({ aiStack: [], coordinatorAiStack: [] }, agents).aiStack;
+  const enabledRows = pinRows(syncAiStacks({ aiStack: [], coordinatorAiStack: [] }, agents).aiStack);
   const stages = (key: ModelOrderKey) => {
     const parent = key.work ? definition(key.work)?.definition.parent : null;
     const workStages = modelWorkOrderStages(key.project, key.work, key.target, parent ?? null).map(stage => stage.key);
@@ -126,8 +119,8 @@ export function modelTable(rows: ListingView[], drafts: Map<string, Draft>, scop
       if (skip && modelRuleId(match) === modelRuleId(skip)) continue;
       const found = orders.find(row => modelRuleId(row.key) === modelRuleId(match));
       if (found) return rootOrder(match) && !match.coordinator && !found.fixed && !found.rows.length
-        ? { ...found, rows: automaticRows } : found;
-      if (modelRuleId(match) === modelRuleId(defaultKey)) return { ...draftOf(defaultKey), rows: automaticRows };
+        ? { ...found, rows: enabledRows } : found;
+      if (modelRuleId(match) === modelRuleId(defaultKey)) return { ...draftOf(defaultKey), rows: enabledRows };
     }
   };
   /** An order as `reader` takes it: the coordinator shares the Default order, apart from its effort. */
@@ -139,8 +132,8 @@ export function modelTable(rows: ListingView[], drafts: Map<string, Draft>, scop
     .map(order => takenBy(key, order))
     .filter(order => !order.key.coordinator || !!order.rows.length || order.fixed);
   const resolve = (key: ModelOrderKey, skipSelf = false) => sources(key, skipSelf)[0];
-  /** The AIs of `order` as a followed list names them: enabled, not excluded, and each once. */
-  const listed = (order: OrderDraft) => activeStackRows(order.rows, agents).filter(row => !excludes(order.order.exclude, row, agents))
+  /** The AIs of `order` as a followed list names them: enabled, and each once. */
+  const listed = (order: OrderDraft) => activeStackRows(order.rows, agents)
     .filter((_, index, rows) => repeatedRow(rows, index, agents) === null);
   const affectsPreview = (key: ModelOrderKey) => !!(key.work && drafts.has(modelRuleId(definition(key.work)?.key ?? key))) ||
     (key.coordinator && resolve(key)?.key.coordinator ? [key] : stages(key)).some(stage => scopes.some(project => drafts.has(modelRuleId({ ...stage, project }))));
@@ -157,28 +150,10 @@ export function modelTable(rows: ListingView[], drafts: Map<string, Draft>, scop
     }
     return next;
   };
-  /**
-   * The AIs that take over once every AI of `active` has failed: those of the orders that follow, then the enabled
-   * agents no default order names. A work order's exclusions reach everything after it; a default's reach its own AIs
-   * and those last agents. An AI already tried is left out.
-   */
+  /** The AIs that take over once every AI of `active` has failed: those of the orders that follow, less those already tried. */
   const followers = (key: ModelOrderKey, active: OrderDraft): StackRowDraft[] => {
-    const chain = [active, ...continuation(key, active)];
-    const allowed = (rows: StackRowDraft[], rules: ModelExclusion[]) => rows.filter(row => launched(agents, row) && !excludes(rules, row, agents));
-    const following: StackRowDraft[] = [];
-    let inherited: ModelExclusion[] = [], rules: ModelExclusion[] = [];
-    for (const order of chain) {
-      rules = [...inherited, ...order.order.exclude];
-      if (order.key.work) inherited = rules;
-      if (order !== active) following.push(...allowed(savedStackRows(order.rows), rules));
-    }
-    if (!chain.at(-1)!.fixed) {
-      const named = chain.flatMap(order => order.key.work ? [] : savedStackRows(order.rows));
-      const filled = syncAiStacks({ aiStack: named, coordinatorAiStack: named }, agents);
-      following.push(...allowed((key.coordinator ? filled.coordinatorAiStack : filled.aiStack).filter(row => row.automatic), rules));
-    }
     const own = activeStackRows(active.rows, agents);
-    const tried = [...own, ...activeStackRows(following, agents)];
+    const tried = [...own, ...activeStackRows(continuation(key, active).flatMap(order => order.rows), agents).filter(row => launched(agents, row))];
     return tried.filter((_, index) => index >= own.length && repeatedRow(tried, index, agents) === null);
   };
   return { shown, read, resolve, sources, listed, affectsPreview, continuation, followers, definition, siblingNamed, path, works, orders,
@@ -195,14 +170,10 @@ export function modelOrderPreview(table: ReturnType<typeof modelTable>, key: Mod
   saved: ReadonlyMap<string, Preview>, agents: AgentDraft[]): Preview {
   const savedPreview = saved.get(modelRuleId(key));
   if (!table.affectsPreview(key) && savedPreview !== undefined) return savedPreview;
-  // A work order's exclusions reach the orders after it, so what those had saved no longer answers for them.
-  let inherited: ModelExclusion[] = [];
   for (const source of table.sources(key)) {
-    const rules = [...inherited, ...source.order.exclude];
     // What was saved for the Default order tells its own effort, not the one the coordinator starts it on.
-    if (table.isDraft(source.key) || inherited.length || source.key.coordinator !== key.coordinator) {
+    if (table.isDraft(source.key) || source.key.coordinator !== key.coordinator) {
       for (const row of activeStackRows(source.rows, agents)) {
-        if (excludes(rules, row, agents)) continue;
         const effective = launched(agents, row);
         if (effective) return { agent: row.agent, effective: {
           ...(effective.model && { model: effective.model }), ...(effective.effort && { effort: effective.effort }),
@@ -213,7 +184,6 @@ export function modelOrderPreview(table: ReturnType<typeof modelTable>, key: Mod
       if (first) return first;
     }
     if (source.fixed) break;
-    if (source.key.work) inherited = rules;
   }
   return null;
 }
@@ -222,82 +192,14 @@ export function fromVersion(key: ModelOrderKey, base: ModelRuleView | undefined,
   return { ...draftOf(key, base, { ...version, content: restoredModelContent(version) }, shown), restore: version.version, dropsExpiry: version.state !== 'normal', state: 'normal', until: '', reviewer: [] };
 }
 
-const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-type Setting = { key: string; from: string | null; to: string | null };
-type RowChanges = { added: StackRowDraft[]; removed: StackRowDraft[]; reordered: boolean;
-  changed: { from: StackRowDraft; to: StackRowDraft; settings: Setting[] }[] };
-/** What an AI launches with, as far as the settings now know it, without the choices left at none. */
-export const launchSettings = (row: StackRowDraft, agents: AgentDraft[]) => Object.fromEntries(
-  Object.entries({ ...row.values, ...launched(agents, row) }).filter((entry): entry is [string, string] => entry[1] !== null)
-    .sort(([a], [b]) => a < b ? -1 : 1));
-
-/**
- * How one list of AIs became another, pairing each row with at most one other. Rows are told apart by all they launch
- * with, and the same AI may stand twice. Rows that keep their places are paired first, then those that moved. The same
- * model run another way is one change of that AI, not one removed and another added.
- */
-function rowChanges(before: StackRowDraft[], after: StackRowDraft[], agents: AgentDraft[]): RowChanges {
-  const read = (rows: StackRowDraft[]) => rows.map(row => {
-    const settings = launchSettings(row, agents);
-    return { row, settings, id: JSON.stringify([row.agent, settings]) };
-  });
-  const [was, now] = [read(before), read(after)];
-  type Row = (typeof was)[number];
-  const count = (rows: Row[], id: string) => rows.filter(each => each.id === id).length;
-  const lost = (each: Row) => count(was, each.id) > count(now, each.id), gained = (each: Row) => count(now, each.id) > count(was, each.id);
-  const same = (from: Row, to: Row) => from.id === to.id;
-  const edited = (from: Row, to: Row) => from.row.agent === to.row.agent && from.settings.model === to.settings.model && lost(from) && gained(to);
-  // The fewest edits that turn the rows from `i` on into those from `j` on.
-  const edits = Array.from({ length: was.length + 1 }, () => Array<number>(now.length + 1).fill(0));
-  const paired = (i: number, j: number) => same(was[i]!, now[j]!) ? edits[i + 1]![j + 1]! : edited(was[i]!, now[j]!) ? edits[i + 1]![j + 1]! + 1 : Infinity;
-  for (let i = was.length; i >= 0; i--) for (let j = now.length; j >= 0; j--) {
-    if (i === was.length || j === now.length) edits[i]![j] = was.length - i + now.length - j;
-    else edits[i]![j] = Math.min(paired(i, j), edits[i + 1]![j]! + 1, edits[i]![j + 1]! + 1);
-  }
-  const pairs: [Row, Row][] = [], removed: Row[] = [], added: Row[] = [];
-  let i = 0, j = 0;
-  while (i < was.length && j < now.length) {
-    if (paired(i, j) === edits[i]![j]) pairs.push([was[i++]!, now[j++]!]);
-    else if (edits[i + 1]![j]! + 1 === edits[i]![j]) removed.push(was[i++]!);
-    else added.push(now[j++]!);
-  }
-  removed.push(...was.slice(i));
-  added.push(...now.slice(j));
-  const inPlace = pairs.length;
-  for (const alike of [same, edited]) for (const from of [...removed]) {
-    const to = added.find(each => alike(from, each));
-    if (!to) continue;
-    pairs.push([from, to]);
-    removed.splice(removed.indexOf(from), 1);
-    added.splice(added.indexOf(to), 1);
-  }
-  return {
-    added: added.map(each => each.row), removed: removed.map(each => each.row), reordered: pairs.length > inPlace,
-    changed: pairs.filter(([from, to]) => !same(from, to)).map(([from, to]) => ({ from: from.row, to: to.row,
-      settings: [...new Set([...Object.keys(from.settings), ...Object.keys(to.settings)])]
-        .map(key => ({ key, from: from.settings[key] ?? null, to: to.settings[key] ?? null })).filter(each => each.from !== each.to) })),
-  };
-}
-
-/** What an order changed against the version before it. A cleared or missing version before makes it the first. */
-export function orderChanges(before: OrderDraft | undefined, after: OrderDraft, agents: AgentDraft[]) {
-  const first = !before || !!before.order.cleared;
-  const was = first ? { rows: after.rows, fixed: false, state: 'normal', order: { exclude: [], preferTo: [] } as Pick<ModelRuleOrder, 'exclude' | 'preferTo'> } : before;
-  const differing = <T>(now: T[], then: T[]) => now.filter(each => !then.some(other => equal(each, other)));
-  return {
-    first, ...rowChanges(was.rows, after.rows, agents),
-    fixed: was.fixed !== after.fixed,
-    ended: after.state === 'normal' && was.state !== 'normal' ? was.state : undefined,
-    excluded: differing(after.order.exclude, was.order.exclude), allowed: differing(was.order.exclude, after.order.exclude),
-    preferred: differing(after.order.preferTo, was.order.preferTo), yielded: differing(was.order.preferTo, after.order.preferTo),
-  };
-}
-
 /** Whether two orders launch the same AIs under the same rules and for as long, whoever's they are. */
 export function sameOrder(one: OrderDraft, other: OrderDraft, agents: AgentDraft[]) {
-  const { first, ...changes } = orderChanges(one, other, agents);
-  const terms = (order: OrderDraft) => [order.state, order.until, order.reviewer.map(row => [row.agent, launchSettings(row, agents)])];
-  return !first && equal(terms(one), terms(other)) && Object.values(changes).every(change => Array.isArray(change) ? !change.length : !change);
+  // What an AI launches with, as far as the settings now know it, without the choices left at none.
+  const launches = (rows: StackRowDraft[]) => rows.map(row => [row.agent, Object.entries({ ...row.values, ...launched(agents, row) })
+    .filter(([, value]) => value !== null).sort(([a], [b]) => a < b ? -1 : 1)]);
+  const terms = (order: OrderDraft) => JSON.stringify([launches(order.rows), order.fixed, [...order.order.preferTo].sort(),
+    order.state, order.until, launches(order.reviewer)]);
+  return terms(one) === terms(other);
 }
 
 const workAt = (first: string, offset: number) => `W${Number(first.slice(1)) + offset}`;

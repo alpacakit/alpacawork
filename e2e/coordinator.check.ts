@@ -39,7 +39,7 @@ test.describe('phone', () => {
     expect(JSON.parse((await card.locator('[data-coordinator-turn]').last().locator('[data-ask-answer]').textContent())!).args).toEqual(['opus', 'low']);
     await shown.tap();
     await page.locator('[data-coordinator-settings]').click();
-    const heading = page.getByRole('heading', { name: 'Coordinator AI' });
+    const heading = page.getByRole('heading', { name: 'Coordinator', exact: true });
     await expect(heading).toBeFocused();
     await expect(heading).toBeInViewport();
   });

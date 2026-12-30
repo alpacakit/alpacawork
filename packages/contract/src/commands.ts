@@ -1059,7 +1059,6 @@ const definitions = {
   'model/rules/set': command('write', 'Append model rule versions', modelRulesSetInput,
     [json('key', 'Rule key as JSON'), ...ruleKeyOptions, ...modelWriteOptions, json('content', 'Complete rule content as JSON'),
       json('aiStack', 'Explicit order as JSON, with an optional final stop'),
-      json('exclude', 'Launch choices to exclude as a JSON array'),
       list('preferTo', 'Projects whose policy candidates this work rule may precede'),
       text('description', 'Describe when to use the row'), text('rename', 'New row name'),
       text('until', 'Expiry date and time with an offset'), json('trial', 'Trial reviewer as JSON'),
