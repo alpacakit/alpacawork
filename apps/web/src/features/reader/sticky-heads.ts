@@ -37,39 +37,56 @@ export function setStickyHeadInset(area: HTMLElement, inset: number): void {
   state.apply?.(next);
 }
 
+/** `layer`'s own move, and how it goes: shorter than a full step when it turns back midway. */
+function moveOf(layer: HTMLElement, hidden: boolean) {
+  const move = layer.getAnimations().find(each => each instanceof CSSTransition && each.transitionProperty === "transform");
+  const timing = move?.effect?.getTiming();
+  return { move, pace: { duration: typeof timing?.duration === "number" ? timing.duration : duration("base"), easing: timing?.easing ?? easing(hidden ? "in-out" : "out") } };
+}
+
 /**
- * Runs a header visibility mutation and applies a one-shot composited `transform` FLIP
- * to any sticky headings whose visual top moved across the toggle — avoiding `transition: top`
- * per-frame layouts while keeping stuck headings gliding with the phone reading header.
+ * Runs a header visibility mutation and carries the sticky headings of `area` along with `layer`, the header over them:
+ * a stuck heading keeps to the header's lower edge on every frame, also when the header turns back midway.
+ * A heading stuck before and after moves by a composited transform, with no layout on the way. One that only comes to
+ * the edge, or leaves it, during the move stands where the scroll has it by then, which no transform set beforehand
+ * can follow: its edge (`top`) moves instead, at the cost of a small layout per frame for that one heading.
  */
-export function flipStickyHeads(area: HTMLElement, hidden: boolean, mutate: () => void): void {
+export function flipStickyHeads(area: HTMLElement, layer: HTMLElement, hidden: boolean, mutate: () => void): void {
   const candidates = [...area.querySelectorAll<HTMLElement>(STICKY_FLIP_TARGETS)]
     .filter(el => !el.closest("li.history-row:not([data-near]):not([data-open-work])"));
-  if (candidates.length === 0 || (typeof matchMedia === "function" && reducedMotion())) {
+  const still = typeof area.animate !== "function" || (typeof matchMedia === "function" && reducedMotion());
+  if (candidates.length === 0 || still) {
     mutate();
     return;
   }
-  const before = candidates.map(el => el.getBoundingClientRect().top);
+  const shift = new DOMMatrix(getComputedStyle(layer).transform).m42;
   for (const el of candidates) {
     activeFlips.get(el)?.cancel();
     activeFlips.delete(el);
   }
+  const place = () => candidates.map(el => ({ at: el.getBoundingClientRect(), edge: Number.parseFloat(getComputedStyle(el).top) }));
+  const before = place();
   mutate();
-  const ms = duration("base");
-  if (ms <= 0) return;
-  const ease = easing(hidden ? "in-out" : "out");
+  const after = place();
+  const { move, pace } = moveOf(layer, hidden);
+  if (pace.duration <= 0) return;
+  const view = area.getBoundingClientRect();
   for (let i = 0; i < candidates.length; i++) {
-    const el = candidates[i]!;
-    if (typeof el.animate !== "function") continue;
-    const after = el.getBoundingClientRect().top;
-    const dy = before[i]! - after;
-    if (Math.abs(dy) < 0.5) continue;
+    const el = candidates[i]!, was = before[i]!, now = after[i]!, travel = now.edge - was.edge;
+    if (!(Math.abs(travel) >= 0.5)) continue;
+    if (![was.at, now.at].some(box => box.bottom > view.top && box.top < view.bottom)) continue;
+    // How far the header is from where it goes: all of the way, or what is left of it when it turns back.
+    const lag = shift - (hidden ? travel : 0);
+    const carried = Math.abs(now.at.top - was.at.top - travel) < 0.5;
     const anim = el.animate(
-      [{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }],
+      carried ? [{ transform: `translateY(${lag}px)` }, { transform: "translateY(0)" }]
+        : [{ top: `${now.edge + lag}px` }, { top: `${now.edge}px` }],
       // Backwards: a frame drawn before its clock has started shows its first place, not its last.
-      { duration: ms, easing: ease, fill: "backwards" },
+      { ...pace, fill: "backwards" },
     );
     activeFlips.set(el, anim);
+    // The browser may start two moves asked for together a frame apart.
+    move?.ready.then(() => { if (activeFlips.get(el) === anim) anim.startTime = move.startTime; }, () => {});
     const clear = () => { if (activeFlips.get(el) === anim) activeFlips.delete(el); };
     anim.addEventListener?.("finish", clear, { once: true });
     anim.addEventListener?.("cancel", clear, { once: true });

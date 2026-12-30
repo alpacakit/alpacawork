@@ -81,7 +81,7 @@ function PhonePanel({ id, shown, labelledBy, untitled, head, foot, onDismiss, ch
         header.inert = hidden;
         if (footer) footer.inert = hidden;
       };
-      if (area) flipStickyHeads(area, hidden, write);
+      if (area) flipStickyHeads(area, header, hidden, write);
       else write();
       insetHeads(area);
     };
