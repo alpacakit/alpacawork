@@ -107,7 +107,7 @@ function DeleteDialog({ id, sending, onClose }: { id: string; sending: boolean; 
       notify.error(t('telemetry.deleteFailed'), { detail: describeProblem(error).detail });
     } finally { setBusy(false); }
   };
-  return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}>
+  return <Dialog open sending={busy} onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent data-telemetry-delete>
       <DialogHeading title={t('telemetry.delete')} />
       <DialogBody>

@@ -3,7 +3,7 @@ import { prepareQuestion } from './question-fixture.ts';
 import { seedReview } from './fixture/task-state.ts';
 import { test, expect, openCoordinator } from './fixtures.ts';
 import { looksOverReturn, returnTo } from './page-return.ts';
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import type { Runtime } from './server.ts';
 
 // Coming back to the page opens the feed again. On every screen, not only in the settings, that moment neither moves nor
@@ -21,7 +21,7 @@ export async function run() { return { summary: 'ok' }; }`;
     return (await answer.json()).automation as { id: string; hash: string };
   };
   const made = await post('new', { under: 'P1', name: 'Morning', reason: 'Try it', files: [{ path: 'main.ts', source }] });
-  if (on) await post('enable', { automation: made.id, expectedHash: made.hash, reason: 'Try it' });
+  if (on) await post('enable', { automation: made.id, expectedHash: made.hash });
 }
 
 for (const [size, viewport] of Object.entries({ computer: { width: 1280, height: 860 }, phone: { width: 412, height: 860 } })) {
@@ -111,4 +111,46 @@ test('an automation switched while the feed comes back is switched once, when it
   await back;
   await expect(toggle).toHaveAttribute('aria-checked', 'false');
   expect(sent).toHaveLength(1);
+});
+
+test('what was confirmed while the feed comes back is not called off by closing, and is sent once', async ({ page, runtime }) => {
+  const post = async (command: string, data: object) => {
+    const answer = await commandPost(page.request, `${runtime.origin}/api/commands/automation/${command}`, { headers: { Origin: runtime.origin }, data });
+    expect(answer.ok(), await answer.text()).toBe(true);
+    return (await answer.json()).automation as { id: string; hash: string };
+  };
+  const source = `export const config = { on: { event: 'signal' }, limits: { perDay: 1 }, uses: { destinations: ['sheet'] } };
+/** Hand it on. */
+export async function run(event, context) { await context.destinations.send({ to: 'sheet', body: {} }); return { summary: 'ok' }; }`;
+  const { id, hash } = await post('new', { under: 'P1', name: 'Hook', reason: 'Try it', files: [{ path: 'main.ts', source }] });
+  await post('hook/new', { automation: id, expectedHash: hash });
+  await page.goto(`${runtime.origin}/?agent=1&face=automations&automation=${id}`);
+  await page.locator('[data-automation-pane=about]').click();
+  const sent: string[] = [];
+  page.on('request', request => { if (/commands\/automation\/(hook\/rotate|destination\/set|delete)$/.test(request.url())) sent.push(request.url().split('/automation/')[1]!); });
+
+  /** Confirms it as the feed comes back, tries to leave it, and has it stay until its answer. */
+  const confirmed = async (form: Locator, confirm: Locator, command: string) => {
+    const back = returnTo(page, 900);
+    await confirm.click();
+    await expect(form.getByRole('button', { name: 'Cancel', exact: true })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(200);
+    await expect(form).toBeVisible();
+    expect(sent).toEqual([]);
+    await back;
+    await expect(form).toHaveCount(0);
+    expect(sent.splice(0)).toEqual([command]);
+  };
+  await page.locator('[data-automation-destination-edit]').first().click();
+  const destination = page.locator('[data-automation-destination-form]');
+  await destination.locator('[data-automation-destination-url]').fill('https://example.com/hook');
+  await confirmed(destination, destination.locator('[data-automation-destination-save]'), 'destination/set');
+  await page.locator('[data-automation-senders]').click();
+  await page.locator('[data-automation-hook-rotate]').click();
+  const remake = page.locator('[data-automation-hook-rotate-dialog]');
+  await confirmed(remake, remake.locator('[data-automation-hook-rotate-do]'), 'hook/rotate');
+  await page.locator('[data-automation-delete]').click();
+  const remove = page.locator('[data-automation-delete-confirm]');
+  await confirmed(remove, remove.locator('[data-automation-delete-yes]'), 'delete');
 });

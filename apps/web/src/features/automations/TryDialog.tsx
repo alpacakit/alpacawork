@@ -69,7 +69,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
   const input = checked?.value ? toEvent(checked.value) : null;
   const shared = sharedFields(candidates.data?.candidates ?? []);
 
-  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+  return <Dialog open sending={go.isPending} onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent data-automation-try-dialog className="max-h-[min(39rem,calc(var(--screen-height)-56px))] narrow:top-auto narrow:mb-0 narrow:max-h-[min(42rem,calc(var(--screen-height)-12px))] narrow:w-full narrow:max-w-none narrow:animate-sheet narrow:rounded-b-none">
       <DialogHeading title={t("try.open")} description={automation.name} />
       <DialogBody className="flex flex-col gap-4 pb-4">
@@ -137,7 +137,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
             : go.error && !trialPreviewExpired(go.error) && <p role="status" className="m-0 text-error">{t("try.startFailed")}</p>}
         </div>
         <div className="flex items-center justify-end gap-2">
-          <Button variant="outline" onClick={onClose}>{t("cancel")}</Button>
+          <Button variant="outline" disabled={go.isPending} onClick={onClose}>{t("cancel")}</Button>
           <Button data-automation-try-do
             disabled={writeDisabled || go.pending || !go.checking && (!ready || waiting)}
             onClick={() => go.mutate(go.checking ? null : shown!.hash, { onSuccess: onTried })}>

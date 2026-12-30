@@ -77,7 +77,8 @@ function Destination({ project, name, host, ready, others, onEnter }: {
     save.reset();
     requestAnimationFrame(() => editButton.current?.focus({ preventScroll: true }));
   };
-  useEscapeLayer(editing, ESCAPE_LAYER.input, close);
+  // Being sent, it stays: closing would look like taking it back, as a dialog's would (Dialog `sending`).
+  useEscapeLayer(editing, ESCAPE_LAYER.input, () => { if (!save.isPending) close(); });
   useEffect(() => {
     if (!editing || !onEnter) return;
     onEnter(true);
@@ -98,19 +99,19 @@ function Destination({ project, name, host, ready, others, onEnter }: {
     }}>
       <Field label={t("destination.url")} htmlFor={fieldId}>
         <Input id={fieldId} type="password" autoComplete="off" inputMode="url" data-automation-destination-url
-          ref={focusUrl} required value={url}
+          ref={focusUrl} required readOnly={save.isPending} value={url}
           aria-describedby={`${fieldId}-note`} onChange={change => setUrl(change.target.value)}
           className="font-mono" />
       </Field>
       <Field label={t("destination.header")} htmlFor={`${fieldId}-header`} optional>
-        <Input id={`${fieldId}-header`} type="password" data-automation-destination-header value={header} placeholder={t("destination.headerExample")}
+        <Input id={`${fieldId}-header`} type="password" data-automation-destination-header readOnly={save.isPending} value={header} placeholder={t("destination.headerExample")}
           aria-describedby={`${fieldId}-note`} onChange={change => setHeader(change.target.value)} className="font-mono" />
       </Field>
       <p id={`${fieldId}-note`} className="m-0 text-xs text-muted">{t("destination.note")}</p>
       {save.error && <FieldError>{errorText(save.error)}</FieldError>}
       <span className="flex gap-2">
         <Button type="submit" data-automation-destination-save disabled={!url || writeDisabled || save.isPending}>{t("destination.save")}</Button>
-        <Button type="button" variant="outline" onClick={close}>{t("cancel")}</Button>
+        <Button type="button" variant="outline" disabled={save.isPending} onClick={close}>{t("cancel")}</Button>
       </span>
     </form>}
   </div>;

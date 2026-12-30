@@ -57,6 +57,24 @@ test('question choices enter ordered answer badges, toggle, remove context, surv
   await expect(card(page).locator('[data-ask-answer]')).toHaveCount(1);
 });
 
+test('a label in the input holds its place while the editor takes over from the light input', async ({ page, runtime }) => {
+  await page.addInitScript(() => {
+    const seen = window as unknown as { labelTops: number[] };
+    seen.labelTops = [];
+    const look = () => {
+      const label = document.querySelector('[data-label-layer] [data-label=task]');
+      const top = label && Math.round(label.getBoundingClientRect().top);
+      if (top !== null && top !== seen.labelTops.at(-1)) seen.labelTops.push(top);
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  await begin(page, runtime, false, false);
+  await expect(page.locator('.ProseMirror[data-one-input]')).toBeVisible();
+  await settleMotion(page);
+  expect(await page.evaluate(() => (window as unknown as { labelTops: number[] }).labelTops)).toHaveLength(1);
+});
+
 test('an open skill list refreshes after discovery; failed revalidation does not send a stale skill', async ({ page, runtime }) => {
   let release!: () => void, unavailable = false;
   const gate = new Promise<void>(resolve => { release = resolve; });

@@ -138,7 +138,7 @@ export function FieldDefEditor({ view, onSaved, onCancel }: { view: FieldView | 
     </fieldset>
     {problem && <FieldError>{problem}</FieldError>}
     {<div className="mt-2 flex flex-wrap justify-end gap-2">
-      {onCancel && <Button size="small" type="button" variant="outline" onClick={onCancel}>{t("fields.def.cancel")}</Button>}
+      {onCancel && <Button size="small" type="button" variant="outline" disabled={save.isPending} onClick={onCancel}>{t("fields.def.cancel")}</Button>}
       <Button size="small" type="button" disabled={save.isPending || !draft.title.trim() || (creating && !draft.id)} onClick={submit}>
         {creating ? t("fields.def.create") : t("fields.def.save")}
       </Button>

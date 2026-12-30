@@ -46,7 +46,7 @@ export function ProjectArchiveSection({ project, dirty, saving, onArchived }: Pr
       </SettingRow>
     </SettingSection>
     {open && <ArchiveProjectDialog title={project.title} onOpenChange={setOpen}
-      pending={blocked} onArchive={() => { if (!blocked) archive.mutate(undefined, {
+      sending={archive.isPending} pending={blocked} onArchive={() => { if (!blocked) archive.mutate(undefined, {
         onSuccess: () => { setOpen(false); onArchived(); },
       }); }} checking={checking} failure={archive.error} refusal={archiveRefusal(archive.error, serverReadFacts(client)?.tasks)} />}
   </div>;

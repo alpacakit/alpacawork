@@ -164,7 +164,7 @@ export function RestoreDrawer({
   );
 
   return (
-    <Drawer open onOpenChange={(next) => { if (!next && !apply.isPending) onClose(); }}>
+    <Drawer open sending={apply.isPending} onOpenChange={(next) => { if (!next) onClose(); }}>
       <DrawerContent side="end" data-change-restore-drawer>
         <header className="flex flex-none items-start justify-between gap-2 border-b border-line px-pane pt-4 pb-3">
           <div className="flex min-w-0 flex-1 flex-col gap-1">

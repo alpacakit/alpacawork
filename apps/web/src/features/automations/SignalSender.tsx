@@ -87,7 +87,7 @@ function RemakeDialog({ automation, onClose, onRemade }: { automation: Automatio
   const { t, i18n } = useTranslation("automations");
   const act = useAutomationAct({ errorToast: false });
   const last = automation.lastRun && automation.lastRun.event.kind === "signal" && !automation.lastRun.event.manual ? automation.lastRun.at : null;
-  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+  return <Dialog open sending={act.isPending} onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent data-automation-hook-rotate-dialog>
       <DialogHeading title={t("hook.remakeTitle")} />
       <DialogBody>
@@ -96,7 +96,7 @@ function RemakeDialog({ automation, onClose, onRemade }: { automation: Automatio
           : t("hook.remakeCaller", { name: automation.name })}</p>
         {act.error && <Message tone="caution" size="line" className="mt-3" title={errorText(act.error)} />}
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>{t("cancel")}</Button>
+          <Button variant="outline" disabled={act.isPending} onClick={onClose}>{t("cancel")}</Button>
           <Button data-automation-hook-rotate-do disabled={act.isPending} onClick={() => act.mutate({ act: "hook-rotate", automation }, { onSuccess: onRemade })}>{t("hook.remake")}</Button>
         </DialogFooter>
       </DialogBody>

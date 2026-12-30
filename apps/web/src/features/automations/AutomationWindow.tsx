@@ -476,7 +476,6 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
     act.mutate({ act: always ? "enable-without-review" : "enable", automation, reason: changeReasonText(reason) });
   };
   const closeDiscard = () => {
-    if (busy) return;
     setDiscarding(false);
     setDiscardReason("");
     act.reset();
@@ -492,7 +491,7 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
       <Button data-automation-band-act disabled={writeDisabled || busy} onClick={enable}>{t(needsBand ? "band.checkVersion" : "band.switchVersion")}</Button>
       <Button variant="outline" data-automation-discard disabled={writeDisabled || busy}
         onClick={() => { act.reset(); setDiscardReason(""); setDiscarding(true); }}>{t("band.discard")}</Button>
-      {discarding && <Dialog open onOpenChange={open => { if (!open) closeDiscard(); }}>
+      {discarding && <Dialog open sending={busy} onOpenChange={open => { if (!open) closeDiscard(); }}>
         <DialogContent data-automation-discard-confirm>
           <DialogHeading title={t("discard.title")} />
           <DialogBody>

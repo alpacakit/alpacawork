@@ -305,10 +305,11 @@ export function useAttachments(key: string, destination: AttachmentDestination, 
     }
   };
   const remove = async (id: string) => {
-    if (disabled || removing) return;
+    if (disabled || useRemoving.getState()[fileKey]) return;
+    useRemoving.setState(state => ({ ...state, [fileKey]: true }));
     try {
       // A removal is admitted as it is sent: asked for while the connection is being opened, it waits for that.
-      if (feedOpening()) { await waitToSend(); if (useRemoving.getState()[fileKey]) return; }
+      if (feedOpening()) await waitToSend();
       const waiting = onItsWay(id);
       if (waiting) {
         if ((waiting.file || settledUpload(waiting.recovery)) && !save(list => list, id)) return;
@@ -326,7 +327,6 @@ export function useAttachments(key: string, destination: AttachmentDestination, 
       }
       const file = attached.find(each => each.path === id);
       if (!file || !requestId) return;
-      useRemoving.setState(state => ({ ...state, [fileKey]: true }));
       const stored = attachmentLocation(file);
       const removal = removals()[file.path] ?? { requestId: stored.requestId, opId: admitAttachmentRemoval(destination) };
       rememberRemoval(file.path, removal);
