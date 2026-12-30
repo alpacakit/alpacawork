@@ -51,8 +51,8 @@ function moveOf(layer: HTMLElement, hidden: boolean) {
  * The scroll goes on during the move. A heading that can come to the edge, leave it or be pushed out by the next one
  * meanwhile moves by the edge it sticks to (`top`): only the browser's own sticking places it right on each of those
  * frames, and a transform set beforehand drew it up to 60px off. That is a layout per frame of the move, measured at
- * about 1 ms on a CPU slowed four times, and it waits while the page is busy. So a heading that stays stuck however the
- * scroll goes, with half a screen of its section on both sides, moves by a transform, which goes on by itself.
+ * about 1 ms on a CPU slowed four times, and it waits while the page is busy. So a heading with half a screen of its section
+ * on both sides, which stays stuck at any scroll up to about 2400 px/s, moves by a transform, which goes on by itself.
  */
 export function carryStickyHeads(area: HTMLElement, layer: HTMLElement, hidden: boolean, mutate: () => void): void {
   const candidates = [...area.querySelectorAll<HTMLElement>(STICKY_HEADS)]
@@ -73,14 +73,15 @@ export function carryStickyHeads(area: HTMLElement, layer: HTMLElement, hidden: 
   const after = edges();
   const { move, pace } = moveOf(layer, hidden);
   if (pace.duration <= 0) return;
+  // Every place is read before the first move starts: a read after one lays the page out again, once per heading.
   const view = area.getBoundingClientRect();
+  const boxes = candidates.map(el => ({ box: el.getBoundingClientRect(), section: el.parentElement!.getBoundingClientRect() }));
   for (const [at, el] of candidates.entries()) {
     const edge = after[at]!, travel = edge - before[at]!;
     if (!(Math.abs(travel) >= 0.5)) continue;
-    const box = el.getBoundingClientRect();
+    const { box, section } = boxes[at]!;
     // One out of sight can be scrolled in before the move ends.
     if (box.bottom <= view.top - view.height || box.top >= view.bottom + view.height) continue;
-    const section = el.parentElement!.getBoundingClientRect();
     const staysStuck = Math.min(box.top - section.top, section.bottom - box.bottom) > view.height / 2;
     // How far the header is from where it goes: all of the way, or what is left of it when it turns back.
     const lag = shift - (hidden ? travel : 0);
