@@ -98,7 +98,7 @@ export function checkPoint(history: CheckHistory | undefined, position: CheckSub
   };
 
   return {
-    verdicts, now, reversedVerdicts, latestEntry, activeEntry, shownStatus, isPastVerdict, pairedComparison,
+    verdicts, reversedVerdicts, latestEntry, activeEntry, shownStatus, isPastVerdict, pairedComparison,
     activeSubjects, subjectPosition, subjectIdx, activeSubject, subjectTarget, canComparePairedNg, ngVerdictForArea,
     /** An NG area lies on the whole picture, so the comparison opens on that. */
     compareWhole: canComparePairedNg && hasNgArea ? true : undefined,
