@@ -1,6 +1,7 @@
 /** Container completeness is independent of native decoders, which may accept truncated input. */
 import { readFileSync } from 'node:fs';
 import { platform } from '@alpacawork/core';
+import { svgComplete } from './svg.js';
 
 function jpegComplete(data: Buffer): boolean {
   let offset = 2, scanned = false;
@@ -118,23 +119,6 @@ const complete: Record<string, (data: Buffer) => boolean> = {
   bmp: data => data.length >= 26 && data.toString('ascii', 0, 2) === 'BM' &&
     data.readUInt32LE(2) === data.length && data.readUInt32LE(10) < data.length,
 };
-
-/** Everything XML allows before the root element: a declaration, comments, a doctype with its own entities. */
-const SVG_PROLOG = /^(?:\xef\xbb\xbf)?(?:\s+|<\?[\s\S]*?\?>|<!--[\s\S]*?-->|<!DOCTYPE[^>[]*(?:\[[^\]]*\]\s*)?>)*/;
-const SVG_ROOT = /^<((?:([\w.-]+):)?svg)(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>/;
-/** The root names its namespace, without which a browser draws no picture, and the document ends where the root closes. */
-function svgComplete(data: Buffer): boolean {
-  // Markup is ASCII in every encoding SVG is written in here, so the text around it needs no decoding.
-  const text = data.toString('latin1'), document = text.slice(SVG_PROLOG.exec(text)![0].length);
-  const root = SVG_ROOT.exec(document);
-  if (!root) return false;
-  const [tag, name, prefix] = root;
-  const attributes = tag.split(/[\s=]+/);
-  if (!attributes.includes(prefix ? `xmlns:${prefix}` : 'xmlns')) return false;
-  let end = document.trimEnd();
-  while (end.endsWith('-->')) end = end.slice(0, end.lastIndexOf('<!--')).trimEnd();
-  return tag.endsWith('/>') ? end === tag : end.endsWith('>') && end.slice(end.lastIndexOf('</') + 2, -1).trimEnd() === name;
-}
 
 export function validImageContent(format: string, absolute: string): boolean {
   const data = readFileSync(absolute);

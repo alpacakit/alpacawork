@@ -104,21 +104,27 @@ test('formal reports accept small and large GIFs and reject forgery, incomplete 
   assert.equal(denied.status, 403);
 });
 
-test('an SVG counts as a picture when a browser can draw it: a namespaced root, closed at the end', async t => {
+test('an SVG counts as a picture when a browser can draw it: well-formed XML with an SVG root', async t => {
   const { validImageContent } = await import('@alpacawork/backend/test-dist/control/image-content.js');
   const directory = mkdtempSync(join(tmpdir(), 'alpacawork-svg-'));
   t.after(() => rmSync(directory, { recursive: true, force: true }));
   const xmlns = 'xmlns="http://www.w3.org/2000/svg"', path = join(directory, 'drawing.svg');
-  const valid = (text: string) => { writeFileSync(path, text); return validImageContent('svg', path); };
+  const valid = (text: string | Buffer) => { writeFileSync(path, text); return validImageContent('svg', path); };
   for (const text of [
     `<svg ${xmlns}/>`, `<svg ${xmlns} data-note="a > b"><path d="M0 0"/></svg>\n<!-- made by hand -->\n`,
     `\uFEFF<?xml version="1.0"?>\n<!-- <svg> -->\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "svg11.dtd" [\n<!ENTITY ns "x">\n]>\n<svg ${xmlns}></svg >`,
+    `<!DOCTYPE svg [\n<!ENTITY ns_svg "http://www.w3.org/2000/svg">\n]>\n<svg xmlns="&ns_svg;"/>`, `<svg ${xmlns}/><?editor "a > b"?>`,
+    Buffer.from(`\uFEFF<svg ${xmlns}/>`, 'utf16le'), Buffer.from(`<?xml version="1.0" encoding="ISO-8859-1"?><svg ${xmlns}><text>\xe9</text></svg>`, 'latin1'),
     `<s:svg xmlns:s="http://www.w3.org/2000/svg"><s:rect/></s:svg>`,
-  ]) assert.equal(valid(text), true, text);
+  ]) assert.equal(valid(text), true, String(text));
   for (const text of [
+    `<svg ${xmlns}><text>A & B</text></svg>`, `<svg ${xmlns} width=24/>`, '<svg xmlns="http://example.com/"/>', `<?xml version="1.0" encoding="none"?><svg ${xmlns}/>`,
     '', 'plain text', '<svg></svg>', '<svg xmlns:xlink="http://www.w3.org/1999/xlink"></svg>', `<svg ${xmlns}><path d="M0`, `<svg ${xmlns}><g>`,
     `<html><svg ${xmlns}></svg></html>`, `<svg ${xmlns}></svg><p>`,
   ]) assert.equal(valid(text), false, text);
+  const from = performance.now();
+  assert.equal(valid(`<svg ${xmlns}>${'<g>'.repeat(1_000_000)}`), false);
+  assert(performance.now() - from < 1000, 'without a limit this takes minutes');
 });
 
 test('managed file responses keep safe names and headers for audio ranges, unknown binary and sandboxed SVG', async () => {
