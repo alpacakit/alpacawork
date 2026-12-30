@@ -952,8 +952,9 @@ export function ModelSettings({ project, actions, focus, request }: {
   return (
     <div ref={top} className="@container/model-table min-w-0 wrap-anywhere">
       <fieldset disabled={pending || uncertain || !writable || !!restoring} className="grid min-w-0 gap-8 border-0 p-0 [--model-value-width:max(10.5rem,40cqi)]">
-        <div className="grid min-w-0 gap-2">
-          <Button type="button" variant="ref" data-model-change-history className="gap-1.5 justify-self-end text-sm narrow:min-h-11"
+        {/* The link stands midway between what the page opens with (24px over it) and the list. */}
+        <div className="grid min-w-0 gap-6">
+          <Button type="button" variant="ref" data-model-change-history className="touch-target-y gap-1.5 justify-self-end text-sm [--touch-room-y:--spacing(3)]"
             onClick={() => openChangeHistory(changeHistoryPlace({ kind: 'model-rule' }))}>
             <Icon name="changeHistory" className="size-3.5" />
             <span>{t('models.openHistory')}</span>

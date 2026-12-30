@@ -482,12 +482,12 @@
       "checks": {
         "links": "Add \"No broken links\" to the checks",
         "phone": "Add a check that layouts hold at phone width",
-        "recent": "Suggest checks from recent fixes"
+        "history": "Look through the work history and add what I often ask you to verify to the checks"
       },
       "policy": {
         "publish": "Add \"Ask me before publishing\" to the policy",
-        "commits": "Add \"Write commits in English\" to the policy",
-        "tidy": "Tidy up overlaps and conflicts in the policy"
+        "tidy": "Tidy up overlaps and conflicts in the policy",
+        "history": "Look through the work history and add what I keep asking for to the policy"
       },
       "projects": {
         "create": "Create a project called \"Blog\"",
