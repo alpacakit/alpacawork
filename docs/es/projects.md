@@ -76,7 +76,7 @@ No escribas las claves en el cuadro de texto ni en la pantalla; escríbelas tú 
 1. Comprueba la ruta en “Archivo de entorno”, al final de “Configuración → General” (normalmente `~/.config/alpacawork/env`).
 2. Escribe una por línea, como `ANTHROPIC_API_KEY=...`, y haz que otros usuarios no puedan leer el archivo: `chmod 600 ~/.config/alpacawork/env`
 3. Reinicia alpacawork ([Detener e iniciar](manage.md#detener-e-iniciar)).
-4. Comprueba que el nombre está en “Variables de entorno adicionales” de la tarjeta de la IA. Si no está, añádelo y pulsa “Guardar”.
+4. Comprueba que el nombre está en “Variables de entorno que se pasan” de la tarjeta de la IA. Si no está, añádelo y pulsa “Guardar”.
 
 ## Cuántas se ejecutan a la vez
 

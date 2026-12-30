@@ -61,7 +61,7 @@
       "policyReport": "Veja o relatório. <b>Ele começa pelos números, mesmo sem você ter pedido.</b>",
       "policyEnd": "Suas regras ficam em “Política”, nas Configurações. Para mudar ou acrescentar, peça no campo de mensagem.",
       "checksAsk": "Você vai pedir à IA que registre como verificação “tem a data e a hora de criação”. Para você ver a correção, na primeira vez ela vai deixar de fora de propósito.",
-      "checksList": "Isto é o que a IA conferiu antes de entregar. Clique nesta linha.",
+      "checksList": "Isto é o que a IA conferiu antes de entregar. Clique nesta linha para abrir.",
       "checksEvidence": "Foi nisto que a IA se baseou. <b>A data e a hora que faltavam foram incluídas antes de você ver a página.</b>",
       "checksEnd": "Esta verificação também vale para os próximos trabalhos. Quando pedir a mesma correção pela segunda vez, diga: “Registre como verificação”.",
       "checksEndNone": "Nenhuma verificação foi registrada. Leia a resposta e peça de novo.",

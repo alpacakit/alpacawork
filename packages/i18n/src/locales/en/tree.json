@@ -61,7 +61,7 @@
       "policyReport": "Look at the report. <b>It starts with the counts, though you did not ask for them.</b>",
       "policyEnd": "Your rules are under “Policy” in Settings. To change or add one, ask in the input box.",
       "checksAsk": "You will have the AI register “the date and time are on the page” as a check. So that you can see a fix, it leaves them out once on purpose.",
-      "checksList": "This is what the AI checked before handing it over. Press this row.",
+      "checksList": "This is what the AI checked before handing it over. Press this row to open it.",
       "checksEvidence": "This is why the AI judged it so. <b>The missing date and time were added before you saw the page.</b>",
       "checksEnd": "This check is used in later work too. When you ask for the same fix a second time, say “Register it as a check”.",
       "checksEndNone": "No check was registered. Read the reply and ask again.",

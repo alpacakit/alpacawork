@@ -52,7 +52,7 @@
     "restart": "Start over",
     "again": "Try again",
     "phone": "Use it on your phone",
-    "own": "Use the settings in your work",
+    "own": "Use what you tried in your work",
     "ownFirst": "Create your own project",
     "level": {
       "first": "Beginner",
@@ -211,9 +211,9 @@
   "course": {
     "close": "Close How to use",
     "closed": "How to use is closed",
-    "closedDetail": "To open it again, choose How to use in the project name menu at the top left",
-    "closedResume": "To pick up where you left off, choose How to use in the project name menu at the top left",
-    "fold": "Fold How to use",
+    "closedDetail": "To open it again, choose “How to use” in the project name menu at the top left",
+    "closedResume": "To pick up where you left off, choose “How to use” in the project name menu at the top left",
+    "fold": "Collapse How to use",
     "unfold": "Open How to use",
     "going": "In progress",
     "paused": "Partway",

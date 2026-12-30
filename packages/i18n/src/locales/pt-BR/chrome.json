@@ -53,7 +53,7 @@
     "restart": "Começar de novo",
     "again": "Testar de novo",
     "phone": "Usar no celular",
-    "own": "Usar os ajustes no seu trabalho",
+    "own": "Levar o que testou ao trabalho",
     "ownFirst": "Criar seu próprio projeto",
     "level": {
       "first": "Iniciante",
@@ -77,7 +77,7 @@
     "review": "Procura você mesmo o que a IA deixou passar?",
     "reviewLead": "Peça que um modelo diferente do que fez o trabalho o revise antes da entrega.",
     "reviewCleared": "Neste projeto, outro modelo revisa o trabalho antes da entrega.",
-    "twoModels": "Dois modelos pensam separadamente e juntam as ideias (cerca do dobro do uso)",
+    "twoModels": "Fazer dois modelos pensarem separadamente e juntarem as ideias (cerca do dobro do uso)",
     "conversations": "Não sabe que verificações criar?",
     "conversationsLead": "A IA procura sugestões de verificação nas suas conversas com o Claude Code e o Codex neste PC.",
     "conversationsCleared": "Quando houver mais conversas, ela pode procurar de novo.",
@@ -238,7 +238,7 @@
       "model": "Use o modelo certo",
       "review": "Peça revisão a outra IA",
       "conversations": "Busque verificações",
-      "automation": "Receba um resumo diário",
+      "automation": "Receba um resumo toda manhã",
       "analysis": "Peça uma melhoria"
     },
     "does": {
