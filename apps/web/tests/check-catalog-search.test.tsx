@@ -368,9 +368,11 @@ test("a closed folder does not read the detail of a check opened inside it when 
   expect(detailReads()).toBe(1);
 });
 
-test("a match says the sentence it was found by, unless its own words already show it or it is open", async () => {
+test("a match says the sentence it was found by, unless its own words already show it", async () => {
   const check = (id: string, rest: object) => ({ id, project: "P1", path: "Screens", text: "Nothing shifts", when: "When a screen changes. Or a fold is fixed", ...rest });
-  vi.spyOn(api, "request").mockImplementation(url => Promise.resolve(new URL(String(url), "http://x").searchParams.get("text")
+  vi.spyOn(api, "request").mockImplementation(url => Promise.resolve(String(url).includes("/checklist/get?")
+    ? { check: check("K1", { pass: "It holds", how: "self", sourceTasks: [], revision: 1, catalogRevision: 1 }) }
+    : new URL(String(url), "http://x").searchParams.get("text")
     ? { ...found, checks: [check("K1", {}), check("K2", { text: "A fold ends in sight" }), check("K3", { when: "Always", pass: "It is measured. Every fold is recorded" }),
       check("K4", { when: "When rows, headings, buttons or the places around them change, or a fold is fixed" })] }
     : top) as never);
@@ -381,4 +383,9 @@ test("a match says the sentence it was found by, unless its own words already sh
   expect([said("K2"), said("K3")]).toEqual([undefined, "Every fold is recorded"]);
   // A long one is said from near the words, so a narrow row does not cut them off.
   expect(said("K4")).toMatch(/^….{30}fold is fixed$/);
+  // Opened, the row says the same: taken out, the rows under it would jump up as it unfolds.
+  const row = container.querySelector<HTMLButtonElement>('[data-check="K1"] button')!;
+  fireEvent.click(row);
+  await waitFor(() => expect(container.querySelector('[data-check="K1"] [data-disclosure-body][data-open="true"]')).not.toBeNull());
+  expect(said("K1")).toBe("Or a fold is fixed");
 });

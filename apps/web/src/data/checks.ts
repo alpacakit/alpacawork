@@ -28,7 +28,8 @@ export function useCheckFolder(project: string, under: string, text = '', scope:
   const root = useWorkspaceInfo(info => info.root);
   return useQuery({ ...folderOptions(root, project, under, text, scope), enabled: !!root && enabled,
     // Keep the last list while new words are read, but never across another scope or folder: which of those
-    // conditions the list stands for is the panel's to change, once, when the new one can be drawn (useCatalogDrawable). The condition a list was found for travels with it.
+    // conditions the list stands for is the panel's to change, once, when the new one can be drawn
+    // (useCatalogDrawable). The condition a list was found for travels with it.
     placeholderData: (previous: CheckListData | undefined, previousQuery) => {
       const key = previousQuery?.queryKey;
       return key && key[1] === root && key[2] === project && key[3] === under && key[5] === scope ? previous : undefined;

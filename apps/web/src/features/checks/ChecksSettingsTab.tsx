@@ -24,7 +24,7 @@ export function ChecksSettingsTab() {
   const [scope, setScope] = useState<CheckCatalogView["scope"]>();
   const project = picked ?? (shown && projects.some(each => each.id === shown) ? shown : projects[0]?.id);
   if (!project) return null;
-  const picker = projects.length > 1 && <NativeSelect aria-label={t("settings.tabs.projects")} value={project} className="max-w-2/5 min-w-0 flex-none"
+  const picker = projects.length > 1 && <NativeSelect aria-label={t("settings.tabs.projects")} value={project} className="shrink-0 text-ellipsis narrow:grow"
     onChange={event => setPicked(event.currentTarget.value)}>
     {projects.map(each => <option key={each.id} value={each.id}>{each.title}</option>)}
   </NativeSelect>;
@@ -34,9 +34,10 @@ export function ChecksSettingsTab() {
 
 function ProjectChecks({ project, scope, onScopeChange, picker }: { project: string; picker: ReactNode; scope: CheckCatalogView["scope"]; onScopeChange: (scope: CheckCatalogView["scope"]) => void }) {
   const all = useCheckFolder(project, "", "", "all");
-  // While another project is read, what stood for the last one stands.
+  // While another project is read, what stood for the last one stands; one that could not be read is the list's to say.
   const none = useRef(false);
   if (all.data) none.current = !all.data.folders.length && !all.data.checks.length;
+  else if (all.isError) none.current = false;
   return <CheckCatalogPanel project={project} view={{ scope }} onScopeChange={onScopeChange} picker={picker} empty={none.current ? <ChecksEmpty /> : undefined} inPage />;
 }
 

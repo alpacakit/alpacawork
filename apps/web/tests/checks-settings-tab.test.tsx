@@ -2,12 +2,13 @@ import { afterEach, expect, test, vi } from "vitest";
 import { cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-const projects = ["P1", "P2", "P3"].map(id => ({ id, title: `Project ${id}` }));
+const three = ["P1", "P2", "P3"].map(id => ({ id, title: `Project ${id}`, color: "#4f7cff" }));
+let projects = three;
 vi.mock("@/data/queries", async original => ({ ...await original<object>(), useProjects: () => projects, useWorkspaceInfo: () => "root" }));
 import { api } from "@/data/resources";
 import { ChecksSettingsTab } from "@/features/checks/ChecksSettingsTab";
 
-afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+afterEach(() => { projects = three; cleanup(); vi.restoreAllMocks(); });
 
 test("picking another project keeps the picker, the words searched and the scope, past a project with no check too", async () => {
   const asked: URL[] = [];
@@ -66,4 +67,24 @@ test("picking another project changes the list once, with an opened check alread
   held.splice(0).forEach(answer => answer());
   await waitFor(() => expect(words()).toContain("Passes in P3"));
   expect(words()).not.toContain("in P1");
+});
+
+const none = { projects: [], splitSuggested: false, checks: [], folders: [] };
+
+test("a project whose checks cannot be read says so, also after one with no check", async () => {
+  vi.spyOn(api, "request").mockImplementation(url =>
+    (String(url).includes("project=P2") ? Promise.reject(new Error("unread")) : Promise.resolve(none)) as never);
+  const { container } = render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChecksSettingsTab /></QueryClientProvider>);
+  await waitFor(() => expect(container.querySelector("[data-checks-tour]")).not.toBeNull());
+  fireEvent.change(container.querySelector("select")!, { target: { value: "P2" } });
+  await waitFor(() => expect(container.querySelector("[data-checks-tour]")).toBeNull());
+  await waitFor(() => expect(container.querySelector('[role="alert"], [data-read-failure]')).not.toBeNull());
+});
+
+test("the only project, with no check, shows the example with no heading for a list", async () => {
+  projects = three.slice(0, 1);
+  vi.spyOn(api, "request").mockImplementation(() => Promise.resolve(none) as never);
+  const { container } = render(<QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}><ChecksSettingsTab /></QueryClientProvider>);
+  await waitFor(() => expect(container.querySelector("[data-checks-tour]")).not.toBeNull());
+  expect(container.textContent).not.toContain("Project P1");
 });

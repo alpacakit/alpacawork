@@ -548,7 +548,7 @@
           "words": "Registra una comprobación: al cambiar una pantalla, nada se descuadra en el ancho de un ordenador ni en el de un teléfono"
         },
         "recent": {
-          "label": "Buscar en correcciones recientes",
+          "label": "Buscar comprobaciones en lo corregido",
           "words": "Revisa lo que te pedí corregir en las tareas recientes y propón comprobaciones. Registra solo las que yo elija"
         }
       }

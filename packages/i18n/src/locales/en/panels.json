@@ -542,7 +542,7 @@
           "words": "Register a check that, when a screen changes, nothing breaks at computer and phone widths"
         },
         "recent": {
-          "label": "Find in recent fixes",
+          "label": "Find checks in recent fixes",
           "words": "Look at what I had fixed in recent tasks and propose checks. Register only the ones I choose"
         }
       }

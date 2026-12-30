@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type FocusEvent, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
 import { foldSnippet, type checkListResultSchema } from "@alpacawork/contract";
@@ -108,13 +108,13 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
       <ReadFailure error={failure.error} retry={missing ? undefined : failure.retry} />
     </div>}
     <div onFocusCapture={clearFocus} {...!inPage && { ref: measureScrollGutter, "data-sheet-scroll": "", className: "min-h-0 flex-1 overflow-auto pt-(--page-top) pb-6 scroll-gutter [--page-top:--spacing(3)]" }}>
-      {!picker && <p className="m-0 mb-3 flex items-center gap-1.5 text-sm text-muted">
+      {!picker && !empty && <p className="m-0 mb-3 flex items-center gap-1.5 text-sm text-muted">
         {project && <ProjectTile name={project.title} color={project.color} size={16} />}
         <span className="min-w-0 wrap-anywhere">{t("checkCatalog.scope", { project: project?.title ?? projectId })}</span>
       </p>}
-      <div className={cn("flex items-center gap-2", empty ? "mb-4 empty:hidden" : "mb-2")}>
+      <div className={cn("flex flex-wrap items-center gap-2", empty ? "mb-4 empty:hidden" : "mb-2")}>
         {picker}
-        {!empty && <SearchInput paused name="check-search" value={text} onSearch={setText} label={t("checkCatalog.search")} className="min-w-0 flex-1" />}
+        {!empty && <SearchInput paused name="check-search" value={text} onSearch={setText} label={t("checkCatalog.search")} className="min-w-0 flex-1 basis-48" />}
       </div>
       {empty ?? <><div className="mb-2 flex flex-wrap items-center gap-x-2">
         <span aria-hidden className="text-xs text-soft">{t("checkCatalog.registration")}</span>
@@ -203,9 +203,21 @@ function FolderContents({ read, failure, project, scope, state, when, top = fals
   </div>;
 }
 
+/** The heading that stays in sight over `rows`. */
+const headingOf = (rows: Element) => rows.closest("[data-disclosure-body]")!.previousElementSibling!.getBoundingClientRect();
 /** Closed from its heading kept in sight, a folder's rows go back under that heading, which stays where it was pressed. */
-const backUnderHeading = (rows: HTMLElement) =>
-  scrollFoldBack(rows, findScrollContainer(rows), rows.previousElementSibling!.getBoundingClientRect().bottom);
+const backUnderHeading = (rows: HTMLElement) => scrollFoldBack(rows, findScrollContainer(rows), headingOf(rows).bottom);
+/**
+ * What the keyboard reaches going up comes out from under the heading, also where that stands once a phone's header
+ * comes back over it. Read only then: a scroll margin of the heading's height would be written on the folder after each
+ * drawing, and restyle all its rows.
+ */
+const outFromHeading = ({ target, currentTarget }: FocusEvent<HTMLElement>) => {
+  if (!target.matches(":focus-visible")) return;
+  const area = findScrollContainer(target), heading = headingOf(currentTarget);
+  const foot = Math.max(heading.bottom, area ? viewTop(area) + heading.height : 0);
+  scrollFoldBack(target, area, foot + 4);
+};
 
 /**
  * A folder, its count beside its name and when it is needed under it: a heading over its framed rows, or a row of its
@@ -222,7 +234,8 @@ function FolderRow({ project, folder, scope, state, flat, heading, parentShown }
   const failure = useReadFailure(read, readKey(project, scope));
   const face = folderFace(read, failure);
   const line = useReadLine(open && parentShown, face === "wait");
-  return <li data-check-folder={folder.path}>
+  // The line between two folders is drawn over the heading's own ground, which hides the rows that pass under it.
+  return <li data-check-folder={folder.path} className={heading ? "before:z-2" : undefined}>
     <button type="button" aria-expanded={open} aria-busy={line.busy || undefined}
       onClick={() => state.toggleFolder(folder.path)} className={cn(CHECK_LINE, heading ? "hang row-lit stick-top z-1 bg-surface" : "row-press")}>
       <span className="flex min-w-0 flex-1 flex-col">
@@ -231,7 +244,7 @@ function FolderRow({ project, folder, scope, state, flat, heading, parentShown }
         <span className="text-xs break-words">{folder.when}</span></span>
       <span className={cn("flex h-lh flex-none items-center", heading && "over-row-frame-end")}>{line.mark}</span></button>
     <DisclosureBody open={line.shown} swap={face} scrollBack={heading ? backUnderHeading : undefined}>
-      <div className={heading ? "pt-1 pb-3" : "ms-3 pb-2"}>
+      <div className={heading ? "pt-1 pb-3" : "ms-3 pb-2"} onFocus={heading ? outFromHeading : undefined}>
         <FolderContents read={read} failure={failure} project={project} scope={scope} state={state}
           when={folder.when} shown={line.shown} />
       </div></DisclosureBody>
@@ -271,7 +284,7 @@ function CheckRow({ project, check, state, found, when, shown }: {
       onClick={() => state.toggleCheck(check.id)} className={cn(CHECK_LINE, "row-press")}>
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="wrap-anywhere text-ink">{check.text}</span>
-        {match && !line.shown && <span data-check-match className="line-clamp-3 min-w-0 wrap-anywhere text-xs">{match}</span>}
+        {match && <span data-check-match className="line-clamp-3 min-w-0 wrap-anywhere text-xs">{match}</span>}
         {flat && <span className="flex min-w-0 text-xs"><CheckFolderTag path={check.path} /></span>}
         {follows && <span data-check-follows className="min-w-0 wrap-anywhere text-xs">
           {t("turns.checklist.follows", { check: follows })}
