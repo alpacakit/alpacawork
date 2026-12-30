@@ -16,6 +16,15 @@ const heads = [
   ['extended.webp', 'UklGRtoAAABXRUJQVlA4WAoAAAAIAAAAKwEAxwAA'],
 ] as const;
 
+/** An EXIF block that tells an orientation. */
+function exif(orientation: number, little = false): Buffer {
+  const tiff = Buffer.alloc(26);
+  tiff.write(little ? 'II' : 'MM', 'latin1');
+  const put = (at: number, value: number, bytes: number) => little ? tiff.writeUIntLE(value, at, bytes) : tiff.writeUIntBE(value, at, bytes);
+  put(2, 42, 2); put(4, 8, 4); put(8, 1, 2); put(10, 0x0112, 2); put(12, 3, 2); put(14, 1, 4); put(18, orientation, 2);
+  return tiff;
+}
+
 /** A JPEG's own headers: a profile longer than one read, EXIF with the orientation given, then the frame of 300 by 200. */
 function jpeg(orientation: number, little = false): Buffer {
   const segment = (marker: number, body: Buffer) => {
@@ -23,13 +32,20 @@ function jpeg(orientation: number, little = false): Buffer {
     length.writeUInt16BE(body.length + 2);
     return Buffer.concat([Buffer.from([0xff, marker]), length, body]);
   };
-  const tiff = Buffer.alloc(26);
-  tiff.write(little ? 'II' : 'MM', 'latin1');
-  const put = (at: number, value: number, bytes: number) => little ? tiff.writeUIntLE(value, at, bytes) : tiff.writeUIntBE(value, at, bytes);
-  put(2, 42, 2); put(4, 8, 4); put(8, 1, 2); put(10, 0x0112, 2); put(12, 3, 2); put(14, 1, 4); put(18, orientation, 2);
   return Buffer.concat([Buffer.from([0xff, 0xd8]), segment(0xe2, Buffer.alloc(60_000)),
-    segment(0xe1, Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), tiff])), Buffer.from([0xff]),
+    segment(0xe1, Buffer.concat([Buffer.from('Exif\0\0', 'latin1'), exif(orientation, little)])), Buffer.from([0xff]),
     segment(0xc4, Buffer.alloc(20)), segment(0xc2, Buffer.from([8, 0, 200, 300 >> 8, 300 & 255, 3]))]);
+}
+
+/** A PNG of 300 by 200 as far as its picture, with these chunks between its header and that. */
+function png(...chunks: [type: string, body: Buffer][]): Buffer {
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(300, 0); header.writeUInt32BE(200, 4);
+  return Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), ...([['IHDR', header], ...chunks] as const).flatMap(([type, body]) => {
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(body.length);
+    return [length, Buffer.from(type, 'latin1'), body, Buffer.alloc(4)];
+  })]);
 }
 
 function fixture(t: { after(callback: () => void): void }) {
@@ -43,6 +59,11 @@ test('a picture\'s size is read from the header of each format', t => {
   for (const [name, head] of heads) assert.deepEqual(sizeOf(name, Buffer.from(head, 'base64')), [300, 200], name);
   assert.deepEqual(sizeOf('upright.jpg', jpeg(1)), [300, 200]);
   for (const little of [false, true]) assert.deepEqual(sizeOf('on-its-side.jpeg', jpeg(6, little)), [200, 300], 'as browsers draw it');
+  const picture = ['IDAT', Buffer.alloc(100)] as [string, Buffer], profile = ['iCCP', Buffer.alloc(60_000)] as [string, Buffer];
+  assert.deepEqual(sizeOf('upright.png', png(profile, ['eXIf', exif(3)], picture)), [300, 200]);
+  for (const little of [false, true]) assert.deepEqual(sizeOf('on-its-side.png', png(profile, ['eXIf', exif(6, little)], picture)), [200, 300], 'as browsers draw it');
+  assert.deepEqual(sizeOf('broken-exif.png', png(['eXIf', Buffer.from('MM')], picture)), [300, 200]);
+  assert.deepEqual(sizeOf('told-late.png', png(picture, ['eXIf', exif(6)])), [300, 200]);
 });
 
 test('an SVG has the size it states, or its viewBox where a browser would show it smaller, whatever stands before its root', t => {

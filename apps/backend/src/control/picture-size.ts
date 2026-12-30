@@ -11,17 +11,16 @@ export type Read = (offset: number, length: number) => Buffer;
 /** As far as any format read here states its size, a JPEG's and an SVG's aside. */
 const HEAD = 30;
 
-/** How many segments of a JPEG are stepped over at most, padding included: cameras and editors write a few dozen. */
-const JPEG_STEPS = 128;
-/** As far as an EXIF segment is read: its first directory, which holds the orientation, stands at its start. */
+/** How many segments of a JPEG, padding included, or chunks of a PNG are stepped over at most: cameras and editors write a few dozen. */
+const STEPS = 128;
+/** As far as an EXIF block is read: its first directory, which holds the orientation, stands at its start. */
 const EXIF_HEAD = 4096;
 /** As far as an SVG's root is looked for: editors keep a copy of their own document in it, or before it. */
 const SVG_HEAD = 4 * 1024 * 1024;
 
 /** EXIF orientations 5 to 8 lay a picture on its side, and browsers draw it upright. One that cannot be read says nothing. */
-function exifOnSide(segment: Buffer): boolean {
-  const tiff = segment.subarray(6);
-  if (segment.toString('latin1', 0, 6) !== 'Exif\0\0' || tiff.length < 8) return false;
+function exifOnSide(tiff: Buffer): boolean {
+  if (tiff.length < 8) return false;
   const little = tiff.toString('latin1', 0, 2) === 'II';
   const short = (at: number) => little ? tiff.readUInt16LE(at) : tiff.readUInt16BE(at);
   const entries = (little ? tiff.readUInt32LE(4) : tiff.readUInt32BE(4)) + 2;
@@ -33,7 +32,7 @@ function exifOnSide(segment: Buffer): boolean {
 /** The size stands in the frame header, after segments of any length (a profile, a thumbnail), which are stepped over. */
 function jpegSize(_head: Buffer, read: Read): PictureSize | undefined {
   let onSide = false;
-  for (let offset = 2, step = 0; step < JPEG_STEPS; step++) {
+  for (let offset = 2, step = 0; step < STEPS; step++) {
     const segment = read(offset, 9);
     if (segment[0] !== 0xff) return;
     const marker = segment[1]!;
@@ -44,7 +43,10 @@ function jpegSize(_head: Buffer, read: Read): PictureSize | undefined {
       return onSide ? [height, width] : [width, height];
     }
     if (marker === 0xda || length < 2) return;
-    if (marker === 0xe1) onSide ||= exifOnSide(read(offset + 4, Math.min(length - 2, EXIF_HEAD)));
+    if (marker === 0xe1) {
+      const segment = read(offset + 4, Math.min(length - 2, EXIF_HEAD));
+      onSide ||= segment.toString('latin1', 0, 6) === 'Exif\0\0' && exifOnSide(segment.subarray(6));
+    }
     offset += 2 + length;
   }
 }
@@ -57,8 +59,20 @@ function webpSize(head: Buffer): PictureSize | undefined {
   }
 }
 
-const pngSize = (head: Buffer): PictureSize | undefined =>
-  head.toString('latin1', 12, 16) === 'IHDR' ? [head.readUInt32BE(16), head.readUInt32BE(20)] : undefined;
+/** The size stands at the start; the orientation in a chunk of its own, which counts where it comes before the picture. */
+function pngSize(head: Buffer, read: Read): PictureSize | undefined {
+  if (head.toString('latin1', 12, 16) !== 'IHDR') return;
+  const width = head.readUInt32BE(16), height = head.readUInt32BE(20);
+  for (let offset = 8, step = 0; step < STEPS; step++) {
+    const chunk = read(offset, 8);
+    if (chunk.length < 8) break;
+    const length = chunk.readUInt32BE(0), type = chunk.toString('latin1', 4);
+    if (type === 'IDAT') break;
+    if (type === 'eXIf') return exifOnSide(read(offset + 8, Math.min(length, EXIF_HEAD))) ? [height, width] : [width, height];
+    offset += length + 12;
+  }
+  return [width, height];
+}
 
 const sizeIn: Partial<Record<string, (head: Buffer, read: Read) => PictureSize | undefined>> = {
   png: pngSize, apng: pngSize, jpeg: jpegSize, webp: webpSize,
