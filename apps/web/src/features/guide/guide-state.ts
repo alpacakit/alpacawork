@@ -90,10 +90,11 @@ export function resumeGuide(guide: GuideDefinition, before: GoingStage, guides =
   if (guide.kind === "course") pauseOthers(guides, guide);
   moveGuide(guide, { ...before, paused: true }, before);
 }
-/** Puts aside the walkthrough going on, and returns what takes that back, unless another was begun since. */
+/** Puts aside the walkthrough going on, and returns what takes that back, unless another was begun since; null where none was. */
 export function putWalkthroughAside(guides = GUIDES) {
   const now = () => guides.flatMap(guide => { const stage = going(guideStage(guide).get()); return stage && guide.kind === "course" ? [{ guide, stage }] : []; });
   const before = now();
+  if (!before.length) return null;
   pauseOthers(guides);
   return () => { if (!now().length) for (const { guide, stage } of before) resumeGuide(guide, stage, guides); };
 }

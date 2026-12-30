@@ -107,7 +107,7 @@ export function NextSteps({ className }: { className?: string }) {
       </span>
       <span className="flex flex-col items-stretch gap-1 text-center">
         <Button variant="primary" data-how-to-action onClick={() => openCourse(next.key)}>{t("course.see")}</Button>
-        <span data-how-to-minutes className="text-xs text-muted">{t("tree:guide.minutes", { minutes: next.minutes })}</span>
+        <span data-how-to-minutes className="text-xs text-muted">{next.restart ? t("course.paused") : t("tree:guide.minutes", { minutes: next.minutes })}</span>
       </span>
     </div>
     {own && <div><Button variant="ref" data-next-own className="touch-target-y text-start" onClick={own.run}><Sentences words={own.label} /></Button></div>}

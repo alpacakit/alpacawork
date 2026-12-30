@@ -53,8 +53,8 @@ function useClose() {
     const before = courseState.get(), goOn = putWalkthroughAside();
     closeCourse();
     focusOn("[data-project-trigger]");
-    notify.info(t("course.closed"), { id: CLOSED_TOAST, detail: howItWorksShown.get() ? t("course.closedDetail") : undefined,
-      action: { label: t("tree:guide.reopen"), run: () => { courseState.set(before); goOn(); focusOn("[data-course-fold], [data-course-unfold]"); } } });
+    notify.info(t("course.closed"), { id: CLOSED_TOAST, detail: howItWorksShown.get() ? t(goOn ? "course.closedResume" : "course.closedDetail") : undefined,
+      action: { label: t("tree:guide.reopen"), run: () => { courseState.set(before); goOn?.(); focusOn("[data-course-fold], [data-course-unfold]"); } } });
   };
 }
 

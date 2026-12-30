@@ -125,6 +125,7 @@ test('closing puts the walkthrough being tried aside, and taking it back goes on
   const step = stageOf('policy').get();
   press('[data-course-close]');
   expect(going(stageOf('policy').get())).toBeNull();
+  expect(useToasts.getState().toasts[0]!.detail).toBe(i18n.t('chrome:course.closedResume'));
   act(() => useToasts.getState().toasts[0]!.action!.run());
   expect(stageOf('policy').get()).toEqual(step);
   expect(at('[data-course-contents]')).not.toBeNull();
