@@ -41,6 +41,7 @@ import { ReadFailure } from '@/components/ui/loadable';
 import { SettingGroupLabel } from '@/components/settings/SettingGroupLabel';
 import { AddButton } from '@/components/settings/AddButton';
 import { SettingList } from '@/components/settings/SettingList';
+import { SettingRow } from '@/components/settings/SettingRow';
 import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
 import { SETTING_HEADING } from '@/components/settings/SettingSection';
 import { Input } from '@/components/ui/input';
@@ -167,9 +168,7 @@ function ModelRow({ title, description, order, toggle, tag, status, removal, ope
       </div>
       {/* Set in under the name; its lines start where its words do. */}
       {children && <DisclosureBody open={open} release>
-        <div className={cn('row-inset min-w-0 pt-1 pb-4', SET_IN)}>
-          <div className="grid min-w-0 gap-3 [--row-inset:0px]">{children}</div>
-        </div>
+        <SettingList className={cn('pb-2', SET_IN)}>{children}</SettingList>
       </DisclosureBody>}
     </section>
   );
@@ -257,7 +256,7 @@ export function ModelSettings({ project, actions, focus, request }: {
   const [restoreError, setRestoreError] = useState(false);
   const [removals, setRemovals] = useState(new Map<string, StagedChange>());
   const [batch, setBatch] = useState<{ stage: StagedChange; label: string }>();
-  const deletedHeading = useId();
+  const deletedHeading = useId(), targetPick = useId();
   const [removalFocus, setRemovalFocus] = useState<{ key: string; action: 'undo' | 'order' }>();
   const [workName, setName] = useState('');
   const [drafts, setDrafts] = useState(new Map<string, Draft>());
@@ -792,7 +791,7 @@ export function ModelSettings({ project, actions, focus, request }: {
         <>
           <ModelRuleEditor key={modelRuleId(key)} rule={key} context={context}>
             {defines && <Fold title={t('models.definition')} open={definitionOpen} onOpenChange={showDefinition} eager>
-              <fieldset className="grid min-w-0 gap-3" data-rule={modelRuleId(row.key)} disabled={!!row.restore}>
+              <fieldset className="row-inset grid min-w-0 gap-3 pb-3" data-rule={modelRuleId(row.key)} disabled={!!row.restore}>
                 <ModelRowNameField value={row.definition.name} duplicate={!row.restore && !!duplicateOf(row)} onChange={name =>
                   change({ ...row, definition: { ...row.definition, name } })} />
                 <Description value={row.definition.description} update={description =>
@@ -800,17 +799,16 @@ export function ModelSettings({ project, actions, focus, request }: {
               </fieldset>
             </Fold>}
           </ModelRuleEditor>
-          {!!available.length && <label className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-base">
-            {t('models.addTarget')}
-            <NativeSelect className="w-60 min-w-0 narrow:w-full" value=""
+          {!!available.length && <SettingRow id={targetPick} layout="field" label={t('models.addTarget')}>
+            <NativeSelect id={targetPick} variant="field" className="w-full min-w-0" value=""
               onChange={event => { select(available[Number(event.target.value)]!.target); fold(new Set([...folded].filter(id => id !== work))); }}>
               <option value="" disabled>{t('models.chooseTarget')}</option>
               {available.map(({ target }, index) => <option key={index} value={index}>
                 {target.kind === 'folder' ? target.folder : [target.folder, target.check, checkText(target)].filter(Boolean).join(' › ')}
               </option>)}
             </NativeSelect>
-          </label>}
-          {(nests || !!removals.length) && <div className="flex flex-wrap items-center justify-between gap-2">
+          </SettingRow>}
+          {(nests || !!removals.length) && <div className="row-inset flex flex-wrap items-center justify-between gap-2 py-2">
             {nests && <AddButton onClick={() => startRow(work)}>{t('models.addChild')}</AddButton>}
             <div className="ms-auto flex flex-wrap justify-end gap-2">{removals.map(each => removeButton(each, title))}</div>
           </div>}

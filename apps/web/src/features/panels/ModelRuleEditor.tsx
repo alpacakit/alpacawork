@@ -7,13 +7,14 @@ import { api } from '@/data/resources';
 import { useWorkspaceInfo } from '@/data/queries';
 import { Button } from '@/components/ui/button';
 import { Disclosure } from '@/components/ui/disclosure';
-import { FieldHint } from '@/components/ui/field';
 import { Icon } from '@/components/ui/icon';
 import { Message } from '@/components/ui/message';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Tag } from '@/components/ui/tag';
+import { SETTING_FIELD } from '@/components/settings/SettingControl';
+import { SettingDisclosure } from '@/components/settings/SettingDisclosure';
 import { SettingList } from '@/components/settings/SettingList';
 import { SettingRow } from '@/components/settings/SettingRow';
 import { AgentLabel } from '@/features/people/AgentLabel';
@@ -44,25 +45,26 @@ const pinRows = (rows: StackRowDraft[]) => rows.map(({ automatic: _, ...candidat
 const moment = (iso: string, locale: string) => `${formatCalendarDate(Date.parse(iso), Date.now(), locale)} ${formatClock(iso)}`;
 
 /** The AIs of an order on one wrapping line, first to last. Two agents on the same model are told apart by their names. */
-function Trail({ rows, agents, className }: { rows: StackRowDraft[]; agents: AgentDraft[]; className?: string }) {
+function Trail({ rows, beside = [], agents, className }: { rows: StackRowDraft[]; beside?: StackRowDraft[]; agents: AgentDraft[]; className?: string }) {
   const names = rows.map(row => candidateModelName(row, agents));
+  const known = [...beside, ...rows].map(row => ({ agent: row.agent, full: candidateModelName(row, agents).full }));
   return <ol className={`flex min-w-0 list-none flex-wrap items-center gap-2 p-0 text-sm ${className ?? ''}`}>
     {rows.map((row, index) => <li key={row.id} data-trail-agent={row.agent} className="flex min-w-0 max-w-full items-center gap-2">
       {index > 0 && <Icon name="arrowRight" className="size-3 flex-none text-soft" />}
       <AgentLabel agent={row.agent} label={modelLabel(names[index]!.full, names)} />
-      {rows.some((other, at) => other.agent !== row.agent && names[at]!.full === names[index]!.full) && <span className="text-xs text-muted">{row.agent}</span>}
+      {known.some(other => other.agent !== row.agent && other.full === names[index]!.full) && <span className="text-xs text-muted">{row.agent}</span>}
     </li>)}
   </ol>;
 }
 
 /** One of the parts folded under a row's order. Its heading says what of it differs from the usual. */
-export function Fold({ title, note, ...fold }: { title: string; note?: string }
+export function Fold({ title, note, children, ...fold }: { title: string; note?: string }
   & Omit<ComponentProps<typeof Disclosure>, 'summary' | 'count' | 'rowClassName' | 'bodyClassName' | 'className'>) {
-  return <Disclosure {...fold} className="min-w-0 border-t border-line" rowClassName="row-lit [--hang:--spacing(2)] min-h-11 gap-3 text-base narrow:min-h-11" bodyClassName="grid min-w-0 gap-3 pt-1 pb-4"
+  return <SettingDisclosure {...fold} className="min-w-0"
     summary={<>
       <span className="flex-none">{title}</span>
       <span className="min-w-0 flex-1 truncate text-end text-sm text-muted">{note}</span>
-    </>} />;
+    </>}>{children}</SettingDisclosure>;
 }
 
 export function Description({ value, update }: { value: string; update: (text: string) => void }) {
@@ -106,7 +108,7 @@ function History({ row, context }: { row: OrderDraft; context: EditorContext }) 
   if (history.isError) return <Button variant="quiet" size="small" className="touch-target-y -ms-2 justify-self-start" onClick={() => history.refetch()}>{t('models.retry')}</Button>;
   const versions = [...history.data?.history ?? []].sort((a, b) => b.version - a.version);
   const shown = all ? versions : versions.slice(0, RECENT);
-  return <>
+  return <div className="row-inset grid gap-2 pb-2">
     {unsaved(row, context) && <p className="text-sm text-muted">{t('models.restoreBlocked')}</p>}
     <ol className="list-none divide-y divide-line p-0">
       {shown.map((version, index) => <HistoryEntry key={version.id} version={version} previous={versions[index + 1]} row={row} context={context} />)}
@@ -115,10 +117,13 @@ function History({ row, context }: { row: OrderDraft; context: EditorContext }) 
       {t('models.olderVersions', { count: versions.length - shown.length })}
     </Button>}
     {row.key.work && <p className="text-xs text-muted">{t('models.rowId', { id: row.key.work })}</p>}
-  </>;
+  </div>;
 }
 
-/** One saved version: when and by whom, what it changed, the order it left, and the way back to it. */
+/**
+ * One saved version: when and by whom, what it changed, and the way back to it. The order it left stands under the
+ * changes only where they do not tell it: the first version, and one whose AIs changed places.
+ */
 function HistoryEntry({ version, previous, row, context }: {
   version: Version; previous?: Version; row: OrderDraft; context: EditorContext;
 }) {
@@ -172,57 +177,44 @@ function HistoryEntry({ version, previous, row, context }: {
         {' · '}{t('models.' + version.origin)}{' · '}v{version.version}</span>
       {current ? <Tag>{t('models.current')}</Tag>
         : version.version === row.restore ? <Tag>{t('models.restorePending')}</Tag>
-        : <Button variant="quiet" size="small" className="touch-target -my-0.5 -me-2 flex-none [--touch-room-y:--spacing(4)]" disabled={unsaved(row, context)} aria-label={t('models.restoreVersion', { version: version.version })}
+        : <Button variant="outline" size="small" className="touch-target flex-none [--touch-room-y:--spacing(4)]" disabled={unsaved(row, context)} aria-label={t('models.restoreVersion', { version: version.version })}
           onClick={() => change(fromVersion(row.key, row.base, version, row))}>{t('models.restore')}</Button>}
     </div>
     <ul className="list-none p-0 text-base">{said().map((line, index) => <li key={index}>{line}</li>)}</ul>
-    {!!now.rows.length && <Trail rows={now.rows} agents={agents} className="text-muted" />}
+    {!!now.rows.length && (!previous || orderChanges(at(previous), now, agents).reordered) && <Trail rows={now.rows} agents={agents} className="text-muted" />}
     {reason && <p className="text-sm whitespace-pre-wrap text-muted">{reason}</p>}
   </li>;
 }
 
-/** The AIs an order never uses: each said in words, taken out one by one, and added by agent and model. */
+/** The AIs an order never uses: each said in words, taken out one by one, and added as it is chosen. */
 function Exclusions({ row, agents, change }: { row: OrderDraft; agents: AgentDraft[]; change: EditorContext['change'] }) {
   const { t } = useTranslation('panels');
   const id = useId();
-  const enabled = agents.filter(agent => agent.enabled !== false);
-  const [agent, setAgent] = useState('');
-  const [model, setModel] = useState('');
-  const chosen = enabled.find(each => each.name === agent);
-  const models = chosen ? rowChoices(chosen, {}).find(choice => choice.key === 'model')?.candidates.filter(value => value !== null) ?? [] : [];
   const set = (exclude: ModelExclusion[]) => change({ ...row, order: { ...row.order, exclude } });
-  const next: ModelExclusion = { agent, ...(model && { model }) };
-  const listed = row.order.exclude.some(rule => exclusionText(rule) === exclusionText(next));
-  return <div role="group" aria-labelledby={id} className="grid gap-2 border-t border-line pt-3">
-    <div>
-      <h4 id={id} className="text-base font-normal">{t('models.exclude')}</h4>
-      <FieldHint className="mt-type-close">{t('models.excludeHint')}</FieldHint>
-    </div>
-    {!!row.order.exclude.length && <ul className="list-none divide-y divide-line p-0">
+  const said = new Set(row.order.exclude.map(exclusionText));
+  const offers = agents.filter(agent => agent.enabled !== false).map(agent => ({ name: agent.name, rules: [{ agent: agent.name },
+    ...(rowChoices(agent, {}).find(choice => choice.key === 'model')?.candidates ?? []).flatMap(model => model === null ? [] : [{ agent: agent.name, model }]),
+  ].filter(rule => !said.has(exclusionText(rule))) }));
+  return <div>
+    <SettingRow id={id} layout="drop" label={t('models.exclude')} hint={t('models.excludeHint')}>
+      <NativeSelect id={id} variant="field" className={SETTING_FIELD} value=""
+        onChange={event => set([...row.order.exclude, JSON.parse(event.target.value) as ModelExclusion])}>
+        <option value="" disabled>{t('models.excludeChoose')}</option>
+        {offers.map(({ name, rules }) => !!rules.length && <optgroup key={name} label={name}>
+          {rules.map((rule: ModelExclusion) => <option key={rule.model ?? ''} value={JSON.stringify(rule)}>{rule.model ?? t('models.excludeAgentAll', { agent: name })}</option>)}
+        </optgroup>)}
+      </NativeSelect>
+    </SettingRow>
+    {!!row.order.exclude.length && <ul className="row-inset list-none pb-2">
       {row.order.exclude.map((rule, index) => {
         const text = exclusionText(rule);
         return <li key={index} className="flex min-h-10 items-center justify-between gap-2 text-base wrap-anywhere narrow:min-h-11">
           {text}
-          <Button type="button" variant="quiet" size="icon" aria-label={t('models.excludeRemove', { name: text })} title={t('models.excludeRemove', { name: text })}
+          <Button type="button" variant="quiet" size="icon" className="press-end [--edge-press:var(--control)]" aria-label={t('models.excludeRemove', { name: text })} title={t('models.excludeRemove', { name: text })}
             onClick={() => set(row.order.exclude.filter((_, at) => at !== index))}><Icon name="close" className="size-4" /></Button>
         </li>;
       })}
     </ul>}
-    <div className="flex flex-wrap items-center gap-2">
-      <NativeSelect className="narrow:grow" aria-label={t('models.excludeAgent')} value={agent} onChange={event => { setAgent(event.target.value); setModel(''); }}>
-        <option value="">{t('models.excludeChoose')}</option>
-        {enabled.map(each => <option key={each.id} value={each.name}>{each.name}</option>)}
-      </NativeSelect>
-      {!!models.length && <NativeSelect className="narrow:grow" aria-label={t('models.excludeModel')} value={model} onChange={event => setModel(event.target.value)}>
-        <option value="">{t('models.excludeAllModels')}</option>
-        {models.map(each => <option key={each} value={each!}>{each}</option>)}
-      </NativeSelect>}
-      <Button type="button" variant="outline" disabled={!chosen || listed} onClick={() => {
-        set([...row.order.exclude, next]);
-        setAgent('');
-        setModel('');
-      }}>{t('models.confirmAdd')}</Button>
-    </div>
   </div>;
 }
 
@@ -248,10 +240,9 @@ function Advanced({ row, context }: { row: OrderDraft; context: EditorContext })
   ].join(' · ');
   // Held while closed: a refused save goes to the fields inside.
   return <Fold title={t('models.advanced')} note={note} data-details eager>
-    {/* Rows of the panel they stand in, so they take no room of their own at the sides. */}
-    <SettingList className="[--row-inset:0px]">
-      <SettingRow id={`${id}-mode`} layout="drop" label={t('models.mode')} hint={row.state === 'normal' ? undefined : t('models.untilHint')}>
-        <NativeSelect id={`${id}-mode`} variant="field" className="w-44 max-w-full min-w-0 @max-[32rem]/setting-list:w-full" value={row.state}
+    <SettingList>
+      <SettingRow id={`${id}-mode`} layout="drop" label={t('models.mode')} hint={t('models.untilHint')}>
+        <NativeSelect id={`${id}-mode`} variant="field" className={SETTING_FIELD} value={row.state}
           onChange={(event) => change({ ...row, state: event.target.value as ModelRuleState })}>
           <option value="normal">{t('models.normal')}</option>
           <option value="temporary">{t('models.temporary')}</option>
@@ -261,20 +252,20 @@ function Advanced({ row, context }: { row: OrderDraft; context: EditorContext })
       {row.state !== 'normal' && <SettingRow id={`${id}-until`} layout="drop" label={t('models.until')}>
         <ExpiryInput id={`${id}-until`} until={row.until} update={until => change({ ...row, until })} />
       </SettingRow>}
+      {row.state === 'trial' && <div data-reviewer>
+        <AiStack title={t('models.reviewer')} single kind="tasks" agents={agents} rows={row.reviewer} onChange={(reviewer) => change({ ...row, reviewer })} />
+      </div>}
+      <Exclusions row={row} agents={agents} change={change} />
+      {!!preferable.length && <fieldset className="row-inset grid gap-1 py-2">
+        <legend className="sr-only">{t('models.prefer')}</legend>
+        <span aria-hidden className="text-base">{t('models.prefer')}</span>
+        {preferable.map(scope => <label key={scope} className="flex min-h-8 items-center gap-2 text-base narrow:min-h-11">
+          <input type="checkbox" name="prefer-to" className="size-4 flex-none accent-ink" checked={row.order.preferTo.includes(scope)} onChange={(event) => change({ ...row, order: { ...row.order,
+            preferTo: event.target.checked ? [...row.order.preferTo, scope] : row.order.preferTo.filter((item) => item !== scope) } })} />
+          {name(scope)}
+        </label>)}
+      </fieldset>}
     </SettingList>
-    {row.state === 'trial' && <div data-reviewer>
-      <AiStack title={t('models.reviewer')} single kind="tasks" agents={agents} rows={row.reviewer} onChange={(reviewer) => change({ ...row, reviewer })} />
-    </div>}
-    <Exclusions row={row} agents={agents} change={change} />
-    {!!preferable.length && <fieldset className="grid gap-1 border-t border-line pt-3">
-      <legend className="sr-only">{t('models.prefer')}</legend>
-      <span aria-hidden className="text-base">{t('models.prefer')}</span>
-      {preferable.map(scope => <label key={scope} className="flex min-h-8 items-center gap-2 text-base narrow:min-h-11">
-        <input type="checkbox" name="prefer-to" checked={row.order.preferTo.includes(scope)} onChange={(event) => change({ ...row, order: { ...row.order,
-          preferTo: event.target.checked ? [...row.order.preferTo, scope] : row.order.preferTo.filter((item) => item !== scope) } })} />
-        {name(scope)}
-      </label>)}
-    </fieldset>}
   </Fold>;
 }
 
@@ -290,17 +281,16 @@ function AfterLast({ rule, order, context, onChange }: {
   const goesOn = names.length ? t('models.afterContinue', { names: new Intl.ListFormat(i18n.resolvedLanguage, { type: 'unit' }).format(names) }) : t('models.afterOthers');
   const stops = t('models.afterStop');
   const followers = order.fixed ? [] : table.followers(rule, order);
-  return <div className="grid gap-2 border-t border-line p-3">
-    <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-      {onChange ? <label htmlFor={id} className="text-base">{t('models.after')}</label> : <span className="text-base">{t('models.after')}</span>}
-      {onChange ? <NativeSelect id={id} data-after-last className="narrow:w-full" value={order.fixed ? 'stop' : 'continue'}
+  return <div>
+    <SettingRow id={id} group={!onChange} layout="drop" label={t('models.after')}>
+      {onChange ? <NativeSelect id={id} data-after-last variant="field" className="max-w-full min-w-0 @max-[32rem]/setting-list:w-full" value={order.fixed ? 'stop' : 'continue'}
         onChange={event => onChange(event.target.value === 'stop')}>
         <option value="continue">{goesOn}</option>
         <option value="stop">{stops}</option>
       </NativeSelect> : <span className="text-base text-muted">{order.fixed ? stops : goesOn}</span>}
-    </div>
-    {!order.fixed && (followers.length ? <Trail rows={followers} agents={agents} className="text-muted" />
-      : <p className="text-sm text-muted">{t('models.afterNone')}</p>)}
+    </SettingRow>
+    {!order.fixed && <div className="row-inset pb-3">{followers.length ? <Trail rows={followers} beside={order.rows} agents={agents} className="text-muted" />
+      : <p className="text-sm text-muted">{t('models.afterNone')}</p>}</div>}
   </div>;
 }
 
@@ -325,6 +315,7 @@ export function ModelRuleEditor({ rule, context, children }: { rule: ModelOrderK
   const followed = !local && !automatic && !!inherited && (rule.coordinator || !common);
   const candidates = followed ? table.listed(inherited) : [];
   const models = candidates.map(candidate => candidateModelName(candidate, agents));
+  const none = followed ? inherited.fixed && !candidates.length : row.fixed && visible.every(each => excludes(row.order.exclude, each, agents));
   const copy = () => {
     const source = inherited ?? draftOf(rule);
     change({
@@ -340,49 +331,39 @@ export function ModelRuleEditor({ rule, context, children }: { rule: ModelOrderK
     });
   };
   return (
-    <div className="grid min-w-0 gap-3" data-rule={modelRuleId(rule)}>
-      {row.restore && <Message size="line" tone="info" title={t(row.dropsExpiry ? 'models.restoringEndless' : 'models.restoring', { version: row.restore })} />}
-      {row.base?.expiry === 'expired' && <div className="text-sm text-muted">{t('models.expired')}</div>}
-      {row.base?.reviewTarget && <div className="text-sm text-warn">{t('models.missingTarget')}</div>}
-      {followed ? (
-        <StackCard title={t('models.order')} lead={followsText(rule, inherited.key)}
-          action={<Button variant="outline" onClick={copy}>{t('models.override')}</Button>}>
-          <ol className="list-none p-0">
-            {candidates.map((candidate, index) => (
-              <li className="flex min-h-11 items-center gap-3 border-t border-line px-3 py-2 text-base" key={candidate.id}>
-                <span className="min-w-12 flex-none text-muted">{role(index)}</span>
-                <AgentLabel agent={candidate.agent} label={modelLabel(models[index]!.full, models)} />
-              </li>
-            ))}
-          </ol>
-          <AfterLast rule={rule} order={inherited} context={context} />
-          {inherited.fixed && !candidates.length && <Message size="line" tone="error" className="px-3 pb-3" title={t('models.unavailable')} />}
-        </StackCard>
-      ) : (
-        <AiStack
-          title={t('models.order')}
-          lead={t('models.orderLead')}
-          kind={rule.coordinator ? 'coordinator' : 'tasks'}
-          rows={visible}
-          agents={agents}
-          excluded={each => excludes(row.order.exclude, each, agents)}
-          onChange={(next) => change({ ...row, rows: pinStackOrder(next, rows, agents) })}
-          footer={<>
-            {rows.length > visible.length && <p className="border-t border-line p-3 text-sm text-muted">
-              {t('models.disabled', { names: [...new Set(rows.filter(each => !visible.includes(each)).map(each => each.agent))].join(', ') })}
-            </p>}
-            <AfterLast rule={rule} order={{ ...row, rows }} context={context}
-              onChange={fixed => change({ ...row, fixed, rows: fixed ? pinRows(rows) : row.rows })} />
-            {row.fixed && visible.every(each => excludes(row.order.exclude, each, agents)) && <Message size="line" tone="error" className="px-3 pb-3" title={t('models.unavailable')} />}
-          </>}
-        />
-      )}
-      <div className="min-w-0">
-        {children}
-        {!followed && <Advanced row={row} context={context} />}
-        {!!row.base?.latestVersion && <HistoryFold row={row} context={context} />}
-      </div>
-    </div>
+    <SettingList data-rule={modelRuleId(rule)}>
+      {row.restore && <div className="row-inset py-2"><Message size="line" tone="info" title={t(row.dropsExpiry ? 'models.restoringEndless' : 'models.restoring', { version: row.restore })} /></div>}
+      {row.base?.expiry === 'expired' && <div className="row-inset py-2 text-sm text-muted">{t('models.expired')}</div>}
+      {row.base?.reviewTarget && <div className="row-inset py-2 text-sm text-warn">{t('models.missingTarget')}</div>}
+      {followed ? <StackCard title={t('models.order')} lead={followsText(rule, inherited.key)}
+        action={<Button variant="outline" onClick={copy}>{t('models.override')}</Button>}>
+        <ol className="list-none p-0">
+          {candidates.map((candidate, index) => (
+            <li className="flex min-h-11 items-center gap-3 border-t border-line py-2 text-base" key={candidate.id}>
+              <span className="min-w-12 flex-none text-muted">{role(index)}</span>
+              <AgentLabel agent={candidate.agent} label={modelLabel(models[index]!.full, models)} />
+            </li>
+          ))}
+        </ol>
+      </StackCard> : <AiStack
+        title={t('models.order')}
+        lead={t('models.orderLead')}
+        kind={rule.coordinator ? 'coordinator' : 'tasks'}
+        rows={visible}
+        agents={agents}
+        excluded={each => excludes(row.order.exclude, each, agents)}
+        onChange={(next) => change({ ...row, rows: pinStackOrder(next, rows, agents) })}
+      />}
+      {!followed && rows.length > visible.length && <p className="row-inset py-3 text-sm text-muted">
+        {t('models.disabled', { names: [...new Set(rows.filter(each => !visible.includes(each)).map(each => each.agent))].join(', ') })}
+      </p>}
+      <AfterLast rule={rule} order={followed ? inherited : { ...row, rows }} context={context}
+        onChange={followed ? undefined : fixed => change({ ...row, fixed, rows: fixed ? pinRows(rows) : row.rows })} />
+      {none && <div className="row-inset py-3"><Message size="line" tone="error" title={t('models.unavailable')} /></div>}
+      {children}
+      {!followed && <Advanced row={row} context={context} />}
+      {!!row.base?.latestVersion && <HistoryFold row={row} context={context} />}
+    </SettingList>
   );
 }
 

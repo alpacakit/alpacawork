@@ -792,7 +792,7 @@
     "runs": "Arranques",
     "adopted": "Usado sin correcciones",
     "none": "Sin regla",
-    "order": "{{first}} (reserva: {{others}})",
+    "order": "{{first}} (si no está disponible: {{others}})",
     "join": ", ",
     "onlySize": "A esta tabla solo se aplica el filtro de tamaño.",
     "changes": "Ver los cambios de las reglas de modelos en la pestaña Cambios",

@@ -165,8 +165,8 @@
         "context": "usage passed the threshold",
         "contextPercent": "usage passed {{percent}}%",
         "contextTokens": "usage passed {{tokens}} tokens",
-        "fallback": "switched to the fallback AI",
-        "recovered": "returned to the primary AI",
+        "fallback": "switched to the next AI",
+        "recovered": "returned to the first AI",
         "unresumable": "the previous conversation could not continue"
       },
       "unknown": "Could not confirm whether the coordinator was reset."
