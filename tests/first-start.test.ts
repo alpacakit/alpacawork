@@ -181,7 +181,7 @@ for (const os of ['systemd', 'launchd']) test(`${os} native definition observati
     };
     const service = os === 'systemd' ? createSystemdService(command) : createLaunchdService(command);
     assert.equal(service.observe(definition).state, 'absent'); assert(!existsSync(native.path)); reachable = false; assert.equal(service.observe(definition).state, 'unavailable'); reachable = true;
-    assert(service.register(definition)); assert.equal(service.observe(definition).state, 'matching');
+    assert(service.register(definition)); assert.equal(service.observe(definition).state, 'matching'); assert.equal(service.observe(definition).running, os === 'launchd');
     const other = { ...definition, args: ['different'] }; assert.equal(service.observe(other).state, 'conflict'); assert.equal(service.register(other), false); assert.equal(service.unregister(other), false); assert.equal(service.stop(other), false); assert.equal(service.restart(other), false);
     assert(service.stop(definition)); assert(service.restart(definition)); assert(service.stop(definition)); assert(service.unregister(definition)); assert(!existsSync(native.path)); assert(existsSync(root));
   } finally { rmSync(root, { recursive: true, force: true }); }
