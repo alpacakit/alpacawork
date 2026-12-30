@@ -1,5 +1,6 @@
 import { countUse } from '@/features/telemetry/count';
 import { useEffect } from "react";
+import { keyName, type ARRANGING_KEYS } from "@alpacawork/contract/task-file-route";
 import { isComposingKey } from "@/components/ui/composing";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
 import { isNarrow, isSearchShown, useViewStore } from "@/state/view-store";
@@ -30,15 +31,19 @@ function toggleTallConversation() {
   toggleConversation();
 }
 
-/** The keys that arrange what is in view, by the key pressed, then whether Shift is held. A phone has no panes to arrange. */
-const ARRANGING: Record<string, { plain?: () => void; shift?: () => void; phone?: true }> = {
-  j: { plain: toggleConversation, shift: toggleTallConversation, phone: true },
-  d: { plain: moveFrontTabBeside, shift: splitFrontTab },
-  "[": { shift: () => stepFrontTab(-1) },
-  "]": { shift: () => stepFrontTab(1) },
-};
-/** Shift turns the brackets into braces. */
-const UNSHIFTED: Record<string, string> = { "{": "[", "}": "]" };
+type Arranging = { run: () => void; phone?: true };
+const previousTab: Arranging = { run: () => stepFrontTab(-1) }, nextTab: Arranging = { run: () => stepFrontTab(1) };
+/** What each key that arranges what is in view does (the contract lists them, for an HTML page to hand on too). A phone has no panes to arrange: only those marked `phone` work there. */
+const ARRANGING: Partial<Record<string, Arranging>> = {
+  j: { run: toggleConversation, phone: true },
+  "shift+j": { run: toggleTallConversation, phone: true },
+  d: { run: moveFrontTabBeside },
+  "shift+d": { run: splitFrontTab },
+  "shift+[": previousTab,
+  "shift+{": previousTab,
+  "shift+]": nextTab,
+  "shift+}": nextTab,
+} satisfies Record<typeof ARRANGING_KEYS[number], Arranging>;
 
 /** Page-wide shortcuts; the shared Escape listener calls the lowest reading layer here. */
 export function useGlobalShortcuts() {
@@ -61,14 +66,12 @@ export function useGlobalShortcuts() {
     const onKey = (event: KeyboardEvent) => {
       if (isComposingKey(event)) return;
       const dialogs = useDialogStore.getState();
-      const pressed = event.key.toLowerCase();
-      const arranging = ARRANGING[UNSHIFTED[pressed] ?? pressed];
-      const arrange = arranging?.[event.shiftKey ? "shift" : "plain"];
+      const arranging = ARRANGING[keyName(event.key.toLowerCase(), event.shiftKey)];
       // On a Mac, Ctrl with a letter edits the text being written.
-      if (arrange && !event.altKey && (onMac() ? event.metaKey : event.metaKey || event.ctrlKey)) {
+      if (arranging && !event.altKey && (onMac() ? event.metaKey : event.metaKey || event.ctrlKey)) {
         event.preventDefault();
         const covered = dialogs.dialog || escapeLayerOver(ESCAPE_LAYER.popup - 1);
-        if (!event.repeat && !covered && (arranging.phone || !isNarrow())) arrange();
+        if (!event.repeat && !covered && (arranging.phone || !isNarrow())) arranging.run();
         return;
       }
       // ⌘, (Ctrl+, off a Mac) opens the settings at their usual tab, from an input too, as ⌘K does; already open, they stay as they are.
