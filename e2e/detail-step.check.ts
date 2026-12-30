@@ -126,19 +126,25 @@ for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => 
     await expect.poll(() => tab(page)).toBe('about');
     await expect(page.locator('[data-task-about]:visible')).toBeVisible();
   };
+  // On the desk a task opened by name is at its History; a phone's panes go on to it.
+  const expectOpened = async (page: Page, id: string) => {
+    if (phone) return expectContext(page, id);
+    await shown(page, id);
+    await expect.poll(() => tab(page)).toBe(null);
+    await expect(page.locator('[data-task-about]:visible')).toHaveCount(0);
+  };
   const back = async (page: Page) => {
     await page.locator('[data-history-back]').click();
   };
 
-  test('Context follows task selections while detail stays open, and each task remains one history step', async ({ page, runtime }) => {
+  test('Context goes on to the next task while detail stays open, and each task remains one history step', async ({ page, runtime }) => {
     await open(page, runtime, '?agent=1');
     await row(page, 'T112').click();
     await shown(page, 'T112');
     await openAbout(reader(page));
     const order = await ids(page);
-    const target = phone ? order[order.indexOf('T112') + 1]! : 'T113';
-    if (phone) await next(page).click();
-    else await row(page, target).click();
+    const target = order[order.indexOf('T112') + 1]!;
+    await page.locator('[data-list-next]:visible').first().click();
     await expectContext(page, target);
     await keepShot(page, `task-tab-context-${width}`);
     await page.goBack();
@@ -153,7 +159,14 @@ for (const width of [1440, 390]) test.describe(`task tabs at ${width}px`, () => 
     await page.evaluate(() => navigator.serviceWorker.dispatchEvent(new MessageEvent('message', {
       data: { type: 'open-task', task: 'T114' },
     })));
-    await expectContext(page, 'T114');
+    await expectOpened(page, 'T114');
+    if (phone) return;
+    await page.goBack();
+    await expectContext(page, 'T112');
+    await row(page, 'T113').click();
+    await expectOpened(page, 'T113');
+    await page.goBack();
+    await expectContext(page, 'T112');
   });
 });
 
