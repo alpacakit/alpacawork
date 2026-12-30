@@ -330,7 +330,7 @@ input[aria-invalid="true"] { border-color: var(--error); }
 
 .appearance {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 252px);
+  grid-template-columns: minmax(min-content, 1fr) minmax(0, 252px);
   align-items: center;
   gap: 10px 14px;
   margin-top: 22px;
