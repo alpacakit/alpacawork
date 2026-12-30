@@ -5,6 +5,7 @@ import { isComposingKey, isComposingTarget } from "@/components/ui/composing";
 import { FieldError } from "@/components/ui/field";
 import { DismissableSurface } from "@/components/ui/surface-scrim";
 import { useWriteDisabled } from "@/data/queries";
+import { useSteadySend } from "@/data/send-wait";
 import { continuesInputSession } from "@/state/open-input";
 import { OpeningForm, focusOpeningForm, useOpeningFocus } from "@/lib/opening-focus";
 import { cn } from "@/lib/utils";
@@ -37,15 +38,21 @@ export function InputSection({
 
 /** Shared editing surface and actions. Outside-press dismissal belongs to the enclosing surface (`Popup` or `InputSection`). Enter alone never submits; ⌘/Ctrl+Enter does. */
 export function InlineForm({
-  submitLabel, error, pending, disabled = false, note, onSubmit, onCancel,
+  submitLabel, error, pending, disabled = false, blocked = false, written, note, onSubmit, onCancel,
   children,
 }: {
   submitLabel: string; error: string | undefined; pending: boolean; disabled?: boolean;
+  /** What it is sent to cannot take it for now: usually a moment, so the submit looks usable and keeps its press (useSteadySend). */
+  blocked?: boolean;
+  /** What is written in it, compared by value: a kept press sends that and nothing written after it. */
+  written: () => unknown;
   note?: ReactNode; onSubmit: () => void; onCancel?: () => void;
   children: ReactNode;
 }) {
   const { t } = useTranslation("forms");
-  const writeDisabled = useWriteDisabled();
+  const waits = useWriteDisabled() || blocked;
+  const steady = useSteadySend(waits, written);
+  const submitButton = useRef<HTMLButtonElement>(null);
   const localForm = useRef<HTMLFormElement>(null);
   const readerForm = useContext(OpeningForm);
   const formRef = readerForm ?? localForm;
@@ -54,12 +61,12 @@ export function InlineForm({
   const cancelLabel = t("inlineForm.cancel");
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isComposingTarget(document.activeElement) || writeDisabled || disabled || pending) return;
+    if (isComposingTarget(document.activeElement) || waits || disabled || pending) return;
     onSubmit();
   };
   const keys = (event: KeyboardEvent<HTMLFormElement>) => {
     if (isComposingKey(event)) return;
-    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); formRef.current?.requestSubmit(); }
+    if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); submitButton.current?.click(); }
   };
   return (
     <form ref={formRef} data-inline-form data-edit-surface aria-busy={pending || undefined}
@@ -73,7 +80,7 @@ export function InlineForm({
           aria-label={cancelLabel} title={cancelLabel}>
           {cancelLabel}
         </Button>}
-        <Button size="small" type="submit" disabled={pending || disabled || writeDisabled}
+        <Button ref={submitButton} size="small" type="submit" disabled={pending || disabled || steady.disabled} onClick={steady.press()}
           aria-label={submitLabel} title={submitLabel}>
           {submitLabel}
         </Button>

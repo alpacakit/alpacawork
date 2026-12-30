@@ -184,7 +184,7 @@ export function launched(agents: readonly AgentDraft[], row: StackRowDraft): Val
 }
 
 /**
- * The row "Add a fallback AI" adds: a copy of the last row, to edit from there, so adding never picks a model the person
+ * The row the list's add button adds: a copy of the last row, to edit from there, so adding never picks a model the person
  * did not choose (one kept for important work, say). Until changed it repeats the row above and is said to go unused.
  * With no row, the first enabled agent on `start`'s values (the list's own start).
  */

@@ -9,7 +9,7 @@ import { PendingRegion } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { formatLogTime } from "@/domain/time";
-import { useWriteDisabled } from "@/data/queries";
+import { useSendDisabled } from "@/data/send-wait";
 import { cn } from "@/lib/utils";
 import { watchCut } from "@/lib/words-cut";
 import { toEvent } from "./adapt";
@@ -50,7 +50,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
     : event ? { event } : null;
   const read = useTrialPreview(automation, candidates.data?.trial.directEffects ? null : choice, session.id);
   const go = useTry(automation, hash => setExpiredHashes(hashes => new Set(hashes).add(hash)));
-  const writeDisabled = useWriteDisabled();
+  const writeDisabled = useSendDisabled();
   const preview = choice ? read.data?.preview : null;
   const expired = !!preview && expiredHashes.has(preview.hash);
   const shown = !expired && !read.error ? preview ?? null : null;
@@ -69,7 +69,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
   const input = checked?.value ? toEvent(checked.value) : null;
   const shared = sharedFields(candidates.data?.candidates ?? []);
 
-  return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
+  return <Dialog open sending={go.isPending} onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent data-automation-try-dialog className="max-h-[min(39rem,calc(var(--screen-height)-56px))] narrow:top-auto narrow:mb-0 narrow:max-h-[min(42rem,calc(var(--screen-height)-12px))] narrow:w-full narrow:max-w-none narrow:animate-sheet narrow:rounded-b-none">
       <DialogHeading title={t("try.open")} description={automation.name} />
       <DialogBody className="flex flex-col gap-4 pb-4">
@@ -137,7 +137,7 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
             : go.error && !trialPreviewExpired(go.error) && <p role="status" className="m-0 text-error">{t("try.startFailed")}</p>}
         </div>
         <div className="flex items-center justify-end gap-2">
-          <Button variant="outline" onClick={onClose}>{t("cancel")}</Button>
+          <Button variant="outline" disabled={go.isPending} onClick={onClose}>{t("cancel")}</Button>
           <Button data-automation-try-do
             disabled={writeDisabled || go.pending || !go.checking && (!ready || waiting)}
             onClick={() => go.mutate(go.checking ? null : shown!.hash, { onSuccess: onTried })}>

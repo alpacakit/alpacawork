@@ -115,6 +115,9 @@ export const e2eAreas = {
   ],
   "shell": [
     "agent-settings",
+    "settings-opening",
+    "settings-return",
+    "page-return",
     "deploy-reload",
     "console-recovery",
     "notification-recovery",

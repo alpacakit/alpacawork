@@ -453,7 +453,7 @@ type RunDetail = Run & {
 
 - `RunDetail` は `replyStatus` による判別共用体です。`run.replyStatus === 'present'` で分岐すると `run.reply` は `string`、それ以外では `null` に絞り込まれます。
 - `tasks.request` が返す `runId` はその依頼で起きた最初の Run です。最終的な返答や失敗理由は `task.lastRun.id` を `runs.get` に渡して読みます。
-- 合流や予備 AI への引き継ぎが起きた場合も、`runs.get` は行き着いた先の Run の状態と返答を返します（`actualRunId` に実際に動いた ID が入ります）。
+- 合流や次の AI への引き継ぎが起きた場合も、`runs.get` は行き着いた先の Run の状態と返答を返します（`actualRunId` に実際に動いた ID が入ります）。
 
 ### `TaskRecord` と `TaskSkills`
 

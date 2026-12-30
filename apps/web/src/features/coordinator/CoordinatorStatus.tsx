@@ -1,7 +1,7 @@
 /* Hallmark · component: coordinator status · genre: modern-minimal (utilitarian) · theme: the app's tokens
  * states: default · hover · focus · active · open (the surface) · near and spent (the ring's tone) · warning (none can run) · busy (Reset waits for the answer) · clear asking (second press)
  */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type MouseEventHandler } from "react";
 import { useTranslation } from "react-i18next";
 import type { CoordinatorConversation, CoordinatorNextLaunch } from "@alpacawork/contract/coordinator";
 import { AgentMark } from "@/components/ui/agent-mark";
@@ -10,6 +10,7 @@ import { Icon } from "@/components/ui/icon";
 import { Popup } from "@/components/ui/popup";
 import { TONE_FILL, TONE_TEXT, UsageRing } from "@/components/ui/usage-ring";
 import { useWriteDisabled } from "@/data/queries";
+import { useSteadySend } from "@/data/send-wait";
 import { launchName, modelLabel } from "@/domain/agent-label";
 import { agentShortName } from "@/domain/agent-names";
 import { conversationBoundary } from "@alpacawork/contract/agent-context";
@@ -88,8 +89,8 @@ function CoordinatorSurface({ next, conversation, words, anchorRef, onClose }: {
 }) {
   const { t } = useTranslation("ui");
   const shown = useShownConversation();
-  const disabled = useWriteDisabled();
   const [asking, setAsking] = useState(false);
+  const steady = useSteadySend(useWriteDisabled(), () => asking);
   useEffect(() => { if (!asking) return; const timer = setTimeout(() => setAsking(false), 4000); return () => clearTimeout(timer); }, [asking]);
   // Reset waits for the answer at work (serve refuses it meanwhile): the coordinator starts again for the next message.
   const { busy, context } = conversation;
@@ -145,9 +146,9 @@ function CoordinatorSurface({ next, conversation, words, anchorRef, onClose }: {
       {/* Their grounds reach 8px past the words on every side of the surface, its foot included. */}
       <div className="border-t border-line pt-2">
         <div className="-mx-2 -mb-2 grid">
-          <SurfaceAction icon="reload" data-coordinator-reset disabled={disabled || busy || !!shown.closing} onPress={reset}
+          <SurfaceAction icon="reload" data-coordinator-reset disabled={steady.disabled || busy || !!shown.closing} onPress={steady.press(reset)}
             name={t("coordinatorCard.reset.action")} about={busy ? t("coordinatorCard.reset.busy") : t("coordinatorCard.reset.about")} />
-          <SurfaceAction icon="clear" data-coordinator-clear data-asking={asking || undefined} tone="text-error" asking={asking} disabled={disabled || !!shown.closing} onPress={clear}
+          <SurfaceAction icon="clear" data-coordinator-clear data-asking={asking || undefined} tone="text-error" asking={asking} disabled={steady.disabled || !!shown.closing} onPress={asking ? steady.press(clear) : clear}
             name={asking ? t("coordinatorCard.clearConfirm") : t("coordinatorCard.clear")} about={t("coordinatorCard.clearAbout")} />
         </div>
       </div>
@@ -157,7 +158,7 @@ function CoordinatorSurface({ next, conversation, words, anchorRef, onClose }: {
 
 /** One of the surface's actions: its mark, its name, and under it what it does. `asking`: pressed once, on its own ground. */
 function SurfaceAction({ icon, name, about, tone = "text-ink", asking = false, disabled = false, onPress, ...data }: {
-  icon: "reload" | "clear" | "caution"; name: string; about: string; tone?: "text-ink" | "text-warn" | "text-error"; asking?: boolean; disabled?: boolean; onPress: () => void } & Record<`data-${string}`, unknown>) {
+  icon: "reload" | "clear" | "caution"; name: string; about: string; tone?: "text-ink" | "text-warn" | "text-error"; asking?: boolean; disabled?: boolean; onPress: MouseEventHandler<HTMLButtonElement> } & Record<`data-${string}`, unknown>) {
   return <button type="button" {...data} disabled={disabled} onClick={onPress}
     className={cn("flex min-h-13 w-full cursor-pointer gap-2 rounded-control px-2 py-2 text-left focus-inset hover:bg-hover active:bg-line disabled:cursor-default disabled:hover:bg-transparent",
       tone, asking && "bg-error-asking hover:bg-error-asking-hover", disabled && "text-muted")}>

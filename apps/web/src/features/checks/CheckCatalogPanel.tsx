@@ -20,7 +20,7 @@ import { CheckFolderTag, Part } from "@/features/reader/turns/Checklist";
 import { followingGlobal } from "./check-registration";
 import { CheckRegistration } from "./CheckRegistration";
 import { CheckVerification } from "./CheckVerification";
-import { useProjects, useWriteDisabled } from "@/data/queries";
+import { useProjects, useWorkspaceWritable } from "@/data/queries";
 import { exampleInDraft } from "@/features/coordinator/editor/draft";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { scrollFoldBack, viewTop } from "@/lib/reading-scroll";
@@ -306,7 +306,7 @@ function CheckRow({ project, check, state, found, when, shown }: {
 /** The conditions, verification method, registration and source tasks of an expanded check, seen from `project`. */
 function CheckDetail({ read, failure, project, when }: { read: ReturnType<typeof useCatalogCheck>; failure: Failure; project: string; when?: string }) {
   const { t } = useTranslation("reader");
-  const projects = useProjects(), denied = useWriteDisabled();
+  const projects = useProjects(), writable = useWorkspaceWritable();
   const face = checkFace(read, failure);
   if (face === "failed") return <ReadFailure what={t("checkCatalog.unread")} error={failure.error} retry={failure.retry} />;
   if (face === "wait") return <RegionSkeleton shape="text" />;
@@ -327,7 +327,7 @@ function CheckDetail({ read, failure, project, when }: { read: ReturnType<typeof
     </Part>}
     {full.auto && <AiAddedNote className="m-0 text-soft" />}
     <div className="flex flex-wrap items-center gap-x-4">
-      {!denied && <Button type="button" variant="quiet" size="note" data-check-ask-change
+      {writable && <Button type="button" variant="quiet" size="note" data-check-ask-change
         onClick={() => exampleInDraft(t("checkCatalog.askWords", { check: full.id, text: full.text, project: projectName }))}
         className="hang-start [--touch-room-y:--spacing(2)]">
         <Icon name="edit" className="size-3.5" />

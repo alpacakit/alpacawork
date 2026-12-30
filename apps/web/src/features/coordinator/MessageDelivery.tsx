@@ -10,6 +10,7 @@ import { useTranslation } from 'react-i18next';
 import { recordFailure } from '@/lib/notify';
 import { Icon } from '@/components/ui/icon';
 import { useWriteDisabled } from '@/data/queries';
+import { useSteadySend } from '@/data/send-wait';
 import { useActionFocus } from './use-action-focus';
 import { useConversation } from './coordinator';
 import { useShownConversation, type LocalTurn, type SentTurn } from './shown';
@@ -21,7 +22,6 @@ import { STATE_LINE, STATE_ROOM } from './delivery-presentation';
 /** One sent message's status and actions, wherever that message is drawn. */
 export function MessageDelivery({ turn, local, children, panel = false }: { turn: SentTurn; local?: LocalTurn; children?: ReactNode; panel?: boolean }) {
   const { t } = useTranslation('ui');
-  const disabled = useWriteDisabled();
   const shown = useShownConversation();
   const focus = useActionFocus();
   const root = useConversation(state => state.root);
@@ -31,6 +31,7 @@ export function MessageDelivery({ turn, local, children, panel = false }: { turn
   const live = useOutbox(state => state.live);
   const delivery = deliveryOf(turn, local, { root, conversationId, entries: entry ? { [key]: entry } : {}, live, shown });
   const { outcome, control } = delivery, line = deliveryLine(turn, local, delivery);
+  const steady = useSteadySend(useWriteDisabled(), () => control);
   const visible = useToolsHere(false);
   useDeliverySurface(root, panel || visible, outcome && !outgoingFinished(outcome) ? turn.id : undefined, outcome?.last === 'withdraw' ? 'withdrawal-unknown' : 'delivery');
   const mode = outgoingCancellation(root, turn.id);
@@ -69,11 +70,11 @@ export function MessageDelivery({ turn, local, children, panel = false }: { turn
     {(!outcome || !outgoingFinished(outcome)) && (panel ? !!words || buttons : buttons) && <span {...focus} data-coordinator-row-control={control}
       className={cn("flex min-h-7 flex-none items-center gap-x-2 whitespace-nowrap narrow:min-h-11", panel ? "text-xs" : "-my-[calc((--spacing(7)-1lh)/2)] narrow:-mt-(--press-up) narrow:-mb-(--press-down) narrow:*:pt-(--half-leading)")}>
       {panel && words && <span className="px-1.5">{words}</span>}
-      {control === 'send-now' && <button type="button" data-coordinator-send-now data-action-focus-target="send-now" disabled={disabled} title={t("coordinatorCard.sendNowHint")}
-          onClick={() => void act("send-now")} className={cn("group/send-now inline-flex h-7 items-center gap-1 rounded-control px-1.5 hover:bg-hover disabled:opacity-40 narrow:h-11", !panel && "text-muted hover:text-ink")}>
+      {control === 'send-now' && <button type="button" data-coordinator-send-now data-action-focus-target="send-now" disabled={steady.disabled} title={t("coordinatorCard.sendNowHint")}
+          onClick={steady.press(() => void act("send-now"))} className={cn("group/send-now inline-flex h-7 items-center gap-1 rounded-control px-1.5 hover:bg-hover disabled:opacity-40 narrow:h-11", !panel && "text-muted hover:text-ink")}>
           <Icon name="up" className="size-3.5" /><span className={cn("cap-box", !panel && "underline decoration-line underline-offset-3 group-hover/send-now:decoration-ink group-disabled/send-now:no-underline")}>{t("coordinatorCard.sendNow")}</span></button>}
       {withdrawHere && <button type="button" data-coordinator-withdraw data-action-focus-target="withdraw" aria-label={t("coordinatorCard.withdraw")} title={t("coordinatorCard.withdraw")}
-        disabled={mode === 'server' && disabled} onClick={() => void act("withdraw")}
+        disabled={mode === 'server' && steady.disabled} onClick={mode === 'server' ? steady.press(() => void act("withdraw")) : () => void act("withdraw")}
         className="grid size-7 place-items-center rounded-control text-muted hover:bg-hover hover:text-ink disabled:opacity-40 narrow:size-11">
         <Icon name="close" className="size-3.5" /></button>}
     </span>}

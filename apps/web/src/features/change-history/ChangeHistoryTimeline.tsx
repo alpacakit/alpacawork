@@ -9,7 +9,8 @@ import { GearButton } from "@/components/ui/gear-button";
 import { HeadAction } from "@/components/ui/head-action";
 import { Icon } from "@/components/ui/icon";
 import { SearchInput } from "@/components/ui/search-input";
-import { useProjects, useWriteDisabled } from "@/data/queries";
+import { useProjects } from "@/data/queries";
+import { useSendDisabled } from "@/data/send-wait";
 import { useCachedAutomationList } from "@/features/automations/home-data";
 import { useStickyHeads } from "@/features/reader/sticky-heads";
 import { useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
@@ -91,7 +92,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
   const dayGroups = useMemo(() => groupEntriesByDay(listedForTask(entries, taskTree), Date.now(), listedByGroup), [entries, taskTree, listedByGroup]);
   const openChange = useCallback((seq: number) => update({ seq }), [update]);
   const { readAll, isPending: reading } = useReadAllChanges();
-  const writeDisabled = useWriteDisabled() || isAgentView();
+  const writeDisabled = useSendDisabled() || isAgentView();
   const through = listQuery.data?.pages[0]?.through;
   // What changed since the list was read stays unread. A search or a day shows a part of what this would read.
   const nothingToRead = place.q || place.day ? t("list.readAllNarrowed")

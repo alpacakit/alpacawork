@@ -26,6 +26,7 @@ import {
   useServerSettings,
   useSaveModelRoots,
   useWorkspaceInfo,
+  useWorkspaceWritable,
   useWriteDisabled,
   type RootSettingsEdit,
   type RootSettingsResult,
@@ -40,6 +41,7 @@ import { ReadFailure } from '@/components/ui/loadable';
 import { SettingGroupLabel } from '@/components/settings/SettingGroupLabel';
 import { AddButton } from '@/components/settings/AddButton';
 import { SettingList } from '@/components/settings/SettingList';
+import { SettingRow } from '@/components/settings/SettingRow';
 import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
 import { SETTING_HEADING } from '@/components/settings/SettingSection';
 import { Input } from '@/components/ui/input';
@@ -51,6 +53,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { menuRow } from '@/components/ui/menu-rows';
 import { Message } from '@/components/ui/message';
 import { moveMenuFocus } from '@/components/ui/menu-move';
+import { useSteadySend } from '@/data/send-wait';
 import { cn } from '@/lib/utils';
 import { afterPaint } from '@/lib/later';
 import { SettingsActions, useDraftStatus } from '@/components/settings/SettingsActions';
@@ -165,9 +168,7 @@ function ModelRow({ title, description, order, toggle, tag, status, removal, ope
       </div>
       {/* Set in under the name; its lines start where its words do. */}
       {children && <DisclosureBody open={open} release>
-        <div className={cn('row-inset min-w-0 pt-1 pb-4', SET_IN)}>
-          <div className="grid min-w-0 gap-3 [--row-inset:0px]">{children}</div>
-        </div>
+        <SettingList className={cn('pb-2', SET_IN)}>{children}</SettingList>
       </DisclosureBody>}
     </section>
   );
@@ -240,7 +241,8 @@ export function ModelSettings({ project, actions, focus, request }: {
   const server = useServerSettings();
   const profiles = useMemo(() => server.data && readServerAgents(server.data.agentsText, server.data.modelLists), [server.data]);
   const agents = profiles?.ok ? profiles.value.agents : [];
-  const disabled = useWriteDisabled();
+  // Rules are edited in a draft of the device's own; only Save waits for serve.
+  const writable = useWorkspaceWritable(), denied = useWriteDisabled();
   const scope: Scope = project ?? null;
   const [section, expand] = useState('');
   const [target, select] = useState<Target>(null);
@@ -254,10 +256,11 @@ export function ModelSettings({ project, actions, focus, request }: {
   const [restoreError, setRestoreError] = useState(false);
   const [removals, setRemovals] = useState(new Map<string, StagedChange>());
   const [batch, setBatch] = useState<{ stage: StagedChange; label: string }>();
-  const deletedHeading = useId();
+  const deletedHeading = useId(), targetPick = useId();
   const [removalFocus, setRemovalFocus] = useState<{ key: string; action: 'undo' | 'order' }>();
   const [workName, setName] = useState('');
   const [drafts, setDrafts] = useState(new Map<string, Draft>());
+  const steady = useSteadySend(denied, () => drafts);
   const [reason, setReason] = useState('');
   const [separate, setSeparate] = useState(false);
   const [reasons, setReasons] = useState(new Map<string, string>());
@@ -788,7 +791,7 @@ export function ModelSettings({ project, actions, focus, request }: {
         <>
           <ModelRuleEditor key={modelRuleId(key)} rule={key} context={context}>
             {defines && <Fold title={t('models.definition')} open={definitionOpen} onOpenChange={showDefinition} eager>
-              <fieldset className="grid min-w-0 gap-3" data-rule={modelRuleId(row.key)} disabled={!!row.restore}>
+              <fieldset className="row-inset grid min-w-0 gap-3 pb-3" data-rule={modelRuleId(row.key)} disabled={!!row.restore}>
                 <ModelRowNameField value={row.definition.name} duplicate={!row.restore && !!duplicateOf(row)} onChange={name =>
                   change({ ...row, definition: { ...row.definition, name } })} />
                 <Description value={row.definition.description} update={description =>
@@ -796,17 +799,16 @@ export function ModelSettings({ project, actions, focus, request }: {
               </fieldset>
             </Fold>}
           </ModelRuleEditor>
-          {!!available.length && <label className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-base">
-            {t('models.addTarget')}
-            <NativeSelect className="w-60 min-w-0 narrow:w-full" value=""
+          {!!available.length && <SettingRow id={targetPick} layout="field" label={t('models.addTarget')}>
+            <NativeSelect id={targetPick} variant="field" className="w-full min-w-0" value=""
               onChange={event => { select(available[Number(event.target.value)]!.target); fold(new Set([...folded].filter(id => id !== work))); }}>
               <option value="" disabled>{t('models.chooseTarget')}</option>
               {available.map(({ target }, index) => <option key={index} value={index}>
                 {target.kind === 'folder' ? target.folder : [target.folder, target.check, checkText(target)].filter(Boolean).join(' › ')}
               </option>)}
             </NativeSelect>
-          </label>}
-          {(nests || !!removals.length) && <div className="flex flex-wrap items-center justify-between gap-2">
+          </SettingRow>}
+          {(nests || !!removals.length) && <div className="row-inset flex flex-wrap items-center justify-between gap-2 py-2">
             {nests && <AddButton onClick={() => startRow(work)}>{t('models.addChild')}</AddButton>}
             <div className="ms-auto flex flex-wrap justify-end gap-2">{removals.map(each => removeButton(each, title))}</div>
           </div>}
@@ -927,7 +929,7 @@ export function ModelSettings({ project, actions, focus, request }: {
   const worksHeading = `${deletedHeading}-works`;
   return (
     <div ref={top} className="@container/model-table min-w-0 wrap-anywhere">
-      <fieldset disabled={pending || uncertain || disabled || !!restoring} className="grid min-w-0 gap-8 border-0 p-0 [--model-value-width:max(10.5rem,40cqi)]">
+      <fieldset disabled={pending || uncertain || !writable || !!restoring} className="grid min-w-0 gap-8 border-0 p-0 [--model-value-width:max(10.5rem,40cqi)]">
         {!scope && <SettingList>
           {stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'))}
         </SettingList>}
@@ -1057,7 +1059,7 @@ export function ModelSettings({ project, actions, focus, request }: {
               <Button variant="outline" disabled={!(dirty || naming) || pending || uncertain || !!restoring} onClick={discard}>
                 {t('settings.discard')}
               </Button>
-              <Button disabled={disabled || pending || !!restoring || (!uncertain && (!(dirty || naming) || overLimit || !!conflict || failure?.kind === 'allocation'))} onClick={submit}>
+              <Button disabled={steady.disabled || pending || !!restoring || (!uncertain && (!(dirty || naming) || overLimit || !!conflict || failure?.kind === 'allocation'))} onClick={steady.press(() => void submit())}>
                 {t(uncertain ? 'settings.server.checkSave' : 'settings.server.save')}
               </Button>
             </SettingsActions>

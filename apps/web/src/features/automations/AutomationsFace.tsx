@@ -2,7 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useId, useMemo, useRef, useState,
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import { LIST_ROW, ROW_COVER } from "@/components/ui/list-row";
-import { useWriteDisabled } from "@/data/queries";
+import { useWorkspaceWritable } from "@/data/queries";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
@@ -187,10 +187,10 @@ function AutomationGroups({ groups, trigger, compact, selected, onOpen }: {
 /** No automation at all, whichever view is open: with none, the views and the help in their bar are not drawn. */
 function NoAutomations() {
   const { t, i18n } = useTranslation("automations");
-  const writeDisabled = useWriteDisabled();
+  const writable = useWorkspaceWritable();
   const docsLabel = isJapaneseLocale(i18n.language) ? t("docs.overview") : t("docs.japaneseLabel", { label: t("docs.overview") });
   return <AutomationsEmpty of="any" title={t("list.none")} description={t("examples.about")} actions={<>
-    {!writeDisabled && <Button type="button" variant="quiet" data-automation-guide-start onClick={() => startGuide("automation")}>
+    {writable && <Button type="button" variant="quiet" data-automation-guide-start onClick={() => startGuide("automation")}>
       <Icon name="play" className="size-3.5 flex-none" />{t("help.tour")}
     </Button>}
     <Button asChild variant="quiet" className="no-underline">

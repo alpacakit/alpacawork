@@ -6,6 +6,7 @@ import { wholeLinesHeight } from "@/lib/use-line-clip";
 import { useQueryClient, type QueryClient } from '@tanstack/react-query';
 import { orderRecordWords } from './StartOrder';
 import { readQuery } from '@/data/read-model';
+import { useSendDisabled } from "@/data/send-wait";
 import { moveHistory } from '@/data/history-resource';
 import { holdHistory, type HistoryReader, type HistoryWindow } from '@/data/history-window';
 import { historyCursor } from '@alpacawork/contract';
@@ -40,7 +41,7 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { CopyButton } from "@/components/ui/copy-button";
 import { taskFileUrl } from "@/data/task-file-url";
-import { useLiveTurnStart, useTaskNames, useWorkspaceInfo, useWriteDisabled, useReadState, useHistoryOnItsWay } from "@/data/queries";
+import { useLiveTurnStart, useTaskNames, useWorkspaceInfo, useReadState, useHistoryOnItsWay } from "@/data/queries";
 import { resources } from "@/data/resources";
 import { usePageSentinel } from "@/data/page-sentinel";
 import type { TaskDetail } from "@/data/types";
@@ -1731,7 +1732,7 @@ function ReplySlips({ handed, open, onToggle, task, context }: { handed: readonl
 /** A failed Run that still waits for a decision can be closed from its row. */
 function CloseRun({ runId, taskId }: { runId: string; taskId: string }) {
   const { t } = useTranslation("reader");
-  const disabled = useWriteDisabled(taskId);
+  const disabled = useSendDisabled(taskId);
   return <Button variant="outline" size="small" className="relative z-1 col-start-5 row-start-1 ml-2" disabled={disabled}
     onClick={() => useDialogStore.getState().openRun({ runId })}>{t("people:records.close")}</Button>;
 }
