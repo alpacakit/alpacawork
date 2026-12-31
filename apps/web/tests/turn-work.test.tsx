@@ -694,7 +694,7 @@ test("embedded and standalone work keep their totals when opened and label the s
 
 /** A working person as the card shows one, reduced to what the turn gives it: what they were asked, what came of it, and its press. */
 function Person({ run, live }: { run: { id: string; placementId: string }; live: LiveTurn }) {
-  const key = personKey(run.placementId as never), part = live.now.get(run.id), aim = partAim(part), open = live.people.has(key);
+  const key = personKey(run.placementId as never), part = live.now.get(run.id), aim = partAim(part, run.id as never), open = live.people.has(key);
   return <div data-working-person={run.placementId}><button type="button" data-turn-seat={key} aria-expanded={open} onClick={event => live.toggle(key, event.currentTarget)}>
     {aim && <span data-turn-aim>{aim.words}</span>}{part && <LiveOutcome part={part} open={open} />}</button></div>;
 }
@@ -730,6 +730,25 @@ test("in the card, active people on one seat each say what they were asked, fini
   // Opening a person in turn t1 does not carry over to the same person in turn t2.
   rerender(page(queries, <Card turnKey="t2" liveWork={work([otherTurnJob], "v2")} runs={[run("R9", "P1")]} />));
   expect(container.querySelector("[data-turn-seat]")!.getAttribute("aria-expanded")).toBe("false");
+});
+
+test("a person's row says what the Run it shows was asked, not a request waiting behind it or one of another Run", () => {
+  read.work.mockImplementation(() => new Promise(() => {}));
+  const of = (id: string, minute: number, run: string): TurnJob => ({ ...job(id, minute), placement: "P1", runs: [run] as never, report: null });
+  const liveWork = work([of("1", 1, "R1"), of("2", 2, "R2")], "v1");
+  function Card({ id }: { id: string }) {
+    const live = useLiveTurn({ turnKey: "t1", head: { ...head("v1", 2), live: true }, records, open: null, rowStates: NO_ROW_STATES, onRowOpenChange: none, named: null, setOpen: none, task, onFollow: none }, liveWork, [{ id, placementId: "P1" }] as never, useTurnLiveDisclosure("t1"));
+    return <Person run={{ id, placementId: "P1" }} live={live} />;
+  }
+  const queries = client(), { container, rerender } = render(page(queries, <Card id="R1" />));
+  const aim = () => container.querySelector("[data-turn-aim]")?.textContent;
+  // R2 waits for R1 to end.
+  expect(aim()).toBe("do 1");
+  rerender(page(queries, <Card id="R2" />));
+  expect(aim()).toBe("do 2");
+  // Its request is of an earlier turn.
+  rerender(page(queries, <Card id="R0" />));
+  expect(aim()).toBeUndefined();
 });
 
 test("LiveFlow shows report count and error mark scoped to this turn, hides badge at zero, surfaces read failures, and links child tasks", async () => {

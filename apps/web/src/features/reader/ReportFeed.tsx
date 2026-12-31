@@ -2215,7 +2215,7 @@ const WorkingLead = memo(function WorkingLead({ placementId, run, part, open, wa
   const started = run && isWorking(run) ? run : null;
   const words = run?.activity?.note?.text ?? "";
   const member = placement?.responsible === false;
-  const aim = partAim(part), asked = useRef<HTMLDivElement>(null);
+  const aim = partAim(part, run?.id), asked = useRef<HTMLDivElement>(null);
   useFadeIn(asked, waiting);
   // What the row hides folded, each measured where it is drawn: the words (LeadNote) and what they were asked (watchCut).
   const [wordsCut, setWordsCut] = useState(false), [aimCut, setAimCut] = useState(false);

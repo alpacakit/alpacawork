@@ -19,9 +19,9 @@ type Part = { key: string; seat: TurnSeat; jobs: readonly TurnJob[]; ids: Readon
 export const personKey = (placement: string) => `@person:${placement}`;
 /** A turn's work as if this part's jobs, and no others, were done on its seat. */
 const partWork = (work: Work, { seat, ids }: Pick<Part, "seat" | "ids">): Work => ({ ...work, jobs: work.jobs.flatMap(job => ids.has(job.id) ? [{ ...job, seat: seat.key }] : job.seat === seat.key ? [] : [job]) });
-/** What a person was asked last is what they are at: their work put right again, when it sends a result of theirs back. */
-export const partAim = (part: Part | undefined) => {
-  const request = part?.jobs.filter(job => job.request).at(-1)?.request;
+/** What the Run a person's row shows was asked, not what waits behind it: their work put right again, when it sends a result of theirs back. */
+export const partAim = (part: Part | undefined, run: LiveRunDTO["id"] | undefined) => {
+  const request = run && part?.jobs.find(job => job.request && job.runs.includes(run))?.request;
   return request ? { words: request.words, again: !!request.again } : undefined;
 };
 
