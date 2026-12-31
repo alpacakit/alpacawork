@@ -267,7 +267,7 @@
         "project": "La política del proyecto que definiste",
         "projectRule": "El informe empieza por las cifras",
         "none": "Sin política del proyecto",
-        "keeps": "Lo que cumple la IA"
+        "keeps": "Las reglas que sigue la IA"
       },
       "checks": {
         "maker": "La IA la crea",

@@ -338,7 +338,7 @@
       },
       "roles": {
         "asks": "Você pede",
-        "hands": "Passa como tarefas",
+        "hands": "Divide em tarefas",
         "task": "Tarefa {{number}}",
         "helps": "Pede ajuda",
         "back": "Perguntas e relatórios"

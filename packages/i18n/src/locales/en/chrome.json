@@ -330,7 +330,7 @@
       },
       "roles": {
         "asks": "You ask",
-        "hands": "Hands over as tasks",
+        "hands": "Hands it over as tasks",
         "task": "Task {{number}}",
         "helps": "Asks for help",
         "back": "Questions and reports"

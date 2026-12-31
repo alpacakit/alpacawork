@@ -9,8 +9,9 @@ import { cn } from "@/lib/utils";
 /**
  * The pictures of How to use's pages, each the kind of figure that shows its subject best. They share four parts: the
  * frame, who acts, a card and an arrow. Whoever says or does something is drawn, the same way in every picture: the
- * person as a round mark, an AI as a robot in a square one. Colour says whose it is: what the person said, set or gets
- * is blue, the rest is grey. The frame is the only outline; a card is a ground without one.
+ * person as a round mark, an AI as a robot in a square one. Colour says whose it is, in every picture: what the
+ * person says, sets or receives is blue, what an AI does or makes is grey (`GROUND`). A card has no outline; an outline
+ * groups cards, as a project or a task does, or draws the app's input.
  */
 function Frame({ id, children }: { id: string; children: ReactNode }) {
   return <figure data-lesson-picture={id} className="m-0 rounded-box border border-line p-6 text-sm">{children}</figure>;
@@ -22,7 +23,7 @@ const ACTOR = {
 } as const;
 type Actor = keyof typeof ACTOR;
 function Face({ who, large }: { who: Actor; large?: boolean }) {
-  return <span aria-hidden="true" data-actor={who} className={cn("inline-flex flex-none items-center justify-center", large ? "size-10" : "size-7", ACTOR[who].box)}>
+  return <span aria-hidden="true" className={cn("inline-flex flex-none items-center justify-center", large ? "size-10" : "size-7", ACTOR[who].box)}>
     <Icon name={ACTOR[who].icon} className={large ? "size-6" : "size-4.5"} />
   </span>;
 }
@@ -30,6 +31,7 @@ function Face({ who, large }: { who: Actor; large?: boolean }) {
 function Acts({ who, words, className }: { who: Actor; words: string; className?: string }) {
   return <span className={cn("flex min-w-0 items-center gap-3 text-xs text-muted", className)}><Face who={who} /><span className="min-w-0"><Sentences words={words} /></span></span>;
 }
+/** Whose it is. The one place a picture takes these two grounds from. */
 const GROUND = { yours: "bg-tint", other: "bg-well" };
 /** `who` acts in it, or `icon` marks what it is: before its name and words, or above them (`stacked`) where the card is narrow. */
 function Card({ name, words, who, icon, yours = who === "you", stacked, className }: { name?: string; words: string; who?: Actor; icon?: IconName; yours?: boolean; stacked?: boolean; className?: string }) {
@@ -42,9 +44,10 @@ function Card({ name, words, who, icon, yours = who === "you", stacked, classNam
   </div>;
 }
 
+const HEAD = "size-3 flex-none stroke-2 text-control-off";
 /** A line with its head from one card to the next, and a few words: over it where it runs across, beside it where it runs down. */
 function Arrow({ dir, label }: { dir: "right" | "down" | "left"; label?: ReactNode }) {
-  const head = <Icon name={dir} className={cn("size-3 flex-none stroke-2 text-control-off", { right: "-ms-2", left: "-me-2", down: "-mt-2" }[dir])} />;
+  const head = <Icon name={dir} className={cn(HEAD, { right: "-ms-2", left: "-me-2", down: "-mt-2" }[dir])} />;
   if (dir === "down") return <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-x-2">
     <span />
     <span aria-hidden="true" className="flex h-7 w-3 flex-col items-center"><span className="w-px flex-1 bg-control-off" />{head}</span>
@@ -63,8 +66,8 @@ export function SnippetPicture() {
     <div className="grid grid-cols-[minmax(0,1fr)_2.5rem_minmax(0,2.2fr)] items-center">
       <Card who="you" name={t("course.picture.snippet.typedName")} words={t("course.picture.snippet.typed", { mark: SNIPPET_MARK })} />
       <Arrow dir="right" />
-      {/* Outlined as the app's input is. */}
-      <div className="flex min-w-0 flex-col gap-1 rounded-box border border-lit-line px-4 py-3">
+      {/* Outlined as the app's input is; what fills it is the person's own text. */}
+      <div className={cn("flex min-w-0 flex-col gap-1 rounded-box border border-lit-line px-4 py-3", GROUND.yours)}>
         <span className="text-xs text-muted"><Sentences words={t("course.picture.snippet.filledName")} /></span>
         <span><Sentences words={t("tree:guide.statusRequest")} /></span>
         <Icon name="plane" className="mt-2 size-4.5 self-end text-accent" />
@@ -111,7 +114,7 @@ export function ChecksPicture() {
       <Card stacked who="you" name={t("course.picture.checks.yours")} words={t("course.picture.checks.received")} />
       {/* From under the check back to under the maker: in by half a card from each side of the three columns. */}
       <div className="relative col-span-3 col-start-1 mx-[calc((100%-2.5rem)/4)] flex flex-wrap items-center justify-center gap-3 rounded-b-box border-x border-b border-control-off px-2 pt-5 pb-3">
-        <Icon name="up" className="absolute -top-1 left-[-6.5px] size-3 stroke-2 text-control-off" />
+        <Icon name="up" className={cn(HEAD, "absolute -top-1 left-[-6.5px]")} />
         <Tag tone="ng-tint">NG</Tag>
         <Acts who="ai" words={t("course.picture.checks.again")} />
       </div>
@@ -130,16 +133,16 @@ export function ModelPicture() {
   return <Frame id="model">
     <Card who="you" words={t("course.picture.model.decided")} />
     <table className="mt-1 w-full border-collapse text-left">
-        <thead><tr className="text-xs text-muted">{[t("course.picture.model.work"), t("course.picture.model.model"), t("course.picture.model.use")].map(head =>
-          <th key={head} scope="col" className="px-3 py-2 font-normal">{head}</th>)}</tr></thead>
-        <tbody>{rows.map(({ work, model, share, use }) => <tr key={work}>
-          <th scope="row" className={cn(cell, "w-1/4 font-semibold")}><Sentences words={work} /></th>
-          <td className={cell}><span className="flex items-center gap-3"><Face who="ai" /><span className="min-w-0"><Sentences words={model} /></span></span></td>
-          <td className={cn(cell, "w-1/4")}>
-            <span className="text-xs">{use}</span>
-            <span aria-hidden="true" className={cn("mt-1.5 block h-1.5 rounded-full bg-control-off", share)} />
-          </td>
-        </tr>)}</tbody>
+      <thead><tr className="text-xs text-muted">{[t("course.picture.model.work"), t("course.picture.model.model"), t("course.picture.model.use")].map(head =>
+        <th key={head} scope="col" className="px-3 py-2 font-normal">{head}</th>)}</tr></thead>
+      <tbody>{rows.map(({ work, model, share, use }) => <tr key={work}>
+        <th scope="row" className={cn(cell, "w-1/4 font-semibold")}><Sentences words={work} /></th>
+        <td className={cell}><span className="flex items-center gap-3"><Face who="ai" /><span className="min-w-0"><Sentences words={model} /></span></span></td>
+        <td className={cn(cell, "w-1/4")}>
+          <span className="text-xs">{use}</span>
+          <span aria-hidden="true" className={cn("mt-1.5 block h-1.5 rounded-full bg-control-off", share)} />
+        </td>
+      </tr>)}</tbody>
     </table>
   </Frame>;
 }
@@ -177,10 +180,11 @@ export function ConversationsPicture() {
   const lead = "absolute -right-4 w-4 border-r border-control-off";
   return <Frame id="conversations">
     <Acts who="you" words={t("course.picture.conversations.past")} className="mb-3" />
-    <div className="grid grid-cols-[minmax(0,1fr)_1.5rem_7rem_1.75rem_minmax(0,1.35fr)] items-center">
-      {/* The same ones are led out to one line, which runs from the first of them to the last. */}
-      <ul className="m-0 list-none p-0 pr-4">{said.map(({ words, same }, at) => <li key={words} className="relative py-1">
-        <div className={cn("rounded-control px-3 py-1.5", same ? "bg-tint font-medium" : "bg-well text-muted")}><Sentences words={words} /></div>
+    <div className="grid grid-cols-[minmax(0,1.3fr)_1.5rem_7rem_1.75rem_minmax(0,1fr)] items-center">
+      {/* The same ones are led out to one line, which runs from the first of them to the last. Rows of one height keep the
+          middle one level with the arrow however the words wrap. */}
+      <ul className="m-0 grid list-none auto-rows-fr p-0 pr-4">{said.map(({ words, same }, at) => <li key={words} className="relative grid py-1">
+        <div className={cn("flex items-center rounded-control px-3 py-1.5", GROUND.yours, same ? "font-medium" : "text-muted")}><span className="min-w-0"><Sentences words={words} /></span></div>
         {at === 0 ? <span aria-hidden="true" className={cn(lead, "top-1/2 bottom-0 rounded-tr-control border-t")} />
           : at === said.length - 1 ? <span aria-hidden="true" className={cn(lead, "top-0 bottom-1/2 rounded-br-control border-b")} />
             : <span aria-hidden="true" className={cn(lead, "inset-y-0")}>{same && <span className="absolute top-1/2 h-px w-full bg-control-off" />}</span>}
@@ -193,8 +197,8 @@ export function ConversationsPicture() {
       </div>
       <Arrow dir="right" />
       <div className="flex min-w-0 flex-col gap-1.5">
-        <Card icon="checks" name={t("course.picture.conversations.candidate")} words={t("course.picture.conversations.rule")} />
-        <Card who="you" words={t("course.picture.conversations.choose")} />
+        <Card stacked icon="checks" name={t("course.picture.conversations.candidate")} words={t("course.picture.conversations.rule")} />
+        <Card stacked who="you" words={t("course.picture.conversations.choose")} />
       </div>
     </div>
   </Frame>;
@@ -253,7 +257,7 @@ export function RolesPicture() {
   const owner = t("reader:reportFeed.row.tag.self"), member = t("reader:reportFeed.row.tag.member");
   const said = (words: string) => <Sentences words={words} />;
   const back = (dir: "left" | "right") => <span className={cn("relative flex h-full items-center", dir === "right" && "flex-row-reverse")}>
-    <Icon name={dir} className={cn("size-3 flex-none stroke-2 text-control-off", dir === "left" ? "-me-2" : "-ms-2")} />
+    <Icon name={dir} className={cn(HEAD, dir === "left" ? "-me-2" : "-ms-2")} />
     <span aria-hidden="true" className="h-px flex-1 bg-control-off" />
     <span className="absolute inset-x-0 bottom-1/2 pb-0.5 text-xs text-muted">{said(t("course.picture.roles.back"))}</span>
   </span>;
@@ -274,8 +278,8 @@ export function RolesPicture() {
           <span className="self-center text-left text-xs text-muted">{said(t("course.picture.roles.hands"))}</span>
         </div>
         <div aria-hidden="true" className="relative mx-[25%] h-4 border-x border-t border-control-off">
-          <Icon name="down" className="absolute -bottom-1 left-[-6.5px] size-3 stroke-2 text-control-off" />
-          <Icon name="down" className="absolute right-[-6.5px] -bottom-1 size-3 stroke-2 text-control-off" />
+          <Icon name="down" className={cn(HEAD, "absolute -bottom-1 left-[-6.5px]")} />
+          <Icon name="down" className={cn(HEAD, "absolute right-[-6.5px] -bottom-1")} />
         </div>
       </div>
       <div aria-hidden="true" className={cn(task, "col-start-2 row-end-9")} />
