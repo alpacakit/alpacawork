@@ -187,7 +187,7 @@ function AgentRowSummary({ row, name, pending }: { row: StartAgent; name: string
   // Reserve both results' heights while centring the visible name and status as one block.
   const variants = new Set<StartAgent["status"]>([status]);
   if (row.status === "checking" || canWork(row)) { variants.add("ready"); variants.add("found"); }
-  // On a phone, where a result takes two lines, every row is that high from the start.
+  // On a phone, where a result takes up to two lines, every row is that high from the start.
   return <span className="grid min-w-0 narrow:min-h-16">
     {[...variants].map(value => <span key={value} aria-hidden={value !== status}
       className={cn("col-start-1 row-start-1 min-w-0 self-center", value !== status && "invisible")}>

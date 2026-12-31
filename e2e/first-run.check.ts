@@ -175,10 +175,12 @@ test("agent choices can be made while setup waits for the usage data decision", 
 
 test("on a phone, no agent's row changes its height once the check answers", async ({ page, runtime }) => {
   await enroll(page, runtime);
-  await page.setViewportSize({ width: 390, height: 844 });
+  // The words are longest for their width here.
+  await page.setViewportSize({ width: 360, height: 740 });
   const release = await holdRead(page, "**/api/commands/config/inspect");
   await page.goto(runtime.origin);
   const setup = page.locator("[data-setup-screen]");
+  await setup.locator("[data-setup-language]").selectOption("ja");
   await setup.locator("[data-setup-next]").click();
   const rows = setup.locator("[data-setup-agent]");
   const heights = () => rows.evaluateAll(all => all.map(row => row.getBoundingClientRect().height));
