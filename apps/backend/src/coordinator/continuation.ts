@@ -94,7 +94,10 @@ function coordinatorNextLaunch(config: AgentsSettings, rows: AiRow[], head: Coor
 
 const records = (rows: { record?: unknown }[]) => rows.map(row => coordinatorRunRecordSchema.parse(JSON.parse(String(row.record))));
 
-/** Only the last non-queued invocation in the current reset segment can be a resume predecessor. */
+/**
+ * Only the last non-queued invocation in the current reset segment can be a resume predecessor. A message that ended
+ * `unconfirmed` had none of its own.
+ */
 export function coordinatorLaunchFor(db: DatabaseSync, config: AgentsSettings, conversation: string, before: number | null = null,
   path = process.env.PATH ?? '', now = Date.now()) {
   const pending = pendingCoordinatorReset(db, conversation);
@@ -102,7 +105,8 @@ export function coordinatorLaunchFor(db: DatabaseSync, config: AgentsSettings, c
   const head = records(db.prepare(`SELECT r.record FROM requests q JOIN runs r ON r.id=(${currentRequestRun('q.id')})
     WHERE q.conversation_id=? AND ${visible}
       AND q.coordinator_turn_no>=? AND q.coordinator_turn_no<?
-      AND r.state NOT IN ('joined','queued','cancelled') ORDER BY q.coordinator_turn_no DESC LIMIT 1`)
+      AND r.state NOT IN ('joined','queued','cancelled') AND json_extract(r.record,'$.reason') IS NOT 'unconfirmed'
+      ORDER BY q.coordinator_turn_no DESC LIMIT 1`)
     .all(conversation, boundary, before ?? Number.MAX_SAFE_INTEGER))[0] ?? null;
   return coordinatorNextLaunch(config, defaultCoordinatorAiStack(db, config, now), head, aiHolds(db, now), pending?.reason ?? null, path);
 }

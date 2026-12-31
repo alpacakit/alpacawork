@@ -251,6 +251,7 @@
       "stopped": "Stopped before completion.",
       "stopped_before_start": "Stopped before it began.",
       "timeout": "The time limit was reached. Work remains unfinished.",
+      "unconfirmed": "The agent at work ended without confirming that it received this. It may have been acted on, so it was not sent again.",
       "unknown": "No stop reason was recorded."
     }
   },

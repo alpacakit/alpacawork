@@ -138,7 +138,7 @@ export const coordinatorReadAckSchema = coordinatorReadInputSchema;
 export type CoordinatorReadAck = z.infer<typeof coordinatorReadAckSchema>;
 
 export const coordinatorErrorSchema = z.enum(['interrupted', 'timeout', 'exit', 'output', 'too_large',
-  'unreadable', 'conversation_busy', 'config', 'launch', 'attachment', 'attachment_save', 'server', 'internal']);
+  'unreadable', 'conversation_busy', 'config', 'launch', 'attachment', 'attachment_save', 'unconfirmed', 'server', 'internal']);
 export type CoordinatorError = z.infer<typeof coordinatorErrorSchema>;
 const modelChoice = z.strictObject({
   agent: aiRowSchema.shape.agent, model: z.string().nullable(), effort: z.string().nullable(),

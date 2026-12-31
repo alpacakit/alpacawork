@@ -442,7 +442,7 @@ export type EventActor =
     };
 
 /** Failure cause recorded when a run fails. */
-export type RunFailureReason = "exit" | "output" | "timeout" | "launch" | "conversation_busy" | "attachment_save";
+export type RunFailureReason = "exit" | "output" | "timeout" | "launch" | "conversation_busy" | "attachment_save" | "unconfirmed";
 
 /** Details of the AI run attempt a run event is about (id is the first attempt ID for the request). */
 export type TaskRun = {
@@ -3205,7 +3205,8 @@ export const automationShapes = {
       "timeout",
       "launch",
       "conversation_busy",
-      "attachment_save"
+      "attachment_save",
+      "unconfirmed"
     ]
   },
   "TaskRun": {

@@ -22,7 +22,7 @@ import { messagePart } from './helpers/coordinator-http-fixture.ts';
 import { until as untilFact } from './runs-runtime.fixture.ts';
 
 const fake = new URL('./fixtures/fake-coordinator-input.mjs', import.meta.url).pathname;
-type Turn = { id: string; status: string; into?: string; deliveryError?: string; answer: string | null };
+type Turn = { id: string; status: string; error?: string | null; into?: string; deliveryError?: string; answer: string | null };
 async function fixture(t: { after: (fn: () => Promise<void>) => void }, agent = fake, options = {}, adapter: 'claude' | 'codex' = 'claude') {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-coordinator-input-')));
   const writer = new FileWriter(root);
@@ -158,9 +158,10 @@ test('a refusal leaves its handover uncertain, so the message is never delivered
   await h.until(() => h.input(id)?.state === 'uncertain');
   assert.equal((await h.get()).turns.find(turn => turn.id === id)?.status, 'sending');
   assert.equal((await h.post('messages/send-now', { id })).status, 200);
-  h.release(); await h.until(state => state.turns[0]?.status === 'succeeded');
-  assert.equal((await h.get()).turns.find(turn => turn.id === id)?.status, 'sending');
-  assert.equal((await h.post('messages/withdraw', { id })).status, 409);
+  h.release();
+  const ended = await h.until(state => state.turns.find(turn => turn.id === id)?.status === 'failed');
+  assert.equal(ended.turns.find(turn => turn.id === id)?.error, 'unconfirmed');
+  assert.equal(ended.turns[0]?.status, 'succeeded');
 });
 
 test('across a serve restart the working agent still takes in a message sent now', async t => {
@@ -187,7 +188,7 @@ test('a taken instruction remains joined after a crash without an answer', async
   assert.equal(state.turns.find(turn => turn.id === id)?.into, parent);
 });
 
-test('restart keeps uncertain delivery pending until the parent ends, then holds its reservation, and preserves a taken instruction', async t => {
+test('restart keeps uncertain delivery pending until the parent ends, then ends it unsent and goes on, and preserves a taken instruction', async t => {
   const h = await fixture(t), parent = await h.begin(), joined = await h.ask('taken'), earlier = await h.ask('earlier'), pending = await h.ask('untaken');
   await h.post('messages/send-now', { id: joined });
   await h.until(state => state.turns.find(turn => turn.id === joined)?.status === 'joined');
@@ -199,11 +200,15 @@ test('restart keeps uncertain delivery pending until the parent ends, then holds
   assert.equal(state.turns.find(turn => turn.id === pending)?.status, 'sending');
   h.release();
   await h.until(state => state.turns.find(turn => turn.id === parent)?.status === 'succeeded');
-  // The untaken instruction keeps its reservation: no new turn starts after its parent answers.
-  assert.equal((await h.get()).turns.find(turn => turn.id === pending)?.status, 'sending');
-  await delay(300);
-  assert.equal((await h.get()).turns.find(turn => turn.id === earlier)?.status, 'queued');
+  // The untaken instruction is not sent again, and the one that waited goes on in the same conversation.
+  const ended = await h.until(state => state.turns.find(turn => turn.id === earlier)?.status === 'succeeded');
+  assert.equal(ended.turns.find(turn => turn.id === pending)?.status, 'failed');
+  assert.equal(ended.turns.find(turn => turn.id === pending)?.error, 'unconfirmed');
   assert.equal(h.input(pending)?.state, 'uncertain');
+  assert.equal(h.run(earlier).session?.id, h.run(parent).session?.id);
+  const again = await h.ask('sent again');
+  await h.until(state => state.turns.find(turn => turn.id === again)?.status === 'succeeded');
+  assert.equal(h.run(again).session?.id, h.run(parent).session?.id, 'one that never ran does not end the conversation');
 });
 
 test('clearing a conversation never hands its successor\'s messages to the old process, even while it is still stopping', async t => {

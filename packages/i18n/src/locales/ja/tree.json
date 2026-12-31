@@ -191,6 +191,7 @@
       "output": "出力の読み取り失敗",
       "stopped": "中断",
       "timeout": "時間切れ",
+      "unconfirmed": "送信未確認",
       "unknown": "理由不明"
     },
     "length": {

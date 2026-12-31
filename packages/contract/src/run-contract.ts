@@ -229,8 +229,11 @@ export function runFailureResolution<T extends { id: RunId; resumes?: RunId | nu
   }
   return failures.sort((a, b) => compareRunIds(a.run, b.run));
 }
-/** `attachment_save`: a coordinator's answer linked to local files whose copies could not be kept with it. */
-export const runReasonSchema = z.enum(['exit', 'output', 'timeout', 'launch', 'conversation_busy', 'attachment_save', 'stopped', 'scope_invalidated', 'manager_lost']);
+/**
+ * `attachment_save`: a coordinator's answer linked to local files whose copies could not be kept with it. `unconfirmed`:
+ * handed to a working Run that ended without a receipt, so it may have been acted on.
+ */
+export const runReasonSchema = z.enum(['exit', 'output', 'timeout', 'launch', 'conversation_busy', 'attachment_save', 'unconfirmed', 'stopped', 'scope_invalidated', 'manager_lost']);
 /** A Task's Run is its owner's or a worker's; a coordinator Run answers the screen's coordinator conversation; an automation Run answers an automation AI call. */
 export const taskRunRoleSchema = z.enum(['owner', 'worker']);
 export type TaskRunRole = z.infer<typeof taskRunRoleSchema>;
@@ -311,7 +314,7 @@ export const runCallerSchema = z.object({ run: runIdSchema }).strict().nullable(
 /** Valid reasons are shared with the transition predicate. */
 export const RUN_STATE_REASONS = {
   queued: [null], running: [null], succeeded: [null],
-  failed: ['exit', 'output', 'timeout', 'launch', 'conversation_busy', 'attachment_save'],
+  failed: ['exit', 'output', 'timeout', 'launch', 'conversation_busy', 'attachment_save', 'unconfirmed'],
   cancelled: ['stopped', 'scope_invalidated'], needs_review: [null, 'manager_lost', 'conversation_busy'], joined: [null],
 } as const satisfies Record<z.infer<typeof runStateSchema>, readonly (z.infer<typeof runReasonSchema> | null)[]>;
 

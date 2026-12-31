@@ -58,18 +58,18 @@ export function releaseReserved(db: DatabaseSync, attempt: string, receipt: { ev
 }
 
 /**
- * Ends the requests fed to a member's Run that completed without a receipt for them: they may have been acted on, so
- * they are not sent again, and the requester is told. A responsible's stay queued instead, for a person to send again
- * (ReturnLifecycle.resendUnconfirmed); no one can do that for a member.
+ * Ends the work fed to a Run that completed without a receipt for it: it may have been acted on, so it is not sent again,
+ * and whoever sent it is told. A responsible's stays queued instead: it is the person's turn to send it again
+ * (ReturnLifecycle.resendUnconfirmed), which no one can do for a member or the coordinator.
  */
 function endUnconfirmed(db: DatabaseSync, tx: RunTransaction, run: RuntimeRunRecord, attempt: string, at: string): void {
-  if (!isTaskRun(run) || run.role !== 'worker') return;
+  if (isTaskRun(run) && run.role === 'owner') return;
   const inputs = db.prepare(`SELECT instruction_run_no FROM run_inputs WHERE attempt_id=? AND initial=0
     AND state IN (${AWAITING_RECEIPT_SQL})`).all(attempt);
   for (const input of inputs) {
-    const fed = tx.get(`R${input.instruction_run_no}`);
-    if (fed?.state === 'queued') tx.finish({ ...fed, state: 'failed', reason: 'launch', ended_at: at }, { state: 'present',
-      text: `Not confirmed: this request was handed to ${run.id} while it worked, and ${run.id} ended without confirming that it took it in. It may have been acted on, so it was not sent again.` });
+    const fed = tx.runtimeGet(`R${input.instruction_run_no}`);
+    if (fed?.state === 'queued') tx.finish({ ...fed, state: 'failed', reason: 'unconfirmed', ended_at: at }, { state: 'present',
+      text: `Not confirmed: this was handed to ${run.id} while it worked, and ${run.id} ended without confirming that it took it in. It may have been acted on, so it was not sent again.` });
   }
 }
 
