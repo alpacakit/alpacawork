@@ -486,9 +486,9 @@
         "script": "Crea un script que detecte enlaces rotos y añade una comprobación que lo ejecute"
       },
       "policy": {
-        "publish": "Añade «Consúltame antes de publicar» a la política",
-        "tidy": "Ordena lo repetido o contradictorio de la política",
-        "history": "Revisa el historial de trabajo y añade a la política lo que suelo pedirte"
+        "project": "Revisa el contenido de este proyecto y reúne lo importante en la política: objetivos, reglas, prohibiciones, skills clave, etc.",
+        "history": "Revisa el historial de trabajo y añade a la política lo que suelo pedirte",
+        "tidy": "Ordena lo repetido o contradictorio de la política"
       },
       "projects": {
         "create": "Crea un proyecto llamado «Blog»",

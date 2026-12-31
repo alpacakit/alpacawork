@@ -480,9 +480,9 @@
         "script": "Write a script that finds broken links and add a check that runs it"
       },
       "policy": {
-        "publish": "Add \"Ask me before publishing\" to the policy",
-        "tidy": "Tidy up overlaps and conflicts in the policy",
-        "history": "Look through the work history and add what I keep asking for to the policy"
+        "project": "Look through this project and add what matters to its policy: goals, rules, what not to do, key skills and so on",
+        "history": "Look through the work history and add what I keep asking for to the policy",
+        "tidy": "Tidy up overlaps and conflicts in the policy"
       },
       "projects": {
         "create": "Create a project called \"Blog\"",

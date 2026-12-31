@@ -25,7 +25,7 @@ const TAB_EXAMPLE_KEYS = {
   skills: [],
   snippets: ["settings.ask.snippets.register", "settings.ask.snippets.sort", "settings.ask.snippets.unused"],
   checks: ["settings.ask.checks.fixes", "settings.ask.checks.merge", "settings.ask.checks.script"],
-  policy: ["settings.ask.policy.publish", "settings.ask.policy.tidy", "settings.ask.policy.history"],
+  policy: ["settings.ask.policy.project", "settings.ask.policy.history", "settings.ask.policy.tidy"],
   projects: ["settings.ask.projects.create", "settings.ask.projects.folder", "settings.ask.projects.rename"],
   notifications: ["settings.ask.notifications.night", "settings.ask.notifications.load", "settings.ask.notifications.done"],
   apps: ["settings.ask.apps.connect", "settings.ask.apps.trouble"],
