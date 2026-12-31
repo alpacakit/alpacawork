@@ -18,7 +18,7 @@ import { touch } from '@alpacawork/db';
 import type { RoutingTasks } from '../control/routing-work.js';
 import { executionFolder, identityOf, messageName, names, sameIdentity } from './execution-files.js';
 import { captureAnswer, recordEnd, type AnswerCapture } from './ending.js';
-import { reserveAiFallback } from './ai-fallback.js';
+import { reserveAiFallback, unconfirmedInputs } from './ai-fallback.js';
 import type { EndObservation, Outcome } from './result-observation.js';
 import { reserveAutomaticCoordinatorReset } from '../coordinator/continuation.js';
 import { executionImportCandidates, executionReference } from './execution-obligations.js';
@@ -55,17 +55,6 @@ export function releaseReserved(db: DatabaseSync, attempt: string, receipt: { ev
   const inputs = db.prepare("UPDATE run_inputs SET state='not_sent',receipt_json=? WHERE attempt_id=? AND state='reserved' RETURNING input_id")
     .all(JSON.stringify(receipt), attempt);
   for (const input of inputs) touch(db, { kind: 'input', id: String(input.input_id) });
-}
-
-/**
- * An agent that said why it cannot work, with nothing left half done, has answered what was handed to it, whether or not
- * its bridge gave a receipt first. The next AI may then take the request and what joined it, as after any taken input.
- */
-function settleRefused(db: DatabaseSync, tx: RunTransaction, run: RuntimeRunRecord, attempt: string,
-  end: Pick<EndObservation, 'availability' | 'handoffSafe'>, completedDigest: string, at: string): void {
-  if (!end.availability || !end.handoffSafe) return;
-  const inputs = db.prepare(`SELECT * FROM run_inputs WHERE attempt_id=? AND state IN (${AWAITING_RECEIPT_SQL})`).all(attempt);
-  for (const input of inputs) recordReceipt(db, tx, input, 'taken', { evidence: 'refused_by_agent', completedDigest }, run.id, at);
 }
 
 /**
@@ -299,7 +288,6 @@ export class RunEventImporter {
       recordCompaction(tx, db, this.store.root, run, fill, observedAt ?? event.occurredAt);
     } else if (event.type === 'completed') {
       const observation = event.payload;
-      settleRefused(db, tx, run, attempt, observation, digest, event.occurredAt);
       let outcome = { state: observation.outcome.state, reason: observation.outcome.reason } as Outcome;
       if (isTaskRun(run) && launch.resumeIdentity) {
         const input = initialResumeInput(db, attempt);
@@ -313,6 +301,9 @@ export class RunEventImporter {
       releaseReserved(db, attempt, { evidence: 'completed_without_attempt', completedDigest: digest });
       settleCompaction(db, attempt, observation.compaction ?? null, event.occurredAt);
       const next = reserveAiFallback(this.store, tx, run, end, attempt);
+      // The next AI's prompt carries what this one never confirmed, so nothing waits for a receipt or is sent again.
+      if (next) for (const input of unconfirmedInputs(db, attempt))
+        recordReceipt(db, tx, input, 'taken', { evidence: 'carried_to_next_ai', completedDigest: digest }, run.id, event.occurredAt);
       recordEnd(db, this.store.root, tx, run, end, event.occurredAt, answer, next);
       if (isCoordinatorRun(run) && !next && outcome.state === 'succeeded' && answer !== 'unsaved')
         reserveAutomaticCoordinatorReset(db, this.store.root, run, event.occurredAt);

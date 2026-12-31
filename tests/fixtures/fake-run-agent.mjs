@@ -76,7 +76,7 @@ if (branch) {
     lines.on('line', line => ids.push(JSON.parse(line).id));
     emit({ type: 'thread.started', thread_id: session });
     if (unfinishedTool) emit({ type: 'item.started', item: { id: 'fake-tool', type: 'command_execution', command: 'private' } });
-    if (afterMessage) { emit({ type: 'input.taken', id: instruction.id }); while (ids.length < 2) await delay(20); }
+    if (afterMessage) { emit({ type: 'input.taken', id: instruction.id }); while (ids.length < 2 || !existsSync(afterMessage)) await delay(20); }
     emit({ type: 'turn.failed', error });
     if (uncertain) for (const id of ids) emit({ type: 'input.uncertain', id });
     await new Promise(done => process.stdout.write('', done));

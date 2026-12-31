@@ -835,24 +835,73 @@ for (const { name, refusal, handedOver } of [
   } finally { await app.close(); }
 });
 
-test('a message handed to a bridge that is then refused goes to the next AI with the request, once', { timeout: 25_000 }, async t => {
+for (const next of ['claude', null] as const) test(`a message handed to a bridge that is then refused ${next
+  ? 'goes to the next AI with the request, once' : 'is told to be unconfirmed when no AI is next'}`, { timeout: 25_000 }, async t => {
   const h = await setup(t);
   h.pauseProjection();
   writeFixtureAgentConfig(join(h.root, 'config.yaml'), h.config,
-    { coordinator: [{ agent: 'codex', values: {} }, { agent: 'claude', values: {} }] }, { aliasDuplicateObjects: false });
+    { coordinator: [{ agent: 'codex', values: {} }, next ? { agent: next, values: {} } : 'stop'] }, { aliasDuplicateObjects: false });
   const conversation = new CoordinatorConversation(h.root), id = randomUUID(), later = randomUUID(), conversationId = conversation.read().id;
   const app = await startServer(h.root, 0);
   try {
     conversation.ask({ id, conversationId, attachments: [],
-      text: JSON.stringify({ refusal: { error: signedOut, uncertain: true, afterMessage: true } }) });
+      text: JSON.stringify({ refusal: { error: signedOut, uncertain: true, afterMessage: h.gate('refuse') } }) });
     await until(() => h.store.read().find(run => run.requestId === id && run.state === 'running' && run.session), 'the first agent works');
     conversation.ask({ id: later, conversationId, attachments: [], text: 'A later message' });
     conversation.sendNow(conversationId, later);
-    await until(() => conversation.read().turns.find(item => item.id === id && item.status === 'succeeded'), 'the next AI answers', 15_000);
+    h.release('refuse');
+    await until(() => conversation.read().turns.find(item => item.id === id && item.status === (next ? 'succeeded' : 'failed')), 'the turn ends', 15_000);
     const agents = receipts(h.root).filter(item => item.branch === 'agent');
-    assert.equal(agents.length, 2);
-    assert.equal(agents.filter(item => item.prompt.includes('A later message')).length, 1);
-    assert.deepEqual(h.store.read().filter(run => run.requestId === later).map(run => run.state), ['joined']);
+    assert.equal(agents.length, next ? 2 : 1);
+    assert.equal(agents.filter(item => item.prompt.includes('A later message')).length, next ? 1 : 0);
+    assert.deepEqual(h.store.read().filter(run => run.requestId === later).map(run => [run.state, run.reason]),
+      [next ? ['joined', null] : ['failed', 'unconfirmed']]);
+  } finally { await app.close(); }
+});
+
+for (const next of ['claude', null] as const) test(`a task's requests after a bridge refuses it ${next
+  ? 'go on with the next AI, each once' : 'are given the whole task again when no AI is next'}`, { timeout: 40_000 }, async t => {
+  const h = await setup(t);
+  h.pauseProjection();
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), h.config,
+    { tasks: [{ agent: 'codex', values: {} }, next ? { agent: next, values: {} } : 'stop'] }, { aliasDuplicateObjects: false });
+  const task = seedFixtureTask(h.root, h.taskId, 'Refused work', { conclusion: 'What was settled' });
+  const placement = await assignResponsible(h.root, task, 'codex');
+  const service = new TaskRequestService(h.root), person = { kind: 'human' } as const;
+  const ask = async (body: string) => {
+    const admitted = await service.request({ task: task.id, opId: randomUUID(), body,
+      expectedTaskHash: currentTaskHash(h.root, task.id), expectedPlacementRevision: placement.revision }, person, person);
+    if (admitted.outcome.kind !== 'request_accepted') throw new Error('Task request must be accepted');
+    return h.store.get(admitted.outcome.request.runId)!;
+  };
+  const app = await startServer(h.root, 0);
+  try {
+    const first = await ask(JSON.stringify({ refusal: { error: signedOut, uncertain: true, ...next && { afterMessage: h.gate('refuse') } } }));
+    if (next) {
+      await until(() => h.store.get(first.id)?.session, 'the first agent works');
+      const second = await ask('A second request');
+      const inputOf = () => h.store.connection.prepare('SELECT state FROM run_inputs WHERE instruction_run_no=?').get(runNumber(second.id))?.state;
+      await until(() => inputOf() === 'attempted', 'the second request is handed over');
+      const third = await ask('A third request');
+      h.release('refuse');
+      await until(() => h.store.get(third.id)?.state === 'succeeded', 'the third request ends', 20_000);
+      assert.equal(h.store.get(second.id)?.state, 'joined');
+      const replacement = h.store.get(h.store.get(first.id)!.supersededBy!)!;
+      assert.deepEqual([replacement.agent, replacement.state], ['claude', 'succeeded']);
+      const started = receipts(h.root).filter(item => item.branch === 'agent');
+      assert.equal(started.length, 3);
+      for (const body of ['A second request', 'A third request'])
+        assert.equal(started.filter(item => item.prompt.split('\n').includes(body)).length, 1, body);
+    } else {
+      await h.waitState(first, 'failed');
+      const again = await ask('Try it again');
+      await until(() => h.store.get(again.id)?.state === 'succeeded', 'the next request ends', 15_000);
+      assert.equal(again.resumes, first.id);
+      const [before, after] = receipts(h.root).filter(item => item.branch === 'agent').map(item => item.prompt)
+        .sort((a, b) => Number(a.includes('Try it again')) - Number(b.includes('Try it again')));
+      assert.ok(before!.includes('What was settled'));
+      assert.ok(after!.includes('What was settled'), 'the refused prompt may never have reached the conversation');
+    }
   } finally { await app.close(); }
 });
 
