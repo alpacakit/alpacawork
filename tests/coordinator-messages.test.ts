@@ -445,6 +445,10 @@ test('the coordinator and an owner are told the same times; a message sent again
     conversation.ask({ conversationId, id, text: 'Words', attachments: [], beganAt, retryOf });
     return id;
   };
+  const promptOf = (message: string) => {
+    const store = new RunStore(w.root, { busyTimeoutMs: 1000 });
+    try { return store.getText(coordinatorRunFor(store, message).id)!.prompt!; } finally { store.close(); }
+  };
   const told = (message: string) => {
     const times = control(w.root, db => actorWritingTimes(db, { kind: 'main', message }, 'Asia/Tokyo'));
     const store = new RunStore(w.root, { busyTimeoutMs: 1000 });
@@ -462,6 +466,9 @@ test('the coordinator and an owner are told the same times; a message sent again
       ended_at: new Date().toISOString() }, { state: 'missing', text: null }));
   } finally { runs.close(); }
   t.mock.timers.tick(60_000);
-  assert.equal(told(ask('2026-01-01T00:08:10.500Z', first)), 'The user began writing at 2026-01-01T09:08:10+09:00 and sent it at 2026-01-01T09:09:30+09:00.');
+  const again = ask('2026-01-01T00:08:10.500Z', first);
+  assert.equal(told(again), 'The user began writing at 2026-01-01T09:08:10+09:00 and sent it at 2026-01-01T09:09:30+09:00.');
+  assert.match(promptOf(again), /The user sent this message again/, 'the agent hears that an earlier run took it');
+  assert.doesNotMatch(promptOf(first), /sent this message again/);
   assert.equal(told(ask('2026-01-01T00:20:00.000Z')), 'The user sent it at 2026-01-01T09:10:30+09:00.');
 });

@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { CopyButton } from "@/components/ui/copy-button";
 import { closeRoomOver, makeRoomForWords, wordsFade } from "@/lib/motion";
 import { textClip } from "@/lib/clipboard";
-import { DisclosureBody, InlineDisclosureMark, onArrival, SwapBody, type SwapBodyHandle } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureChevron, InlineDisclosureMark, onArrival, SwapBody, type SwapBodyHandle } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { HelpTip } from "@/components/ui/tip";
 import { ON_DISC, ON_RAIL, TimelineMark } from "@/components/ui/timeline-mark";
@@ -151,7 +151,7 @@ function Reply({ turn, retry, handoff }: { turn: CoordinatorTurn; retry: (turn: 
     <TurnWork turn={turn} work={work} />
     {said !== null && <div ref={words} data-coordinator-reply-words><ReplyBody id={turn.id} text={said} answered={answered} answerFiles={turn.answerFiles} filesExpired={turn.filesExpired} /></div>}
     {handoff && <HandoffLines ref={slips} handoff={handoff} live={delivering(turn)} apart={said !== null} />}
-    {delivering(turn) ? <MessageDelivery turn={turn} /> : answered ? <AnswerFoot ref={foot} turn={turn} under={handoff ? "slips" : "words"} /> : <Failure ref={foot} turn={turn} retry={retry} className={handoff ? REPLY_FOOT.slips : undefined} />}
+    {delivering(turn) ? <MessageDelivery turn={turn} /> : answered ? <AnswerFoot ref={foot} turn={turn} under={handoff ? "slips" : "words"} /> : <Failure ref={foot} turn={turn} retry={retry} begun={!!handoff} className={handoff ? REPLY_FOOT.slips : undefined} />}
     <PassMarks passes={turn.passes?.filter(({ kind }) => kind === "reply")} className="mt-1.5" />
     <Attempts turn={turn} />
   </>;
@@ -195,14 +195,24 @@ function AnswerFoot({ turn, under, ref }: { turn: CoordinatorTurn; under: keyof 
     </span>
   </div>;
 }
-function Failure({ turn, retry, className, ref }: { turn: CoordinatorTurn; retry: (turn: CoordinatorTurn) => void; className?: string; ref: Ref<HTMLDivElement> }) {
+/** `begun`: it left Tasks behind, which sending it again goes on from (serve tells the agent of them). */
+function Failure({ turn, retry, begun, className, ref }: { turn: CoordinatorTurn; retry: (turn: CoordinatorTurn) => void; begun: boolean; className?: string; ref: Ref<HTMLDivElement> }) {
   const { t } = useTranslation("ui");
   const steady = useSteadySend(useWriteDisabled());
-  // The Run's own error words follow in full, even with a known cause: only they carry details such as when a limit resets.
+  const [open, setOpen] = useState(false), detail = useId();
+  const again = turn.status === "failed" && !turn.attachments.length && !turn.sentAgain;
+  // With a known cause the Run's own words are the provider's to the person, and carry details such as when a limit
+  // resets. Without one they are a program's, kept behind a press.
+  const words = turn.failure && <span data-coordinator-failure-message className="mt-type-close block whitespace-pre-wrap text-xs [overflow-wrap:anywhere]">{turn.failure.message}</span>;
   return <div ref={ref} role="alert" data-coordinator-reply-words className={cn(className, "text-error")}>{t("coordinatorCard.failed", { reason: coordinatorErrorReason(turn) })}
-    {turn.status === "failed" && !turn.attachments.length && !turn.sentAgain && <button type="button" disabled={steady.disabled} className={LINE_ACTION}
+    {again && <button type="button" disabled={steady.disabled} className={LINE_ACTION}
       onClick={steady.press(() => retry(turn))}>{t("coordinatorCard.retry")}</button>}
-    {turn.failure && <span data-coordinator-failure-message className="mt-type-close block whitespace-pre-wrap text-xs [overflow-wrap:anywhere]">{turn.failure.message}</span>}</div>;
+    {again && begun && <p data-coordinator-failure-begun className="mt-type-close mb-0 text-ink">{t("coordinatorCard.begun")}</p>}
+    {turn.errorCause ? words : words && <div className="mt-type-close text-muted">
+      <button type="button" aria-expanded={open} aria-controls={detail} className="inline-flex items-center gap-1 text-xs hover:text-ink narrow:min-h-11" onClick={() => setOpen(!open)}>
+        <DisclosureChevron open={open} />{t("coordinatorCard.failureDetail")}</button>
+      <DisclosureBody id={detail} open={open}>{words}</DisclosureBody>
+    </div>}</div>;
 }
 
 /**

@@ -11,7 +11,7 @@ Las dos las publica Vercel Labs con licencia Apache-2.0. No forman parte de alpa
 
 ## Instalar
 
-Márcalas en el tercer paso de la pantalla de configuración inicial y pulsa “Instalar (número) skills”, o pulsa “Instalar” más tarde en Configuración → Habilidades recomendadas. En la configuración inicial, ninguna viene marcada.
+Márcalas en el tercer paso de la pantalla de configuración inicial y pulsa “Instalar (número) skills”, o pulsa “Instalar” más tarde en Configuración → Skills recomendadas. En la configuración inicial, ninguna viene marcada.
 
 La instalación hace lo mismo que ejecutar lo siguiente en una terminal, en este orden. La skill se coloca en `~/.agents/skills`, con un enlace desde `~/.claude/skills` si está Claude Code.
 
@@ -23,7 +23,7 @@ npm install --global agent-desktop
 npx skills add https://github.com/vercel-labs/agent-desktop --skill agent-desktop -g
 ```
 
-Una skill queda instalada cuando están tanto la skill como su comando. “Actualizar” en Configuración → Habilidades recomendadas también actualiza el comando. La fecha de la última versión en Configuración es la de la skill: si solo el comando tiene una versión nueva, ejecuta `npm install --global agent-browser` (o `agent-desktop`) en una terminal.
+Una skill queda instalada cuando están tanto la skill como su comando. “Actualizar” en Configuración → Skills recomendadas también actualiza el comando. La fecha de la última versión en Configuración es la de la skill: si solo el comando tiene una versión nueva, ejecuta `npm install --global agent-browser` (o `agent-desktop`) en una terminal.
 
 ## Antes de usarlas
 
@@ -45,7 +45,7 @@ Una vez instaladas, pide las cosas como siempre. La IA usa una skill cuando el t
 
 ## Quitar
 
-Desinstalar alpacawork no quita estas dos. Para quitar una, ejecuta sus líneas en una terminal.
+Desinstalar alpacawork no quita estas dos. Para quitar solo la skill, abre sus detalles en Configuración → Skills recomendadas y pulsa «Quitar». Para quitar también el comando, ejecuta sus líneas en una terminal.
 
 ```sh
 # agent-browser

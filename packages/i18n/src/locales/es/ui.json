@@ -116,7 +116,6 @@
       "count_one": "{{count}} regla"
     },
     "height": "Altura de la tarjeta",
-    "heightHint": "Arrastra hacia arriba o hacia abajo para cambiar el tamaño (desliza rápido hacia arriba para pantalla completa, hacia abajo para cerrar)",
     "interrupted": "Interrumpido antes de enviar",
     "joinedCount_one": "+{{count}} más",
     "joinedCount_many": "+{{count}} más",
@@ -262,7 +261,9 @@
       "removed": "{{thing}} eliminada",
       "restored": "Se deshizo el cambio en «{{thing}}»",
       "check": "{{kind}} {{id}}"
-    }
+    },
+    "begun": "Lo hecho hasta ahora se conserva. Reenvía el mensaje para continuar desde ahí.",
+    "failureDetail": "Detalles del error"
   },
   "copied": "Copiado",
   "copyFailed": "No se pudo copiar. Selecciona el texto que se muestra y cópialo.",

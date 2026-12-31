@@ -7,7 +7,7 @@ import { useHomeList, useReadIds, useProjects } from "@/data/queries";
 import { homeTaskSection } from "@/domain/tasks";
 import { TaskRow, type RowSearch } from "@/features/inbox/TaskRow";
 import { useMarkShownRead } from "@/features/shell/actions";
-import { currentReader } from "@/state/view-store";
+import { currentReader, useViewStore } from "@/state/view-store";
 import { openGathered, useGathered } from "./gathered";
 import { usePageSentinel } from "@/data/page-sentinel";
 import { ApiError } from "@/data/client";
@@ -84,7 +84,8 @@ export function SearchResults() {
       })}
     </ul>}
     {error && <ReadFailure size="region" what={t("search.failedFirst")} error={nextPageError} retry={() => void refetch()} />}
-    {tasks?.length === 0 && !error && <Message tone="empty" icon="search" title={t("search.empty")} description={t("search.emptyHint")} />}
+    {tasks?.length === 0 && !error && <Message tone="empty" icon="search" title={t("search.empty")} description={t("search.emptyHint")}
+      action={scope && { label: t("search.everywhere"), run: () => useViewStore.getState().setProject(null), data: { "data-search-everywhere": "" } }} />}
     {hasNextPage && <div ref={sentinel} className="py-3">
       <Button variant="quiet" className="px-pane" disabled={isFetching} onClick={() => void (!isFetching && fetchNextPage())}>{t("search.more")}</Button>
     </div>}

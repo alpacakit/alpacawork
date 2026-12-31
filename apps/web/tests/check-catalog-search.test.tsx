@@ -24,7 +24,7 @@ const once = <T,>(get: () => T | null | undefined) => waitFor(() => get() ?? (()
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
-test("the list's search asks once the typing rests, keeps the last list until the matches are read, and changes it all at once", async () => {
+test("the list's search asks once the typing rests, keeps the last list until the matches are read, and changes it all at once; clearing the words brings the list straight back", async () => {
   // Each read answers when the test says, so what stands between asking and answering can be seen.
   const asked: { text: string; answer: (listed: unknown) => void }[] = [];
   vi.spyOn(api, "request").mockImplementation(url => new Promise(answer => {
@@ -35,7 +35,6 @@ test("the list's search asks once the typing rests, keeps the last list until th
     asked.splice(asked.indexOf(read), 1);
     await act(async () => read.answer(listed));
   };
-  // The top's list is not kept once the search has left it, so clearing the words reads it again.
   const client = new QueryClient({ defaultOptions: { queries: { gcTime: 0, retry: false } } });
   const { container, queryByText } = render(<QueryClientProvider client={client}><Catalog project="P1" /></QueryClientProvider>);
   await answer("", top);
@@ -52,10 +51,7 @@ test("the list's search asks once the typing rests, keeps the last list until th
   expect(container.querySelector('[data-check-folder="Screens"]')).toBeNull();
 
   fireEvent.change(field, { target: { value: "" } });
-  await waitFor(() => expect(asked.map(each => each.text)).toEqual([""]));
-  // Until the top is read, the matches stay as matches, each with its folder said under it.
-  expect(path()).not.toBeNull();
-  await answer("", top);
+  // The panel holds the whole list to know whether there is any check, so nothing is waited for.
   await waitFor(() => expect(container.querySelector('[data-check-folder="Screens"]')).not.toBeNull());
   expect(container.querySelector('[data-check="K7"]')).toBeNull();
 });

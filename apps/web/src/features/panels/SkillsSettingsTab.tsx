@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { SKILL_OFFERS, type SkillJob, type SkillName, type SkillPress } from "@alpacawork/contract";
+import { SKILL_OFFERS, skillTool, type SkillJob, type SkillName, type SkillPress } from "@alpacawork/contract";
 import { BlockedButton } from "@/components/ui/blocked-button";
 import { Button } from "@/components/ui/button";
 import { ConsequenceNote } from "@/components/ui/consequence-note";
@@ -28,7 +28,7 @@ import { describeProblem, problemText } from "@/features/forms/problem-text";
  * The skills setup offers, here to install one or bring them up to date at any time: alpacawork's own, which its updates
  * replace, then those others make, which are updated here. A row says the same things in the same place whatever its
  * state, and only its end changes, so nothing moves under the pointer while one is installed. A press runs at once,
- * except one that replaces files which may be the person's own, which asks first; nothing waits for a save.
+ * except one that replaces or deletes files which may be the person's own, which asks first; nothing waits for a save.
  */
 export function SkillsSettingsTab() {
   const { t, i18n } = useTranslation("panels");
@@ -86,9 +86,9 @@ export function SkillsSettingsTab() {
     else if (row.press) run([row.offer.name], row.press);
   };
   const recheck = () => { void skills.refetch(); void latest.refetch(); };
-  const list = (rows: readonly SkillRowView[]) => rows.map(row => <SkillRow key={row.offer.name} row={row} place={place} checking={latest.isFetching} busy={busy}
+  const list = (rows: readonly SkillRowView[]) => rows.map(row => <SkillRow key={row.offer.name} row={row} checking={latest.isFetching} busy={busy}
     missed={missed[row.offer.name]}
-    onPress={() => press(row)} onRecheck={recheck} />);
+    onPress={() => press(row)} onRemove={() => setReplacing({ name: row.offer.name, press: "remove" })} onRecheck={recheck} />);
 
   return <div data-settings-skills>
     <SettingSection id="settings-skills-own" title={t("settings.skills.sections.own.title")}>
@@ -107,16 +107,18 @@ export function SkillsSettingsTab() {
 /** One slot: how a press ended takes the place of how the one before it did. */
 const TOAST = "skills-press";
 
-type Replacing = { name: SkillName; press: "takeOver" | "update" };
+type Replacing = { name: SkillName; press: "takeOver" | "update" | "remove" };
 
-/** Asks before files that may be the person's own are replaced: which folder's content goes, and what follows from it. */
-function ReplaceDialog({ press, folder, name, onClose, onConfirm }: { press: Replacing["press"]; folder: string; name: string; onClose: () => void; onConfirm: () => void }) {
+/** Asks before files that may be the person's own are replaced or deleted: which folder's content goes, and what follows from it. */
+function ReplaceDialog({ press, folder, name, onClose, onConfirm }: { press: Replacing["press"]; folder: string; name: SkillName; onClose: () => void; onConfirm: () => void }) {
   const { t } = useTranslation("panels");
+  const tool = press === "remove" ? skillTool(name) : undefined;
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent data-skill-replace={press}>
       <DialogHeading title={<span className="[word-break:auto-phrase]">{t(`settings.skills.replace.${press}.title`, { name })}</span>} />
       <DialogBody>
-        <p className="m-0 text-sm text-muted [word-break:auto-phrase]">{t(`settings.skills.replace.${press}.body`)}</p>
+        <p className="m-0 text-sm text-muted [word-break:auto-phrase]">{t(`settings.skills.replace.${press}.body`)}
+          {tool && <> {t("settings.skills.replace.remove.commandStays", { command: tool.command })}</>}</p>
         <ConsequenceNote><Trans t={t} i18nKey={`settings.skills.replace.${press}.replaces`} values={{ folder }}
           components={{ folder: <code className="font-mono [overflow-wrap:anywhere]" /> }} /></ConsequenceNote>
         <DialogFooter>
@@ -129,8 +131,8 @@ function ReplaceDialog({ press, folder, name, onClose, onConfirm }: { press: Rep
 }
 
 /** One skill: its name, which skill it is and how it stands, what it does, and its press or that it is in. The rest opens under it. */
-function SkillRow({ row, place, checking, busy, missed, onPress, onRecheck }: { row: SkillRowView; place: string; checking: boolean; busy: boolean;
-  missed: SkillsMissed[SkillName]; onPress: () => void; onRecheck: () => void }) {
+function SkillRow({ row, checking, busy, missed, onPress, onRemove, onRecheck }: { row: SkillRowView; checking: boolean; busy: boolean;
+  missed: SkillsMissed[SkillName]; onPress: () => void; onRemove: () => void; onRecheck: () => void }) {
   const { t } = useTranslation("panels");
   const { t: setup } = useTranslation("setup");
   const [open, setOpen] = useState(false);
@@ -175,13 +177,13 @@ function SkillRow({ row, place, checking, busy, missed, onPress, onRecheck }: { 
       <SkillOfferTitle offer={offer} />
     </SettingOpenRow>
     <DisclosureBody id={body} open={open} release>
-      <SkillDetails row={row} place={place} />
+      <SkillDetails row={row} busy={busy} onRemove={onRemove} />
     </DisclosureBody>
   </div>;
 }
 
-/** What an opened skill says beyond its row: the rest of what it does, then where from, its version and how to remove it. */
-function SkillDetails({ row: { offer, status, state, latestAt }, place }: { row: SkillRowView; place: string }) {
+/** What an opened skill says beyond its row: the rest of what it does, then where from, its version and the press that removes it. */
+function SkillDetails({ row: { offer, status, state, latestAt }, busy, onRemove }: { row: SkillRowView; busy: boolean; onRemove: () => void }) {
   const { t } = useTranslation("panels");
   const { t: setup } = useTranslation("setup");
   const day = useDay();
@@ -199,20 +201,10 @@ function SkillDetails({ row: { offer, status, state, latestAt }, place }: { row:
           </span></dd></>}
       </>}
       {offer.beta && <><dt>{t("ui:beta")}</dt><dd className="[word-break:auto-phrase]">{t("ui:betaNote")}</dd></>}
-      {(status.installed || offer.from.kind === "bundled") && <><dt>{t("settings.skills.details.remove")}</dt>
-        <dd className="[word-break:auto-phrase]"><Removal row={{ offer, status }} place={place} /></dd></>}
     </SummaryGrid>
+    {status.installed && <BlockedButton data-skill-remove variant="outline" className="mt-2" blocked={busy ? t("settings.skills.busy") : undefined}
+      onClick={onRemove}>{t("settings.skills.press.remove.label")}</BlockedButton>}
   </div>;
-}
-
-/** How to take a skill away: by its folders, unless an update of alpacawork puts it back. */
-function Removal({ row: { offer, status }, place }: { row: Pick<SkillRowView, "offer" | "status">; place: string }) {
-  const { t } = useTranslation("panels");
-  if (!status.installed) return t("settings.skills.remove.notAlone");
-  if (status.updatesWithApp) return t("settings.skills.remove.putBack");
-  const folders = [`${place}/${offer.name}`, ...(status.claudeLink === "ok" ? [`~/.claude/skills/${offer.name}`] : [])];
-  return <>{t("settings.skills.remove.folders")}
-    {folders.map(folder => <code key={folder} className="block font-mono [overflow-wrap:anywhere]">{folder}</code>)}</>;
 }
 
 /** At the end of the heading, updating several at once: its press, how far it is, or the press that tries the failed ones again. */

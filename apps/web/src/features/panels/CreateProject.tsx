@@ -19,7 +19,6 @@ import { FormContents } from "@/features/forms/FormDialog";
 import { formProblemText, issueText } from "@/features/forms/problem-text";
 import { ProjectColorField } from "@/features/forms/ProjectColorField";
 import { FormField, useServerForm } from "@/features/forms/server-form";
-import { usePracticeProject } from "@/features/guide/practice";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { ParentProjectSelect, TOP, parentGone } from "./ProjectOptions";
@@ -32,8 +31,8 @@ const projectInput = z.object({ name: taskCreateShape.shape.title, color: projec
 type ProjectInput = z.infer<typeof projectInput>;
 
 /**
- * Create project: a project Task, by its name, its colour, the project it is in (the one the list shows, at first; or
- * none, at the top; the practice project is no place for the person's own), and the folder of its code on this PC, where its agents start (left empty, they start where its
+ * Create project: a project Task, by its name, its colour, the project it is in (none, at the
+ * top, until the person picks one), and the folder of its code on this PC, where its agents start (left empty, they start where its
  * parent's do). Made, the list shows the project; its values and fields are set in its settings.
  */
 export function CreateProject() {
@@ -41,11 +40,9 @@ export function CreateProject() {
   const root = useWorkspaceInfo((info) => info.root);
   const projects = useProjects();
   const opening = useRef(useDialogStore.getState().settings);
-  const inView = useViewStore.getState().project, practice = usePracticeProject();
-  const shown = inView && inView !== practice ? inView : TOP;
   // A new project starts with the often-used colour farthest from those the projects have.
   const fresh = useMemo(() => newProjectColor(projects.map(({ color }) => color)), [projects]);
-  const stored = useStoredDraft("project", null, () => ({ values: { name: "", color: fresh, cwd: "", parent: shown } }));
+  const stored = useStoredDraft("project", null, () => ({ values: { name: "", color: fresh, cwd: "", parent: TOP } }));
   const writeKey = intentKey(root, "project/new", null);
   const form = useServerForm<ProjectInput>({ schema: projectInput, rereadBlocks: false,
     defaultValues: { ...stored.entry.values, color: stored.entry.values.color ?? fresh },

@@ -193,7 +193,8 @@
     "failedFirst": "検索できませんでした。",
     "failedWhat": "検索の続きを読み込めませんでした。",
     "loading": "検索中…",
-    "more": "続きを表示"
+    "more": "続きを表示",
+    "everywhere": "すべてのプロジェクトで探す"
   },
   "toolbar": {
     "searchInputLabel": "タイトル・本文・ID を検索",

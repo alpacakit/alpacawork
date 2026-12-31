@@ -110,7 +110,7 @@ export function deriveSkillsSettingsView(input: {
     const active = running && (item?.state === "installing" || item?.state === "waiting") ? item.state : null;
     const press = active ? asked : failed?.press ?? PRESS[state];
     const action: SkillRowAction = active ? { kind: active === "installing" ? "running" : "waiting" }
-      : failed ? { kind: "retry", disabled: busy || !canSelectSkill(status) }
+      : failed ? { kind: "retry", disabled: busy || failed.press !== "remove" && !canSelectSkill(status) }
       : press ? { kind: "press", disabled: busy || !canSelectSkill(status) }
       : state === "conflict" || state === "unread" && (checked || !checking) ? { kind: "recheck", disabled: checking }
       : { kind: "none" };

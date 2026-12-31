@@ -135,7 +135,8 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: His
     const run = message ? tree.historyFacts.coordinatorRuns[message] : undefined;
     return run ? { coordinator: { profileKey: run.agent, modelId: run.modelId, effort: run.effort } } : {};
   };
-  const questionStates = new Map(questionsOf(task.log).map(q => [q.asked.id, closureOf(q)?.kind ?? null]));
+  // Stopping the Task closes its question too; History says that rather than that the question expired.
+  const questionStates = new Map(questionsOf(task.log).map(q => [q.asked.id, q.closing?.toState === 'stopped' ? 'stopped' as const : closureOf(q)?.kind ?? null]));
   const open = new Set(openQuestions(task.log).map(asked => asked.id));
   const runs = context.runsByTask.get(task.id) ?? new Map<string, ControlRunDTO>();
   const consumers = context.consumers.get(viewId);

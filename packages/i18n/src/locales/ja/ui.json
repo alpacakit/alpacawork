@@ -109,7 +109,6 @@
       "count_other": "{{count}}件"
     },
     "height": "カードの高さ",
-    "heightHint": "上下に動かして高さを変える（すばやく上で全画面、下で閉じる）",
     "interrupted": "送る前に中断されました",
     "joinedCount_other": "あと {{count}}件",
     "loadFailed": "会話を読み込めませんでした",
@@ -243,7 +242,9 @@
       "removed": "{{thing}}を削除しました",
       "restored": "{{thing}}の変更を戻しました",
       "check": "{{kind}} {{id}} "
-    }
+    },
+    "begun": "途中までの作業は残っています。再送信すると、続きから進めます。",
+    "failureDetail": "エラーの詳細"
   },
   "copied": "コピーしました",
   "copyFailed": "コピーできません。表示された本文を選択してコピーしてください。",

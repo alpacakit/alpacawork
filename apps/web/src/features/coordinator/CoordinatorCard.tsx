@@ -223,8 +223,7 @@ function FootControls({ column }: { column?: CoordinatorColumn }) {
  * it. The foot stays under the finger, so it sizes the sheet twice the finger's way (data-grab-gain).
  */
 function SheetGrip() {
-  const { t } = useTranslation("ui");
-  return <span data-coordinator-size-area data-card-grab data-sheet-tip aria-hidden="true" title={t("coordinatorCard.heightHint")}
+  return <span data-coordinator-size-area data-card-grab data-sheet-tip aria-hidden="true"
     className={cn(conversationTool, "w-14 cursor-ns-resize touch-none justify-center px-0 text-soft [[data-sheet-sizing]_&]:border-press-line [[data-sheet-sizing]_&]:bg-press [[data-sheet-sizing]_&]:text-ink")}><Icon name="dragHandle" className="size-7" /></span>;
 }
 

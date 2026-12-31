@@ -104,7 +104,6 @@
     "count_one": "{{count}} verificação",
     "count_many": "{{count}} verificações",
     "count_other": "{{count}} verificações",
-    "empty": "Nenhuma ainda. Peça a uma IA para registrar uma verificação e ela aparecerá aqui.",
     "noMatch": "Nenhuma verificação tem essas palavras. Tente outras.",
     "open": "Abrir a lista de verificações",
     "scope": "Verificações que {{project}} pode usar",
@@ -342,7 +341,11 @@
       "stop": "Paradas"
     },
     "sent": "$t(reader:swipe.send)",
-    "stopped": "Parar"
+    "stopped": "Parar",
+    "only": {
+      "hold": "Adiado",
+      "stop": "Parado"
+    }
   },
   "order": {
     "history": {

@@ -1,21 +1,12 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
-import { Button } from "@/components/ui/button";
-import { FeatureEmpty } from "@/components/ui/feature-empty";
 import { NativeSelect } from "@/components/ui/native-select";
-import { Tag } from "@/components/ui/tag";
-import { Sentences } from "@/components/ui/sentences";
-import { useCheckFolder } from "@/data/checks";
 import { useProjects } from "@/data/queries";
-import { conversationRequest } from "@/features/guide/guides";
-import { askApartFromGuides, startGuide } from "@/features/guide/guide-state";
 import { useViewStore } from "@/state/view-store";
 import type { CheckCatalogView } from "@/domain/viewer-target";
 import { CheckCatalogPanel } from "./CheckCatalogPanel";
-import { useConversationSources } from "./conversation-sources";
 
-/** The checks to reuse, in settings: the project's list, or, with none registered, what they are for by one example. */
+/** The checks to reuse, in settings, by the project picked. */
 export function ChecksSettingsTab() {
   const { t } = useTranslation("panels");
   const projects = useProjects();
@@ -29,38 +20,5 @@ export function ChecksSettingsTab() {
     {projects.map(each => <option key={each.id} value={each.id}>{each.title}</option>)}
   </NativeSelect>;
   // One list for whichever project is picked: the words searched, the scope and the open folders stay as they were.
-  return <ProjectChecks project={project} scope={scope} onScopeChange={setScope} picker={picker} />;
-}
-
-function ProjectChecks({ project, scope, onScopeChange, picker }: { project: string; picker: ReactNode; scope: CheckCatalogView["scope"]; onScopeChange: (scope: CheckCatalogView["scope"]) => void }) {
-  const all = useCheckFolder(project, "", "", "all");
-  // While another project is read, what stood for the last one stands; one that could not be read is the list's to say.
-  const none = useRef(false);
-  if (all.data) none.current = !all.data.folders.length && !all.data.checks.length;
-  else if (all.isError) none.current = false;
-  return <CheckCatalogPanel project={project} view={{ scope }} onScopeChange={onScopeChange} picker={picker} empty={none.current ? <ChecksEmpty /> : undefined} inPage />;
-}
-
-function ChecksEmpty() {
-  const { t } = useTranslation("panels");
-  const { t: tree } = useTranslation("tree");
-  const conversations = useConversationSources();
-  return <FeatureEmpty exampleMark={t("settings.checks.example")}
-    example={<div className="flex flex-col gap-2 text-sm">
-      <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-        <dt className="text-muted">{t("settings.checks.condition")}</dt><dd className="m-0 font-semibold text-ink"><Sentences words={t("settings.checks.exampleText")} /></dd>
-        <dt className="text-muted">{t("settings.checks.pass")}</dt><dd className="m-0"><Sentences words={t("settings.checks.examplePass")} /></dd>
-      </dl>
-      <div className="flex flex-wrap items-baseline gap-2 rounded-inner bg-raised px-3 py-2">
-        <Tag tone="ok">OK</Tag>
-        {/* Each sentence hangs from the line's top, so the row lines up with the OK mark by its first line. */}
-        <span className="min-w-0 flex-1 basis-48 [&>span]:align-top"><Sentences words={t("settings.checks.exampleNote")} /></span>
-      </div>
-    </div>}
-    actions={<>
-      {conversations && <Button type="button" data-checks-from-conversations
-        onClick={() => askApartFromGuides(conversationRequest(tree as TFunction))}>{t("settings.checks.fromConversations")}</Button>}
-      <Button type="button" variant={conversations ? "outline" : "primary"} data-checks-tour
-        onClick={() => startGuide("checks")}>{t("settings.checks.try")}</Button>
-    </>} />;
+  return <CheckCatalogPanel project={project} view={{ scope }} onScopeChange={setScope} picker={picker} inPage />;
 }
