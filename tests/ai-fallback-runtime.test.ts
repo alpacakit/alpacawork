@@ -807,6 +807,55 @@ test('a limit with an unfinished tool call does not hand off', { timeout: 25_000
   } finally { await app.close(); }
 });
 
+const signedOut = { message: 'Sign in first.', cause: 'signed_out', signIn: 'codex login' };
+for (const { name, refusal, handedOver } of [
+  { name: 'refused before it reads the request', refusal: { error: signedOut }, handedOver: true },
+  { name: 'refused with its receipt unknown', refusal: { error: signedOut, uncertain: true }, handedOver: true },
+  { name: 'refused with a tool call unfinished', refusal: { error: signedOut, uncertain: true, unfinishedTool: true }, handedOver: false },
+  { name: 'failed without saying why, its receipt unknown', refusal: { error: { message: 'broken' }, uncertain: true }, handedOver: false },
+]) test(`a request a bridge ${name} ${handedOver ? 'goes to' : 'does not go to'} the next AI`, { timeout: 25_000 }, async t => {
+  const h = await setup(t);
+  h.pauseProjection();
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), h.config,
+    { coordinator: [{ agent: 'codex', values: {} }, { agent: 'claude', values: {} }] }, { aliasDuplicateObjects: false });
+  const conversation = new CoordinatorConversation(h.root), id = randomUUID(), conversationId = conversation.read().id;
+  const app = await startServer(h.root, 0);
+  try {
+    conversation.ask({ id, conversationId, attachments: [], text: JSON.stringify({ refusal, output: 'Done by the next AI' }) });
+    const turn = await until(() => conversation.read().turns.find(item => item.id === id && ['succeeded', 'failed'].includes(item.status)),
+      'the turn ends', 15_000);
+    const runs = h.store.read().filter(run => run.requestId === id).sort((a, b) => runNumber(a.id) - runNumber(b.id));
+    assert.deepEqual(runs.map(run => [run.agent, run.state]), handedOver
+      ? [['codex', 'failed'], ['claude', 'succeeded']] : [['codex', 'failed']]);
+    assert.equal(turn.status, handedOver ? 'succeeded' : 'failed');
+    assert.equal(receipts(h.root).filter(item => item.branch === 'agent').length, runs.length);
+    const input = h.store.connection.prepare('SELECT i.state FROM run_inputs i JOIN run_attempts a USING(attempt_id) WHERE a.run_no=?')
+      .get(runNumber(runs[0]!.id));
+    assert.equal(input?.state, handedOver ? 'taken' : 'uncertain');
+  } finally { await app.close(); }
+});
+
+test('a message handed to a bridge that is then refused goes to the next AI with the request, once', { timeout: 25_000 }, async t => {
+  const h = await setup(t);
+  h.pauseProjection();
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), h.config,
+    { coordinator: [{ agent: 'codex', values: {} }, { agent: 'claude', values: {} }] }, { aliasDuplicateObjects: false });
+  const conversation = new CoordinatorConversation(h.root), id = randomUUID(), later = randomUUID(), conversationId = conversation.read().id;
+  const app = await startServer(h.root, 0);
+  try {
+    conversation.ask({ id, conversationId, attachments: [],
+      text: JSON.stringify({ refusal: { error: signedOut, uncertain: true, afterMessage: true } }) });
+    await until(() => h.store.read().find(run => run.requestId === id && run.state === 'running' && run.session), 'the first agent works');
+    conversation.ask({ id: later, conversationId, attachments: [], text: 'A later message' });
+    conversation.sendNow(conversationId, later);
+    await until(() => conversation.read().turns.find(item => item.id === id && item.status === 'succeeded'), 'the next AI answers', 15_000);
+    const agents = receipts(h.root).filter(item => item.branch === 'agent');
+    assert.equal(agents.length, 2);
+    assert.equal(agents.filter(item => item.prompt.includes('A later message')).length, 1);
+    assert.deepEqual(h.store.read().filter(run => run.requestId === later).map(run => run.state), ['joined']);
+  } finally { await app.close(); }
+});
+
 test('an explicit stop with a remaining tool process does not hand off', { timeout: 25_000 }, async t => {
   const h = await setup(t);
   h.pauseProjection();

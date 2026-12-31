@@ -58,6 +58,17 @@ export function releaseReserved(db: DatabaseSync, attempt: string, receipt: { ev
 }
 
 /**
+ * An agent that said why it cannot work, with nothing left half done, has answered what was handed to it, whether or not
+ * its bridge gave a receipt first. The next AI may then take the request and what joined it, as after any taken input.
+ */
+function settleRefused(db: DatabaseSync, tx: RunTransaction, run: RuntimeRunRecord, attempt: string,
+  end: Pick<EndObservation, 'availability' | 'handoffSafe'>, completedDigest: string, at: string): void {
+  if (!end.availability || !end.handoffSafe) return;
+  const inputs = db.prepare(`SELECT * FROM run_inputs WHERE attempt_id=? AND state IN (${AWAITING_RECEIPT_SQL})`).all(attempt);
+  for (const input of inputs) recordReceipt(db, tx, input, 'taken', { evidence: 'refused_by_agent', completedDigest }, run.id, at);
+}
+
+/**
  * Ends the work fed to a Run that completed without a receipt for it: it may have been acted on, so it is not sent again,
  * and whoever sent it is told. Work that carries returns stays queued instead: those are the person's turn to send again
  * (wake.seatFactsOf, ReturnLifecycle.resendUnconfirmed).
@@ -288,6 +299,7 @@ export class RunEventImporter {
       recordCompaction(tx, db, this.store.root, run, fill, observedAt ?? event.occurredAt);
     } else if (event.type === 'completed') {
       const observation = event.payload;
+      settleRefused(db, tx, run, attempt, observation, digest, event.occurredAt);
       let outcome = { state: observation.outcome.state, reason: observation.outcome.reason } as Outcome;
       if (isTaskRun(run) && launch.resumeIdentity) {
         const input = initialResumeInput(db, attempt);

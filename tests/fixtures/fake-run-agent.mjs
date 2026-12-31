@@ -70,6 +70,18 @@ if (branch) {
     if (plan.invalidUtf8 && value.type === 'result') bytes[bytes.indexOf('"result":"') + 10] = 0xff;
     process.stdout.write(bytes);
   };
+  // A bridge whose service turns the request away: it never says that it took an input in.
+  if (plan.refusal && format === 'codex') {
+    const { error, uncertain, unfinishedTool, afterMessage } = plan.refusal, ids = [instruction.id];
+    lines.on('line', line => ids.push(JSON.parse(line).id));
+    emit({ type: 'thread.started', thread_id: session });
+    if (unfinishedTool) emit({ type: 'item.started', item: { id: 'fake-tool', type: 'command_execution', command: 'private' } });
+    if (afterMessage) { emit({ type: 'input.taken', id: instruction.id }); while (ids.length < 2) await delay(20); }
+    emit({ type: 'turn.failed', error });
+    if (uncertain) for (const id of ids) emit({ type: 'input.uncertain', id });
+    await new Promise(done => process.stdout.write('', done));
+    process.exit(1);
+  }
   if (plan.receiveJoined && format === 'claude') {
     lines.on('line', line => {
       const input = JSON.parse(line);
