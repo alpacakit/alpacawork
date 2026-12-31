@@ -4,6 +4,9 @@ import { RUN_FILES } from '@alpacawork/contract/run';
 import { openRunFile } from '@alpacawork/backend/test-dist/runs/files.js';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
+import { questionsOf } from '@alpacawork/raw';
+import { resultsOf } from '@alpacawork/backend/test-dist/coordinator/messages.js';
+import { ControlStore } from '@alpacawork/db';
 import { RunStore } from '@alpacawork/runs';
 import { TaskRequestService } from '@alpacawork/backend/test-dist/control/task-request.js';
 import { decideTask } from '@alpacawork/backend/test-dist/control/task-decide.js';
@@ -90,6 +93,45 @@ test('relaying a screen answer records the user as its source without scanning a
   } finally { hook.mock.restore(); }
   t.diagnostic(plan.join('\n'));
   assert.ok(plan.some(detail => /\bSEARCH r\b/.test(detail)), 'the answer lookup must seek the matching Run');
+});
+
+// A coordinator stops the Task for a stop, and may send an answer on as a new instruction: either closes the question.
+test('a question closed by carrying out its screen answer keeps what the person chose', async t => {
+  const w = callerWorkspace(t);
+  const stopped = await askUser(w.root, w.project, 'codex'), resumed = await askUser(w.root, w.project, 'codex');
+  const unasked = await askUser(w.root, w.project, 'codex');
+  const screen = w.screenRun({ words: `${stopped.task}（Old plan） 1-stop ${resumed.task}（Next plan） 1-other Use the third plan`,
+    session: 'closing-screen', agent: 'codex', answers: [stopped, resumed] });
+  const url = await w.start();
+  await w.startScreenRun(url, screen);
+  const task = async (id: string) => (await call(url, ['task', 'get', '--task', id], screen.env));
+  const stop = async (id: string) => call(url, ['task', 'report', '--task', id, '--state', 'stopped',
+    '--expected-task-hash', (await task(id)).task.hash], screen.env);
+  await stop(stopped.task);
+  await stop(unasked.task);
+  const { task: { hash }, agents } = await task(resumed.task);
+  await call(url, ['task', 'request', '--task', resumed.task, '--instruction-file', w.file('request.md', 'Follow the third plan'),
+    '--expected-task-hash', hash, '--expected-placement-revision', String(agents.find((agent: { responsible: boolean }) => agent.responsible).revision)], screen.env);
+
+  const closing = async (asked: { task: string; question: string }) => {
+    const { closing } = questionsOf((await new ControlTaskStore(w.root).get(asked.task)).meta.log).find(each => each.asked.id === asked.question)!;
+    return { kind: closing?.kind, question: closing?.questionId, parts: closing?.answerParts };
+  };
+  const chose = (kind: string, words: boolean) => ({ source: 'user', items: [{ n: 1, kind, words }], words });
+  assert.deepEqual(await closing(stopped), { kind: 'reported', question: stopped.question, parts: chose('stop', false) });
+  assert.deepEqual(await closing(resumed), { kind: 'question_withdrawn', question: resumed.question, parts: chose('other', true) });
+  assert.deepEqual(await closing(unasked), { kind: 'reported', question: undefined, parts: undefined }, 'a stop the message did not choose keeps no answer');
+
+  const writes = (() => {
+    const store = new ControlStore(w.root);
+    try { return store.write(db => resultsOf(db, [screen.requestId])); } finally { store.close(); }
+  })().get(screen.requestId)!.writes;
+  assert.deepEqual(writes.filter(write => write.parts).map(write => [write.question, write.parts![0]!.kind]),
+    [[stopped.question, 'stop'], [resumed.question, 'other']]);
+  const views = await Promise.all([stopped, resumed].map(async asked => await (await fetch(new URL('/api/task/view?task=' + asked.task, url))).json() as
+    { questions: { state: string; answer?: { kind: string }[] }[] }));
+  assert.deepEqual(views.map(view => view.questions.map(question => [question.state, question.answer?.[0]?.kind])),
+    [[['expired', 'stop']], [['withdrawn', 'other']]]);
 });
 
 // The same explicit confirmation must reach ReviewService before and after a newer Run starts.

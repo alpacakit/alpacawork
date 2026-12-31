@@ -12,7 +12,7 @@ import { questionSnapshot, questionApplicable } from './question-rules.js';
 import { lastStateReport } from './last-state-report.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { Problem, PROBLEM_CODE, type ProblemReason } from '@alpacawork/core';
-import { isSeatContinuation } from '@alpacawork/contract';
+import { isSeatContinuation, readAnswerParts } from '@alpacawork/contract';
 import { activeBelow, type FinishedBranchIssue } from '@alpacawork/contract/branch';
 import type { RunId } from '@alpacawork/contract/fields';
 import { digest, openQuestions, questionsOf, speaksForUser, taskMetadata, validateAnalysisSubject, userRequestedOf, type TaskBaseState, type ControlMetadata, type ControlTask, type ProjectSettings,
@@ -28,6 +28,7 @@ import { hasOpenUserQuestion } from '@alpacawork/raw/questions';
 import { TaskRepository, assertActive, taskWriter } from './task-store.js';
 import { startPath, startDecision } from './task-start-facts.js';
 import { requestEvent } from './task-history.js';
+import { screenAnswer } from './screen-answer.js';
 
 /** Translate policy outcomes at the application boundary; policy rules contain no UI words. The message tells a CLI
  * caller what to do next; the reason is what the screen translates. */
@@ -360,7 +361,7 @@ export class TaskTransition {
   private write(read: ReadPoint, changes: readonly Change[], below: BelowChange | null, cause: Cause,
     runBoundary: boolean, resumeAuthorized = false): void {
     const next = new Map(changes.map(change => [change.task.id, change]));
-    for (const change of next.values()) closeReplyWaits(change, cause);
+    for (const change of next.values()) { closeReplyWaits(change, cause); keepAnswer(read, change); }
     const reopened = below && below.kind !== 'none' ? reopenAbove(read, next, below, cause, resumeAuthorized) : [];
     // Branch and notification rules acquire their old facts before any document is saved.
     const context = below || reopened.length || changes.some(change => change.task.meta.hold !== change.meta.hold)
@@ -414,6 +415,21 @@ function closeReplyWaits(change: Change, cause: Cause): void {
     link(change.meta, decision.baseState, cause, { ruleId: decision.rule, fromState: before.state });
     change.meta.log.push(...added);
   } else change.meta.log = [...before.log, ...closing, ...added];
+}
+
+/**
+ * The record that closes a question keeps what the person chose when it carries out their answer from the screen in
+ * another way than an answer: the stop the question offered, or a new instruction.
+ */
+function keepAnswer(read: ReadPoint, { task, meta }: Change): void {
+  const open = new Set(openQuestions(task.meta.log).map(question => question.id));
+  if (!open.size) return;
+  for (const { asked, closing } of questionsOf(meta.log)) {
+    if (!closing || !open.has(asked.id) || closing.answerParts) continue;
+    const words = screenAnswer(read.tx.store.connection, closing.actor, task.id, asked.id);
+    if (words !== null) Object.assign(closing, { questionId: asked.id,
+      answerParts: { source: 'user', ...readAnswerParts(asked.decide, words) } } satisfies Partial<TaskLog>);
+  }
 }
 
 /** Adds to `next` the ancestors the change below sends back (TASK_POLICY.parentChild), nearest first, and returns them. */

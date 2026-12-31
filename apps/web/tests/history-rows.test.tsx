@@ -258,6 +258,13 @@ test('turn cards share a two-tier ground: waiting reviews and user questions sta
   const answerTo = (question: ReportEvent) => rows(row({ kind: 'answer', author: { kind: 'main' }, by: 'main',
     answers: question.id, text: '', description: '1-Keep', answerText: '1-Keep', mark: null }), question)[1]!;
   expect(rowGround(answerTo(questionRow({ askedTo: 'user' })))).toBe('turn-past');
+  // So does one closed by the stop, or the withdrawal, that carried its answer out.
+  for (const carried of [{ kind: 'report', set: 'stopped', changed: 'stopped' }, { kind: 'withdrawn' }] as const) {
+    const question = questionRow({ askedTo: 'user' });
+    const closed = rows(row({ ...carried, author: { kind: 'main' }, by: 'main', answers: question.id }), question).at(-1)!;
+    expect(closed.outcome).toMatchObject({ kind: 'answered', who: 'you' });
+    expect(rowGround(closed)).toBe('turn-past');
+  }
   const withdrawn = asked({ askedTo: 'user', released: 'withdrawn' });
   expect(withdrawn.outcome).toMatchObject({ kind: 'closed', why: 'withdrawn' });
   expect(rowGround(withdrawn)).toBe('plain');

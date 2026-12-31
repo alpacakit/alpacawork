@@ -289,8 +289,8 @@ export function waitingTurnForWork(
 
 /** A question by its Task and its ID: what an answer names (its `answers`). */
 export const questionKey = (taskId: string, id: string) => `${taskId}:${id}`;
-/** The question a record answers, when it is an answer or the request that carries one. */
-const answerOf = (row: HistoryRow): string[] => carriesAnswer(row) && row.report.answers ? [questionKey(row.report.taskId, row.report.answers)] : [];
+/** The question a record answers: an answer, the request that carries one, or the stop that carried it out. */
+const answerOf = (row: HistoryRow): string[] => row.report.answers ? [questionKey(row.report.taskId, row.report.answers)] : [];
 
 /**
  * Whether what the Coordinator passed on is an answer to a question: the answer's own record, or the request that
@@ -330,7 +330,9 @@ export function turnRail(turn: FeedTurn, self: Flow, worked: boolean, now = fals
     // Your words are an answer when what was passed on of them is one. Words that answer and ask for more at once
     // (an answer and a new request passed on of the same message) are an answer too: the question they close is what
     // the reader looks for under it, and the request passed on says the rest on its own row.
-    const answering = [...new Set([...passed.flatMap(answerOf), ...answerOf(row)])];
+    // A stop that carried your answer out keeps its own row, and answers the question all the same.
+    const carried = dialogue ? turn.above.filter(each => each.report.message === row.report.id) : [];
+    const answering = [...new Set([...passed, ...carried, row].flatMap(answerOf))];
     if (reply) items.push({ part: "reply", row: reply.reply, handed: passed });
     items.push({ part: "record", row: reply?.words ?? row, passed: false, answers: passed.some(carriesAnswer), answering });
     if (worked && (row === lead && standing || row === settled)) items.push(work);

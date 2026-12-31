@@ -135,7 +135,8 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: His
     const run = message ? tree.historyFacts.coordinatorRuns[message] : undefined;
     return run ? { coordinator: { profileKey: run.agent, modelId: run.modelId, effort: run.effort } } : {};
   };
-  const questionStates = new Map(questionsOf(task.log).map(q => [q.asked.id, closureOf(q)?.kind ?? null]));
+  // A question is answered by the record that keeps its answer, a stop or a withdrawal that carried it out among them.
+  const questionStates = new Map(questionsOf(task.log).map(q => [q.asked.id, q.closing?.answerParts ? 'answered' as const : closureOf(q)?.kind ?? null]));
   const open = new Set(openQuestions(task.log).map(asked => asked.id));
   const runs = context.runsByTask.get(task.id) ?? new Map<string, ControlRunDTO>();
   const consumers = context.consumers.get(viewId);
@@ -183,7 +184,8 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: His
       ...(dependencies ? { dependencies } : {}),
       ...(kind === 'review' ? reviewClosure(task.log, entry.id) : {}),
       ...(entry.kind === 'asked' ? { askedTo: entry.askedTo ?? 'user' } : {}),
-      ...(entry.kind === 'answered' ? { answers: entry.questionId, ...(tree.historyFacts.answerTexts[entry.id] !== undefined ? { answerText: tree.historyFacts.answerTexts[entry.id] } : {}),
+      ...(entry.kind === 'answered' || entry.answerParts ? { answers: entry.questionId } : {}),
+      ...(entry.kind === 'answered' ? { ...(tree.historyFacts.answerTexts[entry.id] !== undefined ? { answerText: tree.historyFacts.answerTexts[entry.id] } : {}),
         ...picked(answerPicks(entry, entry.questionId ? asked.get(entry.questionId) : undefined)) } : {}) });
   }
   const references = new Map(task.log.filter(entry => entry.kind === 'request_accepted' || entry.kind === 'review_sent_back')
@@ -243,7 +245,8 @@ function questionViews(task: HistoryTask, selected: ReturnType<typeof questionsO
     const asked = question.asked;
     return { id: asked.id, taskId: task.id, destination: asked.askedTo === null ? { kind: 'user' } : { kind: 'task', taskId: asked.askedTo }, applicable: questionApplicable(task.id, asked, tasks),
       title: asked.title ?? '', summary: asked.description ?? '', askedAt: asked.at, state: closureOf(question)?.kind ?? 'open',
-      ...(question.closing ? { closedAt: question.closing.at } : {}), decide: asked.decide };
+      ...(question.closing ? { closedAt: question.closing.at } : {}), decide: asked.decide,
+      ...(question.closing?.answerParts ? { answer: question.closing.answerParts.items } : {}) };
   });
 }
 

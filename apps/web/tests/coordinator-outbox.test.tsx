@@ -16,7 +16,7 @@ import { badged, observed } from '../src/features/coordinator/editor/lifecycle';
 import { availableInput, inputDraftFiles, canTakeBack, begin, cancelOutgoing, cancelUnsent, freeze, holds, holdsReaderTurn, awaitsReaderResult, observeReaderTurns, nextDelivery, outgoing, outgoingKey, reconcileOutbox, refuse, restoreReaderDraft, parkedReaderDraft, returnReaderSubmission, takeBack, useOutbox } from "../src/features/coordinator/editor/outbox";
 import { draftKey, readDrafts, updateDraft, useDraftStore } from "../src/features/forms/draft-store";
 import { answersIn, automationIn, choiceAnswer, draftDocument, emptyDocument, markReaderOperation, textDocument, toggleAnswer } from "../src/features/coordinator/editor/document";
-import { decideOf } from "../src/domain/questions";
+import { decideOf, offeredChoices } from "../src/domain/questions";
 import { api } from "../src/data/resources";
 import { useConversation } from "../src/features/coordinator/coordinator";
 import { ShownConversationProvider, useShownConversation } from "../src/features/coordinator/shown";
@@ -26,7 +26,8 @@ import { useReaderSend } from "../src/features/coordinator/reader-send";
 import { setAutoSwipe, useSitting } from "../src/features/reader/next-question";
 import { useViewStore } from "../src/state/view-store";
 import { at, logEntry, decideItem, questionFixture, screenData, taskFixture, TestWorkspace, tree, userBall, viewsOf } from "./fixtures";
-import { WaitingReportActions } from "../src/features/reader/WaitingReportActions";
+import type { AnswerPart } from "@alpacawork/contract";
+import { ClosedQuestion, WaitingReportActions } from "../src/features/reader/WaitingReportActions";
 import { activateEditor } from "./editor-helper";
 
 // The outbox and its projection keep a request in the conversation it
@@ -778,6 +779,30 @@ test("a question's choices wait only until serve admits the message sent on its 
  await waitFor(()=>expect(choice().disabled).toBe(false));
  // Meanwhile the choice given is marked as the answer.
  expect(choice().textContent).toContain(i18n.t('reader:answer.chosen'));
+});
+
+test.each([['answered it', 'answered'], ['stopped its Task as chosen', 'reported'], ['sent the answer on as an instruction', 'question_withdrawn'], ['asked back without answering it', null]] as const)("once the coordinator's work ends, a question keeps its given choice marked, open and closed, if the message %s", (_, kind) => {
+ const data=screenData(tree({tasks:[taskFixture({id:'T1',state:'doing',ball:userBall('question','Q1',at,{questionId:'Q1'})})],
+  questions:[questionFixture({id:'Q1',decide:[decideItem('Storage location',[['OptionA','Local'],['OptionB','Shared']]),decideItem('Color',[['Blue']]),decideItem('Go on',[['Yes']],{decide_stop:'Drop the work'})]})]}));
+ const id=setup(), task=data.tasks[0]!, [first,second,third]=decideOf(task.questions[0]!.decide);
+ const other=offeredChoices(second!,{stop:'Stop',other:'Other'}).at(-1)!, stop=offeredChoices(third!,{stop:'Stop',other:'Other'}).at(-2)!;
+ const doc=[choiceAnswer(task,'Q1',first!,first!.choices[1]!),choiceAnswer(task,'Q1',second!,other),choiceAnswer(task,'Q1',third!,stop)].reduce((doc,answer)=>toggleAnswer(doc,task,answer),emptyDocument());
+ freeze(root,fixed(),{...values('sent',id),doc:JSON.stringify(doc)},{from:key},[{...binding,turn:readerTurn(task).turn}]);
+ const { container, unmount }=render(<TestWorkspace data={data}><WaitingReportActions task={task} question="Q1" onFollow={() => {}} /></TestWorkspace>);
+ const marked=()=>[...container.querySelectorAll('[role=group] button')].filter(each=>each.textContent!.includes(i18n.t('reader:answer.chosen'))).map(each=>each.textContent!.replace(i18n.t('reader:answer.chosen'),''));
+ const given=['OptionB',i18n.t('reader:answer.other'),i18n.t('reader:answer.stop')];
+ expect(marked()).toEqual(given);
+ // The result reaches this page before the Task is read again: the question still stands open.
+ const parts:AnswerPart[]=[{n:1,kind:'choice',choice:2,recommended:false,words:false},{n:2,kind:'other',words:true},{n:3,kind:'stop',words:false}];
+ const writes=kind?[{task:'T1',record:'L1',kind,question:'Q1',toState:kind==='reported'?'stopped' as const:null,parts}]:[];
+ const next=conv(cid,[{...sentTurn(id,'sent','succeeded'),result:{writes,refused:[],automations:[]}}]);
+ act(()=>{setConversationState({conversation:next});reconcileOutbox(next,root,null);});
+ expect(outgoing(useDraftStore.getState().entries,root)).toEqual([]);
+ expect(marked()).toEqual(kind?given:[]);
+ if(!kind)return;
+ unmount();
+ const closed=render(<TestWorkspace data={data}><ClosedQuestion task={task} asked={{...task.questions[0]!,state:'expired',answer:parts}} onFollow={() => {}} /></TestWorkspace>);
+ expect([...closed.container.querySelectorAll('[role=group] > *')].flatMap((each,at)=>each.textContent!.includes(i18n.t('reader:answer.chosen'))?[at]:[])).toEqual([1,4,6]);
 });
 
 test("a choice can be changed while the message can still be taken back, and keeps its place when it is", async () => {

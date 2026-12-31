@@ -3,6 +3,7 @@
  * asked: the screen draws its choices from it, and an agent reads it as text (task-schema questionText).
  */
 import { z } from 'zod';
+import { answerPartsSchema } from '@alpacawork/raw/task-log-schema';
 import { logIdSchema, taskIdSchema } from './fields.js';
 
 export const questionSchema = z.object({
@@ -20,6 +21,8 @@ export const questionSchema = z.object({
   state: z.enum(['open', 'answered', 'withdrawn', 'expired']),
   /** What it asks, fixed when asked: the asking Task's `decide` items (task-schema DEFAULT_FIELDS). */
   decide: z.array(z.record(z.string(), z.unknown())).min(1),
+  /** Once closed, what the answer that closed it said of each item, as read when it came. */
+  answer: answerPartsSchema.shape.items.optional(),
 }).strict();
 
 export { answerPartSchema, answerPartsSchema, type AnswerPart, type AnswerParts } from '@alpacawork/raw/task-log-schema';

@@ -91,10 +91,16 @@ async function carryOut(intent, words) {
     }
   }
 }
+/** The question's own Stop stops its Task and is no answer, as the coordinator's instructions say. */
+async function stopTask(task, words) {
+  const shown = await alpacawork(['task', 'get', '--task', task]);
+  return shown.ok ? report({ task, expectedTaskHash: shown.output.task.hash }, 'stopped', words) : shown;
+}
 /** A draft's choices: each question listed is answered by its ID as it is, never one read now; one outcome for each. */
 async function answerEach(answers, words) {
   const outcomes = [];
-  for (const reference of answers) outcomes.push(await answerQuestion(reference.question, words));
+  for (const reference of answers)
+    outcomes.push(await (/(?:^|\s)\d+-stop(?:\s|$)/.test(words) ? stopTask(reference.task, words) : answerQuestion(reference.question, words)));
   return outcomes.length === 1 ? outcomes[0] : outcomes;
 }
 /** An explicit fixture revision instruction, else the answer to the Task's oldest open question to the user. */

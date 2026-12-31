@@ -1,4 +1,4 @@
-import { OTHER_WORD, STOP_WORD, choiceWord, readAnswerParts } from "@alpacawork/contract";
+import { OTHER_WORD, STOP_WORD, choiceWord, readAnswerParts, type AnswerPart } from "@alpacawork/contract";
 import { taskStatement } from "@alpacawork/contract/coordinator";
 /**
  * A question's `decide` items (what it asks, fixed when it was asked: the task view's `questions[].decide`) as the
@@ -139,6 +139,15 @@ export function readAnswerTo(questions: readonly Question[], answer: { picks?: r
     }
   }
   return { picks, words: text ? answerWords(text, taskId, resolved, true) : null };
+}
+/** The answer keys of what a recorded answer chose, by question number; an item it chose nothing for has none. */
+export function picksIn(questions: readonly Question[], parts: readonly AnswerPart[]): ReadonlyMap<string, string> {
+  return new Map(parts.flatMap(part => {
+    const n = String(part.n);
+    const answer = part.kind === "choice" ? questions.find(each => each.n === n)?.choices[part.choice - 1]?.answer
+      : part.kind === "other" ? answerKey(n, OTHER_WORD) : part.kind === "stop" ? answerKey(n, STOP_WORD) : undefined;
+    return answer ? [[n, answer] as const] : [];
+  }));
 }
 /** An answer's words after the labels of the choices its picks name; without picks it is the answer whole. */
 export function answerWithoutPicks(words: string, picks?: readonly { n: number; choice: string }[]): string {

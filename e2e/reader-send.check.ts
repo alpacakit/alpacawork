@@ -10,7 +10,7 @@ import { SAMPLE_PROJECT } from './fixture/sample.ts';
 import type { Runtime } from './server.ts';
 import { visibleReaderContentTop } from './fixtures.ts';
 import { decideValues } from '../tests/helpers/task-values.ts';
-import type { TaskValues } from '@alpacawork/contract';
+import type { FieldItem, TaskValues } from '@alpacawork/contract';
 
 // These interaction scenarios need independent rows, rather than hidden ordinary children.
 test.use({ isolated: true, runtimePrepare: async ({}, use) => { await use(root => projectRows(root, ['T111'])); } });
@@ -218,23 +218,73 @@ test('answer spacing in History keeps the question and its choices anchored to t
   await page.setViewportSize({ width: 390, height: 844 });
   const description = 'Check the proposed change.';
   const task = await prepare(page, runtime, { count: 2, description });
-  const report = reader(page).getByText(description, { exact: true });
-  const question = reader(page).locator('[data-question="1"]');
-  // New entries may move the entire report. Compare the parts that stay inside it.
-  const positions = async () => {
-    const top = (await report.boundingBox())!.y;
-    const ask = (await question.locator('h3').boundingBox())!;
-    const choice = (await question.getByText('Option1 Send current input', { exact: true }).locator('..').boundingBox())!;
-    const next = (await reader(page).getByRole('heading', { name: 'Additional review' }).boundingBox())!;
-    return { offsets: [ask, choice, next].map(box => Math.round(box.y - top)), width: choice.width, height: choice.height };
-  };
+  // New entries may move the entire report, while this reads it too: compare the parts that stay inside it, in one frame.
+  const positions = () => reader(page).evaluate((area, description) => {
+    const box = (text: string) => [...area.querySelectorAll('[data-report-key] *')].find(each => !each.children.length && each.textContent === text)!;
+    const top = box(description).getBoundingClientRect().top;
+    const [choice, other] = ['Option1 Send current input', 'Option2 Decide later'].map(name => box(name).parentElement!.getBoundingClientRect());
+    const [ask, next] = ['Which option', 'Additional review'].map(name => box(name).getBoundingClientRect());
+    return { offsets: [ask!, choice!, next!].map(each => Math.round(each.top - top)), height: choice!.height,
+      chosenWidth: choice!.width, otherWidth: other!.width };
+  }, description);
   await settleMotion(page, reader(page));
-  const waiting = await positions();
+  const { chosenWidth, ...waiting } = await positions();
   const { questions } = await (await page.request.get(runtime.origin + '/api/task/view?task=' + task.id)).json();
   await poster(page, runtime)('task/answer', { task: task.id, question: questions[0].id, instruction: '1-Option1 2-Option1' });
   await expect(reader(page).locator('[data-closed-question]')).toBeVisible();
   await settleMotion(page, reader(page));
-  expect(await positions()).toEqual(waiting);
+  const { chosenWidth: answeredWidth, ...answered } = await positions();
+  expect(answeredWidth).toBeGreaterThan(chosenWidth);
+  expect(answered).toEqual(waiting);
+});
+
+test.describe('an answer sent from its card', () => {
+  // History waits a time between two reads while the Task goes on; under a fixed clock that time never passes.
+  test.use({ autoSwipe: false, fixedTime: false });
+  for (const chosen of ['Option1', 'Stop']) test(`${chosen} keeps its check and place from the send until the question closes, when the Task is read late`, async ({ page, runtime }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    // The first question's choices stand one under another, the second's side by side.
+    const [first] = TWO.decide as [FieldItem], [second] = decideValues(['Additional review', ['Option1 Proceed', ''], ['Option2 Later', '']]).decide as [FieldItem];
+    await prepare(page, runtime, { values: { decide: [{ ...first, decide_stop: 'Drop this work' }, second] }, acting: true, choicesInView: true });
+    const question = reader(page).locator('[data-question="1"]');
+    await question.getByRole('button', { name: new RegExp(`^${chosen}`) }).click();
+    await reader(page).locator('[data-question="2"]').getByRole('button', { name: /^Option1/ }).click();
+    await launch(page);
+    const held = gate();
+    await page.route(url => url.pathname === '/api/task/view', async route => { await held.wait; await route.continue(); });
+    // Each frame's look of both questions, kept when it differs from the frame before.
+    await reader(page).evaluate(area => {
+      const seen: { closed: boolean; checked: number; look: string }[] = [];
+      Object.assign(window, { answerLooks: seen });
+      const look = () => {
+        const questions = [...area.querySelectorAll('[data-question]')];
+        if (questions.length === 2) {
+          const top = questions[0]!.getBoundingClientRect().top;
+          const boxes = questions.flatMap(each => [...each.querySelector('[role=group]')!.children].map(choice => choice.firstElementChild!));
+          const next = { closed: !!questions[0]!.closest('[data-closed-question]'), checked: boxes.filter(box => box.querySelector('.sr-only')).length,
+            look: JSON.stringify([...questions, ...boxes].map(each => { const box = each.getBoundingClientRect(); return [box.width, box.height, box.left, box.top - top].map(Math.round); })) };
+          if (JSON.stringify(next) !== JSON.stringify(seen.at(-1))) seen.push(next);
+        }
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await card(page).locator('[data-ask-send]').click();
+    await expect.poll(async () => (await (await page.request.get(runtime.origin + '/api/coordinator')).json()).conversation.turns.at(-1)?.result?.writes.length ?? 0,
+      { timeout: 30_000 }).toBeGreaterThan(0);
+    // The page has the result, and still draws the question open.
+    await expect(page.locator('[data-coordinator-turn]').last()).toContainText('"ok":true');
+    await expect(reader(page).locator('[data-waiting-report-actions]')).toBeVisible();
+    held.release();
+    await expect(reader(page).locator('[data-closed-question]')).toBeVisible();
+    await settleMotion(page, reader(page));
+    const looks = await page.evaluate(() => (window as unknown as { answerLooks: { closed: boolean; checked: number; look: string }[] }).answerLooks);
+    const given = looks.slice(looks.findIndex(each => each.checked));
+    expect([...new Set(given.map(each => each.checked))]).toEqual([2]);
+    expect([...new Set(given.map(each => each.look))]).toHaveLength(1);
+    expect(given.at(-1)!.closed).toBe(true);
+    await expect(reader(page).locator('article:has([data-closed-question])')).not.toContainText('Expired');
+  });
 });
 
 /** An answered question of the open Task, long enough to read down, over `older` reports, and where History stands on it. */

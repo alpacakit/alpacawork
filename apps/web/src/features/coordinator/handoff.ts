@@ -45,7 +45,8 @@ export function handoffs(turns: readonly CoordinatorTurn[], joined: ReadonlyMap<
 
 /** Of all a message did to one Task, its slip says the first of these. */
 const RANK = ["answer", "request", "created", "changed"];
-const writesOf = (turn: CoordinatorTurn) => turn.result?.writes ?? turn.written ?? [];
+/** What a message's writes left, from while its Run is at work. */
+export const writesOf = (turn: CoordinatorTurn) => turn.result?.writes ?? turn.written ?? [];
 
 function handoffOf(turn: CoordinatorTurn, joined: readonly CoordinatorTurn[], reachedLater: ReadonlySet<string>): Handoff {
   const messages = [turn, ...joined], answered = turn.status === "succeeded" && !!turn.result;
@@ -90,7 +91,7 @@ function taskSlips(messages: readonly CoordinatorTurn[], ended: boolean, answere
   const told = new Map<string, string[]>(), did = new Map<string, "request" | "answer" | "created" | "changed">();
   for (const write of messages.flatMap(writesOf)) {
     // An answer's own record, or the request a late answer became: both name the question they answer.
-    const now = write.kind === "answered" || write.question ? "answer" : write.kind === "request_accepted" || write.words ? "request" : write.kind === "created" ? "created" : "changed";
+    const now = write.kind === "answered" || write.kind === "request_accepted" && write.question ? "answer" : write.kind === "request_accepted" || write.words ? "request" : write.kind === "created" ? "created" : "changed";
     const before = did.get(write.task);
     if (!before || RANK.indexOf(now) < RANK.indexOf(before)) did.set(write.task, now);
     told.set(write.task, write.words ? [...told.get(write.task) ?? [], write.words] : told.get(write.task) ?? []);
