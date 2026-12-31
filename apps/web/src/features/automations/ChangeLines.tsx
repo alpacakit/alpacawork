@@ -1,11 +1,13 @@
 import type { HistoryEntry, HistoryRestoreInput } from "@alpacawork/contract";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { DisclosureBody, DisclosureChevron, MoreLine } from "@/components/ui/disclosure";
+import { DisclosureBody, MoreLine } from "@/components/ui/disclosure";
 import { LIST_BOX } from "@/components/ui/list-row";
+import { useReadLine } from "@/components/ui/read-line";
+import type { ActionContext } from "@/features/change-history/ChangeActions";
 import { ChangeHistoryRowDetail, FollowedRowDetail } from "@/features/change-history/ChangeHistoryRowDetail";
-import { useChangeHistoryList, type ChangeHistoryScope } from "@/features/change-history/data";
+import { useChangeHistoryList, useOpenedWait, type ChangeHistoryScope } from "@/features/change-history/data";
 import { GitRef } from "@/features/change-history/GitRefs";
 import { followsFiles, gitForm, linesAcrossDays, type HistoryLine } from "@/features/change-history/grouping";
 import { LineRow } from "@/features/change-history/LineRow";
@@ -44,6 +46,24 @@ function GitLine({ line }: { line: HistoryLine }) {
       <DisclosureBody open={open} release><ul className={ROWS}>{rows(folded)}</ul></DisclosureBody></li>}</>;
 }
 
+/** A change, opened under its line once what it shows is read. `seq`: the change shown there, where it is open. */
+function ChangeLine({ line, seq, dated, onOpen, goTo, ...context }: {
+  line: HistoryLine; seq: number | undefined; dated: boolean; onOpen: (seq: number | undefined) => void; goTo: (seq: number) => void;
+} & ActionContext) {
+  const row = useRef<HTMLLIElement>(null);
+  const { entry } = line, open = seq !== undefined, chosen = line.entries.find(each => each.seq === seq) ?? entry;
+  const shown = chosen === entry ? [...line.entries].reverse() : [chosen];
+  const { shown: unfolds, busy, mark } = useReadLine(open, useOpenedWait(entry, shown, open));
+  useEffect(() => { if (unfolds) revealOpened(row.current!.querySelector<HTMLElement>("[data-change-line]")!); }, [unfolds]);
+  return <li ref={row} className={LIST_BOX}>
+    <LineRow line={line} dated={dated} inAutomation={context.shownAutomation} inTask={context.inTask} end={mark} aria-expanded={open} aria-busy={busy || undefined} data-active={open || undefined} onClick={() => onOpen(open ? undefined : entry.seq)} />
+    <DisclosureBody open={unfolds} release swap=""><div className="py-2 ps-6 pb-4">
+      {followsFiles(entry) ? <FollowedRowDetail entry={entry} group={undefined} {...context} />
+        : <ChangeHistoryRowDetail shown={shown} relatedEntries={[]} onSelectEntry={goTo} {...context} />}
+    </div></DisclosureBody>
+  </li>;
+}
+
 /**
  * Changes, a line each. One that is pressed opens under its line, so the page they stand on is never left; a pull
  * request or a commit opens on its own page.
@@ -76,17 +96,8 @@ export function ChangeLines({ lines, automation, target, task, whole = false }: 
   const context = { onOpenView: openAsTab, shownAutomation: automation, shownTarget: target, inTask: task,
     onRequestRestore: (request: HistoryRestoreInput, anchor: HistoryEntry) => setRestore({ request, anchor }) };
   return <div ref={root} data-change-lines className="@container/changes">
-    <ul className={ROWS}>{shown.map(line => {
-      if (isGit(line)) return <GitLine key={line.id} line={line} />;
-      const { entry } = line, seq = open[line.id], on = seq !== undefined, chosen = line.entries.find(each => each.seq === seq) ?? entry;
-      return <li key={line.id} className={LIST_BOX}>
-        <LineRow line={line} dated={whole} inAutomation={automation} inTask={task} end={<DisclosureChevron open={on} />} aria-expanded={on} data-active={on || undefined} onClick={({ currentTarget }) => { if (!on) revealOpened(currentTarget); setOpen({ ...open, [line.id]: on ? undefined : entry.seq }); }} />
-        <DisclosureBody open={on} release><div className="py-2 ps-6 pb-4">
-          {followsFiles(entry) ? <FollowedRowDetail entry={entry} group={undefined} {...context} />
-            : <ChangeHistoryRowDetail shown={chosen === entry ? [...line.entries].reverse() : [chosen]} relatedEntries={[]} onSelectEntry={goTo} {...context} />}
-        </div></DisclosureBody>
-      </li>;
-    })}</ul>
+    <ul className={ROWS}>{shown.map(line => isGit(line) ? <GitLine key={line.id} line={line} />
+      : <ChangeLine key={line.id} line={line} seq={open[line.id]} dated={whole} onOpen={seq => setOpen({ ...open, [line.id]: seq })} goTo={goTo} {...context} />)}</ul>
     {!whole && rest > 1 && <MoreLine data-change-lines-rest label={all ? t("automations:runs.fewer") : t("card.more", { count: rest })} open={all} onClick={() => setAll(!all)} />}
     <RestoreDrawer request={restore?.request ?? null} anchorEntry={restore?.anchor ?? null} onClose={() => setRestore(null)} onOpenView={openAsTab} shownAutomation={automation} />
   </div>;

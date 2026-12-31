@@ -1259,6 +1259,58 @@ test("an automation's changes open what they are about, never the automation alr
   await waitFor(() => expect(lists.length).toBeGreaterThan(read));
 });
 
+test("a change unfolds once, when all it shows is read, and again at once from what its line kept", async () => {
+  const data = screenData();
+  seedAutomations(data, listOf([fine]));
+  const entry = (seq: number, kind: string, id: string) => ({ seq, at: Date.parse("2026-11-27T00:00:00.000Z"), target: { kind, id }, project: "P1",
+    title: id, action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], changes: null, unread: null, check: null, reason: null });
+  const entries = [entry(2, "skill", "/skills/one"), entry(1, "automation", fine.id)];
+  let asked: { path: string; answer: (value: unknown) => void; fail: (error: Error) => void }[] = [];
+  vi.spyOn(api, "request").mockImplementation(async path => {
+    if (path.startsWith("change-history/summary")) return { lines: 2, git: 0, latest: [] };
+    if (path.startsWith("change-history?")) return { entries, nextBefore: null, through: null };
+    return new Promise((answer, fail) => { asked.push({ path, answer, fail }); });
+  });
+  render(<TestWorkspace data={data}><TabbedWindow id={fine.id} /></TestWorkspace>);
+  fireEvent.click(document.querySelector('[data-automation-pane="changes"]')!);
+  await waitFor(() => expect(document.querySelector('[data-change-line="1"]')).not.toBeNull());
+  const row = (seq: number) => document.querySelector<HTMLElement>(`[data-change-line="${seq}"]`)!;
+  const unfolded = (seq: number) => row(seq).nextElementSibling!.getAttribute("data-open") === "true";
+  const settle = async (path: string, how: (read: typeof asked[number]) => void) => {
+    const reads = asked.filter(read => read.path === path);
+    expect(reads).not.toHaveLength(0);
+    asked = asked.filter(read => read.path !== path);
+    await act(async () => { reads.forEach(how); await new Promise(done => setTimeout(done)); });
+  };
+  const detail = (index: number) => ({ entry: entries[index], changes: [], exists: true, relatedEntries: [] });
+  // The press is taken at once, and nothing unfolds to a placeholder.
+  fireEvent.click(row(1));
+  expect(row(1).getAttribute("aria-expanded")).toBe("true");
+  expect(row(1).getAttribute("aria-busy")).toBe("true");
+  expect(unfolded(1)).toBe(false);
+  await settle("change-history/1", ({ fail }) => fail(new ApiError("Synthetic")));
+  // What could not be read opens on that, and stays open while it is asked again.
+  await waitFor(() => expect(unfolded(1)).toBe(true));
+  const retry = row(1).nextElementSibling!.querySelector<HTMLElement>("[data-message-actions] button")!;
+  fireEvent.click(retry);
+  expect(unfolded(1)).toBe(true);
+  await settle("change-history/1", ({ answer }) => answer(detail(1)));
+  expect(unfolded(1)).toBe(true);
+  expect(document.querySelector('[data-change-detail="1"]')).not.toBeNull();
+  // Closed and pressed again, it opens on what its line kept.
+  fireEvent.click(row(1));
+  expect(unfolded(1)).toBe(false);
+  fireEvent.click(row(1));
+  expect(unfolded(1)).toBe(true);
+  expect(document.querySelector("[data-change-detail-loading]")).toBeNull();
+  // One that shows its files waits for them too.
+  fireEvent.click(row(2));
+  await settle("change-history/2", ({ answer }) => answer(detail(0)));
+  expect(unfolded(2)).toBe(false);
+  await settle("change-history/2/files", ({ answer }) => answer({ files: [], more: 0, excluded: 0, times: [], unread: null }));
+  await waitFor(() => expect(unfolded(2)).toBe(true));
+});
+
 test("when it runs is said from the events, actions and actors the configuration names", async () => {
   const t = i18n.getFixedT("en", "automations");
   const said = (...on: [string, Record<string, unknown>?][]) =>

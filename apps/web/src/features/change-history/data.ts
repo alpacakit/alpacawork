@@ -23,7 +23,7 @@ import {
 } from "@alpacawork/contract";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { keepPreviousData, queryOptions, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, continuingMutationHeaders, mutationHeaders, retryOf } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
@@ -32,6 +32,7 @@ import { api, changeDetailKey, changeExclusionsKey, changeFilesKey, changeGroups
 import { useKeptUp } from "@/data/turns";
 import { isAgentView } from "@/lib/agent-view";
 import { offerBack } from "@/lib/notify";
+import { followsFiles } from "./grouping";
 import { dayFilterBounds } from "./place";
 
 /** The most the server gives at once: one task can record dozens of references in a day. */
@@ -244,35 +245,49 @@ export function useTaskChangeVersion(task: string) {
   return useHeldHistoryMarks(root, task).history;
 }
 
+/** Whoever reads an entry to place it, or to open on it, hands what came of it, a failure too, to the detail, which asks for the same. */
+const HANDED_ON = { staleTime: 1000, retryOnMount: false, gcTime: 0 };
+
 /**
  * Reads the diff, affected projects, live version, and Git reference of each entry an expanded timeline row shows, in
  * the order asked and as one read: they arrive, fail and are read again together. What is shown stands while the row
- * moves on to other entries.
+ * moves on to other entries. `on`: whether they are asked for.
  */
-export function useChangeHistoryDetails(seqs: readonly number[]) {
+export function useChangeHistoryDetails(seqs: readonly number[], on = true) {
   const root = useWorkspaceInfo((info) => info.root);
   return useQuery({
     queryKey: [...changeDetailKey, root, seqs] as const,
-    enabled: Boolean(root),
-    // Whoever looked an entry up to place it hands it to the detail, which asks for the same.
-    staleTime: 1000,
-    gcTime: 0,
+    enabled: on && Boolean(root),
+    ...HANDED_ON,
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) => Promise.all(seqs.map((seq) => api.request(`change-history/${seq}`, historyDetailSchema, signal))),
   });
 }
 
-/** The files of an opened row; in a group, those the group shows. What is shown stands while newer text is read. */
-export function useChangeFiles(seq: number, group: number | undefined) {
+/** The files of an opened row; in a group, those the group shows. What is shown stands while newer text is read. `on`: whether they are asked for. */
+export function useChangeFiles(seq: number, group: number | undefined, on = true) {
   const root = useWorkspaceInfo((info) => info.root);
   return useQuery({
     queryKey: [...changeFilesKey, root, seq, group ?? null] as const,
-    enabled: Boolean(root),
-    staleTime: 0,
-    gcTime: 0,
+    enabled: on && Boolean(root),
+    ...HANDED_ON,
     queryFn: ({ signal }) =>
       api.request(`change-history/${seq}/files${group === undefined ? "" : `?group=${group}`}`, historyFilesSchema, signal),
   });
+}
+
+/**
+ * Reads what an opened line draws, by the line itself, and says whether its first drawing still waits for it: until all
+ * of it is read or could not be. Closed, the line keeps what it read, so it opens again at once. Once drawn, it waits
+ * for nothing more: a failure asked again, or another change shown in its place, is what it holds changing.
+ */
+export function useOpenedWait(entry: HistoryEntry, shown: readonly HistoryEntry[], open: boolean) {
+  const follows = followsFiles(entry);
+  const details = useChangeHistoryDetails(shown.map(({ seq }) => seq), open), files = useChangeFiles(entry.seq, undefined, open && follows);
+  const read = !details.isPending && !details.isPlaceholderData && (!follows || !files.isPending);
+  const [drawn, setDrawn] = useState(false), draws = open && (drawn || read);
+  if (drawn !== draws) setDrawn(draws);
+  return !draws;
 }
 
 const groupsKey = (root: string) => [...changeGroupsKey, root] as const;
