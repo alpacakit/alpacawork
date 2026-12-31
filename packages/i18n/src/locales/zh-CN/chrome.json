@@ -241,39 +241,40 @@
       "snippet": {
         "typedName": "你输入的内容",
         "typed": "{{mark}}进度",
-        "filledName": "填入输入框的内容"
+        "filledName": "登记的内容填入输入框"
       },
       "policy": {
-        "global": "全局准则",
+        "global": "你定的全局准则",
         "globalRule": "未经同意不向外发送",
-        "everywhere": "传达到所有项目",
         "projectA": "项目 A",
         "projectB": "项目 B",
-        "project": "项目准则",
+        "project": "你定的项目准则",
         "projectRule": "报告第一行写明数量",
         "none": "没有项目准则",
-        "reachesA": "传达到 A 的任务的规则：2 条",
-        "reachesB": "传达到 B 的任务的规则：1 条"
+        "keeps": "AI 遵守的规则"
       },
       "checks": {
         "maker": "AI 制作",
         "made": "页面",
-        "check": "登记的检查",
+        "check": "你登记的检查",
         "rule": "有制作日期和时间",
         "yours": "送到你手中",
         "received": "带日期和时间的页面",
-        "again": "改好后再核对一次"
+        "again": "AI 修改",
+        "checker": "AI 核对",
+        "asked": "有没有日期和时间"
       },
       "model": {
         "work": "工作",
         "model": "使用的模型",
-        "use": "用量（示例）",
+        "use": "消耗的用量",
         "strong": "高性能模型",
         "research": "调研",
         "fast": "快速模型",
         "much": "多",
         "little": "少",
-        "others": "其他工作"
+        "others": "其他工作",
+        "decided": "你决定的分配"
       },
       "review": {
         "maker": "制作的 AI",
@@ -297,19 +298,20 @@
         "repeated": "同样的修改 3 次",
         "candidate": "检查的候选",
         "rule": "有制作日期和时间",
-        "choose": "是否登记由你决定"
+        "choose": "是否登记由你决定",
+        "finds": "AI 发现"
       },
       "automation": {
-        "name": "登记的自动化",
-        "what": "每天早上 9 点，汇总项目的状况",
+        "name": "你登记的自动化",
+        "what": "每天早上 9 点，AI 汇总项目的状况",
         "monday": "周一 9:00",
         "tuesday": "周二 9:00",
         "wednesday": "周三 9:00",
-        "arrives": "送到“待验收”",
-        "summary": "今早的汇总"
+        "summary": "今早的汇总",
+        "read": "每天早上，只需阅读送到“待验收”的汇总"
       },
       "analysis": {
-        "use": "令牌的去向",
+        "use": "目前已用的用量",
         "research": "调研",
         "pages": "制作页面",
         "proposal": "AI 的建议",

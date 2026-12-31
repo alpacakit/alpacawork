@@ -239,41 +239,42 @@
     "tipsHint": "押すと、頼み文が入力欄に入ります。送る前に書き換えられます。",
     "picture": {
       "snippet": {
-        "typedName": "打つ文字",
+        "typedName": "あなたが打つ文字",
         "typed": "{{mark}}状況",
-        "filledName": "入力欄に入る文"
+        "filledName": "登録した文が、入力欄に入る"
       },
       "policy": {
-        "global": "グローバル方針",
+        "global": "あなたが決めたグローバル方針",
         "globalRule": "承認なしに外へ送らない",
-        "everywhere": "すべてのプロジェクトに伝わる",
         "projectA": "プロジェクト A",
         "projectB": "プロジェクト B",
-        "project": "プロジェクト方針",
+        "project": "あなたが決めたプロジェクト方針",
         "projectRule": "報告の1行目に件数を書く",
         "none": "プロジェクト方針なし",
-        "reachesA": "A のタスクに伝わる決まり: 2つ",
-        "reachesB": "B のタスクに伝わる決まり: 1つ"
+        "keeps": "AI が守ること"
       },
       "checks": {
         "maker": "AI が作る",
         "made": "ページ",
-        "check": "登録したチェック",
+        "check": "あなたが登録したチェック",
         "rule": "作った日時がある",
         "yours": "あなたに届く",
         "received": "日時の入ったページ",
-        "again": "直して、もう一度確かめる"
+        "again": "AI が直す",
+        "checker": "AI が確かめる",
+        "asked": "日時があるか"
       },
       "model": {
         "work": "作業",
         "model": "使うモデル",
-        "use": "使う利用枠（例）",
+        "use": "利用枠の減り",
         "strong": "高性能なモデル",
         "research": "調べ物",
         "fast": "速いモデル",
         "much": "多い",
         "little": "少ない",
-        "others": "ほかの作業"
+        "others": "ほかの作業",
+        "decided": "あなたが決めた割り当て"
       },
       "review": {
         "maker": "作る AI",
@@ -297,19 +298,20 @@
         "repeated": "同じ直しが3回",
         "candidate": "チェックの候補",
         "rule": "作った日時がある",
-        "choose": "登録するかは、あなたが選ぶ"
+        "choose": "登録するかは、あなたが選ぶ",
+        "finds": "AI が見つける"
       },
       "automation": {
-        "name": "登録した自動化",
-        "what": "毎朝9時に、プロジェクトの状況をまとめる",
+        "name": "あなたが登録した自動化",
+        "what": "毎朝9時に、AI がプロジェクトの状況をまとめる",
         "monday": "月 9:00",
         "tuesday": "火 9:00",
         "wednesday": "水 9:00",
-        "arrives": "「確認待ち」に届く",
-        "summary": "今朝のまとめ"
+        "summary": "今朝のまとめ",
+        "read": "毎朝、「確認待ち」に届いたまとめを読むだけ"
       },
       "analysis": {
-        "use": "トークンの使いみち",
+        "use": "これまでに使った利用枠",
         "research": "調べ物",
         "pages": "ページ作り",
         "proposal": "AI の提案",
