@@ -14,7 +14,7 @@ function Frame({ id, children }: { id: string; children: ReactNode }) {
   return <figure data-lesson-picture={id} className="m-0 rounded-box border border-line bg-well p-5 text-sm">{children}</figure>;
 }
 
-/** `you`: the person's, with the dot their turn has in the app's lists; `set`: what was set once. */
+/** `you`: the person's; `set`: what was set once. */
 const TONE = {
   plain: { box: "border-line bg-raised", name: "text-muted" },
   you: { box: "border-lit-line bg-raised", name: "text-muted" },
@@ -23,10 +23,7 @@ const TONE = {
 function Card({ name, words, tone = "plain", className, children }: { name?: string; words: string; tone?: keyof typeof TONE; className?: string; children?: ReactNode }) {
   return <div className={cn("flex min-w-0 flex-col justify-center gap-0.5 rounded-control border px-3 py-2", TONE[tone].box, className)}>
     {name && <span className={cn("text-xs", TONE[tone].name)}><Sentences words={name} /></span>}
-    {tone === "you" ? <span className="flex max-w-full items-start gap-1.5 self-start in-[.text-center]:self-center">
-      <span aria-hidden="true" className="mt-[.5em] size-1.5 flex-none rounded-full bg-turn" />
-      <span className="min-w-0"><Sentences words={words} /></span>
-    </span> : <span><Sentences words={words} /></span>}
+    <span><Sentences words={words} /></span>
     {children}
   </div>;
 }
@@ -195,11 +192,11 @@ export function AutomationPicture() {
 /** The figures read, what the AI proposes from them, and what the person's word sets. */
 export function AnalysisPicture() {
   const { t } = useTranslation("chrome");
-  const bars = [{ words: t("course.picture.analysis.date"), share: "w-full" }, { words: t("course.picture.analysis.total"), share: "w-1/3" }];
+  const bars = [{ words: t("course.picture.analysis.research"), share: "w-full" }, { words: t("course.picture.analysis.pages"), share: "w-1/3" }];
   return <Frame id="analysis">
     <div className="grid grid-cols-[minmax(0,1fr)_2.5rem_minmax(0,1.4fr)] items-center gap-x-2">
       <div className="flex min-w-0 flex-col gap-3 rounded-control border border-line bg-raised p-3">
-        <span className="text-xs text-muted"><Sentences words={t("course.picture.analysis.reasons")} /></span>
+        <span className="text-xs text-muted"><Sentences words={t("course.picture.analysis.use")} /></span>
         {bars.map(({ words, share }) => <div key={words} className="flex flex-col gap-1">
           <span className="text-xs"><Sentences words={words} /></span>
           <span aria-hidden="true" className={cn("h-2 rounded-full bg-soft", share)} />
@@ -209,7 +206,7 @@ export function AnalysisPicture() {
       <div className="flex min-w-0 flex-col">
         <Card name={t("course.picture.analysis.proposal")} words={t("course.picture.analysis.ask")} />
         <Arrow dir="down" label={<Sentences words={t("course.picture.analysis.goAhead")} />} />
-        <Card tone="set" name={t("course.picture.analysis.check")} words={t("course.picture.analysis.rule")} />
+        <Card tone="set" name={t("course.picture.analysis.setting")} words={t("course.picture.analysis.rule")} />
       </div>
     </div>
   </Frame>;
