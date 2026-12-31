@@ -116,7 +116,6 @@
       "count_one": "{{count}} regra"
     },
     "height": "Altura do cartão",
-    "heightHint": "Arraste para cima ou para baixo para redimensionar (deslize rápido para cima para tela cheia, para baixo para fechar)",
     "interrupted": "Interrompida antes do envio",
     "joinedCount_one": "mais {{count}}",
     "joinedCount_many": "mais {{count}}",
@@ -262,7 +261,9 @@
       "removed": "{{thing}} removida",
       "restored": "Alteração em “{{thing}}” desfeita",
       "check": "{{kind}} {{id}}"
-    }
+    },
+    "begun": "O que já foi feito está guardado. Envie novamente para continuar a partir daí.",
+    "failureDetail": "Detalhes do erro"
   },
   "copied": "Copiado",
   "copyFailed": "Não foi possível copiar. Selecione o texto exibido e copie.",

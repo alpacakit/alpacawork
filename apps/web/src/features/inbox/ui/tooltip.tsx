@@ -3,6 +3,8 @@ import { createPortal } from "react-dom";
 
 /** How far a tooltip sits from the thing it names, and from the window's edge. */
 const TIP_OFFSET = 6;
+/** What every tooltip looks like. */
+export const TIP_FACE = "max-w-[min(20rem,calc(100vw-0.75rem))] rounded-control bg-ink-fill px-2 py-1 text-xs font-medium whitespace-pre-line wrap-anywhere text-on-ink-fill";
 /** A tip waits this long for a resting pointer; one that follows another within the second time shows at once. */
 const TIP_DELAY_MS = 600;
 const TIP_SKIP_MS = 300;
@@ -370,7 +372,7 @@ function TooltipLayer() {
     ? createPortal(
         <div ref={box} data-inbox-title-tip className="pointer-events-none fixed start-0 top-0 z-(--layer-popover)">
           <div id={tipId} role="tooltip" data-inbox-tooltip
-            className="max-w-[min(20rem,calc(100vw-0.75rem))] rounded-control bg-ink-fill px-2 py-1 text-xs font-medium whitespace-pre-line wrap-anywhere text-on-ink-fill">
+            className={TIP_FACE}>
             {tip.text}{tip.key && <>{" "}<kbd className="ms-1 font-sans font-normal whitespace-nowrap opacity-75">{tip.key}</kbd></>}</div>
         </div>,
         document.body,

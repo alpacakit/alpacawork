@@ -2,7 +2,7 @@ import { announceConversation, SERVED, type FixtureTurn } from './conversation-f
 import { snapshotJson, messageJson } from './conversation-fixture';
 import { setConversationState } from './conversation-fixture';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { TestCoordinatorCard } from "./coordinator-card-fixture";
 import { useConversation } from "../src/features/coordinator/coordinator";
@@ -100,7 +100,7 @@ test("a resolved cause replaces the general failure reason in both languages", a
   expect(coordinatorErrorReason(general)).toBe("The agent exited before finishing");
 });
 
-test("a failed turn says its cause and then the Run's error words in full, and only the words it has", async () => {
+test("a failed turn says its cause; the Run's error words stand under a known cause, and are opened where the cause is not known", async () => {
   await i18n.changeLanguage("en");
   const weekly = "You've hit your weekly limit · resets Nov 8, 8pm (Asia/Tokyo)";
   const long = `API Error: 500 ${"x".repeat(1500)}\nend`;
@@ -116,6 +116,9 @@ test("a failed turn says its cause and then the Run's error words in full, and o
     const { unmount } = render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><TestCoordinatorCard /></TestWorkspace>);
     const alert = await screen.findByRole("alert");
     expect(alert.firstChild?.textContent).toBe(`Did not receive a reply: ${reason}`);
+    const detail = within(alert).queryByRole("button", { name: "Error details" });
+    expect(!!detail).toBe(shown.id === "general");
+    if (detail) { expect(detail.getAttribute("aria-expanded")).toBe("false"); fireEvent.click(detail); }
     expect(alert.querySelector("[data-coordinator-failure-message]")?.textContent ?? null).toBe(words);
     expect(screen.getByRole("button", { name: "Send again" })).toBeTruthy();
     unmount();

@@ -201,7 +201,8 @@
     "failedFirst": "Could not search.",
     "failedWhat": "Could not load more search results.",
     "loading": "Searching…",
-    "more": "Show more"
+    "more": "Show more",
+    "everywhere": "Search all projects"
   },
   "toolbar": {
     "searchInputLabel": "Search title, body or ID",

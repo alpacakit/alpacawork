@@ -19,6 +19,7 @@ import { ApiError } from "@/data/client";
 import { CheckFolderTag, Part } from "@/features/reader/turns/Checklist";
 import { followingGlobal } from "./check-registration";
 import { CheckRegistration } from "./CheckRegistration";
+import { ChecksEmpty } from "./ChecksEmpty";
 import { CheckVerification } from "./CheckVerification";
 import { useProjects, useWorkspaceWritable } from "@/data/queries";
 import { exampleInDraft } from "@/features/coordinator/editor/draft";
@@ -53,13 +54,19 @@ const readKey = (project: string, scope: CheckScopeFilter, text = "") => `${proj
  * The panel stands on the right column's text line unless its caller passes the pane it sits in. With `inPage` it is part
  * of a page that scrolls and keeps its own side room (settings), so it adds neither, only how far a heading's ground hangs.
  * `picker` chooses the project where the page can: it names the project, and stands on the search's line.
- * `empty` takes the list's place where the project has no check at all; what was searched and opened waits behind it.
+ * Where the project has no check at all, an example takes the list's place; what was searched and opened waits behind it.
  */
-export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange, className, inPage = false, picker, empty }: {
-  project: string; view?: CheckCatalogView; onScopeChange: (scope: CheckCatalogView["scope"]) => void; className?: string; inPage?: boolean; picker?: ReactNode; empty?: ReactNode;
+export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange, className, inPage = false, picker }: {
+  project: string; view?: CheckCatalogView; onScopeChange: (scope: CheckCatalogView["scope"]) => void; className?: string; inPage?: boolean; picker?: ReactNode;
 }) {
   const { t } = useTranslation("reader");
   const project = useProjects().find(({ id }) => id === projectId);
+  const all = useCheckFolder(projectId, "", "", "all");
+  // While another project is read, what stood for the last one stands; one that could not be read is the list's to say.
+  const none = useRef(false);
+  if (all.data) none.current = !all.data.folders.length && !all.data.checks.length;
+  else if (all.isError) none.current = false;
+  const empty = none.current;
   // The list searches once the typing rests; until the new matches are read, the last ones stay (useCheckFolder).
   const [text, setText] = useState("");
   const [openFolders, setOpenFolders] = useState(() => new Set(pathTree(view.path)));
@@ -87,7 +94,7 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
   useEffect(() => { if (arrived) setOpening(false); }, [arrived]);
   // Another project or scope takes the list's place once, whole; until then the last one stands, dimmed when that takes time.
   const last = useKeptWhileWaiting(here && !empty ? { project: projectId, scope } : null, readKey(projectId, scope), each => readKey(each.project, each.scope),
-    { drop: !!empty, wait: TAB_WAIT_MS });
+    { drop: empty, wait: TAB_WAIT_MS });
   const on = last.busy && last.kept || { project: projectId, scope }, dim = useDimmed(last.busy && !last.waited);
   const clearFocus = useCallback(() => setFocus(null), []);
   const toggleFolder = useCallback((path: string) => setOpenFolders(current => {
@@ -108,7 +115,7 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
       <ReadFailure error={failure.error} retry={missing ? undefined : failure.retry} />
     </div>}
     <div onFocusCapture={clearFocus} {...!inPage && { ref: measureScrollGutter, "data-sheet-scroll": "", className: "min-h-0 flex-1 overflow-auto pt-(--page-top) pb-6 scroll-gutter [--page-top:--spacing(3)]" }}>
-      {!picker && !empty && <p className="m-0 mb-3 flex items-center gap-1.5 text-sm text-muted">
+      {!picker && <p className="m-0 mb-3 flex items-center gap-1.5 text-sm text-muted">
         {project && <ProjectTile name={project.title} color={project.color} size={16} />}
         <span className="min-w-0 wrap-anywhere">{t("checkCatalog.scope", { project: project?.title ?? projectId })}</span>
       </p>}
@@ -116,7 +123,7 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
         {picker}
         {!empty && <SearchInput paused name="check-search" value={text} onSearch={setText} label={t("checkCatalog.search")} className="min-w-0 flex-1 basis-48" />}
       </div>
-      {empty ?? <><div className="mb-2 flex flex-wrap items-center gap-x-2">
+      {empty ? <ChecksEmpty /> : <><div className="mb-2 flex flex-wrap items-center gap-x-2">
         <span aria-hidden className="text-xs text-soft">{t("checkCatalog.registration")}</span>
         <Seg label={t("checkCatalog.registration")} value={scope}
           items={[
@@ -188,8 +195,8 @@ function FolderContents({ read, failure, project, scope, state, when, top = fals
   const found = read.data!.text;
   const resultScope = read.data!.scope ?? scope;
   if (top && !folders.length && !checks.length) {
-    const words = resultScope !== "all" ? "checkCatalog.noFilterMatch" : found ? "checkCatalog.noMatch" : "checkCatalog.empty";
-    return <p className="m-0 text-sm text-soft">{t(words)}</p>;
+    // Nothing at all is the panel's to say (ChecksEmpty): here a search or a scope found nothing.
+    return <p className="m-0 text-sm text-soft">{t(resultScope !== "all" ? "checkCatalog.noFilterMatch" : "checkCatalog.noMatch")}</p>;
   }
   // A match is found wherever it stands, so it is drawn at the top's depth with its folder said under it.
   const flat = !!found;

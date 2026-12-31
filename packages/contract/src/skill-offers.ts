@@ -35,11 +35,11 @@ export const repositorySkillNameSchema = z.enum(REPOSITORY_SKILL_OFFERS.map(offe
 export const skillNameSchema = z.enum(SKILL_OFFERS.map(skill => skill.name));
 export const skillVersionDateSchema = z.iso.datetime({ offset: true }).nullable();
 /**
- * What a person pressed: put it on this PC, link it to Claude Code, bring one fetched from GitHub up to date, or replace
- * bundled files placed by hand and record them, so updates of alpacawork reach them from then on. Only the last two
- * replace files already there; the first two add what is missing beside them. The job keeps it, since what a job leaves half done does not tell what was asked.
+ * What a person pressed: put it on this PC, link it to Claude Code, bring one fetched from GitHub up to date, replace
+ * bundled files placed by hand and record them, so updates of alpacawork reach them from then on, or take it off this PC.
+ * The first two add what is missing beside the files already there; the others replace or delete those. The job keeps it, since what a job leaves half done does not tell what was asked.
  */
-export const skillPressSchema = z.enum(['install', 'connect', 'update', 'takeOver']);
+export const skillPressSchema = z.enum(['install', 'connect', 'update', 'takeOver', 'remove']);
 export type SkillPress = z.infer<typeof skillPressSchema>;
 export const skillFailureReasonSchema = z.enum(['unreachable', 'link_conflict', 'folder_in_use', 'npm', 'timeout', 'other']);
 export const skillStatusSchema = z.object({

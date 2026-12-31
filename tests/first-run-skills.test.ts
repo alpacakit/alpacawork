@@ -386,3 +386,36 @@ test('a failure stays with its skill through a job on another, until a press on 
   service.install({ press: 'install', names: ['agent-browser'] });
   assert.equal(await failed(), null);
 });
+
+test('removing a skill deletes its folder and link, and no update puts a bundled one back; a command it drives stays', async t => {
+  const f = await fixture(t), tool = join(f.base, 'tools/agent-browser'); mkdirSync(join(f.home, '.claude'));
+  const service = new FirstRunSkills({ ...f, run: async (command, args) => {
+    if (command === 'npx') { const at = join(f.root, args[args.indexOf('--skill') + 1]!); mkdirSync(at, { recursive: true }); writeFileSync(join(at, 'SKILL.md'), 'external'); }
+    return '';
+  } });
+  t.after(() => service.close());
+  const names = ['alpacawork-betterquality', 'agent-browser'] as const;
+  service.install({ press: 'install', names }); await settled(service);
+  for (const name of names) assert.ok(lstatSync(join(f.home, '.claude/skills', name)).isSymbolicLink());
+
+  service.install({ press: 'remove', names });
+  const removed = await settled(service);
+  assert.ok(removed.job!.items.every(item => item.state === 'done'));
+  for (const name of names) {
+    assert.equal(removed.skills.find(skill => skill.name === name)!.installed, false);
+    for (const path of [join(f.root, name), join(f.home, '.claude/skills', name)]) assert.equal(lstatSync(path, { throwIfNoEntry: false }), undefined);
+  }
+  assert.ok(lstatSync(tool).isFile());
+  assert.deepEqual(new InstalledSkillsStore(f.root).read()!.receipt.skills.map(skill => skill.name), ['alpacawork'], 'an update places only what the record lists');
+});
+
+test('removing a skill linked from a working copy, or named by something else in the Claude folder, leaves that content alone', { skip: process.platform === 'win32' }, async t => {
+  const f = await fixture(t), copy = join(f.base, 'working-copy'), own = join(f.home, '.claude/skills/alpacawork-betterquality');
+  for (const path of [copy, own]) { mkdirSync(path, { recursive: true }); writeFileSync(join(path, 'SKILL.md'), 'mine'); }
+  symlinkSync(copy, join(f.root, 'alpacawork-betterquality'));
+  const service = new FirstRunSkills(f); t.after(() => service.close());
+  service.install({ press: 'remove', names: ['alpacawork-betterquality'] });
+  assert.equal((await settled(service)).job!.items[0]!.state, 'done');
+  assert.equal(lstatSync(join(f.root, 'alpacawork-betterquality'), { throwIfNoEntry: false }), undefined);
+  for (const path of [copy, own]) assert.equal(readFileSync(join(path, 'SKILL.md'), 'utf8'), 'mine');
+});

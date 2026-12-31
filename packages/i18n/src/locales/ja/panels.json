@@ -388,7 +388,7 @@
     "policyEmpty": "未記入",
     "policyExample": "例:\n進め方: 画面を変えるときは、作る前に見本を見せて聞く\nしないこと: 承認なしに本番へ公開しない",
     "policyNote": "ここに書いた内容は、このプロジェクトと配下のプロジェクトのすべてのエージェントに、そのまま伝わります。グローバル方針と食い違うときは、こちらが優先されます。",
-    "policyText": "本文",
+    "policyText": "方針を書く",
     "policyVsAgentsMd": {
       "detail": "違いは、alpacawork で作業するときだけエージェントに伝わることです。alpacawork の外でも守らせたい指示は、これまでどおり AGENTS.md や CLAUDE.md に書きます。",
       "title": "AGENTS.md や CLAUDE.md と同じように使います"
@@ -742,8 +742,7 @@
         "open": "{{name}} の詳細を開く",
         "close": "{{name}} の詳細を閉じる",
         "source": "入手元",
-        "version": "版",
-        "remove": "消し方"
+        "version": "版"
       },
       "press": {
         "install": {
@@ -777,6 +776,14 @@
           "failed": "付属の版に置き換えられませんでした。{{reason}}",
           "notStarted": "置き換えを始められませんでした。",
           "failedFor": "{{names}} を付属の版に置き換えられませんでした"
+        },
+        "remove": {
+          "label": "削除",
+          "running": "削除中",
+          "finished": "{{names}} を削除しました",
+          "failed": "削除できませんでした。{{reason}}",
+          "notStarted": "削除を始められませんでした。",
+          "failedFor": "{{names}} を削除できませんでした"
         }
       },
       "standing": {
@@ -787,16 +794,11 @@
         "apart": "alpacawork と一緒には更新されません",
         "differs": "付属の版と中身が違います"
       },
-      "remove": {
-        "notAlone": "入れた後は、このスキルだけを外すことはできません。",
-        "putBack": "フォルダを消しても、次の更新でまた置かれます。",
-        "folders": "消すときは、次のフォルダを消します。"
-      },
       "replace": {
         "cancel": "キャンセル",
         "takeOver": {
           "title": "「{{name}}」を付属の版に置き換えますか？",
-          "body": "置き換えると、alpacawork を更新したときに一緒に新しくなります。置き換えた後は、このスキルだけを外すことはできません。",
+          "body": "置き換えると、alpacawork を更新したときに一緒に新しくなります。",
           "replaces": "<folder>{{folder}}</folder> の中身を、alpacawork に付属する物に置き換えます。手で直した内容は消えます。",
           "confirm": "置き換える"
         },
@@ -805,6 +807,13 @@
           "body": "このスキルを入れた時の記録がないため、手で直した内容があるかどうかは分かりません。",
           "replaces": "<folder>{{folder}}</folder> の中身を、GitHub の最新版に置き換えます。手で直した内容は消えます。",
           "confirm": "置き換えて更新"
+        },
+        "remove": {
+          "title": "「{{name}}」を削除しますか？",
+          "body": "もう一度使うときは、この画面からインストールできます。",
+          "replaces": "<folder>{{folder}}</folder> を中身ごと削除します。手で直した内容も消えます。",
+          "confirm": "削除",
+          "commandStays": "{{command}} コマンドは PC に残ります。"
         }
       },
       "busy": "処理中のスキルが終わると押せます",

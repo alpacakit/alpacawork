@@ -509,7 +509,16 @@ test('answer identity ignores unrelated changes; moving an open ancestor questio
   await h.f.commands.move({id:h.leaf.id,parentId:destination.id,expectedTaskHash:(await h.f.get(h.leaf.id)).hash});
   const detail=await call(h.server.url,['task','get','--task',h.leaf.id,'--question',q2]);
   assert.equal(detail.question.state,'expired');assert.equal(detail.question.closureReason,'destination_invalid');
+  assert.equal((await h.history(h.leaf.id)).events.find(event=>event.id===q2)?.closure,'expired');
   await assert.rejects(h.answer(h.leaf.id,q2,h.parent),{code:'question_expired'});
+});
+
+test('History says a stop closed the question, not that its recipient changed', async t => {
+  const h = await fixture(t), q = await h.ask(h.worker, 'user');
+  h.f.end(h.worker);
+  await call(h.server.url, ['task', 'report', '--task', h.leaf.id, '--state', 'stopped', '--title', 'Stopped',
+    '--description-file', textFile('No longer needed'), '--expected-task-hash', (await h.f.get(h.leaf.id)).hash]);
+  assert.equal((await h.history(h.leaf.id)).events.find(event => event.id === q)?.closure, 'stopped');
 });
 
 test('Core: archive suspends an open question without rewriting history; restore and past Run boundaries use the same applicability', async t => {

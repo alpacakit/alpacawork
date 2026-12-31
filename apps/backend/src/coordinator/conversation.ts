@@ -35,7 +35,7 @@ import { activeCoordinatorRuns, visible } from './requests.js';
 import { coordinatorBoundary, coordinatorResetMemo, pendingCoordinatorReset, replayCoordinatorReset, reserveCoordinatorReset } from './resets.js';
 import { assertManagedSkillsVersion } from './managed-skills-version.js';
 import { admittedMessageDigest, completedAnswer, coordinatorBusy, failedRun, handovers, historyPage, messageStatus, recentReadableIds, view, type Conversation } from './conversation-view.js';
-import { writingTimes } from './messages.js';
+import { earlierAttempts, writingTimes } from './messages.js';
 import { replySource, replyPrompt } from './reply.js';
 import { coordinatorAttachmentFile, coordinatorFolders, coordinatorRequestId, discardCoordinatorFiles } from './files.js';
 import { readRecentWork } from '../runs/recent-work.js';
@@ -90,11 +90,11 @@ function takingInputRun(db: DatabaseSync, conversation: Conversation, active = a
     ? working : null;
 }
 /**
- * What the coordinator is given for a message: when it was written, its words, the automation its badge names, what a
+ * What the coordinator is given for a message: when it was written, what earlier attempts at it left, its words, the automation its badge names, what a
  * press meant, the questions the words answer, the files.
  */
-function launchText(id: string, message: CoordinatorMessage, body: string, files: readonly (readonly [string, string])[], reply: string, written: string) {
-  const before = [reply, written, messageIdLine(id)].filter(Boolean).join('\n');
+function launchText(id: string, message: CoordinatorMessage, body: string, files: readonly (readonly [string, string])[], reply: string, written: string, earlier: string) {
+  const before = [reply, written, earlier, messageIdLine(id)].filter(Boolean).join('\n');
   const after = [
     message.automation === undefined ? '' : message.automationRun === undefined
       ? `Automation badge: ${message.automation} (the person's words are about this automation).`
@@ -307,7 +307,7 @@ export class CoordinatorConversation {
         const submittedAt = new Date().toISOString(), timeZone = agentTimeZone(this.root);
         this.queue(db, tx, settings.config, conversation, { id: input.id, body: input.text, message, replyTo: input.replyTo, submittedAt,
           ...launchText(input.id, message, input.text, files, reply ? replyPrompt(reply, timeZone) : '',
-            writingTimes(db, { ...message, sent: submittedAt }, timeZone)) });
+            writingTimes(db, { ...message, sent: submittedAt }, timeZone), earlierAttempts(db, message)) });
       });
       return this.project(db, store, conversation, settings);
     });

@@ -45,7 +45,7 @@ npx skills add https://github.com/vercel-labs/agent-desktop --skill agent-deskto
 
 ## 卸载
 
-卸载 alpacawork 不会删除这两个。要删除哪一个，就在终端中执行它的几行命令。
+卸载 alpacawork 不会删除这两个。只移除技能时，在“设置 → 推荐技能”中打开该技能的详情并点击“移除”。如果还要删除命令，就在终端中执行对应的几行命令。
 
 ```sh
 # agent-browser

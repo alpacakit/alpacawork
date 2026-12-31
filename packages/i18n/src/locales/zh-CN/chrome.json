@@ -193,7 +193,8 @@
     "failedFirst": "无法搜索。",
     "failedWhat": "无法加载更多搜索结果。",
     "loading": "正在搜索…",
-    "more": "显示更多"
+    "more": "显示更多",
+    "everywhere": "在所有项目中搜索"
   },
   "toolbar": {
     "searchInputLabel": "搜索标题、正文或 ID",

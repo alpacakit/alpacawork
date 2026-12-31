@@ -387,7 +387,7 @@
     "policyEmpty": "未填写",
     "policyExample": "例如：\n工作方式：修改界面前，先展示样例并询问\n禁止：未经批准发布到正式环境",
     "policyNote": "这里写的内容会原样交给此项目及其中各项目的每个智能体。与全局准则冲突时，以这里为准。",
-    "policyText": "正文",
+    "policyText": "填写准则",
     "policyVsAgentsMd": {
       "detail": "区别在于：只有通过 alpacawork 工作时，智能体才会收到这些内容。在 alpacawork 之外也要遵守的指示，仍然写在 AGENTS.md 或 CLAUDE.md 中。",
       "title": "用法与 AGENTS.md 或 CLAUDE.md 相同"
@@ -742,8 +742,7 @@
         "open": "显示{{name}}的详情",
         "close": "隐藏{{name}}的详情",
         "source": "来源",
-        "version": "版本",
-        "remove": "移除方法"
+        "version": "版本"
       },
       "press": {
         "install": {
@@ -777,6 +776,14 @@
           "failed": "无法替换为附带的版本。{{reason}}",
           "notStarted": "无法开始替换。",
           "failedFor": "无法将 {{names}} 替换为附带的版本"
+        },
+        "remove": {
+          "label": "移除",
+          "running": "正在移除",
+          "finished": "已移除 {{names}}",
+          "failed": "无法移除。{{reason}}",
+          "notStarted": "无法开始移除。",
+          "failedFor": "无法移除 {{names}}"
         }
       },
       "standing": {
@@ -787,16 +794,11 @@
         "apart": "不随 alpacawork 一起更新",
         "differs": "与附带的版本不同"
       },
-      "remove": {
-        "notAlone": "安装后，无法单独移除此技能。",
-        "putBack": "即使删除文件夹，下次更新时也会重新放回。",
-        "folders": "要移除时，请删除："
-      },
       "replace": {
         "cancel": "取消",
         "takeOver": {
           "title": "要将“{{name}}”替换为附带的版本吗？",
-          "body": "更新 alpacawork 时，此技能也会一起更新。替换后，无法单独移除此技能。",
+          "body": "更新 alpacawork 时，此技能也会一起更新。",
           "replaces": "<folder>{{folder}}</folder> 的内容将替换为 alpacawork 附带的版本。你在其中所做的修改会丢失。",
           "confirm": "替换"
         },
@@ -805,6 +807,13 @@
           "body": "没有此技能的安装记录，因此 alpacawork 无法判断你是否修改过它。",
           "replaces": "<folder>{{folder}}</folder> 的内容将替换为 GitHub 上的最新版本。你在其中所做的修改会丢失。",
           "confirm": "替换并更新"
+        },
+        "remove": {
+          "title": "要移除“{{name}}”吗？",
+          "body": "之后可以在此页面重新安装。",
+          "replaces": "将删除 <folder>{{folder}}</folder> 及其全部内容，包括你在其中所做的修改。",
+          "confirm": "移除",
+          "commandStays": "{{command}} 命令会保留在这台电脑上。"
         }
       },
       "busy": "正在处理的技能完成后可用",

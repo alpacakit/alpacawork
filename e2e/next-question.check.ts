@@ -139,7 +139,7 @@ test("an answer stamps the card, which fades, and the next question comes forwar
 
   await approve(page);
   // The last: the answered card says every question was answered, with a ring of one piece per answer and how each was answered.
-  await expect(reader(page).getByText("You have answered everything awaiting review")).toBeVisible();
+  await expect(reader(page).getByText("Nothing left awaiting review")).toBeVisible();
   await expect(reader(page).locator("[data-answered-ring]")).toHaveAttribute("data-answered-ring", "2");
   await expect(reader(page).locator("[data-answered-count]")).toHaveText("2 done");
   await settled(page);
@@ -276,7 +276,7 @@ residualQuestionTest('completed free text keeps the same question out of the aut
     await receivedResult(sends[0]!.id);
     // This is the regression assertion: on old main one card reappears, or A returns after B, with the SAME Q ID.
     await expect(reader(page).locator('[data-empty-deck]'), 'A completed free-text send must remain outside the automatic deck').toBeVisible();
-    await expect(reader(page).getByText("You have answered everything awaiting review")).toBeVisible();
+    await expect(reader(page).getByText("Nothing left awaiting review")).toBeVisible();
     await expect(shown(page)).toHaveText(ids.at(-1)!);
     await unchangedQuestions();
     // A visually covered question must not remain operable through Tab/Space or exposed to assistive readers.

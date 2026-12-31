@@ -139,7 +139,8 @@
     "turn": "Awaiting review",
     "turnNone": "No tasks awaiting review",
     "unreadCount_one": "{{count}} unread to review",
-    "unreadCount_other": "{{count}} unread to review"
+    "unreadCount_other": "{{count}} unread to review",
+    "seeOthers": "See finished, on-hold and other tasks"
   },
   "row": {
     "review": "Review"
