@@ -178,7 +178,7 @@ function onboardingWindow(parent, height = 480) {
   return window;
 }
 
-async function showSettings({ firstRun = false } = {}) {
+async function showSettings({ firstRun = false, retry = false } = {}) {
   const parent = current?.window;
   const source = windows.signalFor(parent);
   if (source.aborted) return;
@@ -193,6 +193,7 @@ async function showSettings({ firstRun = false } = {}) {
   window.on('closed', () => { settings = undefined; });
   const loaded = await loadWindow(window, pageUrl(settingsPage, {
     firstRun: firstRun ? '1' : '',
+    retry: retry ? '1' : '',
     ...(serverAppearance && { lang: serverAppearance.language, theme: serverAppearance.theme }),
   }), source);
   if (!loaded || loaded.signal.aborted) return;
@@ -503,7 +504,7 @@ function saveOnQuit() {
 
 function wireCommands() {
   wireUpdateCommands();
-  onboardingCommand(onboardingChannels.openSettings, waitingPage, (_window, firstRun) => showSettings({ firstRun }));
+  onboardingCommand(onboardingChannels.openSettings, waitingPage, (_window, options) => showSettings(options));
   onboardingCommand(onboardingChannels.checkConnection, waitingPage, checkConnection);
   onboardingCommand(onboardingChannels.readServer, settingsPage, () => preference?.href);
   onboardingCommand(onboardingChannels.closeSettings, settingsPage, window => window.close());
@@ -602,9 +603,13 @@ async function installLocal(window, language, signal) {
     }
     if (!await leaveWorkspace(current?.window, 'switch', () => rememberConnection(null), signal)) return 'cancelled';
     if (signal.aborted) return 'cancelled';
-    if (current?.server) return await showWaiting(signal) ? 'done' : 'cancelled';
-    requestWaitingCheck(current.window);
-    return 'done';
+    if (current?.server) {
+      if (!await showWaiting(signal)) return 'cancelled';
+    } else {
+      requestWaitingCheck(current.window);
+    }
+    // The installer leaves alone an installation it did not make, so only its owner can start it.
+    return 'stopped';
   } catch (error) {
     if (signal.aborted) return 'cancelled';
     fault(error);

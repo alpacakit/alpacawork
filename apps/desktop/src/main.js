@@ -89,7 +89,7 @@ function showFailure(reason) {
   const unsupported = reason === 'unsupported';
   byId('failure-title').textContent = text[unsupported ? 'unsupported' : 'failed'];
   byId('failure-hint').textContent = text[
-    unsupported ? 'unsupportedHint' : ['disk', 'network'].includes(reason) ? reason : 'other'
+    unsupported ? 'unsupportedHint' : ['disk', 'network', 'stopped'].includes(reason) ? reason : 'other'
   ];
   byId('log-error').textContent = '';
   byId('retry').hidden = unsupported;
@@ -181,11 +181,12 @@ form.addEventListener('submit', async (event) => {
 });
 
 shell.onLocalServerConnected(() => {
-  if (firstRun && current === 'choose') void closeSettings();
+  if ((firstRun && current === 'choose') || current === 'failed') void closeSettings();
 });
 
 byId('use-remote').disabled = true;
 show('choose', false);
+if (params.get('retry') === '1') void install();
 shell.readServerUrl().then((url) => {
   if (url) address.value = url;
 }).catch(() => {}).finally(() => {

@@ -12,13 +12,18 @@ const waitingAddress = document.getElementById('waiting-address');
 const waitingSpinner = document.getElementById('waiting-spin');
 const message = document.getElementById('message');
 const settings = document.getElementById('settings');
+const retry = document.getElementById('retry');
+// A server that is on its way up answers well within this.
+const startPatience = 10_000;
 
 let target = params.get('server') ?? '';
 let noInstallation = false;
+let stoppedSince = null;
+let startFailed = false;
 let wake = new AbortController();
 
 function render() {
-  const copy = waitingScreenText(text, target, noInstallation);
+  const copy = waitingScreenText(text, target, { noInstallation, startFailed });
   waitingTitle.textContent = copy.title;
   waitingHint.textContent = copy.hint;
   waitingAddress.textContent = copy.address;
@@ -26,15 +31,16 @@ function render() {
   waitingSpinner.hidden = !copy.waiting;
   settings.dataset.text = copy.action;
   settings.textContent = text[copy.action];
-  settings.className = copy.waiting ? 'quiet left' : 'primary left';
+  settings.className = noInstallation && !target ? 'primary left' : 'quiet left';
+  retry.hidden = !copy.retry;
 }
 
 render();
 
-async function openSettings(firstRun) {
+async function openSettings(options) {
   message.textContent = '';
   try {
-    await shell.openConnectionSettings(firstRun);
+    await shell.openConnectionSettings(options);
   } catch {
     message.textContent = text.settingsFailed;
   }
@@ -53,8 +59,10 @@ function onCheckRequested(server) {
   if (typeof server === 'string' && server !== target) {
     target = server;
     noInstallation = false;
-    render();
   }
+  stoppedSince = null;
+  startFailed = false;
+  render();
   retryNow();
 }
 
@@ -72,14 +80,17 @@ async function checkUntilConnected() {
     if (wake.signal.aborted) continue;
     if (!target && result !== 'busy') {
       noInstallation = result === 'notInstalled';
+      stoppedSince = result === 'stopped' ? stoppedSince ?? performance.now() : null;
+      startFailed = stoppedSince !== null && performance.now() - stoppedSince >= startPatience;
       render();
     }
     if (!target && noInstallation && !firstRunShown) {
       firstRunShown = true;
-      await openSettings(true);
+      await openSettings({ firstRun: true });
     }
     if (!wake.signal.aborted) {
-      const timeout = AbortSignal.timeout(noInstallation && !target ? 3000 : delay);
+      const patienceLeft = stoppedSince === null || startFailed ? Infinity : stoppedSince + startPatience - performance.now();
+      const timeout = AbortSignal.timeout(noInstallation && !target ? 3000 : Math.ceil(Math.max(0, Math.min(delay, patienceLeft))));
       await waitForWake(AbortSignal.any([wake.signal, timeout]));
       delay = Math.min(delay * 2, 15_000);
     }
@@ -95,4 +106,5 @@ shell.onAppearanceChanged(({ language, theme }) => {
 });
 shell.onCheckRequested(onCheckRequested);
 void checkUntilConnected();
-settings.addEventListener('click', () => void openSettings(noInstallation));
+settings.addEventListener('click', () => void openSettings({ firstRun: noInstallation }));
+retry.addEventListener('click', () => void openSettings({ retry: true }));

@@ -81,6 +81,17 @@ alpacawork setup
 
 動作環境は macOS（Apple シリコン）、Linux（x64）、Windows（WSL2）です。入れたあとは [はじめかた](docs/ja/getting-started.md) に沿って、最初の1件を頼みます。
 
+### デスクトップアプリ
+
+デスクトップアプリは、alpacawork を専用のウィンドウで開きます。この PC に alpacawork がまだ無ければ、アプリがインストールするか、別の PC の alpacawork に接続します。
+
+アプリは [Releases](https://github.com/alpacakit/alpacawork/releases) からダウンロードします。バージョン 0.2.0 以降に付いています。
+
+- Mac（Apple シリコン）: `alpacawork-<バージョン>-mac-arm64.zip` を展開し、`alpacawork.app` を「アプリケーション」フォルダに移して開きます。
+- Linux（x64。Ubuntu、Debian）: ダウンロードしたフォルダで `sudo apt install ./alpacawork-<バージョン>-linux-amd64.deb` を実行し、アプリの一覧から alpacawork を開きます。
+
+alpacawork 本体、アプリ、アプリの設定の消し方は [アンインストールする](docs/ja/manage.md#アンインストールする) にあります。
+
 ### 画面を開く
 
 ブラウザで画面を開く場合、Claude Code か Codex で次のように頼みます（Codex では `$alpacawork`）。

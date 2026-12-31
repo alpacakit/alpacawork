@@ -52,16 +52,45 @@ alpacawork は PC にログインすると自動で起動します。自分で�
 
 ## アンインストールする
 
-ターミナルで起動した Claude Code や Codex に「alpacawork をアンインストールして」と頼むか、ターミナルで次の2つを順に実行します。AI が作業している間はできません。
+alpacawork を消す PC で、上から順に行います。デスクトップアプリを使っていなければ、手順 2 と 3 は要りません。アプリを別の PC への接続だけに使っていたなら、手順 1 は要りません。
 
-```sh
-alpacawork uninstall
-npm uninstall -g alpacawork
-```
+1. alpacawork 本体を消します。AI が作業している間はできません。
 
-1つ目が終わってから2つ目を実行します。逆にすると、1つ目をやり直せなくなります。
+   Claude Code や Codex、ターミナルから入れた場合は、ターミナルで起動した Claude Code や Codex に「alpacawork をアンインストールして」と頼むか、ターミナルで次の2つを順に実行します。1つ目が終わってから2つ目を実行します。逆にすると、1つ目をやり直せなくなります。
 
-データの置き場（`~/alpacawork`）は残ります。要らなければ自分で消します。設定と API キーのファイル、alpacawork に同梱のスキルは消えます。セットアップや設定で入れたほかのスキルは残ります（[agent-browser と agent-desktop の消し方](browser-and-desktop.md#消す)）。
+   ```sh
+   alpacawork uninstall
+   npm uninstall -g alpacawork
+   ```
+
+   デスクトップアプリの「この PC で AI を動かす」で入れた場合は、アプリを終了し、ターミナルで次の2つを順に実行します。2つ目は、消すものを表示し、Enter を押すと始まります。
+
+   ```sh
+   export PATH="$(ls -d ~/.local/share/alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
+   alpacawork uninstall
+   ```
+
+   alpacawork が消えたら、アプリが一緒に入れた Node.js を消します。先に消すと、上のコマンドを実行できなくなります。
+
+   ```sh
+   rm -r ~/.local/share/alpacawork/desktop-node
+   ```
+
+2. デスクトップアプリを消します。先にアプリを終了します。
+
+   - Mac: 「アプリケーション」フォルダの `alpacawork.app` をゴミ箱に入れます。
+   - Linux: `sudo apt remove alpacawork-desktop` を実行します。
+
+3. デスクトップアプリの設定を消します。
+
+   - Mac: `rm -r ~/Library/Application\ Support/alpacawork-desktop` を実行します。
+   - Linux: `rm -r ~/.config/alpacawork-desktop` を実行します。
+
+   アプリの接続先と、まだ送っていない書きかけの文が入っています。残すと、アプリを入れ直したときに前と同じ接続先につながります。
+
+4. データの置き場（`~/alpacawork`）は、要らなければ自分で消します。タスク、やり取り、AI が作ったファイルが入っていて、手順 1〜3 では消えません。
+
+手順 1 では、設定と API キーのファイル、alpacawork に同梱のスキルも消えます。セットアップや設定で入れたほかのスキルは残ります（[agent-browser と agent-desktop の消し方](browser-and-desktop.md#消す)）。
 
 ## データの置き場と外へ送られるもの
 

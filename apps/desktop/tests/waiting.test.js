@@ -12,6 +12,8 @@ test('the waiting screen distinguishes a local start, a saved connection, and a 
     setupHint: 'Choose whether to run the AI on this PC or connect to another PC.',
     changeAddress: 'Change connection',
     startSetup: 'Start setup',
+    startFailed: "alpacawork couldn't start",
+    startFailedHint: 'Try again.',
   };
   assert.deepEqual(waitingScreenText(text, ''), {
     title: text.starting,
@@ -20,12 +22,20 @@ test('the waiting screen distinguishes a local start, a saved connection, and a 
     waiting: true,
     action: 'changeAddress',
   });
-  assert.deepEqual(waitingScreenText(text, '', true), {
+  assert.deepEqual(waitingScreenText(text, '', { noInstallation: true }), {
     title: text.setupTitle,
     hint: text.setupHint,
     address: '',
     waiting: false,
     action: 'startSetup',
+  });
+  assert.deepEqual(waitingScreenText(text, '', { startFailed: true }), {
+    title: text.startFailed,
+    hint: text.startFailedHint,
+    address: '',
+    waiting: false,
+    action: 'changeAddress',
+    retry: true,
   });
   assert.deepEqual(waitingScreenText(text, 'desk.example:8443'), {
     title: text.connecting,
@@ -34,7 +44,7 @@ test('the waiting screen distinguishes a local start, a saved connection, and a 
     waiting: true,
     action: 'changeAddress',
   });
-  assert.deepEqual(waitingScreenText(text, 'desk.example:8443', true), {
+  assert.deepEqual(waitingScreenText(text, 'desk.example:8443', { noInstallation: true, startFailed: true }), {
     title: text.connecting,
     hint: text.connectingHint,
     address: 'desk.example:8443',
@@ -43,13 +53,14 @@ test('the waiting screen distinguishes a local start, a saved connection, and a 
   });
 });
 
-test('the waiting page updates its server address and only offers actionable desktop updates', async () => {
+test('the waiting page updates its server address and only offers actionable desktop updates', async context => {
   const elements = {
     'waiting-title': { textContent: '' },
     'waiting-hint': { textContent: '' },
     'waiting-address': { textContent: '', hidden: false },
     'waiting-spin': { hidden: false },
     message: { textContent: '' },
+    retry: { hidden: true, addEventListener(_name, listener) { clickRetry = listener; } },
     'update-bar': { hidden: true },
     'update-message': { textContent: '' },
     'update-action': { hidden: false, addEventListener(_name, listener) { clickUpdate = listener; } },
@@ -65,8 +76,13 @@ test('the waiting page updates its server address and only offers actionable des
   let showUpdate;
   let clickUpdate;
   let clickSettings;
+  let clickRetry;
+  let checkNow;
   let resolveDelayedCheck;
   let checkCalls = 0;
+  let localState = null;
+  let now = 0;
+  context.mock.method(performance, 'now', () => now);
   const settingsCalls = [];
   const actions = [];
   try {
@@ -80,10 +96,11 @@ test('the waiting page updates its server address and only offers actionable des
       alpacaworkOnboarding: {
         checkConnection: () => {
           checkCalls += 1;
+          if (localState) return Promise.resolve(localState);
           if (checkCalls === 1) return Promise.resolve('notInstalled');
           return new Promise(resolve => { resolveDelayedCheck = resolve; });
         },
-        openConnectionSettings: firstRun => { settingsCalls.push(firstRun); },
+        openConnectionSettings: options => { settingsCalls.push(options); },
         onAppearanceChanged: fn => { changeAppearance = fn; },
         onCheckRequested: fn => { listener = fn; },
         updates: {
@@ -93,7 +110,7 @@ test('the waiting page updates its server address and only offers actionable des
           check: () => actions.push('retry'),
         },
       },
-      addEventListener() {},
+      addEventListener(_name, listener) { checkNow = listener; },
       removeEventListener() {},
     };
     await import('../src/waiting.js');
@@ -112,9 +129,9 @@ test('the waiting page updates its server address and only offers actionable des
     assert.equal(elements['waiting-spin'].hidden, true);
     assert.equal(elements.settings.dataset.text, 'startSetup');
     assert.equal(elements.settings.className, 'primary left');
-    assert.deepEqual(settingsCalls, [true]);
+    assert.deepEqual(settingsCalls, [{ firstRun: true }]);
     clickSettings();
-    assert.deepEqual(settingsCalls, [true, true]);
+    assert.deepEqual(settingsCalls, [{ firstRun: true }, { firstRun: true }]);
 
     listener('desk.example.invalid:8443');
     await new Promise(resolve => setImmediate(resolve));
@@ -131,9 +148,30 @@ test('the waiting page updates its server address and only offers actionable des
     assert.equal(elements['waiting-title'].textContent, remoteTitle);
     assert.equal(elements['waiting-address'].textContent, 'desk.example.invalid:8443');
     assert.equal(elements['waiting-spin'].hidden, false);
-    assert.deepEqual(settingsCalls, [true, true]);
+    assert.deepEqual(settingsCalls, [{ firstRun: true }, { firstRun: true }]);
     clickSettings();
-    assert.deepEqual(settingsCalls, [true, true, false]);
+    assert.deepEqual(settingsCalls, [{ firstRun: true }, { firstRun: true }, { firstRun: false }]);
+
+    localState = 'stopped';
+    const settle = () => new Promise(resolve => setImmediate(resolve));
+    listener('');
+    resolveDelayedCheck('waiting');
+    await settle();
+    assert.equal(elements['waiting-spin'].hidden, false);
+    assert.equal(elements.retry.hidden, true);
+    now += 10_000;
+    checkNow();
+    await settle();
+    assert.equal(elements['waiting-spin'].hidden, true);
+    assert.equal(elements.retry.hidden, false);
+    clickRetry();
+    assert.deepEqual(settingsCalls.at(-1), { retry: true });
+    listener('');
+    assert.equal(elements.retry.hidden, true);
+    await settle();
+    localState = null;
+    listener('desk.example.invalid:8443');
+    await settle();
 
     for (const phase of [
       { kind: 'current' }, { kind: 'checking' }, { kind: 'downloading', version: '0.2.1' },

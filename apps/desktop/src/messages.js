@@ -22,6 +22,7 @@ const en = {
   network: 'Check your internet connection and try again.',
   disk: 'Free up some space on this PC and try again.',
   other: 'Try again or open the log for details.',
+  stopped: 'alpacawork is stopped on this PC. Run "alpacawork start" in a terminal. It opens here once it starts.',
   unsupported: "Can't run AI on this PC",
   unsupportedHint: "This PC's current setup can't run the AI here. You can still connect to AI running on another PC.",
   log: 'View log',
@@ -39,6 +40,8 @@ const en = {
   notAlpacawork: "This address doesn't lead to alpacawork. Check the address and try again.",
   starting: 'Starting alpacawork',
   startingHint: "It will open automatically when it's ready.",
+  startFailed: "alpacawork couldn't start",
+  startFailedHint: 'Try again to continue setup from where it stopped and start alpacawork.',
   connecting: 'Connecting to alpacawork',
   connectingHint: 'It will open automatically once connected.',
   changeAddress: 'Change connection',
@@ -72,12 +75,13 @@ const ja = {
   network: 'インターネット接続を確認して、もう一度お試しください。',
   disk: 'この PC の空き容量を増やして、もう一度お試しください。',
   other: 'もう一度お試しください。詳しくは記録で確認できます。',
+  stopped: 'この PC の alpacawork は停止しています。ターミナルで「alpacawork start」を実行してください。起動すると自動で開きます。',
   unsupported: 'この PC では AI を動かせません',
   unsupportedHint: 'この PC の環境では AI を動かせません。別の PC で動いている AI には接続できます。',
   log: '記録を見る',
   logFailed: '記録を開けませんでした。',
   back: '戻る',
-  retry: '再試行',
+  retry: 'やり直す',
   remoteHint: 'AI を動かす PC で準備すると、接続先のアドレスが分かります。',
   guide: 'ガイド「別の PC で AI を動かす」',
   guideHint: 'まだ準備していなければ、ガイドに沿って AI を動かす PC に alpacawork をインストールしてください。ガイドはブラウザで開きます。',
@@ -89,6 +93,8 @@ const ja = {
   notAlpacawork: 'このアドレスでは alpacawork に接続できません。アドレスを確認してください。',
   starting: 'alpacawork を起動しています',
   startingHint: '準備ができたら自動で開きます。',
+  startFailed: 'alpacawork を起動できませんでした',
+  startFailedHint: '「やり直す」を押すと、準備の続きから始めて起動します。',
   connecting: 'alpacawork に接続しています',
   connectingHint: '接続できたら自動で開きます。',
   changeAddress: '接続先を変更',
@@ -122,6 +128,7 @@ const es = {
   network: 'Comprueba tu conexión a internet e inténtalo de nuevo.',
   disk: 'Libera espacio en este PC e inténtalo de nuevo.',
   other: 'Inténtalo de nuevo. Puedes ver los detalles en el registro.',
+  stopped: 'alpacawork está detenido en este PC. Ejecuta «alpacawork start» en un terminal. Se abrirá aquí cuando se inicie.',
   unsupported: 'No se puede ejecutar la IA en este PC',
   unsupportedHint: 'Con la configuración actual de este PC, no se puede ejecutar la IA aquí. Aun así, puedes conectar con la IA de otro PC.',
   log: 'Ver registro',
@@ -139,6 +146,8 @@ const es = {
   notAlpacawork: 'Esta dirección no conecta con alpacawork. Comprueba la dirección.',
   starting: 'Iniciando alpacawork',
   startingHint: 'Se abrirá automáticamente cuando esté listo.',
+  startFailed: 'No se pudo iniciar alpacawork',
+  startFailedHint: 'Pulsa «Reintentar» para continuar la preparación desde donde se detuvo e iniciar alpacawork.',
   connecting: 'Conectando con alpacawork',
   connectingHint: 'Se abrirá automáticamente al conectarse.',
   changeAddress: 'Cambiar conexión',
@@ -172,6 +181,7 @@ const pt = {
   network: 'Verifique sua conexão com a internet e tente novamente.',
   disk: 'Libere espaço neste PC e tente novamente.',
   other: 'Tente novamente. Você pode ver os detalhes no registro.',
+  stopped: 'O alpacawork está parado neste PC. Execute “alpacawork start” em um terminal. Ele abrirá aqui quando iniciar.',
   unsupported: 'Não é possível rodar a IA neste PC',
   unsupportedHint: 'Com a configuração atual deste PC, não é possível rodar a IA aqui. Você ainda pode conectar à IA que roda em outro PC.',
   log: 'Ver registro',
@@ -189,6 +199,8 @@ const pt = {
   notAlpacawork: 'Este endereço não conecta ao alpacawork. Verifique o endereço.',
   starting: 'Iniciando o alpacawork',
   startingHint: 'Abrirá automaticamente quando estiver pronto.',
+  startFailed: 'Não foi possível iniciar o alpacawork',
+  startFailedHint: 'Clique em “Tentar novamente” para continuar a preparação de onde parou e iniciar o alpacawork.',
   connecting: 'Conectando ao alpacawork',
   connectingHint: 'Abrirá automaticamente assim que conectar.',
   changeAddress: 'Alterar conexão',
@@ -222,6 +234,7 @@ const zh = {
   network: '请检查网络连接，然后重试。',
   disk: '请在这台电脑上腾出一些空间，然后重试。',
   other: '请重试。详情可在日志中查看。',
+  stopped: '这台电脑上的 alpacawork 已停止。请在终端中运行“alpacawork start”。启动后会自动在此打开。',
   unsupported: '无法在这台电脑上运行 AI',
   unsupportedHint: '这台电脑当前的环境无法运行 AI，但仍可连接到另一台电脑上运行的 AI。',
   log: '查看日志',
@@ -239,6 +252,8 @@ const zh = {
   notAlpacawork: '此地址无法连接到 alpacawork。请检查地址。',
   starting: '正在启动 alpacawork',
   startingHint: '准备就绪后会自动打开。',
+  startFailed: '无法启动 alpacawork',
+  startFailedHint: '点击“重试”，将从中断处继续准备并启动 alpacawork。',
   connecting: '正在连接 alpacawork',
   connectingHint: '连接成功后会自动打开。',
   changeAddress: '更改连接',
@@ -250,17 +265,23 @@ const zh = {
 
 const messages = { en, ja, es, 'pt-BR': pt, 'zh-CN': zh };
 
-export function waitingScreenText(text, server, notInstalled = false) {
+export function waitingScreenText(text, server, { noInstallation = false, startFailed = false } = {}) {
   if (server) {
     return {
       title: text.connecting, hint: text.connectingHint, address: server,
       waiting: true, action: 'changeAddress',
     };
   }
-  if (notInstalled) {
+  if (noInstallation) {
     return {
       title: text.setupTitle, hint: text.setupHint, address: '',
       waiting: false, action: 'startSetup',
+    };
+  }
+  if (startFailed) {
+    return {
+      title: text.startFailed, hint: text.startFailedHint, address: '',
+      waiting: false, action: 'changeAddress', retry: true,
     };
   }
   return {

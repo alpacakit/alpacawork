@@ -52,16 +52,45 @@ alpacawork 会在你登录电脑时自动启动。要自己操作时，在终端
 
 ## 卸载
 
-委托在终端启动的 Claude Code 或 Codex“卸载 alpacawork”，或在终端依次执行下面两条命令。AI 正在工作时无法卸载。
+在要删除 alpacawork 的电脑上按顺序操作。没有用过桌面应用的话，跳过第 2、3 步。桌面应用只用来连接另一台电脑的话，跳过第 1 步。
 
-```sh
-alpacawork uninstall
-npm uninstall -g alpacawork
-```
+1. 删除 alpacawork 本身。AI 正在工作时无法删除。
 
-等第 1 条完成后再执行第 2 条。顺序反了，第 1 条就无法再执行。
+   如果是通过 Claude Code、Codex 或终端安装的，委托在终端启动的 Claude Code 或 Codex“卸载 alpacawork”，或在终端依次执行下面两条命令。等第 1 条完成后再执行第 2 条。顺序反了，第 1 条就无法再执行。
 
-数据存放位置（`~/alpacawork`）会保留。不需要的话请自己删除。设置文件、API 密钥文件，以及 alpacawork 自带的技能会被删除。在初始设置或“设置”中安装的其他技能会保留（[agent-browser 和 agent-desktop 的卸载方法](browser-and-desktop.md#卸载)）。
+   ```sh
+   alpacawork uninstall
+   npm uninstall -g alpacawork
+   ```
+
+   如果是用桌面应用的“在这台电脑上运行 AI”安装的，先退出应用，再在终端依次执行下面两条命令。第 2 条会列出要删除的内容，按 Enter 后开始。
+
+   ```sh
+   export PATH="$(ls -d ~/.local/share/alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
+   alpacawork uninstall
+   ```
+
+   alpacawork 删除完成后，再删除应用一并安装的 Node.js。如果先删除它，就无法执行上面的命令。
+
+   ```sh
+   rm -r ~/.local/share/alpacawork/desktop-node
+   ```
+
+2. 删除桌面应用。先退出应用。
+
+   - Mac：把“应用程序”文件夹中的 `alpacawork.app` 移到废纸篓。
+   - Linux：执行 `sudo apt remove alpacawork-desktop`。
+
+3. 删除桌面应用的设置。
+
+   - Mac：执行 `rm -r ~/Library/Application\ Support/alpacawork-desktop`。
+   - Linux：执行 `rm -r ~/.config/alpacawork-desktop`。
+
+   其中保存着应用的连接地址和尚未发送的文字。如果保留，重新安装应用后会连接到之前的地址。
+
+4. 不需要数据存放位置（`~/alpacawork`）的话，请自己删除。其中有任务、对话和 AI 制作的文件，前面的步骤都不会删除它。
+
+第 1 步还会删除设置文件、API 密钥文件，以及 alpacawork 自带的技能。在初始设置或“设置”中安装的其他技能会保留（[agent-browser 和 agent-desktop 的卸载方法](browser-and-desktop.md#卸载)）。
 
 ## 数据存放位置与向外发送的内容
 

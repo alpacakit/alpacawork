@@ -81,6 +81,17 @@ alpacawork setup
 
 Os requisitos são macOS (Apple silicon), Linux (x64) ou Windows (WSL2). Depois de instalar, siga os [Primeiros passos](docs/pt-BR/getting-started.md) para fazer a sua primeira solicitação.
 
+### App de desktop
+
+O app de desktop abre o alpacawork em uma janela própria. Se o alpacawork ainda não estiver neste PC, o app o instala para você ou se conecta ao alpacawork de outro PC.
+
+Baixe o app em [Releases](https://github.com/alpacakit/alpacawork/releases). Ele está incluído a partir da versão 0.2.0.
+
+- Mac (Apple silicon): descompacte `alpacawork-<versão>-mac-arm64.zip`, mova o `alpacawork.app` para a pasta Aplicativos e abra-o.
+- Linux (x64, Ubuntu ou Debian): execute `sudo apt install ./alpacawork-<versão>-linux-amd64.deb` na pasta em que o baixou e abra o alpacawork pela lista de aplicativos.
+
+Para remover o alpacawork, o app ou as configurações dele, veja [Desinstalar](docs/pt-BR/manage.md#desinstalar).
+
 ### Abrir a tela
 
 Para abrir a tela no navegador, peça assim no Claude Code ou no Codex (`$alpacawork` no Codex).

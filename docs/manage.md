@@ -52,16 +52,45 @@ Without the screen, run `alpacawork deploy npm:alpacawork`. `npm install -g alpa
 
 ## Uninstall
 
-Ask Claude Code or Codex started in a terminal, "Uninstall alpacawork." Or run these two in order in a terminal. You can't while an AI is working.
+Do these in order on the PC you are removing alpacawork from. If you never used the desktop app, skip steps 2 and 3. If you used the app only to connect to another PC, skip step 1.
 
-```sh
-alpacawork uninstall
-npm uninstall -g alpacawork
-```
+1. Remove alpacawork itself. You can't while an AI is working.
 
-Run the second only after the first has finished. In the other order, you can't run the first again.
+   If you installed it from Claude Code, Codex or a terminal, ask Claude Code or Codex started in a terminal, "Uninstall alpacawork." Or run these two in order in a terminal. Run the second only after the first has finished: in the other order, you can't run the first again.
 
-The data folder (`~/alpacawork`) stays. Delete it yourself if you don't need it. The settings and API key files, and the skills that come with alpacawork, are removed. Other skills installed from setup or Settings stay ([how to remove agent-browser and agent-desktop](browser-and-desktop.md#remove)).
+   ```sh
+   alpacawork uninstall
+   npm uninstall -g alpacawork
+   ```
+
+   If you installed it with **Run AI on this PC** in the desktop app, quit the app and run these two in order in a terminal. The second lists what it removes and starts when you press Enter.
+
+   ```sh
+   export PATH="$(ls -d ~/.local/share/alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
+   alpacawork uninstall
+   ```
+
+   After alpacawork is removed, delete the Node.js the app installed for it. If you delete it first, you can't run the commands above.
+
+   ```sh
+   rm -r ~/.local/share/alpacawork/desktop-node
+   ```
+
+2. Remove the desktop app. Quit it first.
+
+   - Mac: move `alpacawork.app` in the Applications folder to the Trash.
+   - Linux: run `sudo apt remove alpacawork-desktop`.
+
+3. Remove the desktop app's settings.
+
+   - Mac: run `rm -r ~/Library/Application\ Support/alpacawork-desktop`.
+   - Linux: run `rm -r ~/.config/alpacawork-desktop`.
+
+   They hold the address the app connects to and the text you had not sent yet. If you leave them, the app connects to the same address when you install it again.
+
+4. Delete the data folder (`~/alpacawork`) if you don't need it. It holds your tasks, conversations and the files the AI made, and none of the steps above removes it.
+
+Step 1 also removes the settings and API key files, and the skills that come with alpacawork. Other skills installed from setup or Settings stay ([how to remove agent-browser and agent-desktop](browser-and-desktop.md#remove)).
 
 ## Where your data is, and what is sent out
 

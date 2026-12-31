@@ -52,16 +52,45 @@ Si no usas la pantalla, ejecuta `alpacawork deploy npm:alpacawork`. Con solo `np
 
 ## Desinstalar
 
-Pide “Desinstala alpacawork” a Claude Code o Codex iniciado en una terminal, o ejecuta estos dos comandos en orden en una terminal. No se puede mientras una IA está trabajando.
+Sigue estos pasos en orden en el PC del que quieras quitar alpacawork. Si no has usado la app de escritorio, omite los pasos 2 y 3. Si solo la has usado para conectarte a otro PC, omite el paso 1.
 
-```sh
-alpacawork uninstall
-npm uninstall -g alpacawork
-```
+1. Quita alpacawork. No se puede mientras una IA está trabajando.
 
-Ejecuta el segundo cuando haya terminado el primero. Si lo haces al revés, ya no podrás volver a ejecutar el primero.
+   Si lo instalaste desde Claude Code, Codex o una terminal, pide “Desinstala alpacawork” a Claude Code o Codex iniciado en una terminal, o ejecuta estos dos comandos en orden en una terminal. Ejecuta el segundo cuando haya terminado el primero. Si lo haces al revés, ya no podrás volver a ejecutar el primero.
 
-La carpeta de datos (`~/alpacawork`) se conserva. Si no la necesitas, bórrala tú. Los archivos de configuración y de claves de API, y las skills que vienen con alpacawork, se eliminan. Las demás skills instaladas desde la configuración inicial o desde Configuración se conservan ([cómo quitar agent-browser y agent-desktop](browser-and-desktop.md#quitar)).
+   ```sh
+   alpacawork uninstall
+   npm uninstall -g alpacawork
+   ```
+
+   Si lo instalaste con **Ejecutar la IA en este PC** en la app de escritorio, cierra la app y ejecuta estos dos comandos en orden en una terminal. El segundo muestra lo que va a quitar y empieza cuando pulsas Enter.
+
+   ```sh
+   export PATH="$(ls -d ~/.local/share/alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
+   alpacawork uninstall
+   ```
+
+   Cuando alpacawork se haya quitado, borra el Node.js que la app instaló con él. Si lo borras antes, no podrás ejecutar los comandos anteriores.
+
+   ```sh
+   rm -r ~/.local/share/alpacawork/desktop-node
+   ```
+
+2. Quita la app de escritorio. Ciérrala antes.
+
+   - Mac: mueve a la Papelera `alpacawork.app`, que está en la carpeta Aplicaciones.
+   - Linux: ejecuta `sudo apt remove alpacawork-desktop`.
+
+3. Borra la configuración de la app de escritorio.
+
+   - Mac: ejecuta `rm -r ~/Library/Application\ Support/alpacawork-desktop`.
+   - Linux: ejecuta `rm -r ~/.config/alpacawork-desktop`.
+
+   Contiene la dirección a la que se conecta la app y el texto que aún no habías enviado. Si la dejas, al instalar de nuevo la app se conectará a la misma dirección.
+
+4. Borra la carpeta de datos (`~/alpacawork`) si no la necesitas. Contiene las tareas, las conversaciones y los archivos que hizo la IA, y ninguno de los pasos anteriores la borra.
+
+El paso 1 también elimina los archivos de configuración y de claves de API, y las skills que vienen con alpacawork. Las demás skills instaladas desde la configuración inicial o desde Configuración se conservan ([cómo quitar agent-browser y agent-desktop](browser-and-desktop.md#quitar)).
 
 ## Dónde se guardan los datos y qué se envía fuera
 

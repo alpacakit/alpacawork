@@ -81,6 +81,17 @@ alpacawork setup
 
 运行环境为 macOS（Apple 芯片）、Linux（x64）或 Windows（WSL2）。安装之后，按照[入门指南](docs/zh-CN/getting-started.md)发出第一个委托。
 
+### 桌面应用
+
+桌面应用在专用窗口中打开 alpacawork。这台电脑上还没有 alpacawork 时，应用会为你安装，或连接到另一台电脑上的 alpacawork。
+
+从 [Releases](https://github.com/alpacakit/alpacawork/releases) 下载应用。0.2.0 及以后的版本附带应用。
+
+- Mac（Apple 芯片）：解压 `alpacawork-<版本>-mac-arm64.zip`，把 `alpacawork.app` 移到“应用程序”文件夹，然后打开。
+- Linux（x64，Ubuntu 或 Debian）：在下载文件夹中执行 `sudo apt install ./alpacawork-<版本>-linux-amd64.deb`，然后从应用列表打开 alpacawork。
+
+alpacawork 本身、应用和应用设置的删除方法见[卸载](docs/zh-CN/manage.md#卸载)。
+
 ### 打开界面
 
 要在浏览器中打开界面时，在 Claude Code 或 Codex 中这样请求（在 Codex 中用 `$alpacawork`）。
