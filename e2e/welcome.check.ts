@@ -403,6 +403,7 @@ test("a practice project made again on one device is the practice one on another
     await page.locator("[data-welcome-learn]").click();
     await expect(page.locator("[data-toast]").filter({ hasNotText: REMOVED })).toBeVisible();
     await page.unroute("**/api/first-run");
+    await page.goto(runtime.origin);
     await tryFromHowToUse(page);
     await expect(page.locator('[data-guide-balloon="send"]')).toBeVisible();
     const again = new URL(page.url()).searchParams.get("project")!;

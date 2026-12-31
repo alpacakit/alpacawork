@@ -55,16 +55,22 @@ export function inPractice(then?: () => void) {
   if (leaving) { void leaving.then(() => inPractice(then)); return; }
   if (showPractice()) { then?.(); return; }
   const failed = (error: unknown) => { making = null; notify.failure(error, { about: "practice project", id: "practice-project" }); };
-  (making ??= make()).then(id => navigateWhen(() => practiceIn(currentProjects()) === id, () => { making = null; show(id); then?.(); }), failed);
+  (making ??= make()).then(id => navigateWhen(() => practiceIn(currentProjects()) === id, () => { show(id); then?.(); }), failed);
 }
-/** Made but not named as the practice one yet, as that failed: trying again names it, and makes no second one. */
-let unnamed: string | null = null;
+/** Made but not named as the practice one yet, as that failed: trying again names it, also after a reload, and makes no second one. */
+const unnamed = deviceValue<string>("alpacawork.practiceUnnamed", { read: raw => raw, write: id => id }, "");
+/** It is being made until the list has it, whether or not the person waited to see it; not for ever where it never does. */
+async function untilListed(id: string) {
+  for (let left = 200; left > 0 && practiceIn(currentProjects()) !== id; left--) await new Promise(done => setTimeout(done, 100));
+  making = null;
+}
 async function make(): Promise<string> {
   const { root } = useConversation.getState();
-  const id = unnamed !== null && currentProjects().some(each => each.id === unnamed) ? unnamed : await create(root);
-  unnamed = id;
+  const id = currentProjects().find(each => each.id === unnamed.get())?.id ?? await create(root);
+  unnamed.set(id);
   await changeFirstRun(queryClient, root, { kind: "practice", project: id });
-  unnamed = null;
+  unnamed.remove();
+  void untilListed(id);
   return id;
 }
 async function create(root: string): Promise<string> {
