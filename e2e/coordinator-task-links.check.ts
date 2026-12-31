@@ -8,14 +8,13 @@ const panel = (page: Page) => page.locator('[data-coordinator-panel]');
 const reader = (page: Page) => page.locator('aside[data-reader-mode]');
 const heightKey = 'alpacawork.coordinatorExtent';
 
-async function talking(page: Page, runtime: { root: string; origin: string }, answer?: string) {
+async function talking(page: Page, runtime: { root: string; origin: string }, answer: string) {
   configureCoordinator(runtime.root);
   const conversation = (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation;
   const sample = join(runtime.root, 'task-links-answer.md');
-  if (answer) writeFileSync(sample, answer);
+  writeFileSync(sample, answer);
   const sent = await page.request.post(`${runtime.origin}/api/coordinator/messages`, { data: {
-    // Longer than half a phone's screen, so the conversation scrolls as a real one does.
-    conversationId: conversation.id, id: crypto.randomUUID(), text: `${answer ? `answer-from:${sample}` : 'T11 markdown-answer'}${'\n\nA line of the message.'.repeat(12)}`, attachments: [],
+    conversationId: conversation.id, id: crypto.randomUUID(), text: `answer-from:${sample}`, attachments: [],
   } });
   expect(sent.ok()).toBe(true);
   await expect.poll(async () => (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation.turns.at(-1)?.status,
@@ -38,7 +37,8 @@ for (const screen of [
   test.use({ isolated: true, viewport: { width: screen.width, height: screen.height }, isMobile: screen.phone, hasTouch: screen.phone });
   // Both open through followTask (follow-task.ts); the answer's link is pressed here, the sent label's own press is not run.
   test('answer opens detail behind the conversation and keeps ordinary close and Back', async ({ page, runtime }) => {
-    await talking(page, runtime, `Please see **T11** or [its context](${runtime.origin}/?task=T11&tab=about).`);
+    // Longer than half a phone's screen, so the conversation scrolls as a real one does (a long message is shown folded).
+    await talking(page, runtime, `${'A line of the answer.\n\n'.repeat(12)}Please see **T11** or [its context](${runtime.origin}/?task=T11&tab=about).`);
     const references = panel(page).locator('[data-ask-answer] [data-task-reference="T11"]');
     const link = references.filter({ hasText: /^T11$/ });
     const context = references.filter({ hasText: 'its context' });
