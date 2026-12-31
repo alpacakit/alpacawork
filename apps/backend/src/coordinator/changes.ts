@@ -4,8 +4,18 @@ import type { ChangeHistoryKind } from '@alpacawork/contract';
 import { touch } from '@alpacawork/db';
 import { checkFieldsReader } from '../control/check-catalog-state.js';
 
+/**
+ * Whether a change of each kind is linked here to the coordinator's reply that made it. An automation's reaches the
+ * reply from its own change records (`automationMessageChanges`), and the rows of skills, files and Git follow what is
+ * found in the files and repositories.
+ */
+const LINKED_FROM_REPLY: Record<ChangeHistoryKind, boolean> = {
+  check: true, policy: true, 'model-rule': true, 'automation-approval': true,
+  automation: false, skill: false, file: false, git: false,
+};
+
 export function recordHistoryChange(db: DatabaseSync, actor: unknown, kind: ChangeHistoryKind, seq: number): void {
-  if (kind !== 'model-rule' && kind !== 'policy' && kind !== 'check' && kind !== 'automation-approval') return;
+  if (!LINKED_FROM_REPLY[kind]) return;
   if (!actor || typeof actor !== 'object' || !('kind' in actor) || actor.kind !== 'main' ||
       !('message' in actor) || typeof actor.message !== 'string') return;
   db.prepare('INSERT INTO coordinator_changes(request_id,history_seq) VALUES (?,?)').run(actor.message, seq);
