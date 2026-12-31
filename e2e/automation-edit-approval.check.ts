@@ -73,10 +73,10 @@ test("new version band checkbox skips future review, auto-switches next edit, an
   // It opens on what its runs came to; how it is set up is a tab beside that.
   await detail.locator('[data-automation-pane="about"]').click();
   const approvalRow = detail.locator("[data-automation-approval]");
-  const select = approvalRow.locator("select");
+  const choice = approvalRow.locator("[data-setting-choice]");
   await expect(approvalRow).toHaveAttribute("data-edit-approval-setting", "inherit");
   await expect(approvalRow).toHaveAttribute("data-edit-approval", "manual");
-  await expect(select).toHaveValue("inherit");
+  await expect(choice).toHaveAttribute("data-setting-choice", "inherit");
 
   // 1. Check the band checkbox, enter a reason, and switch: sets this automation to no review and applies v2.
   const switchButton = band.locator("[data-automation-band-act]");
@@ -91,7 +91,7 @@ test("new version band checkbox skips future review, auto-switches next edit, an
   await expect(detail).toContainText("Summarize the morning tasks v2.");
   await expect(approvalRow).toHaveAttribute("data-edit-approval-setting", "auto");
   await expect(approvalRow).toHaveAttribute("data-edit-approval", "auto");
-  await expect(select).toHaveValue("auto");
+  await expect(choice).toHaveAttribute("data-setting-choice", "auto");
 
   // 2. Next edit without extra permissions switches automatically without showing the band.
   await saveVersion(page, runtime.origin, created.id, `
@@ -103,7 +103,8 @@ test("new version band checkbox skips future review, auto-switches next edit, an
   await expect(band).toBeHidden();
 
   // 3. Restore inheriting the global review setting from the single row via the reason dialog; next edit waits again.
-  await select.selectOption("inherit");
+  await choice.click();
+  await page.locator('[data-setting-pick="inherit"]').click();
   const reasonDialog = page.locator('[data-automation-approval-confirm="inherit"]');
   await expect(reasonDialog).toBeVisible();
   const confirmButton = reasonDialog.locator("[data-automation-approval-confirm-yes]");

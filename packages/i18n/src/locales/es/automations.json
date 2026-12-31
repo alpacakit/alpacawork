@@ -31,7 +31,6 @@
     "help": {
       "auto": "Cambia en cuanto se crea una versión nueva. Una versión que aún no puede ejecutarse (por ejemplo, sin destino configurado) o que ya espera tu revisión queda en espera hasta que hagas el cambio.",
       "inherit": "Sigue la configuración del proyecto o la global.",
-      "label": "Acerca de «Cambio a versiones nuevas»",
       "lead": "Qué ocurre cuando una edición de la IA o una actualización de alpacawork crea una versión nueva.",
       "manual": "La versión actual sigue en ejecución hasta que revises los cambios y pases a la nueva."
     },
@@ -903,7 +902,6 @@
   "results": {
     "choice": {
       "label": "Cómo te llegan los resultados",
-      "button": "Resultados:",
       "urgent": "Solo urgentes",
       "urgentHint": "Los resultados urgentes llegan al teléfono; los demás esperan en la pestaña Automatizaciones",
       "list": "No avisar",

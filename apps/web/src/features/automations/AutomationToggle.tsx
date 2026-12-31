@@ -127,6 +127,17 @@ export function AutomationToggle({ automation, variant, brief, onNeedSetup }: {
   }
 
   return <div data-automation-status={on ? "on" : "off"} className="inline-flex min-h-control-xs flex-none items-center gap-2">
+    {!brief && <label
+      htmlFor={switchId}
+      onClick={event => event.stopPropagation()}
+      className={cn(
+        "select-none text-xs font-medium",
+        disabled ? "cursor-not-allowed text-muted" : "cursor-pointer",
+        !disabled && (on ? "text-ink" : "text-muted"),
+      )}
+    >
+      {t(on ? "mark.on" : "mark.off")}
+    </label>}
     <Switch
       id={switchId}
       size="sm"
@@ -139,17 +150,6 @@ export function AutomationToggle({ automation, variant, brief, onNeedSetup }: {
       onClick={event => event.stopPropagation()}
       onCheckedChange={handleCheckedChange}
     />
-    {!brief && <label
-      htmlFor={switchId}
-      onClick={event => event.stopPropagation()}
-      className={cn(
-        "select-none text-xs font-medium",
-        disabled ? "cursor-not-allowed text-muted" : "cursor-pointer",
-        !disabled && (on ? "text-ink" : "text-muted"),
-      )}
-    >
-      {t(on ? "mark.on" : "mark.off")}
-    </label>}
     {dialog}
   </div>;
 }

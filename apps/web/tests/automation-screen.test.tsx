@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { automationResults } from "../src/features/automations/place";
+import { automationResults, type AutomationPane } from "../src/features/automations/place";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { guideStage } from "../src/features/guide/guide-state";
 import { GUIDES } from "../src/features/guide/guides";
@@ -23,6 +23,7 @@ import { automationsMoved, automationsValues, readAutomations } from "../src/fea
 import { approvalChoices, shortenProjectName } from "../src/features/automations/approval-data";
 import { whenText } from "../src/features/automations/words";
 import { automation, listOf, run, result, seedAutomations, seedOne, seedResults, serverPreview, serverRun, serverCandidate, version } from "./automation-fixture";
+import type { Version } from "../src/features/automations/shape";
 import { dto, logEntry, pointerCanHover, run as taskRun, screenData, TestWorkspace, tree } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
@@ -70,7 +71,7 @@ test("one pressed on the home opens in the reader's window over the home, never 
   expect([useViewStore.getState().automation, useViewStore.getState().automations]).toEqual([{ id: "A7", pane: "log" }, null]);
 });
 
-const opened = (id: string) => { useViewStore.setState({ automation: { id, pane: "about" } }); };
+const opened = (id: string, pane: AutomationPane = "about") => { useViewStore.setState({ automation: { id, pane } }); };
 const windowOn = (data: ReturnType<typeof screenData>, id: string) =>
   render(<TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="embedded" /></TestWorkspace>);
 
@@ -122,6 +123,7 @@ test("a draft is turned on from its before-on band, and the switch in the head l
   await waitFor(() => expect(document.activeElement).toBe(document.querySelector("[data-automation-band-act]")));
   expect(document.querySelector("[data-automation-toggle-confirm]")).toBeNull();
   expect(sent.some(call => call.path.includes("automation/enable"))).toBe(false);
+  expect(document.querySelector('[data-automation-band="before-on"] [data-automation-try]')).not.toBeNull();
   fireEvent.click(document.querySelector("[data-automation-band-act]")!);
   await waitFor(() => expect(sent.find(call => call.path.includes("automation/enable"))?.body).toEqual({ automation: "A9", expectedHash: draft.hash, reason: "" }));
 });
@@ -251,7 +253,7 @@ test("selecting a trial event shows what will happen and confirms the exact prev
     }
     return new Promise(() => {});
   });
-  opened("A2");
+  opened("A2", "log");
   windowOn(data, "A2");
   fireEvent.click(document.querySelector("[data-automation-try]")!);
   const event = await waitFor(() => {
@@ -331,7 +333,7 @@ test("trial choices reuse the opening candidates and each successful preview", a
   });
   const candidateReads = () => request.mock.calls.filter(([path]) => path.includes("automation/trial-candidates")).length;
   const select = (ref: string) => fireEvent.click(document.querySelector(`[data-automation-try-event="${ref}"] input`)!);
-  opened("A2");
+  opened("A2", "log");
   windowOn(data, "A2");
   fireEvent.click(document.querySelector("[data-automation-try]")!);
   await waitFor(() => expect(document.querySelectorAll("[data-automation-try-event]")).toHaveLength(3));
@@ -430,7 +432,7 @@ test("a scheduled automation previews a run now without asking for an event", as
     if (path.includes("automation/trial-candidates")) sent.push(path);
     return new Promise(() => {});
   });
-  opened("A4");
+  opened("A4", "log");
   windowOn(data, "A4");
   fireEvent.click(document.querySelector("[data-automation-try]")!);
   await waitFor(() => expect(sent).toEqual([{ automation: "A4", trial: true, version: clocked.latest.digest }]));
@@ -638,7 +640,13 @@ test("approvalChoices includes the inherited source and effective value for glob
   expect(fallback[0]![1]).toContain(auto);
 });
 
-test("edit approval row is a single select that names its inherited source, asks for a reason, and locks controls while saving", async () => {
+/** Chooses in the menu of the row "Switching to new versions". */
+function pickApproval(value: string) {
+  fireEvent.click(document.querySelector("[data-automation-approval] [data-setting-choice]")!);
+  fireEvent.click(document.querySelector(`[data-setting-pick="${value}"]`)!);
+}
+
+test("the edit approval row is one menu that names its inherited source, asks for a reason, and locks controls while saving", async () => {
   const live = version({ digest: "sha256:" + "1".repeat(64) });
   const latest = version({ digest: "sha256:" + "2".repeat(64) });
   const waiting = automation({ id: "A30", name: "Edits", enabled: true, live, latest, awaitingEnable: true,
@@ -656,17 +664,17 @@ test("edit approval row is a single select that names its inherited source, asks
   const section = () => document.querySelector<HTMLElement>("[data-automation-approval]")!;
   expect(section().getAttribute("data-edit-approval")).toBe("manual");
   expect(section().getAttribute("data-edit-approval-setting")).toBe("inherit");
-  expect(section().querySelector("button:not([data-automation-approval-help])")).toBeNull();
-  const select = section().querySelector<HTMLSelectElement>("select")!;
-  expect(select.value).toBe("inherit");
-  expect(select.selectedOptions[0]?.textContent).toMatch(/global/i);
-  expect(select.selectedOptions[0]?.textContent).toContain(i18n.getFixedT("en", "automations")("approval.manual"));
+  expect(section().querySelectorAll("button")).toHaveLength(1);
+  const choice = section().querySelector<HTMLButtonElement>("[data-setting-choice]")!;
+  expect(choice.dataset.settingChoice).toBe("inherit");
+  expect(choice.textContent).toMatch(/global/i);
+  expect(choice.textContent).toContain(i18n.getFixedT("en", "automations")("approval.manual"));
   const sent: { path: string; body?: unknown }[] = [];
   vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
     sent.push({ path, body });
     return new Promise(() => {});
   });
-  fireEvent.change(select, { target: { value: "auto" } });
+  pickApproval("auto");
   const dialog = await waitFor(() => {
     const el = document.querySelector<HTMLElement>('[data-automation-approval-confirm="auto"]');
     expect(el).not.toBeNull();
@@ -680,7 +688,7 @@ test("edit approval row is a single select that names its inherited source, asks
   await waitFor(() => expect(sent.find(call => call.path.includes("automation/approval/set"))?.body)
     .toEqual({ automation: "A30", expectedHash: waiting.hash, approval: "auto", reason: "Skip routine edits" }));
   await waitFor(() => {
-    expect(section().querySelector<HTMLSelectElement>("select")!.disabled).toBe(true);
+    expect(section().querySelector<HTMLButtonElement>("[data-setting-choice]")!.disabled).toBe(true);
     expect(document.querySelector<HTMLButtonElement>('[data-automation-band="awaiting"] [data-automation-band-act]')!.disabled).toBe(true);
     expect(document.querySelector<HTMLInputElement>("[data-automation-always] input[type='checkbox']")!.disabled).toBe(true);
   });
@@ -732,7 +740,7 @@ test("changing the approval row clears a checked always-skip box after confirmin
   const checkbox = () => document.querySelector<HTMLInputElement>("[data-automation-always] input[type='checkbox']")!;
   fireEvent.click(checkbox());
   expect(checkbox().checked).toBe(true);
-  fireEvent.change(document.querySelector<HTMLSelectElement>("[data-automation-approval] select")!, { target: { value: "manual" } });
+  pickApproval("manual");
   const dialog = await waitFor(() => {
     const el = document.querySelector<HTMLElement>('[data-automation-approval-confirm="manual"]');
     expect(el).not.toBeNull();
@@ -1033,7 +1041,7 @@ test("detail meta row integrates the toggle switch alongside awaiting tag and re
     return new Promise(() => {});
   });
 
-  opened("A3");
+  opened("A3", "log");
   windowOn(data, "A3");
   const meta = document.querySelector("[data-head-title] [data-automation-meta]")!;
   const toggle = meta.querySelector<HTMLButtonElement>("[data-automation-toggle]")!;
@@ -1043,7 +1051,6 @@ test("detail meta row integrates the toggle switch alongside awaiting tag and re
   // The band says a new version waits, so no tag repeats it.
   expect(document.querySelector('[data-automation-band="awaiting"]')).not.toBeNull();
   expect(meta.querySelector('[data-automation-mark="awaiting"]')).toBeNull();
-  expect(meta.querySelector('[data-automation-mark="global"]')).not.toBeNull();
   // Beside the number only the globe says it, so the globe carries the word itself.
   expect(document.querySelector('header [role="img"][aria-label="Global"]')?.getAttribute("title")).toBe("Global");
   expect(document.querySelectorAll("[data-automation-toggle]")).toHaveLength(1);
@@ -1072,9 +1079,45 @@ test("what calls from outside start is counted in calls, on its row and in its w
   const hook = automation({ id: "A4", latest: called, live: called, stats: { calls: 1428, durationMs: 55_000, tokens: 0 } });
   seedAutomations(data, listOf([hook]));
   seedOne(data, hook);
+  opened("A4");
   render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /><AutomationWindow id="A4" mode="embedded" /></TestWorkspace>);
   const counted = i18n.t("automations:runs.received", { count: 1428 });
   expect([text("[data-automation-row-stats]") ?? text('[data-automation-row="A4"]'), text("[data-automation-stats]")]).toEqual([expect.stringContaining(counted), expect.stringContaining(counted)]);
+});
+
+test("only what starts from outside is said to near its daily limit: a clock's runs are the ones it was set to", () => {
+  const data = screenData();
+  const of = (id: string, on: Version["facts"]["when"]["on"]) => {
+    const each = version({ facts: { ...version().facts, when: { on, filter: null }, limits: { ...version().facts.limits, perDay: 1 } } });
+    return automation({ id, enabled: true, latest: each, live: each, week: { ...fine.week, busiestDay: 1 } });
+  };
+  const items = [of("A40", [{ event: "schedule", before: false, where: { cron: "0 6 * * *" } }]), of("A41", [{ event: "signal", before: false, where: {} }])];
+  seedAutomations(data, listOf(items));
+  const nears = items.map(({ id }) => {
+    opened(id);
+    const { unmount } = windowOn(data, id);
+    const near = document.querySelector("[data-automation-near-limit]") !== null;
+    unmount();
+    return near;
+  });
+  expect(nears).toEqual([false, true]);
+});
+
+test("how the results reach the person is chosen in the settings", async () => {
+  const data = screenData();
+  seedAutomations(data, listOf([fine]));
+  const sent: unknown[] = [];
+  vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
+    if (path.includes("automation/result/set")) sent.push(body);
+    return new Promise(() => {});
+  });
+  opened(fine.id);
+  windowOn(data, fine.id);
+  fireEvent.click(document.querySelector("[data-automation-result-choice] [data-setting-choice]")!);
+  fireEvent.click(document.querySelector('[data-setting-pick="history"]')!);
+  await waitFor(() => expect(sent).toEqual([{ automation: fine.id, choice: "history" }]));
+  // Still being saved, it can hold the focus its menu gives back.
+  expect(document.querySelector<HTMLButtonElement>("[data-automation-result-choice] [data-setting-choice]")!.disabled).toBe(false);
 });
 
 test("a paused automation says when its new version came and what it changes; each press on the switch leads to turning it on", async () => {
