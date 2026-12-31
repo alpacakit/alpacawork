@@ -105,3 +105,19 @@ test("How to use closed meanwhile stays closed", async () => {
   await back();
   expect(shown()).toBeNull();
 });
+
+test("loaded again, a browser tab keeps its own page, or its being closed, whatever another tab left; a new one begins with that", async () => {
+  const again = async () => { vi.resetModules(); return (await import("../src/features/course/course-state")).courseState.get(); };
+  const other = { page: "policy", reading: true, folded: false };
+  const mine = { page: "checks", reading: false, folded: false };
+  courseState.set(mine);
+  localStorage.removeItem("alpacawork.course");
+  expect(await again()).toEqual(mine);
+  localStorage.setItem("alpacawork.course", JSON.stringify(other));
+  expect(await again()).toEqual(mine);
+  courseState.set(null);
+  localStorage.setItem("alpacawork.course", JSON.stringify(other));
+  expect(await again()).toBeNull();
+  sessionStorage.clear();
+  expect(await again()).toEqual(other);
+});

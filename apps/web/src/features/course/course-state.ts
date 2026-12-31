@@ -9,19 +9,30 @@ import { givenOver, takeUncovered } from "@/lib/history";
  */
 export type CourseState = { page: string | null; reading: boolean; folded: boolean };
 
-/** As last left on this browser: what a page of the app opened anew, or loaded again, begins with. */
-const lastLeft = deviceValue<CourseState | null>("alpacawork.course", jsonCodec<CourseState | null>(value => {
+const codec = jsonCodec<CourseState | null>(value => {
   if (typeof value !== "object" || value === null) return null;
   const { page, reading, folded } = value as Partial<CourseState>;
   return { page: typeof page === "string" ? page : null, reading: reading === true, folded: folded === true };
-}), null);
-/** Each browser tab's own from then on: a page opened in one never covers the app in another. */
+});
+/** As last left on this browser: what a browser tab opened anew begins with. */
+const lastLeft = deviceValue<CourseState | null>("alpacawork.course", codec, null);
+/** Each browser tab's own from then on, loaded again too: a page opened or closed in one never changes another. */
+const TAB_KEY = "alpacawork.course.tab";
+function ownOrLastLeft() {
+  try {
+    const own = sessionStorage.getItem(TAB_KEY);
+    if (own !== null) return codec.read(own);
+  } catch { /* Not kept, or not readable: as in a new tab. */ }
+  return lastLeft.get();
+}
 let state: CourseState | null | undefined;
 const listeners = new Set<() => void>();
 export const courseState = {
-  get: () => state === undefined ? state = lastLeft.get() : state,
+  get: () => state === undefined ? state = ownOrLastLeft() : state,
   set: (next: CourseState | null) => {
     state = next;
+    // Closed is kept as such ("null"): the tab stays closed though another one leaves it open.
+    try { sessionStorage.setItem(TAB_KEY, codec.write(next)); } catch { /* It holds for this visit. */ }
     if (next) lastLeft.set(next); else lastLeft.remove();
     listeners.forEach(listener => listener());
   },
