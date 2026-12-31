@@ -31,7 +31,6 @@
     "help": {
       "auto": "Troca assim que uma nova versão é criada. Uma versão que ainda não pode ser executada (sem destino configurado, por exemplo) ou que já aguarda sua revisão espera até você fazer a troca.",
       "inherit": "Segue a configuração do projeto ou a global.",
-      "label": "Sobre “Troca para novas versões”",
       "lead": "O que acontece quando uma edição da IA ou uma atualização do alpacawork cria uma nova versão.",
       "manual": "A versão atual continua em execução até você revisar as mudanças e fazer a troca."
     },
@@ -903,7 +902,6 @@
   "results": {
     "choice": {
       "label": "Como os resultados chegam a você",
-      "button": "Resultados:",
       "urgent": "Só urgentes",
       "urgentHint": "Resultados urgentes vão para o celular; os demais ficam na aba Automações",
       "list": "Não avisar",

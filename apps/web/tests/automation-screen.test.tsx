@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { automationResults } from "../src/features/automations/place";
+import { automationResults, type AutomationPane } from "../src/features/automations/place";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { guideStage } from "../src/features/guide/guide-state";
 import { GUIDES } from "../src/features/guide/guides";
@@ -23,6 +23,7 @@ import { automationsMoved, automationsValues, readAutomations } from "../src/fea
 import { approvalChoices, shortenProjectName } from "../src/features/automations/approval-data";
 import { whenText } from "../src/features/automations/words";
 import { automation, listOf, run, result, seedAutomations, seedOne, seedResults, serverPreview, serverRun, serverCandidate, version } from "./automation-fixture";
+import type { Version } from "../src/features/automations/shape";
 import { dto, logEntry, pointerCanHover, run as taskRun, screenData, TestWorkspace, tree } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
@@ -70,7 +71,7 @@ test("one pressed on the home opens in the reader's window over the home, never 
   expect([useViewStore.getState().automation, useViewStore.getState().automations]).toEqual([{ id: "A7", pane: "log" }, null]);
 });
 
-const opened = (id: string) => { useViewStore.setState({ automation: { id, pane: "about" } }); };
+const opened = (id: string, pane: AutomationPane = "about") => { useViewStore.setState({ automation: { id, pane } }); };
 const windowOn = (data: ReturnType<typeof screenData>, id: string) =>
   render(<TestWorkspace data={data}><TaskActionSlot /><AutomationWindow id={id} mode="embedded" /></TestWorkspace>);
 
@@ -251,7 +252,7 @@ test("selecting a trial event shows what will happen and confirms the exact prev
     }
     return new Promise(() => {});
   });
-  opened("A2");
+  opened("A2", "log");
   windowOn(data, "A2");
   fireEvent.click(document.querySelector("[data-automation-try]")!);
   const event = await waitFor(() => {
@@ -331,7 +332,7 @@ test("trial choices reuse the opening candidates and each successful preview", a
   });
   const candidateReads = () => request.mock.calls.filter(([path]) => path.includes("automation/trial-candidates")).length;
   const select = (ref: string) => fireEvent.click(document.querySelector(`[data-automation-try-event="${ref}"] input`)!);
-  opened("A2");
+  opened("A2", "log");
   windowOn(data, "A2");
   fireEvent.click(document.querySelector("[data-automation-try]")!);
   await waitFor(() => expect(document.querySelectorAll("[data-automation-try-event]")).toHaveLength(3));
@@ -430,7 +431,7 @@ test("a scheduled automation previews a run now without asking for an event", as
     if (path.includes("automation/trial-candidates")) sent.push(path);
     return new Promise(() => {});
   });
-  opened("A4");
+  opened("A4", "log");
   windowOn(data, "A4");
   fireEvent.click(document.querySelector("[data-automation-try]")!);
   await waitFor(() => expect(sent).toEqual([{ automation: "A4", trial: true, version: clocked.latest.digest }]));
@@ -1039,7 +1040,7 @@ test("detail meta row integrates the toggle switch alongside awaiting tag and re
     return new Promise(() => {});
   });
 
-  opened("A3");
+  opened("A3", "log");
   windowOn(data, "A3");
   const meta = document.querySelector("[data-head-title] [data-automation-meta]")!;
   const toggle = meta.querySelector<HTMLButtonElement>("[data-automation-toggle]")!;
@@ -1078,9 +1079,43 @@ test("what calls from outside start is counted in calls, on its row and in its w
   const hook = automation({ id: "A4", latest: called, live: called, stats: { calls: 1428, durationMs: 55_000, tokens: 0 } });
   seedAutomations(data, listOf([hook]));
   seedOne(data, hook);
+  opened("A4");
   render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /><AutomationWindow id="A4" mode="embedded" /></TestWorkspace>);
   const counted = i18n.t("automations:runs.received", { count: 1428 });
   expect([text("[data-automation-row-stats]") ?? text('[data-automation-row="A4"]'), text("[data-automation-stats]")]).toEqual([expect.stringContaining(counted), expect.stringContaining(counted)]);
+});
+
+test("only what starts from outside is said to near its daily limit: a clock's runs are the ones it was set to", () => {
+  const data = screenData();
+  const of = (id: string, on: Version["facts"]["when"]["on"]) => {
+    const each = version({ facts: { ...version().facts, when: { on, filter: null }, limits: { ...version().facts.limits, perDay: 1 } } });
+    return automation({ id, enabled: true, latest: each, live: each, week: { ...fine.week, busiestDay: 1 } });
+  };
+  const items = [of("A40", [{ event: "schedule", before: false, where: { cron: "0 6 * * *" } }]), of("A41", [{ event: "signal", before: false, where: {} }])];
+  seedAutomations(data, listOf(items));
+  const nears = items.map(({ id }) => {
+    opened(id);
+    const { unmount } = windowOn(data, id);
+    const near = document.querySelector("[data-automation-near-limit]") !== null;
+    unmount();
+    return near;
+  });
+  expect(nears).toEqual([false, true]);
+});
+
+test("how the results reach the person is chosen in the settings", async () => {
+  const data = screenData();
+  seedAutomations(data, listOf([fine]));
+  const sent: unknown[] = [];
+  vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
+    if (path.includes("automation/result/set")) sent.push(body);
+    return new Promise(() => {});
+  });
+  opened(fine.id);
+  windowOn(data, fine.id);
+  fireEvent.click(document.querySelector("[data-automation-result-choice] [data-setting-choice]")!);
+  fireEvent.click(document.querySelector('[data-setting-pick="history"]')!);
+  await waitFor(() => expect(sent).toEqual([{ automation: fine.id, choice: "history" }]));
 });
 
 test("a paused automation says when its new version came and what it changes; each press on the switch leads to turning it on", async () => {

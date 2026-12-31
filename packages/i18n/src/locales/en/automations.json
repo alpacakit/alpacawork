@@ -30,7 +30,6 @@
     "help": {
       "auto": "Switches as soon as a new version is created. A version that cannot run yet (for example, its destination is not set) or is already waiting for your review stays pending until you switch.",
       "inherit": "Follows the project or global setting.",
-      "label": "About \"Switching to new versions\"",
       "lead": "What happens when an AI edit or an alpacawork update creates a new version.",
       "manual": "The current version keeps running until you review the changes and switch."
     },
@@ -866,7 +865,6 @@
   "results": {
     "choice": {
       "label": "How results reach you",
-      "button": "Results:",
       "urgent": "Urgent only",
       "urgentHint": "Urgent results are sent to your phone; the rest wait in the Automations tab",
       "list": "Don't notify",
