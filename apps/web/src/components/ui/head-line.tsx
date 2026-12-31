@@ -28,7 +28,7 @@ const underEdge = (bar: HTMLElement | null) => {
 export function HeadLined({ marks, column, children }: { marks?: ReactNode; column: string; children: ReactNode }) {
   const [place, setPlace] = useState<HTMLElement | null>(null);
   const scoped = useHeadScoped(), barred = !!marks && !scoped;
-  const shown = marks && <div data-head-marks className={cn("flex flex-none items-center", HEAD_MARK_GAP)}>{marks}</div>;
+  const shown = marks && <div data-head-marks className={cn("flex flex-none items-center", barred && "-me-(--hang)", HEAD_MARK_GAP)}>{marks}</div>;
   const bar = useComposedRefs<HTMLDivElement>(measureScrollGutter, underEdge);
   return <LineContext value={barred ? place : undefined}>
     {barred ? <div ref={bar} data-head-line-bar className="flex-none overflow-hidden border-b border-transparent pt-1 scroll-gutter data-scrolled:border-line">
