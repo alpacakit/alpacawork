@@ -116,7 +116,9 @@ alpacawork 会在你登录电脑时自动启动。要自己操作时，在终端
    rm -rf ~/alpacawork
    ```
 
-第 2 步还会删除设置文件、API 密钥文件，以及 alpacawork 自带的技能。在初始设置或“设置”中安装的其他技能会保留（[agent-browser 和 agent-desktop 的卸载方法](browser-and-desktop.md#卸载)）。
+6. 如果在初始设置或“设置”中勾选过“让 AI 操作浏览器”或“让 AI 操作电脑上的应用”，并且也不再需要，请按照[卸载方法](browser-and-desktop.md#卸载)删除。alpacawork 之外的 AI 智能体也能使用它们，所以不会一并删除。如果某一行提示找不到 `npm`，可以跳过。
+
+第 2 步还会删除设置文件、API 密钥文件，以及在初始设置或“设置”中安装的其他技能。
 
 ## 数据存放位置与向外发送的内容
 

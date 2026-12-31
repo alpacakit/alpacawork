@@ -116,7 +116,9 @@ Sigue estos pasos en orden en el PC del que quieras quitar alpacawork.
    rm -rf ~/alpacawork
    ```
 
-El paso 2 también elimina los archivos de configuración y de claves de API, y las skills que vienen con alpacawork. Las demás skills instaladas desde la configuración inicial o desde Configuración se conservan ([cómo quitar agent-browser y agent-desktop](browser-and-desktop.md#quitar)).
+6. Si en la configuración inicial o en Configuración marcaste “Dejar que la IA maneje el navegador” o “Dejar que la IA maneje apps del PC” y tampoco los necesitas, quítalos como se indica en [Quitar](browser-and-desktop.md#quitar). Se conservan porque también pueden usarlos agentes de IA fuera de alpacawork. Si una línea falla porque no se encuentra `npm`, omítela.
+
+El paso 2 también elimina los archivos de configuración y de claves de API, y todas las demás skills instaladas desde la configuración inicial o desde Configuración.
 
 ## Dónde se guardan los datos y qué se envía fuera
 
