@@ -632,8 +632,7 @@
         "showInHistory": "Show this turn in History"
       },
       "taskOnly": "Task only",
-      "taskOnlyBadge": "Task only",
-      "back": "All checks"
+      "taskOnlyBadge": "Task only"
     },
     "close": "Close",
     "columns": {

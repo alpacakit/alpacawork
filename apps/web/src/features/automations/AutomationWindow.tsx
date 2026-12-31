@@ -5,6 +5,7 @@ import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { ChangeReasonDialog } from "@/components/settings/ChangeReasonDialog";
 import { ChangeReasonField, changeReasonText } from "@/components/settings/ChangeReasonField";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
+import { HeadLine, HeadLined } from "@/components/ui/head-line";
 import { Icon } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
 import { NativeSelect } from "@/components/ui/native-select";
@@ -22,6 +23,7 @@ import { inlineNodes, nodeWords } from "@/domain/markdown";
 import { groupOf } from "@/domain/automations";
 import { useStayWhileSending } from "@/lib/close-on-back";
 import { useGivenUp } from "@/lib/line-room";
+import { navigate } from "@/lib/history";
 import { cn } from "@/lib/utils";
 import { syncScrolled, watchScrollEdge } from "@/lib/scroll-edge";
 import { useProjects } from "@/data/queries";
@@ -54,7 +56,7 @@ import { TryDialog } from "./TryDialog";
 import { Fact, IntentLine } from "./RunParts";
 import { automationPanes, automationResults, type AutomationPane, type AutomationView } from "./place";
 import { localDay, type Result, type ResultFilter } from "./results";
-import { InsertAutomation, RunBar } from "./RunBar";
+import { InsertAutomation, RunSteps } from "./RunMarks";
 import { RunPages } from "./RunPage";
 import { ResultFilters, resultView, RunResults } from "./RunResults";
 import { missingDestination, type Automation, type Doc, type Version } from "./shape";
@@ -78,10 +80,14 @@ import { HEAD_ROW, ENTRY_ROW } from "@/components/ui/reading";
 import { ringAsked } from "@/lib/asked-ring";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 
-/** `tab`: what the tab it stands in shows of it. `headed`: with the window's own head, for a tab without a bar over it. */
-export function AutomationWindow({ id, mode, tab, onDeleted }: {
+/**
+ * `tab`: what the tab it stands in shows of it. `headed`: with the window's own head. `gear`: the way on to all the
+ * automations, among the marks of a tab.
+ */
+export function AutomationWindow({ id, mode, tab, gear, onDeleted }: {
   id: string; mode: ReaderMode;
   tab?: { view: AutomationView; show: (view: AutomationView) => void; headed?: boolean };
+  gear?: ReactNode;
   onDeleted?: () => void;
 }) {
   const { t } = useTranslation("automations");
@@ -115,29 +121,33 @@ export function AutomationWindow({ id, mode, tab, onDeleted }: {
     onKeyDown={sheet?.whole ? event => keepFocusInside(event, event.currentTarget) : undefined}
     className={cn("pane-side", inTab ? "flex min-h-0 flex-1 flex-col text-ink" : readerBox(mode))}>
     {!inTab && <StandingGrip />}
-    {/* Beside a task, the tab's own bar stands above and the number stands with the status, so the name comes first. */}
+    {/* Beside a task, the tab says whose it is and the number stands with the status, so the name comes first. */}
     {!beside && <header ref={header} {...(!inTab ? sheet?.grip : undefined)} className={`${readerHeadBox(mode)} @container/reader border-transparent data-scrolled:border-line`}>
       <div className={`-mr-3 flex min-w-0 items-center overflow-x-clip pr-3 text-xs text-muted ${HEAD_MARK_GAP}`}>
-        {view.run !== undefined ? <div className="min-w-0 flex-1"><RunBar id={id} name={known?.name} run={view.run} show={show} onBack={inTab ? () => show(automationResults) : closeAutomationRun} /></div> : <>
-          <span data-automation-id className={`flex min-w-0 flex-1 items-center gap-1.5 font-medium text-ink tabular-nums ${HEAD_ROW}`}>
-            <AutomationNumber id={id} automation={known} />
-          </span>
-          {navigation.ids.includes(id) && <span className={`flex flex-none items-center ${HEAD_ROW}`}>
-            <ListPager id={id} navigation={navigation} labels={{ previous: t("window.previous"), next: t("window.next") }} />
-          </span>}
-        </>}
+        <span data-automation-id className={`flex min-w-0 flex-1 items-center gap-1.5 font-medium text-ink tabular-nums ${HEAD_ROW}`}>
+          <AutomationNumber id={id} automation={known} />
+        </span>
+        {(view.run !== undefined || navigation.ids.includes(id)) && <span className={`flex flex-none items-center ${HEAD_MARK_GAP} ${HEAD_ROW}`}>
+          {view.run !== undefined ? <RunSteps id={id} run={view.run} show={show} />
+            : <ListPager id={id} navigation={navigation} labels={{ previous: t("window.previous"), next: t("window.next") }} />}
+        </span>}
         {!inTab && <FrameButtons />}
       </div>
     </header>}
+    <HeadLined column={COLUMN.body} marks={beside && <>
+      {view.run !== undefined && <><RunSteps id={id} run={view.run} show={show} /><InsertAutomation id={id} name={known?.name} /></>}{gear}
+    </>}>
     <div ref={scroller} data-automation-content data-reader-content data-sheet-scroll className="min-h-0 flex-1 overflow-auto pt-0 pb-(--foot-gap) scroll-gutter [overflow-wrap:anywhere]">
       {/* The head goes on at once, and its pager with it; what is read stays the former's until the next is whole. */}
       <OpenedPlace id={id} within="automation" waiting={<RegionSkeleton shape="reports" />} onShown={() => { if (content.current) content.current.scrollTop = 0; }}>
-        {automation ? <Opened key={automation.id} automation={automation} view={view} show={show} inTab={beside} onDeleted={onDeleted} />
+        {automation ? <Opened key={automation.id} automation={automation} view={view} show={show} inTab={beside}
+          onResults={inTab ? () => navigate(() => show(automationResults), { write: "close" }) : closeAutomationRun} onDeleted={onDeleted} />
           : read.error ? <ReadFailure size="pane" what={t("window.failed", { id })} error={read.error} retry={() => read.refetch()} />
           : <RegionSkeleton shape="reports" />}
       </OpenedPlace>
         <SheetScrollRoom />
     </div>
+    </HeadLined>
   </aside>;
 }
 
@@ -152,8 +162,10 @@ function AutomationNumber({ id, automation }: { id: string; automation: Pick<Aut
   </>;
 }
 
-function Opened({ automation, view, show, inTab, onDeleted }: {
-  automation: Automation; view: AutomationView; show: (view: AutomationView) => void; inTab: boolean; onDeleted?: () => void;
+function Opened({ automation, view, show, inTab, onResults, onDeleted }: {
+  automation: Automation; view: AutomationView; show: (view: AutomationView) => void; inTab: boolean;
+  /** From a run to all the results. */
+  onResults: () => void; onDeleted?: () => void;
 }) {
   const { pane, run } = view;
   const setPane = (next: AutomationPane) => show({ pane: next });
@@ -210,10 +222,10 @@ function Opened({ automation, view, show, inTab, onDeleted }: {
     onRead={failedRun?.run ? () => show({ pane: "log", run: failedRun.run! }) : pane === "log" ? undefined : () => setPane("log")} />;
   const awaitingBand = !beforeOn && automation.awaitingEnable && automation.live && <AwaitingBand automation={automation} live={automation.live} onRead={read} />;
   return <div ref={frame}><OpenedPlace id={run === undefined ? "results" : `run:${run}`} within={automation.id} onShown={onShown}>
-    {run !== undefined ? <RunPages automation={automation} number={run} show={show} /> : <>
+    {run !== undefined ? <RunPages automation={automation} number={run} show={show} numbered={!inTab} onResults={onResults} /> : <>
       <div data-head-title className={`relative mb-3 border-b border-line pb-1 ${COLUMN.title}`}>
-        {/* On a phone, the sheet a tab opens in is headed by the name already. */}
-        <div className={inTab ? "pt-3 narrow:hidden" : undefined}><ReaderTitle id={automation.id} title={automation.name} titleRef={title} /></div>
+        {/* A tab without a bar over it is a phone's, whose sheet is headed by the name already. */}
+        <HeadLine className={inTab ? "hidden" : undefined}><ReaderTitle id={automation.id} title={automation.name} titleRef={title} /></HeadLine>
         <StartsLine automation={automation} />
         <AutomationMetaTags automation={automation} numbered={inTab} draft={draft} onRead={read} onTry={() => setTrying(true)}
           banded={beforeOn || !!automation.live} />

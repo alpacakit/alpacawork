@@ -71,7 +71,7 @@ const runTab = (data: ReturnType<typeof screenData>) => render(<TestWorkspace da
 const pressed = (selector: string) => fireEvent.click(document.querySelector(selector)!);
 const text = (selector: string) => document.querySelector(selector)?.textContent;
 
-test("a run says what it left, what started it and why it went on, and its bar leads to its automation", () => {
+test("a run says what it left, what started it and why it went on, and its automation's name leads to its results", () => {
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   seedRun(data);
   runTab(data);
@@ -82,14 +82,13 @@ test("a run says what it left, what started it and why it went on, and its bar l
   pressed("[data-run-record] button");
   for (const said of ["Register the guidance", "Please register the reusable check.", "reusable guidance found", "haiku(low)"]) expect(page.textContent).toContain(said);
   expect(text("[data-run-number]")).toBe("Run #42");
-  // A phone has no room for the number beside the way back: it stands over the name there.
-  expect(text("[data-detail-back]")).toBe("Run #42Register reusable guidance");
-  pressed("[data-detail-back]");
+  expect(text("[data-run-automation]")).toBe("Register reusable guidance");
+  pressed("[data-run-automation]");
   expect(document.querySelector("[data-run-page]")).toBeNull();
   expect(document.querySelector('[data-automation-pane="log"]')?.getAttribute("aria-current")).toBe("page");
 });
 
-test("the bar steps to the run after or before, as the server names them", () => {
+test("the window steps to the run after or before, as the server names them", () => {
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   seedRun(data);
   seedRunWhole(data, runWhole(run(43, { automationId: "A1", state: "failed", summary: null, reasonKind: "program_failed", reasonText: "boom" }), { older: 42 }));

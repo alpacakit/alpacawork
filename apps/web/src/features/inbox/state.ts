@@ -7,7 +7,7 @@ import { deliverableViewOf, viewerAddress, type CheckCatalogView, type Deliverab
 import { openAnalysis } from "@/features/analysis/open";
 import { automationListAddress, automationResults, type AutomationView } from "@/features/automations/place";
 import { leaveCalendarAt, openAutomation, placeLeft, showAutomationsFace, showAutomationsTab, type SoughtRun } from "@/features/automations/open";
-import { openChangeHistory } from "@/features/change-history/open";
+import { openChangeHistory, returnToChangeList } from "@/features/change-history/open";
 import { changeHistoryAddress, changeListAddress, isPartOfHistory, type ChangeHistoryPlace } from "@/features/change-history/place";
 import { CHANGES_TAB, groupTabPlace, updateTabFilters, type ChangesContent } from "@/features/change-history/tab-places";
 import { dismissSearch } from "@/features/chrome/search-ref";
@@ -429,7 +429,7 @@ export function pickInboxTarget(target: InboxNavTarget) {
     return;
   }
   if (target === "changes") {
-    openChangeHistory();
+    returnToChangeList();
     return;
   }
   const narrow = isNarrow(), away = faceOf(useViewStore.getState()) !== "use";

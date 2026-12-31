@@ -8,7 +8,7 @@ import { analysisViewSurface } from "@/features/analysis/lazy";
 import { openAnalysis } from "@/features/analysis/open";
 import { analysisSurfaces } from "@/features/analysis/place";
 import { changeHistoryFaceSurface } from "@/features/change-history/lazy";
-import { openChangeHistory } from "@/features/change-history/open";
+import { openChangeHistory, returnToChangeList } from "@/features/change-history/open";
 import { returnToTasks } from "@/features/inbox/task-face";
 
 /**
@@ -32,6 +32,7 @@ export function FaceSwitch({ className, onChose }: { className?: string; onChose
     // Analysis pressed while something is open over it (a list, the card, a tab beside it, a task): they close as × closes them.
     else if (face === "analysis" && (analysisSurfaces(analysis).length || beside || currentReader().address)) closeAnalysisLayer(0);
     else if (beside) closeBeside();
+    else if (changes) returnToChangeList();
     onChose?.();
   };
   // On a phone the faces sit closer, so they stay whole beside the name in a longer language too.

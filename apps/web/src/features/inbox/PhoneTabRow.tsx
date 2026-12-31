@@ -10,7 +10,7 @@ import { useChangeGroups } from "@/features/change-history/data";
 import { cn } from "@/lib/utils";
 import { AddTabRows, isAddedTab, sameRow } from "./AddTab";
 import { formatBadgeCount } from "./badge-count";
-import { activatePhoneTab, closePhoneTab, placedTab, standsInRow, usePhoneTabs } from "./phone-tabs";
+import { activatePhoneTab, closePhoneTab, placedTab, pressPhoneTab, standsInRow, usePhoneTabs } from "./phone-tabs";
 import { addInboxTab } from "./state";
 import type { InboxTab } from "./tab-kinds";
 import { usePresentedTab, type useTabPresentation } from "./TaskTabs";
@@ -104,7 +104,7 @@ function PhonePlace({ task, tab, shown, describe, tabProps }: {
         <div aria-hidden="true" className={MENU_GROUP}>{t("inbox.tabs.opened")}</div>
         {opened.map(item => <OtherTab key={item.id} task={task} tab={item} current={item.id === shown?.id} describe={describe} onDone={close} onClose={closeTab} />)}
       </div>}
-      <AddTabRows task={task} without={standsInRow} shown={shown} onDone={close} end={(row, name) => {
+      <AddTabRows task={task} without={standsInRow} shown={shown} onShown={() => shown && pressPhoneTab(task, shown, true)} onDone={close} end={(row, name) => {
         const tab = tabs.find(item => sameRow(row, item));
         return tab && <CloseTab name={name} onClose={() => closeTab(tab.id)} />;
       }} />
@@ -139,7 +139,7 @@ function OtherTab({ task, tab, current, describe, onDone, onClose }: {
   const { name, icon } = usePresentedTab(tab, describe);
   return <div className="flex items-center">
     <button type="button" data-phone-other-tab={tab.kind} aria-current={current ? "page" : undefined} className={cn(menuRow(current), "min-w-0 flex-1")}
-      onClick={() => { onDone(); activatePhoneTab(task, tab.id); }}>
+      onClick={() => { onDone(); pressPhoneTab(task, tab, current); }}>
       <Icon name={icon} className="size-4 flex-none text-muted" />
       <span className="min-w-0 truncate">{name}</span>
     </button>
