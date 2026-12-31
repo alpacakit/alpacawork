@@ -128,7 +128,7 @@ const es = {
   network: 'Comprueba tu conexión a internet e inténtalo de nuevo.',
   disk: 'Libera espacio en este PC e inténtalo de nuevo.',
   other: 'Inténtalo de nuevo. Puedes ver los detalles en el registro.',
-  stopped: 'alpacawork está detenido en este PC. Ejecuta «alpacawork start» en un terminal. Se abrirá aquí cuando se inicie.',
+  stopped: 'alpacawork está detenido en este PC. Ejecuta «alpacawork start» en una terminal. Se abrirá aquí cuando se inicie.',
   unsupported: 'No se puede ejecutar la IA en este PC',
   unsupportedHint: 'Con la configuración actual de este PC, no se puede ejecutar la IA aquí. Aun así, puedes conectar con la IA de otro PC.',
   log: 'Ver registro',

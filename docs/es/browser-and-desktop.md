@@ -45,7 +45,7 @@ Una vez instaladas, pide las cosas como siempre. La IA usa una skill cuando el t
 
 ## Quitar
 
-Desinstalar alpacawork no quita estas dos. Para quitar solo la skill, abre sus detalles en Configuración → Skills recomendadas y pulsa «Quitar». Para quitar también el comando, ejecuta sus líneas en una terminal.
+Desinstalar alpacawork no quita estas dos. Para quitar solo la skill, abre sus detalles en Configuración → Skills recomendadas y pulsa “Quitar”. Para quitar también el comando, ejecuta sus líneas en una terminal.
 
 ```sh
 # agent-browser
