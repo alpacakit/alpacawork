@@ -20,7 +20,7 @@ export function readWorkspaceProjection(root: string): Promise<Pick<ProjectionRe
 export function readWorkspaceProjection<T>(root: string, read: (projection: ProjectionReads) => T): Promise<Awaited<T>>;
 export async function readWorkspaceProjection<T>(root: string, read?: (projection: ProjectionReads) => T) {
   const owner = new ProjectionOwner({ root, generation: 'synthetic-projection', log: new ChangeLog(), locations: () => ({}),
-    personal: async () => ({ person: { settings: null, notices: null, snippets: null, coordinator: null },
+    personal: async () => ({ person: { settings: null, notices: null, snippets: null, practice: null, coordinator: null },
       presence: { state: 'away', until: null }, host: null, coordinatorWork: null }), published: () => {} });
   try {
     await owner.start();

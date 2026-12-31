@@ -98,6 +98,8 @@ export type WorkspaceInfo = {
    * running): what the screen shows and narrows to.
    */
   projects: ProjectedIndexDTO["projects"];
+  /** The practice project (FirstRun), whether or not it is among `projects`. */
+  practice: string | null;
   /** limits.attachment_mib in bytes. */
   attachmentBytes: number;
   presence: ProjectedIndexDTO["presence"];

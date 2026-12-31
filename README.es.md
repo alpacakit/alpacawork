@@ -100,7 +100,7 @@ La app de escritorio abre alpacawork en su propia ventana. Si alpacawork aún no
      ```
 
 4. Elige en qué PC se ejecuta la IA.
-   - En este PC: elige **Ejecutar la IA en este PC**. Cuando se abra la pantalla de configuración inicial, continúa desde [Elegir el proyecto](docs/es/getting-started.md#3-elegir-el-proyecto) en la guía de primeros pasos.
+   - En este PC: elige **Ejecutar la IA en este PC**. Cuando se abra la pantalla de configuración inicial, continúa desde [Completar la configuración](docs/es/getting-started.md#3-completar-la-configuración) en la guía de primeros pasos.
    - En otro PC: sigue [Ejecutar la IA en otro PC](docs/es/server.md) para preparar ese PC y conectarte a él.
 
 Para quitar alpacawork, la app o su configuración, consulta [Desinstalar](docs/es/manage.md#desinstalar).

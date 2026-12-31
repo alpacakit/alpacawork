@@ -8,11 +8,9 @@
       "check": "No se pudieron comprobar los agentes de este PC.",
       "save": "No se pudo guardar la configuración de los agentes."
     },
-    "first": "IA predeterminada",
-    "firstHint": "Esta IA se usa tanto cuando hablas en el cuadro de texto como cuando se trabaja en las tareas. Puedes cambiarla más tarde en la configuración.",
     "found": "Instalado. Funciona con sesión o clave de API",
     "how": "Ejecuta este comando en una terminal y sigue las indicaciones para iniciar sesión.",
-    "lead": "alpacawork encarga el trabajo a los agentes de IA que ya hay en este PC, como Claude Code y Codex. Los que actives serán las opciones al elegir a quién pedírselo.",
+    "lead": "Los agentes de IA que ya hay en este PC, como Claude Code y Codex, trabajan en tus tareas. Activa los que quieras usar.",
     "missing": "No se encontró el comando {{command}}. Instálalo para usar este agente",
     "noneOn": "Activa al menos un agente.",
     "noneOnTitle": "No hay ningún agente activado",
@@ -50,19 +48,10 @@
     "lead": "Elige el idioma y el tema de alpacawork.",
     "title": "Idioma y tema"
   },
+  "finish": "Finalizar configuración",
+  "finishFailed": "No se pudo finalizar la configuración.",
   "language": "Idioma de la interfaz",
   "next": "Siguiente",
-  "project": {
-    "cwdHint": "Si eliges un repositorio que ya tienes, la IA trabaja ahí. Si solo quieres probar, puedes dejar este campo vacío (se usa {{path}}).",
-    "failed": "No se pudo finalizar la configuración. Vuelve a intentarlo.",
-    "finish": "Finalizar configuración",
-    "gone": "El proyecto creado durante la configuración ya no existe. Finaliza la configuración y luego crea un proyecto desde el menú de proyectos.",
-    "lead": "Un proyecto agrupa tus tareas. Puedes filtrar las tareas por proyecto y escribir instrucciones solo para él en la política del proyecto. Puedes cambiarlo o eliminarlo más adelante.",
-    "offline": "Estás sin conexión. Podrás finalizar la configuración cuando vuelvas a tener conexión.",
-    "policyNote": "Escribe aquí las reglas de este proyecto. Puedes dejarlo vacío.",
-    "reread": "Cargar lo más reciente",
-    "title": "Primer proyecto"
-  },
   "recommended": "Recomendada",
   "skills": {
     "done_one": "Se instaló {{count}} skill",
@@ -119,7 +108,7 @@
       "timeout": "La instalación superó el tiempo de espera. Vuelve a intentarlo.",
       "unreachable": "No se pudo acceder al origen de la descarga. Comprueba tu conexión de red y vuelve a intentarlo."
     },
-    "skip": "Continuar sin instalar",
+    "skip": "Finalizar sin instalar",
     "title": "Skills para instalar",
     "where": "Se instalan en {{place}} y también se aplican cuando usas Claude Code, Codex u otros agentes fuera de alpacawork."
   },
@@ -128,7 +117,6 @@
     "display": "Pantalla",
     "label": "Pasos de la configuración",
     "of": "Paso {{at}} de {{total}}",
-    "project": "Proyecto",
     "skills": "Skills"
   },
   "theme": "Tema",

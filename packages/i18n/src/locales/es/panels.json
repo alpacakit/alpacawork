@@ -173,8 +173,7 @@
       "title": "¿Archivar «{{title}}»?"
     },
     "empty": {
-      "open": "Abrir la lista de proyectos",
-      "title": "No hay proyectos que mostrar"
+      "open": "Abrir la lista de proyectos"
     },
     "list": {
       "empty": "No hay proyectos.",
@@ -1212,7 +1211,6 @@
     "restoring": "Se volverá a v{{version}}. Guarda para aplicar el cambio.",
     "restoringEndless": "Se volverá a v{{version}} sin su fecha de fin. Guarda para aplicar el cambio.",
     "separateReasons": "Indicar un motivo por trabajo",
-    "reason": "Motivo del cambio",
     "retry": "Volver a cargar la configuración",
     "saveBlocked": "No se pudo iniciar el guardado. Comprueba el resultado del guardado anterior o el almacenamiento del navegador e inténtalo de nuevo.",
     "duplicateName": "Ya hay un trabajo con este nombre en el mismo nivel. Escribe otro nombre.",

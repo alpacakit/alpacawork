@@ -13,7 +13,7 @@
     "draftKept": "{{words}} Seu rascunho volta quando o tutorial terminar.",
     "draftAside": "Seu rascunho volta depois que você enviar isto.",
     "end": "Encerrar",
-    "example": "Esta é uma demonstração para experimentar o fluxo do alpacawork.\nQuero uma página que mostre a situação das tarefas deste projeto. Primeiro faça duas opções de visual, cada uma como uma imagem horizontal pequena com apenas três tarefas de exemplo, mostre as duas lado a lado em uma pergunta e me pergunte qual é melhor. Quando eu responder, coloque as tarefas atuais na opção escolhida e me entregue. É só para experimentar o fluxo, então faça algo simples; conferir uma vez já basta.",
+    "example": "Esta é uma demonstração para experimentar o fluxo do alpacawork.\nCrie um HTML que mostre “Hello” em duas fontes, mostre-o dentro da sua pergunta e me pergunte qual é melhor.",
     "next": "Avançar",
     "openNotifications": "Configurar notificações",
     "over": "Tutorial encerrado",
@@ -120,7 +120,20 @@
     "conflictsRequest": "Crie uma automação que, toda manhã às 9h, veja se as políticas, verificações, modelos ou automações que mudaram desde o dia anterior entram em conflito com as outras configurações. Se houver conflito, me avise.\nNão ative ainda.",
     "upkeepRequest": "Crie uma automação que, no dia 1º de cada mês às 9h, confira nos registros de análise se as automações de melhoria estão ajudando e sugira manter, corrigir ou encerrar cada uma.\nNão ative ainda.",
     "ownRequest": "Das configurações que testei em {{project}} (trechos, políticas, verificações, modelos e automações), quero escolher as que vou usar também em outros projetos.\nMostre o conteúdo de cada uma, uma por vez, e pergunte em qual projeto colocar.\nAdicione só as que eu escolher e não ative nenhuma automação ainda.",
-    "closeLook": "Fechar e seguir"
+    "closeLook": "Fechar e seguir",
+    "clear": {
+      "description": "As tarefas de teste também serão removidas. Você pode restaurá-lo em Configurações > Projetos. Quando fizer outro teste, um novo será criado.",
+      "failed": "Não foi possível remover o Sample Project",
+      "go": "Remover",
+      "going": "Removendo o Sample Project…",
+      "gone": "O Sample Project foi removido",
+      "keep": "Manter",
+      "pauseDescription": "Se pausar, você pode continuar o tutorial em “Como usar”. Se remover o Sample Project, as tarefas não concluídas serão interrompidas e o tutorial começará do início na próxima vez.",
+      "restoreFailed": "Não foi possível restaurar o Sample Project",
+      "stop": "Remover e encerrar",
+      "title": "Remover o Sample Project?",
+      "unused": "Você não o tinha usado. Quando fizer um teste, outro será criado."
+    }
   },
   "home": {
     "awaited": "Aguardando",
@@ -264,20 +277,19 @@
     }
   },
   "welcome": {
+    "ask": "Peça seu primeiro trabalho no campo de mensagem.",
     "lead": "Controle várias IAs em um só chat",
+    "learn": "Aprender a usar",
+    "own": "Criar meu próprio projeto",
     "picture": {
       "send": "<b>Peça</b> algo no campo de mensagem",
       "split": "<b>As IAs dividem o trabalho</b> e avançam ao mesmo tempo",
-      "listed": "<b>“{{section}}”</b> reúne perguntas e resultados",
-      "request": "Faça uma página de preços",
-      "research": "Buscar preços",
-      "write": "Escrever o texto",
-      "design": "Criar o visual",
-      "result": "A página está pronta"
+      "listed": "<b>“{{section}}”</b> reúne perguntas e resultados"
     },
+    "practice": "Você pode praticar no “Sample Project”, um projeto de teste já preparado.",
+    "sent": "Quando virar uma tarefa, aparecerá aqui.",
     "title": "Boas-vindas ao alpacawork",
     "try": "Testar com uma solicitação",
-    "tryNote": "Uma IA de verdade trabalha e consome parte do seu limite de uso.",
-    "sent": "Quando virar uma tarefa, aparecerá aqui."
+    "tryNote": "Uma IA de verdade trabalha e consome parte do seu limite de uso. Os tutoriais passo a passo abrem no PC."
   }
 }

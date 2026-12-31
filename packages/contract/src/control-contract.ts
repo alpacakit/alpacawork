@@ -581,8 +581,12 @@ const indexFields = {
   migrationVerify: z.boolean(),
   /** Tasks the latest scan could not read, kept as they were last read. */
   staleIds: z.array(taskIdSchema),
-  /** Revisions of the person's settings, read marks, snippets and coordinator conversation: a screen rereads one when it moves. */
-  person: z.object({ settings: z.string().nullable(), notices: z.string().nullable(), snippets: z.string().nullable(), coordinator: coordinatorMarkerSchema.nullable() }).strict(),
+  /**
+   * Revisions of the person's settings, read marks, snippets and coordinator conversation: a screen rereads one when it
+   * moves. `practice`: the practice project itself (FirstRun), listed or not.
+   */
+  person: z.object({ settings: z.string().nullable(), notices: z.string().nullable(), snippets: z.string().nullable(), coordinator: coordinatorMarkerSchema.nullable(),
+    practice: projectIdSchema.nullable() }).strict(),
   /** Ephemeral work from stdout; changing it does not invalidate the conversation's persistent read. */
   coordinatorWork: coordinatorWorkSchema,
   presence: z.object({ state: z.enum(['present', 'away', 'muted']), until: z.string().nullable() }).strict(),

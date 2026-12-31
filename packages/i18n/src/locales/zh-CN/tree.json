@@ -13,7 +13,7 @@
     "draftKept": "{{words}}没写完的内容会在教程结束后恢复。",
     "draftAside": "没写完的内容会在发送这条之后恢复。",
     "end": "结束",
-    "example": "这是体验 alpacawork 完整流程的演示。\n我想做一个页面，展示这个项目里各任务的情况。请先做两种样式，各用一张横向小图展示，只放 3 个示例任务，并排放在提问里，问我哪一种更好。我回答后，把现在的任务放进我选的样式里交给我。只是为了体验流程，做得简单些就好，核对一次就够了。",
+    "example": "这是体验 alpacawork 完整流程的演示。\n请制作一个用两种字体显示 \"Hello\" 的 HTML，在提问中展示出来，再问我哪一种更好。",
     "next": "下一步",
     "openNotifications": "打开通知设置",
     "over": "教程结束了",
@@ -120,7 +120,20 @@
     "conflictsRequest": "请做一个自动化，每天早上 9 点检查前一天以来有变动的准则、检查、模型和自动化，是否与其他设置冲突。有冲突时请通知我。\n先不要启用。",
     "upkeepRequest": "请做一个自动化，每月 1 日早上 9 点根据分析记录，确认用于改进的自动化是否有用，并建议继续、修改还是停用。\n先不要启用。",
     "ownRequest": "在 {{project}} 里试过的设置（快捷短语、准则、检查、模型、自动化）中，我想选出其他项目也要用的。\n请逐个给我看内容，并问我要放进哪个项目。\n请只加入我选中的，自动化先不要启用。",
-    "closeLook": "关闭并继续"
+    "closeLook": "关闭并继续",
+    "clear": {
+      "description": "试做的任务也会一并移除。可以在设置的“项目”中恢复。下次再试用时，会自动准备新的。",
+      "failed": "无法移除 Sample Project",
+      "go": "移除",
+      "going": "正在移除 Sample Project…",
+      "gone": "已移除 Sample Project",
+      "keep": "保留",
+      "pauseDescription": "暂停后，可以随时从“使用方法”继续。移除 Sample Project 后，未完成的任务会停止，下次将从头开始。",
+      "restoreFailed": "无法恢复 Sample Project",
+      "stop": "移除并结束",
+      "title": "要移除 Sample Project 吗？",
+      "unused": "因为没有使用过。试用时，会自动准备新的。"
+    }
   },
   "home": {
     "awaited": "等待中",
@@ -241,20 +254,19 @@
     }
   },
   "welcome": {
+    "ask": "在输入框里委托第一件工作吧。",
     "lead": "在一个聊天里，操控多个 AI",
+    "learn": "学习使用方法",
+    "own": "创建自己的项目",
     "picture": {
       "send": "在输入框里<b>委托</b>",
       "split": "<b>多个 AI 分工</b>，同时推进",
-      "listed": "提问和结果会送到<b>“{{section}}”</b>",
-      "request": "做一个价格页面",
-      "research": "查价格",
-      "write": "写文字",
-      "design": "设计外观",
-      "result": "页面做好了"
+      "listed": "提问和结果会送到<b>“{{section}}”</b>"
     },
+    "practice": "可以在准备好的练习项目“Sample Project”中试用。",
+    "sent": "成为任务后，会列在这里。",
     "title": "欢迎使用 alpacawork",
     "try": "试着委托一件事",
-    "tryNote": "真实的 AI 会开始工作，并消耗你当前套餐的用量。",
-    "sent": "成为任务后，会列在这里。"
+    "tryNote": "真实的 AI 会开始工作，并消耗你当前套餐的用量。分步教程可在电脑上打开。"
   }
 }

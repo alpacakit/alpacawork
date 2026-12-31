@@ -24,11 +24,12 @@ const stageOf = (id: string) => guideStage(GUIDES.find(guide => guide.id === id)
 const at = (selector: string) => document.querySelector<HTMLElement>(selector);
 const press = (selector: string) => fireEvent.click(at(selector)!);
 const Open = () => { const state = useCourse(); return state && <Course state={state} />; };
-const sample = (...others: string[]) =>
-  screenData(tree({ tasks: [SAMPLE_PROJECT_NAME, ...others].map((title, index) => project({ id: `P${index + 1}00`, title })) }));
+const sampleTree = (...others: string[]) =>
+  tree({ tasks: [SAMPLE_PROJECT_NAME, ...others].map((title, index) => project({ id: `P${index + 1}00`, title })) });
+const sample = (...others: string[]) => screenData(sampleTree(...others));
 
 beforeAll(() => startI18n());
-beforeEach(() => { queryClient.clear(); receiveFullIndex(queryClient, indexOf(tree())); });
+beforeEach(() => { queryClient.clear(); receiveFullIndex(queryClient, indexOf(sampleTree())); });
 afterEach(() => {
   cleanup();
   howItWorksShown.set(true);

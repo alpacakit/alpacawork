@@ -158,6 +158,13 @@ export function webConfig(optimized = true): UserConfig {
       author: 'opencode',
       repository: 'https://github.com/anomalyco/opencode',
       texts: [{ file: 'LICENSE', text: readFileSync(new URL('./licenses/opencode.txt', import.meta.url), 'utf8').trim() }],
+    }, {
+      name: 'Noto Sans CJK (the welcome\'s words and the name beside the icon)',
+      version: '2.004',
+      license: 'OFL-1.1',
+      author: 'Adobe',
+      repository: 'https://github.com/notofonts/noto-cjk',
+      texts: [{ file: 'LICENSE', text: readFileSync(new URL('./licenses/noto-cjk.txt', import.meta.url), 'utf8').trim() }],
     }],
   });
   return {

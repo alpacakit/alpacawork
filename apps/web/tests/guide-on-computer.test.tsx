@@ -8,6 +8,7 @@ import { askApartFromGuides, pauseGuide, guideStage, startGuide } from "../src/f
 import { draftDocument, emptyDocument, serialize, textDocument } from "../src/features/coordinator/editor/document";
 import { inputSetAside } from "../src/features/coordinator/editor/draft";
 import { draftKey, useDraftStore } from "../src/features/forms/draft-store";
+import { useClearAsk } from "../src/features/guide/clear-practice";
 import { useGuideRows } from "../src/features/guide/learn";
 import { FIRST_GUIDE, firstRequest, GUIDES } from "../src/features/guide/guides";
 import { courseState, openCourse, type CourseState } from "../src/features/course/course-state";
@@ -29,9 +30,9 @@ test("at a phone's width the guide shows no balloon and keeps its stage for a co
   const original = window.matchMedia;
   vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...original(query), matches: query === NARROW_QUERY }));
   const going = { stage: "started", at: 1, seen: [] } as const;
-  render(<TestWorkspace><Welcome /><GuideHost /></TestWorkspace>);
-  expect(document.querySelector("[data-welcome-try]")).toBeNull();
-  // The guide begins (on a new person's first look) while the welcome stands.
+  render(<TestWorkspace data={practice()}><Welcome /><GuideHost /></TestWorkspace>);
+  expect(document.querySelector("[data-welcome-try]")).not.toBeNull();
+  expect(guideStage(FIRST_GUIDE).get()).toBeNull();
   act(() => guideStage(FIRST_GUIDE).set(going));
   expect(document.querySelector("[data-guide-balloon]")).toBeNull();
   expect(document.querySelector("[data-welcome-try]")).not.toBeNull();
@@ -39,6 +40,25 @@ test("at a phone's width the guide shows no balloon and keeps its stage for a co
   // What to try next opens a lesson, which a phone's width has no room for: nothing is offered there.
   act(() => { guideStage(FIRST_GUIDE).set({ stage: "done" }); guideStage(GUIDES.find(guide => guide.id === "policy")!).set({ stage: "done", read: true }); });
   expect(document.querySelector("[data-next-steps]")).toBeNull();
+});
+
+test("on a computer nothing starts by itself: the welcome offers the walkthrough, and their own project until there is one", () => {
+  const { rerender } = render(<TestWorkspace data={practice()}><Welcome /><GuideHost /></TestWorkspace>);
+  expect([...GUIDES].filter(guide => guideStage(guide).get())).toEqual([]);
+  expect(document.querySelector("[data-welcome-own]")).not.toBeNull();
+  act(() => document.querySelector<HTMLElement>("[data-welcome-learn]")!.click());
+  expect(guideStage(FIRST_GUIDE).get()).toMatchObject({ stage: "started" });
+  expect(useViewStore.getState().project).toBe("P100");
+  // While it goes on its own balloon says what to press.
+  expect(document.querySelector("[data-welcome-learn], [data-welcome-own], [data-welcome-note]")).toBeNull();
+  act(() => { guideStage(FIRST_GUIDE).set(null); useViewStore.getState().setProject(null); });
+  // With a project of their own, only where to ask; in the practice project the walkthrough still.
+  rerender(<TestWorkspace data={screenData(tree({ tasks: [project({ id: "P100", title: SAMPLE_PROJECT_NAME }), project({ id: "P2", title: "Mine" })] }))}><Welcome /><GuideHost /></TestWorkspace>);
+  expect(document.querySelector("[data-welcome-learn], [data-welcome-own]")).toBeNull();
+  expect(document.querySelector("[data-welcome-note]")).not.toBeNull();
+  act(() => useViewStore.getState().setProject("P100"));
+  expect(document.querySelector("[data-welcome-learn]")).not.toBeNull();
+  expect(document.querySelector("[data-welcome-own]")).toBeNull();
 });
 
 test("on a phone, where the first request's guide is not shown, a Task finished in the practice project since it began clears it", async () => {
@@ -57,6 +77,7 @@ test("on a phone, where the first request's guide is not shown, a Task finished 
   expect([await stageAfter(Date.now()), await stageAfter(null)]).toEqual(["started", undefined]);
   // Nor is the person's own work, finished in another project meanwhile.
   expect(await stageAfter(1, "P1")).toBe("started");
+  expect(useClearAsk.getState().open).toBe(false);
   expect(await stageAfter(1)).toBe("done");
   expect(guideStage(FIRST_GUIDE).get()).toEqual({ stage: "done", read: true });
 });

@@ -15,7 +15,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { vi } from "vitest";
 import {
 adapterCatalog,DEFAULT_FIELDS,DEFAULT_LIMITS,DEFAULT_SCHEMA,isSystemField,eventOf,fieldCatalog,historyEventSchema,homeRowSchema,placeHome,questionSchema,userTurn,
-renderContext,type Ball,type ServerSettings,type TaskValues
+renderContext,type Ball,type ServerSettings,type TaskValues,SAMPLE_PROJECT_NAME
 } from "@alpacawork/contract";
 import {
 livePlacementOf,liveRunOf,projectedIndexSchema,controlRunSchema,controlTaskSchema,controlTreeSchema,
@@ -317,7 +317,7 @@ export function indexOf(value: Served, rev = 1, requiredPv: Partial<RequiredPvDT
     projects: listed.map(project => ({ ...project, counts: menu(project.id) })),
     profiles: value.profiles, attachmentBytes: value.attachmentBytes,
     errors: value.errors, writable: value.writable, migrationVerify: false, staleIds: [],
-    person: { settings: null, notices: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null,
+    person: { settings: null, notices: null, snippets: null, practice: listed.find(({ title }) => title === SAMPLE_PROJECT_NAME)?.id ?? null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null,
     finishedMarksPv: rev,
     counts: { children: value.children ?? {},
       closed: Object.fromEntries(scopes.map(scope => [scope, { finished: listing(scope, "done"),
@@ -450,7 +450,7 @@ export function screenData(value: Served = tree(), baseline = baselines(value.ta
     people, seed, drawing: { root: value.root, restoredAt: null as number | null },
     finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`,
     info: { root: value.root, rev: index.rev, checkpointAt: baseline.checkpoint.at, automationsVersion: index.automationsVersion, scopedSettingsRevisions: index.scopedSettingsRevisions, policyRevisions: index.policyRevisions, writable: value.writable, migrationVerify: index.migrationVerify,
-      errors: value.errors, staleIds: [] as string[], runs: index.runs, profiles: value.profiles, attachmentBytes: value.attachmentBytes, projects: index.projects,
+      errors: value.errors, staleIds: [] as string[], runs: index.runs, profiles: value.profiles, attachmentBytes: value.attachmentBytes, projects: index.projects, practice: index.person.practice,
       presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork, counts: index.counts, home: index.home } };
 }
 /**

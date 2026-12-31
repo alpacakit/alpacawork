@@ -133,7 +133,7 @@ The desktop app opens alpacawork in its own window. If alpacawork is not on this
      ```
 
 4. Choose which PC runs the AI.
-   - This PC: choose **Run AI on this PC**. When the setup screen opens, continue from [Choose a project](https://github.com/alpacakit/alpacawork/blob/main/docs/getting-started.md#3-choose-a-project) in Getting started.
+   - This PC: choose **Run AI on this PC**. When the setup screen opens, continue from [Finish the setup screen](https://github.com/alpacakit/alpacawork/blob/main/docs/getting-started.md#3-finish-the-setup-screen) in Getting started.
    - Another PC: follow [Run the AI on another PC](https://github.com/alpacakit/alpacawork/blob/main/docs/server.md) to prepare that PC and connect to it.
 
 To remove alpacawork, the app or its settings, see [Uninstall](https://github.com/alpacakit/alpacawork/blob/main/docs/manage.md#uninstall).

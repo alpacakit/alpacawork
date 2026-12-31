@@ -31,15 +31,15 @@ const words = (j, e) => ja ? j : e;
 // The demo ends in a choice: what the stand-in asks, and what its result says once the person has chosen.
 const pair = ([j, e]) => words(j, e);
 const asks = {
-  demo: { title: ['2つの案のどちらが良いですか', 'Which of the two looks do you prefer?'], question: ['どちらの見た目にしますか？', 'Which look should the page have?'],
+  demo: { title: ['フォントを選んでください', 'Choose a font'], question: ['どちらのフォントが良いですか？', 'Which font do you prefer?'],
     columns: ['| 案 | 見え方 |', '| Option | How it looks |'],
     note: ['これは代役 AI による練習です。2つとも作ったことにしています。', 'This is a synthetic AI preview. It treats both as built.'],
     options: [
-      { name: ['カード', 'Cards'], detail: ['件数が大きく見えます。', 'The counts stand out.'], recommended: ['確認待ちの件数がひと目で分かるため。', 'How many wait for you shows at a glance.'] },
-      { name: ['表', 'Table'], detail: ['題を上から順に読めます。', 'The titles read from top to bottom.'] }],
+      { name: ['明朝体', 'Classic serif'], detail: ['細い線と飾りのある、落ち着いた見え方です。', 'Thin strokes with small serifs; a calm look.'], recommended: ['見出しの「Hello」が引き立つため。', 'It makes a one-word heading stand out.'] },
+      { name: ['ゴシック体', 'Clean sans-serif'], detail: ['線の太さがそろった、すっきりした見え方です。', 'Even strokes with no serifs; a plain look.'] }],
     result: (chosen, again) => again
-      ? words(`比べられるように、「${chosen}」のページをもう1パターン作りました。`, `Made one more “${chosen}” page so you can compare.`)
-      : words(`「${chosen}」で、状況のページを作りました。`, `Made the page showing where the tasks stand, as “${chosen}”.`) },
+      ? words(`比べられるように、「${chosen}」の HTML をもう1パターン作りました。`, `Made one more “${chosen}” HTML page so you can compare.`)
+      : words(`「Hello」を「${chosen}」で表示する HTML を作りました。`, `Made the HTML page showing “Hello” in “${chosen}”.`) },
 };
 const files = join(root, 'actor-files'); mkdirSync(files, { recursive: true, mode: 0o700 });
 let serial = 0;

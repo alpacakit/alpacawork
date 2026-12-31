@@ -56,7 +56,7 @@ Run `npm install -g alpacawork` (without `sudo`). If it fails because npm's glob
 
 Run `alpacawork setup --yes --lang <tag>` yourself.
 
-- `--yes` (or `-y`) goes ahead without the confirmation in the terminal; where there is no terminal, setup stops without it. What the user decides (the agents to use, whether to send usage data, the skills, the first project) is asked on the setup screen, so do not ask about it here.
+- `--yes` (or `-y`) goes ahead without the confirmation in the terminal; where there is no terminal, setup stops without it. What the user decides (the agents to use, whether to send usage data, the skills) is asked on the setup screen, so do not ask about it here.
 - `--lang` takes the language the user writes in as a BCP 47 tag (for example `--lang ja`): a new installation uses it for the screen and for the AI's replies, so do not ask which language.
 - setup creates the data folder (`~/alpacawork`; it cannot be changed after installation), registers auto-start at login on a free port it picks, and installs the alpacawork skill to `~/.agents/skills` (linked from `~/.claude/skills` when Claude Code is present). Add `--workspace <folder>` only when the user named another data folder or existing data to use. If setup refuses because `~/alpacawork` is not empty, nothing was changed: ask the user which folder to use.
 - setup refuses, changing nothing, under `sudo`, as root, and from an agent that alpacawork itself started.
@@ -70,14 +70,14 @@ Check that `alpacawork workspace url` returns `serving`. If you installed the se
 
 For other installations, tell the user the following in one short message, as information and not as questions.
 
-- The URL of the screen, and that it is already open in their browser when setup said so. The setup screen takes them through four steps (the screen's language and theme, the agents and usage data, the skills, the first project) and explains each one, so do not explain or ask about them in the conversation.
+- The URL of the screen, and that it is already open in their browser when setup said so. The setup screen takes them through three steps (the screen's language and theme, the agents and usage data, the skills) and explains each one, so do not explain or ask about them in the conversation.
 - The URL stays the same after the browser is closed or the PC restarts: they can bookmark it, and `alpacawork workspace url` shows it again.
 - For each agent that setup reported as not signed in: the sign-in command it printed. The setup screen shows the same command, and "Check again" picks up the sign-in.
 - alpacawork can be used from a phone through a VPN, and you set that up when they ask ("Connect" below).
 - If you installed Node.js alongside another version: the `alpacawork` command is found only in a shell where the version you installed is selected. The screen works either way.
 - Whatever applies to this PC under "What only the user can do" below.
 
-From here on, act as the coordinator. Read `~/.agents/skills/alpacawork/SKILL.md`. The setup screen decides the first project's folder, policy and skills; use "What to ask first" below when the user asks you to create another project.
+From here on, act as the coordinator. Read `~/.agents/skills/alpacawork/SKILL.md`. A new installation starts with "Sample Project", an empty project for trying things out; use "What to ask first" below when the user asks you to create a project for their own work.
 
 ### What only the user can do
 
@@ -85,7 +85,7 @@ Everything else in this file is yours to do. Give the user one of these only whe
 
 | What | When |
 |---|---|
-| Choose on the setup screen: the agents to use, whether to send usage data, the skills, the first project | The first time the screen opens |
+| Choose on the setup screen: the agents to use, whether to send usage data, the skills | The first time the screen opens |
 | Say what they want done (update, connect from another device, change settings, or install on this PC as well) | alpacawork is already installed, or this PC is connected to another server (the check before step 1) |
 | Choose the data folder | setup refuses because `~/alpacawork` already holds something else (step 3) |
 | Sign in to an AI agent with its own CLI (for example `claude auth login` or `codex login`), or install one | The setup screen shows the agent as not signed in or not found, or the agent is one whose sign-in alpacawork cannot check (Grok Build, Antigravity, pi and OpenCode). For an AI used with an API key, the user writes the key into the server's environment file (["Environment variables" in Configuration](config.md#environment-variables); shell environment variables do not reach the auto-started server). Do not ask for a key in the conversation |

@@ -11,8 +11,8 @@ import { test, expect } from "./fixtures.ts";
 import type { Runtime } from "./server.ts";
 
 /**
- * A new person's way in, against the real server: the setup's four steps (language and theme, agents, skills, project), then the page
- * opening on that project with its welcome, in the same document.
+ * A new person's way in, against the real server: the setup's three steps (language and theme, agents, skills), then the page
+ * opening with its welcome, in the same document; and the practice project it comes with, kept or cleared away.
  */
 test.use({ isolated: true });
 
@@ -88,8 +88,6 @@ test("a new person goes through the setup steps and lands on the welcome of thei
     const next = setup.getByRole("button", { name: "Next", exact: true });
     await expect(next).toBeVisible();
     await expect(next).toBeDisabled();
-    // Only Codex is enabled in the saved config, so there is no first-AI choice to make room for.
-    await expect(agents.getByText("Default AI", { exact: true })).toHaveCount(0);
   } finally {
     releaseInspection();
   }
@@ -100,9 +98,6 @@ test("a new person goes through the setup steps and lands on the welcome of thei
   await expect(setup.locator("[data-setup-next]")).toBeDisabled();
   await expect(setup.locator('[data-setup-agent="grok"]')).toHaveAttribute("data-setup-agent-status", "found");
   await setup.locator('[data-setup-agent="grok"] [role=switch]').click();
-  await expect(setup.locator('[data-setup-panel="agents"]').getByRole("textbox", {
-    name: "Change reason (optional)", exact: true,
-  })).toHaveValue("");
   await expect(setup.locator("[data-setup-next]")).toBeEnabled();
   const consent = setup.locator("[data-setup-consent] input");
   if (await consent.count()) await expect(consent).toBeChecked();
@@ -123,34 +118,14 @@ test("a new person goes through the setup steps and lands on the welcome of thei
     releaseSkills();
   }
   await expect(skills.locator("[data-setup-install]")).toHaveText("Install 2 skills");
+  // The list is longer than the screen; what goes on from it stays in sight.
+  await expect(skills.locator("[data-setup-install]")).toBeInViewport({ ratio: 1 });
   for (const name of ["alpacawork-betterquality", "alpacawork-modelpickoptimizer"]) await expect(skills.locator(`[data-setup-skill="${name}"] input`)).not.toBeChecked();
   for (const name of ["alpacawork-betterreport", "alpacawork-betterdecision"]) await skills.locator(`[data-setup-skill="${name}"] input`).uncheck();
   await skills.locator('[data-setup-skill="alpacawork-betterquality"] input').check();
   await expect(skills.locator("[data-setup-install]")).toHaveText("Install 1 skill");
-  // 4 Project: known settings are visible while a save dependency is still outstanding.
-  const project = setup.locator('[data-setup-panel="project"]');
-  const releaseProject = await holdRead(page, `**/api/commands/field/get?task=${sample}`);
-  try {
-    await skills.locator("[data-setup-install]").click();
-    await expect(page.locator("[data-toast]").filter({ hasText: "Installed 1 skill" })).toBeVisible();
-    await expect(project.locator("#project-name")).toHaveValue("Sample Project");
-    await expect(project.locator("#project-name")).toBeDisabled();
-    await expect(project.locator("#project-location")).toBeDisabled();
-    await expect(project.locator("[data-folder-walk]")).toBeDisabled();
-    await expect(project.locator("#project-policy")).toBeDisabled();
-    await expect(project.locator("[data-setup-finish]")).toBeDisabled();
-    await expect(project.getByRole("button", { name: "Back", exact: true })).toBeEnabled();
-  } finally {
-    releaseProject();
-  }
-
-  await expect(project.locator("[data-setup-finish]")).toBeEnabled();
-  await expect(project.locator("#project-policy")).toHaveValue("");
-  await project.locator("#project-policy").fill("Use the repository guide.");
-  await expect(project.getByRole("textbox", { name: "Change reason (optional)", exact: true })).toHaveValue("");
-  await expect(project.locator("[data-setup-finish]")).toBeEnabled();
-  await project.locator("#project-name").fill("My project");
-  await project.locator("[data-setup-finish]").click();
+  await skills.locator("[data-setup-install]").click();
+  await expect(page.locator("[data-toast]").filter({ hasText: "Installed 1 skill" })).toBeVisible();
 
   // The page opens on the project, drawn in place: no second document, and nothing said.
   await expect(setup).toHaveCount(0);
@@ -165,8 +140,6 @@ test("a new person goes through the setup steps and lands on the welcome of thei
   expect(config.agentsText).toMatch(/^\s*grok:/m);
   const saved = await (await page.request.get(`${runtime.origin}/api/first-run`)).json();
   expect(saved.state.finishedAt).not.toBeNull();
-  const savedPolicy = await (await page.request.get(`${runtime.origin}/api/commands/policy/get?project=${sample}`)).json();
-  expect(savedPolicy.text).toBe("Use the repository guide.");
 });
 
 test("agent choices can be made while setup waits for the usage data decision", async ({ page, runtime }) => {
@@ -189,7 +162,6 @@ test("agent choices can be made while setup waits for the usage data decision", 
     await grok.click();
     await expect(agents.getByRole("status", { name: "Loading" })).toBeVisible();
     await expect(grok).toBeChecked();
-    await agents.getByRole("textbox").fill("Use the available agent");
     await expect(agents.getByRole("checkbox")).toHaveCount(0);
     await expect(next).toBeDisabled();
   } finally {
@@ -199,4 +171,53 @@ test("agent choices can be made while setup waits for the usage data decision", 
   await expect(agents.getByRole("checkbox")).toBeChecked();
   await expect(grok).toBeChecked();
   await expect(next).toBeEnabled();
+});
+
+test("on a phone, no agent's row changes its height once the check answers", async ({ page, runtime }) => {
+  await enroll(page, runtime);
+  // The words are longest for their width here.
+  await page.setViewportSize({ width: 360, height: 740 });
+  const release = await holdRead(page, "**/api/commands/config/inspect");
+  await page.goto(runtime.origin);
+  const setup = page.locator("[data-setup-screen]");
+  await setup.locator("[data-setup-language]").selectOption("ja");
+  await setup.locator("[data-setup-next]").click();
+  const rows = setup.locator("[data-setup-agent]");
+  const heights = () => rows.evaluateAll(all => all.map(row => row.getBoundingClientRect().height));
+  await expect(rows.first()).toHaveAttribute("data-setup-agent-status", "checking");
+  const checking = await heights();
+  release();
+  await expect(rows.first()).toHaveAttribute("data-setup-agent-status", "signedOut");
+  expect(await heights()).toEqual(checking);
+});
+
+test("what the keyboard reaches in a step longer than the screen is never under its buttons", async ({ page, runtime }) => {
+  await enroll(page, runtime);
+  await page.goto(runtime.origin);
+  const setup = page.locator("[data-setup-screen]");
+  await setup.locator("[data-setup-language]").selectOption("ja");
+  await setup.locator("[data-setup-next]").click();
+  await setup.locator('[data-setup-agent="grok"] [role=switch]').click();
+  await setup.locator("[data-setup-next]").click();
+  await expect(setup.locator("[data-setup-install]")).toBeVisible();
+  for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(size);
+    await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); scrollTo(0, 0); });
+    await setup.locator("[data-setup-skill] input").first().focus();
+    const hidden: string[] = [];
+    let reached = 0;
+    for (;; reached++) {
+      const at = await page.evaluate(() => {
+        const buttons = document.querySelector("[data-setup-buttons]")!, focused = document.activeElement!;
+        if (buttons.contains(focused) || focused === document.body) return null;
+        const over = focused.getBoundingClientRect().bottom - buttons.getBoundingClientRect().top;
+        return { over, name: focused.outerHTML.slice(0, 90) };
+      });
+      if (!at) break;
+      if (at.over > 0) hidden.push(`${size.width}: ${at.name} (${at.over})`);
+      await page.keyboard.press("Tab");
+    }
+    expect(reached).toBeGreaterThan(4);
+    expect(hidden).toEqual([]);
+  }
 });

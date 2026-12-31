@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { Profiler } from 'react';
 import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { parse } from 'yaml';
 import type { AgentAvailability, ServerSettings } from '@alpacawork/contract';
@@ -80,14 +79,14 @@ describe('the setup\'s agents', () => {
     const rows = startAgents(configured, { availability: { copilot: seen('ready') }, detected: { claude: seen('ready'), codex: seen('signed_out') } }, false);
     expect(rows.map(row => row.name)).toEqual(['claude', 'codex', 'copilot']);
     const on = { claude: true, copilot: true };
-    expect(firstAgentOf(usableAgents(rows, on), null)).toBe('claude');
+    expect(firstAgentOf(usableAgents(rows, on))).toBe('claude');
     expect(chosenAgents(configured, rows, on, 'claude')!.map(each => [each.name, each.enabled])).toEqual([['claude', true], ['codex', false], ['agy', false], ['grok', false], ['copilot', true], ['pi', false], ['opencode', false]]);
     // Switched off, it is saved off, so coming back to this step does not switch it on again.
     const off = chosenAgents(configured, rows, { claude: false, copilot: true }, 'copilot')!;
     expect(off.map(each => [each.name, each.enabled])).toEqual([['copilot', true], ['claude', false], ['codex', false], ['agy', false], ['grok', false], ['pi', false], ['opencode', false]]);
     // Codex signed in, or Grok installed, after that save stays behind the first agent the person chose.
     const later = startAgents(off, { availability: { copilot: seen('ready'), claude: seen('ready'), codex: seen('ready') } }, false);
-    expect(firstAgentOf(usableAgents(later, { copilot: true, codex: true }), null)).toBe('copilot');
+    expect(firstAgentOf(usableAgents(later, { copilot: true, codex: true }))).toBe('copilot');
   });
 
   it('keeps config.yaml\'s order when a listed agent\'s CLI is missing', () => {
@@ -113,12 +112,12 @@ describe('the setup\'s agents', () => {
     expect(chosenAgents(all, rows, { codex: false, claude: true }, 'claude')!.find(each => each.name === 'grok')!.enabled).toBe(false);
   });
 
-  it('starts requests on the picked agent while it is usable, else on the first usable one', () => {
+  it('starts requests on the first usable agent of the saved stack, else on the first usable one', () => {
     const rows = startAgents(agents, { availability: { codex: seen('ready'), claude: seen('ready') } }, false);
     const usable = usableAgents(rows, { codex: true, claude: true });
-    expect(firstAgentOf(usable, 'claude')).toBe('claude');
-    expect(firstAgentOf(usableAgents(rows, { codex: true, claude: false }), 'claude')).toBe('codex');
-    expect(firstAgentOf([], null)).toBeNull();
+    expect(firstAgentOf(usable, [{ agent: 'claude' }])).toBe('claude');
+    expect(firstAgentOf(usableAgents(rows, { codex: true, claude: false }), [{ agent: 'claude' }])).toBe('codex');
+    expect(firstAgentOf([])).toBeNull();
   });
 
   it('says an agent the check has no answer for is found, never signed out', () => {
@@ -141,26 +140,6 @@ it('shows the configured agent name while the inspection is still pending', () =
   const configured = screen.getByText('writing-assistant').closest('li')!;
   expect(within(configured).getByText('agents.checking').textContent).toBe('agents.checking');
   expect(screen.queryByRole('switch')).toBeNull();
-});
-
-it('keeps the first-AI choice in every committed view when the check confirms the configured agents', () => {
-  given.settings = { data: serverSettingsFixture({ agentsText: 'agents:\n  claude: {}\n  codex: {}\n  copilot: {}\n' }) };
-  given.status = { data: undefined, isPending: true };
-  const container = document.createElement('div');
-  const firstChoice = () => within(container).queryByText('agents.first', { exact: true }) !== null;
-  const commits: boolean[] = [];
-  const step = () => <TestWorkspace>
-    <Profiler id="agents" onRender={() => { commits.push(firstChoice()); }}>
-      <AgentsStep onBack={vi.fn()} onNext={vi.fn()} />
-    </Profiler>
-  </TestWorkspace>;
-  const screen = render(step(), { container });
-  expect(firstChoice()).toBe(true);
-  given.status = { data: { availability: { claude: seen('ready'), codex: seen('ready'), copilot: seen('ready') } } };
-  screen.rerender(step());
-  expect(screen.getAllByRole('radio')).toHaveLength(3);
-  expect(commits).toContain(true);
-  expect(commits).not.toContain(false);
 });
 
 describe('leaving the agents step', () => {

@@ -3,13 +3,13 @@ import { SAMPLE_PROJECT_NAME } from "@alpacawork/contract";
 import type { TFunction } from "i18next";
 import { Button } from "@/components/ui/button";
 import { Sentences } from "@/components/ui/sentences";
-import { useProjects } from "@/data/queries";
 import { useDialogStore } from "@/state/dialog-store";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
 import { saidOn, type GuideDefinition, type GuideLevel, type GuideOffer, type GuideTip } from "./guide-definition";
 import { askApartFromGuides, atLastWords, going, startGuide } from "./guide-state";
 import { GUIDES } from "./guides";
+import { useHasOwnProject, useIsPractised, usePracticeProject } from "./practice";
 import { openCourse, useCourse } from "@/features/course/course-state";
 import { useGuideScreen, useGuideStage } from "./use-guide";
 
@@ -30,15 +30,15 @@ type Offered = GuideDefinition & { offer: GuideOffer };
  */
 export function useGuideRows(before: () => void = () => {}, guides = GUIDES): LearnRow[] {
   const t = useTranslation(["chrome", "tree"]).t as TFunction;
-  const screen = useGuideScreen();
+  const screen = useGuideScreen(), practice = usePracticeProject(), practised = useIsPractised(practice);
   return guides.filter((guide): guide is Offered => !!guide.offer).map(guide => {
     const { level, name, trouble, gain, cleared, does, minutes, request, tips = [], useShown } = guide.offer;
     // The list is fixed, so these are the same hooks every render.
     const stage = useGuideStage(guide), offered = useShown?.() !== false, here = saidOn(guide, screen);
     const done = !!stage?.read;
-    // Put aside or still going, it goes on where it is; from its start only where that is asked for.
+    // Put aside or still going, it goes on where it is; from its start only where that is asked for, or it was begun in a practice project gone since.
     const over = atLastWords(guide, stage);
-    const begun = here && !!stage && stage.stage !== "done" && (stage.seen.length > 0 || !!stage.paused) && !over;
+    const begun = here && (!guide.practice || !!practice && practised) && !!stage && stage.stage !== "done" && (stage.seen.length > 0 || !!stage.paused) && !over;
     const start = (afresh?: boolean) => () => { before(); startGuide(guide.id, guides, afresh); };
     const ask = (words: (t: TFunction) => string, of?: GuideDefinition) => () => { before(); askApartFromGuides(words(t), of); };
     return { shown: offered && (here || !!request), key: guide.id, level, name: name(t), title: trouble(t), lead: (done ? cleared : gain)(t), steps: does(t), practice: !!guide.practice, minutes, done, going: !!going(stage) && !over, ending: !!going(stage) && over,
@@ -64,7 +64,7 @@ export function useNextRow(ended?: string) {
  */
 export function useOwnProject(rows: readonly LearnRow[], before: () => void = () => {}): LearnAction | null {
   const t = useTranslation(["chrome", "tree"]).t as TFunction;
-  const own = useProjects().some(project => project.title !== SAMPLE_PROJECT_NAME);
+  const own = useHasOwnProject();
   if (!rows.some(row => row.done && (!own || row.level !== "first"))) return null;
   return own ? { label: t("chrome:howItWorks.own"), run: () => { before(); askApartFromGuides(t("tree:guide.ownRequest", { project: SAMPLE_PROJECT_NAME })); } }
     : { label: t("chrome:howItWorks.ownFirst"), run: () => { before(); useDialogStore.getState().openProject(); } };

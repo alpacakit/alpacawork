@@ -4,6 +4,7 @@ import { useListPlace } from "@/data/queries";
 import { SearchResults } from "@/features/chrome/SearchResults";
 import { ListPlaceholder } from "@/features/shell/ListPlaceholder";
 import { ListScroll } from "@/features/shell/ListScroll";
+import { useWelcomeBeside, Welcome } from "@/features/tree/Welcome";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { HomeTaskList, type ListWidthTier } from "./HomeTaskList";
 
@@ -13,7 +14,7 @@ export const ListPane = memo(function ListPane({ ready, overlaid = false, altern
   alternate?: ReactNode;
   widthTier: ListWidthTier;
 }) {
-  const place = useListPlace();
+  const place = useListPlace(), beside = useWelcomeBeside();
   const project = useViewStore(state => state.project);
   const face = useViewStore(faceOf);
   const mode = useViewStore(state => state.list);
@@ -34,9 +35,9 @@ export const ListPane = memo(function ListPane({ ready, overlaid = false, altern
       <SearchResults />
     </ListScroll>
   </div>;
-  else if (place === "no-projects" || place === "welcome") content = <ListScroll overlaid={overlaid} fade={fade} data-inbox-list-scroll
+  else if (place === "welcome" && !beside) content = <ListScroll overlaid={overlaid} fade={fade} data-inbox-list-scroll
     className={overlaid ? overlaidInset : "px-2"}>
-    <ListPlaceholder place={place} />
+    <Welcome />
   </ListScroll>;
   else return <HomeTaskList mode={mode} overlaid={overlaid} widthTier={widthTier} />;
 

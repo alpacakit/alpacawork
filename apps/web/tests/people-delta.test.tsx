@@ -29,7 +29,7 @@ test('real patches preserve unrelated Run subscribers, but publish subtree Run c
   let people = indexPeople(index);
   const project = () => ({ ...mapWorkspace(index, baseline), people, finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`, drawing: { root: index.root, restoredAt: null },
     info: { root: index.root, rev: index.rev, checkpointAt: baseline.checkpoint.at, automationsVersion: index.automationsVersion, scopedSettingsRevisions: index.scopedSettingsRevisions, policyRevisions: index.policyRevisions, writable: index.writable, migrationVerify: index.migrationVerify,
-      errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles, attachmentBytes: index.attachmentBytes, projects: index.projects,
+      errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles, attachmentBytes: index.attachmentBytes, projects: index.projects, practice: index.person.practice,
       presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork, counts: index.counts, home: index.home } });
   const store = createWorkspaceStore(project());
   const taskIds = ['T1', 'T11', 'T2'] as const;

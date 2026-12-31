@@ -1,0 +1,29 @@
+/* Written by scripts/welcome-fonts.ts: Noto Sans CJK (SIL Open Font License 1.1), only the characters the welcome uses. */
+@font-face {
+  font-family: "Welcome JP";
+  font-weight: 900;
+  font-display: block;
+  src: url("./welcome-jp-900.woff2?no-inline") format("woff2");
+  unicode-range: U+0020, U+002D, U+0042, U+0054, U+0057, U+0061, U+0062, U+0063, U+0064, U+0065, U+0069, U+006B, U+006C, U+006D, U+006E, U+006F, U+0070, U+0072, U+0073, U+0074, U+0076, U+0077, U+00A0, U+3046, U+3053, U+305D, U+3078, U+3088;
+}
+@font-face {
+  font-family: "Welcome JP";
+  font-weight: 700;
+  font-display: block;
+  src: url("./welcome-jp-700.woff2?no-inline") format("woff2");
+  unicode-range: U+0020, U+0031, U+0041, U+0043, U+0049, U+0052, U+0061, U+0063, U+0064, U+0065, U+0066, U+0068, U+0069, U+006C, U+006D, U+006E, U+006F, U+0070, U+0072, U+0073, U+0074, U+0075, U+0076, U+00A0, U+00E1, U+00F3, U+3001, U+3046, U+3057, U+3064, U+3067, U+306E, U+3088, U+3092, U+30C1, U+30C3, U+30C8, U+30E3, U+4F5C, U+64CD, U+6570, U+8907;
+}
+@font-face {
+  font-family: "Welcome SC";
+  font-weight: 900;
+  font-display: block;
+  src: url("./welcome-sc-900.woff2?no-inline") format("woff2");
+  unicode-range: U+0020, U+0061, U+0063, U+006B, U+006C, U+006F, U+0070, U+0072, U+0077, U+00A0, U+4F7F, U+6B22, U+7528, U+8FCE;
+}
+@font-face {
+  font-family: "Welcome SC";
+  font-weight: 700;
+  font-display: block;
+  src: url("./welcome-sc-700.woff2?no-inline") format("woff2");
+  unicode-range: U+0020, U+0041, U+0049, U+00A0, U+4E00, U+4E2A, U+5728, U+591A, U+5929, U+63A7, U+64CD, U+804A, U+91CC, U+FF0C;
+}

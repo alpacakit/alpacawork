@@ -4,7 +4,7 @@ import { z } from "zod";
 import { userTurn } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
 import { useShallow } from "zustand/react/shallow";
-import { useEveryTaskIndex, useHomeList, useListPlace, useWorkspaceInfo } from "@/data/queries";
+import { useEveryTaskIndex, useHomeList, useWorkspaceInfo } from "@/data/queries";
 import { ApiError, READ_RETRIES, unreachable } from "@/data/client";
 import { api, resources } from "@/data/resources";
 import { useCoarsePointer } from "@/lib/input-capabilities";
@@ -25,44 +25,18 @@ import { readerOutcome } from "@/features/reader/submission";
 import { useSubmittedTurns } from "@/features/reader/submitted-turns";
 import type { Task } from "@/data/types";
 import { laidOut } from "./balloon-frame";
+import { coordinatorFacts, NO_TURNS, stillSending } from "./coordinator-turns";
 import { going, guideStage, moveGuide, type GoingStage, type Made } from "./guide-state";
-import { showPractice, usePracticeProject } from "./practice";
+import { askToClear } from "./clear-practice";
+import { useIsPractised, usePracticeProject } from "./practice";
 import { advanceGuide, hasClose, stillReads, finishedHere, guideScreen, partSelector, partsOf, startsGuide, turnKind, type GuideDefinition,
   type GuideFacts, type GuideRead, type GuideScreen } from "./guide-definition";
 import { GUIDES } from "./guides";
 import { PASSING, RECORDS, type RecordKind } from "./records";
 
-const NO_TURNS: readonly CoordinatorTurn[] = [];
 const NO_TASKS: readonly string[] = [];
-/** A message of the conversation not answered yet: waiting its turn, being handed over, or being worked on. */
-const UNDER_WAY = new Set(["queued", "sending", "joined", "running"]);
-
 /** A mark (#, / or ;) with nothing chosen from its list yet, at the end of the input's words: not something to send. */
 const CHOOSING = /(?:^|\s)[#/;；]\s*$/;
-
-/** What the guide reads of one message of the conversation: when it was sent, and how far it has gone. */
-export type CoordinatorTurn = { id: string; at: string; status: string; ask?: string };
-
-/**
- * What the guide knows of the coordinator, from its conversation and what this device is still sending to it (by
- * request ID, its grace included):
- * - `sent`: a message of the guide's (`ours`, by its ID) is in the conversation from after `since` (the guide's start),
- *   or is still being sent;
- * - `busy`: a message is still being sent, or one in the conversation is not answered yet (a request, an answer, or
- *   one more alike);
- * - `failed`: the last of the guide's messages failed, and nothing is under way.
- */
-export function coordinatorFacts({ since, turns, sending, ours = () => true }: {
-  since: number | null; turns: readonly CoordinatorTurn[]; sending: readonly string[]; ours?: (id: string) => boolean;
-}): Pick<GuideFacts, "sent" | "busy" | "failed"> {
-  const busy = sending.length > 0 || turns.some(turn => UNDER_WAY.has(turn.status));
-  const mine = since === null ? [] : turns.filter(turn => Date.parse(turn.at) >= since && ours(turn.id));
-  return {
-    sent: since !== null && sending.some(ours) || mine.length > 0,
-    busy,
-    failed: !busy && mine.at(-1)?.status === "failed",
-  };
-}
 
 /** This browser's own subscription, as last read: being read, the read failed, or read (held or not), with the permission then. */
 export type SubscriptionRead = "reading" | "failed" | { permission: NotificationPermission; subscribed: boolean };
@@ -225,7 +199,11 @@ export function useClearElsewhere(guide: GuideDefinition) {
   const stage = useGoingGuide(guide);
   const practice = usePracticeProject() ?? null;
   const finished = useFinishedSince(stage?.at ?? null, guide.practice && practice).ids.length > 0;
-  useEffect(() => { if (stage && finished) moveGuide(guide, stage, { stage: "done", read: true }); }, [finished]);
+  useEffect(() => {
+    if (!stage || !finished) return;
+    moveGuide(guide, stage, { stage: "done", read: true });
+    if (guide.practice) askToClear();
+  }, [finished]);
 }
 
 /**
@@ -240,18 +218,15 @@ export const useGuideStage = (guide: GuideDefinition) => useDeviceValue(guideSta
 export const useGoingGuide = (guide: GuideDefinition): GoingStage | null => going(useGuideStage(guide));
 
 /**
- * Starts the guides that start by themselves (startsGuide): read from the stored stages, the screen and the workspace's
- * counts alone, so a browser whose guide is over, or never starts, opens no draft and reads no conversation for it.
+ * Starts the guides that start by themselves (startsGuide): read from the stored stages and the screen alone, so a browser whose guide is over, or never starts, opens no draft and reads no conversation for it.
  * Mounted once, beside the balloon, so a stage is written by one owner only.
  */
 export function useGuideStart() {
   // GUIDES is fixed, so these are the same hooks every render.
   const stored = GUIDES.map(useGuideStage);
-  const begun = GUIDES.some((guide, at) => guide.kind === "course" && stored[at] !== null);
-  const opening = { screen: useGuideScreen(), welcome: useListPlace() === "welcome", tasks: useWorkspaceInfo((info) => info.counts.tasks.root ?? 0) };
-  const starting = GUIDES.filter((guide, at) => startsGuide(guide, stored[at]!, opening, begun));
-  // Begun unasked, it makes no project: where the practice one is gone, the guide's own button does (GuideDefinition.practice).
-  useEffect(() => { for (const guide of starting) { moveGuide(guide, null, { stage: "started", at: Date.now(), seen: [] }); if (guide.practice) showPractice(); } },
+  const screen = useGuideScreen();
+  const starting = GUIDES.filter((guide, at) => startsGuide(guide, stored[at]!, screen));
+  useEffect(() => { for (const guide of starting) moveGuide(guide, null, { stage: "started", at: Date.now(), seen: [] }); },
     [starting.map(guide => guide.id).join()]);
 }
 
@@ -333,9 +308,7 @@ export function useReturnSetAside() {
 function useCoordinatorTurns() {
   const root = useConversation(state => state.root);
   const turns = useConversation(state => state.conversation?.turns) ?? NO_TURNS;
-  const sendingKey = useDraftStore(state => outgoing(state.entries, root)
-    .filter(item => !item.taken && !item.cancelled && item.stage !== "refused" && !turns.some(turn => turn.id === item.requestId))
-    .map(item => item.requestId).join("\0"));
+  const sendingKey = useDraftStore(state => stillSending(state.entries, root, turns).join("\0"));
   const sending = useMemo(() => sendingKey ? sendingKey.split("\0") : NO_TASKS, [sendingKey]);
   return { root, turns, sending };
 }
@@ -372,8 +345,9 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   const shown = useCurrentReader(reader => reader.task);
   const answeredAll = useSitting(state => state.emptied?.taskId ?? null);
   // What another project's list and detail show is none of a guide's that is gone through in the practice project.
-  const practice = usePracticeProject() ?? null, inView = useViewStore(state => state.project);
-  const away = !practice || inView !== practice, apart = !!guide.practice && away;
+  // Nor is one made on another device since this browser began: the way back to it starts the guide over there (practice.ts).
+  const practice = usePracticeProject() ?? null, inView = useViewStore(state => state.project), begunHere = useIsPractised(practice ?? undefined);
+  const away = !practice || inView !== practice || !begunHere, apart = !!guide.practice && away;
   const selected = apart || shown === answeredAll ? null : shown;
   // The rows awaiting the person, and which of them is seen in the detail (awaiting).
   const { submitted } = useSubmittedTurns();

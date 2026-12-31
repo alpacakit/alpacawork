@@ -8,10 +8,11 @@ function TaskWord({ task }: { task: LookTask }) { return <>{useTaskLook(task).wo
 
 /**
  * What a task's card says, wherever it opens: from a task label in the input or from a task named in a text.
- * Opening the task is the person's choice in it (`openButton`), done the way the place opens tasks.
+ * Opening the task is the person's choice in it (`openButton`), done the way the place opens tasks. With `reads`
+ * false it asks for nothing and says what is held.
  */
-export function useTaskCard(id: string, open: () => void, written?: string) {
-  const read = useReferenceTask(id);
+export function useTaskCard(id: string, open: () => void, written?: string, reads = true) {
+  const read = useReferenceTask(id, reads);
   const { task } = read;
   return {
     task, mark: (className: string) => task && <TaskIcon task={task} className={className} />,

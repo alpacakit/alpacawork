@@ -486,7 +486,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   context.presenceSettings = () => latestSettings;
   context.automationLanguage = () => uiLocaleOrDefault(latestSettings.language);
   let pushSettingsError = false;
-  const personRevisions: import('@alpacawork/contract/control').ControlIndexDTO['person'] = { settings: personSettings.revision(), notices: noticeState.revision(), snippets: snippets.revision(), coordinator: null };
+  const personRevisions: import('@alpacawork/contract/control').ControlIndexDTO['person'] = { settings: personSettings.revision(), notices: noticeState.revision(), snippets: snippets.revision(), coordinator: null, practice: null };
   context.personSettings = personSettings;
   context.saveSettings = async (choices, expectedRevision) => {
     const result = await personSettings.save(choices, expectedRevision);
@@ -616,7 +616,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   let coordinatorWork: ReturnType<typeof coordinator.work> = null;
   async function personalProjection() {
     readPersonalSettings();
-    personRevisions.settings = settingsReadable ? personSettings.revision() ?? UNSAVED_SETTINGS : null; personRevisions.notices = noticeState.revision(); personRevisions.snippets = snippets.revision();
+    personRevisions.settings = settingsReadable ? personSettings.revision() ?? UNSAVED_SETTINGS : null; personRevisions.notices = noticeState.revision(); personRevisions.snippets = snippets.revision(); personRevisions.practice = firstRun.practice();
     if (coordinatorDirty) try {
       const snapshot = coordinator.snapshot(generation);
       personRevisions.coordinator = { id: snapshot.conversation.id, revision: snapshot.revision };

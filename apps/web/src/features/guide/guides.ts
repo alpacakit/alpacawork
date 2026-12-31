@@ -36,16 +36,14 @@ export const conversationRequest = (t: TFunction) => t("tree:guide.conversationR
 export const firstRequest = (t: TFunction) => t("tree:guide.example");
 
 /**
- * The first request, from sending it to its result. A new person's first look: on the welcome, with no Task in the whole
- * workspace (not someone with work elsewhere opening an empty project); begun on a phone, it goes on on a computer, and
- * the welcome offers its request there. Begun from How to use at any time later, so it too keeps to the practice project.
+ * The first request, from sending it to its result. A new person starts it from the welcome, which on a phone offers its
+ * request instead (its steps are said on a computer); anyone, from How to use at any time.
  */
 export const FIRST_GUIDE: GuideDefinition = {
   id: "computer",
   kind: "course",
   on: "computer",
   practice: wayToPractice("computer"),
-  starts: at => at.welcome && at.tasks === 0,
   offer: { level: "first", name: t => t("chrome:course.name.computer"), does: does("computer"), trouble: t => t("chrome:howItWorks.request"), gain: t => t("chrome:howItWorks.requestLead"),
     cleared: t => t("chrome:howItWorks.requestCleared", { section: reviewTab(t) }), minutes: 4, request: firstRequest },
   steps: [
@@ -78,7 +76,7 @@ const PHONE_GUIDE: GuideDefinition = {
   id: "phone",
   kind: "hint",
   on: "phone",
-  starts: at => at.screen === "phone",
+  unasked: true,
   steps: [
   { id: "phone-working", part: "doingFolded", side: "bottom", next: true, nextLabel: close, past: f => f.questions > 0 || f.results > 0, when: f => f.working > 0 && !f.failed && !f.reading,
     say: t => t("tree:guide.say.working", { section: reviewTab(t) }) },

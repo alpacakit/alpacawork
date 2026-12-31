@@ -173,8 +173,7 @@
       "title": "归档“{{title}}”？"
     },
     "empty": {
-      "open": "打开项目列表",
-      "title": "没有可显示的项目"
+      "open": "打开项目列表"
     },
     "list": {
       "empty": "没有项目。",
@@ -1180,7 +1179,6 @@
     "restoring": "将恢复到 v{{version}}。保存后生效。",
     "restoringEndless": "将恢复到 v{{version}}，且不再有截止时间。保存后生效。",
     "separateReasons": "按工作分别填写变更原因",
-    "reason": "变更原因",
     "retry": "重新加载设置",
     "saveBlocked": "无法开始保存。请检查之前的保存结果或浏览器存储后重试。",
     "duplicateName": "同一层级中已有同名工作。请输入其他名称。",

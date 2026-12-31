@@ -19,8 +19,11 @@ function need<T>(value: T | undefined): T {
 export const firstRunNodes = [
   defineEntryNode({ name: 'first-run', description: 'Setup of a new workspace', endpoints: [
     screenEndpoint('first-run', 'GET', {}, (_input, context) => firstRunResponseSchema.parse(need(context.firstRun).get())),
-    screenEndpoint('first-run', 'POST', { change: 'required' }, async (input, context) =>
-      firstRunResponseSchema.parse(await need(context.firstRun).change(parseInput(firstRunRequestSchema, input).change))),
+    screenEndpoint('first-run', 'POST', { change: 'required' }, async (input, context) => {
+      const { state } = await need(context.firstRun).change(parseInput(firstRunRequestSchema, input).change);
+      context.personChanged?.('practice', state?.project ?? null);
+      return firstRunResponseSchema.parse({ state });
+    }),
   ] }),
   defineEntryNode({ name: 'skills', description: 'Offered skills and installation progress', endpoints: [
     screenEndpoint('skills', 'GET', {}, async (_input, context) => skillsResponseSchema.parse(await need(context.skills).status())),

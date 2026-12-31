@@ -7,7 +7,8 @@ import { advanceGuide, partSelector, finishedHere, guideScreen, startsGuide, sti
 import { going, guideStage, moveGuide, pauseGuide, endGuide, putAway, resumeGuide, startGuide, type GoingStage } from "../src/features/guide/guide-state";
 import { FIRST_GUIDE, GUIDES } from "../src/features/guide/guides";
 import { useGuideRows, useNextSteps } from "../src/features/guide/learn";
-import { awaiting, coordinatorFacts, doneSince, foundDraft, handedOnSince, pushOff, standingSince, useMade } from "../src/features/guide/use-guide";
+import { coordinatorFacts } from "../src/features/guide/coordinator-turns";
+import { awaiting, doneSince, foundDraft, handedOnSince, pushOff, standingSince, useMade } from "../src/features/guide/use-guide";
 import { attachmentsValue } from "../src/domain/attachments";
 import { draftDocument, emptyDocument, serialize, taskLabel, taskReferencesIn } from "../src/features/coordinator/editor/document";
 import { afterSend, edited, givenBack, guideAsked, observed, offered, replaced, restored } from "../src/features/coordinator/editor/lifecycle";
@@ -217,22 +218,13 @@ test("a feature tried over a half-done first guide puts that one aside: no first
   expect(screen.getByText("not offered")).toBeTruthy();
 });
 
-test("the first guide starts by itself only for a new person: never stored, no walkthrough begun, on the welcome, with no Task in the whole workspace", () => {
-  const at = (welcome: boolean, tasks: number) => ({ screen: "computer", welcome, tasks }) as const;
-  const starts = (stage: Parameters<typeof startsGuide>[1], welcome: boolean, tasks: number, begun = false) =>
-    startsGuide(FIRST_GUIDE, stage, at(welcome, tasks), begun);
-  expect(starts(null, true, 0)).toBe(true);
-  expect(starts(null, true, 3)).toBe(false);
-  expect(starts(null, false, 0)).toBe(false);
-  expect(starts({ stage: "done" }, true, 0)).toBe(false);
-  expect(starts(null, true, 0, true)).toBe(false);
-});
-
-test("a phone has a guide of its own: started on a phone's first look whatever the work or the walkthroughs, and kept apart from the computer's", () => {
+test("only a phone's guide starts by itself: on a phone that never had it, kept apart from the computer's", () => {
   expect([guideScreen(false, true), guideScreen(true, true), guideScreen(true, false)]).toEqual(["computer", "phone", null]);
-  expect(startsGuide(PHONE_GUIDE, null, { screen: "phone", welcome: false, tasks: 12 }, true)).toBe(true);
-  expect(startsGuide(PHONE_GUIDE, null, { screen: "computer", welcome: true, tasks: 0 }, false)).toBe(false);
-  expect(startsGuide(PHONE_GUIDE, { stage: "done" }, { screen: "phone", welcome: false, tasks: 12 }, false)).toBe(false);
+  expect(startsGuide(PHONE_GUIDE, null, "phone")).toBe(true);
+  expect(startsGuide(PHONE_GUIDE, null, "computer")).toBe(false);
+  expect(startsGuide(PHONE_GUIDE, { stage: "done" }, "phone")).toBe(false);
+  // A walkthrough is the person's to start, the first one too.
+  for (const guide of GUIDES) if (guide !== PHONE_GUIDE) expect([startsGuide(guide, null, "computer"), startsGuide(guide, null, "phone")]).toEqual([false, false]);
   expect(guideStage(PHONE_GUIDE)).not.toBe(guideStage(FIRST_GUIDE));
 });
 

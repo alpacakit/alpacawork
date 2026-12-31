@@ -3,7 +3,7 @@ import { hasCoarsePointer } from "@/lib/input-capabilities";
 import { isNarrow } from "@/state/view-store";
 import { requestFits } from "@/features/coordinator/editor/draft";
 import { advanceGuide, askingAgain, askOnHome, guideScreen, newRound, saidOn, showHome, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
-import { inPractice } from "./practice";
+import { inAnotherPractice, inPractice, isPractised } from "./practice";
 import { GUIDES } from "./guides";
 import type { GuideRecord, RecordKind } from "./records";
 
@@ -84,6 +84,16 @@ const goingOn = (guide: GuideDefinition, stage: GuideStage | null): GoingStage =
   const { paused: _, ...rest } = stage;
   return rest.stage === "started" && !rest.sent ? newRound(askingAgain(guide, rest)) : rest;
 };
+/** The walkthroughs begun in a practice project and not over, those put aside included. */
+const partway = () => GUIDES.filter(guide => { const stage = guideStage(guide).get(); return !!guide.practice && !!stage && stage.stage !== "done"; });
+/** Whether any was begun in the practice project `id`. */
+export const isPartwayIn = (id: string) => isPractised(id) && partway().length > 0;
+inAnotherPractice(() => {
+  for (const guide of partway()) {
+    const stored = guideStage(guide), stage = stored.get();
+    stored.set(going(stage) ? fromStart(stage) : { stage: "done", ...stage?.read && { read: true } });
+  }
+});
 /**
  * Starts a guide, on the screen it is about: one put aside goes on where it was left, unless asked for `afresh`; any
  * other starts from its first step, whatever the work and with nothing it kept here read (that it was once read

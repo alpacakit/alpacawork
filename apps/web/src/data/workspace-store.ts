@@ -43,6 +43,7 @@ const sameInfo = (a: WorkspaceInfo, b: WorkspaceInfo) =>
   JSON.stringify(a.scopedSettingsRevisions) === JSON.stringify(b.scopedSettingsRevisions) &&
   JSON.stringify(a.policyRevisions) === JSON.stringify(b.policyRevisions) &&
   a.attachmentBytes === b.attachmentBytes &&
+  a.practice === b.practice &&
   a.runs === b.runs && sameItems(a.staleIds, b.staleIds) && sameItems(a.home, b.home) &&
   a.presence.state === b.presence.state && a.presence.until === b.presence.until &&
   JSON.stringify(a.host) === JSON.stringify(b.host) &&

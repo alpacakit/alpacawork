@@ -15,7 +15,7 @@ import { NARROW_QUERY, useViewStore } from '@/state/view-store';
 import { documentSchema, draftDocument, emptyDocument, hasReaderOperation, inlines, replyTo, taskLabel, sameAnswer, type AutomationBadge, type Document, type Inline } from './document';
 import { deviceValue, jsonCodec } from '@/lib/device-storage';
 import { notify } from '@/lib/notify';
-import { badged, closed, edited, givenBack, observed, offered, replaced, unbadged, withLine } from './lifecycle';
+import { afterSend, badged, closed, edited, givenBack, guideAsked, holdsTheirs, observed, offered, replaced, unbadged, withLine } from './lifecycle';
 import { EMPTY_DOC_JSON, EMPTY_INPUT_VALUES, openCoordinatorDraft } from './coordinator-draft';
 import { projectInput, editProjectedInput, type InputEdit } from './input-ownership';
 
@@ -337,6 +337,13 @@ export function requestInDraft(words: string, guide = ''): boolean {
 /** A request a screen offers to ask, put in as `requestInDraft` does; what becomes of the person's own writing is said. */
 export function askInDraft(request: string) {
   if (requestInDraft(request) && inputSetAside.get()) notify.info(i18n.t('tree:guide.draftAside'));
+}
+
+/** A guide's request in the input as it was put in, nothing of the person's written on it, is taken out. */
+export function dropRequest() {
+  const { root, conversation } = useConversation.getState(), key = draftKey(root, 'coordinator', conversation?.id ?? 'loading');
+  const values = currentInputDraftValues(key);
+  if (writableEntry(key) && guideAsked(values, draftDocument(values)) && !holdsTheirs(values)) mutateInput(key, now => afterSend(now, emptyDocument()));
 }
 
 /** What was set aside goes back into an input that holds nothing; `key`: the input in sight. */

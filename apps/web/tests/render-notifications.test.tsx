@@ -252,7 +252,7 @@ test('actual facts, Reader, row gate, detail, personal/notice and useQuery share
   const index = f.index, baseline = store.getState();
   const workspace = createWorkspaceStore({ ...mapWorkspace(index, { checkpoint: baseline.checkpoint!, reads: baseline.reads }), people: indexPeople(index), finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`, drawing: { root: index.root, restoredAt: null },
     info: { root: index.root, rev: index.rev, checkpointAt: baseline.checkpoint!.at, automationsVersion: index.automationsVersion, scopedSettingsRevisions: index.scopedSettingsRevisions, policyRevisions: index.policyRevisions, writable: index.writable, migrationVerify: index.migrationVerify, errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles,
-      attachmentBytes: index.attachmentBytes, projects: index.projects, presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork, counts: index.counts, home: index.home } });
+      attachmentBytes: index.attachmentBytes, projects: index.projects, practice: index.person.practice, presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork, counts: index.counts, home: index.home } });
   const withWorkspace = ({ children }: any) => <QueryClientProvider client={queryClient}><WorkspaceContext value={workspace}>{children}</WorkspaceContext></QueryClientProvider>;
   const commits: any[] = [];
   const h = renderHook(() => {
@@ -329,7 +329,7 @@ test('useTaskDetail ignores files arrival before view and refreshing churn, and 
   const store = createWorkspaceStore({ ...mapped, people: indexPeople(index), finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`, drawing: { root: index.root, restoredAt: null }, info: {
     root: index.root, rev: index.rev, checkpointAt: new Date(0).toISOString(), automationsVersion: index.automationsVersion, scopedSettingsRevisions: index.scopedSettingsRevisions, policyRevisions: index.policyRevisions, writable: index.writable, migrationVerify: index.migrationVerify,
     errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles,
-    attachmentBytes: value.attachmentBytes, projects: index.projects, presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork,
+    attachmentBytes: value.attachmentBytes, projects: index.projects, practice: index.person.practice, presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork,
     counts: index.counts, home: index.home,
   } });
   const task = mapped.tasks.find(each => each.id === 'T1')!;

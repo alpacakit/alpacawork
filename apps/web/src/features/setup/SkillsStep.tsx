@@ -16,14 +16,21 @@ import { SkillOfferText } from "./SkillOfferRow";
 
 /**
  * Step 3: the offered skills, each by what it changes, those the contract ticks ticked at first, the recommended ones marked, a beta one marked. The button names what it installs, and pressing it is the
- * approval; once every ticked skill is installed the setup goes on by itself. A skill that failed says why on its row
+ * approval; once every ticked skill is installed the setup finishes by itself. A skill that failed says why on its row
  * and stays ticked, so the same button tries it again, also when its files were already placed. Listing never contacts where a skill comes from.
  */
-export function SkillsStep({ onBack, onNext }: { onBack?: () => void; onNext: () => void }) {
+export function SkillsStep({ onBack, onFinish }: { onBack?: () => void; onFinish: () => Promise<void> }) {
   const { t } = useTranslation("setup");
   const skills = useSkills();
   const { install, start, follow } = useSkillInstall();
   const [ticked, setTicked] = useState(() => new Set<SkillName>(SKILL_OFFERS.filter(offer => offer.ticked).map(offer => offer.name)));
+  const [finishing, setFinishing] = useState(false);
+  const [unfinished, setUnfinished] = useState<{ error: unknown } | null>(null);
+  const finish = async () => {
+    setFinishing(true); setUnfinished(null);
+    try { await onFinish(); }
+    catch (error) { setUnfinished({ error }); setFinishing(false); }
+  };
   // Opening the step reads the current install state before any choices can be made.
   const catalog = skills.isFetchedAfterMount && !skills.isError ? skills.data : undefined;
   const readFailed = skills.isError && !skills.isFetching;
@@ -34,11 +41,11 @@ export function SkillsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
   // The rows' install state: the job running or just finished here, else the server's last one (a failure outlives a reload).
   const job: SkillJob | null = install.phase === "running" || install.phase === "finished" ? install.job : catalog?.job ?? null;
   const installing = install.phase === "running" || install.phase === "sending" || !!running;
-  // Every chosen skill went in: said once, as the setup moves on (a failure stays here, on its row).
+  // Every chosen skill went in: said once, as the setup finishes (a failure stays here, on its row).
   useEffect(() => {
     if (install.phase !== "finished" || !install.job.items.every(item => item.state === "done")) return;
     notify.success(t("skills.done", { count: install.job.items.length }));
-    onNext();
+    void finish();
   }, [install]);
   const statusOf = (name: SkillName) => catalog?.skills.find(each => each.name === name);
   const selectable = (name: SkillName) => { const status = statusOf(name); return !!status && canSelectSkill(status); };
@@ -49,7 +56,7 @@ export function SkillsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
   const done = (offer: SkillOfferEntry) => { const state = stateOf(offer); return state !== null && isUsable(state)
     && (job?.items.find(each => each.name === offer.name)?.state ?? "done") === "done"; };
   const toInstall = SKILL_OFFERS.filter(offer => ticked.has(offer.name) && !done(offer) && selectable(offer.name)).map(offer => offer.name);
-  const showInstall = toInstall.length > 0 || installing;
+  const showInstall = toInstall.length > 0 || installing, busy = installing || finishing;
   const loadingText = t("loading", { ns: "ui" });
   const toggle = (name: SkillName, on: boolean) => setTicked(before => { const next = new Set(before); if (on) next.add(name); else next.delete(name); return next; });
   return <div data-setup-panel="skills">
@@ -85,15 +92,16 @@ export function SkillsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
     {!readFailed && <p className="mt-4 mb-0 min-h-[2lh] text-sm text-muted [overflow-wrap:anywhere] [word-break:auto-phrase] narrow:min-h-[4lh]">
       {t("skills.where", { place: catalog?.place ?? loadingText })}
     </p>}
-    <StepButtons back={onBack && { onClick: onBack, disabled: installing }}
-      failure={readFailed ? <ReadFailure className="mb-3" what={t("skills.title")} error={skills.error} retry={() => void skills.refetch()} />
-        : install.phase === "failed" ? <FailureLine text={t("skills.failedRequest")} detail={problemText(install.error)} /> : null}
+    <StepButtons back={onBack && { onClick: onBack, disabled: busy }}
+      notice={readFailed ? <ReadFailure className="mb-3" what={t("skills.title")} error={skills.error} retry={() => void skills.refetch()} />
+        : install.phase === "failed" ? <FailureLine text={t("skills.failedRequest")} detail={problemText(install.error)} />
+        : unfinished ? <FailureLine text={t("finishFailed")} detail={problemText(unfinished.error)} /> : null}
       other={loading || toInstall.length > 0
-        ? <Button variant="outline" size="touch" data-setup-skip disabled={!catalog || installing} className="narrow:w-full" onClick={onNext}>{t("skills.skip")}</Button> : null}>
-      {!readFailed && <StepAction data-setup-install={showInstall ? "" : undefined} data-setup-next={catalog && !showInstall ? "" : undefined}
+        ? <Button variant="outline" size="touch" data-setup-skip disabled={!catalog || busy} className="narrow:ms-auto" onClick={() => void finish()}>{t("skills.skip")}</Button> : null}>
+      {!readFailed && <StepAction data-setup-install={showInstall ? "" : undefined} data-setup-finish={catalog && !showInstall ? "" : undefined}
         className={cn((loading || showInstall) && "min-w-55 narrow:min-w-0")}
-        disabled={!catalog || installing} onClick={showInstall ? () => void start({ press: "install", names: toInstall }) : onNext}>
-        {loading ? loadingText : installing ? t("skills.installing") : showInstall ? t("skills.install", { count: toInstall.length }) : t("next")}
+        disabled={!catalog || busy} onClick={showInstall ? () => void start({ press: "install", names: toInstall }) : () => void finish()}>
+        {loading ? loadingText : installing ? t("skills.installing") : showInstall ? t("skills.install", { count: toInstall.length }) : t("finish")}
       </StepAction>}
     </StepButtons>
   </div>;
