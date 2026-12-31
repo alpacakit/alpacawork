@@ -1,20 +1,33 @@
-import { deviceValue, jsonCodec, useDeviceValue } from "@/lib/device-storage";
-import { currentStepKey } from "@/lib/history";
+import { useSyncExternalStore } from "react";
+import { deviceValue, jsonCodec } from "@/lib/device-storage";
+import { givenOver, takeUncovered } from "@/lib/history";
 
 /**
  * How to use, open beside the app on a computer: the page of it the person is on (a guide's ID, or `roles`), whether
  * that page is read (it covers the app) or tried (the app shows), and whether its contents are folded to a strip. Null:
- * closed, which draws, reads and loads nothing. `left`: the browser's step the page was read on, when a place was opened
- * from it (openFromPage).
+ * closed, which draws, reads and loads nothing.
  */
-export type CourseState = { page: string | null; reading: boolean; folded: boolean; left?: string };
+export type CourseState = { page: string | null; reading: boolean; folded: boolean };
 
-export const courseState = deviceValue<CourseState | null>("alpacawork.course", jsonCodec<CourseState | null>(value => {
+/** As last left on this browser: what a page of the app opened anew, or loaded again, begins with. */
+const lastLeft = deviceValue<CourseState | null>("alpacawork.course", jsonCodec<CourseState | null>(value => {
   if (typeof value !== "object" || value === null) return null;
-  const { page, reading, folded, left } = value as Partial<CourseState>;
-  return { page: typeof page === "string" ? page : null, reading: reading === true, folded: folded === true, ...typeof left === "string" && { left } };
+  const { page, reading, folded } = value as Partial<CourseState>;
+  return { page: typeof page === "string" ? page : null, reading: reading === true, folded: folded === true };
 }), null);
-export const useCourse = () => useDeviceValue(courseState);
+/** Each browser tab's own from then on: a page opened in one never covers the app in another. */
+let state: CourseState | null | undefined;
+const listeners = new Set<() => void>();
+export const courseState = {
+  get: () => state === undefined ? state = lastLeft.get() : state,
+  set: (next: CourseState | null) => {
+    state = next;
+    if (next) lastLeft.set(next); else lastLeft.remove();
+    listeners.forEach(listener => listener());
+  },
+  subscribe: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener); }; },
+};
+export const useCourse = () => useSyncExternalStore(courseState.subscribe, courseState.get, courseState.get);
 
 /** Opens How to use at `page`, or where it was left: with none, its own next one to go on to. */
 export const openCourse = (page?: string) =>
@@ -29,26 +42,17 @@ export const showApp = () => {
 };
 /** Opens a place in the app; from a page being read, coming back from it, by its × or the browser's Back, shows the page again. */
 export const openFromPage = (open: () => void) => {
-  const from = courseState.get()?.reading ? currentStepKey() : null;
+  const now = courseState.get();
   showApp();
-  open();
-  const now = courseState.get();
-  if (now && from && currentStepKey() !== from) courseState.set({ ...now, left: from });
+  givenOver(now?.reading ? { page: now.page } : null, open);
 };
-/** The browser came to a step: the page a place was opened from there is read again. */
+/** The browser went back to a step a place was opened from: the page read there is read again, unless How to use was closed. */
 export const cameToStep = () => {
-  const now = courseState.get();
-  if (now?.left && now.left === currentStepKey()) openCourse(now.page ?? undefined);
-};
-/** What was opened from the page is left for something else in the app, so the page is not come back to. */
-export const forgetPage = () => {
-  const now = courseState.get();
-  if (!now?.left) return;
-  const { left: _, ...rest } = now;
-  courseState.set(rest);
+  const over = takeUncovered();
+  if (over && courseState.get()) openCourse(over.page ?? undefined);
 };
 export const foldCourse = (folded: boolean) => {
   const now = courseState.get();
   if (now) courseState.set({ ...now, folded });
 };
-export const closeCourse = () => { courseState.remove(); };
+export const closeCourse = () => { courseState.set(null); };

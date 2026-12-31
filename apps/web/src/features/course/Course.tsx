@@ -194,7 +194,7 @@ function Lesson({ row, rows }: { row: LearnRow; rows: readonly LearnRow[] }) {
     {row.tips.length > 0 && <section data-how-to-tips>
       <h2 className="m-0 text-base font-semibold">{t("howItWorks.tips")}</h2>
       <p className="m-0 mt-1 mb-3 text-sm text-muted"><Sentences words={t("course.tipsHint")} /></p>
-      <ExampleList className="text-sm" examples={row.tips} onPick={askInApp} />
+      <ExampleList className="text-sm" examples={row.tips.map(({ label, request }) => ({ name: label(all), label: label(all), words: request(all) }))} onPick={askInApp} />
     </section>}
     <footer className="-mx-3 flex items-center justify-between gap-3">
       {before ? <Button variant="quiet" data-course-before onClick={() => openCourse(before.key)}><Icon name="left" className="size-4" />{before.name}</Button> : <span />}

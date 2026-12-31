@@ -7,8 +7,7 @@ import { useProjects } from "@/data/queries";
 import { useDialogStore } from "@/state/dialog-store";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
-import type { Example } from "@/components/ui/example-list";
-import { saidOn, type GuideDefinition, type GuideLevel, type GuideOffer } from "./guide-definition";
+import { saidOn, type GuideDefinition, type GuideLevel, type GuideOffer, type GuideTip } from "./guide-definition";
 import { askApartFromGuides, atLastWords, going, startGuide } from "./guide-state";
 import { GUIDES } from "./guides";
 import { openCourse, useCourse } from "@/features/course/course-state";
@@ -20,7 +19,7 @@ type LearnAction = { label: string; run: () => void };
  * (`lead`), about how long it takes, its button, and `restart` for one left partway. `ending`: at its last words. `tips`: further things to ask for on
  * the same subject. `name` and `steps`: what How to use calls it, and what its page says is done in it.
  */
-export type LearnRow = { key: string; level: GuideLevel; name: string; title: string; lead: string; steps: readonly string[]; practice: boolean; minutes: number; done: boolean; going: boolean; ending: boolean; action: LearnAction; restart?: LearnAction; tips: Example[] };
+export type LearnRow = { key: string; level: GuideLevel; name: string; title: string; lead: string; steps: readonly string[]; practice: boolean; minutes: number; done: boolean; going: boolean; ending: boolean; action: LearnAction; restart?: LearnAction; tips: readonly GuideTip[] };
 
 type Offered = GuideDefinition & { offer: GuideOffer };
 /**
@@ -44,8 +43,7 @@ export function useGuideRows(before: () => void = () => {}, guides = GUIDES): Le
     const ask = (words: (t: TFunction) => string, of?: GuideDefinition) => () => { before(); askApartFromGuides(words(t), of); };
     return { shown: offered && (here || !!request), key: guide.id, level, name: name(t), title: trouble(t), lead: (done ? cleared : gain)(t), steps: does(t), practice: !!guide.practice, minutes, done, going: !!going(stage) && !over, ending: !!going(stage) && over,
       action: { label: t(begun ? "chrome:howItWorks.resume" : done ? "chrome:howItWorks.again" : "chrome:howItWorks.try"), run: here || !request ? start(over) : ask(request, guide) },
-      ...begun && { restart: { label: t("chrome:howItWorks.restart"), run: start(true) } },
-      tips: tips.map(({ label, request }) => ({ name: label(t), label: label(t), words: request(t) })) };
+      ...begun && { restart: { label: t("chrome:howItWorks.restart"), run: start(true) } }, tips };
   }).filter(row => row.shown);
 }
 

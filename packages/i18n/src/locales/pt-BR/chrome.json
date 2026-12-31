@@ -353,7 +353,7 @@
       "model": "Escolha o modelo para cada tipo de trabalho.\nSe não souber qual é rápido, deixe a IA escolher.",
       "reviewPolicy": "Escreva que você quer que o trabalho seja revisado.",
       "reviewModel": "Escolha o modelo que revisa.",
-      "reviewAsk": "Configure para que outro modelo revise tudo o que for publicado antes de me entregar",
+      "reviewAsk": "Configure para que, antes de me entregar, outro modelo revise tudo o que vai ser publicado",
       "conversations": "Reveja as verificações registradas.",
       "automation": "Veja o que cada automação faz e ative ou desative.\nEla começa enquanto o alpacawork está rodando no seu PC.",
       "modelAsk": "Deixe a pesquisa para um modelo rápido que gaste pouco do meu limite de uso",

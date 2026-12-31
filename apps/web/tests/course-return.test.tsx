@@ -7,15 +7,16 @@ import { openAutomationsList } from "../src/features/automations/open";
 import { showHome } from "../src/features/guide/guide-definition";
 import { queryClient } from "../src/data/query-client";
 import { useUrlBootstrap } from "../src/state/bootstrap";
-import { openSettings, useDialogStore } from "../src/state/dialog-store";
+import { guardDialogLeave, openSettings, useDialogStore } from "../src/state/dialog-store";
 import { useViewStore } from "../src/state/view-store";
 import { screenData, TestWorkspace, tree } from "./fixtures";
 import { fakeNavigation } from "./navigation-fake";
 
 function Bootstrap() { useUrlBootstrap(); return null; }
 const wait = (ms: number) => act(async () => { await new Promise(resolve => setTimeout(resolve, ms)); });
-const from = async (open: () => void) => { act(() => { openCourse("checks"); openFromPage(open); }); await wait(5); };
+const from = async (open: () => void, page = "checks") => { act(() => { openCourse(page); openFromPage(open); }); await wait(5); };
 const shown = () => { const now = courseState.get(); return now && [now.page, now.reading]; };
+const go = async (by: number) => { act(() => history.go(by)); await wait(20); };
 const back = async () => { act(() => history.back()); await wait(20); };
 
 beforeAll(() => startI18n());
@@ -51,4 +52,56 @@ test("the settings left for something in the app, or a place already in view, do
   act(() => openFromPage(() => openSettings("apps"))); await wait(5);
   await back();
   expect(shown()).toEqual(["checks", false]);
+});
+
+test("each time it is gone back to, after going forward again too, it shows the page", async () => {
+  await from(() => openSettings("checks"));
+  act(() => useDialogStore.getState().close()); await wait(20);
+  await go(1);
+  expect([shown(), useDialogStore.getState().dialog?.kind]).toEqual([["checks", false], "settings"]);
+  await back();
+  expect([shown(), useDialogStore.getState().dialog]).toEqual([["checks", true], null]);
+});
+
+test("a page picked over the settings is the one come back to, on the same tab of them and on another", async () => {
+  for (const tab of ["policy", "checks"] as const) for (const leave of [() => useDialogStore.getState().close(), () => history.back()]) {
+    await from(() => openSettings("policy"), "policy");
+    await from(() => openSettings(tab), "review");
+    act(leave); await wait(20);
+    expect([shown(), useDialogStore.getState().dialog]).toEqual([["review", true], null]);
+  }
+});
+
+test("a move a draft holds back changes nothing; let go later, it is come back from to its own page", async () => {
+  let held: (() => void) | null = null;
+  await from(() => openSettings("policy"), "policy");
+  const off = guardDialogLeave("settings", leave => { held = leave; });
+  await from(openAutomationsList, "review");
+  off();
+  act(() => useDialogStore.getState().close()); await wait(20);
+  expect(shown()).toEqual(["policy", true]);
+  await from(() => openSettings("policy"), "policy");
+  const again = guardDialogLeave("settings", leave => { held = leave; });
+  await from(openAutomationsList, "review");
+  again();
+  act(() => held!()); await wait(5);
+  expect([shown(), !!useViewStore.getState().automations]).toEqual([["review", false], true]);
+  await back();
+  expect([shown(), useDialogStore.getState().dialog?.kind]).toEqual([["review", true], "settings"]);
+});
+
+test("another browser tab's page neither covers this one nor changes where it goes back to", async () => {
+  await from(() => openSettings("policy"), "policy");
+  const other = JSON.stringify({ page: "checks", reading: true, folded: false });
+  act(() => { localStorage.setItem("alpacawork.course", other); dispatchEvent(new StorageEvent("storage", { key: "alpacawork.course", newValue: other, storageArea: localStorage })); });
+  expect(shown()).toEqual(["policy", false]);
+  await back();
+  expect(shown()).toEqual(["policy", true]);
+});
+
+test("How to use closed meanwhile stays closed", async () => {
+  await from(() => openSettings("checks"));
+  act(() => courseState.set(null));
+  await back();
+  expect(shown()).toBeNull();
 });

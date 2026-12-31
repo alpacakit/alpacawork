@@ -348,7 +348,7 @@
       "reviewAsk": "Set it up so that a different model reviews anything to be published before you hand it over",
       "conversations": "Look over the checks you registered.",
       "automation": "See what each automation does, and turn it on or off.\nIt starts while alpacawork is running on your PC.",
-      "modelAsk": "Use a fast model that takes little of my usage limit for research",
+      "modelAsk": "For research, use a fast model that takes less of my usage limit",
       "snippetAsk": "Look through recent task requests and save what I often send as snippets",
       "policyAsk": "Add “Keep reports short and start with the conclusion” to this project's policy",
       "checksAsk": "Add a check that the screen does not break at phone width",

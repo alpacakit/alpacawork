@@ -33,9 +33,9 @@ export const PARTS = {
   panel: "[data-coordinator-panel]",
   /** The work under way: its rows, or the In progress heading while it is folded over them. */
   working: '[data-inbox-doing-toggle][aria-expanded=false], [data-row-section="doing"], [data-row-section="todo"], [data-row-section="awaited"]',
-  /** The tabs over the list (ListModeBar), each while the list shows another. */
+  /** The tabs over the list (ListModeBar), each while the list shows another and the screen's own list of them is not up. */
   toReview: '[data-inbox-mode-bar] [data-seg="inbox"]:not([aria-current=true])',
-  toAutomations: '[data-inbox-mode-bar] [data-seg="automations"]:not([aria-current=true])',
+  toAutomations: 'body:not(:has([data-automation-table]:not([inert] *, [aria-hidden=true] *))) [data-inbox-mode-bar] [data-seg="automations"]:not([aria-current=true])',
   /** A list row awaiting the person's answer to a question. */
   questionRow: '[data-row-turn="question"]',
   /** The In progress heading while it is folded over its rows, as it is until first pressed. */
@@ -260,8 +260,9 @@ export type GuideOffer = {
   /** Where it can be offered at all; everywhere, without. A hook. */
   useShown?: () => boolean | undefined;
   /** Further things to ask for on the same subject: each puts its `request` in the input. */
-  tips?: readonly { label: (t: TFunction) => string; request: (t: TFunction) => string }[];
+  tips?: readonly GuideTip[];
 };
+export type GuideTip = { label: (t: TFunction) => string; request: (t: TFunction) => string };
 
 export type GuideDefinition = {
   /** Also names its stage on this browser. */
