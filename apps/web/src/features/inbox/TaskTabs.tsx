@@ -23,7 +23,7 @@ import { cn } from "@/lib/utils";
 import { closeTabShortcut } from "@/features/chrome/shortcut-label";
 import { addInboxTab, jumpFromInboxTurns, openAutomations, openInboxCheck, showInboxHistory, useInboxStore, type AddedTab } from "./state";
 import { ANALYSIS_DESK } from "./analysis-desk-address";
-import { ITEM_TAB, ITEM_TAB_CLOSE } from "@/components/ui/tabs";
+import { ITEM_TAB, ITEM_TAB_CLOSE, TabLabel } from "@/components/ui/tabs";
 import { changeDeskTab, closeDeskTabById, deskSourceSlot, DeskTabsContext, frontDeskTab, useDeskTabReading, useDeskTabTakesKeys, useVisibleTaskTab } from "./desk-tabs";
 import { changePhoneTab, closePhoneTab } from "./phone-tabs";
 import { isFixedKind, kinds, ofProject, tabAddress, tabId, tabOwner, type ItemKind, type TabRef } from "./tab-kinds";
@@ -375,10 +375,7 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibl
         {...tabProps}
       >
         {mark ?? <Icon name={icon} data-inbox-tab-icon className={tone} />}
-        {/* As wide as its bolder self whether shown or not, as TabLabel's, so choosing a tab moves none beside it. */}
-        <span data-inbox-tab-name data-text={name} className="grid min-w-0 grid-cols-[minmax(0,auto)] after:invisible after:h-0 after:overflow-hidden after:font-medium after:whitespace-nowrap after:content-[attr(data-text)_/_'']">
-          <span className="truncate">{name}</span>
-        </span>
+        <TabLabel cut data-inbox-tab-name>{name}</TabLabel>
         {fresh && <NewDot><span className="sr-only">{t("inbox.tabs.historyUpdated")}</span></NewDot>}
       </button>
       {onClose && <button

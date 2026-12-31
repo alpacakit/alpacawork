@@ -101,7 +101,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
     onClick={() => through && readAll({
       list: { project: asked.project ?? undefined, taskProject: asked.taskProject, taskTree, group: asked.group, kind: asked.kind, target: asked.target },
       through,
-    })}>{t("list.readAll")}</BlockedButton>;
+    })}><span className="cap-box han-room">{t("list.readAll")}</span></BlockedButton>;
   const wholeHistory = beside && !beside.whole && <HeadAction><GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChanges(changeHistoryPlace({ group: place.group, kind: place.kind, seq: place.seq }))} /></HeadAction>;
   const ofProject = !!asked.taskProject;
   const isFiltered = Boolean(asked.q || asked.kind || asked.target || asked.day);
@@ -197,7 +197,8 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
 
           {beside ? <>
             <div className="flex items-start gap-2">
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
+              {/* As high as the mark at its end, so a lower choice stands on the mark's centre line. */}
+              <div className="flex min-h-(--control) min-w-0 flex-wrap items-center gap-2">
                 {beside.choice}{viewFilter}{!task && dayFilter}
               </div>
               <span className="ms-auto flex flex-none items-center empty:hidden">{wholeHistory}</span>
