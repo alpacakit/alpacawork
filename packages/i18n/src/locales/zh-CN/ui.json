@@ -94,6 +94,7 @@
       "changed": "已更新 {{task}}",
       "created": "已创建 {{task}}",
       "none": "未向任务发出指示",
+      "occurrence": "第 {{number}} 次",
       "openHistory": "打开变更历史",
       "openSettings": "打开设置",
       "openTask": "打开任务",

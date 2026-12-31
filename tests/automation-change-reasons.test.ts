@@ -1,3 +1,4 @@
+import { readControlDatabase } from '@alpacawork/db';
 import assert from 'node:assert/strict';
 import { historyListSchema, type HistoryUndoState } from '@alpacawork/contract';
 import { postScopedSettings } from './helpers/scoped-settings.ts';
@@ -323,6 +324,10 @@ test('screen automation changes follow the message, including badge mismatches b
   const changes = automationMessageChangeSchema.array().parse(turn.result!.automations);
   assert.deepEqual(changes.map(change => change.kind),
     ['created', 'edited', 'restored', 'renamed', 'hook_created', 'enabled', 'disabled', 'deleted']);
+  const recorded = readControlDatabase(w.root, db => listChangeHistory(db, { kind: 'automation', target: automation, limit: 10 })
+    .entries.map(entry => entry.seq).reverse());
+  // Creating a hook shares the preceding state version but has no history entry of its own.
+  assert.deepEqual(changes.map(change => change.seq), [...recorded.slice(0, 4), null, ...recorded.slice(4)]);
   assert.deepEqual(changes.map(change => change.name),
     ['Signal', 'Signal', 'Signal', ...Array(5).fill('Updated signal')]);
   assert.deepEqual(changes.filter(change => change.schedule).map(change => [change.kind, change.schedule]), [['edited', schedule]]);

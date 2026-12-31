@@ -88,7 +88,7 @@ test('the history opens in place of its entrance and is read back a page at a ti
 });
 
 /** An answer that changed automations: a line that opens for each. */
-const renamed = (count: number) => Array.from({ length: count }, (_, n) => ({ automationId: `A${n + 7}`, name: `Renamed ${n + 7}`, deleted: false, kind: 'renamed', revision: 2, badgeMatch: 'match' }));
+const renamed = (count: number) => Array.from({ length: count }, (_, n) => ({ automationId: `A${n + 7}`, name: `Renamed ${n + 7}`, deleted: false, kind: 'renamed', seq: n + 1, badgeMatch: 'match' }));
 const receipts = (count: number) => ({ ...turn(1), result: { writes: [], refused: [], automations: renamed(count) } });
 // In the middle, more receipts than the screen shows. At the end, an exchange shorter than the screen, where what grows is
 // followed: without motion the height changes at once, as an answer coming in does.
