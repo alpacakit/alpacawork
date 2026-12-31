@@ -50,7 +50,7 @@ export function PhoneTabRow({ task, shown, describe, deliverables, historyHasNew
   return <div data-phone-nav>
     <div data-reader-entries data-phone-tabbar>
       <div data-phone-views className={cn(TRACK, "flex-none gap-0.5 [--touch-room-x:1px]", placed ? "max-w-[calc(100%-var(--placed-min)-var(--row-gap))]" : "max-w-[calc(100%-var(--control)-var(--row-gap))]")}>
-        <TabMarker place key={task} current='[data-phone-tab][aria-current="page"]' />
+        <TabMarker key={task} current='[data-phone-tab][aria-current="page"]' />
         <button type="button" data-reader-entry="task" data-phone-tab data-inbox-tab="history" className={ROW_TAB}
           {...at(shown === "history")} onClick={() => onView("history")}>
           <TabLabel cut>{t("inbox.history")}</TabLabel>

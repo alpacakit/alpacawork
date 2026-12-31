@@ -280,7 +280,7 @@ export function CardPane({ place, reads: { face, quality, tasks, usage }, waitFr
   // A number is chosen by the name the card gives it; several can be, so each chosen one carries a check.
   const chip = (key: string, name: string, on: boolean, enabled: boolean, press: () => void, className?: string) =>
     <button key={key} type="button" aria-pressed={on} disabled={!enabled} onClick={press}
-      className={cn(TAB, TALL, className, "text-base aria-pressed:bg-tab-shown aria-pressed:font-semibold aria-pressed:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted")}>
+      className={cn(TAB, TALL, className, "text-base aria-pressed:bg-tint aria-pressed:active:bg-tint-strong aria-pressed:font-semibold aria-pressed:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted")}>
       {on && <Icon name="check" className="-ms-0.5 size-3" />}<TabLabel>{name}</TabLabel></button>;
   // The names stand in a column as wide as the longest of them, each on one line; on a phone each over its choices.
   // Each choice under its name, the name small and quiet as a section's is, so the choices lead.
