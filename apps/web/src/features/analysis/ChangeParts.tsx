@@ -1,10 +1,8 @@
 import type { ChangeComparison, ChangeResult, ChangeSide, SettingKind } from "@alpacawork/contract/change-results";
 import { useId, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { DisclosureBody, InlineDisclosureMark } from "@/components/ui/disclosure";
-import { useFirstWait, useReadLine } from "@/components/ui/read-line";
+import { InlineDisclosureMark, OpeningBody, useOpening } from "@/components/ui/disclosure";
 import { Tag } from "@/components/ui/tag";
-import { useOfflineShown } from "@/data/reach";
 import { FieldDiffList } from "@/features/change-history/FieldDiffList";
 import { formatActor } from "@/features/change-history/format";
 import { useViewStore } from "@/state/view-store";
@@ -40,20 +38,18 @@ function ChangeLine({ change, zone, named, initial }: { change: ChangeResult; zo
   const { t } = useTranslation("analysis");
   const title = useChangeTitle();
   // One come to by its own link stands open each time; the others are found as they were left.
-  const own = useState(true), kept = useKept(`change:${change.id}`, false), [open, setOpen] = initial ? own : kept;
+  const own = useState(true), kept = useKept(`change:${change.id}`, false), [open, setOpen] = initial ? own : kept, opening = useOpening(open);
   const id = useId(), reason = saidReason(change)?.reason;
-  const read = useChangeResult(useViewStore(state => state.project), change.id, open), offline = useOfflineShown();
-  const line = useReadLine(open, useFirstWait(open, read.data !== undefined || read.isError || offline));
   return <li className="border-t border-line first:border-t-0">
-    <button type="button" data-change={change.id} aria-expanded={open} aria-busy={line.busy || undefined} aria-controls={id} onClick={() => setOpen(!open)}
+    <button type="button" data-change={change.id} aria-expanded={open} aria-busy={opening.busy || undefined} aria-controls={id} onClick={() => setOpen(!open)}
       className={cn("block py-2", LINED_ROW)}>
       <span className="flex justify-between gap-2 text-xs text-soft"><span>{instant(change.lastAt, zone)}{named && <span className="ms-3">{t(`changes.kind.${change.kind}`)}</span>}
-        {change.edits.length > 1 && <span className="ms-3">{t("changes.edits", { count: change.edits.length })}</span>}</span><InlineDisclosureMark open={open} busy={line.waited} /></span>
+        {change.edits.length > 1 && <span className="ms-3">{t("changes.edits", { count: change.edits.length })}</span>}</span><InlineDisclosureMark open={open} busy={opening.waited} /></span>
       {named && <span dir="auto" className="block font-medium [overflow-wrap:anywhere]">{title(change)}</span>}
-      {reason?.status === "recorded" && <span dir="auto" className={cn("text-sm text-soft [overflow-wrap:anywhere]", !line.shown && "line-clamp-2")}>{reason.text}</span>}
+      {reason?.status === "recorded" && <span dir="auto" className={cn("text-sm text-soft [overflow-wrap:anywhere]", !opening.shown && "line-clamp-2")}>{reason.text}</span>}
       {change.measures.map(({ id: measure, comparison }) => <span key={measure} className="mt-0.5 block text-sm"><Result kind={change.kind} measure={measure} comparison={comparison} /></span>)}
     </button>
-    <DisclosureBody id={id} open={line.shown} release swap=""><div className="border-s-2 border-line ps-3 pb-4"><ChangeDetail change={change} zone={zone} read={read} /></div></DisclosureBody>
+    <OpeningBody id={id} opening={opening} swap=""><div className="border-s-2 border-line ps-3 pb-4"><ChangeDetail change={change} zone={zone} /></div></OpeningBody>
   </li>;
 }
 
@@ -88,8 +84,10 @@ function Result({ kind, measure, comparison }: { kind: ChangeResult["kind"]; mea
 
 const NOT_COUNTED = ["open", "straddled", "unknownVersion", "noResult", "bypassed"] as const;
 
-function ChangeDetail({ change, zone, read }: { change: ChangeResult; zone: string; read: ReturnType<typeof useChangeResult> }) {
+function ChangeDetail({ change, zone }: { change: ChangeResult; zone: string }) {
   const { t } = useTranslation("analysis"), { t: words } = useTranslation("changes");
+  const project = useViewStore(state => state.project);
+  const read = useChangeResult(project, change.id);
   const windows = change.measures.flatMap(({ id, comparison }) => "before" in comparison ? [{ id, sides: [["before", comparison.before], ["after", comparison.after]] as const }] : []);
   return <div className="text-sm">
     {windows.map(({ id, sides }) => {

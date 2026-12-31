@@ -20,22 +20,20 @@ const details = {
 
 export function AnalysisDisclosure({ name, ...detail }: AnalysisDetailProps & { name: keyof typeof details }) {
   const { t } = useTranslation("analysis");
-  const [body, setBody] = useState<HTMLDivElement | null>(null);
+  const [box, setBox] = useState<HTMLDivElement | null>(null);
   const supported = typeof IntersectionObserver !== "undefined";
   const [visible, setVisible] = useState(false);
   useEffect(() => {
-    if (!supported || !body) return;
+    if (!supported || !box) return;
     const observer = new IntersectionObserver(entries => {
       setVisible(entries.at(-1)?.isIntersecting ?? false);
     });
-    observer.observe(body);
-    // Released with the body: opened again, it waits to be seen again.
-    return () => { observer.disconnect(); setVisible(false); };
-  }, [supported, body]);
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [supported, box]);
   const Detail = details[name];
-  return <KeptDisclosure name={name} data-analysis-extra={name} swap="" summary={t(`details.${name}`)}>
-    <div ref={setBody}>
-      <AnalysisReadVisibility value={!supported || visible}><Detail {...detail} /></AnalysisReadVisibility>
-    </div>
+  // Seen with its name: what it holds is read before it unfolds.
+  return <KeptDisclosure ref={setBox} name={name} data-analysis-extra={name} swap="" summary={t(`details.${name}`)}>
+    <AnalysisReadVisibility value={!supported || visible}><Detail {...detail} /></AnalysisReadVisibility>
   </KeptDisclosure>;
 }

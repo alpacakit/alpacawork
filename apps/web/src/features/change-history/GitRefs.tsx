@@ -2,14 +2,12 @@ import type { HistoryEntry } from "@alpacawork/contract";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { DisclosureBody, MoreLine } from "@/components/ui/disclosure";
+import { MoreLine, OpeningBody, useOpening } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { LIST_BOX, LIST_GROUND, ROW_COVER } from "@/components/ui/list-row";
-import { useFirstWait, useReadLine } from "@/components/ui/read-line";
 import { deliverableAddress } from "@/domain/viewer-target";
 import { cn } from "@/lib/utils";
 import type { ActionContext } from "./ChangeActions";
-import { useChangeFiles } from "./data";
 import { EntryFiles } from "./EntryFiles";
 import { actionLabel, formatEntryClock, KIND_ICON } from "./format";
 import { followsFiles, gitRefId } from "./grouping";
@@ -39,17 +37,16 @@ export function GitRefs({ refs, opened, ...place }: { refs: readonly HistoryEntr
 export function GitRef({ entry, alone = false, asLine = false, group, onOpenView }: { entry: HistoryEntry; alone?: boolean; asLine?: boolean } & Place) {
   const { t } = useTranslation("changes");
   const { url, merged, titled } = entry.git!, deliverable = asLine ? null : entry.git!.deliverable, files = !!entry.files, id = gitRefId(entry);
-  const [open, setOpen] = useState(alone);
-  const line = useReadLine(open, useFirstWait(open, !useChangeFiles(entry.seq, group, open && files).isPending));
+  const [open, setOpen] = useState(alone), opening = useOpening(open);
   const became = merged ? t("gitStatus.merged") : entry.action === "referenced" ? null : actionLabel(t, entry.action);
   const about = [titled && entry.action !== "uncommitted" && id, became].filter(Boolean).join(" · "), under = !!about || !!deliverable;
   const name = <span dir="auto" title={asLine ? entry.title : undefined} className={asLine ? "truncate" : "wrap-anywhere"}>{entry.title}</span>;
   const press = cn("min-w-0 text-start text-ink", asLine && lineName(under));
-  const does = files ? line.mark : url && <Icon name="externalLink" className="size-3.5 text-muted" />;
+  const does = files ? opening.mark : url && <Icon name="externalLink" className="size-3.5 text-muted" />;
   return <li data-change-git-ref={entry.seq} className={LIST_BOX}>
     <div className={cn("relative", asLine ? [LINE_GRID, LINE_GRID_ENDED] : "grid grid-cols-[minmax(0,1fr)_auto_--spacing(3.5)] items-baseline gap-x-2 gap-y-0.5 py-2 text-sm", (files || url) && [LIST_GROUND, "active:[--row-ground:var(--press)]"])}>
       {asLine && <span className="lead h-lh self-start text-sm text-soft"><Icon name={KIND_ICON.git} className="size-3.5" /></span>}
-      {files ? <button type="button" aria-expanded={open} aria-busy={line.busy || undefined} onClick={() => setOpen(!open)} className={cn(press, ROW_COVER, "cursor-pointer")}>{name}</button>
+      {files ? <button type="button" aria-expanded={open} aria-busy={opening.busy || undefined} onClick={() => setOpen(!open)} className={cn(press, ROW_COVER, "cursor-pointer")}>{name}</button>
         : url ? <a data-change-git-url href={url} target="_blank" rel="noreferrer" className={cn(press, ROW_COVER, "no-underline")}>{name}</a>
         : <span className={press}>{name}</span>}
       <span className={asLine ? lineTime(under) : "text-xs text-soft tabular-nums"}>{formatEntryClock(entry.at)}</span>
@@ -60,9 +57,9 @@ export function GitRef({ entry, alone = false, asLine = false, group, onOpenView
           onClick={() => onOpenView(deliverableAddress(deliverable.id, { version: deliverable.version, part: deliverable.part }))}>{t("detail.openDeliverable")}</Button>}
       </span>}
     </div>
-    {files && <DisclosureBody open={line.shown} release swap=""><div className="flex flex-col gap-2 pb-3">
+    {files && <OpeningBody opening={opening}><div className="flex flex-col gap-2 pb-3">
       <EntryFiles entry={entry} group={group} times={followsFiles(entry)} />
       {url && <a href={url} target="_blank" rel="noreferrer" className="inline-link self-start text-xs">{id}</a>}
-    </div></DisclosureBody>}
+    </div></OpeningBody>}
   </li>;
 }

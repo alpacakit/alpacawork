@@ -2,8 +2,11 @@ import type { ChangeResult } from "@alpacawork/contract/change-results";
 import type { HistoryEntry } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import type { ReactElement } from "react";
+import { useQuery } from "@tanstack/react-query";
+import type { ReactElement, ReactNode } from "react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { Disclosure } from "../src/components/ui/disclosure";
+import { PendingRegion } from "../src/components/ui/loadable";
 import { ApiError } from "../src/data/client";
 import { queryClient } from "../src/data/query-client";
 import { api } from "../src/data/resources";
@@ -64,6 +67,36 @@ test.each<[string, ReactElement, unknown]>([
   expect(unfolded()).toBe(false);
 });
 
+test("a disclosure unfolds once nothing in it is waited for, one read after another, and is drawn as it comes where it is open from the start", async () => {
+  const settle = heldReads();
+  const Read = ({ then }: { then?: ReactNode }) => {
+    const read = useQuery({ queryKey: ["held", !!then], queryFn: () => api.request("held", {} as never) as Promise<unknown> });
+    return read.isPending ? <PendingRegion pending shape="rows" /> : <><p>read</p>{then}</>;
+  };
+  const lines = (open?: boolean) => <TestWorkspace data={screenData()}><Disclosure open={open} summary="More"><Read then={<Read />} /></Disclosure></TestWorkspace>;
+  const { unmount } = render(lines());
+  const row = document.querySelector<HTMLElement>("button[aria-expanded]")!, body = () => document.querySelector("[data-disclosure-body]")!;
+  const unfolded = () => body().getAttribute("data-open") === "true";
+  fireEvent.click(row);
+  await settle(({ answer }) => answer(1));
+  // The first is read, and what it leads to is asked for: still one wait.
+  expect(document.querySelectorAll("p")).toHaveLength(1);
+  expect(unfolded()).toBe(false);
+  expect(body().hasAttribute("inert")).toBe(true);
+  // Closed before it unfolded, it holds nothing more; pressed again, it waits for what is left.
+  fireEvent.click(row);
+  expect(document.querySelector("p")).toBeNull();
+  fireEvent.click(row);
+  expect(unfolded()).toBe(false);
+  await settle(({ answer }) => answer(1));
+  await waitFor(() => expect(unfolded()).toBe(true));
+  expect(row.getAttribute("aria-busy")).toBeNull();
+  unmount();
+  queryClient.clear();
+  render(lines(true));
+  expect(unfolded()).toBe(true);
+});
+
 test("a change comes into view for the press that opened it, not for its line drawn again", async () => {
   const entries = Array.from({ length: 8 }, (_, index) => entry(8 - index, "automation", `A${index + 10}`));
   const settle = heldReads(), scrolls = vi.spyOn(HTMLElement.prototype, "scrollBy").mockImplementation(() => {});
@@ -82,10 +115,8 @@ test("a change comes into view for the press that opened it, not for its line dr
   await waitFor(() => expect(scrolls).toHaveBeenCalledTimes(1));
   fireEvent.click(more());
   expect(last()).toBeNull();
-  // What its line read goes with it, so it is read, and unfolds, anew.
-  await act(async () => { await new Promise(done => setTimeout(done, 20)); });
+  // Shown again, it stands on what it read.
   fireEvent.click(more());
-  await settle(({ answer }) => answer(detail));
   await waitFor(() => expect(last()!.nextElementSibling!.getAttribute("data-open")).toBe("true"));
   expect(scrolls).toHaveBeenCalledTimes(1);
 });

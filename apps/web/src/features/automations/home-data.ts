@@ -161,12 +161,11 @@ export function outcomeWord(t: TFunction<"automations">, run: Pick<Run, "state">
   }
 }
 
-/** What a signal handed over to the task. `on`: whether it is asked for. */
-export function useRunInput(task: string, request: string | null | undefined, on: boolean) {
+export function useRunInput(task: string | null, request?: string | null) {
   const root = useWorkspaceInfo(info => info.root);
-  return useQuery({ queryKey: ["automation-input", root, task, request ?? null], enabled: !!root && on, staleTime: Infinity,
+  return useQuery({ queryKey: ["automation-input", root, task, request ?? null], enabled: !!root && !!task, staleTime: Infinity,
     queryFn: ({ signal }) => {
-      const query = new URLSearchParams({ task });
+      const query = new URLSearchParams({ task: task! });
       if (request) query.set("request", request);
       return api.request(`${commandRoute("automation/input")}?${query.toString()}`, automationInputResultSchema, signal)
         .then(answer => answer.data);

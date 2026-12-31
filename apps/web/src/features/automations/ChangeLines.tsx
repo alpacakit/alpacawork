@@ -2,12 +2,11 @@ import type { HistoryEntry, HistoryRestoreInput } from "@alpacawork/contract";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { DisclosureBody, MoreLine } from "@/components/ui/disclosure";
+import { DisclosureBody, MoreLine, OpeningBody, useOpening } from "@/components/ui/disclosure";
 import { LIST_BOX } from "@/components/ui/list-row";
-import { useReadLine } from "@/components/ui/read-line";
 import type { ActionContext } from "@/features/change-history/ChangeActions";
 import { ChangeHistoryRowDetail, FollowedRowDetail } from "@/features/change-history/ChangeHistoryRowDetail";
-import { useChangeHistoryList, useOpenedWait, type ChangeHistoryScope } from "@/features/change-history/data";
+import { useChangeHistoryList, type ChangeHistoryScope } from "@/features/change-history/data";
 import { GitRef } from "@/features/change-history/GitRefs";
 import { followsFiles, gitForm, linesAcrossDays, type HistoryLine } from "@/features/change-history/grouping";
 import { LineRow } from "@/features/change-history/LineRow";
@@ -55,9 +54,7 @@ function ChangeLine({ line, opened, dated, onOpen, goTo, ...context }: {
 } & ActionContext) {
   const row = useRef<HTMLLIElement>(null);
   const { entry } = line, open = opened !== undefined, chosen = line.entries.find(each => each.seq === opened?.seq) ?? entry;
-  const shown = chosen === entry ? [...line.entries].reverse() : [chosen];
-  const { shown: unfolds, busy, mark } = useReadLine(open, useOpenedWait(entry, shown, open));
-  const reveals = unfolds && opened!.reveal;
+  const opening = useOpening(open), reveals = opening.shown && opened!.reveal;
   useEffect(() => {
     if (!reveals) return;
     revealUnfolding(row.current!.querySelector<HTMLElement>("[data-change-line]")!);
@@ -65,11 +62,11 @@ function ChangeLine({ line, opened, dated, onOpen, goTo, ...context }: {
     onOpen({ ...opened!, reveal: false });
   }, [reveals]);
   return <li ref={row} className={LIST_BOX}>
-    <LineRow line={line} dated={dated} inAutomation={context.shownAutomation} inTask={context.inTask} end={mark} aria-expanded={open} aria-busy={busy || undefined} data-active={open || undefined} onClick={() => onOpen(open ? undefined : { seq: entry.seq, reveal: true })} />
-    <DisclosureBody open={unfolds} release swap=""><div className="py-2 ps-6 pb-4">
+    <LineRow line={line} dated={dated} inAutomation={context.shownAutomation} inTask={context.inTask} end={opening.mark} aria-expanded={open} aria-busy={opening.busy || undefined} data-active={open || undefined} onClick={() => onOpen(open ? undefined : { seq: entry.seq, reveal: true })} />
+    <OpeningBody opening={opening} swap=""><div className="py-2 ps-6 pb-4">
       {followsFiles(entry) ? <FollowedRowDetail entry={entry} group={undefined} {...context} />
-        : <ChangeHistoryRowDetail shown={shown} relatedEntries={[]} onSelectEntry={goTo} {...context} />}
-    </div></DisclosureBody>
+        : <ChangeHistoryRowDetail shown={chosen === entry ? [...line.entries].reverse() : [chosen]} relatedEntries={[]} onSelectEntry={goTo} {...context} />}
+    </div></OpeningBody>
   </li>;
 }
 
@@ -96,6 +93,7 @@ export function ChangeLines({ lines, automation, target, task, whole = false }: 
   const goTo = (seq: number) => {
     const line = lines.find(({ seqs }) => seqs.has(seq));
     if (!line) return openAsTab(changeListAddress({ seq }));
+    // First its row is there and in view, then what stands open under it is brought in: that moves on from where the row is.
     flushSync(() => { setAll(true); openAt(line.id, { seq, reveal: false }); });
     const row = root.current?.querySelector<HTMLElement>(`[data-change-line="${line.entry.seq}"][aria-expanded]`);
     row?.focus({ preventScroll: true });

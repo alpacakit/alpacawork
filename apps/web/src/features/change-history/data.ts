@@ -25,7 +25,6 @@ import { commandRoute } from "@alpacawork/contract/command-path";
 import { keepPreviousData, queryOptions, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { useFirstWait } from "@/components/ui/read-line";
 import { ApiError, continuingMutationHeaders, mutationHeaders, retryOf } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
 import { useHeldHistoryMarks, useProjects, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
@@ -33,7 +32,6 @@ import { api, changeDetailKey, changeExclusionsKey, changeFilesKey, changeGroups
 import { useKeptUp } from "@/data/turns";
 import { isAgentView } from "@/lib/agent-view";
 import { offerBack } from "@/lib/notify";
-import { followsFiles } from "./grouping";
 import { dayFilterBounds } from "./place";
 
 /** The most the server gives at once: one task can record dozens of references in a day. */
@@ -246,45 +244,38 @@ export function useTaskChangeVersion(task: string) {
   return useHeldHistoryMarks(root, task).history;
 }
 
-/** Whoever reads an entry to place it, or to open on it, hands what came of it, a failure too, to the detail, which asks for the same. */
-const HANDED_ON = { staleTime: 1000, retryOnMount: false, gcTime: 0 };
+/** How long what an opened row read is held after it closes: opened again, it stands on that at once while it is read anew. */
+const HELD_AFTER_CLOSE_MS = 60_000;
 
 /**
  * Reads the diff, affected projects, live version, and Git reference of each entry an expanded timeline row shows, in
  * the order asked and as one read: they arrive, fail and are read again together. What is shown stands while the row
- * moves on to other entries. `on`: whether they are asked for.
+ * moves on to other entries.
  */
-export function useChangeHistoryDetails(seqs: readonly number[], on = true) {
+export function useChangeHistoryDetails(seqs: readonly number[]) {
   const root = useWorkspaceInfo((info) => info.root);
   return useQuery({
     queryKey: [...changeDetailKey, root, seqs] as const,
-    enabled: on && Boolean(root),
-    ...HANDED_ON,
+    enabled: Boolean(root),
+    // Whoever looked an entry up to place it hands it to the detail, which asks for the same.
+    staleTime: 1000,
+    gcTime: HELD_AFTER_CLOSE_MS,
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) => Promise.all(seqs.map((seq) => api.request(`change-history/${seq}`, historyDetailSchema, signal))),
   });
 }
 
-/** The files of an opened row; in a group, those the group shows. What is shown stands while newer text is read. `on`: whether they are asked for. */
-export function useChangeFiles(seq: number, group: number | undefined, on = true) {
+/** The files of an opened row; in a group, those the group shows. What is shown stands while newer text is read. */
+export function useChangeFiles(seq: number, group: number | undefined) {
   const root = useWorkspaceInfo((info) => info.root);
   return useQuery({
     queryKey: [...changeFilesKey, root, seq, group ?? null] as const,
-    enabled: on && Boolean(root),
-    ...HANDED_ON,
+    enabled: Boolean(root),
+    staleTime: 0,
+    gcTime: HELD_AFTER_CLOSE_MS,
     queryFn: ({ signal }) =>
       api.request(`change-history/${seq}/files${group === undefined ? "" : `?group=${group}`}`, historyFilesSchema, signal),
   });
-}
-
-/**
- * Reads what an opened line draws, by the line itself, and says whether its first drawing still waits for it. Closed, the
- * line keeps what it read, so it opens again at once.
- */
-export function useOpenedWait(entry: HistoryEntry, shown: readonly HistoryEntry[], open: boolean) {
-  const follows = followsFiles(entry);
-  const details = useChangeHistoryDetails(shown.map(({ seq }) => seq), open), files = useChangeFiles(entry.seq, undefined, open && follows);
-  return useFirstWait(open, !details.isPending && !details.isPlaceholderData && (!follows || !files.isPending));
 }
 
 const groupsKey = (root: string) => [...changeGroupsKey, root] as const;
