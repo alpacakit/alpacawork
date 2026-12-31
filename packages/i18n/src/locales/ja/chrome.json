@@ -239,9 +239,8 @@
     "picture": {
       "snippet": {
         "typedName": "打つ文字",
-        "typed": "{{mark}} 状況",
-        "filledName": "入力欄に入る文",
-        "filled": "タスクの状況を、終わったもの・確認待ち・作業中に分けて、1枚のページにまとめてください。"
+        "typed": "{{mark}}状況",
+        "filledName": "入力欄に入る文"
       },
       "policy": {
         "global": "グローバル方針",
@@ -267,7 +266,7 @@
       "model": {
         "work": "作業",
         "model": "使うモデル",
-        "use": "使う利用枠",
+        "use": "使う利用枠（例）",
         "strong": "高性能なモデル",
         "research": "調べ物",
         "fast": "速いモデル",

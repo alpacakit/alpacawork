@@ -255,9 +255,8 @@
     "picture": {
       "snippet": {
         "typedName": "Lo que escribes",
-        "typed": "{{mark}} Estado",
-        "filledName": "Lo que aparece en el cuadro de texto",
-        "filled": "Resume las tareas en una página, separadas en terminadas, por revisar y en curso."
+        "typed": "{{mark}}Estado",
+        "filledName": "Lo que aparece en el cuadro de texto"
       },
       "policy": {
         "global": "Política global",
@@ -283,9 +282,9 @@
       "model": {
         "work": "Trabajo",
         "model": "Modelo",
-        "use": "Uso",
+        "use": "Uso (ejemplo)",
         "strong": "Modelo potente",
-        "research": "Investigación",
+        "research": "Investigar",
         "fast": "Modelo rápido",
         "much": "Alto",
         "little": "Bajo",
@@ -307,7 +306,7 @@
         "past": "Lo que pediste en conversaciones anteriores",
         "first": "Pon la fecha y la hora",
         "blue": "Ponlo en azul",
-        "second": "Falta la fecha",
+        "second": "Faltan la fecha y la hora",
         "table": "Hazlo en una tabla",
         "third": "Escribe también la fecha y la hora",
         "repeated": "La misma corrección, 3 veces",
@@ -326,13 +325,13 @@
       },
       "analysis": {
         "use": "En qué se van los tokens",
-        "research": "Investigación",
+        "research": "Investigar",
         "pages": "Crear páginas",
         "proposal": "Propuesta de la IA",
         "ask": "¿Dejamos la investigación a un modelo rápido?",
         "goAhead": "Tú envías «adelante»",
         "setting": "Configuración cambiada",
-        "rule": "Investigación: modelo rápido"
+        "rule": "Investigar: modelo rápido"
       },
       "roles": {
         "asks": "Pides",
@@ -354,10 +353,10 @@
       "model": "Elige el modelo para cada tipo de trabajo.\nSi no sabes cuál es rápido, deja que lo elija la IA.",
       "reviewPolicy": "Escribe que quieres que se revise el trabajo.",
       "reviewModel": "Elige el modelo que revisa.",
-      "reviewAsk": "Haz que otro modelo revise todo lo que se vaya a publicar antes de entregármelo",
+      "reviewAsk": "Configúralo para que otro modelo revise todo lo que se vaya a publicar antes de entregármelo",
       "conversations": "Repasa las comprobaciones registradas.",
       "automation": "Mira qué hace cada automatización y actívala o desactívala.\nSe inicia mientras alpacawork está en marcha en tu PC.",
-      "modelAsk": "Deja la investigación a un modelo rápido que gaste poco límite de uso",
+      "modelAsk": "Asigna la investigación a un modelo rápido que consuma poco de mi límite de uso",
       "snippetAsk": "Revisa las solicitudes de las tareas recientes y guarda como fragmentos lo que suelo enviar",
       "policyAsk": "Añade a la política de este proyecto «Informes breves que empiecen por la conclusión»",
       "checksAsk": "Añade una comprobación de que la pantalla no se descoloque con el ancho de un móvil",

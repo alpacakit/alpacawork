@@ -233,9 +233,9 @@
       "snippet": "Save a request for a task overview under the name “Status”.\nChoose “Status” in the input box and send it.\nLook at the overview that arrives.",
       "policy": "Have “the first line of a report gives the task counts” registered in the policy.\nAsk for other work without mentioning the counts.\nSee that the report starts with the counts.",
       "checks": "Have “the date and time are on the page” registered as a check.\nThe AI makes a page and checks it itself before handing it over.\nYou get the page with the date and time that were missing at first.",
-      "model": "Ask for only research to go to a fast model.\nSee what changed in the settings.",
+      "model": "Ask the AI to use a fast model for research only.\nSee what changed in the settings.",
       "review": "Have “a different model reviews the work before it is handed over” registered in the policy.\nAsk for one page without mentioning a review.\nRead in the report what the review fixed.",
-      "conversations": "Have the last 30 days of Claude Code and Codex conversations searched for things you keep having fixed.\nFrom the candidates it finds, choose what to register as checks.\nSee that the ones you chose are registered.",
+      "conversations": "Have the AI look through the last 30 days of Claude Code and Codex conversations for fixes you keep asking for.\nFrom the candidates it finds, choose what to register as checks.\nSee that the ones you chose are registered.",
       "automation": "Have an automation made that brings a summary every morning at 9:00.\nRun it once with a button, without waiting for the morning.\nRead the summary that arrives.",
       "analysis": "Have one improvement proposed from the work records and settings.\nRead the proposal and decide whether to change the settings.\nSee where the time and tokens went on the Analysis screen."
     },
@@ -247,9 +247,8 @@
     "picture": {
       "snippet": {
         "typedName": "What you type",
-        "typed": "{{mark}} Status",
-        "filledName": "What goes into the input box",
-        "filled": "Sum up the tasks on one page, sorted into done, awaiting review and in progress."
+        "typed": "{{mark}}Status",
+        "filledName": "What goes into the input box"
       },
       "policy": {
         "global": "Global policy",
@@ -275,7 +274,7 @@
       "model": {
         "work": "Work",
         "model": "Model",
-        "use": "Usage",
+        "use": "Usage (example)",
         "strong": "Top model",
         "research": "Research",
         "fast": "Fast model",
@@ -299,7 +298,7 @@
         "past": "What you asked for in past conversations",
         "first": "Add the date and time",
         "blue": "Make it blue",
-        "second": "The date is missing",
+        "second": "The date and time are missing",
         "table": "Turn it into a table",
         "third": "Write the date and time too",
         "repeated": "The same fix, 3 times",
@@ -346,10 +345,10 @@
       "model": "Choose the model for each kind of work.\nIf you are not sure which one is fast, let the AI choose.",
       "reviewPolicy": "Write that you want work reviewed.",
       "reviewModel": "Choose the model that reviews.",
-      "reviewAsk": "Have a different model review anything to be published before you hand it over",
+      "reviewAsk": "Set it up so that a different model reviews anything to be published before you hand it over",
       "conversations": "Look over the checks you registered.",
       "automation": "See what each automation does, and turn it on or off.\nIt starts while alpacawork is running on your PC.",
-      "modelAsk": "Leave research to a fast model that uses little of my usage limit",
+      "modelAsk": "Use a fast model that takes little of my usage limit for research",
       "snippetAsk": "Look through recent task requests and save what I often send as snippets",
       "policyAsk": "Add “Keep reports short and start with the conclusion” to this project's policy",
       "checksAsk": "Add a check that the screen does not break at phone width",

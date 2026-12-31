@@ -3,7 +3,7 @@ import { SAMPLE_PROJECT_NAME, userTurn } from "@alpacawork/contract";
 import type { Task } from "@/data/types";
 import { askInDraft, requestFits, requestInDraft } from "@/features/coordinator/editor/draft";
 import { useDialogStore } from "@/state/dialog-store";
-import { useViewStore } from "@/state/view-store";
+import { useViewStore, type TaskList } from "@/state/view-store";
 import type { GuideStage } from "./guide-state";
 import { inPractice } from "./practice";
 import type { GuideRecord, RecordKind } from "./records";
@@ -33,6 +33,9 @@ export const PARTS = {
   panel: "[data-coordinator-panel]",
   /** The work under way: its rows, or the In progress heading while it is folded over them. */
   working: '[data-inbox-doing-toggle][aria-expanded=false], [data-row-section="doing"], [data-row-section="todo"], [data-row-section="awaited"]',
+  /** The tabs over the list (ListModeBar), each while the list shows another. */
+  toReview: '[data-inbox-mode-bar] [data-seg="inbox"]:not([aria-current=true])',
+  toAutomations: '[data-inbox-mode-bar] [data-seg="automations"]:not([aria-current=true])',
   /** A list row awaiting the person's answer to a question. */
   questionRow: '[data-row-turn="question"]',
   /** The In progress heading while it is folded over its rows, as it is until first pressed. */
@@ -193,6 +196,8 @@ export type GuideStep = {
   /** The head can be shown now. Otherwise it stays pending. */
   when: (facts: GuideFacts) => boolean;
   part?: GuidePart;
+  /** The tab its row is listed under: while the list shows another and the row is not seen, that tab is pointed at instead. */
+  tab?: keyof typeof ROW_TABS;
   clear?: readonly GuidePart[];
   side?: GuideSide;
   align?: GuideAlign;
@@ -338,6 +343,23 @@ export const withDraftKept = (t: TFunction, words: string, kept: boolean) => kep
 export const wayToPractice = (id: string): GuideStep => ({ id: `${id}-away`, part: "input", ...AT_INPUT, align: "end", when: () => true,
   action: { label: t => t("tree:guide.toPractice"), run: () => inPractice(), primary: true }, say: t => t("tree:guide.tour.away", { project: SAMPLE_PROJECT_NAME }) });
 
+/** Where questions and results arrive, by the name of the tab a person looks for it on (ListModeBar). */
+export const reviewTab = (t: TFunction) => t("ui:inbox.reviewHeading");
+/** The tabs a step's row may be listed under, and what points at each. */
+const ROW_TABS = {
+  inbox: { part: "toReview", name: reviewTab },
+  automations: { part: "toAutomations", name: (t: TFunction) => t("ui:inbox.view.automations") },
+} as const satisfies Partial<Record<TaskList, { part: GuidePart; name: (t: TFunction) => string }>>;
+/** The parts a step waits for or stands clear of, looked for on the screen while its guide goes on. */
+export const partsOf = ({ part, until, clear = [], tab }: GuideStep): GuidePart[] =>
+  [part, until, ...clear, tab && ROW_TABS[tab].part].filter(each => each !== undefined);
+/** What is said in place of a step whose row the list does not show, being on another tab: the way to it. */
+function wayToRow({ id, part, tab }: GuideStep, f: GuideFacts): GuideStep | null {
+  if (!part || !tab || f.on(part) || !f.on(ROW_TABS[tab].part)) return null;
+  return { id: `${id}-tab`, part: ROW_TABS[tab].part, side: "bottom", when: () => true,
+    say: t => t("tree:guide.otherTab", { section: ROW_TABS[tab].name(t) }) };
+}
+
 /** A step looking at what was made; `of`: which kind of it, where not the first. */
 type Look = Omit<GuideStep, "when"> & { part: GuidePart; when?: GuideStep["when"]; of?: RecordKind };
 /**
@@ -352,7 +374,7 @@ type Beat = {
   wait: (t: TFunction) => string;
   makes: readonly [RecordKind, ...RecordKind[]];
   /** `run`, where one button gets there. */
-  open?: Pick<GuideStep, "part" | "side" | "align" | "say"> & { until: GuidePart; run?: (made: GuideRecord) => void };
+  open?: Pick<GuideStep, "part" | "tab" | "side" | "align" | "say"> & { until: GuidePart; run?: (made: GuideRecord) => void };
   looks?: readonly Look[];
 };
 /**
@@ -416,9 +438,9 @@ export function tour({ id, offer, screen, practice, beats, end }: {
     // still with the coordinator, which is how an answer travels.
     { id: `${id}-asked`, anytime: true, anywhere: true, say: t => t("tree:guide.tour.asked"), part: "askingBox", clear: ["detail", "foot", "overInput"], side: "left", align: "start",
       when: f => !f.busy && f.on("askingBox") },
-    { id: `${id}-asking`, anytime: true, say: t => t("tree:guide.tour.asking"), part: "askingRow", side: "bottom", align: "start", when: f => !f.busy && !!f.made.question },
+    { id: `${id}-asking`, anytime: true, say: t => t("tree:guide.tour.asking"), part: "askingRow", tab: "inbox", side: "bottom", align: "start", when: f => !f.busy && !!f.made.question },
     // Work that stopped waits for the person too, and goes on once they have asked for it again.
-    { id: `${id}-failed`, anytime: true, say: t => t("tree:guide.tour.failed"), part: "failedRow", until: "openFailed", side: "bottom", align: "start", when: f => !f.busy && !!f.made.failed },
+    { id: `${id}-failed`, anytime: true, say: t => t("tree:guide.tour.failed"), part: "failedRow", tab: "inbox", until: "openFailed", side: "bottom", align: "start", when: f => !f.busy && !!f.made.failed },
     ...beats.flatMap(round),
     { ...atEnd(`${id}-end`, end), past: cameToNothing(beats.length), leave: showHome },
   ];
@@ -468,20 +490,24 @@ export type GuideProgress = { entry: GuideStep | null; again: boolean; next: Gui
 
 /**
  * Nothing is said while what the person sent has not reached the coordinator; the guide goes on meanwhile all the same. Where the
- * practice project is not in view, the way back to it is said instead of what is to be done there.
+ * practice project is not in view, the way back to it is said instead of what is to be done there; and where the list is
+ * on another tab than a step's row, the way to that tab.
  */
 export function advanceGuide(guide: GuideDefinition, f: GuideFacts, presented: string | null = null): GuideProgress {
   const progress = headOf(guide, f, presented);
   const instead = (entry: GuideStep | null) => ({ ...progress, entry, again: false });
   if (f.soon) return instead(null);
-  if (!guide.practice || !f.away) return progress;
+  if (!guide.practice || !f.away) {
+    const way = progress.entry && wayToRow(progress.entry, f);
+    return way ? instead(way) : progress;
+  }
   // What is written while elsewhere is about the work there.
   const next = progress.next.stage === "started" && !f.sent ? askingAgain(guide, progress.next) : progress.next;
   return { ...(progress.entry && !progress.entry.anywhere ? instead(guide.practice) : progress), next };
 }
 
 /** Whether what the guide is for has come of it: it is cleared from its last words on, however they are put away. */
-export const achieved = (guide: GuideDefinition, f: GuideFacts) => !guide.achieved || guide.achieved(f);
+const achieved = (guide: GuideDefinition, f: GuideFacts) => !guide.achieved || guide.achieved(f);
 
 /** Resolve the head before looking at its target. A missing element only hides its balloon. */
 function headOf(guide: GuideDefinition, f: GuideFacts, presented: string | null): GuideProgress {

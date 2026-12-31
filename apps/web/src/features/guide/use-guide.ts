@@ -27,7 +27,7 @@ import type { Task } from "@/data/types";
 import { laidOut } from "./balloon-frame";
 import { going, guideStage, moveGuide, type GoingStage, type Made } from "./guide-state";
 import { showPractice, usePracticeProject } from "./practice";
-import { advanceGuide, hasClose, stillReads, finishedHere, guideScreen, partSelector, startsGuide, turnKind, type GuideDefinition,
+import { advanceGuide, hasClose, stillReads, finishedHere, guideScreen, partSelector, partsOf, startsGuide, turnKind, type GuideDefinition,
   type GuideFacts, type GuideRead, type GuideScreen } from "./guide-definition";
 import { GUIDES } from "./guides";
 import { PASSING, RECORDS, type RecordKind } from "./records";
@@ -297,7 +297,7 @@ const everyPoll = (notify: () => void) => {
 };
 /** Which of the guide's parts are on the screen (GuideFacts.on), as last seen; held as it was while `held`. */
 function usePresent(guide: GuideDefinition, made: GuideFacts["made"], held: boolean): GuideFacts["on"] {
-  const parts = [...new Set(guide.steps.flatMap(step => [step.part, step.until, ...step.clear ?? []].filter(part => part !== undefined)))];
+  const parts = [...new Set(guide.steps.flatMap(partsOf))];
   const last = useRef("");
   const present = useSyncExternalStore(everyPoll, () => held ? last.current : last.current = parts.filter(part => {
     const selector = partSelector(part, made);

@@ -615,3 +615,21 @@ test("a walkthrough of the practice project goes on only there: elsewhere it say
   const madeIn = (project: string) => renderHook(() => useMade(["task"], { ...started, known: [] }, new Map([["T9", task]]), project), { wrapper: TestWorkspace }).result.current.made.task;
   expect([madeIn("P1")?.id, madeIn("P2")]).toEqual(["T9", null]);
 });
+
+test("a step whose row is under a tab the list does not show points at that tab, and at the row once it is seen", () => {
+  const made = { task: { key: "T9", id: "T9" }, automation: { key: "A1", id: "A1" } };
+  const said = (guide: GuideDefinition, cursor: string, on: readonly string[], over: Partial<GuideFacts> = {}) => {
+    const { entry } = advanceGuide(guide, facts({ stage: { ...started, cursor }, sent: true, on: part => on.includes(part), ...over }));
+    return entry && [entry.id, entry.part];
+  };
+  const policy = guideOf("policy"), automation = guideOf("automation");
+  expect(said(policy, "policy-2-open", ["toReview"], { made })).toEqual(["policy-2-open-tab", "toReview"]);
+  expect(said(policy, "policy-2-open", ["toReview", "madeTask"], { made })).toEqual(["policy-2-open", "madeTask"]);
+  // On the right tab already, or with no list on the screen, there is no tab to point at.
+  expect(said(policy, "policy-2-open", [], { made })).toEqual(["policy-2-open", "madeTask"]);
+  expect(said(FIRST_GUIDE, "question", ["toReview"], { questions: 1 })).toEqual(["question-tab", "toReview"]);
+  expect(said(FIRST_GUIDE, "result", ["toReview"], { results: 1 })).toEqual(["result-tab", "toReview"]);
+  expect(said(automation, "automation-open", ["toAutomations", "toReview"], { made })).toEqual(["automation-open-tab", "toAutomations"]);
+  // Another project's list is left first.
+  expect(said(policy, "policy-2-open", ["toReview"], { made, away: true })?.[0]).toBe("policy-away");
+});

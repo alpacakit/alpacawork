@@ -7,15 +7,13 @@ import { useConversation } from "@/features/coordinator/coordinator";
 import { requestInDraft } from "@/features/coordinator/editor/draft";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
-import { AT_INPUT, atEnd, tour, wayToPractice, withDraftKept, type GuideDefinition, type GuideFacts } from "./guide-definition";
+import { AT_INPUT, atEnd, reviewTab, tour, wayToPractice, withDraftKept, type GuideDefinition, type GuideFacts } from "./guide-definition";
 
 /**
  * Every guide, each one object. To add one: write it here, its words in the locales, and `data-*` on what it points at
  * (PARTS); only a new kind of thing its request makes needs a reader (records.ts).
  */
 
-/** Where questions and results arrive, by the name of the tab a person looks for it on (ListModeBar). */
-export const reviewTab = (t: TFunction) => t("ui:inbox.reviewHeading");
 /**
  * The person's turn open in the detail, as a question or a report, while nothing they sent is still with the
  * coordinator: what they just sent (an answer in their own words, one more) answers it, so it is not said to be awaiting
@@ -59,13 +57,13 @@ export const FIRST_GUIDE: GuideDefinition = {
   // Said while the AI is at work, in every turn, until something comes back; beside the list, whose Review tab it names.
   { id: "working", part: "working", side: "right", completed: f => f.questions > 0 || f.results > 0, repeatWhen: f => f.working > 0 && !f.busy && !f.questions && !f.results, when: f => f.working > 0 && !f.busy,
     say: t => t("tree:guide.say.working", { section: reviewTab(t) }) },
-  { id: "question", turn: true, part: "questionRow", side: "bottom", repeatWhen: f => f.questions > 0 && f.open !== "question", completed: f => f.open === "question", past: reportInstead, when: f => f.questions > 0,
+  { id: "question", turn: true, part: "questionRow", tab: "inbox", side: "bottom", repeatWhen: f => f.questions > 0 && f.open !== "question", completed: f => f.open === "question", past: reportInstead, when: f => f.questions > 0,
     say: t => t("tree:guide.say.question"), again: t => t("tree:guide.again.question") },
   // Said until the answer has gone: choosing one and sending it are one thing to do.
   { id: "answer", turn: true, part: "asked", clear: ["detail", "foot", "overInput"], side: "left", align: "start", repeatWhen: f => openTurn(f, "question"), past: reportInstead,
     completed: f => f.busy && !f.drafting && f.open !== "question", when: f => openTurn(f, "question"),
     say: t => t("tree:guide.say.answer"), again: t => t("tree:guide.again.answer") },
-  { id: "result", turn: true, part: "resultRow", side: "bottom", repeatWhen: f => f.results > 0 && f.open !== "result", completed: f => f.open === "result", when: f => f.results > 0,
+  { id: "result", turn: true, part: "resultRow", tab: "inbox", side: "bottom", repeatWhen: f => f.results > 0 && f.open !== "result", completed: f => f.open === "result", when: f => f.results > 0,
     say: t => t("tree:guide.say.result"), again: t => t("tree:guide.again.result") },
   { id: "accept", turn: true, part: "finish", side: "top", align: "end", repeatWhen: f => openTurn(f, "result") && !f.drafting, when: f => openTurn(f, "result") && !f.drafting,
     say: t => t("tree:guide.say.accept"), again: t => t("tree:guide.again.accept") },
@@ -96,7 +94,7 @@ const PHONE_GUIDE: GuideDefinition = {
 };
 
 /** Opening the Task a round made, once its report is in. */
-const MADE_REPORT = { part: "madeTask", until: "openTask", side: "bottom", align: "start", say: (t: TFunction) => t("tree:guide.tour.taskOpen") } as const;
+const MADE_REPORT = { part: "madeTask", tab: "inbox", until: "openTask", side: "bottom", align: "start", say: (t: TFunction) => t("tree:guide.tour.taskOpen") } as const;
 /** Done on a report once it was looked at, so what was tried does not pile up. */
 const finished = (id: string, of: "task" | "delivered" = "task") => ({ id: `${id}-finish`, of, closes: of, part: of === "task" ? "finishMade" : "finishSent", side: "top", align: "end",
   completed: (f: GuideFacts) => !!f.made[of]?.gone, say: (t: TFunction) => t("tree:guide.tour.finish") }) as const;
@@ -198,7 +196,7 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
     beats: [{
       request: t => t("tree:guide.dailyRequest"), ask: { say: t => t("tree:guide.tour.automationAsk") }, wait: t => t("tree:guide.tour.automationWait"),
       makes: ["automation", "delivered"],
-      open: { part: "madeAutomation", until: "automationWindow", side: "bottom", align: "start", say: t => t("tree:guide.tour.automationOpen"),
+      open: { part: "madeAutomation", tab: "automations", until: "automationWindow", side: "bottom", align: "start", say: t => t("tree:guide.tour.automationOpen"),
         run: made => openAutomation(made.id, { pane: "about" }) },
       looks: [
         { id: "automation-about", part: "flow", side: "left", align: "start", next: true, say: t => t("tree:guide.tour.automationAbout") },
@@ -206,7 +204,7 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
         { id: "automation-try", part: "tryOut", completed: f => !!f.made.delivered, side: "bottom", align: "end", say: t => t("tree:guide.tour.automationTry") },
         { id: "automation-working", of: "delivered", part: "sentRow", side: "bottom", align: "start", completed: f => !!f.made.delivered && !f.made.delivered.working,
           say: t => t("tree:guide.tour.automationWorking") },
-        { id: "automation-sent", of: "delivered", part: "sentRow", until: "openSent", side: "bottom", align: "start", when: f => !!f.made.delivered && !f.made.delivered.working,
+        { id: "automation-sent", of: "delivered", part: "sentRow", tab: "inbox", until: "openSent", side: "bottom", align: "start", when: f => !!f.made.delivered && !f.made.delivered.working,
           action: { label: t => t("tree:guide.open"), run: (_t, f) => { if (f.made.delivered) useViewStore.getState().openReader(f.made.delivered.id); } },
           say: t => t("tree:guide.tour.automationSent") },
         { id: "automation-report", of: "delivered", part: "sentReport", side: "left", align: "start", next: true, say: t => t("tree:guide.tour.automationReport") },

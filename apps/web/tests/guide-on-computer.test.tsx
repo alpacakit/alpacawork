@@ -223,12 +223,19 @@ test("at the last words How to use stays as it was: the button names it while cl
     return document.querySelector("[data-guide-on]")!.textContent;
   };
   const t = i18n.getFixedT("en"), beside = { page: "snippet", reading: false, folded: false };
-  for (const [course, name] of [[null, t("chrome:course.unfold")], [beside, t("tree:guide.goOn")]] as const) {
+  const folded = { ...beside, folded: true };
+  for (const [course, name] of [[null, t("chrome:course.unfold")], [beside, t("tree:guide.goOn")], [folded, t("chrome:course.unfold")]] as const) {
     expect(await reach(course)).toBe(name);
     act(() => document.querySelector<HTMLElement>("[data-guide-end]")!.click());
     expect([stage.get(), courseState.get()]).toEqual([over, course]);
     cleanup();
   }
+  // A window too narrow for the contents shows them as a strip too.
+  const wide = window.matchMedia;
+  vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...wide(query), matches: query === "(width < 1000px)" }));
+  expect(await reach(beside)).toBe(t("chrome:course.unfold"));
+  vi.mocked(window.matchMedia).mockRestore();
+  cleanup();
   await reach(null);
   act(() => openCourse("checks"));
   await waitFor(() => expect(stage.get()).toEqual(over));

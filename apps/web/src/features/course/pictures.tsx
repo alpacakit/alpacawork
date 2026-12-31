@@ -44,12 +44,12 @@ function Arrow({ dir, label }: { dir: "right" | "down" | "left"; label?: ReactNo
 
 /** What is typed, beside what the input then holds. */
 export function SnippetPicture() {
-  const { t } = useTranslation("chrome");
+  const { t } = useTranslation(["chrome", "tree"]);
   return <Frame id="snippet">
     <div className="grid grid-cols-[minmax(0,1fr)_2.5rem_minmax(0,2.2fr)] items-center gap-x-2">
       <Card name={t("course.picture.snippet.typedName")} words={t("course.picture.snippet.typed", { mark: SNIPPET_MARK })} className="border-lit-line" />
       <Arrow dir="right" />
-      <Card name={t("course.picture.snippet.filledName")} words={t("course.picture.snippet.filled")} className="rounded-box border-lit-line">
+      <Card name={t("course.picture.snippet.filledName")} words={t("tree:guide.statusRequest")} className="rounded-box border-lit-line">
         <Icon name="plane" className="mt-3 size-4 self-end text-muted" />
       </Card>
     </div>

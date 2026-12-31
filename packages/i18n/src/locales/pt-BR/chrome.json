@@ -255,9 +255,8 @@
     "picture": {
       "snippet": {
         "typedName": "O que você digita",
-        "typed": "{{mark}} Situação",
-        "filledName": "O que entra no campo de mensagem",
-        "filled": "Resuma as tarefas em uma página, separadas em concluídas, aguardando revisão e em andamento."
+        "typed": "{{mark}}Situação",
+        "filledName": "O que entra no campo de mensagem"
       },
       "policy": {
         "global": "Política global",
@@ -283,9 +282,9 @@
       "model": {
         "work": "Trabalho",
         "model": "Modelo",
-        "use": "Uso",
+        "use": "Uso (exemplo)",
         "strong": "Modelo potente",
-        "research": "Pesquisa",
+        "research": "Pesquisar",
         "fast": "Modelo rápido",
         "much": "Alto",
         "little": "Baixo",
@@ -307,7 +306,7 @@
         "past": "O que você pediu em conversas anteriores",
         "first": "Coloque a data e a hora",
         "blue": "Deixe em azul",
-        "second": "Falta a data",
+        "second": "Faltam a data e a hora",
         "table": "Faça uma tabela",
         "third": "Escreva também a data e a hora",
         "repeated": "A mesma correção, 3 vezes",
@@ -326,13 +325,13 @@
       },
       "analysis": {
         "use": "Para onde vão os tokens",
-        "research": "Pesquisa",
+        "research": "Pesquisar",
         "pages": "Criar páginas",
         "proposal": "Sugestão da IA",
         "ask": "Que tal deixar a pesquisa para um modelo rápido?",
         "goAhead": "Você envia “pode seguir”",
         "setting": "Configuração alterada",
-        "rule": "Pesquisa: modelo rápido"
+        "rule": "Pesquisar: modelo rápido"
       },
       "roles": {
         "asks": "Você pede",
@@ -354,7 +353,7 @@
       "model": "Escolha o modelo para cada tipo de trabalho.\nSe não souber qual é rápido, deixe a IA escolher.",
       "reviewPolicy": "Escreva que você quer que o trabalho seja revisado.",
       "reviewModel": "Escolha o modelo que revisa.",
-      "reviewAsk": "Faça outro modelo revisar tudo o que for publicado antes de me entregar",
+      "reviewAsk": "Configure para que outro modelo revise tudo o que for publicado antes de me entregar",
       "conversations": "Reveja as verificações registradas.",
       "automation": "Veja o que cada automação faz e ative ou desative.\nEla começa enquanto o alpacawork está rodando no seu PC.",
       "modelAsk": "Deixe a pesquisa para um modelo rápido que gaste pouco do meu limite de uso",
