@@ -6,6 +6,7 @@ import { faceDesk } from "@/features/inbox/resource-desk-address";
 import { openAsTab, openChanges, pickInboxTarget } from "@/features/inbox/state";
 import { useUrlBootstrap } from "@/state/bootstrap";
 import { guardSettingsLeave, openSettings, openSettingsAddress, useDialogStore } from "@/state/dialog-store";
+import { settingsBehind } from "@/state/history-step";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { dto, narrowScreen, screenData, TestWorkspace, tree } from "./fixtures";
 import { fakeNavigation, sessionHistory } from "./navigation-fake";
@@ -151,6 +152,25 @@ test("Back and a reload show the settings on the desk they stood on", async () =
   stand(address);
   await waitFor(() => expect(onScreen()).toContain("settings"));
   expect(openSettingsAddress()).toBe("policy");
+});
+
+test("the way back to the page the settings were opened from stays through another tab in front, for that page alone", async () => {
+  stand("/?task=T1");
+  act(() => openSettings("projects"));
+  act(() => useDialogStore.getState().openProject("P100"));
+  await waitFor(() => expect(inUrl()).toBe("P100"));
+  const other = all().find(({ id }) => id !== "settings")!.id;
+  pick(other);
+  await waitFor(() => expect(inUrl()).toBeNull());
+  pick("settings");
+  await waitFor(() => expect(inUrl()).toBe("P100"));
+  expect(settingsBehind()).toBe("projects");
+  // Another page asked for by name was not opened from there.
+  pick(other);
+  await waitFor(() => expect(inUrl()).toBeNull());
+  act(() => openSettings("host"));
+  await waitFor(() => expect(inUrl()).toBe("host"));
+  expect(settingsBehind()).toBeNull();
 });
 
 test("on a phone they are a sheet: a place opened from them closes it", async () => {

@@ -576,7 +576,7 @@
       "readError": "No se pudo cargar la configuración del proyecto."
     },
     "leave": {
-      "description": "Si sales ahora, perderás los cambios sin guardar.",
+      "description": "Si continúas, perderás los cambios sin guardar de la configuración.",
       "keepEditing": "Seguir editando",
       "title": "¿Descartar los cambios sin guardar?"
     },

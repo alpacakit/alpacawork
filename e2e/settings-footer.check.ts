@@ -188,3 +188,24 @@ test('on a wide screen the settings are a tab: read beside another, they keep th
   await expect(settings).toHaveCount(0);
   await expect(changes).toHaveCount(1);
 });
+
+test('the way back to the page the settings were opened from stays through another tab and a reload', async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await open(page, runtime);
+  await openGeneral(page);
+  const settings = page.locator('[data-desk-tab=settings]').getByRole('tab'), back = page.locator('[data-dialog-back]');
+  const changes = page.locator('[data-desk-tab=changes], [data-desk-tab=change-history]').getByRole('tab');
+  await page.getByRole('tab', { name: 'Model assignment', exact: true }).click();
+  await page.locator('[data-model-change-history]').click();
+  await settings.click();
+  await page.getByRole('tab', { name: 'Projects', exact: true }).click();
+  await page.locator('[data-projects-list] button').first().click();
+  await expect(back).toBeVisible();
+  await changes.click();
+  await expect(settings).toHaveAttribute('aria-selected', 'false');
+  await page.reload();
+  await settings.click();
+  await expect(page.locator('#project-name')).toBeVisible();
+  await back.click();
+  await expect(page.getByRole('tab', { name: 'Projects', exact: true })).toHaveAttribute('aria-selected', 'true');
+});

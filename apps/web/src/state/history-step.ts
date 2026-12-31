@@ -35,8 +35,11 @@ export type ViewerPosition = { scroll?: number; pages?: string[]; commits?: bool
 type ViewerEntry = { id: string; position?: ViewerPosition };
 export type HistoryEntry = { [HISTORY_KEY]: 1; desk?: DeskStep; readerPosition?: ReaderPosition; viewer?: ViewerEntry;
   turnSequence?: boolean; opened?: Opened[];
-  /** The page of the settings the open one was opened from: its address (the URL's `settings`) and its step's entry key. */
-  settingsBehind?: { address: string; key: string | null } };
+  /**
+   * The page of the settings the open one (`page`) was opened from: its address (the URL's `settings`) and its step's
+   * entry key. The steps that show something else while their tab stays open carry it on, without that key.
+   */
+  settingsBehind?: { page: string; address: string; key: string | null } };
 /**
  * The step the browser stands on, when alpacawork wrote it. A step outlives a reload, so another build may have written
  * it (an update, or the offline copy): a tab of a kind this build lacks is left out.
@@ -161,8 +164,13 @@ export function subscribeStep(notify: () => void) {
   return () => { window.removeEventListener(STEP_WRITTEN, notify); window.removeEventListener("popstate", notify); };
 }
 
-/** What the page the settings are on was opened from, for the step that shows them again after something else was in front. */
-let keptBehind: { page: string; address: string } | undefined;
+/** What the settings' page was opened from, for a step from the URL's `settings` of `from` to that of `to`. */
+function settingsBehindAt(push: boolean, from: string | null, to: string | null, here: string | null, kept: HistoryEntry["settingsBehind"]) {
+  if (push && from !== null && to !== null && settingsMoved(from, to)) return { page: to, address: from, key: here };
+  if (from !== null && to !== null) return kept && { ...kept, page: to };
+  if (!kept || !useDialogStore.getState().settings || to !== null && settingsMoved(kept.page, to)) return undefined;
+  return { ...kept, key: null };
+}
 
 /**
  * Every step this page writes: a new one over the current one (`push`), or the current one written over. Each surface
@@ -192,13 +200,7 @@ export function writeStep(push: boolean, entry: HistoryEntry, url: string | URL)
     if (push && surfacesOver(was, depth) === surfacesOver(now, depth)) return { key: null, here: false };
     return push ? { key: here, here: true } : { key: here, here: false };
   });
-  // Only a move to another page of the settings has one behind it; any other step taken with them open keeps it.
-  const from = before.get("settings"), to = after.get("settings");
-  const settingsBehind = to === null ? undefined
-    : push && from === null ? keptBehind && !settingsMoved(keptBehind.page, to) ? { address: keptBehind.address, key: null } : undefined
-    : push && settingsMoved(from, to) ? { address: from!, key: here } : previous?.settingsBehind;
-  if (to !== null) keptBehind = settingsBehind && { page: to, address: settingsBehind.address };
-  else if (!useDialogStore.getState().settings) keptBehind = undefined;
+  const settingsBehind = settingsBehindAt(push, before.get("settings"), after.get("settings"), here, previous?.settingsBehind);
   const step = { ...entry, opened, viewer, settingsBehind };
   if (push) pushStep(step, url);
   else replaceStep(step, url);
