@@ -39,7 +39,7 @@ import { turnLight, useCheckPlayback, type Turn } from "./check-playback";
 import { useTurnWords } from "./turn-words";
 import { useLineMove } from "@/lib/motion";
 import { BELT_STEP, useRowBelt } from "@/lib/row-belt";
-import { CHECK_ID, CHECK_REASON, CHECK_TITLE, countedAs, lookOf } from "@/components/ui/check-look";
+import { CHECK_ID, CHECK_REASON, CHECK_TITLE, countLooks, lookOf } from "@/components/ui/check-look";
 import { CheckMark } from "@/components/ui/check-mark";
 
 type Item = TaskChecklistView["groups"][number]["items"][number];
@@ -58,15 +58,8 @@ const rowOpen = (item: Item, seq: number | undefined, open: string | undefined) 
   && (open === openCheckKey(item.id, seq) || (open === openCheckKey(item.id) && seq === standingAt(item)?.seq));
 const entryUnread = (entry: TurnCheckEntry, unread: Unread | undefined) => !!unread?.(entry.item.id) && standsNow(entry);
 const turnUnread = ({ checks }: IndexedTurn, unread: Unread | undefined) => [...checks.target, ...checks.added].some(entry => entryUnread(entry, unread));
-/** What a list's checks count as (`countedAs`); `ngAgain`, whether all that is being checked is NGs looked at again, which no count of its own says. */
-type Counts = { ok: number; ng: number; checking: number; unchecked: number; ngAgain: boolean };
-
-const countStatus = (entries: readonly TurnCheckEntry[]): Counts => {
-  const counts = { ok: 0, ng: 0, checking: 0, unchecked: 0 };
-  for (const entry of entries) counts[countedAs(entry.status, entry.checking)]++;
-  return { ...counts, ngAgain: counts.checking === 0 && entries.some(entry => entry.status === "ng" && !!entry.checking) };
-};
-const countsOf = (checks: TurnChecks): Counts => countStatus([...checks.target, ...checks.added]);
+type Counts = ReturnType<typeof countLooks>;
+const countsOf = (checks: TurnChecks) => countLooks([...checks.target, ...checks.added]);
 
 function originSummary(checks: TurnChecks, t: ReturnType<typeof useTurnWords>["t"]) {
   const parts: string[] = [];
@@ -78,7 +71,7 @@ function originSummary(checks: TurnChecks, t: ReturnType<typeof useTurnWords>["t
   return parts.join(" · ");
 }
 
-const countWords = (counts: Counts) => `${counts.ok} ${counts.ng} ${counts.checking} ${counts.unchecked} ${counts.ngAgain}`;
+const countWords = (counts: Counts) => `${counts.ok} ${counts.ng} ${counts.checking} ${counts.unchecked}`;
 type CompactCounts = "viewport" | "list";
 function TurnCounts({ counts, compact }: { counts: Counts; compact?: CompactCounts }) {
   const { t } = useTurnWords();
@@ -102,7 +95,6 @@ function TurnCounts({ counts, compact }: { counts: Counts; compact?: CompactCoun
         <span className="inline-flex items-center gap-1 whitespace-nowrap text-(--sent-back)">
           <TextMark><VerdictSquare kind="ng" size="sm" /></TextMark>
           {value(t("turns.checklist.ng", { n: counts.ng }), counts.ng)}
-          {counts.ngAgain && <CapCentred data-line-part><CheckMark named look="checking" className="size-3" /></CapCentred>}
         </span>
       )}
       {counts.checking > 0 && (
@@ -315,7 +307,7 @@ function TurnEntryRow({
   onSelectItem: OpenCheck;
 }) {
   const { t } = useTurnWords();
-  // The ring takes the NG square's place, so the row says NG in its tag.
+  // The mark of a check under way takes the NG square's place, so the row says NG in its tag.
   const transition = useTransitionTag(entry);
   const tag = entry.checking && entry.status === "ng" && transition?.tone !== "ng" ? { label: t("turns.checklist.status.ng"), tone: "ng" as const } : transition;
   return (
@@ -343,7 +335,7 @@ function TurnSectionHead({ label, entries }: { label: string; entries: readonly 
   return (
     <div data-turn-check-section className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 px-2 pt-2 pb-0.5 text-xs font-semibold text-soft">
       <span className="min-w-0">{label}</span>
-      <TurnCounts counts={countStatus(entries)} compact="list" />
+      <TurnCounts counts={countLooks(entries)} compact="list" />
     </div>
   );
 }

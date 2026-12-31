@@ -177,7 +177,7 @@ function RecentMarks({ by, marks }: { by: Recent["by"]; marks: readonly RecentMa
 }
 
 function Mark({ mark, age }: { mark: RecentMark; age: number }) {
-  if (mark === "active") return <Icon name="pending" aria-hidden="true" className="size-3 text-working motion-safe:animate-spin-slow" strokeWidth={3} />;
+  if (mark === "active") return <Icon name="underway" aria-hidden="true" className="size-3 text-working" strokeWidth={3} />;
   if (mark === "failed" || mark === "recovered")
     return <Icon name="close" aria-hidden="true" className={cn("size-2.5", mark === "failed" ? "text-error" : "text-soft")} strokeWidth={4} />;
   return <span aria-hidden="true" style={{ opacity: 1 - age * .1 }}

@@ -27,7 +27,7 @@ test("a mark first drawn stands still, and one that changes gives way on the sam
   rerender(<CheckMark look="checking" />);
   expect(drawn(container)).toBe(2);
   expect(container.querySelector("[data-check-mark]")!.firstElementChild!.className).toContain("absolute");
-  // The circle and the ring are one shape: neither grows.
+  // The two circles are one shape: neither grows.
   expect(scaled()).toEqual([]);
   await act(async () => { for (const move of moves) move.finish(); });
   expect(drawn(container)).toBe(1);
@@ -36,11 +36,10 @@ test("a mark first drawn stands still, and one that changes gives way on the sam
   expect(scaled()).toEqual(["coming"]);
 });
 
-test("the ring that turns is the same one while it gives way to the verdict", () => {
-  const { container, rerender } = render(<CheckMark look="checking" />);
-  const ring = container.querySelector("[class*=animate-spin]");
-  rerender(<CheckMark look="ng" />);
-  expect(container.querySelector("[class*=animate-spin]")).toBe(ring);
+test("the mark of a check under way stands still and is no ring cut open, which would read as a stuck load", () => {
+  const { container } = render(<CheckMark look="checking" />);
+  expect(container.querySelector("[data-icon]")!.getAttribute("data-icon")).toBe("underway");
+  expect(container.querySelector("[class*=animate-]")).toBeNull();
 });
 
 test("a change cut short by another leaves two marks at most", async () => {

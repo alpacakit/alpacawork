@@ -4,10 +4,13 @@ import { fitColumns, readableRight, splitsReadably } from "@/features/inbox/colu
 import { automationFigure, checkFigure, childFigure, shortWorkTime, unreadFigure, waitFigure } from "@/features/inbox/card-figure";
 
 test("the strip says what needs the reader, and only without any how far a card is", () => {
-  expect(checkFigure({ ok: 3, ng: 2, unchecked: 1 })).toMatchObject({ value: "2", tone: "ng" });
-  expect(checkFigure({ ok: 3, ng: 0, unchecked: 1 })).toEqual({ value: "3/4", says: [{ of: "ok", n: "3/4" }] });
-  expect(checkFigure({ ok: 4, ng: 0, unchecked: 0 })).toMatchObject({ value: "4/4", tone: "done" });
-  expect(checkFigure({ ok: 0, ng: 0, unchecked: 0 })).toBeUndefined();
+  expect(checkFigure({ ok: 3, ng: 2, checking: 0, unchecked: 1 })).toMatchObject({ value: "2", tone: "ng" });
+  expect(checkFigure({ ok: 3, ng: 0, checking: 0, unchecked: 1 })).toEqual({ value: "3/4", says: [{ of: "ok", n: "3/4" }] });
+  expect(checkFigure({ ok: 4, ng: 0, checking: 0, unchecked: 0 })).toMatchObject({ value: "4/4", tone: "done" });
+  expect(checkFigure({ ok: 0, ng: 0, checking: 0, unchecked: 0 })).toBeUndefined();
+
+  // Those being checked are said with the others, and count in the whole.
+  expect(checkFigure({ ok: 3, ng: 0, checking: 2, unchecked: 1 })).toEqual({ value: "3/6", says: [{ of: "ok", n: "3/6" }, { of: "checking", n: "2" }] });
 
   const progress = { done: 1, total: 5 };
   expect(childFigure(progress, 1, 2)).toMatchObject({ value: "1", tone: "ng", says: [{ of: "children", ...progress }, { of: "failed", n: "1" }, { of: "turn", n: "2" }] });

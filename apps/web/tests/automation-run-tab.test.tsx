@@ -199,7 +199,7 @@ test("a task that waits on the reader says so over what the run did with a value
   render(<TestWorkspace data={data}><RunTab from={1} /></TestWorkspace>);
   expect(document.querySelector("[data-run-state] [data-result-mark]")!.getAttribute("data-result-mark")).toBe("question");
   pressed('[data-run-step="up"]');
-  expect(document.querySelector("[data-run-state] [data-result-mark]")!.getAttribute("data-result-mark")).toBe("pending");
+  expect(document.querySelector("[data-run-state] [data-result-mark]")!.getAttribute("data-result-mark")).toBe("underway");
 });
 
 test("runs that came to the same are a page each, reached from any of them", () => {

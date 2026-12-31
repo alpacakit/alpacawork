@@ -367,7 +367,7 @@ runningRunsTest('a held queued turn keeps its NG check inside the WorkRow tray a
   await expect(rows.nth(1)).toHaveAttribute('data-turn-check-row', 'C4');
 });
 
-runningRunsTest('a check being checked turns its circle into the ring and then into the verdict without moving anything round it', async ({ page, runtime, scene }) => {
+runningRunsTest('a check being checked half fills its circle and then becomes the verdict without moving anything round it', async ({ page, runtime, scene }) => {
   for (let id = 1; id <= 4; id++) scene.checkEvent(scene.single, id, { added: `Pending check ${id}` });
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${runtime.origin}/?agent=1&task=${scene.single}`);
@@ -392,10 +392,8 @@ runningRunsTest('a check being checked turns its circle into the ring and then i
   await expect(mark('C1')).toHaveAttribute('data-check-mark', 'checking');
   await expect(mark('C2')).toHaveAttribute('data-check-mark', 'checking');
   await expect(card.locator('[data-turn-check-counts] [data-check-mark="checking"]')).toHaveCount(1);
-  // The two begun together turn as one.
-  const phases = await card.locator('[data-turn-check-row] [data-check-mark="checking"] .animate-spin-slow, [data-turn-check-row] [data-check-mark="checking"] [class*="animate-spin-slow"]')
-    .evaluateAll(rings => rings.flatMap(ring => ring.getAnimations().map(turning => turning.startTime)));
-  expect(new Set(phases)).toEqual(new Set([0]));
+  // Work under way moves elsewhere; its marks stand still.
+  expect(await card.locator('[data-check-mark="checking"]').evaluateAll(marks => marks.flatMap(each => each.getAnimations({ subtree: true }).filter(move => move.effect!.getTiming().iterations === Infinity)).length)).toBe(0);
   await expect(mark('C1').locator('svg')).toHaveCount(1);
   expect(await starting.evaluate(seen => seen.stop()), 'the start moves nothing').toHaveLength(1);
 
@@ -406,23 +404,21 @@ runningRunsTest('a check being checked turns its circle into the ring and then i
   expect(await ending.evaluate(seen => seen.stop()), 'the verdict moves nothing in its row').toHaveLength(1);
   await expect(mark('C2')).toHaveAttribute('data-check-mark', 'checking');
 
-  // An NG checked again gains its tag within the line; the counts, which a folded card shows alone, keep the NG and turn beside it.
+  // An NG checked again gains its tag within the line, and every count says it as its mark does: under way.
   scene.checkEvent(scene.single, 2, { ng: 'Fails' });
   await expect(mark('C2')).toHaveAttribute('data-check-mark', 'ng');
   await settleMotion(page, card, true);
-  const again = await watch('C2'), looking = card.locator('[data-turn-check-counts] [data-line-part] [data-check-mark="checking"]');
-  await expect(looking).toHaveCount(0);
+  const again = await watch('C2'), counts = card.locator('[data-turn-check-counts]').first();
+  const counted = () => counts.locator(':scope > *').allInnerTexts().then(all => all.map(each => each.trim()));
+  await expect.poll(counted).toEqual(['Passed 1', 'Failed 1', 'Not checked yet 2']);
   scene.beginChecks('C2');
   await expect(mark('C2')).toHaveAttribute('data-check-mark', 'checking');
   await expect(row('C2').locator('[data-turn-check-tag="ng"]')).toBeVisible();
-  await expect(looking).toHaveCount(1);
-  // With a count of checks under way, that count says it.
-  scene.beginChecks('C4');
-  await expect(looking).toHaveCount(0);
+  await expect.poll(counted).toEqual(['Passed 1', 'Checking 1', 'Not checked yet 2']);
   await expect(mark('C2').locator('svg')).toHaveCount(1);
   expect(await again.evaluate(seen => seen.stop()), 'the second look moves nothing in its row').toHaveLength(1);
 
-  // Opened, the ring becomes the verdict where it stands, and what is under it glides to make room for the reason.
+  // Opened, the mark becomes the verdict where it stands, and what is under it glides to make room for the reason.
   await row('C3').click();
   const stage = page.locator('[data-check-stage]'), now = stage.locator('[data-check-mark]').first(), details = stage.locator('[data-check-details]');
   scene.beginChecks('C3');
@@ -440,6 +436,42 @@ runningRunsTest('a check being checked turns its circle into the ring and then i
   const tops = await making.evaluate(seen => seen.stop()), room = tops.at(-1)! - tops[0]!;
   expect(room).toBeGreaterThan(20);
   expect(tops.some(top => top - tops[0]! > room * 0.1 && top - tops[0]! < room * 0.9), 'the details glide').toBe(true);
+});
+
+runningRunsTest('the overview heading keeps to one line whatever its counts are, so nothing under it shifts', async ({ page, runtime, scene }) => {
+  for (let id = 1; id <= 34; id++) {
+    scene.checkEvent(scene.single, id, { added: `Check ${id}` });
+    scene.checkEvent(scene.single, id, id > 26 ? { ok: 'Passes' } : { ng: 'Fails' });
+  }
+  const heading = page.locator('[data-inbox-widget="checklist"] [data-widget-caption]'), checking = heading.locator('[data-widget-checking]');
+  /** The heading's height, and which of its counts are seen, each of them whole. */
+  const seen = () => heading.evaluate(el => {
+    const line = el.querySelector('[data-widget-check-counts]')!, box = line.getBoundingClientRect();
+    const counts = [...line.children].map(each => ({ text: each.textContent, at: each.getBoundingClientRect() })).filter(({ at }) => at.top < box.bottom);
+    return { height: el.getBoundingClientRect().height, counts: counts.map(({ text }) => text), whole: counts.every(({ at }) => at.left >= box.left - 0.5 && at.right <= box.right + 0.5) };
+  });
+  const widths = [1280, 1440, 1520, 1600, 1720], heights = new Set<number>();
+  await page.setViewportSize({ width: 1720, height: 800 });
+  await page.goto(`${runtime.origin}/?agent=1&task=${scene.single}`);
+  const measure = async (counts: number) => {
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: 800 });
+      await expect.poll(async () => (await seen()).whole, { message: `at ${width}px` }).toBe(true);
+      const now = await seen();
+      heights.add(now.height);
+      // What gives way is how many passed; the counts that need the reader stay.
+      expect(now.counts.length, `at ${width}px: ${now.counts.join(' | ')}`).toBeGreaterThanOrEqual(counts);
+    }
+  };
+  await expect(heading.locator('[data-widget-ng]')).toHaveText('NG 26');
+  await measure(1);
+  await scene.beginChecks('C1', 'C2', 'C3', 'C4');
+  await expect(checking).toHaveAttribute('title', 'Checking 4');
+  await measure(2);
+  await scene.beginChecks('C5', 'C6', 'C7', 'C8', 'C9', 'C10', 'C11', 'C12');
+  await expect(checking).toHaveAttribute('title', 'Checking 12');
+  await measure(2);
+  expect([...heights]).toHaveLength(1);
 });
 
 runningRunsTest('an NG looked at again keeps its name and its reason as they are while the new check begins and ends', async ({ page, runtime, scene }) => {
@@ -503,7 +535,7 @@ for (const [behind, read] of [['checklist', /\/checklist\?/], ['history of the c
       await page.goto(`${runtime.origin}/?agent=1&task=${scene.single}`);
       await page.locator(`[data-turn-check-row="C${id}"]`).click();
       await expect(stage.locator(`[data-check-mark="${before}"]`)).toBeVisible();
-      // The ring turns on, so the stage rests once only endless motion is left.
+      // The mark of the agent at work goes on moving, so the stage rests once only endless motion is left.
       await expect.poll(() => page.evaluate(() => document.getAnimations().filter(each => each.playState === 'running' && each.effect!.getComputedTiming().endTime !== Infinity).length)).toBe(0);
       const states = await page.evaluateHandle(() => {
         const seen: string[] = [];
@@ -550,7 +582,7 @@ runningRunsTest('counts that take a second line in a narrow card glide the check
   scene.beginChecks('C3');
   await expect(card.locator('[data-turn-check-counts] > *')).toHaveCount(4);
   await expect(card.locator('[data-check-mark="ng"]').first()).toBeVisible();
-  // The ring turns on, so the list itself says when it rests.
+  // The mark of the agent at work goes on moving, so the list itself says when it rests.
   await list.evaluate(seen => seen.rests());
   const tops = await list.evaluate(seen => seen.stop()), room = tops.at(-1)! - tops[0]!;
   expect(room, 'the counts took another line').toBeGreaterThan(8);

@@ -37,13 +37,13 @@ export const NO_TASK: LookTask = { state: "done", ball: null, rowFacts: null };
 
 /**
  * One state a row, whatever started it: that of the tasks its run handed the work to, while the run itself went
- * through. So a row turns until the work it started is over, and asks for the person where a task does.
+ * through. So a row is at work until the work it started is over, and asks for the person where a task does.
  */
 export function useResultLook({ outcome, run, followed }: Pick<Result, "outcome" | "followed"> & { run: Pick<Result["run"], "state" | "tasks" | "recoveredAt" | "passed" | "phase"> }): ResultLook & { /** Nothing more will come of it. */ over: boolean } {
   const { t } = useTranslation("automations");
   const own = useLeadingTask({ run, followed });
   const look = useTaskLook(own ?? NO_TASK), working = isAtWork({ outcome, run }, own ? look.tone : undefined);
-  if (working) return { icon: "pending", tone: "working", word: outcome === "active" ? t("ui:state.doing") : look.word, working, said: true, over: false };
+  if (working) return { icon: "underway", tone: "working", word: outcome === "active" ? t("ui:state.doing") : look.word, working, said: true, over: false };
   if (outcome === "active") return { icon: "pause", tone: "quiet", word: outcomeWord(t, run), working, said: true, over: false };
   if (outcome === "failed") return { icon: "error", tone: run.recoveredAt !== null ? "quiet" : "error", word: outcomeWord(t, run), working: false, said: true, over: true };
   if (outcome === "stopped") return { icon: "stopped", tone: "quiet", word: outcomeWord(t, run), working: false, said: true, over: true };
@@ -52,7 +52,7 @@ export function useResultLook({ outcome, run, followed }: Pick<Result, "outcome"
   // A task that is not plainly done says so itself, over what the run did with a value: it may ask for the person.
   if (own && look.icon !== "done") return { icon: look.icon, tone: look.tone, word: look.word, working, said: true, over: OVER.has(own.state) };
   // Its result stands; work it did not wait for goes on.
-  if (run.phase === "background") return { icon: "pending", tone: "working", word: t("runs.goesOn", { word: word ?? (own ? look.word : outcomeWord(t, run)) }), working: true, said: true, over: false };
+  if (run.phase === "background") return { icon: "underway", tone: "working", word: t("runs.goesOn", { word: word ?? (own ? look.word : outcomeWord(t, run)) }), working: true, said: true, over: false };
   if (word) return { icon: run.passed === "rejected" ? "answer" : "done", tone: outcome === "quiet" ? "quiet" : "done", word, working, said: true, over: true };
   if (own) return { icon: look.icon, tone: look.tone, word: look.word, working, said: false, over: true };
   return { icon: "done", tone: outcome === "quiet" ? "quiet" : "done", word: outcomeWord(t, run), working, said: false, over: true };
@@ -69,7 +69,7 @@ export function useRecovered(run: Pick<Run, "recoveredAt"> | null, at: string): 
 
 export function ResultMark({ look, className }: { look: ResultLook; className?: string }) {
   return <span role="img" aria-label={look.word} title={look.word} data-result-mark={look.icon} className={cn("relative z-1 inline-flex flex-none", className)}>
-    <Icon name={look.icon} aria-hidden="true" className={cn("size-4", TONE[look.tone], look.working && "motion-safe:animate-spin-slow")} />
+    <Icon name={look.icon} aria-hidden="true" className={cn("size-4", TONE[look.tone])} />
   </span>;
 }
 

@@ -21,6 +21,8 @@ const paths = {
   tag: <><path d="M3.5 4.5v6.3a1.5 1.5 0 0 0 .44 1.06l8.2 8.2a1.5 1.5 0 0 0 2.12 0l6.3-6.3a1.5 1.5 0 0 0 0-2.12l-8.2-8.2A1.5 1.5 0 0 0 11.3 3H5a1.5 1.5 0 0 0-1.5 1.5z" /><circle cx="8" cy="8" r="1.3" fill="currentColor" stroke="none" /></>,
   microphone: <><rect x="9" y="3" width="6" height="12" rx="3" /><path d="M6 11v1a6 6 0 0 0 12 0v-1M12 18v3M9 21h6" /></>,
   todo: <circle cx="12" cy="12" r="8" />,
+  /* Work under way (a check being checked, an automation's run): to do's circle, half filled. It stands still and is no ring cut open, so it is never read as a load that has stuck (that is `pending`, which turns). */
+  underway: <><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none" /></>,
   doing: (
     <>
       <circle cx="12" cy="13" r="7" />
@@ -227,7 +229,7 @@ const paths = {
       <path d="M12 11v5M12 8v.25" />
     </>
   ),
-  /* A check under way (lib/notify.ts pending): a ring three quarters drawn, turned by animate-spin. */
+  /* Being loaded or sent (lib/notify.ts pending): a ring three quarters drawn, turned by animate-spin. */
   pending: <path d="M12 4a8 8 0 1 1-8 8" />,
   request: <path d="M7 17 17 7M9 7h8v8" />,
   report: <rect x="6" y="6" width="12" height="12" rx="1.5" />,
