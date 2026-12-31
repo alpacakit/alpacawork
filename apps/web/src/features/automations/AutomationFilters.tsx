@@ -144,7 +144,7 @@ export function AutomationFilters({ stand, facts, query, count, inlineSearch }: 
       onChange={value => choose("by", value || undefined)} />;
   }
   const summary = (count !== undefined || filtering) && <div className="ms-auto flex flex-none items-center gap-x-3 text-sm text-muted tabular-nums">
-    {count !== undefined && <span data-automation-filter-count>{t("filter.count", { count })}</span>}
+    {count !== undefined && <span data-automation-filter-count className="cap-box han-room">{t("filter.count", { count })}</span>}
     {filtering && count !== 0 && <Button type="button" variant="quiet" data-automation-clear-filters
       onClick={() => clearFilters(stand)}>{t("list.clearFilters")}</Button>}
   </div>;
