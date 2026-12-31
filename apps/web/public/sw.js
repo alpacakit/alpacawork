@@ -4,7 +4,7 @@
 // the empty list, so nothing is cached there. serve also writes the notification images as
 // data: URLs: the browser fetches a notification's images over the network, bypassing this
 // worker, and a phone that cannot reach the server at that moment shows a letter instead.
-const BUILD = /*__PWA_BUILD__*/{ version: "dev", files: [], precache: [], images: {"icon":"/icons/icon-192-x2.png","badge":"/icons/badge-96-x2.png"} };
+const BUILD = /*__PWA_BUILD__*/{ version: "dev", files: [], precache: [], images: {"icon":"/icons/notification-120-x2.png","badge":"/icons/badge-96-x2.png"} };
 const CACHE = "alpacawork-" + BUILD.version;
 const FILES = new Set(BUILD.files);
 const hashed = (path) => path.startsWith("/assets/");
