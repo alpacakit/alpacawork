@@ -241,7 +241,7 @@
       "snippet": {
         "typedName": "あなたが打つ文字",
         "typed": "{{mark}}状況",
-        "filledName": "入力欄に入る文"
+        "filledName": "登録した文が、入力欄に入る"
       },
       "policy": {
         "global": "あなたが決めたグローバル方針",
