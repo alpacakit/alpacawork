@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { flushSync } from "react-dom";
-import { afterEach, beforeAll, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { automationAddress, viewerTarget } from "../src/domain/viewer-target";
@@ -367,6 +367,7 @@ test("the results stand where they were read, by Back and by the automation's na
   onPersonMove(() => {})();
   const drawn = () => flushSync(() => {});
   addEventListener("popstate", drawn);
+  onTestFinished(() => removeEventListener("popstate", drawn));
   history.replaceState(null, "", "/?automation=A1");
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   seedRun(data);
@@ -384,7 +385,6 @@ test("the results stand where they were read, by Back and by the automation's na
     await waitFor(() => expect(onRun()).toBe(false));
     expect(area().scrollTop).toBe(120);
   }
-  removeEventListener("popstate", drawn);
   asked.mockRestore();
 });
 
