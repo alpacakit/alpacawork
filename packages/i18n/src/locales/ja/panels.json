@@ -310,7 +310,8 @@
     "added": "追加: {{names}}",
     "removed": "除外: {{names}}",
     "reordered": "並び順を変更",
-    "unchanged": "項目は同じ"
+    "unchanged": "項目は同じ",
+    "standard": "既定の項目を使っています"
   },
   "host": {
     "automationPreview": "自動化のプレビュー",
@@ -374,9 +375,9 @@
     "gone": "このプロジェクトは一覧にありません。",
     "inherited": "上から受け継ぐ方針と概要（食い違うときは、このプロジェクトに近い方針が優先されます）",
     "inheritedError": "「{{title}}」を読み込めませんでした。",
-    "locationInherits": "空のままなら、上のプロジェクトの {{path}} を使います。",
+    "locationInherits": "エージェントが作業を始めるフォルダです。空のままなら、上のプロジェクトの {{path}} で始めます。",
     "locationNotSaved": "作業フォルダは保存できませんでした。ほかの項目は保存しました。",
-    "locationRoot": "空のままなら、alpacawork の記録のフォルダを使います。",
+    "locationRoot": "エージェントが作業を始めるフォルダです。空のままなら、alpacawork の記録のフォルダで始めます。",
     "name": "名前",
     "namePlaceholder": "例: モバイルアプリの作り直し",
     "named": "{{title}}　{{id}}",
@@ -399,7 +400,7 @@
     "settingsTitle": "プロジェクトの設定",
     "summary": "概要",
     "summaryEmpty": "空のままなら、次の依頼のときにコーディネーターが書きます",
-    "summaryHint": "何を扱うプロジェクトかを1文で書きます。エージェントが読みます。",
+    "summaryHint": "AI が、どのプロジェクトのタスクかを判断するときに使う文章です。",
     "tabs": {
       "basic": "基本",
       "models": "モデル割り当て",
@@ -408,7 +409,7 @@
     },
     "title": "プロジェクトを作成",
     "within": "{{title}} の配下",
-    "parentHint": "コーディネーターに頼むと移せます。",
+    "parentHint": "このプロジェクトの上位のプロジェクトです。方針と設定を受け継ぎます。",
     "saved": "プロジェクトを保存しました"
   },
   "push": {
@@ -489,7 +490,7 @@
         "done": "タスクが完了したときも通知してください"
       },
       "apps": {
-        "connect": "スマホから開けるように設定を手伝ってください",
+        "connect": "スマホから開けるように Tailscale の設定と alpacawork の設定をしてください",
         "trouble": "スマホで開けない原因を調べてください"
       },
       "host": {

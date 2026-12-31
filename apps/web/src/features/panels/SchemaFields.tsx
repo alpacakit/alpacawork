@@ -4,7 +4,7 @@ import { FIELD_LIMITS, isPlaceableField, isSystemField } from "@alpacawork/contr
 import { SettingList } from "@/components/settings/SettingList";
 import { SettingSection } from "@/components/settings/SettingSection";
 import { SettingOpenRow } from "@/components/settings/SettingOpenRow";
-import { SettingOrigin, SettingOriginRoom } from "@/components/settings/SettingOrigin";
+import { SettingOrigin } from "@/components/settings/SettingOrigin";
 import { AddButton } from "@/components/settings/AddButton";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody } from "@/components/ui/disclosure";
@@ -81,7 +81,7 @@ export function SchemaFields({ fields, own, saved, views, inheritedFrom, inherit
   const origin = own ? <SettingOrigin saved={was} kind="own" name={heading.title} above={difference(fields)} focusId={heading.id}
       onReset={inherited && (() => { onChange([...inherited], false); setOpen(null); })} />
     : saved ? <SettingOrigin saved={was} kind="reset" undoKey={heading.id} focusId={heading.id} onUndo={() => onChange([...saved], true)} />
-    : inheritedFrom !== null ? <SettingOrigin saved={was} kind="inherited" project={inheritedFrom} /> : <SettingOriginRoom whole />;
+    : inheritedFrom !== null ? <SettingOrigin saved={was} kind="inherited" project={inheritedFrom} /> : <SettingOrigin kind="standard" text={t("fields.standard")} />;
   return <SettingSection {...heading} note={<>{heading.note}{origin}</>} spaced
     action={<AddButton data-schema-add disabled={full || adding !== "closed"} onClick={() => setAdding(addable.length ? "choose" : "new")}>{t("fields.add")}</AddButton>}>
     <div data-schema-fields>

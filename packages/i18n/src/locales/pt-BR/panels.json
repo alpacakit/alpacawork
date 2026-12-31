@@ -318,7 +318,8 @@
     "added": "Adicionados: {{names}}",
     "removed": "Removidos: {{names}}",
     "reordered": "Ordem alterada",
-    "unchanged": "Mesmos campos"
+    "unchanged": "Mesmos campos",
+    "standard": "Usando os campos padrão"
   },
   "host": {
     "automationPreview": "Prévia da automação",
@@ -383,9 +384,9 @@
     "fieldsNote": "O que as IAs escrevem em cada tarefa e passam às IAs que trabalham nela. Escolha quais campos elas escrevem e em que ordem. Os projetos dentro deste também os usam.",
     "gone": "Este projeto não está mais na lista.",
     "inherited": "Políticas e resumos herdados (se divergirem, vale a política mais próxima deste projeto)",
-    "locationInherits": "Se ficar vazio, os agentes usam {{path}}, do projeto pai.",
+    "locationInherits": "A pasta em que os agentes começam a trabalhar. Se ficar vazia, eles começam em {{path}}, do projeto acima.",
     "locationNotSaved": "A pasta de trabalho não foi salva. Os outros campos foram.",
-    "locationRoot": "Se ficar vazio, os agentes usam a pasta de registros do alpacawork.",
+    "locationRoot": "A pasta em que os agentes começam a trabalhar. Se ficar vazia, eles começam na pasta de registros do alpacawork.",
     "name": "Nome",
     "named": "{{title}} {{id}}",
     "namePlaceholder": "ex.: Reescrita do app para celular",
@@ -406,7 +407,7 @@
     "settingsTitle": "Configurações do projeto",
     "summary": "Resumo",
     "summaryEmpty": "Se ficar vazio, o coordenador o escreve na próxima solicitação",
-    "summaryHint": "Uma frase sobre o que este projeto trata. Os agentes a leem.",
+    "summaryHint": "A IA usa este texto para decidir a qual projeto uma tarefa pertence.",
     "title": "Novo projeto",
     "inheritedError": "Não foi possível carregar “{{title}}”.",
     "tabs": {
@@ -420,7 +421,7 @@
       "fixHere": "Corrija “{{name}}” para salvar"
     },
     "within": "Em {{title}}",
-    "parentHint": "Peça ao coordenador para movê-lo.",
+    "parentHint": "O projeto que contém este. A política e as configurações dele também valem aqui.",
     "saved": "Projeto salvo"
   },
   "push": {
@@ -501,7 +502,7 @@
         "done": "Avise também quando uma tarefa for concluída"
       },
       "apps": {
-        "connect": "Ajude a configurar o acesso pelo celular",
+        "connect": "Configure o Tailscale e o alpacawork para eu abrir pelo celular",
         "trouble": "Descubra por que não abre no celular"
       },
       "host": {

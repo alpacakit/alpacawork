@@ -310,7 +310,8 @@
     "added": "已添加：{{names}}",
     "removed": "已移除：{{names}}",
     "reordered": "顺序已更改",
-    "unchanged": "字段相同"
+    "unchanged": "字段相同",
+    "standard": "正在使用默认字段"
   },
   "host": {
     "automationPreview": "自动化预览",
@@ -373,9 +374,9 @@
     "fieldsNote": "AI 在每个任务中写下、并传给执行任务的 AI 的内容。在这里决定要写哪些字段以及顺序，下级项目也会使用。",
     "gone": "此项目已不在列表中。",
     "inherited": "从上级继承的准则和简介（有冲突时，以离此项目最近的准则为准）",
-    "locationInherits": "留空时，智能体使用父项目的 {{path}}。",
+    "locationInherits": "智能体开始工作的文件夹。留空时，使用上级项目的 {{path}}。",
     "locationNotSaved": "工作文件夹未能保存。其他字段已保存。",
-    "locationRoot": "留空时，智能体使用 alpacawork 的记录文件夹。",
+    "locationRoot": "智能体开始工作的文件夹。留空时，使用 alpacawork 的记录文件夹。",
     "name": "名称",
     "named": "{{title}} {{id}}",
     "namePlaceholder": "例如：重写移动应用",
@@ -394,7 +395,7 @@
     "settingsTitle": "项目设置",
     "summary": "简介",
     "summaryEmpty": "留空时，协调员会在下次委托时写好",
-    "summaryHint": "用一句话说明这个项目做什么。智能体会读它。",
+    "summaryHint": "AI 判断任务属于哪个项目时使用的文字。",
     "title": "新建项目",
     "inheritedError": "无法加载“{{title}}”。",
     "tabs": {
@@ -408,7 +409,7 @@
       "fixHere": "修改“{{name}}”后即可保存"
     },
     "within": "位于 {{title}} 下",
-    "parentHint": "可以让协调员移动它。",
+    "parentHint": "这个项目的上级项目。会沿用它的准则和设置。",
     "saved": "已保存项目"
   },
   "push": {
@@ -489,7 +490,7 @@
         "done": "任务完成时也请通知我"
       },
       "apps": {
-        "connect": "请帮我设置从手机打开",
+        "connect": "请设置 Tailscale 和 alpacawork，让我能从手机打开",
         "trouble": "请查明手机无法打开的原因"
       },
       "host": {

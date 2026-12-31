@@ -314,7 +314,8 @@
     "added": "Added: {{names}}",
     "removed": "Removed: {{names}}",
     "reordered": "Order changed",
-    "unchanged": "Same fields"
+    "unchanged": "Same fields",
+    "standard": "Using the default fields"
   },
   "host": {
     "automationPreview": "Automation preview",
@@ -379,9 +380,9 @@
     "gone": "This project is no longer listed.",
     "inherited": "Policies and summaries from above (where they conflict, the one nearest this project wins)",
     "inheritedError": "Could not load \"{{title}}\".",
-    "locationInherits": "If left empty, agents use {{path}} from the parent project.",
+    "locationInherits": "The folder agents start work in. If left empty, they start in {{path}} from the project above.",
     "locationNotSaved": "The working folder was not saved. The other fields were.",
-    "locationRoot": "If left empty, agents use alpacawork's own records folder.",
+    "locationRoot": "The folder agents start work in. If left empty, they start in alpacawork's own records folder.",
     "name": "Name",
     "namePlaceholder": "e.g. Mobile app rewrite",
     "named": "{{title}} {{id}}",
@@ -405,7 +406,7 @@
     "settingsTitle": "Project settings",
     "summary": "Summary",
     "summaryEmpty": "Left empty, the coordinator writes it with the next request",
-    "summaryHint": "One sentence on what this project is for. Agents read it.",
+    "summaryHint": "AI uses this text to decide which project a task belongs to.",
     "tabs": {
       "basic": "Basics",
       "models": "Model assignment",
@@ -414,7 +415,7 @@
     },
     "title": "New project",
     "within": "In {{title}}",
-    "parentHint": "Ask the coordinator to move it.",
+    "parentHint": "The project this one is in. Its policy and settings apply here too.",
     "saved": "Project saved"
   },
   "push": {
@@ -495,7 +496,7 @@
         "done": "Also notify me when a task is done"
       },
       "apps": {
-        "connect": "Help me set up access from my phone",
+        "connect": "Set up Tailscale and alpacawork so I can open it from my phone",
         "trouble": "Find out why my phone can't open alpacawork"
       },
       "host": {

@@ -318,7 +318,8 @@
     "added": "Añadidos: {{names}}",
     "removed": "Quitados: {{names}}",
     "reordered": "Orden cambiado",
-    "unchanged": "Mismos campos"
+    "unchanged": "Mismos campos",
+    "standard": "Se usan los campos predeterminados"
   },
   "host": {
     "automationPreview": "Vista previa de automatización",
@@ -383,9 +384,9 @@
     "fieldsNote": "Lo que las IA escriben en cada tarea y pasan a las IA que trabajan en ella. Elige qué campos escriben y en qué orden. Los proyectos que contiene también los usan.",
     "gone": "Este proyecto ya no está en la lista.",
     "inherited": "Políticas y resúmenes heredados (si se contradicen, prevalece la política más cercana a este proyecto)",
-    "locationInherits": "Si se deja vacía, los agentes usan {{path}} del proyecto superior.",
+    "locationInherits": "La carpeta donde los agentes empiezan a trabajar. Si se deja vacía, empiezan en {{path}}, del proyecto superior.",
     "locationNotSaved": "La carpeta de trabajo no se guardó. Los demás campos sí.",
-    "locationRoot": "Si se deja vacía, los agentes usan la carpeta de registros de alpacawork.",
+    "locationRoot": "La carpeta donde los agentes empiezan a trabajar. Si se deja vacía, empiezan en la carpeta de registros de alpacawork.",
     "name": "Nombre",
     "named": "{{title}} {{id}}",
     "namePlaceholder": "p. ej. Reescritura de la app móvil",
@@ -406,7 +407,7 @@
     "settingsTitle": "Configuración del proyecto",
     "summary": "Resumen",
     "summaryEmpty": "Si queda vacío, el coordinador lo escribe con la próxima solicitud",
-    "summaryHint": "Una frase sobre de qué trata este proyecto. La leen los agentes.",
+    "summaryHint": "La IA usa este texto para decidir a qué proyecto pertenece una tarea.",
     "title": "Nuevo proyecto",
     "inheritedError": "No se pudo cargar «{{title}}».",
     "tabs": {
@@ -420,7 +421,7 @@
       "fixHere": "Corrige «{{name}}» para poder guardar"
     },
     "within": "En {{title}}",
-    "parentHint": "Pide al coordinador que lo mueva.",
+    "parentHint": "El proyecto que contiene a este. Su política y sus ajustes también se aplican aquí.",
     "saved": "Se guardó el proyecto"
   },
   "push": {
@@ -501,7 +502,7 @@
         "done": "Avísame también cuando se complete una tarea"
       },
       "apps": {
-        "connect": "Ayúdame a configurar el acceso desde el teléfono",
+        "connect": "Configura Tailscale y alpacawork para que pueda abrirlo desde el teléfono",
         "trouble": "Averigua por qué no se abre en el teléfono"
       },
       "host": {
