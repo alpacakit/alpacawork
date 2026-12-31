@@ -23,7 +23,10 @@ const TONE = {
 function Card({ name, words, tone = "plain", className, children }: { name?: string; words: string; tone?: keyof typeof TONE; className?: string; children?: ReactNode }) {
   return <div className={cn("flex min-w-0 flex-col justify-center gap-0.5 rounded-control border px-3 py-2", TONE[tone].box, className)}>
     {name && <span className={cn("text-xs", TONE[tone].name)}><Sentences words={name} /></span>}
-    <span>{tone === "you" && <span aria-hidden="true" className="me-1.5 inline-block size-1.5 rounded-full bg-turn align-middle" />}<Sentences words={words} /></span>
+    {tone === "you" ? <span className="flex max-w-full items-start gap-1.5 self-start in-[.text-center]:self-center">
+      <span aria-hidden="true" className="mt-[.5em] size-1.5 flex-none rounded-full bg-turn" />
+      <span className="min-w-0"><Sentences words={words} /></span>
+    </span> : <span><Sentences words={words} /></span>}
     {children}
   </div>;
 }
@@ -158,9 +161,9 @@ export function ConversationsPicture() {
     { words: t("course.picture.conversations.third"), dated: true },
   ];
   return <Frame id="conversations">
+    <p className="m-0 mb-2 text-xs text-muted"><Sentences words={t("course.picture.conversations.past")} /></p>
     <div className="grid grid-cols-[minmax(0,1fr)_7rem_minmax(0,1.2fr)] items-center gap-x-2">
       <div className="flex flex-col gap-1.5">
-        <span className="text-xs text-muted">{t("course.picture.conversations.past")}</span>
         {said.map(({ words, dated }) => <Card key={words} words={words} className={cn("py-1", dated ? "border-ink" : "text-muted")} />)}
       </div>
       <Arrow dir="right" label={<Sentences words={t("course.picture.conversations.repeated")} />} />
