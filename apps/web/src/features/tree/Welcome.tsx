@@ -9,8 +9,9 @@ import { askApartFromGuides, startGuide } from "@/features/guide/guide-state";
 import { reviewTab } from "@/features/guide/guide-definition";
 import { FIRST_GUIDE, firstRequest } from "@/features/guide/guides";
 import { NextSteps, useNextSteps } from "@/features/guide/learn";
-import { useCoordinatorBusy, useGoingGuide, useGuideScreen } from "@/features/guide/use-guide";
-import { usePracticeProject } from "@/features/guide/practice";
+import { openCourse, useCourse } from "@/features/course/course-state";
+import { useCoordinatorBusy, useGoingGuide, useGuideScreen, useGuideStage } from "@/features/guide/use-guide";
+import { useHasOwnProject, usePracticeProject } from "@/features/guide/practice";
 import { useListPlace, useProjects } from "@/data/queries";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
 import { useNarrow, useViewStore } from "@/state/view-store";
@@ -36,7 +37,7 @@ export function Welcome() {
   // It rises into place in three parts, each a little after the one above, every time it is put on the screen
   // (motion.css, animate-welcome).
   return <section data-welcome className="@container/welcome flex justify-center px-5 pb-6">
-    <div className={cn("w-[min(100%,52rem)] text-ink", narrow ? "pt-[clamp(8px,calc(100dvh-836px),96px)]" : "pt-[clamp(24px,calc(40dvh-190px),160px)]")}>
+    <div className={cn("w-[min(100%,52rem)] text-ink", narrow ? "pt-[clamp(16px,calc(40dvh-240px),96px)]" : "pt-[clamp(24px,calc(40dvh-190px),160px)]")}>
       <h2 className="m-0 animate-welcome text-center font-welcome text-display font-black"><Sentences words={t("welcome.title")} /></h2>
       <p className="mx-auto mt-3 mb-0 max-w-md animate-welcome text-center font-welcome text-md font-bold text-muted [animation-delay:calc(var(--motion-fast)/2)] motion-reduce:[animation-delay:0s]"><Sentences words={t("welcome.lead")} /></p>
       <div className="animate-welcome [animation-delay:var(--motion-fast)] motion-reduce:[animation-delay:0s]">
@@ -58,17 +59,20 @@ function WelcomeActions() {
   const { t } = useTranslation(["tree", "panels"]);
   const going = !!useGoingGuide(FIRST_GUIDE), walked = useGuideScreen() === "computer", busy = useCoordinatorBusy();
   const projects = useProjects(), practice = usePracticeProject(), inView = useViewStore(state => state.project);
-  const own = projects.some(project => project.id !== practice), trying = !own || inView !== null && inView === practice;
-  if (walked && going) return null;
+  const own = useHasOwnProject(), trying = !own || inView !== null && inView === practice;
+  const learned = !!useGuideStage(FIRST_GUIDE)?.read, course = useCourse();
+  // How to use, open beside it, has the same ways on.
+  const beside = walked && !!course;
+  if (walked && going || beside && projects.length) return null;
   if (!walked && busy) return <Note words={t("welcome.sent")} />;
   if (!trying) return <Note words={t("welcome.ask")} />;
   return <div className="mt-8 text-center @max-[40rem]/welcome:mt-5">
-    <div className="flex flex-wrap justify-center gap-3">
-      {walked ? <Button size="touch" data-welcome-learn className="px-6" onClick={() => startGuide(FIRST_GUIDE.id)}>{t("welcome.learn")}</Button>
+    {!beside && <><div className="flex flex-wrap justify-center gap-3">
+      {walked ? <Button size="touch" variant={learned && !own ? "outline" : "primary"} data-welcome-learn className="px-6" onClick={() => learned ? openCourse() : startGuide(FIRST_GUIDE.id)}>{t("welcome.learn")}</Button>
         : <Button size="touch" data-welcome-try className="px-6" onClick={() => askApartFromGuides(firstRequest(t as TFunction), FIRST_GUIDE)}>{t("welcome.try")}</Button>}
-      {!own && <Button size="touch" variant="outline" data-welcome-own onClick={() => useDialogStore.getState().openProject()}>{t("welcome.own")}</Button>}
+      {!own && <Button size="touch" variant={walked && learned ? "primary" : "outline"} data-welcome-own className={cn(walked && learned && "order-first")} onClick={() => useDialogStore.getState().openProject()}>{t("welcome.own")}</Button>}
     </div>
-    {(!walked || practice) && <p className="mt-3 mb-0 text-sm text-muted"><Sentences words={t(walked ? "welcome.practice" : "welcome.tryNote")} /></p>}
+    {(!walked || practice) && <p className="mt-3 mb-0 text-sm text-muted"><Sentences words={t(walked ? "welcome.practice" : "welcome.tryNote")} /></p>}</>}
     {!projects.length && <Button variant="quiet" size="small" data-welcome-projects className="mt-3" onClick={() => openSettings("projects")}>{t("panels:archive.empty.open")}</Button>}
   </div>;
 }

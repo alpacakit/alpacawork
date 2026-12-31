@@ -8,13 +8,21 @@ import { notify } from "@/lib/notify";
 import { currentProjects, useProjects } from "@/data/queries";
 import { admissionError } from "@/data/write-intent";
 import { useConversation } from "@/features/coordinator/coordinator";
+import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { useViewStore } from "@/state/view-store";
 
+/** The practice project walkthroughs last went on in on this browser: that one, where others have its name too. */
+const practised = deviceValue<string>("alpacawork.practice", { read: raw => raw, write: id => id }, "");
 /** The project a new workspace comes with, where walkthroughs set and ask for things without touching the person's own. */
-export const practiceIn = (listed: readonly { id: string; title: string }[]) => listed.find(each => each.title === SAMPLE_PROJECT_NAME)?.id;
-export const usePracticeProject = () => practiceIn(useProjects());
+export const practiceIn = (listed: readonly { id: string; title: string }[], last = practised.get()) => {
+  const named = listed.filter(each => each.title === SAMPLE_PROJECT_NAME);
+  return (named.find(each => each.id === last) ?? named[0])?.id;
+};
+export const usePracticeProject = () => practiceIn(useProjects(), useDeviceValue(practised));
+/** Whether the person has a project besides the practice one. */
+export const useHasOwnProject = () => { const practice = usePracticeProject(); return useProjects().some(each => each.id !== practice); };
 
-const show = (id: string) => useViewStore.getState().setProject(id);
+const show = (id: string) => { practised.set(id); useViewStore.getState().setProject(id); };
 /** Shows the practice project where there is one; whether there is. */
 function showPractice(): boolean {
   const there = practiceIn(currentProjects());

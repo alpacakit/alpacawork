@@ -122,14 +122,17 @@
     "ownRequest": "在 {{project}} 里试过的设置（快捷短语、准则、检查、模型、自动化）中，我想选出其他项目也要用的。\n请逐个给我看内容，并问我要放进哪个项目。\n请只加入我选中的，自动化先不要启用。",
     "closeLook": "关闭并继续",
     "clear": {
-      "description": "试做的任务也会一并移除。可以在设置中恢复。下次再试教程时，会自动准备新的。",
+      "description": "试做的任务也会一并移除。可以在设置的“项目”中恢复。下次再试教程时，会自动准备新的。",
+      "failed": "无法移除 Sample Project",
       "go": "移除",
       "going": "正在移除 Sample Project…",
       "gone": "已移除 Sample Project",
       "keep": "保留",
-      "pauseDescription": "保留的话，可以从“使用方法”继续。移除 Sample Project 后，下次将从头开始。",
+      "pauseDescription": "暂停后，可以随时从“使用方法”继续。移除 Sample Project 后，进行中的任务会停止，下次将从头开始。",
+      "restoreFailed": "无法恢复 Sample Project",
       "stop": "移除并结束",
-      "title": "要移除 Sample Project 吗？"
+      "title": "要移除 Sample Project 吗？",
+      "unused": "因为没有使用过。试用教程时，会自动准备新的。"
     }
   },
   "home": {
@@ -263,6 +266,6 @@
     "sent": "成为任务后，会列在这里。",
     "title": "欢迎使用 alpacawork",
     "try": "试着委托一件事",
-    "tryNote": "真实的 AI 会开始工作，并消耗你当前套餐的用量。"
+    "tryNote": "真实的 AI 会开始工作，并消耗你当前套餐的用量。分步教程可在电脑上打开。"
   }
 }

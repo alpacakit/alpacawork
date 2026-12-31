@@ -76,7 +76,7 @@ Once sent, the start of the reply from the front-desk AI (the coordinator) appea
 
 <img src="images/input-reply.png" alt="The input box, with the start of the coordinator's reply above it" width="560">
 
-A request you hand over as a job shows up after a moment as a task, with a row under "In progress" in the list. A request that only needs a reply doesn't become a task. If the reply in the repository example has suggestions, send the one you want in the input box, like "Go ahead with 1", and it becomes a task. If you send the repository request first, the demo button goes away; to try the demo later, show the tutorial again (at the end of "5. Check when it's your turn").
+A request you hand over as a job shows up after a moment as a task, with a row under "In progress" in the list. A request that only needs a reply doesn't become a task. If the reply in the repository example has suggestions, send the one you want in the input box, like "Go ahead with 1", and it becomes a task. If you send the repository request first, “Learn how to use it” goes away; to try it later, show the tutorial again (at the end of "5. Check when it's your turn").
 
 While the AI works on a task, you don't need to watch the screen.
 
@@ -87,7 +87,7 @@ When a question or a report arrives from the AI, the task moves to "Awaiting rev
 <img src="images/list-waiting.png" alt="The “Awaiting review” heading in the list, with a task row under it" width="336">
 
 - For a question, press one option, and the answer goes into the input box. Send it as is to answer (pressing alone doesn't deliver it). You can also send a different message without choosing an option. Once you answer, the AI carries on, and a report arrives when it is finished.
-- For a report, read it, and if it is good, press "Done" (the check mark) at the bottom of the screen. If you want changes or want to ask for more, keep the task open, write it in the input box and send (for the demo, "Insert the sample request" in the balloon puts in "Make one more version so I can compare them.").
+- For a report, read it, and if it is good, press "Done" (the check mark) at the bottom of the screen. If you want changes or want to ask for more, keep the task open, write it in the input box and send.
 
 <img src="images/action-bar.png" alt="The buttons along the bottom of an open task: “Auto-swipe”, “Change state” and “Done”" width="338">
 

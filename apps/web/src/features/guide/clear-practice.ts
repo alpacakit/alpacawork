@@ -5,7 +5,7 @@ import { SAMPLE_PROJECT_NAME } from "@alpacawork/contract";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
 import { isFinished } from "@alpacawork/contract/branch";
-import { ApiError } from "@/data/client";
+import { ApiError, retryOf } from "@/data/client";
 import { rowWriteBasis, workspaceWriteBasis } from "@/data/connection";
 import { sendDirectIntent } from "@/data/direct-write";
 import { useProjects } from "@/data/queries";
@@ -15,13 +15,14 @@ import { api, indexKey } from "@/data/resources";
 import { intentKey } from "@/data/write-intent";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { dropRequest } from "@/features/coordinator/editor/draft";
+import { problemText } from "@/features/forms/problem-text";
 import { deviceValue } from "@/lib/device-storage";
-import { notify } from "@/lib/notify";
+import { notify, recordFailure } from "@/lib/notify";
 import { useViewStore } from "@/state/view-store";
 import { showHome } from "./guide-definition";
-import { going, guideStage } from "./guide-state";
+import { guideStage, pauseGuide } from "./guide-state";
 import { GUIDES } from "./guides";
-import { isLeaving, leaves, practiceIn } from "./practice";
+import { isLeaving, leaves, practiceIn, usePracticeProject } from "./practice";
 
 /**
  * Taking the practice project away: offered as a walkthrough in it ends or is put aside, and done by itself once the
@@ -30,13 +31,11 @@ import { isLeaving, leaves, practiceIn } from "./practice";
  */
 
 /** The practice project where it can go: one the person put a project of their own in stays. */
-const clearableIn = (projects: readonly { id: string; title: string; parentId: string | null }[]) => {
-  const id = practiceIn(projects);
-  return id !== undefined && !projects.some(each => each.parentId === id) ? id : undefined;
-};
+const clearableIn = (projects: readonly { id: string; parentId: string | null }[], id: string | undefined) =>
+  id !== undefined && !projects.some(each => each.parentId === id) ? id : undefined;
 const index = () => queryClient.getQueryData<ProjectedIndexDTO>(indexKey);
-const clearable = () => clearableIn(index()?.projects ?? []);
-export const useClearablePractice = () => clearableIn(useProjects());
+const clearable = () => { const projects = index()?.projects ?? []; return clearableIn(projects, practiceIn(projects)); };
+export const useClearablePractice = () => clearableIn(useProjects(), usePracticeProject());
 
 /** The practice project the person chose to keep on this browser: that one is not asked about again. */
 const kept = deviceValue<string>("alpacawork.practiceKept", { read: raw => raw, write: id => id }, "");
@@ -74,38 +73,57 @@ async function archive(id: string) {
     () => ({ task: id, expectedTaskHash: hash }), rowWriteBasis(id, hash));
   return task.hash;
 }
-function restore(id: string, hash: string) {
-  sendDirectIntent(queryClient, intentKey(useConversation.getState().root, "practice/restore", id), { path: "task/restore", response: "task", label: SAMPLE_PROJECT_NAME },
-    () => ({ task: id, expectedTaskHash: hash }), workspaceWriteBasis()).catch(failed);
+/** Says it once, with the way to try again; a write whose result is not known is said, and checked, by its own notice. */
+function failed(error: unknown, text: string, again: () => void) {
+  recordFailure(error, "practice project");
+  if (retryOf(error) === "check") { notify.dismiss(NOTICE); return; }
+  notify.error(text, { id: NOTICE, detail: problemText(error), action: { label: i18n.t("translation:retry"), run: () => { notify.hide(NOTICE); again(); } } });
 }
-const failed = (error: unknown) => { notify.failure(error, { about: "practice project", id: NOTICE }); };
+/** Walkthroughs left partway in it start over in the next one; that one was once read stays. Returns what takes that back. */
+function startOver() {
+  const begun = partway();
+  for (const { stored, stage } of begun) stored.set({ stage: "done", ...stage.read && { read: true } });
+  return () => { for (const { stored, stage } of begun) if (stored.get()?.stage === "done") stored.set(stage); };
+}
+/** The walkthroughs in it begun and not over, put aside ones included. */
+const partway = () => GUIDES.flatMap(guide => {
+  const stored = guideStage(guide), stage = stored.get();
+  return guide.practice && stage && stage.stage !== "done" ? [{ stored, stage }] : [];
+});
 
-async function take(id: string) {
-  // Walkthroughs left partway in it start over in the next one; that one was once read stays.
-  for (const guide of GUIDES) if (guide.practice) {
-    const stored = guideStage(guide), stage = stored.get();
-    if (stage && stage.stage !== "done") stored.set({ stage: "done", ...stage.read && { read: true } });
-  }
-  dropRequest();
+/** `why`: said with it where the person did not ask for it. */
+async function take(id: string, why?: string) {
+  const again = () => leaves(take(id, why));
   try {
-    const hash = await archive(id);
-    notify.success(i18n.t("tree:guide.clear.gone"), { id: NOTICE,
-      action: { label: i18n.t("tree:guide.reopen"), run: () => { notify.hide(NOTICE); restore(id, hash); } } });
+    const hash = await archive(id), goOn = startOver();
+    const restore = () => {
+      sendDirectIntent(queryClient, intentKey(useConversation.getState().root, "practice/restore", id), { path: "task/restore", response: "task", label: SAMPLE_PROJECT_NAME },
+        () => ({ task: id, expectedTaskHash: hash }), workspaceWriteBasis())
+        .then(goOn, error => failed(error, i18n.t("tree:guide.clear.restoreFailed"), restore));
+    };
+    notify.success(i18n.t("tree:guide.clear.gone"), { id: NOTICE, detail: why,
+      action: { label: i18n.t("tree:guide.reopen"), run: () => { notify.hide(NOTICE); restore(); } } });
     // The list lets it go a moment after.
     for (let left = POLLS; left > 0 && index()?.projects.some(each => each.id === id); left--) await pause();
-  } catch (error) { failed(error); }
+  } catch (error) { failed(error, i18n.t("tree:guide.clear.failed"), again); }
 }
 /** The person's own press: the page leaves the project first, so nothing on it is read once it is gone. */
 export function clearPractice() {
   const id = clearable();
   if (!id || isLeaving()) return;
+  // Put aside until it is gone, so where that fails they go on from there.
+  for (const guide of GUIDES) if (guide.practice) pauseGuide(guide);
+  dropRequest();
   showHome();
   useViewStore.getState().setProject(null);
   leaves(take(id));
 }
-/** Once the person has a project of their own: a practice project nothing was ever asked for in goes by itself. */
-export function clearUnusedPractice() {
+/**
+ * Once the person has a project of their own (`made`, which may have the practice project's name): a practice project
+ * nothing was ever asked for in, and no walkthrough is partway in, goes by itself.
+ */
+export function clearUnusedPractice(made: string) {
   const id = clearable();
-  if (!id || isLeaving() || id === kept.get() || index()?.counts.tasks[id] || GUIDES.some(guide => guide.practice && going(guideStage(guide).get()))) return;
-  leaves(take(id));
+  if (!id || id === made || isLeaving() || id === kept.get() || index()?.counts.tasks[id] || partway().length) return;
+  leaves(take(id, i18n.t("tree:guide.clear.unused")));
 }

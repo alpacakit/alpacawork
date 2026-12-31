@@ -118,6 +118,8 @@ test("a new person goes through the setup steps and lands on the welcome of thei
     releaseSkills();
   }
   await expect(skills.locator("[data-setup-install]")).toHaveText("Install 2 skills");
+  // The list is longer than the screen; what goes on from it stays in sight.
+  await expect(skills.locator("[data-setup-install]")).toBeInViewport({ ratio: 1 });
   for (const name of ["alpacawork-betterquality", "alpacawork-modelpickoptimizer"]) await expect(skills.locator(`[data-setup-skill="${name}"] input`)).not.toBeChecked();
   for (const name of ["alpacawork-betterreport", "alpacawork-betterdecision"]) await skills.locator(`[data-setup-skill="${name}"] input`).uncheck();
   await skills.locator('[data-setup-skill="alpacawork-betterquality"] input').check();
@@ -169,4 +171,20 @@ test("agent choices can be made while setup waits for the usage data decision", 
   await expect(agents.getByRole("checkbox")).toBeChecked();
   await expect(grok).toBeChecked();
   await expect(next).toBeEnabled();
+});
+
+test("on a phone, no agent's row changes its height once the check answers", async ({ page, runtime }) => {
+  await enroll(page, runtime);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const release = await holdRead(page, "**/api/commands/config/inspect");
+  await page.goto(runtime.origin);
+  const setup = page.locator("[data-setup-screen]");
+  await setup.locator("[data-setup-next]").click();
+  const rows = setup.locator("[data-setup-agent]");
+  const heights = () => rows.evaluateAll(all => all.map(row => row.getBoundingClientRect().height));
+  await expect(rows.first()).toHaveAttribute("data-setup-agent-status", "checking");
+  const checking = await heights();
+  release();
+  await expect(rows.first()).toHaveAttribute("data-setup-agent-status", "signedOut");
+  expect(await heights()).toEqual(checking);
 });

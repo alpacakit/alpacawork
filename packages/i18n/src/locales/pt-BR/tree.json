@@ -122,14 +122,17 @@
     "ownRequest": "Das configurações que testei em {{project}} (trechos, políticas, verificações, modelos e automações), quero escolher as que vou usar também em outros projetos.\nMostre o conteúdo de cada uma, uma por vez, e pergunte em qual projeto colocar.\nAdicione só as que eu escolher e não ative nenhuma automação ainda.",
     "closeLook": "Fechar e seguir",
     "clear": {
-      "description": "As tarefas de teste também serão removidas. Você pode restaurá-lo nas configurações. Quando testar um tutorial de novo, outro será criado.",
+      "description": "As tarefas de teste também serão removidas. Você pode restaurá-lo em Configurações > Projetos. Quando testar um tutorial de novo, outro será criado.",
+      "failed": "Não foi possível remover o Sample Project",
       "go": "Remover",
       "going": "Removendo o Sample Project…",
       "gone": "O Sample Project foi removido",
       "keep": "Manter",
-      "pauseDescription": "Se mantiver, você pode continuar o tutorial em “Como usar”. Se remover o Sample Project, a próxima vez começa do início.",
+      "pauseDescription": "Se pausar, você pode continuar o tutorial em “Como usar”. Se remover o Sample Project, as tarefas em andamento serão interrompidas e o tutorial começará do início na próxima vez.",
+      "restoreFailed": "Não foi possível restaurar o Sample Project",
       "stop": "Remover e encerrar",
-      "title": "Remover o Sample Project?"
+      "title": "Remover o Sample Project?",
+      "unused": "Você não o tinha usado. Quando testar um tutorial, outro será criado."
     }
   },
   "home": {
@@ -286,6 +289,6 @@
     "sent": "Quando virar uma tarefa, aparecerá aqui.",
     "title": "Boas-vindas ao alpacawork",
     "try": "Testar com uma solicitação",
-    "tryNote": "Uma IA de verdade trabalha e consome parte do seu limite de uso."
+    "tryNote": "Uma IA de verdade trabalha e consome parte do seu limite de uso. Os tutoriais passo a passo abrem no PC."
   }
 }

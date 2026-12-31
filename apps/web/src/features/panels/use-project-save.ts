@@ -192,7 +192,7 @@ export function useProjectSave(project: Project,
       if (!unsaved(next.draft, sentDraft(typed))) onSaved();
       return;
     }
-    // The draft starts again from all reads: the Task, the fields its Tasks use, its policy, and (when shown) the settings it decides.
+    // The draft starts again from all reads: the Task, the fields its Tasks use, its policy, and the settings it decides.
     await Promise.all([query.refetch(), tasksSchema.refetch(), policiesQuery.refetch(), scopedQuery.refetch()]);
     if (!answer.sameOpening()) return;
     setReason("");

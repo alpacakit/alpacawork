@@ -76,7 +76,7 @@ Al enviarla, el comienzo de la respuesta de la IA de recepción (el coordinador)
 
 <img src="../images/input-reply.png" alt="El cuadro de texto y, encima, el comienzo de la respuesta de la IA que es tu punto de contacto" width="560">
 
-Una solicitud que encargas como trabajo aparece al poco rato como tarea, en una fila de “En curso” en la lista. Una solicitud que se resuelve solo con una respuesta no se convierte en tarea. Si en el ejemplo del repositorio la respuesta trae propuestas, envía en el cuadro de texto la que quieras, por ejemplo “Haz la 1”, y se convierte en una tarea. Si envías primero la solicitud del repositorio, el botón de la demostración desaparece; para probar la demostración más tarde, vuelve a mostrar el tutorial (al final de “5. Revisar cuando es tu turno”).
+Una solicitud que encargas como trabajo aparece al poco rato como tarea, en una fila de “En curso” en la lista. Una solicitud que se resuelve solo con una respuesta no se convierte en tarea. Si en el ejemplo del repositorio la respuesta trae propuestas, envía en el cuadro de texto la que quieras, por ejemplo “Haz la 1”, y se convierte en una tarea. Si envías primero la solicitud del repositorio, el botón “Learn how to use it” desaparece; para probarlo más tarde, vuelve a mostrar el tutorial (al final de “5. Revisar cuando es tu turno”).
 
 Mientras la IA trabaja en la tarea, no hace falta que mires la pantalla.
 
@@ -87,7 +87,7 @@ Cuando la IA envía una pregunta o un informe, la tarea pasa a “Por revisar”
 <img src="../images/list-waiting.png" alt="El encabezado “Awaiting review” de la lista y la fila de una tarea debajo" width="336">
 
 - Si es una pregunta, al pulsar una opción la respuesta pasa al cuadro de texto. Envíala tal cual para responder (solo con pulsarla no se envía). También puedes enviar otro mensaje sin elegir ninguna opción. Cuando respondes, la IA sigue trabajando y, al terminar, envía un informe.
-- Si es un informe, léelo y, si está bien, pulsa “Completar” (la marca de verificación) en la parte inferior de la pantalla. Si quieres que corrija algo o pedirle algo más, escríbelo en el cuadro de texto con la tarea abierta y envíalo (en la demostración, “Insertar la solicitud de ejemplo” en el globo pone “Haz una versión más para que pueda compararlas.”).
+- Si es un informe, léelo y, si está bien, pulsa “Completar” (la marca de verificación) en la parte inferior de la pantalla. Si quieres que corrija algo o pedirle algo más, escríbelo en el cuadro de texto con la tarea abierta y envíalo.
 
 <img src="../images/action-bar.png" alt="Los botones que aparecen abajo al abrir una tarea: “Auto-swipe”, “Change state” y “Done”" width="338">
 

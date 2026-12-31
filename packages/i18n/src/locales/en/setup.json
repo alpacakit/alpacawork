@@ -49,7 +49,7 @@
     "title": "Language and theme"
   },
   "finish": "Finish setup",
-  "finishFailed": "Could not finish setup. Try again.",
+  "finishFailed": "Could not finish setup.",
   "language": "Display language",
   "next": "Next",
   "recommended": "Recommended",

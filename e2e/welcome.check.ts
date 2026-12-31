@@ -159,8 +159,10 @@ test("once the tutorial is over, the practice project is kept or removed, and a 
   await ask.locator("[data-clear-go]").click();
   await expect(page.locator("[data-toast]").filter({ hasText: "Sample Project was removed" })).toBeVisible();
   expect(await lifecycle(page, runtime, practice)).toBe("archived");
-  // Once through it, the next thing to try stands where the welcome did.
-  await expect(page.locator("[data-next-steps]")).toBeVisible();
+  // With no project left, the ways to one stand there, a project of their own first.
+  await expect(page.locator("[data-welcome-own]")).toBeVisible();
+  await expect(page.locator("[data-welcome-projects]")).toBeVisible();
+  await expect(page.locator("[data-next-steps]")).toHaveCount(0);
   await page.locator("[data-toast]").getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => lifecycle(page, runtime, practice)).toBe("active");
 
@@ -212,6 +214,53 @@ test("the welcome's button starts the tutorial, whose exit can take the practice
   await expect.poll(() => new URL(page.url()).searchParams.get("project")).not.toBe(another);
   expect(await lifecycle(page, runtime, another)).toBe("archived");
   expect(await lifecycle(page, runtime, new URL(page.url()).searchParams.get("project")!)).toBe("active");
+});
+
+/** Makes a project from the welcome, and waits until it is in view. */
+async function makeProject(page: Page, name: string): Promise<string> {
+  const before = new URL(page.url()).searchParams.get("project");
+  await page.locator("[data-welcome-own]").click();
+  await page.locator("#project-new-name").fill(name);
+  await page.locator("#project-new-name").press("Enter");
+  await expect.poll(() => new URL(page.url()).searchParams.get("project")).not.toBe(before);
+  return new URL(page.url()).searchParams.get("project")!;
+}
+
+test("a practice project a tutorial was put aside in stays when the person makes one of their own", async ({ page, runtime }) => {
+  const practice = await startInPractice(page, runtime);
+  await page.goto(`${runtime.origin}/?project=${practice}`);
+  await page.locator("[data-welcome-learn]").click();
+  await page.locator("[data-guide-balloon] [data-guide-close]").click();
+  await page.getByRole("dialog").getByRole("button", { name: "Pause", exact: true }).click();
+  await makeProject(page, "My own work");
+  await expect(page.locator("[data-welcome-note]")).toBeVisible();
+  await expect(page.locator("[data-toast]").filter({ hasText: "Sample Project was removed" })).toHaveCount(0);
+  expect(await lifecycle(page, runtime, practice)).toBe("active");
+});
+
+test("a project of one's own with the practice project's name is not the one that goes", async ({ page, runtime }) => {
+  const practice = await startInPractice(page, runtime);
+  await page.goto(`${runtime.origin}/?project=${practice}`);
+  const own = await makeProject(page, "Sample Project");
+  await expect.poll(() => lifecycle(page, runtime, practice)).toBe("archived");
+  expect(await lifecycle(page, runtime, own)).toBe("active");
+});
+
+test("a removal that fails says so once and can be tried again, the tutorial still there to go on with", async ({ page, runtime }) => {
+  const practice = await startInPractice(page, runtime);
+  await page.goto(`${runtime.origin}/?project=${practice}`);
+  await page.locator("[data-welcome-learn]").click();
+  await page.route("**/api/commands/run/list?*", route => route.fulfill({ status: 500, json: { error: { code: "internal", message: "no", retry: "fix" } } }));
+  await page.locator("[data-guide-balloon] [data-guide-close]").click();
+  await page.locator("[data-guide-clear]").click();
+  const failed = page.locator("[data-toast]").filter({ hasText: "Could not remove Sample Project" });
+  await expect(failed).toBeVisible();
+  await expect(page.locator("[data-toast]")).toHaveCount(1);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem("alpacawork.guide.computer")!))).toMatchObject({ stage: "started", paused: true });
+  await page.unroute("**/api/commands/run/list?*");
+  await failed.getByRole("button", { name: "Retry" }).click();
+  await expect(page.locator("[data-toast]").filter({ hasText: "Sample Project was removed" })).toBeVisible();
+  expect(await lifecycle(page, runtime, practice)).toBe("archived");
 });
 
 test("making a project of one's own takes an unused practice project away", async ({ page, runtime }) => {

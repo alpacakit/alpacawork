@@ -49,7 +49,7 @@
     "title": "Idioma y tema"
   },
   "finish": "Finalizar configuración",
-  "finishFailed": "No se pudo finalizar la configuración. Vuelve a intentarlo.",
+  "finishFailed": "No se pudo finalizar la configuración.",
   "language": "Idioma de la interfaz",
   "next": "Siguiente",
   "recommended": "Recomendada",

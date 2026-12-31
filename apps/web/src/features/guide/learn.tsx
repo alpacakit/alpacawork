@@ -3,13 +3,13 @@ import { SAMPLE_PROJECT_NAME } from "@alpacawork/contract";
 import type { TFunction } from "i18next";
 import { Button } from "@/components/ui/button";
 import { Sentences } from "@/components/ui/sentences";
-import { useProjects } from "@/data/queries";
 import { useDialogStore } from "@/state/dialog-store";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
 import { saidOn, type GuideDefinition, type GuideLevel, type GuideOffer, type GuideTip } from "./guide-definition";
 import { askApartFromGuides, atLastWords, going, startGuide } from "./guide-state";
 import { GUIDES } from "./guides";
+import { useHasOwnProject } from "./practice";
 import { openCourse, useCourse } from "@/features/course/course-state";
 import { useGuideScreen, useGuideStage } from "./use-guide";
 
@@ -64,7 +64,7 @@ export function useNextRow(ended?: string) {
  */
 export function useOwnProject(rows: readonly LearnRow[], before: () => void = () => {}): LearnAction | null {
   const t = useTranslation(["chrome", "tree"]).t as TFunction;
-  const own = useProjects().some(project => project.title !== SAMPLE_PROJECT_NAME);
+  const own = useHasOwnProject();
   if (!rows.some(row => row.done && (!own || row.level !== "first"))) return null;
   return own ? { label: t("chrome:howItWorks.own"), run: () => { before(); askApartFromGuides(t("tree:guide.ownRequest", { project: SAMPLE_PROJECT_NAME })); } }
     : { label: t("chrome:howItWorks.ownFirst"), run: () => { before(); useDialogStore.getState().openProject(); } };

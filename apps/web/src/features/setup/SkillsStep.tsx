@@ -93,11 +93,11 @@ export function SkillsStep({ onBack, onFinish }: { onBack?: () => void; onFinish
       {t("skills.where", { place: catalog?.place ?? loadingText })}
     </p>}
     <StepButtons back={onBack && { onClick: onBack, disabled: busy }}
-      failure={readFailed ? <ReadFailure className="mb-3" what={t("skills.title")} error={skills.error} retry={() => void skills.refetch()} />
+      notice={readFailed ? <ReadFailure className="mb-3" what={t("skills.title")} error={skills.error} retry={() => void skills.refetch()} />
         : install.phase === "failed" ? <FailureLine text={t("skills.failedRequest")} detail={problemText(install.error)} />
         : unfinished ? <FailureLine text={t("finishFailed")} detail={problemText(unfinished.error)} /> : null}
       other={loading || toInstall.length > 0
-        ? <Button variant="outline" size="touch" data-setup-skip disabled={!catalog || busy} className="narrow:w-full" onClick={() => void finish()}>{t("skills.skip")}</Button> : null}>
+        ? <Button variant="outline" size="touch" data-setup-skip disabled={!catalog || busy} className="narrow:ms-auto" onClick={() => void finish()}>{t("skills.skip")}</Button> : null}>
       {!readFailed && <StepAction data-setup-install={showInstall ? "" : undefined} data-setup-finish={catalog && !showInstall ? "" : undefined}
         className={cn((loading || showInstall) && "min-w-55 narrow:min-w-0")}
         disabled={!catalog || busy} onClick={showInstall ? () => void start({ press: "install", names: toInstall }) : () => void finish()}>

@@ -1,6 +1,7 @@
 import { memo } from "react";
 import { Message } from "@/components/ui/message";
 import { NextSteps, useNextSteps } from "@/features/guide/learn";
+import { useProjects } from "@/data/queries";
 import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { Reader, type ReaderChrome } from "@/features/reader/Reader";
@@ -14,7 +15,8 @@ export const InboxReader = memo(function InboxReader({ showUrlViewer = true, des
   const automationOpen = useViewStore((state) => state.automation !== null);
 
   const hasContent = open || automationOpen;
-  const next = useNextSteps(), welcome = useWelcomeBeside() && !next;
+  // With no project at all, the ways to one stand before what to try next.
+  const none = !useProjects().length, next = useNextSteps() && !none, welcome = useWelcomeBeside() && !next;
   const chrome: ReaderChrome = shown && (deskHistory || showUrlViewer) ? "history" : "background";
 
   return (

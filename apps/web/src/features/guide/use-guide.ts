@@ -26,6 +26,7 @@ import { useSubmittedTurns } from "@/features/reader/submitted-turns";
 import type { Task } from "@/data/types";
 import { laidOut } from "./balloon-frame";
 import { going, guideStage, moveGuide, type GoingStage, type Made } from "./guide-state";
+import { askToClear } from "./clear-practice";
 import { usePracticeProject } from "./practice";
 import { advanceGuide, hasClose, stillReads, finishedHere, guideScreen, partSelector, partsOf, startsGuide, turnKind, type GuideDefinition,
   type GuideFacts, type GuideRead, type GuideScreen } from "./guide-definition";
@@ -222,7 +223,11 @@ export function useClearElsewhere(guide: GuideDefinition) {
   const stage = useGoingGuide(guide);
   const practice = usePracticeProject() ?? null;
   const finished = useFinishedSince(stage?.at ?? null, guide.practice && practice).ids.length > 0;
-  useEffect(() => { if (stage && finished) moveGuide(guide, stage, { stage: "done", read: true }); }, [finished]);
+  useEffect(() => {
+    if (!stage || !finished) return;
+    moveGuide(guide, stage, { stage: "done", read: true });
+    if (guide.practice) askToClear();
+  }, [finished]);
 }
 
 /**

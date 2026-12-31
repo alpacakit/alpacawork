@@ -76,7 +76,7 @@ Depois de enviar, o início da resposta da IA da recepção (o coordenador) apar
 
 <img src="../images/input-reply.png" alt="O campo de mensagem e, acima dele, o início da resposta da IA que é seu ponto de contato" width="560">
 
-Uma solicitação que você confia como trabalho aparece pouco depois como tarefa, em uma linha de “Em andamento” na lista. Uma solicitação que se resolve só com uma resposta não vira tarefa. Se, no exemplo do repositório, a resposta trouxer sugestões, envie pelo campo de mensagem a sugestão que quer seguir, como “Siga com a 1”, e ela vira uma tarefa. Se você enviar primeiro a solicitação do repositório, o botão da demonstração some; para experimentar a demonstração depois, mostre o tutorial de novo (no fim de “5. Revisar quando for a sua vez”).
+Uma solicitação que você confia como trabalho aparece pouco depois como tarefa, em uma linha de “Em andamento” na lista. Uma solicitação que se resolve só com uma resposta não vira tarefa. Se, no exemplo do repositório, a resposta trouxer sugestões, envie pelo campo de mensagem a sugestão que quer seguir, como “Siga com a 1”, e ela vira uma tarefa. Se você enviar primeiro a solicitação do repositório, o botão “Learn how to use it” some; para experimentar depois, mostre o tutorial de novo (no fim de “5. Revisar quando for a sua vez”).
 
 Enquanto a IA trabalha na tarefa, você não precisa ficar olhando a tela.
 
@@ -87,7 +87,7 @@ Quando chega uma pergunta ou um relatório da IA, a tarefa passa para “Aguarda
 <img src="../images/list-waiting.png" alt="O título “Awaiting review” na lista e a linha de uma tarefa abaixo dele" width="336">
 
 - Se for uma pergunta, ao pressionar uma opção a resposta vai para o campo de mensagem. Envie como está para responder (só pressionar não envia a resposta). Você também pode enviar outra mensagem sem escolher nenhuma opção. Quando você responde, a IA continua o trabalho e, ao terminar, envia um relatório.
-- Se for um relatório, leia e, se estiver bom, pressione “Concluir” (a marca de visto), na parte de baixo da tela. Se quiser correções ou quiser pedir mais alguma coisa, escreva no campo de mensagem com a tarefa aberta e envie (na demonstração, “Inserir a solicitação de exemplo” no balão coloca “Faça mais uma versão para eu poder comparar.”).
+- Se for um relatório, leia e, se estiver bom, pressione “Concluir” (a marca de visto), na parte de baixo da tela. Se quiser correções ou quiser pedir mais alguma coisa, escreva no campo de mensagem com a tarefa aberta e envie.
 
 <img src="../images/action-bar.png" alt="Os botões que aparecem embaixo quando uma tarefa está aberta: “Auto-swipe”, “Change state” e “Done”" width="338">
 

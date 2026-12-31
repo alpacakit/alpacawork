@@ -49,7 +49,7 @@
     "title": "言語とテーマ"
   },
   "finish": "セットアップを完了",
-  "finishFailed": "セットアップを完了できませんでした。もう一度お試しください。",
+  "finishFailed": "セットアップを完了できませんでした。",
   "language": "表示言語",
   "next": "次へ",
   "recommended": "推奨",

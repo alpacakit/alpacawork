@@ -49,7 +49,7 @@
     "title": "Idioma e tema"
   },
   "finish": "Concluir configuração",
-  "finishFailed": "Não foi possível concluir a configuração inicial. Tente novamente.",
+  "finishFailed": "Não foi possível concluir a configuração inicial.",
   "language": "Idioma de exibição",
   "next": "Avançar",
   "recommended": "Recomendada",

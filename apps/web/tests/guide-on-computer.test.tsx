@@ -8,6 +8,7 @@ import { askApartFromGuides, pauseGuide, guideStage, startGuide } from "../src/f
 import { draftDocument, emptyDocument, serialize, textDocument } from "../src/features/coordinator/editor/document";
 import { inputSetAside } from "../src/features/coordinator/editor/draft";
 import { draftKey, useDraftStore } from "../src/features/forms/draft-store";
+import { useClearAsk } from "../src/features/guide/clear-practice";
 import { useGuideRows } from "../src/features/guide/learn";
 import { FIRST_GUIDE, firstRequest, GUIDES } from "../src/features/guide/guides";
 import { courseState, openCourse, type CourseState } from "../src/features/course/course-state";
@@ -76,6 +77,7 @@ test("on a phone, where the first request's guide is not shown, a Task finished 
   expect([await stageAfter(Date.now()), await stageAfter(null)]).toEqual(["started", undefined]);
   // Nor is the person's own work, finished in another project meanwhile.
   expect(await stageAfter(1, "P1")).toBe("started");
+  expect(useClearAsk.getState().open).toBe(false);
   expect(await stageAfter(1)).toBe("done");
   expect(guideStage(FIRST_GUIDE).get()).toEqual({ stage: "done", read: true });
 });
