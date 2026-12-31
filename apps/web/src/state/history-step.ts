@@ -166,7 +166,10 @@ export function subscribeStep(notify: () => void) {
 
 /** What the settings' page was opened from, for a step from the URL's `settings` of `from` to that of `to`. */
 function settingsBehindAt(push: boolean, from: string | null, to: string | null, here: string | null, kept: HistoryEntry["settingsBehind"]) {
-  if (push && from !== null && to !== null && settingsMoved(from, to)) return { page: to, address: from, key: here };
+  if (push && from !== null && to !== null && settingsMoved(from, to)) {
+    // To the page it was opened from is a way back, which has nothing behind it: Back would go round between the two.
+    return kept && !settingsMoved(kept.address, to) ? undefined : { page: to, address: from, key: here };
+  }
   if (from !== null && to !== null) return kept && { ...kept, page: to };
   if (!kept || !useDialogStore.getState().settings || to !== null && settingsMoved(kept.page, to)) return undefined;
   return { ...kept, key: null };

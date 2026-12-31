@@ -6,7 +6,7 @@ import { faceDesk } from "@/features/inbox/resource-desk-address";
 import { openAsTab, openChanges, pickInboxTarget } from "@/features/inbox/state";
 import { useUrlBootstrap } from "@/state/bootstrap";
 import { guardSettingsLeave, openSettings, openSettingsAddress, useDialogStore } from "@/state/dialog-store";
-import { settingsBehind } from "@/state/history-step";
+import { backInSettings, settingsBehind } from "@/state/history-step";
 import { faceOf, useViewStore } from "@/state/view-store";
 import { dto, narrowScreen, screenData, TestWorkspace, tree } from "./fixtures";
 import { fakeNavigation, sessionHistory } from "./navigation-fake";
@@ -171,6 +171,35 @@ test("the way back to the page the settings were opened from stays through anoth
   act(() => openSettings("host"));
   await waitFor(() => expect(inUrl()).toBe("host"));
   expect(settingsBehind()).toBeNull();
+});
+
+const away = async () => {
+  pick(all().find(({ id }) => id !== "settings")!.id);
+  await waitFor(() => expect(inUrl()).toBeNull());
+  pick("settings");
+  await waitFor(() => expect(inUrl()).not.toBeNull());
+};
+test.each([
+  ["a page come back to", ["projects", "P100"], away, "projects"],
+  ["the settings asked for from the project they opened", ["projects", "P100", "general"], async () => {}, null],
+  ["the settings asked for from a project come back to", ["projects", "P100", null, "general"], async () => {}, null],
+  ["a project the settings were opened from", ["P100", "general"], away, "P100"],
+])("Back in the settings ends: %s", async (_, pages, before, landing) => {
+  stand("/?task=T1");
+  for (const page of pages) {
+    if (page === null) { await away(); continue; }
+    act(() => useDialogStore.getState().openSettingsPage(page));
+    await waitFor(() => expect(inUrl()).toBe(page));
+  }
+  await before();
+  if (landing) {
+    act(backInSettings);
+    await waitFor(() => expect(inUrl()).toBe(landing));
+  }
+  // The page gone back to has none behind it, so the next Back closes the settings.
+  expect(settingsBehind()).toBeNull();
+  act(backInSettings);
+  await waitFor(() => expect(useDialogStore.getState().settings).toBeNull());
 });
 
 test("on a phone they are a sheet: a place opened from them closes it", async () => {

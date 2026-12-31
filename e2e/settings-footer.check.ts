@@ -208,4 +208,8 @@ test('the way back to the page the settings were opened from stays through anoth
   await expect(page.locator('#project-name')).toBeVisible();
   await back.click();
   await expect(page.getByRole('tab', { name: 'Projects', exact: true })).toHaveAttribute('aria-selected', 'true');
+  // The page gone back to has none behind it: Escape closes the tab.
+  await expect(back).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-desk-tab=settings]')).toHaveCount(0);
 });
