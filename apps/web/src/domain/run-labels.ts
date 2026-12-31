@@ -24,9 +24,9 @@ export const isUsageLimit = (cause: CauseKind) =>
  * the command that signs in.
  */
 export const causeSentence = (error: ErrorCause, t: TFunction<"ui">, now: number, locale: string) => {
+  if (error.cause === "signed_out") return causeReason(error, t);
   const reset = resetWords(error.resetsAt ?? null, now, locale, t as (key: string, options?: Record<string, unknown>) => string);
-  return error.signIn ? causeReason(error, t)
-    : reset ? t("ui:run.causeWithReset", { reason: causeReason(error, t), reset }) : t(`ui:run.cause.${runCauseKey[error.cause]}`);
+  return reset ? t("ui:run.causeWithReset", { reason: causeReason(error, t), reset }) : t(`ui:run.cause.${runCauseKey[error.cause]}`);
 };
 /** The same cause as a short reason, said where a failure's line already says that it failed (the coordinator's turn). */
 export const causeReason = ({ cause, signIn }: ErrorCause, t: TFunction<"ui">) => {

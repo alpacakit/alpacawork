@@ -413,10 +413,11 @@ function DetailNote({ at, note, seat }: { at: string; note: WorkNote; seat?: Tur
     else if (each.kind === "trigger") words = <>{t("turns.triggerOf", { fields: each.fields.map(field => t(`turns.field.${field}`, { defaultValue: field })).join(t("turns.and")) })} {t(`turns.trigger.${each.code}`)}{each.note && t("turns.noted", { note: each.note })}</>;
   }
   if (ended) words = <span className={meantEnding(ended.outcome) ? "" : "text-error"}>{endingWords(ended.outcome)}</span>;
-  return <div data-flow-first className="flex min-w-0 items-center gap-1.5 py-1 text-xs text-soft">
+  // How it ended is read whole, its line's first beside the time: it may say what to do about it.
+  return <div data-flow-first className={cn("flex min-w-0 gap-1.5 py-1 text-xs text-soft", ended ? "items-baseline" : "items-center")}>
     {at && <time dateTime={at} className="flex-none tabular-nums">{clock(at)}</time>}
     {seat && <span className="flex-none font-medium text-ink">{name(seat)}</span>}
-    <span className="min-w-0 truncate">{words}</span>
+    <span className={ended ? "min-w-0 wrap-anywhere" : "min-w-0 truncate"}>{words}</span>
   </div>;
 }
 
