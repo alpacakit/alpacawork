@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { act, render, screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
+import { findDiffCommands } from "@alpacawork/contract";
 import { startI18n } from "@alpacawork/i18n";
 import { Toaster } from "../src/components/ui/toaster";
 import { i18n } from "@alpacawork/i18n";
@@ -706,6 +707,39 @@ test("lists read the same with Windows line ends", () => {
   expect(ordered!.children).toHaveLength(2);
 });
 
+test("in a list, lines of words stand close and what is set apart from them keeps the wider space on both sides", () => {
+  const { container } = show([
+    "- plain",
+    "- a table",
+    "",
+    "  | a | b |",
+    "  | --- | --- |",
+    "  | 1 | 2 |",
+    "",
+    "  under the table",
+    "  - deeper",
+    "    > a quote",
+    "",
+    "  after the list",
+    "- the next item",
+    "- the last",
+    "- > starts with a quote",
+  ].join("\n"));
+  const space = (element: Element) => element.className.match(/mt-type-\w+/)?.[0] ?? "none";
+  const items = [...container.querySelector("ul")!.children];
+  expect(items.map(space)).toEqual(["none", "mt-type-close", "mt-type-block", "mt-type-close", "mt-type-block"]);
+  // The table, the words under it, the list those words lead to, and the words after the quote the list ends in.
+  expect([...items[1]!.children].map(space)).toEqual(["mt-type-block", "mt-type-block", "mt-type-close", "mt-type-block"]);
+  // A comment draws nothing and a page in a list is drawn as its link, so both are lines of words; a picture is not.
+  const files = show(["- words", "  <!-- memo -->", "- ![page](a.html)", "- ![changes](b.diff)", "- ![picture](c.png)", "- last"].join("\n")).container;
+  expect([...files.querySelector("ul")!.children].map(space)).toEqual(["none", "mt-type-close", "mt-type-close", "mt-type-block", "mt-type-block"]);
+  // A deliverable's frame is set apart whatever its part is named, and never stands inside a paragraph.
+  const frames = show(["![page](deliverable:D1#page.html)", "", "> ![changes](deliverable:D1#b.diff)", "", "- ![page](deliverable:D1#page.html)", "- last"].join("\n")).container;
+  expect(frames.querySelectorAll("section")).toHaveLength(3);
+  expect(frames.querySelector("p section")).toBeNull();
+  expect(space(frames.querySelector("ul")!.children[1]!)).toBe("mt-type-block");
+});
+
 test("a coordinator's reply draws its rules, nested lists and the paragraphs under an item as GitHub does", () => {
   const { container } = show([
     "- **When it fails**: look for another in this order.",
@@ -740,6 +774,69 @@ test("a coordinator's reply draws its rules, nested lists and the paragraphs und
   expect(heading!.tagName).toBe("H3");
   expect(heading!.textContent).toBe("Title written over a line");
   expect(container.textContent).not.toMatch(/---|\*\*\*|- /);
+});
+
+test("any block in a list's item or a quote is drawn as it is outside, to any depth, and the list goes on", () => {
+  // Every kind of block, with what it is drawn as, and one of its words that must not keep its mark.
+  const kinds: [string[], string][] = [
+    [["> quoted", ">", "> again"], "blockquote > p + p"], [["| a | b |", "|---|---|", "| c | d |"], "table tr + tr"], [["## Title"], "h3"],
+    [["Under a line", "---"], "h3"], [["words", "", "***"], "hr"], [["```ts", "const a = 1;", "```"], "[data-code-block]"],
+    [["<details><summary>More</summary>", "", "**inside**", "</details>"], "details strong"], [["- one", "  1. two"], "ul > li > ol > li"],
+  ];
+  const put = (first: string, rest: string, lines: string[]) => lines.map((line, i) => (i ? rest : first) + line);
+  for (const [lines, drawn] of kinds) {
+    const places: [string[], string][] = [
+      [["1. item", ...put("   ", "   ", lines), "2. next"], "ol > li"], [put("- ", "  ", lines), "ul > li"], [put("> ", "> ", lines), "blockquote"],
+      [["- item", ...put("  > - ", "  >   ", lines)], "li > blockquote > ul > li"], [["> 1. item", ...put(">    - deep\n>      ", ">      ", lines)], "blockquote > ol > li > ul > li"],
+    ];
+    for (const [text, place] of places) {
+      const { container } = show(text.join("\n"));
+      const held = [...container.querySelectorAll(place)].some(each => each.querySelector(drawn));
+      expect(held, text.join("\n")).toBe(true);
+      expect(container.textContent, text.join("\n")).not.toMatch(/>|\||```|##|\*\*|---/);
+      if (place === "ol > li") expect(container.querySelector("[data-markdown-body]")!.children, text.join("\n")).toHaveLength(1);
+      cleanup();
+    }
+  }
+});
+
+test("a tag or a fence an item or a quote opens but never ends takes nothing after it", () => {
+  // What a line's own words draw as is the line's reading: a script's go with it, a comment's or a fence's stay.
+  for (const opener of ["<script> goes", "<style> goes", "<pre> goes", "<textarea> goes", "<!-- begins", "``` begins"]) {
+    for (const [before, after] of [["- ", "- next"], ["1. ", "2. next"], ["- - ", "- next"], ["> ", "\nnext"], ["> - ", "\nnext"], ["- item\n  > ", "- next"]]) {
+      const text = `${before}${opener}\n${after}\n\n## Title\n\nlast words`;
+      const { container } = show(text);
+      expect(container.textContent, text).toContain(/^[<]!|^`/.test(opener) ? opener : "");
+      expect(container.textContent, text).toContain("next");
+      expect([...container.querySelectorAll("h3, [data-markdown-body] > p:last-child")].map(each => each.textContent), text).toEqual(["Title", "last words"]);
+      cleanup();
+    }
+  }
+  // Ended inside, it is the block it is outside; a ">" alone draws nothing; marks past any real depth are words.
+  expect(show("- <!-- note\n  more -->\n  words\n- next").container.textContent).toBe("wordsnext");
+  cleanup();
+  expect(show("words\n\n>\n\nmore").container.querySelector("blockquote")).toBeNull();
+  cleanup();
+  expect(show(">".repeat(5000) + " deep").container.textContent).toContain("> deep");
+});
+
+test("git commands in a list stand in the diff right under it, as those outside a list do", () => {
+  const command = "git diff main...HEAD", diff = "![diff](changes.diff)";
+  const fence = (indent: string) => ["```sh", command, "```"].map(line => indent + line).join("\n");
+  for (const text of [`${fence("")}\n\n${diff}`, `- Changes:\n${fence("  ")}\n\n${diff}`, `- Changes:\n  1. Here:\n${fence("     ")}\n${diff}`]) {
+    const { container } = show(text);
+    expect(container.querySelector("[data-code-block]"), text).toBeNull();
+    cleanup();
+  }
+  // Not right above the diff, or all its item holds: the commands stay where they were written.
+  for (const text of [`- Changes:\n${fence("  ")}\n- next\n\n${diff}`, `- ${fence("  ").trimStart()}\n\n${diff}`]) {
+    expect(show(text).container.querySelector("[data-code-block]")?.textContent, text).toContain(command);
+    cleanup();
+  }
+  const listed = `- Changes:\n${fence("  ")}\n- next\n`;
+  expect(findDiffCommands(listed).map(found => listed.slice(found.after))).toEqual(["- next\n"]);
+  const quoted = `> Changes:\n${fence("> ")}\n> more\n\nafter`;
+  expect(findDiffCommands(quoted).map(found => quoted.slice(found.after))).toEqual(["\nafter"]);
 });
 
 test("HTML in Markdown draws only its permitted tags and attributes; scripts, handlers and unsafe addresses go", () => {
