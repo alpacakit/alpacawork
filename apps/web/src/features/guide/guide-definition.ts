@@ -3,7 +3,7 @@ import { SAMPLE_PROJECT_NAME, userTurn } from "@alpacawork/contract";
 import type { Task } from "@/data/types";
 import { askInDraft, requestFits, requestInDraft } from "@/features/coordinator/editor/draft";
 import { useDialogStore } from "@/state/dialog-store";
-import { useViewStore, type TaskList } from "@/state/view-store";
+import { useViewStore } from "@/state/view-store";
 import type { GuideStage } from "./guide-state";
 import { inPractice } from "./practice";
 import type { GuideRecord, RecordKind } from "./records";
@@ -53,7 +53,7 @@ export const PARTS = {
   /** That button while no Task is open in the detail: the list is what is seen under it. */
   settingsOverList: 'body:not(:has(:is([data-inbox-center-pane]:not([data-empty]), [data-reader-mode=sheet]))) [data-guide-part="settings"]',
   /** The row of what a walkthrough's request made: an automation, or a Task. */
-  madeAutomation: '[data-automation-row="{automation}"]',
+  madeAutomation: ':is([data-automation-row], [data-row])[data-motion-key="{automation}"]',
   madeTask: '[data-row="{task}"]',
   /** That Task open in the detail. */
   openTask: '[data-reader-task="{task}"]',
@@ -72,9 +72,11 @@ export const PARTS = {
   /** The mark at the input's foot that lists the snippets; the input itself while it is folded. */
   snippetMark: '[data-composer-frame] [data-input-trigger=";"], [data-coordinator-capsule]',
   /**
-   * That automation open, and its trigger, conditions and actions as read from its code.
+   * That automation open, its Settings tab while another is shown, and on it its trigger, conditions and actions as read
+   * from its code.
    */
   automationWindow: '[data-automation-window="{automation}"]',
+  toAbout: '[data-automation-window="{automation}"] [data-automation-pane="about"]:not([aria-current=page])',
   flow: '[data-automation-window="{automation}"] [data-automation-flow]',
   /** What tries that automation once, while no run of it goes on; the dialog it opens says the rest itself. */
   tryOut: '[data-automation-window="{automation}"]:not(:has([data-result="active"])) [data-automation-try]',
@@ -196,8 +198,8 @@ export type GuideStep = {
   /** The head can be shown now. Otherwise it stays pending. */
   when: (facts: GuideFacts) => boolean;
   part?: GuidePart;
-  /** The tab its row is listed under: while the list shows another and the row is not seen, that tab is pointed at instead. */
-  tab?: keyof typeof ROW_TABS;
+  /** The tab its part stands under: while another is shown and the part is not seen, that tab is pointed at instead. */
+  tab?: keyof typeof TABS;
   clear?: readonly GuidePart[];
   side?: GuideSide;
   align?: GuideAlign;
@@ -346,19 +348,20 @@ export const wayToPractice = (id: string): GuideStep => ({ id: `${id}-away`, par
 
 /** Where questions and results arrive, by the name of the tab a person looks for it on (ListModeBar). */
 export const reviewTab = (t: TFunction) => t("ui:inbox.reviewHeading");
-/** The tabs a step's row may be listed under, and what points at each. */
-const ROW_TABS = {
+/** The tabs a step's part may stand under, the list's and the open automation's, and what points at each. */
+const TABS = {
   inbox: { part: "toReview", name: reviewTab },
   automations: { part: "toAutomations", name: (t: TFunction) => t("ui:inbox.view.automations") },
-} as const satisfies Partial<Record<TaskList, { part: GuidePart; name: (t: TFunction) => string }>>;
+  about: { part: "toAbout", name: (t: TFunction) => t("automations:pane.about") },
+} as const satisfies Record<string, { part: GuidePart; name: (t: TFunction) => string }>;
 /** The parts a step waits for or stands clear of, looked for on the screen while its guide goes on. */
 export const partsOf = ({ part, until, clear = [], tab }: GuideStep): GuidePart[] =>
-  [part, until, ...clear, tab && ROW_TABS[tab].part].filter(each => each !== undefined);
-/** What is said in place of a step whose row the list does not show, being on another tab: the way to it. */
-function wayToRow({ id, part, tab }: GuideStep, f: GuideFacts): GuideStep | null {
-  if (!part || !tab || f.on(part) || !f.on(ROW_TABS[tab].part)) return null;
-  return { id: `${id}-tab`, part: ROW_TABS[tab].part, side: "bottom", when: () => true,
-    say: t => t("tree:guide.otherTab", { section: ROW_TABS[tab].name(t) }) };
+  [part, until, ...clear, tab && TABS[tab].part].filter(each => each !== undefined);
+/** What is said in place of a step whose part is not seen, being under another tab than the one shown: the way to it. */
+function wayToPart({ id, part, tab }: GuideStep, f: GuideFacts): GuideStep | null {
+  if (!part || !tab || f.on(part) || !f.on(TABS[tab].part)) return null;
+  return { id: `${id}-tab`, part: TABS[tab].part, side: "bottom", when: () => true,
+    say: t => t("tree:guide.otherTab", { section: TABS[tab].name(t) }) };
 }
 
 /** A step looking at what was made; `of`: which kind of it, where not the first. */
@@ -425,7 +428,7 @@ export function tour({ id, offer, screen, practice, beats, end }: {
         next: nothing, nextLabel: finish, leave: showHome, say: (t, f) => nothing(f) ? t("tree:guide.tour.nothing") : wait(t) },
       ...open ? [opening(open)] : [],
       // The last look, put away with its button, goes back to the page's own screen.
-      ...looks.map(({ of = kind, when = (f: GuideFacts) => f.on(look.part), ...look }, index): GuideStep => ({ ...look, when: f => !redoing(f) && when(f),
+      ...looks.map(({ of = kind, when = (f: GuideFacts) => f.on(look.part) || !!look.tab && f.on(TABS[look.tab].part), ...look }, index): GuideStep => ({ ...look, when: f => !redoing(f) && when(f),
         past: f => nothing(f) || gone(of, f) || !!look.past?.(f), ...look.next && index === looks.length - 1 && { nextLabel: (t: TFunction) => t("tree:guide.closeLook"), leave: showHome } })),
     ];
     function opening({ run, ...pointed }: NonNullable<Beat["open"]>): GuideStep {
@@ -499,7 +502,7 @@ export function advanceGuide(guide: GuideDefinition, f: GuideFacts, presented: s
   const instead = (entry: GuideStep | null) => ({ ...progress, entry, again: false });
   if (f.soon) return instead(null);
   if (!guide.practice || !f.away) {
-    const way = progress.entry && wayToRow(progress.entry, f);
+    const way = progress.entry && wayToPart(progress.entry, f);
     return way ? instead(way) : progress;
   }
   // What is written while elsewhere is about the work there.

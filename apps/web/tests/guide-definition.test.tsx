@@ -630,6 +630,9 @@ test("a step whose row is under a tab the list does not show points at that tab,
   expect(said(FIRST_GUIDE, "question", ["toReview"], { questions: 1 })).toEqual(["question-tab", "toReview"]);
   expect(said(FIRST_GUIDE, "result", ["toReview"], { results: 1 })).toEqual(["result-tab", "toReview"]);
   expect(said(automation, "automation-open", ["toAutomations", "toReview"], { made })).toEqual(["automation-open-tab", "toAutomations"]);
+  // Its row pressed opens it on its results: what it does stands under another tab of it.
+  expect(said(automation, "automation-about", ["automationWindow", "toAbout"], { made })).toEqual(["automation-about-tab", "toAbout"]);
+  expect(said(automation, "automation-about", ["automationWindow", "flow"], { made })).toEqual(["automation-about", "flow"]);
   // Another project's list is left first.
   expect(said(policy, "policy-2-open", ["toReview"], { made, away: true })?.[0]).toBe("policy-away");
 });

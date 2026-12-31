@@ -199,7 +199,7 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
       open: { part: "madeAutomation", tab: "automations", until: "automationWindow", side: "bottom", align: "start", say: t => t("tree:guide.tour.automationOpen"),
         run: made => openAutomation(made.id, { pane: "about" }) },
       looks: [
-        { id: "automation-about", part: "flow", side: "left", align: "start", next: true, say: t => t("tree:guide.tour.automationAbout") },
+        { id: "automation-about", part: "flow", tab: "about", side: "left", align: "start", next: true, say: t => t("tree:guide.tour.automationAbout") },
         // Tried once, it makes its Task now, as it would each morning.
         { id: "automation-try", part: "tryOut", completed: f => !!f.made.delivered, side: "bottom", align: "end", say: t => t("tree:guide.tour.automationTry") },
         { id: "automation-working", of: "delivered", part: "sentRow", side: "bottom", align: "start", completed: f => !!f.made.delivered && !f.made.delivered.working,
