@@ -120,4 +120,16 @@ test("loaded again, a browser tab keeps its own page, or its being closed, whate
   expect(await again()).toBeNull();
   sessionStorage.clear();
   expect(await again()).toEqual(other);
+  // Only opened, nothing done in it: what it began with is its own already.
+  sessionStorage.clear(); localStorage.removeItem("alpacawork.course");
+  expect(await again()).toBeNull();
+  localStorage.setItem("alpacawork.course", JSON.stringify(other));
+  expect(await again()).toBeNull();
+});
+
+test("a page the browser tab could not keep does not come back as the one kept before", () => {
+  courseState.set({ page: "checks", reading: true, folded: false });
+  vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("full"); });
+  courseState.set(null);
+  expect([courseState.get(), sessionStorage.getItem("alpacawork.course.tab")]).toEqual([null, null]);
 });

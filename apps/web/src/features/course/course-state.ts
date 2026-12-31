@@ -16,23 +16,27 @@ const codec = jsonCodec<CourseState | null>(value => {
 });
 /** As last left on this browser: what a browser tab opened anew begins with. */
 const lastLeft = deviceValue<CourseState | null>("alpacawork.course", codec, null);
-/** Each browser tab's own from then on, loaded again too: a page opened or closed in one never changes another. */
+/** Each browser tab's own from its start on, loaded again too: a page opened or closed in one never changes another. */
 const TAB_KEY = "alpacawork.course.tab";
-function ownOrLastLeft() {
+/** Closed is kept as such ("null"). What a tab cannot keep must not come back as an older one: it starts as a new tab. */
+function keepOwn(own: CourseState | null) {
+  try { sessionStorage.setItem(TAB_KEY, codec.write(own)); }
+  catch { try { sessionStorage.removeItem(TAB_KEY); } catch { /* No storage at all: it holds for this visit. */ } }
+  return own;
+}
+function begin() {
   try {
     const own = sessionStorage.getItem(TAB_KEY);
     if (own !== null) return codec.read(own);
-  } catch { /* Not kept, or not readable: as in a new tab. */ }
-  return lastLeft.get();
+  } catch { /* Not readable: as in a new tab. */ }
+  return keepOwn(lastLeft.get());
 }
 let state: CourseState | null | undefined;
 const listeners = new Set<() => void>();
 export const courseState = {
-  get: () => state === undefined ? state = ownOrLastLeft() : state,
+  get: () => state === undefined ? state = begin() : state,
   set: (next: CourseState | null) => {
-    state = next;
-    // Closed is kept as such ("null"): the tab stays closed though another one leaves it open.
-    try { sessionStorage.setItem(TAB_KEY, codec.write(next)); } catch { /* It holds for this visit. */ }
+    state = keepOwn(next);
     if (next) lastLeft.set(next); else lastLeft.remove();
     listeners.forEach(listener => listener());
   },
