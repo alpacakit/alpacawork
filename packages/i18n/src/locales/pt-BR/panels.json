@@ -488,12 +488,12 @@
       "checks": {
         "links": "Adicione \"Sem links quebrados\" às verificações",
         "phone": "Adicione \"Não quebra no celular\" às verificações",
-        "recent": "Sugira verificações a partir de correções recentes"
+        "history": "Veja o histórico de trabalho e adicione às verificações o que costumo pedir para conferir"
       },
       "policy": {
         "publish": "Adicione \"Consulte-me antes de publicar\" à política",
-        "commits": "Adicione \"Commits em inglês\" à política",
-        "tidy": "Organize repetições e contradições da política"
+        "tidy": "Organize repetições e contradições da política",
+        "history": "Veja o histórico de trabalho e adicione à política o que costumo pedir"
       },
       "projects": {
         "create": "Crie um projeto chamado \"Blog\"",

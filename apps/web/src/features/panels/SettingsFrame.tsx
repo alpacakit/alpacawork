@@ -20,7 +20,7 @@ import { cn } from "@/lib/utils";
 import { PROJECT_TABS, SETTINGS_TABS, SETTINGS_TITLE, settingsAddress, settingsAt, settingsSurfaceKind, useDialogStore, type DraftTab, type OpenDialog, type SettingsSurface } from "@/state/dialog-store";
 import { backInSettings, settingsBehind, subscribeStep } from "@/state/history-step";
 import { useNarrow } from "@/state/view-store";
-import { SettingsPromptChips } from "./SettingsPromptChips";
+import { SettingsExamples } from "./SettingsExamples";
 import { useSettingsGuidance } from "./settings-guidance";
 
 /** The column a page is read in, for the page and for what stands in its place until it is read. */
@@ -206,15 +206,15 @@ export function SettingsBody({ children, heading, description, examples, page, .
 }) {
   const opening = openingOn(useSettingsOpening(), page);
   const guidance = useSettingsGuidance(opening);
-  const hasExamples = Boolean(examples && guidance?.examples.length);
+  const requests = examples ? guidance?.examples : undefined;
   const box = useRef<HTMLDivElement>(null);
   const body = usePageScroll(box, opening);
   return <ScrollEdgeBox tabIndex={0} data-sheet-scroll data-slot="settings-body" data-settings-face-scroll {...props} ref={useComposedRefs(box, props.ref, measureScrollGutter)}
     className={cn("relative min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-ee-surface scroll-gutter [--scroll-hang:--spacing(2)] [--scroll-room:--spacing(5)] focus-visible:focus-inset narrow:rounded-none", props.className)}>
     <div ref={body} className={PAGE_COLUMN}>
-      {heading && <h2 className={cn("m-0 text-lg font-semibold text-ink", !description && !hasExamples && "mb-6")}>{heading}</h2>}
-      {description && <p className={cn("m-0 text-sm text-muted [word-break:auto-phrase]", heading ? "mt-2" : "mt-0", !hasExamples && "mb-6")}>{description}</p>}
-      {hasExamples && <SettingsPromptChips guidance={guidance} className={heading || description ? "mt-3" : "mt-0"} />}
+      {heading && <h2 className={cn("m-0 text-lg font-semibold text-ink", !description && !requests && "mb-6")}>{heading}</h2>}
+      {description && <p className={cn("m-0 text-sm text-muted [word-break:auto-phrase]", heading ? "mt-2" : "mt-0", !requests && "mb-6")}>{description}</p>}
+      {requests && <SettingsExamples examples={requests} className={heading || description ? "mt-3" : "mt-0"} />}
       {children}
     </div>
     <SheetScrollRoom />
