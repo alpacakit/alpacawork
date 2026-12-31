@@ -11,14 +11,14 @@ import { cn } from "@/lib/utils";
  * frame, a card and an arrow.
  */
 function Frame({ id, children }: { id: string; children: ReactNode }) {
-  return <figure data-lesson-picture={id} className="m-0 rounded-box border border-line bg-well p-5 text-sm">{children}</figure>;
+  return <figure data-lesson-picture={id} className="m-0 rounded-box bg-well p-6 text-sm">{children}</figure>;
 }
 
 /** `you`: the person's; `set`: what was set once. */
 const TONE = {
   plain: { box: "border-line bg-raised", name: "text-muted" },
   you: { box: "border-lit-line bg-raised", name: "text-muted" },
-  set: { box: "border-transparent bg-ink text-raised", name: "opacity-70" },
+  set: { box: "border-accent-line bg-accent-tint", name: "text-muted" },
 };
 function Card({ name, words, tone = "plain", className, children }: { name?: string; words: string; tone?: keyof typeof TONE; className?: string; children?: ReactNode }) {
   return <div className={cn("flex min-w-0 flex-col justify-center gap-0.5 rounded-control border px-3 py-2", TONE[tone].box, className)}>
@@ -56,27 +56,25 @@ export function SnippetPicture() {
   </Frame>;
 }
 
-/** Which tasks a rule reaches: one box inside another. */
+/** Which tasks a rule reaches: the global one runs over every project, a project's own is inside it. */
 export function PolicyPicture() {
   const { t } = useTranslation("chrome");
-  const box = "flex min-w-0 flex-col gap-2 rounded-control border border-line bg-well p-3";
+  const box = "flex min-w-0 flex-col gap-2 rounded-control border border-line bg-raised p-3";
   return <Frame id="policy">
-    <div className="flex flex-col gap-3 rounded-box border border-lit-line bg-raised p-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <Card tone="set" name={t("course.picture.policy.global")} words={t("course.picture.policy.globalRule")} />
-        <span className="ms-auto text-xs text-muted"><Sentences words={t("course.picture.policy.everywhere")} /></span>
+    <Card tone="set" name={t("course.picture.policy.global")} words={t("course.picture.policy.globalRule")}>
+      <span className="text-xs text-muted"><Sentences words={t("course.picture.policy.everywhere")} /></span>
+    </Card>
+    <div className="grid grid-cols-2 gap-3"><Arrow dir="down" /><Arrow dir="down" /></div>
+    <div className="grid grid-cols-2 gap-3">
+      <div className={box}>
+        <span className="font-semibold">{t("course.picture.policy.projectA")}</span>
+        <Card tone="set" name={t("course.picture.policy.project")} words={t("course.picture.policy.projectRule")} />
+        <span className="mt-auto text-xs text-muted"><Sentences words={t("course.picture.policy.reachesA")} /></span>
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div className={box}>
-          <span className="font-semibold">{t("course.picture.policy.projectA")}</span>
-          <Card tone="set" name={t("course.picture.policy.project")} words={t("course.picture.policy.projectRule")} />
-          <span className="mt-auto text-xs"><Sentences words={t("course.picture.policy.reachesA")} /></span>
-        </div>
-        <div className={box}>
-          <span className="font-semibold">{t("course.picture.policy.projectB")}</span>
-          <span className="text-muted"><Sentences words={t("course.picture.policy.none")} /></span>
-          <span className="mt-auto text-xs"><Sentences words={t("course.picture.policy.reachesB")} /></span>
-        </div>
+      <div className={box}>
+        <span className="font-semibold">{t("course.picture.policy.projectB")}</span>
+        <span className="text-muted"><Sentences words={t("course.picture.policy.none")} /></span>
+        <span className="mt-auto text-xs text-muted"><Sentences words={t("course.picture.policy.reachesB")} /></span>
       </div>
     </div>
   </Frame>;
@@ -115,7 +113,7 @@ export function ModelPicture() {
       <table className="w-full border-collapse text-left">
         <thead><tr className="text-xs text-muted">{[t("course.picture.model.work"), t("course.picture.model.model"), t("course.picture.model.use")].map(head =>
           <th key={head} scope="col" className="px-3 py-2 font-normal">{head}</th>)}</tr></thead>
-        <tbody>{rows.map(({ work, model, share, use, set }) => <tr key={work} className={cn(set && "bg-ink text-raised")}>
+        <tbody>{rows.map(({ work, model, share, use, set }) => <tr key={work} className={cn(set && "bg-accent-tint")}>
           <th scope="row" className={cn(cell, "w-2/5 font-semibold")}><Sentences words={work} /></th>
           <td className={cell}><Sentences words={model} /></td>
           <td className={cn(cell, "w-1/4")}>
@@ -128,22 +126,23 @@ export function ModelPicture() {
   </Frame>;
 }
 
-/** Two AIs passing the page between them, then on to the person. */
+/** Two AIs passing the page between them before it is handed over, then on to the person. */
 export function ReviewPicture() {
   const { t } = useTranslation("chrome");
   return <Frame id="review">
-    <div className="grid grid-cols-[minmax(0,1fr)_7rem_minmax(0,1fr)] gap-x-2">
-      <Card name={t("course.picture.review.maker")} words={t("course.picture.review.make")} />
-      <div className="flex flex-col justify-center gap-2">
-        <Arrow dir="right" label={<Sentences words={t("course.picture.review.page")} />} />
-        <Arrow dir="left" label={<Sentences words={t("course.picture.review.finding")} />} />
-      </div>
-      <Card tone="set" name={t("course.picture.review.reviewer")} words={t("course.picture.review.verify")} />
-      <div className="flex flex-col">
-        <Arrow dir="down" label={<Sentences words={t("course.picture.review.hand")} />} />
-        <Card tone="you" name={t("course.picture.review.you")} words={t("course.picture.review.receive")} />
+    <div className="flex flex-col gap-2 rounded-box border border-dashed border-lit-line p-3">
+      <span className="text-xs text-muted">{t("course.picture.review.before")}</span>
+      <div className="grid grid-cols-[minmax(0,1fr)_7rem_minmax(0,1fr)] gap-x-2">
+        <Card name={t("course.picture.review.maker")} words={t("course.picture.review.make")} />
+        <div className="flex flex-col justify-center gap-2">
+          <Arrow dir="right" label={<Sentences words={t("course.picture.review.page")} />} />
+          <Arrow dir="left" label={<Sentences words={t("course.picture.review.finding")} />} />
+        </div>
+        <Card tone="set" name={t("course.picture.review.reviewer")} words={t("course.picture.review.verify")} />
       </div>
     </div>
+    <Arrow dir="down" label={<Sentences words={t("course.picture.review.hand")} />} />
+    <Card tone="you" name={t("course.picture.review.you")} words={t("course.picture.review.receive")} className="mx-auto w-fit" />
   </Frame>;
 }
 
@@ -161,7 +160,7 @@ export function ConversationsPicture() {
     <p className="m-0 mb-2 text-xs text-muted"><Sentences words={t("course.picture.conversations.past")} /></p>
     <div className="grid grid-cols-[minmax(0,1fr)_7rem_minmax(0,1.2fr)] items-center gap-x-2">
       <div className="flex flex-col gap-1.5">
-        {said.map(({ words, dated }) => <Card key={words} words={words} className={cn("py-1", dated ? "border-ink" : "text-muted")} />)}
+        {said.map(({ words, dated }) => <Card key={words} words={words} className={cn("py-1", dated ? "border-accent" : "text-muted")} />)}
       </div>
       <Arrow dir="right" label={<Sentences words={t("course.picture.conversations.repeated")} />} />
       <div className="flex min-w-0 flex-col gap-2">
@@ -178,10 +177,10 @@ export function AutomationPicture() {
   const days = [t("course.picture.automation.monday"), t("course.picture.automation.tuesday"), t("course.picture.automation.wednesday")];
   return <Frame id="automation">
     <Card tone="set" name={t("course.picture.automation.name")} words={t("course.picture.automation.what")} />
-    <ol className="m-0 mt-4 grid list-none grid-cols-3 gap-x-2 p-0">{days.map(day => <li key={day} className="flex min-w-0 flex-col text-center">
+    <ol className="m-0 mt-4 grid list-none grid-cols-3 gap-x-2 p-0">{days.map((day, at) => <li key={day} className="flex min-w-0 flex-col text-center">
       <span className="text-xs text-muted tabular-nums">{day}</span>
       <span aria-hidden="true" className="relative mb-1 h-4">
-        <span className="absolute -inset-x-1 top-1/2 h-px bg-soft" />
+        <span className={cn("absolute top-1/2 h-px bg-soft", at ? "-left-1" : "left-0", at < days.length - 1 ? "-right-1" : "right-0")} />
         <span className="absolute top-1 bottom-0 left-1/2 w-px bg-soft" />
       </span>
       <Card tone="you" name={t("course.picture.automation.arrives")} words={t("course.picture.automation.summary")} />
