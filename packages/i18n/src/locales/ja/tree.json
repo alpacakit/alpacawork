@@ -302,12 +302,7 @@
     "picture": {
       "send": "入力欄から<b>頼む</b>",
       "split": "<b>AI が作業を分けて</b>、同時に進める",
-      "listed": "質問や結果が<b>「{{section}}」</b>に届く",
-      "request": "料金ページを作って",
-      "research": "料金を調べる",
-      "write": "文を書く",
-      "design": "見た目を作る",
-      "result": "ページができました"
+      "listed": "質問や結果が<b>「{{section}}」</b>に届く"
     },
     "title": "alpacawork へようこそ",
     "try": "試しに1つ頼む",

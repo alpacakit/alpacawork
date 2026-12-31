@@ -325,12 +325,7 @@
     "picture": {
       "send": "<b>Pide</b> algo en el cuadro de texto",
       "split": "<b>Varias IA se reparten el trabajo</b> y avanzan a la vez",
-      "listed": "<b>«{{section}}»</b> reúne preguntas y resultados",
-      "request": "Haz una página de precios",
-      "research": "Buscar precios",
-      "write": "Escribir el texto",
-      "design": "Crear el diseño",
-      "result": "La página está lista"
+      "listed": "<b>«{{section}}»</b> reúne preguntas y resultados"
     },
     "title": "Te damos la bienvenida a alpacawork",
     "try": "Probar con una solicitud",

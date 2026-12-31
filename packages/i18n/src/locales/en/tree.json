@@ -313,12 +313,7 @@
     "picture": {
       "send": "<b>Ask</b> in the input box",
       "split": "<b>AIs split up the work</b> and do it in parallel",
-      "listed": "Questions and results arrive under <b>“{{section}}”</b>",
-      "request": "Make a pricing page",
-      "research": "Look up prices",
-      "write": "Write the text",
-      "design": "Design the look",
-      "result": "The page is ready"
+      "listed": "Questions and results arrive under <b>“{{section}}”</b>"
     },
     "title": "Welcome to alpacawork",
     "try": "Try asking for one thing",

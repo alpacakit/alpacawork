@@ -302,12 +302,7 @@
     "picture": {
       "send": "在输入框里<b>委托</b>",
       "split": "<b>多个 AI 分工</b>，同时推进",
-      "listed": "提问和结果会送到<b>“{{section}}”</b>",
-      "request": "做一个价格页面",
-      "research": "查价格",
-      "write": "写文字",
-      "design": "设计外观",
-      "result": "页面做好了"
+      "listed": "提问和结果会送到<b>“{{section}}”</b>"
     },
     "title": "欢迎使用 alpacawork",
     "try": "试着委托一件事",
