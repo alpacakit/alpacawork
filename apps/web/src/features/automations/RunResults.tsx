@@ -47,7 +47,7 @@ export function useResultLook({ outcome, run, followed }: Pick<Result, "outcome"
   if (outcome === "active") return { icon: "pause", tone: "quiet", word: outcomeWord(t, run), working, said: true, over: false };
   if (outcome === "failed") return { icon: "error", tone: run.recoveredAt !== null ? "quiet" : "error", word: outcomeWord(t, run), working: false, said: true, over: true };
   if (outcome === "stopped") return { icon: "stopped", tone: "quiet", word: outcomeWord(t, run), working: false, said: true, over: true };
-  if (outcome === "skipped") return { icon: "setAside", tone: "quiet", word: outcomeWord(t, run), working: false, said: false, over: true };
+  if (outcome === "skipped") return { icon: "setAside", tone: "quiet", word: outcomeWord(t, run), working: false, said: true, over: true };
   const word = run.passed === "changed" || run.passed === "unchanged" || run.passed === "rejected" ? t(`pass.word.${run.passed}`) : null;
   // A task that is not plainly done says so itself, over what the run did with a value: it may ask for the person.
   if (own && look.icon !== "done") return { icon: look.icon, tone: look.tone, word: look.word, working, said: true, over: OVER.has(own.state) };
