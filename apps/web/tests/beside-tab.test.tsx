@@ -207,6 +207,14 @@ test("another mark moves the one change history beside the analysis", () => {
   expect(open.map(tab => tab.ref)).toMatchObject([{ changes: { group: 1, day: "2026-12-24" } }]);
 });
 
+test("successive changes from the task list update the same history view", () => {
+  stand("/", "changes");
+  act(() => openChanges({ kind: "policy", target: "P1", seq: 1 }));
+  act(() => openChanges({ kind: "automation", target: "A1", seq: 2 }));
+  expect(screenNavigation().changes).toMatchObject({ seq: 2, target: "A1" });
+  expect(openedFaceTab(screenNavigation())).toBeFalsy();
+});
+
 test("on the change history itself an item's history is that list, brought forward", () => {
   stand(over("changes"), "changes");
   act(() => openAsTab("check-catalog:P1/K12"));
@@ -262,19 +270,20 @@ test("reply links open the recorded settings page, including after Back", async 
   expect(screenNavigation().settings).toBe(`${PROJECT_TASK}.notifications`);
   act(() => changeLink({ kind: "setting", area: "notifications", project: null }).open());
   expect(screenNavigation().settings).toBe("notifications");
-  act(() => changeLink({ kind: "history", target: { kind: "automation-approval", id: PROJECT_TASK }, project: PROJECT_TASK, seq: 7, action: "updated" }).open());
-  expect(screenNavigation().settings).toBe(`${PROJECT_TASK}.behavior`);
 });
 
-test("a check in a reply keeps its registration scope, and a removed one opens its recorded change", () => {
+test("reply links select the exact recorded change even when the target still exists", () => {
   stand(over("analysis"), "analysis");
-  const change = { kind: "history", target: { kind: "check", id: "K12" }, project: null, seq: 7, action: "updated" } as const;
-  act(() => changeLink(change).open());
-  expect(openedFaceTab(screenNavigation())).toMatchObject({ kind: "check-catalog", check: "K12", scope: "global" });
-  act(() => changeLink({ ...change, project: PROJECT_TASK, target: { kind: "check", id: "/review" } }).open());
-  expect(openedFaceTab(screenNavigation())).toMatchObject({ kind: "check-catalog", owner: PROJECT_TASK, path: "review", scope: "project" });
-  act(() => changeLink({ ...change, gone: true }).open());
-  expect(openedFaceTab(screenNavigation())).toMatchObject({ kind: "change-list", changes: { target: "K12", seq: 7 } });
+  for (const [kind, id, seq] of [["policy", PROJECT_TASK, 3], ["automation-approval", PROJECT_TASK, 4],
+    ["check", "K12", 7], ["check", "/review", 8], ["policy", PROJECT_TASK, 9]] as const) {
+    act(() => changeLink({ kind: "history", target: { kind, id }, project: PROJECT_TASK, seq, action: "updated" }).open());
+    expect(openedFaceTab(screenNavigation())).toMatchObject({ kind: "change-list", changes: { kind, target: id, seq } });
+  }
+  const automation = { kind: "automation", id: "A2", deleted: false } as const;
+  act(() => changeLink({ ...automation, action: "edited", seq: 12 }).open());
+  expect(openedFaceTab(screenNavigation())).toMatchObject({ changes: { kind: "automation", target: "A2", seq: 12 } });
+  act(() => changeLink({ ...automation, action: "hook_created", seq: null }).open());
+  expect(openedFaceTab(screenNavigation())).toMatchObject({ kind: "automation-preview", id: "A2" });
 });
 
 test("opening exclusion rules from a reply retains the history tab's filters across Back and reopening", async () => {

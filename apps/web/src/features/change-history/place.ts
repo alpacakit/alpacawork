@@ -1,4 +1,5 @@
-import { changeHistoryKindSchema, type ChangeHistoryKind } from "@alpacawork/contract";
+import type { TFunction } from "i18next";
+import { GLOBAL_POLICY, changeHistoryKindSchema, type ChangeHistoryKind } from "@alpacawork/contract";
 
 export const CHANGE_HISTORY_KINDS = changeHistoryKindSchema.options;
 export const CHANGE_HISTORY_DAY_PRESETS = ["today", "yesterday", "7d", "30d"] as const;
@@ -22,6 +23,15 @@ export type ChangeHistoryPlace = {
   seq?: number;
   settings?: "groups" | "exclusions";
 };
+
+/** Model targets are serialized keys. Keep those in the address, never in the tab or filter label. */
+export function historyScopeLabel({ kind, target }: ChangeHistoryPlace, t: TFunction<"changes">, title?: string) {
+  if (!target) return null;
+  if (kind === "model-rule") return title || t("kind.model-rule");
+  if (kind === "policy" && target === GLOBAL_POLICY) return t("panels:settings.policy.global");
+  if (kind === "automation-approval" && target === "global") return t("scope.global");
+  return title && title !== target ? `${target} · ${title}` : target;
+}
 
 export const changeHistoryHome: ChangeHistoryPlace = {};
 

@@ -46,7 +46,7 @@
     "enabled": "Enabled",
     "trigger": "Trigger",
     "condition": "Condition",
-    "run": "Action",
+    "run": "What it does",
     "limits": "Limits",
     "destinations": "Destinations",
     "policy": "Policy",
@@ -69,7 +69,8 @@
     "modelReturnVersion": "Return version",
     "editApproval": "Switching to new versions",
     "ai": "AI",
-    "coordinator": "Coordinator access"
+    "coordinator": "Coordinator access",
+    "instructions": "Instructions to AI"
   },
   "maker": {
     "unknown": "an unknown source",
@@ -259,7 +260,6 @@
     },
     "titlePointCount_one": "Undo settings changed after this ({{count}})",
     "titlePointCount_other": "Undo settings changed after this ({{count}})",
-    "pointNone": "None of the later setting changes can be undone from here",
     "pointInTask": "To go back to this point, choose a scope other than “{{only}}”",
     "blocked": {
       "changed-later": "There is a newer change after this one, so it cannot be undone on its own",
@@ -408,9 +408,18 @@
     "savedEmpty": "Nothing is written",
     "takeSaved": "Discard what I typed and use the saved rules"
   },
-  "versionHelp": {
+  "fieldHelp": {
     "about": "About “{{name}}”",
+    "instructions": "What the AI is told, read from the automation’s code. Each run puts a value in ${…}. Lines below it that start with “-” are texts that can go there.",
     "savedVersion": "The version saved last. It is not used for runs until you switch the running version to it.",
     "liveVersion": "The version used for runs."
+  },
+  "state": {
+    "created": "New",
+    "updated": "Changed",
+    "removed": "Removed",
+    "restored": "Undone",
+    "activated": "Activated",
+    "deactivated": "Deactivated"
   }
 }

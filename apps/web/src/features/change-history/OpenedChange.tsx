@@ -13,7 +13,7 @@ import { useChangeHistoryDetails, useProjectNames } from "./data";
 import { formatOpenedTime, gitRefsLabel, historyEntryName, isCheckFolder, KIND_ICON, kindLabel, severalMakers } from "./format";
 import { GitRefs } from "./GitRefs";
 import { followsFiles, historyLines, listedForTask, relatedTaskEntries, type HistoryLine, type ListedLine } from "./grouping";
-import { Deed, Makers, TaskLink } from "./LineRow";
+import { Makers, OpenedDeed, TaskLink } from "./LineRow";
 import { DETAIL_WIDTH } from "./widths";
 
 type Actions = {
@@ -83,7 +83,7 @@ function OpenedLine({ seq, line, entries, group, onOpen, ...context }: {
       <div className="flex items-center gap-2">
         <span className="flex min-w-0 items-baseline gap-1.5 text-xs">
           <Icon name={KIND_ICON[entry.target.kind]} className="size-3.5 flex-none self-center text-muted" />
-          {git ? <span className="font-medium text-muted">{by ? refs : kindLabel(t, "git")}</span> : <Deed line={said} className="font-medium text-muted" />}
+          {git ? <span className="font-medium text-muted">{by ? refs : kindLabel(t, "git")}</span> : <OpenedDeed line={said} />}
           {entry.check?.folder && !isCheckFolder(entry.target) && <span data-change-folder className="truncate text-soft">{entry.check.folder}</span>}
         </span>
         <span data-change-time className="ms-auto flex-none text-xs text-soft tabular-nums">{formatOpenedTime(said.at, now, i18n.language)}</span>

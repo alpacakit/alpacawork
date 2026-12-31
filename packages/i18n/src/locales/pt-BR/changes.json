@@ -46,7 +46,7 @@
     "enabled": "Ativo",
     "trigger": "Gatilho",
     "condition": "Condição",
-    "run": "Ação",
+    "run": "O que faz",
     "limits": "Limites",
     "destinations": "Destinos",
     "policy": "Política",
@@ -69,7 +69,8 @@
     "modelReturnVersion": "Versão de retorno",
     "editApproval": "Troca para novas versões",
     "ai": "IA",
-    "coordinator": "Acesso de coordenador"
+    "coordinator": "Acesso de coordenador",
+    "instructions": "Instruções para a IA"
   },
   "maker": {
     "unknown": "uma origem desconhecida",
@@ -272,7 +273,6 @@
     "titlePointCount_one": "Desfazer as configurações alteradas depois ({{count}})",
     "titlePointCount_many": "Desfazer as configurações alteradas depois ({{count}})",
     "titlePointCount_other": "Desfazer as configurações alteradas depois ({{count}})",
-    "pointNone": "Nenhuma das alterações de configuração posteriores pode ser desfeita por aqui",
     "pointInTask": "Para voltar a este ponto, escolha outra opção além de “{{only}}”",
     "blocked": {
       "changed-later": "Há uma alteração mais recente, por isso esta não pode ser desfeita sozinha",
@@ -429,9 +429,18 @@
     "savedEmpty": "Não há nada escrito",
     "takeSaved": "Descartar o que digitei e usar as regras salvas"
   },
-  "versionHelp": {
+  "fieldHelp": {
     "about": "Sobre “{{name}}”",
+    "instructions": "O que é dito à IA, lido do código da automação. Cada execução coloca um valor em ${…}. As linhas abaixo que começam com “-” são textos que podem entrar ali.",
     "savedVersion": "A última versão salva. Ela não é usada nas execuções até você torná-la a versão ativa.",
     "liveVersion": "A versão usada nas execuções."
+  },
+  "state": {
+    "created": "Novo",
+    "updated": "Alterado",
+    "removed": "Removido",
+    "restored": "Desfeito",
+    "activated": "Ativado",
+    "deactivated": "Desativado"
   }
 }
