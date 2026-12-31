@@ -52,49 +52,71 @@ Si no usas la pantalla, ejecuta `alpacawork deploy npm:alpacawork`. Con solo `np
 
 ## Desinstalar
 
-Sigue estos pasos en orden en el PC del que quieras quitar alpacawork. Si no has usado la app de escritorio, omite los pasos 2 y 3. Si solo la has usado para conectarte a otro PC, omite el paso 1.
+Sigue estos pasos en orden en el PC del que quieras quitar alpacawork.
 
-1. Quita alpacawork. Antes, comprueba que no haya nada en “En curso” en la lista de tareas. Si lo hay, espera a que termine o [detenlo](guide.md#pausar-y-detener). Mientras una IA está trabajando, `alpacawork uninstall` se detiene sin borrar nada.
+- Si no has usado la app de escritorio, omite los pasos 3 y 4.
+- Si solo has usado la app para conectarte a otro PC, haz únicamente los pasos 3 y 4.
 
-   Si lo instalaste desde Claude Code, Codex o una terminal, pide “Desinstala alpacawork” a Claude Code o Codex iniciado en una terminal, o ejecuta estos dos comandos en orden en una terminal. Ejecuta el segundo cuando haya terminado el primero. Si lo haces al revés, ya no podrás volver a ejecutar el primero.
+1. Comprueba que no haya nada en “En curso” en la lista de tareas. Si lo hay, espera a que termine o [detenlo](guide.md#pausar-y-detener). Mientras una IA está trabajando, `alpacawork uninstall`, en el paso 2, se detiene sin borrar nada.
 
-   ```sh
-   alpacawork uninstall
-   npm uninstall -g alpacawork
-   ```
+2. Quita alpacawork.
 
-   Si lo instalaste con **Ejecutar la IA en este PC** en la app de escritorio, cierra la app y ejecuta estos dos comandos en orden en una terminal. El segundo muestra lo que va a quitar y empieza cuando pulsas Enter.
+   - Después de `alpacawork uninstall`, no pases al siguiente comando hasta que veas “alpacawork se quitó de este PC”. Si lo haces antes, es posible que no puedas volver a ejecutar `alpacawork uninstall`.
+   - Si elegiste otra carpeta de datos en la configuración inicial, anota la ubicación que muestra `alpacawork uninstall`. La necesitarás en el paso 5.
 
-   ```sh
-   export PATH="$(ls -d ~/.local/share/alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
-   alpacawork uninstall
-   ```
+   Los pasos dependen de cómo lo instalaste.
 
-   Al final sugiere `npm uninstall -g alpacawork`, que aquí no hace falta. Cuando alpacawork se haya quitado, ejecuta esto en su lugar para borrar su comando y el Node.js que instaló la app. Si los borras antes, no podrás ejecutar los comandos anteriores.
+   - Con **Ejecutar la IA en este PC** en la app de escritorio:
 
-   ```sh
-   rm -r ~/.local/share/alpacawork/desktop-node
-   ```
+     1. Cierra la app.
+     2. Ejecuta esto en una terminal. Cuando aparezca la lista de lo que se va a quitar, pulsa Enter.
 
-2. Quita la app de escritorio. Ciérrala antes.
+        ```sh
+        export PATH="$(ls -d ~/.local/share/alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
+        alpacawork uninstall
+        ```
+
+     3. Cuando veas “alpacawork se quitó de este PC”, ejecuta esto para borrar el Node.js que instaló la app. El comando `npm uninstall -g alpacawork` que sugiere no hace falta.
+
+        ```sh
+        rm -r ~/.local/share/alpacawork/desktop-node
+        ```
+
+   - Desde Claude Code, Codex o una terminal:
+
+     1. Ejecuta esto en una terminal. Cuando aparezca la lista de lo que se va a quitar, pulsa Enter.
+
+        ```sh
+        alpacawork uninstall
+        ```
+
+     2. Cuando veas “alpacawork se quitó de este PC”, ejecuta esto.
+
+        ```sh
+        npm uninstall -g alpacawork
+        ```
+
+     También puedes pedir “Desinstala alpacawork” a Claude Code o Codex iniciado en una terminal.
+
+3. Quita la app de escritorio. Ciérrala antes.
 
    - Mac: mueve a la Papelera `alpacawork.app`, que está en la carpeta Aplicaciones.
    - Linux: ejecuta `sudo apt remove alpacawork-desktop`.
 
-3. Borra la configuración de la app de escritorio.
+4. Borra la configuración de la app de escritorio.
 
    - Mac: ejecuta `rm -r ~/Library/Application\ Support/alpacawork-desktop`.
    - Linux: ejecuta `rm -r ~/.config/alpacawork-desktop`.
 
    Contiene la dirección a la que se conecta la app y el texto que aún no habías enviado. Si la dejas, al instalar de nuevo la app se conectará a la misma dirección.
 
-4. Para empezar de cero cuando vuelvas a instalar alpacawork, o si no necesitas tus datos, borra la carpeta de datos. Contiene las tareas, las conversaciones y los archivos que hizo la IA, y ninguno de los pasos anteriores la borra. Si la dejas, tus tareas anteriores aparecerán al instalar de nuevo. El borrado no se puede deshacer. Si elegiste otra carpeta en la configuración inicial, el paso 1 muestra su ubicación al final.
+5. Si no necesitas tus datos o quieres empezar de cero cuando vuelvas a instalar alpacawork, borra la carpeta de datos. Contiene las tareas, las conversaciones y los archivos que hizo la IA. Si la dejas, tus tareas anteriores aparecerán al instalar de nuevo. Si elegiste otra carpeta en la configuración inicial, pon su ubicación en lugar de `~/alpacawork`. El borrado no se puede deshacer.
 
    ```sh
    rm -rf ~/alpacawork
    ```
 
-El paso 1 también elimina los archivos de configuración y de claves de API, y las skills que vienen con alpacawork. Las demás skills instaladas desde la configuración inicial o desde Configuración se conservan ([cómo quitar agent-browser y agent-desktop](browser-and-desktop.md#quitar)).
+El paso 2 también elimina los archivos de configuración y de claves de API, y las skills que vienen con alpacawork. Las demás skills instaladas desde la configuración inicial o desde Configuración se conservan ([cómo quitar agent-browser y agent-desktop](browser-and-desktop.md#quitar)).
 
 ## Dónde se guardan los datos y qué se envía fuera
 

@@ -91,13 +91,17 @@ alpacawork setup
 2. [Releases](https://github.com/alpacakit/alpacawork/releases) を開き、一番新しいバージョンの「Assets」から、PC に合うファイルをダウンロードします。アプリはバージョン 0.2.0 以降に付いています。Windows 用のアプリは、まだ動作を確かめていません。
    - Mac（Apple シリコン）: `alpacawork-<バージョン>-mac-arm64.zip`
    - Ubuntu、Debian（x64）: `alpacawork-<バージョン>-linux-amd64.deb`
-3. Mac では、展開した `alpacawork.app` を「アプリケーション」フォルダに移して開きます。Ubuntu と Debian では、ターミナルで次を実行してから、アプリの一覧で alpacawork を開きます。
+3. アプリを入れて開きます。
+   - Mac: 展開した `alpacawork.app` を「アプリケーション」フォルダに移して開きます。
+   - Ubuntu、Debian: ターミナルで次を実行してから、アプリの一覧で alpacawork を開きます。
 
-   ```sh
-   sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-*-linux-amd64.deb
-   ```
+     ```sh
+     sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-*-linux-amd64.deb
+     ```
 
-4. 「この PC で AI を動かす」を選びます。セットアップの画面が開いたら、はじめかたの [プロジェクトを決める](docs/ja/getting-started.md#3-プロジェクトを決める) から続けます。
+4. AI をどの PC で動かすかを選びます。
+   - この PC: 「この PC で AI を動かす」を選びます。セットアップの画面が開いたら、はじめかたの [プロジェクトを決める](docs/ja/getting-started.md#3-プロジェクトを決める) から続けます。
+   - 別の PC: [別の PC で AI を動かす](docs/ja/server.md) に沿って、その PC の準備をしてからつなぎます。
 
 alpacawork 本体、アプリ、アプリの設定の消し方は [アンインストールする](docs/ja/manage.md#アンインストールする) にあります。
 

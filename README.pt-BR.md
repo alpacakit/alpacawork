@@ -91,13 +91,17 @@ O app de desktop abre o alpacawork em uma janela própria. Se o alpacawork ainda
 2. Abra [Releases](https://github.com/alpacakit/alpacawork/releases) e baixe o arquivo para o seu PC em **Assets** da versão mais recente. O app está incluído a partir da versão 0.2.0. O app para Windows ainda não foi testado.
    - Mac (Apple silicon): `alpacawork-<versão>-mac-arm64.zip`
    - Ubuntu ou Debian (x64): `alpacawork-<versão>-linux-amd64.deb`
-3. No Mac, descompacte-o, mova o `alpacawork.app` para a pasta Aplicativos e abra-o. No Ubuntu ou Debian, execute isto no terminal e abra o alpacawork pela lista de aplicativos.
+3. Instale o app e abra-o.
+   - Mac: descompacte o arquivo, mova o `alpacawork.app` para a pasta Aplicativos e abra-o.
+   - Ubuntu ou Debian: execute isto no terminal e abra o alpacawork pela lista de aplicativos.
 
-   ```sh
-   sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-*-linux-amd64.deb
-   ```
+     ```sh
+     sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-*-linux-amd64.deb
+     ```
 
-4. Escolha **Rodar a IA neste PC**. Quando a tela de configuração inicial abrir, continue em [Escolher o projeto](docs/pt-BR/getting-started.md#3-escolher-o-projeto), no guia de primeiros passos.
+4. Escolha em qual PC a IA vai rodar.
+   - Neste PC: escolha **Rodar a IA neste PC**. Quando a tela de configuração inicial abrir, continue em [Escolher o projeto](docs/pt-BR/getting-started.md#3-escolher-o-projeto), no guia de primeiros passos.
+   - Em outro PC: siga [Rodar a IA em outro PC](docs/pt-BR/server.md) para preparar esse PC e se conectar a ele.
 
 Para remover o alpacawork, o app ou as configurações dele, veja [Desinstalar](docs/pt-BR/manage.md#desinstalar).
 

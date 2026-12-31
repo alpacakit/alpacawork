@@ -41,7 +41,7 @@ const en = {
   starting: 'Starting alpacawork',
   startingHint: "It will open automatically when it's ready.",
   startFailed: "alpacawork couldn't start",
-  startFailedHint: "Try once more. If alpacawork still can't start, you'll see what to do next.",
+  startFailedHint: 'Select "Try again" to start it again. If it still can\'t start, you\'ll see what to do next.',
   connecting: 'Connecting to alpacawork',
   connectingHint: 'It will open automatically once connected.',
   changeAddress: 'Change connection',

@@ -124,13 +124,17 @@ The desktop app opens alpacawork in its own window. If alpacawork is not on this
 2. Open [Releases](https://github.com/alpacakit/alpacawork/releases) and download the file for your PC from the newest version's **Assets**. The app is included in version 0.2.0 and later. The app for Windows has not been tested yet.
    - Mac (Apple silicon): `alpacawork-<version>-mac-arm64.zip`
    - Ubuntu or Debian (x64): `alpacawork-<version>-linux-amd64.deb`
-3. On a Mac, unzip it, move `alpacawork.app` to the Applications folder, and open it. On Ubuntu or Debian, run this in a terminal, then open alpacawork from the app list.
+3. Install and open it.
+   - Mac: unzip it, move `alpacawork.app` to the Applications folder, and open it.
+   - Ubuntu or Debian: run this in a terminal, then open alpacawork from the app list.
 
-   ```sh
-   sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-*-linux-amd64.deb
-   ```
+     ```sh
+     sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-*-linux-amd64.deb
+     ```
 
-4. Choose **Run AI on this PC**. When the setup screen opens, continue from [Choose a project](https://github.com/alpacakit/alpacawork/blob/main/docs/getting-started.md#3-choose-a-project) in Getting started.
+4. Choose which PC runs the AI.
+   - This PC: choose **Run AI on this PC**. When the setup screen opens, continue from [Choose a project](https://github.com/alpacakit/alpacawork/blob/main/docs/getting-started.md#3-choose-a-project) in Getting started.
+   - Another PC: follow [Run the AI on another PC](https://github.com/alpacakit/alpacawork/blob/main/docs/server.md) to prepare that PC and connect to it.
 
 To remove alpacawork, the app or its settings, see [Uninstall](https://github.com/alpacakit/alpacawork/blob/main/docs/manage.md#uninstall).
 

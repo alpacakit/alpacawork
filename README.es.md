@@ -91,13 +91,17 @@ La app de escritorio abre alpacawork en su propia ventana. Si alpacawork aún no
 2. Abre [Releases](https://github.com/alpacakit/alpacawork/releases) y descarga el archivo para tu PC desde **Assets** de la versión más reciente. La app está incluida a partir de la versión 0.2.0. La app para Windows aún no se ha probado.
    - Mac (Apple silicon): `alpacawork-<versión>-mac-arm64.zip`
    - Ubuntu o Debian (x64): `alpacawork-<versión>-linux-amd64.deb`
-3. En Mac, descomprímelo, mueve `alpacawork.app` a la carpeta Aplicaciones y ábrela. En Ubuntu o Debian, ejecuta esto en una terminal y abre alpacawork desde la lista de aplicaciones.
+3. Instala la app y ábrela.
+   - Mac: descomprime el archivo, mueve `alpacawork.app` a la carpeta Aplicaciones y ábrela.
+   - Ubuntu o Debian: ejecuta esto en una terminal y abre alpacawork desde la lista de aplicaciones.
 
-   ```sh
-   sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-*-linux-amd64.deb
-   ```
+     ```sh
+     sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-*-linux-amd64.deb
+     ```
 
-4. Elige **Ejecutar la IA en este PC**. Cuando se abra la pantalla de configuración inicial, continúa desde [Elegir el proyecto](docs/es/getting-started.md#3-elegir-el-proyecto) en la guía de primeros pasos.
+4. Elige en qué PC se ejecuta la IA.
+   - En este PC: elige **Ejecutar la IA en este PC**. Cuando se abra la pantalla de configuración inicial, continúa desde [Elegir el proyecto](docs/es/getting-started.md#3-elegir-el-proyecto) en la guía de primeros pasos.
+   - En otro PC: sigue [Ejecutar la IA en otro PC](docs/es/server.md) para preparar ese PC y conectarte a él.
 
 Para quitar alpacawork, la app o su configuración, consulta [Desinstalar](docs/es/manage.md#desinstalar).
 
