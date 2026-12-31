@@ -47,12 +47,12 @@ test("a project's requests say this project on the press and its name and ID in 
   }
 });
 
-test("every settings tab offers two or three requests, sent as they read, in every language", async () => {
+test("every settings tab but the skills offers two or three requests, sent as they read, in every language", async () => {
   for (const locale of uiLocales) {
     await activateLocale(locale);
     for (const tab of SETTINGS_TABS) {
       const examples = settingsGuidance(i18n.getFixedT(locale, "panels"), { kind: "settings", tab, request: 1 }, [])!.examples;
-      expect([2, 3], `${locale} ${tab}`).toContain(examples.length);
+      expect(tab === "skills" ? [0] : [2, 3], `${locale} ${tab}`).toContain(examples.length);
       for (const { label, words } of examples) {
         expect(words).toBe(label);
         expect(words).not.toContain("settings.ask");

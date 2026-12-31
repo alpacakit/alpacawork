@@ -310,7 +310,8 @@
     "added": "已添加：{{names}}",
     "removed": "已移除：{{names}}",
     "reordered": "顺序已更改",
-    "unchanged": "字段相同"
+    "unchanged": "字段相同",
+    "standard": "正在使用默认字段"
   },
   "host": {
     "automationPreview": "自动化预览",
@@ -373,9 +374,9 @@
     "fieldsNote": "AI 在每个任务中写下、并传给执行任务的 AI 的内容。在这里决定要写哪些字段以及顺序，下级项目也会使用。",
     "gone": "此项目已不在列表中。",
     "inherited": "从上级继承的准则和简介（有冲突时，以离此项目最近的准则为准）",
-    "locationInherits": "留空时，智能体使用父项目的 {{path}}。",
+    "locationInherits": "智能体开始工作的文件夹。留空时，使用上级项目的 {{path}}。",
     "locationNotSaved": "工作文件夹未能保存。其他字段已保存。",
-    "locationRoot": "留空时，智能体使用 alpacawork 的记录文件夹。",
+    "locationRoot": "智能体开始工作的文件夹。留空时，使用 alpacawork 的记录文件夹。",
     "name": "名称",
     "named": "{{title}} {{id}}",
     "namePlaceholder": "例如：重写移动应用",
@@ -394,7 +395,7 @@
     "settingsTitle": "项目设置",
     "summary": "简介",
     "summaryEmpty": "留空时，协调员会在下次委托时写好",
-    "summaryHint": "用一句话说明这个项目做什么。智能体会读它。",
+    "summaryHint": "AI 判断任务属于哪个项目时使用的文字。",
     "title": "新建项目",
     "inheritedError": "无法加载“{{title}}”。",
     "tabs": {
@@ -408,7 +409,7 @@
       "fixHere": "修改“{{name}}”后即可保存"
     },
     "within": "位于 {{title}} 下",
-    "parentHint": "可以让协调员移动它。",
+    "parentHint": "这个项目的上级项目。会沿用它的准则和设置。",
     "saved": "已保存项目"
   },
   "push": {
@@ -445,7 +446,7 @@
   },
   "settings": {
     "ask": {
-      "label": "可以这样对 AI 说",
+      "label": "可以这样让 AI 修改",
       "placeholder": "随时在这里询问或修改任何设置",
       "thisProject": "此项目",
       "general": {
@@ -463,30 +464,25 @@
         "research": "请将调研使用的模型改为 Sonnet",
         "fallback": "达到用量上限时请切换到 Codex"
       },
-      "skills": {
-        "recommend": "请推荐适合我使用方式的技能",
-        "browser": "请安装能操作浏览器的技能",
-        "update": "请将已安装的技能更新到最新"
-      },
       "snippets": {
-        "short": "请让我用 short 调用“先说结论，简短回答”",
-        "review": "请创建一个用于请求审查的快捷短语",
-        "past": "请根据我常发的指示提出快捷短语建议"
+        "register": "请查看最近任务的指示，把我经常发的指示保存为快捷短语",
+        "sort": "请把快捷短语按分类整理好",
+        "unused": "请删除我不用的快捷短语"
       },
       "checks": {
-        "links": "请将“没有失效链接”加入检查",
-        "phone": "请将“手机宽度下版面不错乱”加入检查",
-        "history": "请查看工作历史，把我经常要求确认的内容加入检查"
+        "fixes": "请找出以往任务中经常需要修改的所有问题，并以合适的粒度加入检查",
+        "merge": "请合并或删除作用重叠的检查",
+        "script": "请编写一个查找失效链接的脚本，并添加用它来验证的检查"
       },
       "policy": {
-        "publish": "请将“公开前先向我确认”加入准则",
-        "tidy": "请整理准则中的重复和矛盾",
-        "history": "请查看工作历史，把我经常交代的内容加入准则"
+        "project": "请查看这个项目的内容，把目的、规则、禁止事项、重要技能等重点整理后加入准则",
+        "history": "请查看工作历史，把我经常交代的内容加入准则",
+        "tidy": "请整理准则中的重复和矛盾"
       },
       "projects": {
-        "create": "请创建名为“博客”的项目",
+        "model": "请将“博客”中调研使用的模型改为 Sonnet",
         "folder": "请将“博客”的工作文件夹改为 ~/blog",
-        "rename": "请将“博客”改名为“技术博客”"
+        "notify": "仅对“博客”，任务完成时也请通知我"
       },
       "notifications": {
         "night": "请在 22 点到次日 8 点暂停通知",
@@ -494,7 +490,7 @@
         "done": "任务完成时也请通知我"
       },
       "apps": {
-        "connect": "请帮我设置从手机打开",
+        "connect": "请设置 Tailscale 和 alpacawork，让我能从手机打开",
         "trouble": "请查明手机无法打开的原因"
       },
       "host": {

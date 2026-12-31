@@ -1,11 +1,11 @@
 import { SettingsFooter } from "./SettingsFrame";
-import { createContext, Fragment, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { Controller, FormProvider, useFormContext, useFormState, useWatch, type FieldPath } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { /* DEFAULT_JEV_SETTINGS, */ DEFAULT_LIMITS, LIMIT_KEYS, LIMIT_MAXIMUM, LIMIT_MINIMUM, serverAgentChoicesSchema, type ServerSettings } from "@alpacawork/contract";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { SettingList } from "@/components/settings/SettingList";
-import { SettingGroupLabel } from "@/components/settings/SettingGroupLabel";
+import { SettingGroup } from "@/components/settings/SettingGroup";
 import { SettingSection } from "@/components/settings/SettingSection";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { SettingDisclosure } from "@/components/settings/SettingDisclosure";
@@ -382,9 +382,9 @@ const LIMIT_GROUP: Record<LimitName, (typeof LIMIT_GROUPS)[number]> = {
 export function AdvancedServerOptions() {
   const { t } = useTranslation("panels");
   const { ready, readFailure } = useServerDraft();
-  return <SettingSection id="server-advanced" title={t("settings.server.advanced")} note={t("settings.server.effect")}>
-    {readFailure && <div className="row-inset py-2">{readFailure}</div>}
-    {ready ? <><LimitFields /><ServerYamlExample /></>
+  return <SettingSection id="server-advanced" title={t("settings.server.advanced")} note={t("settings.server.effect")} spaced>
+    {readFailure}
+    {ready ? <><LimitFields /><SettingList><ServerYamlExample /></SettingList></>
       : <SettingPlaceholder><PendingRegion pending={!readFailure} shape="settingRows" /></SettingPlaceholder>}
   </SettingSection>;
 }
@@ -393,11 +393,10 @@ function LimitFields() {
   const { t } = useTranslation("panels");
   const { actions } = useServerDraft();
   // A fieldset holds the fields still without dropping their values from the draft, as the Agents tab's do.
-  return <fieldset disabled={!actions.edit} className="row-lines m-0 flex min-w-0 flex-col border-0 p-0">
-    {LIMIT_GROUPS.map(group => <Fragment key={group}>
-      <SettingGroupLabel>{t(`settings.server.limitGroup.${group}`)}</SettingGroupLabel>
+  return <fieldset disabled={!actions.edit} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+    {LIMIT_GROUPS.map(group => <SettingGroup key={group} title={t(`settings.server.limitGroup.${group}`)}>
       {LIMIT_KEYS.filter(name => LIMIT_GROUP[name] === group).map(name => <LimitRow key={name} name={name} />)}
-    </Fragment>)}
+    </SettingGroup>)}
   </fieldset>;
 }
 
