@@ -7,7 +7,7 @@
    added here first.
 
    theme.ts writes `data-theme`. `.theme-light` and `.theme-dark` give a part of the page one theme's colours
-   whatever the page's (the share card reads both, features/analysis/ShareCard.tsx). Colours are OKLCH except the sRGB ground shared with PWA metadata; small text on every surface and on hover is 4.5:1 or more.
+   whatever the page's (the share card reads both, features/analysis/ShareCard.tsx). Colours are OKLCH except the sRGB ground shared with PWA metadata and the white of what floats; small text on every surface and on hover is 4.5:1 or more.
    One meaning, one colour, on every screen; two meanings never share one. The ground, ink and lines:
    the four surfaces bg (the page) · list (the list's pane) · sheet (a column or a phone's sheet on the page) ·
    raised (what floats: a menu, a dialog, a hover card, the input), each stood on by writing `surface-page`,
@@ -49,8 +49,8 @@
    working (someone is at work right now, and the time worked while they are; nothing else) · done (Done) ·
    stopped (Stop) · todo (Not started) · new (not yet read, or newly arrived) ·
    scrim (under a dialog). The accent is not a state: it says the main action, what is selected or dropped on, the
-   focus ring, today and now, a project's own value, a change, usage, the app's own progress (sending, loading,
-   updating), what is on, a search hit, and a skill's or MCP's mark. A link inside a sentence is `inline-link` (ink and
+   focus ring, today and now, a project's own value, a change, usage, the app's own progress (sending, requesting,
+   loading, updating), what is on, a search hit, and a skill's or MCP's mark. A link inside a sentence is `inline-link` (ink and
    underline), not the accent. A thing added is done's green, removed error's red, changed the accent. A wait that
    is not yours is said in muted, and so is a turn the reader has set aside (Hold, `[data-held]` below).
    One exception: a turn's flow graph, with its legend and what hangs on it (the working tag, a conversation's marks),
@@ -98,10 +98,12 @@
      failure that comes while it is open is read, not timed out under it. What stays waits for it to close. */
   --layer-toast: 85;
   /* The page's ground (the browser's own bars continue it: vite.config.ts reads both themes' values) and the surfaces
-     that stand on it: a sheet, and what floats (white, raised). The list's pane is between the two (--list, below). */
-  --bg: #ebeff7;
-  --sheet: oklch(99.6% 0.002 262);
-  --raised: oklch(99.8% 0.001 262);
+     that stand on it: a sheet, and what floats (white, raised). The list's pane is between the two (--list, below).
+     In the light theme these, your own rows and History's grounds are one pale slate (hue 258, chroma 0.014 at most),
+     told apart by lightness alone, so a clear blue is left to what the tint and the accent say. */
+  --bg: #edf0f4;
+  --sheet: oklch(99.7% 0.001 258);
+  --raised: #fff;
   /* Text in three steps; soft is the lightest words take (4.5:1 on every ground and on hover). Off is a step lighter
      still, at the same 4.5:1, only for a row that is turned off (`[data-off]` below). */
   --ink: oklch(21% 0.012 262);
@@ -119,20 +121,20 @@
   --hover: oklch(22% 0.012 262 / 0.05);
   --press: oklch(22% 0.012 262 / 0.13);
   /* The one accent (what it says: the header above); the focus ring takes it (--focus-ring, below). */
-  --accent: oklch(50% 0.16 262);
-  --accent-hover: oklch(45% 0.16 262);
+  --accent: oklch(50.5% 0.18 262);
+  --accent-hover: oklch(45.5% 0.175 262);
   --on-accent: oklch(99.6% 0.002 262);
-  --accent-wash: oklch(50% 0.16 262 / 0.10);
-  --accent-line: oklch(50% 0.16 262 / 0.28);
+  --accent-wash: oklch(50.5% 0.18 262 / 0.10);
+  --accent-line: oklch(50.5% 0.18 262 / 0.30);
   /* Where you are: the row, tab or view you stand on. */
-  --tint: oklch(91.5% 0.040 258);
-  --tint-strong: oklch(87.5% 0.055 258);
+  --tint: oklch(93% 0.034 258);
+  --tint-strong: oklch(90.5% 0.045 258);
   --ink-fill: oklch(24% 0.012 262);
   --on-ink-fill: oklch(99.8% 0.001 260);
   /* Digits on count badges, whose grounds are --turn and --new. */
   --on-status: oklch(99.8% 0.001 260);
-  --turn: oklch(49.5% 0.155 52);
-  --working: oklch(47.8% 0.08 215);
+  --turn: oklch(51.5% 0.155 47);
+  --working: oklch(48.5% 0.083 208);
   /* The turn's flow graph and what hangs on it, in a blue of their own (header above). */
   --flow-working: oklch(48% 0.125 245);
   --done: oklch(47% 0.115 158);
@@ -145,13 +147,13 @@
   --stamp-stop-disc: oklch(50% 0.11 350);
   --on-stamp: oklch(99.8% 0.001 260);
   /* Behind the reader's card while one gives way to the next: the ground, and the next card's edge on it. */
-  --behind-card: oklch(89% 0.008 262);
+  --behind-card: oklch(89% 0.005 258);
   --behind-edge: oklch(0% 0 0 / 7%);
   --error: oklch(50.5% 0.19 27);
   --todo: oklch(48.5% 0.025 260);
   /* Sent back: the orange of what waits on you, as the analysis counts fixes; its mark and words tell it apart. Its own
      value, so a held task's grey turn does not take it. */
-  --sent-back: oklch(49.5% 0.155 52);
+  --sent-back: oklch(51.5% 0.155 47);
   /* Not yet read, or newly arrived. */
   --new: oklch(50% 0.2 290);
   --warn: var(--error);
@@ -162,21 +164,21 @@
   --party-coordinator: oklch(50% 0.065 300);
   /* The ground of your own rows in History, so going back through it finds where you spoke; pointed at, a step deeper.
      Soft words keep 4.5:1 on both. */
-  --you-ground: oklch(96.8% 0.014 255);
-  --you-hover: oklch(94.8% 0.02 255);
-  --you-line: oklch(88% 0.022 255);
+  --you-ground: oklch(97.6% 0.006 258);
+  --you-hover: oklch(95.6% 0.010 258);
+  --you-line: oklch(88.5% 0.013 258);
   /* Every ground in History is one slate (the hue of --you-ground), so a colour stands only for a state. What tells the
      rows apart is how far they stand out: a turn waiting on you, then work going on, then your own rows, then a past
      turn, a step off the page. Work going on stands on the waiting turn's ground (--history-turn-wait) inside the
      quieter --work-line. The footer tray (turn checks, work details) sinks into whichever holds it. Soft words keep
      4.5:1 on every ground. */
-  --history-turn-ground: oklch(98.6% 0.006 255);
-  --history-turn-hover: oklch(96.8% 0.011 255);
-  --history-turn-line: oklch(90.5% 0.012 255);
-  --history-turn-wait: oklch(96.6% 0.018 255);
-  --history-turn-wait-hover: oklch(94.6% 0.024 255);
-  --history-turn-wait-line: oklch(70% 0.045 255);
-  --history-tray-ground: oklch(50% 0.08 255 / 7%);
+  --history-turn-ground: oklch(98.7% 0.003 258);
+  --history-turn-hover: oklch(97% 0.006 258);
+  --history-turn-line: oklch(90.5% 0.008 258);
+  --history-turn-wait: oklch(96.7% 0.010 258);
+  --history-turn-wait-hover: oklch(94.7% 0.014 258);
+  --history-turn-wait-line: oklch(68% 0.04 258);
+  --history-tray-ground: oklch(50% 0.04 258 / 6%);
   --tag-line: color-mix(in oklab, var(--ink) 16%, transparent);
   --tag-fill: color-mix(in oklab, var(--ink) 4%, transparent);
   /* How far a History record's words stand in from its ground, its border included. */
@@ -187,9 +189,9 @@
      it reads a step down on every surface and on every ground in History; a canvas paints it over its ground before
      reading it. It sinks once, not again inside itself (`.bg-well > *` below); --well-tone is its value wherever it
      starts over. --work-line rounds the card of work going on. */
-  --well-tone: oklch(55% 0.12 255 / 9%);
+  --well-tone: oklch(55% 0.05 258 / 9%);
   --well: var(--well-tone);
-  --work-line: oklch(84% 0.03 255);
+  --work-line: oklch(83% 0.018 258);
   /* A switch that is off: its outline and knob a mid grey, 3:1 on white, so it does not read as on. */
   --control-off: oklch(60% 0.016 265);
   --scrim: #000;

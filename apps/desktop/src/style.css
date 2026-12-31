@@ -5,7 +5,7 @@
  */
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#ebeff7, #07090c);
+  --bg: light-dark(#edf0f4, #07090c);
   --lit: light-dark(oklch(100% 0 0), oklch(24.5% 0.007 260));
   --ink: light-dark(oklch(18% 0.015 265), oklch(95% 0.005 260));
   --muted: light-dark(oklch(36% 0.018 265), oklch(80% 0.006 260));
@@ -13,7 +13,7 @@
   --hover: light-dark(oklch(92% 0.014 265), oklch(30.5% 0.007 260));
   --working: light-dark(oklch(48% 0.125 245), oklch(76% 0.09 225));
   --error: light-dark(oklch(50.5% 0.19 27), oklch(71% 0.16 25));
-  --tint: light-dark(oklch(91.5% 0.040 258), oklch(31% 0.055 258));
+  --tint: light-dark(oklch(93% 0.034 258), oklch(31% 0.055 258));
   --track: color-mix(in oklab, var(--working) 16%, var(--lit));
   --primary-hover: color-mix(in oklab, var(--ink) 87%, var(--lit));
   --focus: var(--working);
