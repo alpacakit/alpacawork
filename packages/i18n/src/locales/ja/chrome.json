@@ -239,21 +239,19 @@
     "tipsHint": "押すと、頼み文が入力欄に入ります。送る前に書き換えられます。",
     "picture": {
       "snippet": {
-        "typedName": "打つ文字",
+        "typedName": "あなたが打つ文字",
         "typed": "{{mark}}状況",
         "filledName": "入力欄に入る文"
       },
       "policy": {
         "global": "グローバル方針",
         "globalRule": "承認なしに外へ送らない",
-        "everywhere": "すべてのプロジェクトに伝わる",
         "projectA": "プロジェクト A",
         "projectB": "プロジェクト B",
         "project": "プロジェクト方針",
         "projectRule": "報告の1行目に件数を書く",
         "none": "プロジェクト方針なし",
-        "reachesA": "A のタスクに伝わる決まり: 2つ",
-        "reachesB": "B のタスクに伝わる決まり: 1つ"
+        "keeps": "AI が守ること"
       },
       "checks": {
         "maker": "AI が作る",
@@ -297,16 +295,17 @@
         "repeated": "同じ直しが3回",
         "candidate": "チェックの候補",
         "rule": "作った日時がある",
-        "choose": "登録するかは、あなたが選ぶ"
+        "choose": "登録するかは、あなたが選ぶ",
+        "finds": "AI が見つける"
       },
       "automation": {
         "name": "登録した自動化",
-        "what": "毎朝9時に、プロジェクトの状況をまとめる",
+        "what": "毎朝9時に、AI がプロジェクトの状況をまとめる",
         "monday": "月 9:00",
         "tuesday": "火 9:00",
         "wednesday": "水 9:00",
-        "arrives": "「確認待ち」に届く",
-        "summary": "今朝のまとめ"
+        "summary": "今朝のまとめ",
+        "read": "「確認待ち」に届いたまとめを読むだけ"
       },
       "analysis": {
         "use": "トークンの使いみち",
