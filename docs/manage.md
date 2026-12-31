@@ -54,7 +54,7 @@ Without the screen, run `alpacawork deploy npm:alpacawork`. `npm install -g alpa
 
 Do these in order on the PC you are removing alpacawork from. If you never used the desktop app, skip steps 2 and 3. If you used the app only to connect to another PC, skip step 1.
 
-1. Remove alpacawork itself. You can't while an AI is working.
+1. Remove alpacawork itself. First check that nothing is under "In progress" in the task list. If something is, wait for it to finish or [stop it](guide.md#put-on-hold-or-stop). While an AI is working, `alpacawork uninstall` stops without removing anything.
 
    If you installed it from Claude Code, Codex or a terminal, ask Claude Code or Codex started in a terminal, "Uninstall alpacawork." Or run these two in order in a terminal. Run the second only after the first has finished: in the other order, you can't run the first again.
 
@@ -70,7 +70,7 @@ Do these in order on the PC you are removing alpacawork from. If you never used 
    alpacawork uninstall
    ```
 
-   After alpacawork is removed, delete the Node.js the app installed for it. If you delete it first, you can't run the commands above.
+   At the end it suggests `npm uninstall -g alpacawork`, which you don't need here. After alpacawork is removed, run this instead to delete its command and the Node.js the app installed. If you delete them first, you can't run the commands above.
 
    ```sh
    rm -r ~/.local/share/alpacawork/desktop-node
@@ -88,7 +88,11 @@ Do these in order on the PC you are removing alpacawork from. If you never used 
 
    They hold the address the app connects to and the text you had not sent yet. If you leave them, the app connects to the same address when you install it again.
 
-4. Delete the data folder (`~/alpacawork`) if you don't need it. It holds your tasks, conversations and the files the AI made, and none of the steps above removes it.
+4. To start from scratch when you install alpacawork again, or if you don't need your data, delete the data folder. It holds your tasks, conversations and the files the AI made, and none of the steps above removes it. If you leave it, your earlier tasks are there when you install again. Deleting it can't be undone. If you chose another folder at setup, step 1 shows its location at the end.
+
+   ```sh
+   rm -rf ~/alpacawork
+   ```
 
 Step 1 also removes the settings and API key files, and the skills that come with alpacawork. Other skills installed from setup or Settings stay ([how to remove agent-browser and agent-desktop](browser-and-desktop.md#remove)).
 

@@ -54,7 +54,7 @@ alpacawork 会在你登录电脑时自动启动。要自己操作时，在终端
 
 在要删除 alpacawork 的电脑上按顺序操作。没有用过桌面应用的话，跳过第 2、3 步。桌面应用只用来连接另一台电脑的话，跳过第 1 步。
 
-1. 删除 alpacawork 本身。AI 正在工作时无法删除。
+1. 删除 alpacawork 本身。先确认任务列表的“进行中”里没有任务。如果有，等它结束，或[中止](guide.md#搁置与中止)它。AI 正在工作时，`alpacawork uninstall` 会直接停止，不删除任何内容。
 
    如果是通过 Claude Code、Codex 或终端安装的，委托在终端启动的 Claude Code 或 Codex“卸载 alpacawork”，或在终端依次执行下面两条命令。等第 1 条完成后再执行第 2 条。顺序反了，第 1 条就无法再执行。
 
@@ -70,7 +70,7 @@ alpacawork 会在你登录电脑时自动启动。要自己操作时，在终端
    alpacawork uninstall
    ```
 
-   alpacawork 删除完成后，再删除应用一并安装的 Node.js。如果先删除它，就无法执行上面的命令。
+   结束时会提示执行 `npm uninstall -g alpacawork`，用应用安装的话不需要。alpacawork 删除完成后，改为执行下面的命令，删除 alpacawork 的命令和应用一并安装的 Node.js。如果先删除它们，就无法执行上面的命令。
 
    ```sh
    rm -r ~/.local/share/alpacawork/desktop-node
@@ -88,7 +88,11 @@ alpacawork 会在你登录电脑时自动启动。要自己操作时，在终端
 
    其中保存着应用的连接地址和尚未发送的文字。如果保留，重新安装应用后会连接到之前的地址。
 
-4. 不需要数据存放位置（`~/alpacawork`）的话，请自己删除。其中有任务、对话和 AI 制作的文件，前面的步骤都不会删除它。
+4. 想在重新安装时从头开始，或不需要数据时，删除数据存放位置。其中有任务、对话和 AI 制作的文件，前面的步骤都不会删除它。如果保留，重新安装后会看到之前的任务。删除后无法恢复。如果在初始设置时选了其他位置，第 1 步结束时会显示该位置。
+
+   ```sh
+   rm -rf ~/alpacawork
+   ```
 
 第 1 步还会删除设置文件、API 密钥文件，以及 alpacawork 自带的技能。在初始设置或“设置”中安装的其他技能会保留（[agent-browser 和 agent-desktop 的卸载方法](browser-and-desktop.md#卸载)）。
 

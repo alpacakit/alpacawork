@@ -65,6 +65,8 @@ alpacawork 是一个以任务为单位的 AI 编排工具，让多个 AI 协作�
 
 ## 安装
 
+要安装桌面应用时，请看[桌面应用](#桌面应用)。
+
 把下面这段文字粘贴给你电脑上的 Claude Code 或 Codex。AI 会安装 alpacawork，并告诉你初始设置界面的 URL，通常它也会在浏览器中打开。
 
 ```text
@@ -83,12 +85,19 @@ alpacawork setup
 
 ### 桌面应用
 
-桌面应用在专用窗口中打开 alpacawork。这台电脑上还没有 alpacawork 时，应用会为你安装，或连接到另一台电脑上的 alpacawork。
+桌面应用在专用窗口中打开 alpacawork。这台电脑上还没有 alpacawork 时，应用会为你安装。也可以连接到另一台电脑上的 alpacawork。
 
-从 [Releases](https://github.com/alpacakit/alpacawork/releases) 下载应用。0.2.0 及以后的版本附带应用。
+1. 要在这台电脑上运行 AI 时，先确保这台电脑上已经可以使用 Claude Code、Codex 等 AI 智能体。
+2. 打开 [Releases](https://github.com/alpacakit/alpacawork/releases)，从最新版本的“Assets”中下载适合你电脑的文件。0.2.0 及以后的版本附带应用。Windows 版应用尚未经过测试。
+   - Mac（Apple 芯片）：`alpacawork-<版本>-mac-arm64.zip`
+   - Ubuntu 或 Debian（x64）：`alpacawork-<版本>-linux-amd64.deb`
+3. 在 Mac 上，解压后把 `alpacawork.app` 移到“应用程序”文件夹，然后打开。在 Ubuntu 或 Debian 上，在终端执行下面的命令，然后从应用列表打开 alpacawork。
 
-- Mac（Apple 芯片）：解压 `alpacawork-<版本>-mac-arm64.zip`，把 `alpacawork.app` 移到“应用程序”文件夹，然后打开。
-- Linux（x64，Ubuntu 或 Debian）：在下载文件夹中执行 `sudo apt install ./alpacawork-<版本>-linux-amd64.deb`，然后从应用列表打开 alpacawork。
+   ```sh
+   sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-*-linux-amd64.deb
+   ```
+
+4. 选择“在这台电脑上运行 AI”。初始设置界面打开后，从入门指南的[确定项目](docs/zh-CN/getting-started.md#3-确定项目)继续。
 
 alpacawork 本身、应用和应用设置的删除方法见[卸载](docs/zh-CN/manage.md#卸载)。
 

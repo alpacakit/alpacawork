@@ -54,7 +54,7 @@ Sem usar a tela, execute `alpacawork deploy npm:alpacawork`. Só `npm install -g
 
 Siga estes passos em ordem no PC de onde quer remover o alpacawork. Se nunca usou o app de desktop, pule os passos 2 e 3. Se usou o app só para se conectar a outro PC, pule o passo 1.
 
-1. Remova o alpacawork. Não é possível enquanto uma IA está trabalhando.
+1. Remova o alpacawork. Antes, confira se não há nada em “Em andamento” na lista de tarefas. Se houver, espere terminar ou [pare a tarefa](guide.md#adiar-e-parar). Enquanto uma IA está trabalhando, `alpacawork uninstall` para sem remover nada.
 
    Se você instalou pelo Claude Code, pelo Codex ou pelo terminal, peça ao Claude Code ou ao Codex aberto no terminal “Desinstale o alpacawork”, ou execute no terminal os dois comandos abaixo, nesta ordem. Execute o segundo depois que o primeiro terminar. Na ordem inversa, não dá mais para refazer o primeiro.
 
@@ -70,7 +70,7 @@ Siga estes passos em ordem no PC de onde quer remover o alpacawork. Se nunca uso
    alpacawork uninstall
    ```
 
-   Depois que o alpacawork for removido, apague o Node.js que o app instalou junto. Se apagar antes, não dá para executar os comandos acima.
+   No final, ele sugere `npm uninstall -g alpacawork`, que não é necessário aqui. Depois que o alpacawork for removido, execute isto no lugar para apagar o comando dele e o Node.js que o app instalou. Se apagar antes, não dá para executar os comandos acima.
 
    ```sh
    rm -r ~/.local/share/alpacawork/desktop-node
@@ -88,7 +88,11 @@ Siga estes passos em ordem no PC de onde quer remover o alpacawork. Se nunca uso
 
    Elas guardam o endereço a que o app se conecta e o texto que você ainda não enviou. Se ficarem, o app se conecta ao mesmo endereço quando for instalado de novo.
 
-4. Apague a pasta de dados (`~/alpacawork`) se não precisar dela. Ela guarda as tarefas, as conversas e os arquivos feitos pela IA, e nenhum dos passos anteriores a apaga.
+4. Para começar do zero quando instalar o alpacawork de novo, ou se não precisar dos dados, apague a pasta de dados. Ela guarda as tarefas, as conversas e os arquivos feitos pela IA, e nenhum dos passos anteriores a apaga. Se ela ficar, as tarefas anteriores aparecem quando você instalar de novo. A exclusão não pode ser desfeita. Se você escolheu outra pasta na configuração, o passo 1 mostra o local no final.
+
+   ```sh
+   rm -rf ~/alpacawork
+   ```
 
 O passo 1 também remove os arquivos de configuração e de chaves de API e as skills que vêm com o alpacawork. As outras skills instaladas na configuração ou em Configurações ficam ([como remover o agent-browser e o agent-desktop](browser-and-desktop.md#remover)).
 

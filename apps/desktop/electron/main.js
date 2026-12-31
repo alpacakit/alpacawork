@@ -427,7 +427,8 @@ async function checkConnection(window) {
   const target = preference;
   const result = target ? await verifyAddress(target.href, signal) : await discoverLocal();
   if (signal.aborted || window !== current?.window || preference !== target) return 'waiting';
-  if (!result.url) return result.state ?? 'waiting';
+  // While setup or a connection change runs, a silent server is not a failed start.
+  if (!result.url) return changingConnection ? 'busy' : result.state ?? 'waiting';
   return changeConnection(async () => {
     const restore = workspaceRestore(restoration.read(), result.url, screen.getAllDisplays(), screen.getPrimaryDisplay());
     let loaded = await openWorkspace(restore.url, signal, restore.bounds).catch(() => null);
@@ -585,6 +586,8 @@ function wireCommands() {
 
 async function installLocal(window, language, signal) {
   try {
+    // A failure shown behind the settings window is out of date once setup runs again.
+    if (current && !current.server) requestWaitingCheck(current.window);
     let local = await discoverLocal();
     if (signal.aborted) return 'cancelled';
     if (local.state !== 'serving') {

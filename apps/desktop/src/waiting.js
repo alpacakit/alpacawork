@@ -78,8 +78,8 @@ async function checkUntilConnected() {
     const result = await shell.checkConnection().catch(() => 'waiting');
     if (result === 'connected') break;
     if (wake.signal.aborted) continue;
-    if (!target && result !== 'busy') {
-      noInstallation = result === 'notInstalled';
+    if (!target) {
+      if (result !== 'busy') noInstallation = result === 'notInstalled';
       stoppedSince = result === 'stopped' ? stoppedSince ?? performance.now() : null;
       startFailed = stoppedSince !== null && performance.now() - stoppedSince >= startPatience;
       render();

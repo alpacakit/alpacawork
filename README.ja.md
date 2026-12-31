@@ -65,6 +65,8 @@ alpacawork は、AI を連携させて仕事を進めるツール（タスクベ
 
 ## インストール
 
+デスクトップアプリで入れるときは、[デスクトップアプリ](#デスクトップアプリ) に進みます。
+
 PC の Claude Code や Codex に、次の文を貼り付けます。AI が alpacawork をインストールし、セットアップの画面の URL を伝えます。ふつうはブラウザでも開きます。
 
 ```text
@@ -83,12 +85,19 @@ alpacawork setup
 
 ### デスクトップアプリ
 
-デスクトップアプリは、alpacawork を専用のウィンドウで開きます。この PC に alpacawork がまだ無ければ、アプリがインストールするか、別の PC の alpacawork に接続します。
+デスクトップアプリは、alpacawork を専用のウィンドウで開きます。この PC に alpacawork がまだ無ければ、アプリがインストールします。別の PC の alpacawork にも接続できます。
 
-アプリは [Releases](https://github.com/alpacakit/alpacawork/releases) からダウンロードします。バージョン 0.2.0 以降に付いています。
+1. この PC で AI を動かすなら、先に Claude Code や Codex などの AI エージェントを使える状態にしておきます。
+2. [Releases](https://github.com/alpacakit/alpacawork/releases) を開き、一番新しいバージョンの「Assets」から、PC に合うファイルをダウンロードします。アプリはバージョン 0.2.0 以降に付いています。Windows 用のアプリは、まだ動作を確かめていません。
+   - Mac（Apple シリコン）: `alpacawork-<バージョン>-mac-arm64.zip`
+   - Ubuntu、Debian（x64）: `alpacawork-<バージョン>-linux-amd64.deb`
+3. Mac では、展開した `alpacawork.app` を「アプリケーション」フォルダに移して開きます。Ubuntu と Debian では、ターミナルで次を実行してから、アプリの一覧で alpacawork を開きます。
 
-- Mac（Apple シリコン）: `alpacawork-<バージョン>-mac-arm64.zip` を展開し、`alpacawork.app` を「アプリケーション」フォルダに移して開きます。
-- Linux（x64。Ubuntu、Debian）: ダウンロードしたフォルダで `sudo apt install ./alpacawork-<バージョン>-linux-amd64.deb` を実行し、アプリの一覧から alpacawork を開きます。
+   ```sh
+   sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-*-linux-amd64.deb
+   ```
+
+4. 「この PC で AI を動かす」を選びます。セットアップの画面が開いたら、はじめかたの [プロジェクトを決める](docs/ja/getting-started.md#3-プロジェクトを決める) から続けます。
 
 alpacawork 本体、アプリ、アプリの設定の消し方は [アンインストールする](docs/ja/manage.md#アンインストールする) にあります。
 
