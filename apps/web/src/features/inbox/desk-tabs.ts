@@ -551,6 +551,7 @@ export function closeDeskTabById(task: string, id: string): boolean {
 /**
  * The settings are one tab, which goes along to every desk while they are open: on the page they are on now, behind
  * what the desk shows where it is new there, and gone from the desks it was left on once they are closed.
+ * What a kind `carries` goes from task to task alone; the faces keep desks of their own, which this reaches too.
  */
 function withSettings(key: string, layout: DeskArrangement, tabs: TaskTabs): TaskTabs {
   const page = settingsAddress(useDialogStore.getState().settings);

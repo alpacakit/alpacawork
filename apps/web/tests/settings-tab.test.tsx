@@ -90,6 +90,20 @@ test("the settings go along to another task and another face, one tab of them ea
   expect(openSettingsAddress()).toBe("policy");
 });
 
+test("a desk come back to has the settings on the page they went on to on another face, and none once they are closed there", () => {
+  stand("/?task=T1");
+  act(() => openSettings("policy"));
+  act(() => pickInboxTarget("changes"));
+  act(() => openSettings("models"));
+  act(() => useViewStore.getState().openTask("T1", { reader: true, leaveFace: true }));
+  expect(tab("settings").ref).toEqual({ kind: "settings", page: "models" });
+
+  act(() => pickInboxTarget("changes"));
+  act(() => closeDeskTab("changes", tab("settings")));
+  act(() => useViewStore.getState().openTask("T1", { reader: true, leaveFace: true }));
+  expect(tab("settings")).toBeUndefined();
+});
+
 test("closing the tab asks about unsaved changes: kept, it stays; let go, it is gone from every desk", async () => {
   stand("/?task=T1");
   act(() => openSettings("policy"));
