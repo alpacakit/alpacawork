@@ -1854,7 +1854,7 @@ export type AutomationResultRow = z.infer<typeof automationResultRowSchema>;
 /** The marks beside an automation's name: how its last runs ended, or its last days with runs when it runs many times a day. */
 export const automationRecentSchema = z.strictObject({
   by: z.enum(['run', 'day']).describe('What one mark stands for.'),
-  marks: z.array(z.enum(['done', 'failed', 'recovered', 'stopped'])).max(7).describe('Up to 7 marks, oldest first.'),
+  marks: z.array(z.enum(['result', 'quiet', 'failed', 'recovered', 'stopped'])).max(7).describe('Up to 7 marks, oldest first; quiet where nothing came of it.'),
   running: z.boolean().describe('Whether a live run is going.'),
   asked: z.array(taskIdSchema).describe('Tasks not over yet that this automation last asked for work.'),
 }).describe('How the latest live runs ended, and what is under way.');

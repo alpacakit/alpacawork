@@ -3,11 +3,12 @@ import type { z } from 'zod';
 import type { AutomationRunOutcome, AutomationResultRow, automationLatestResultsViewSchema, automationRunResultsViewSchema, automationRunWorkSchema } from '@alpacawork/contract/automation-program';
 import { openQuestions, type TaskLog } from '@alpacawork/raw';
 import { TASK_RECORD_COLUMNS, TASK_RECORD_JOINS, taskEvent } from '../control/task-history.js';
-import { automationRunsWithTasks, lastRunAsking, taskOriginForRun, taskRequestForRun } from './automation-task-records.js';
-import { bundleRunScope, sqlOperationList, type RunScope } from './bundle-run-scope.js';
+import { lastRunAsking, taskOriginForRun, taskRequestForRun } from './automation-task-records.js';
+import { bundleRunScope, type RunScope } from './bundle-run-scope.js';
 import { resolveBundleRunNumber, RUN_SUMMARY_COLUMNS, runFilters, runSummaries, type DbRow, type RunsOf } from './bundle-runs.js';
 import { QUESTION_RECORD_SQL, recordDescription } from './events.js';
 import { dayIn } from './recent-marks.js';
+import { gains, outcomeOf } from './run-outcome.js';
 
 /**
  * What the runs came to. Every list of runs and the calendar read it from here,
@@ -20,30 +21,6 @@ const PAGE_ROWS = 200;
 const DAY_MS = 86_400_000;
 /** Runs whose work the usual time is taken from. */
 const USUAL_OF = 9;
-
-/** What a run did that a person can go and look at, besides the tasks it made or asked and the result it handed over. */
-const SHOWN_OPERATIONS_SQL = sqlOperationList(['destinations.send', 'tasks.comment', 'tasks.stop']);
-
-/** The runs of an automation that something came of, a value changed or sent back on its way among them; those that made a task or asked one for work are also in `tasks`. */
-function gains(db: DatabaseSync) {
-  const known = new Map<SQLOutputValue, { tasks: Set<number>; any: Set<number> }>();
-  return (uuid: SQLOutputValue, id: string) => {
-    let found = known.get(uuid);
-    if (!found) {
-      const tasks = automationRunsWithTasks(db, id);
-      const others = db.prepare(`SELECT number FROM automation_runs WHERE automation_id=? AND delivery IS NOT NULL
-        UNION SELECT run_number FROM automation_operations WHERE automation_id=? AND run_number IS NOT NULL
-          AND outcome='done' AND name IN (${SHOWN_OPERATIONS_SQL})
-        UNION SELECT run_number FROM automation_pass_steps WHERE automation_id=? AND run_number IS NOT NULL AND outcome IN ('changed','rejected')`).all(uuid, uuid, uuid);
-      found = { tasks, any: new Set([...tasks, ...others.map(row => Number(row.number))]) };
-      known.set(uuid, found);
-    }
-    return found;
-  };
-}
-
-const outcomeOf = (row: DbRow, any: ReadonlySet<number>): AutomationRunOutcome => row.state === 'waiting' || row.state === 'running' ? 'active'
-  : row.state === 'done' ? any.has(Number(row.number)) ? 'result' : 'quiet' : row.state as 'skipped' | 'failed' | 'stopped';
 
 /** Counts and times differ between runs that came to the same thing. */
 const withoutNumbers = (value: SQLOutputValue | undefined) => typeof value === 'string' ? value.replace(/\d+(?:[.,:]\d+)*/g, '#') : null;

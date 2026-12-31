@@ -68,7 +68,7 @@ const entry = {
   latest: { when: version.facts.when, timezone: 'UTC', hasTasks: false, hasAi: false, hasDestinations: false, hasCondition: false },
   live: null,
   lastRun: { number: 1, state: 'done', at, lastAt: at, httpStatus: 202, tasks: [{ id: 'T1', title: 'Task' }] },
-  recent: { by: 'run', marks: ['done'], running: false, asked: [] },
+  recent: { by: 'run', marks: ['result'], running: false, asked: [] },
   week: { operations: [] },
 } as const;
 

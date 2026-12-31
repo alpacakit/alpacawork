@@ -325,7 +325,8 @@
       "day_other": "Últimos {{count}} días con ejecuciones, una marca por día; el más reciente, al final"
     },
     "mark": {
-      "done": "Terminada",
+      "result": "Con resultado",
+      "quiet": "Sin resultado",
       "failed": "Fallida",
       "recovered": "Fallida, ya recuperada",
       "stopped": "Detenida",

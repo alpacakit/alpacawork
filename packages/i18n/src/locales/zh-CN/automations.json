@@ -293,7 +293,8 @@
       "day_other": "最近 {{count}} 个运行日的结果，每个标记代表一天，最右为最新"
     },
     "mark": {
-      "done": "完成",
+      "result": "有成果",
+      "quiet": "无成果",
       "failed": "失败",
       "recovered": "失败（已恢复）",
       "stopped": "停止",

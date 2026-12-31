@@ -325,7 +325,8 @@
       "day_other": "Últimos {{count}} dias com execuções, uma marca por dia; o mais recente no final"
     },
     "mark": {
-      "done": "Concluída",
+      "result": "Com resultado",
+      "quiet": "Sem resultado",
       "failed": "Falhou",
       "recovered": "Falhou, já recuperada",
       "stopped": "Interrompida",

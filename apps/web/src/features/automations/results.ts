@@ -69,8 +69,8 @@ export const offeredFilters = (counts: Record<ResultFilter, number> | null, chos
 export type RecentMark = AutomationRecent["marks"][number] | "active";
 /**
  * The marks beside an automation's name, with what is under way at the end. A run still going is no mark of the
- * server's yet; one that went through while the task it handed the work to goes on turns where it stands. A failure or
- * a stop before it is never covered.
+ * server's yet; one that came to a result while the task it handed the work to goes on turns where it stands. A run that
+ * handed over nothing, failed or was stopped is never covered.
  */
 export const shownMarks = ({ marks, running }: Pick<AutomationRecent, "marks" | "running">, working: boolean): RecentMark[] =>
-  !working ? [...marks] : [...!running && marks.at(-1) === "done" ? marks.slice(0, -1) : marks.slice(-6), "active"];
+  !working ? [...marks] : [...!running && marks.at(-1) === "result" ? marks.slice(0, -1) : marks.slice(-6), "active"];

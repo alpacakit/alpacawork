@@ -21,12 +21,13 @@ const taskOriginForAutomation = (automation: string) =>
   `l.ordinal=0 AND json_extract(l.entry,'$.actor.kind')='automation' ` +
   `AND json_extract(l.entry,'$.origin.automationId')=${automation}`;
 
-/** The numbers of the automation's runs that made a task or asked one for work. */
-export function automationRunsWithTasks(db: DatabaseSync, automationId: string): Set<number> {
-  return new Set(db.prepare(`SELECT json_extract(l.entry,'$.origin.runNumber') AS number FROM task_log l WHERE ${taskOriginForAutomation('?')}
+/** Reads the numbers of an automation's runs, from the run `since` on, that made a task or asked one for work. */
+export function automationRunsWithTasks(db: DatabaseSync): (automationId: string, since: number) => Set<number> {
+  const read = db.prepare(`SELECT json_extract(l.entry,'$.origin.runNumber') AS number FROM task_log l WHERE ${taskOriginForAutomation('?')}
+      AND json_extract(l.entry,'$.origin.runNumber')>=?
     UNION SELECT json_extract(q.author,'$.runNumber') FROM requests q WHERE q.task_id IS NOT NULL
-      AND json_extract(q.author,'$.kind')='automation' AND json_extract(q.author,'$.automationId')=?`)
-    .all(automationId, automationId).map(row => Number(row.number)));
+      AND json_extract(q.author,'$.kind')='automation' AND json_extract(q.author,'$.automationId')=? AND json_extract(q.author,'$.runNumber')>=?`);
+  return (automationId, since) => new Set(read.all(automationId, since, automationId, since).map(row => Number(row.number)));
 }
 
 /** The tasks an automation created, in one of its runs or in all of them; a task it only asked for work is not one. */

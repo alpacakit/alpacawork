@@ -293,7 +293,8 @@
       "day_other": "直近{{count}}日の結果。印1つが1日で、右端が最新"
     },
     "mark": {
-      "done": "完了",
+      "result": "成果あり",
+      "quiet": "成果なし",
       "failed": "失敗",
       "recovered": "失敗（復旧済み）",
       "stopped": "停止",
