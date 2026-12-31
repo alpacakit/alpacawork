@@ -154,7 +154,7 @@ export function commandOf(row: Record<string, SQLOutputValue>): RunCommand {
 }
 /**
  * Queued work with a reservation stays queued while delivery remains uncertain. A resolved one holds no Run: its instruction
- * ended when it was resolved (`resolveUncertainInputs`). Only a responsible's waits past the Run it was fed to (the importer's `endUnconfirmed`).
+ * ended when it was resolved (`resolveUncertainInputs`). Only one that carries returns waits past the Run it was fed to (the importer's `endUnconfirmed`).
  */
 export function queuedInputReservations(store: RunStore, runIds?: readonly string[]): Set<number> {
   if (runIds?.length === 0) return new Set();

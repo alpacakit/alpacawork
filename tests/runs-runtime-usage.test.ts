@@ -37,6 +37,16 @@ test('manager stores normalized conversation and Run token counts across resumed
   assert.deepEqual(h.store.get(resumed.id)!.usage?.run,
     { input: 30, cacheRead: 10, cacheWrite: 2, output: 20 });
   assert.equal(h.store.get(resumed.id)!.usage?.includesEarlier, false);
+
+  // A Run that ended before it started used nothing: the next one is still told apart from what came before.
+  const unstarted = h.create('claude', {}, { resumes: resumed.id, session: claude.session });
+  h.store.write(tx => tx.finish({ ...tx.get(unstarted.id)!, state: 'failed', reason: 'unconfirmed', ended_at: new Date().toISOString() },
+    { state: 'missing', text: null }));
+  const after = h.create('claude', { usage: { inputTokens: 135, cacheReadInputTokens: 31,
+    cacheCreationInputTokens: 7, outputTokens: 60 } }, { resumes: unstarted.id, session: claude.session });
+  await h.tick(); await h.waitState(after, 'succeeded');
+  assert.deepEqual([h.store.get(after.id)!.usage?.run, h.store.get(after.id)!.usage?.includesEarlier],
+    [{ input: 5, cacheRead: 1, cacheWrite: 0, output: 10 }, false]);
 });
 
 test('an alias reads its fake CLI output through its explicit built-in adapter', async t => {
