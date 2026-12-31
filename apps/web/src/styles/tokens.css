@@ -574,8 +574,8 @@
                   loose. A phone is held nearer and narrower, and 14px
                   Japanese titles and History words read small there.
    Text spacing   Between text and text, in the text's own lines (`lh`), so
-                  it follows the step: mt-type-close 0.25lh (a list's items,
-                  a head and what it heads, a label and its note) ·
+                  it follows the step: mt-type-close 0.25lh (a list's lines of
+                  words, a head and what it heads, a label and its note) ·
                   mt-type-block 0.5lh (paragraph to paragraph, a row of
                   choices and the words after it) · mt-type-section 1lh
                   (before a heading). Room inside parts, between controls

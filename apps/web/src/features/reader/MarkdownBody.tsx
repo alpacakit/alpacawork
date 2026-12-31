@@ -194,13 +194,33 @@ const FOLD = "[overflow-wrap:anywhere]";
  */
 const QUOTE = "border-l-2 border-lit-line py-1 pl-3 text-sm";
 
-/** An image alone on its line: drawn as a figure, not as words. */
+/** Whether a file written as an image in a sentence is drawn as its link (FILE_PARTS: a diff, an HTML page). */
+const isFileLink = (path: string): boolean => {
+  const kind = fileKind(path);
+  return !!kind && FILE_PARTS[kind].inSentence === "link";
+};
 const IMAGE_ALONE = /^!\[([^\]]*)\]\(([^)]+)\)$/;
+/** Whether a line is an image alone, drawn as a figure and not as words. */
+const isFigure = (line: string): boolean => {
+  const image = IMAGE_ALONE.exec(line);
+  return !!image && !isFileLink(image[2]!);
+};
+/** Whether HTML is only comments, which draw nothing. */
+const isOnlyComments = (html: string): boolean => !html.replace(/<!--[\s\S]*?-->/g, "").trim();
 /** Whether a block is words and nothing set apart (a quote, table, code, picture…), in the lists' items under it too. */
-const onlyWords = (block: MarkdownBlock): boolean => block.type === "list" ? block.items.every(item => item.blocks.every(onlyWords))
-  : block.type === "p" && !IMAGE_ALONE.test(block.text.text);
+const onlyWords = (block: MarkdownBlock): boolean => {
+  switch (block.type) {
+    case "list": return block.items.every(item => item.blocks.every(onlyWords));
+    case "p": return !isFigure(block.text.text);
+    case "html": return isOnlyComments(block.text);
+    default: return false;
+  }
+};
 /** Whether a block's first line is one of words; an item with nothing in it is its mark's line. */
 const startsInWords = (block: MarkdownBlock | undefined): boolean => !block || (block.type === "list" ? startsInWords(block.items[0]?.blocks[0]) : onlyWords(block));
+/** The space in a list between what stands above (a block, or a whole item) and the block under it (FLOW). */
+const listSpace = (flow: { close: string; block: string }, above: readonly MarkdownBlock[], under: MarkdownBlock | undefined): string =>
+  above.every(onlyWords) && startsInWords(under) ? flow.close : flow.block;
 
 /** A cell's words as they read (the line's one tree, inlineNodes): its marks and tags left out, a link's and an image's label kept. */
 const cellWords = (cell: string) => nodeWords(inlineNodes(cell, { markdown: true }));
@@ -306,12 +326,13 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
       if (place !== "body" && i === 0) return "";
       const underHeading = blocks[i - 1]?.type === "heading";
       if (blocks[i]!.type === "heading") return underHeading || place !== "body" ? flow.block : flow.headingSpace;
-      return underHeading || place === "item" && onlyWords(blocks[i - 1]!) && startsInWords(blocks[i]) ? flow.close : flow.block;
+      if (underHeading) return flow.close;
+      return place === "item" ? listSpace(flow, [blocks[i - 1]!], blocks[i]) : flow.block;
     };
     return nest(blocks.flatMap((block, i) => block.type === "html"
       // An HTML block in pieces where it closes a fold an earlier one left open: one piece inside, the next outside.
       ? htmlPieces(block.text).map((piece, j) => ({ closes: piece.closes, opens: piece.opens, draw: (inners: Inners = []) =>
-        !piece.text.replace(/<!--[\s\S]*?-->/g, "").trim() ? null
+        isOnlyComments(piece.text) ? null
         : <div key={`${i}.${j}`} data-markdown-html="" className={spaceOf(i)}>{inline({ text: piece.text, media: [] }, undefined, { inners })}</div> }))
       : [{ closes: 0, opens: 0, draw: () => {
       const space = spaceOf(i), body = place === "body";
@@ -336,7 +357,7 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
           // An item's first words stand beside its mark.
           if (place === "item" && i === 0) return <Fragment key={i}>{inline(block.text)}</Fragment>;
           // The block holds the space, so the words shown for an image that cannot be drawn keep it too.
-          if (IMAGE_ALONE.test(block.text.text)) return <div key={i} className={space}>{inline(block.text, "", undefined, endsBody)}</div>;
+          if (isFigure(block.text.text)) return <div key={i} className={space}>{inline(block.text, "", undefined, endsBody)}</div>;
           return <p key={i} className={cn(space, flow.prose)}>{inline(block.text, undefined, undefined, endsBody)}</p>;
         }
         case "quote":
@@ -347,10 +368,8 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
           const Tag = block.ordered ? "ol" : "ul";
           return <Tag key={i} start={block.ordered ? block.start : undefined}
             className={cn(space, flow.prose, flow.list, block.ordered ? "list-decimal" : BULLETS[Math.min(depth, 2)])}>
-            {block.items.map((item, j) => {
-              const close = block.items[j - 1]?.blocks.every(onlyWords) && startsInWords(item.blocks[0]);
-              return <li key={j} className={j ? close ? flow.close : flow.block : undefined}>{draw(item.blocks, "item", depth + 1)}</li>;
-            })}
+            {block.items.map((item, j) => <li key={j} className={j ? listSpace(flow, block.items[j - 1]!.blocks, item.blocks[0]) : undefined}>
+              {draw(item.blocks, "item", depth + 1)}</li>)}
           </Tag>;
         }
         case "rule":
@@ -525,9 +544,8 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
         : <code title={target.path} className={cn("font-[monospace] text-sm [overflow-wrap:anywhere]", !opens && "text-muted")}>{text}</code>;
     }
     const { id: owner, path, file } = target;
-    // A file drawn as a link in a sentence (FILE_PARTS: a diff, an HTML page) is its file's link; any other image reference is media.
-    const kind = fileKind(path);
-    if (image && !(kind && FILE_PARTS[kind].inSentence === "link")) return <TaskMarkdownMedia owner={owner} path={path} knownFile={file} known={owner === task?.id}
+    // Any image reference not drawn as its file's link is media.
+    if (image && !isFileLink(path)) return <TaskMarkdownMedia owner={owner} path={path} knownFile={file} known={owner === task?.id}
       alt={typeof label === "string" ? label : ""} inline={mediaBlockSpace === undefined} space={mediaBlockSpace} variant={variant} mediaId={mediaId} galleryReportKey={galleryReportKey} />;
     const name = label || (path.endsWith("/") ? path : path.split("/").at(-1));
     const href = taskFilesLink(owner, path);
@@ -598,8 +616,7 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
       if (!target) return <span>{node.label}</span>;
       if (!("kind" in target) && target.removed) return <Removed name={node.label || target.name} path={href} />;
       if ("kind" in target) return place(target, node.label, true, mediaId);
-      const kind = fileKind(target.name);
-      return kind && FILE_PARTS[kind].inSentence === "link" ? linkTo(href, node.label, mediaId)
+      return isFileLink(target.name) ? linkTo(href, node.label, mediaId)
         : <MarkdownMedia file={target} alt={node.label} inline={mediaBlockSpace === undefined} space={mediaBlockSpace}
           variant={variant} mediaId={mediaId} galleryReportKey={galleryReportKey} />;
     }

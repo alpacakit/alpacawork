@@ -730,6 +730,9 @@ test("in a list, lines of words stand close and what is set apart from them keep
   expect(items.map(space)).toEqual(["none", "mt-type-close", "mt-type-block", "mt-type-close", "mt-type-block"]);
   // The table, the words under it, the list those words lead to, and the words after the quote the list ends in.
   expect([...items[1]!.children].map(space)).toEqual(["mt-type-block", "mt-type-block", "mt-type-close", "mt-type-block"]);
+  // A comment draws nothing and a page in a list is drawn as its link, so both are lines of words; a picture is not.
+  const files = show(["- words", "  <!-- memo -->", "- ![page](a.html)", "- ![changes](b.diff)", "- ![picture](c.png)", "- last"].join("\n")).container;
+  expect([...files.querySelector("ul")!.children].map(space)).toEqual(["none", "mt-type-close", "mt-type-close", "mt-type-block", "mt-type-block"]);
 });
 
 test("a coordinator's reply draws its rules, nested lists and the paragraphs under an item as GitHub does", () => {
