@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils";
 /**
  * The pictures of How to use's pages, each the kind of figure that shows its subject best. They share four parts: the
  * frame, who acts, a card and an arrow. Whoever says or does something is drawn, the same way in every picture: the
- * person as a filled round mark, an AI as a robot in a square one. What is not one of them (a check, a setting) has no such mark.
+ * person as a filled round mark, an AI as a robot in a square one. The accent is what was set once, under the mark of the person who set it.
  */
 function Frame({ id, children }: { id: string; children: ReactNode }) {
   return <figure data-lesson-picture={id} className="m-0 rounded-box bg-well p-6 text-sm">{children}</figure>;
@@ -84,15 +84,15 @@ export function PolicyPicture() {
     <div className="flex flex-col gap-1.5 border-t border-line pt-3">
       <Acts who="ai" words={t("course.picture.policy.keeps")} />
       <ul className="m-0 flex list-none flex-col gap-1 p-0">{keeps.map(rule => <li key={rule} className="flex gap-1.5">
-        <Icon name="check" className="mt-0.5 size-4 flex-none text-done" /><span className="min-w-0"><Sentences words={rule} /></span></li>)}</ul>
+        <span aria-hidden="true" className="mx-1.5 mt-2 size-1.5 flex-none rounded-full bg-soft" /><span className="min-w-0"><Sentences words={rule} /></span></li>)}</ul>
     </div>
   </div>;
   return <Frame id="policy">
-    <Card tone="set" icon="compass" name={t("course.picture.policy.global")} words={everywhere} />
+    <Card tone="set" who="you" name={t("course.picture.policy.global")} words={everywhere} />
     <div className="grid grid-cols-2 gap-3"><Arrow dir="down" /><Arrow dir="down" /></div>
     {/* The parts of the two stand on the same lines. */}
     <div className="grid grid-cols-2 grid-rows-[auto_auto_1fr] gap-x-3">
-      {project(t("course.picture.policy.projectA"), <Card tone="set" icon="compass" name={t("course.picture.policy.project")} words={own} />, [everywhere, own])}
+      {project(t("course.picture.policy.projectA"), <Card tone="set" who="you" name={t("course.picture.policy.project")} words={own} />, [everywhere, own])}
       {project(t("course.picture.policy.projectB"), <span className="text-muted"><Sentences words={t("course.picture.policy.none")} /></span>, [everywhere])}
     </div>
   </Frame>;
@@ -105,33 +105,34 @@ export function ChecksPicture() {
     <div className="grid grid-cols-[minmax(0,1fr)_2.5rem_minmax(0,1fr)_2.5rem_minmax(0,1fr)] gap-x-2">
       <Card who="ai" name={t("course.picture.checks.maker")} words={t("course.picture.checks.made")} />
       <Arrow dir="right" />
-      <Card tone="set" icon="checks" name={t("course.picture.checks.check")} words={t("course.picture.checks.rule")} />
+      <Card tone="set" who="you" name={t("course.picture.checks.check")} words={t("course.picture.checks.rule")} />
       <Arrow dir="right" label={<Tag tone="ok">OK</Tag>} />
       <Card tone="you" who="you" name={t("course.picture.checks.yours")} words={t("course.picture.checks.received")} />
       {/* From under the check back to under the maker: in by half a card from each side of the three columns. */}
-      <div className="relative col-span-3 col-start-1 mx-[calc((100%-3.5rem)/4)] flex flex-wrap items-center justify-center gap-1 rounded-b-control border-x border-b border-soft px-2 pt-4 pb-2 text-center text-xs text-muted">
+      <div className="relative col-span-3 col-start-1 mx-[calc((100%-3.5rem)/4)] flex flex-col items-center gap-2 rounded-b-control border-x border-b border-soft px-2 pt-4 pb-3">
         <Icon name="up" className="absolute -top-1 left-[-6.5px] size-3 stroke-2 text-soft" />
         <Tag tone="ng">NG</Tag>
-        <span><Sentences words={t("course.picture.checks.again")} /></span>
+        <Acts who="ai" words={t("course.picture.checks.again")} />
       </div>
     </div>
   </Frame>;
 }
 
-/** Which model does which work, and how much of the plan's allowance it takes: a table. */
+/** Which model the person gave which work, and how much each uses: a table under who decided it. */
 export function ModelPicture() {
   const { t } = useTranslation("chrome");
   const rows = [
-    { work: t("course.picture.model.research"), model: t("course.picture.model.fast"), share: "w-1/5", use: t("course.picture.model.little"), set: true },
+    { work: t("course.picture.model.research"), model: t("course.picture.model.fast"), share: "w-1/5", use: t("course.picture.model.little") },
     { work: t("course.picture.model.others"), model: t("course.picture.model.strong"), share: "w-4/5", use: t("course.picture.model.much") },
   ];
   const cell = "border-t border-line px-3 py-2";
   return <Frame id="model">
-    <div className="overflow-hidden rounded-control border border-line bg-raised">
+    <div className="overflow-hidden rounded-control border border-accent-line bg-raised">
+      <Acts who="you" words={t("course.picture.model.decided")} className="border-b border-accent-line bg-accent-tint px-3 py-2" />
       <table className="w-full border-collapse text-left">
         <thead><tr className="text-xs text-muted">{[t("course.picture.model.work"), t("course.picture.model.model"), t("course.picture.model.use")].map(head =>
           <th key={head} scope="col" className="px-3 py-2 font-normal">{head}</th>)}</tr></thead>
-        <tbody>{rows.map(({ work, model, share, use, set }) => <tr key={work} className={cn(set && "bg-accent-tint")}>
+        <tbody>{rows.map(({ work, model, share, use }) => <tr key={work}>
           <th scope="row" className={cn(cell, "w-1/4 font-semibold")}><Sentences words={work} /></th>
           <td className={cell}><span className="flex items-center gap-2"><Icon name="arrowRight" className="size-4 flex-none text-soft" /><Face who="ai" /><span className="min-w-0"><Sentences words={model} /></span></span></td>
           <td className={cn(cell, "w-1/4")}>
@@ -156,7 +157,7 @@ export function ReviewPicture() {
           <Arrow dir="right" label={<Sentences words={t("course.picture.review.page")} />} />
           <Arrow dir="left" label={<Sentences words={t("course.picture.review.finding")} />} />
         </div>
-        <Card tone="set" who="ai" name={t("course.picture.review.reviewer")} words={t("course.picture.review.verify")} />
+        <Card who="ai" name={t("course.picture.review.reviewer")} words={t("course.picture.review.verify")} />
       </div>
     </div>
     <Arrow dir="down" label={<Sentences words={t("course.picture.review.hand")} />} />
@@ -203,7 +204,7 @@ export function AutomationPicture() {
   const { t } = useTranslation("chrome");
   const days = [t("course.picture.automation.monday"), t("course.picture.automation.tuesday"), t("course.picture.automation.wednesday")];
   return <Frame id="automation">
-    <Card tone="set" icon="automation" name={t("course.picture.automation.name")} words={t("course.picture.automation.what")} />
+    <Card tone="set" who="you" name={t("course.picture.automation.name")} words={t("course.picture.automation.what")} />
     <ol className="m-0 mt-4 grid list-none grid-cols-3 gap-x-2 p-0">{days.map((day, at) => <li key={day} className="flex min-w-0 flex-col text-center">
       <span className="text-xs text-muted tabular-nums">{day}</span>
       <span aria-hidden="true" className="relative my-1 flex justify-center">
@@ -213,10 +214,9 @@ export function AutomationPicture() {
       <Arrow dir="down" />
       <Card icon="file" words={t("course.picture.automation.summary")} />
     </li>)}</ol>
-    {/* Every morning's goes to the person: one line gathers the three. */}
-    <div aria-hidden="true" className="mx-[16.5%] flex h-3 justify-center border-x border-b border-soft"><span className="w-px bg-soft" /></div>
-    <Arrow dir="down" />
-    <Card tone="you" who="you" words={t("course.picture.automation.read")} className="mx-auto w-fit" />
+    {/* Each morning's goes to the person by itself: an arrow from every one, to a card under them all. */}
+    <div className="grid grid-cols-3 gap-x-2">{days.map(day => <Arrow key={day} dir="down" />)}</div>
+    <Card tone="you" who="you" words={t("course.picture.automation.read")} />
   </Frame>;
 }
 

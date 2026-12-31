@@ -244,11 +244,11 @@
         "filledName": "入力欄に入る文"
       },
       "policy": {
-        "global": "グローバル方針",
+        "global": "あなたが決めたグローバル方針",
         "globalRule": "承認なしに外へ送らない",
         "projectA": "プロジェクト A",
         "projectB": "プロジェクト B",
-        "project": "プロジェクト方針",
+        "project": "あなたが決めたプロジェクト方針",
         "projectRule": "報告の1行目に件数を書く",
         "none": "プロジェクト方針なし",
         "keeps": "AI が守ること"
@@ -256,22 +256,23 @@
       "checks": {
         "maker": "AI が作る",
         "made": "ページ",
-        "check": "登録したチェック",
+        "check": "あなたが登録したチェック",
         "rule": "作った日時がある",
         "yours": "あなたに届く",
         "received": "日時の入ったページ",
-        "again": "直して、もう一度確かめる"
+        "again": "AI が直して、確かめ直す"
       },
       "model": {
         "work": "作業",
         "model": "使うモデル",
-        "use": "使う利用枠（例）",
+        "use": "使う量の目安",
         "strong": "高性能なモデル",
         "research": "調べ物",
         "fast": "速いモデル",
         "much": "多い",
         "little": "少ない",
-        "others": "ほかの作業"
+        "others": "ほかの作業",
+        "decided": "あなたが決めた割り当て"
       },
       "review": {
         "maker": "作る AI",
@@ -299,16 +300,16 @@
         "finds": "AI が見つける"
       },
       "automation": {
-        "name": "登録した自動化",
+        "name": "あなたが登録した自動化",
         "what": "毎朝9時に、AI がプロジェクトの状況をまとめる",
         "monday": "月 9:00",
         "tuesday": "火 9:00",
         "wednesday": "水 9:00",
         "summary": "今朝のまとめ",
-        "read": "「確認待ち」に届いたまとめを読むだけ"
+        "read": "毎朝、「確認待ち」に届いたまとめを読むだけ"
       },
       "analysis": {
-        "use": "トークンの使いみち",
+        "use": "AI がこれまでに使った量",
         "research": "調べ物",
         "pages": "ページ作り",
         "proposal": "AI の提案",
