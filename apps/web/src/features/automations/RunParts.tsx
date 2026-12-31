@@ -5,7 +5,7 @@ import { DisclosureBody, InlineDisclosureMark } from "@/components/ui/disclosure
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { formatClock } from "@/domain/time";
 import { cn } from "@/lib/utils";
-import { useKept } from "@/features/reader/viewer/reading";
+import { useKeptReading } from "@/features/reader/viewer/reading";
 import { MarkdownBody } from "@/features/reader/MarkdownBody";
 import type { FollowLink } from "@/state/bootstrap";
 import { presentRunDetail } from "./run-presentation";
@@ -32,7 +32,7 @@ export function RunReport({ text, onFollow }: { text: string; onFollow: FollowLi
  */
 export function RunFacts({ run, facts, children }: { run: RunDetail; facts: Facts; /** What else is known of it, before what it printed. */ children?: ReactNode }) {
   const { t } = useTranslation("automations"), { t: treeT } = useTranslation("tree");
-  const [output, setOutput] = useKept("output", false);
+  const [output, setOutput] = useKeptReading("output", false);
   const { conditionAsks, runAsks, runOperations, errorBanner, showDidNothing } = presentRunDetail(run, reasonText(t, run), {
     headline: runLine(t, run),
   });

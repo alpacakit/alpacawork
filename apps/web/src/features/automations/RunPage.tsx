@@ -25,7 +25,7 @@ import { ReaderTitle } from "@/features/reader/ReaderTitle";
 import { ReportBody } from "@/features/reader/ReportBody";
 import { COLUMN } from "@/features/reader/reading-column";
 import { useRevealUnfolding } from "@/features/reader/reading-position";
-import { useKept } from "@/features/reader/viewer/reading";
+import { useKeptReading } from "@/features/reader/viewer/reading";
 import { AwaitedBadge } from "@/features/tree/RowStatus";
 import { navigate } from "@/lib/history";
 import { cn } from "@/lib/utils";
@@ -151,7 +151,7 @@ function TaskWords({ task, work, title }: { task: Task; /** The page's title, no
   const { t } = useTranslation("automations");
   const { id } = task, said = work?.find(each => each.id === id)?.words, beside = useBeside(id);
   const own = useMadeTaskLook(task), look = useTaskLook(own ?? NO_TASK);
-  const [open, setOpen] = useKept(`report:${id}`, false);
+  const [open, setOpen] = useKeptReading(`report:${id}`, false);
   const heading = t(said ? SAID_AS[said.as] : "runs.workOf", { task: id });
   const body = said && <>
     {said.title !== title && <p className="m-0 mb-3 text-sm font-medium" dir="auto">{said.title}</p>}
@@ -278,7 +278,7 @@ function RunPage({ row, ...props }: PageProps & { row: Result }) {
   const run: Run | RunDetail | undefined = detail ?? (newest && read.error ? row.run : undefined), at = run?.at;
   // Read beside the run, by what its row says of it, so the page waits once for both.
   const worked = useWorked(automation.id, number, (run ?? row.run).tasks.length > 0);
-  const [recordPressed, setRecord] = useKept<boolean | undefined>("record", undefined), [times, setTimes] = useKept("times", false);
+  const [recordPressed, setRecord] = useKeptReading<boolean | undefined>("record", undefined), [times, setTimes] = useKeptReading("times", false);
   useEffect(() => at === undefined ? undefined : noteOpenedRun(automation.id, number, at), [automation.id, number, at]);
   const own: Result = { ...row, run: run ?? row.run, ...!(newest && row.runs.length === 1) && { received: null }, ...!newest && { followed: [], reported: null, usualMs: null } };
   const look = useResultLook(own);

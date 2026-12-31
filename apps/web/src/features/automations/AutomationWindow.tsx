@@ -73,7 +73,7 @@ import { wordChanges } from "@/features/reader/diff/word-changes";
 import { AutomationMark, AutomationScopeTile } from "./AutomationMark";
 import { AutomationToggle } from "./AutomationToggle";
 import { ResultChoice } from "./ResultChoice";
-import { useKept, usePlacesReading, useViewerScroll, ViewerReadingScope } from "@/features/reader/viewer/reading";
+import { useKeptReading, usePlacesReading, useViewerScroll, ViewerReadingScope } from "@/features/reader/viewer/reading";
 import { useStickyHeads } from "@/features/reader/sticky-heads";
 import { AutomationChanges } from "./AutomationChanges";
 import { FilesPane } from "./FilesPane";
@@ -112,10 +112,8 @@ export function AutomationWindow({ id, mode, tab, gear, onDeleted }: {
   // Each place it goes between is read apart; the box they share goes on to the next one's as that is shown.
   const places = usePlacesReading(), [place, setPlace] = useState(() => placeOf(id, view));
   const goOn = (to: string) => { if (to === place) return; if (content.current) content.current.scrollTop = 0; setPlace(to); };
-  const scrollOf = useMemo(() => { const at = places.at(place); return { initial: at.read(), note: at.note }; }, [places, place]);
+  const scrollOf = useMemo(() => { const at = places(place); return { initial: at.read(), note: at.note }; }, [places, place]);
   const scroller = useComposedRefs<HTMLDivElement>(content, useViewerScroll(scrollOf), measureScrollGutter);
-  /** Pressed, a run opens from its top; only a way back finds a place as it was left. */
-  const open = (next: AutomationView) => { if (next.run !== undefined) places.leave(placeOf(id, next)); show(next); };
   useEffect(() => {
     const area = content.current;
     const headerEl = header.current;
@@ -140,19 +138,19 @@ export function AutomationWindow({ id, mode, tab, gear, onDeleted }: {
           <AutomationNumber id={id} automation={known} />
         </span>
         {(view.run !== undefined || navigation.ids.includes(id)) && <span className={`flex flex-none items-center ${HEAD_MARK_GAP} ${HEAD_ROW}`}>
-          {view.run !== undefined ? <RunSteps id={id} run={view.run} show={open} />
+          {view.run !== undefined ? <RunSteps id={id} run={view.run} show={show} />
             : <ListPager id={id} navigation={navigation} labels={{ previous: t("window.previous"), next: t("window.next") }} />}
         </span>}
         {!inTab && <FrameButtons />}
       </div>
     </header>}
     <HeadLined column={COLUMN.body} marks={beside && <>
-      {view.run !== undefined && <><RunSteps id={id} run={view.run} show={open} /><InsertAutomation id={id} name={known?.name} /></>}{gear}
+      {view.run !== undefined && <><RunSteps id={id} run={view.run} show={show} /><InsertAutomation id={id} name={known?.name} /></>}{gear}
     </>}>
     <div ref={scroller} data-automation-content data-reader-content data-sheet-scroll className="min-h-0 flex-1 overflow-auto pt-0 pb-(--foot-gap) scroll-gutter [overflow-wrap:anywhere]">
       {/* The head goes on at once, and its pager with it; what is read stays the former's until the next is whole. */}
       <OpenedPlace id={id} within="automation" waiting={waiting} onShown={() => goOn(placeOf(id, view))}>
-        {automation ? <Opened key={automation.id} automation={automation} view={view} show={open} places={places} onShown={goOn} inTab={beside}
+        {automation ? <Opened key={automation.id} automation={automation} view={view} show={show} places={places} onShown={goOn} inTab={beside}
           onResults={onResults} onDeleted={onDeleted} />
           : read.error ? <ReadFailure size="pane" what={t("window.failed", { id })} error={read.error} retry={() => read.refetch()} />
           : waiting}
@@ -188,7 +186,7 @@ function Opened({ automation, view, show, places, onShown, inTab, onResults, onD
   const [reading, setReading] = useState<{ digest: string } | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const place = placeOf(automation.id, view), scope = useMemo(() => places.at(place), [places, place]);
+  const place = placeOf(automation.id, view), scope = useMemo(() => places(place), [places, place]);
   const { frame, onRow } = useRunFocus(run);
   const pressed = useViewStore(readerOpenedByPress);
   const focusBeforeOn = useFocusBeforeOn(state => state === automation.id);
@@ -749,7 +747,7 @@ function LogPane({ automation, onOpen, onTurnOn }: {
   automation: Automation; onOpen: (result: Result) => void; onTurnOn?: () => void;
 }) {
   const { t } = useTranslation("automations"), { t: treeT } = useTranslation("tree");
-  const [filter, setFilter] = useKept<ResultFilter>("filter", "all");
+  const [filter, setFilter] = useKeptReading<ResultFilter>("filter", "all");
   const read = useAutomationRunResults(automation.id, filter);
   const { counts } = useAutomationRunResults(automation.id);
   useReadResults(automation);

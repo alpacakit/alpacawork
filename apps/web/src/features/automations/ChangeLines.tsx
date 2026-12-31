@@ -14,7 +14,7 @@ import { changeListAddress } from "@/features/change-history/place";
 import { RestoreDrawer } from "@/features/change-history/RestoreDrawer";
 import { openAsTab } from "@/features/inbox/state";
 import { revealUnfolding, useRevealUnfolding } from "@/features/reader/reading-position";
-import { useKept } from "@/features/reader/viewer/reading";
+import { useKeptReading } from "@/features/reader/viewer/reading";
 import { useAutomationChangeVersion } from "./data";
 
 /** How many changes of a run stand before the rest is folded. */
@@ -39,7 +39,7 @@ export const countOf = (lines: readonly HistoryLine[]) => lines.reduce((sum, lin
 
 function GitLine({ line }: { line: HistoryLine }) {
   const { t } = useTranslation("automations");
-  const [open, setOpen] = useKept(`commits:${line.id}`, false), { refs, folded } = gitOf(line), { row, ask } = useRevealUnfolding<HTMLDivElement>(open);
+  const [open, setOpen] = useKeptReading(`commits:${line.id}`, false), { refs, folded } = gitOf(line), { row, ask } = useRevealUnfolding<HTMLDivElement>(open);
   const rows = (entries: readonly HistoryEntry[]) => entries.map(entry => <GitRef key={entry.target.id} entry={entry} asLine group={undefined} onOpenView={openAsTab} />);
   return <>{rows(refs)}
     {folded.length > 0 && <li className="ps-6"><div ref={row}><MoreLine data-change-commits label={t(open ? "runs.commitsHide" : "runs.commits", { count: folded.length })} open={open} onClick={() => { ask(); setOpen(!open); }} /></div>
@@ -84,7 +84,7 @@ export function ChangeLines({ lines, automation, target, task, whole = false }: 
 }) {
   const { t } = useTranslation("changes");
   // The change shown under each line that is open. One closes only when it is pressed: closing it as another opens would move that one away.
-  const [open, setOpen] = useKept<Readonly<Record<string, number | undefined>>>(`changes:${target ?? ""}`, {}), [all, setAll] = useKept(`changes:${target ?? ""}:all`, whole);
+  const [open, setOpen] = useKeptReading<Readonly<Record<string, number | undefined>>>(`changes:${target ?? ""}`, {}), [all, setAll] = useKeptReading(`changes:${target ?? ""}:all`, whole);
   // The line whose press is still to bring what it opened into view: once for a press, so drawn anew it stays where it is read.
   const [revealing, setRevealing] = useState<string | null>(null);
   const root = useRef<HTMLDivElement>(null);

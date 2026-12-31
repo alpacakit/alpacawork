@@ -31,11 +31,11 @@ export type ReaderPosition = { task: string; pane: ReaderPane; path: string | nu
  */
 type Opened = { key: string | null; here: boolean };
 export type CheckSubjectPosition = { verdict: number; index: number; view?: DeliverableView };
-export type ViewerPosition = { scroll?: number; pages?: string[]; commits?: boolean; checkSubject?: CheckSubjectPosition; unfolded?: string[];
-  /** What else of the screen is where the reader is, by its name (`useKept`). */
+export type ViewerPosition = { scroll?: number; pages?: string[]; checkSubject?: CheckSubjectPosition; unfolded?: string[];
+  /** What else of the screen is where the reader is, by its name (`useKeptReading`). */
   kept?: Record<string, unknown>;
   /** The places the same tab goes between, each with its own (`usePlacesReading`). */
-  places?: Record<string, ViewerPosition | undefined> };
+  places?: Record<string, ViewerPosition> };
 type ViewerEntry = { id: string; position?: ViewerPosition };
 export type HistoryEntry = { [HISTORY_KEY]: 1; desk?: DeskStep; readerPosition?: ReaderPosition; viewer?: ViewerEntry;
   turnSequence?: boolean; opened?: Opened[];
@@ -80,7 +80,8 @@ export function noteViewerPosition(id: string, move: Partial<ViewerPosition>) {
   if (id !== viewerEntryId()) return;
   viewerPositions.set(id, { ...viewerPosition(id), ...move });
   clearTimeout(saveViewerTimer);
-  // A chosen row is discrete and must survive an immediate reload. Scrolling writes once it settles.
+  // A chosen row is discrete and must survive an immediate reload. Scrolling, and what is noted of a place
+  // the tab goes between (its scrolling too), writes once it settles or the page goes.
   if (move.scroll === undefined && !move.places) saveViewerPosition();
   else saveViewerTimer = setTimeout(saveViewerPosition, 200);
 }

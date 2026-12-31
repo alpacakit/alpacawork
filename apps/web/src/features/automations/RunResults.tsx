@@ -11,7 +11,7 @@ import { TONE, useTaskLook, type LookTask, type Tone } from "@/components/ui/ton
 import { dayClock } from "@/domain/day-clock";
 import { formatCalendarDate, formatClock, formatWeekday } from "@/domain/time";
 import { DayWords } from "@/features/reader/DayHead";
-import { useKept } from "@/features/reader/viewer/reading";
+import { useKeptReading } from "@/features/reader/viewer/reading";
 import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
@@ -134,7 +134,7 @@ function DayHeading({ day, from }: Pick<ResultDay, "day" | "from">) {
 
 function DaySection({ section, row }: { section: ResultDay; row: (result: Result, days: boolean) => ReactNode }) {
   const { t } = useTranslation("automations");
-  const [whole, setWhole] = useKept(`day:${section.day}`, false);
+  const [whole, setWhole] = useKeptReading(`day:${section.day}`, false);
   const shown = shownOfDay(section.rows, whole), rest = section.rows.length - shown.length;
   return <section className="mt-4 first:mt-0">
     <DayHeading day={section.day} from={section.from} />

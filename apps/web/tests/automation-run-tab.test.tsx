@@ -1,18 +1,19 @@
 import { useState } from "react";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { automationAddress, viewerTarget } from "../src/domain/viewer-target";
 import { automation, listOf, result, run, runWhole, seedAutomations, seedResults, seedRunWhole, seedRunWork, version } from "./automation-fixture";
 import { dto, pointerCanHover, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 import { queryClient } from "../src/data/query-client";
 import { madeTasksKey } from "../src/features/automations/data";
-import { showAutomationsFace } from "../src/features/automations/open";
+import { openAutomation, showAutomationsFace } from "../src/features/automations/open";
 import { AutomationWindow } from "../src/features/automations/AutomationWindow";
 import type { AutomationView } from "../src/features/automations/place";
 import { presentRunDetail } from "../src/features/automations/run-presentation";
 import type { Operation } from "../src/features/automations/shape";
 import { openInboxAutomationRun } from "../src/features/inbox/state";
+import { Workbench } from "../src/features/shell/Workbench";
 import { useViewStore } from "../src/state/view-store";
 import type { ViewerPosition } from "../src/state/history-step";
 import { ViewerReadingScope } from "../src/features/reader/viewer/reading";
@@ -313,7 +314,7 @@ test("a run read again as its automation moves stays on the page until the answe
   asked.mockRestore();
 });
 
-test("a run come back to stands as it was left, and one that is pressed opens from its top", () => {
+test("a run stands as it was left, whether the tab comes back to it or it is pressed again", () => {
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   seedRun(data);
   let kept: ViewerPosition | undefined;
@@ -330,11 +331,29 @@ test("a run come back to stands as it was left, and one that is pressed opens fr
   shown();
   expect(unfolded()).toBe("true");
   expect(area().scrollTop).toBe(120);
-  // From its automation's results, the same run is opened anew.
+  // From its automation's results, the same run stands there too.
   pressed("[data-run-automation]");
   pressed('[data-automation-run="A1:42"] [data-result-open]');
-  expect(unfolded()).toBe("false");
-  expect(area().scrollTop).toBe(0);
+  expect(unfolded()).toBe("true");
+  expect(area().scrollTop).toBe(120);
+});
+
+test("a run in the window over the page stands as it was left after Back", async () => {
+  history.replaceState(null, "", "/");
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  seedRun(data);
+  const asked = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
+  const unfolded = () => document.querySelector("[data-run-record] button")?.getAttribute("aria-expanded");
+  act(() => openAutomation("A1", { pane: "log", run: 42 }));
+  await waitFor(() => expect(unfolded()).toBe("false"));
+  pressed("[data-run-record] button");
+  expect(unfolded()).toBe("true");
+  act(() => useViewStore.getState().openTask("T1", { reader: true }));
+  await waitFor(() => expect(unfolded()).toBeUndefined());
+  act(() => history.back());
+  await waitFor(() => expect(unfolded()).toBe("true"));
+  asked.mockRestore();
 });
 
 test("a run on its way names its automation and holds the shape it will stand in", () => {

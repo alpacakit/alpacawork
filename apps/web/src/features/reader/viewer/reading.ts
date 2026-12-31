@@ -35,23 +35,20 @@ export function useViewerReading() {
 
 /**
  * The reading of what goes from one place to another in the same tab (an automation's results and its runs), each place
- * apart: come back to, one stands as it was left. `leave` forgets one, for a press that opens it anew.
+ * apart: whichever way it is come to again, one stands as it was left.
  */
 export function usePlacesReading() {
   const scope = useReadingScope(), latest = useRef(scope);
   latest.current = scope;
   return useMemo(() => {
     const places = () => latest.current.read()?.places;
-    const write = (place: string, position: ViewerPosition | undefined) => latest.current.note({ places: { ...places(), [place]: position } });
-    return {
-      at: (place: string): ReadingScope => ({ read: () => places()?.[place], note: change => write(place, { ...places()?.[place], ...change }) }),
-      leave: (place: string) => { if (places()?.[place]) write(place, undefined); },
-    };
+    return (place: string): ReadingScope => ({ read: () => places()?.[place],
+      note: change => latest.current.note({ places: { ...places(), [place]: { ...places()?.[place], ...change } } }) });
   }, []);
 }
 
 /** State that is part of where the reader is (what they unfolded, a choice of what is listed): kept with the place it is read in. */
-export function useKept<T>(name: string, fallback: T): [T, (value: T) => void] {
+export function useKeptReading<T>(name: string, fallback: T): [T, (value: T) => void] {
   const { read, note } = useReadingScope();
   const [value, setValue] = useState(() => (read()?.kept?.[name] ?? fallback) as T);
   return [value, next => { setValue(next); note({ kept: { ...read()?.kept, [name]: next } }); }];
