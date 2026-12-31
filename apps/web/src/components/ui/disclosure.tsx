@@ -387,8 +387,8 @@ export function DisclosureChevron({ open, busy = false }: { open: boolean; busy?
 }
 
 /** The mark at the end of a disclosure that is words in a sentence (a `ref` button, an `inline-link`): centred on them. */
-export function InlineDisclosureMark({ open }: { open: boolean }) {
-  return <TextMark className="ms-1"><DisclosureChevron open={open} /></TextMark>;
+export function InlineDisclosureMark({ open, busy }: { open: boolean; busy?: boolean }) {
+  return <TextMark className="ms-1"><DisclosureChevron open={open} busy={busy} /></TextMark>;
 }
 
 /**

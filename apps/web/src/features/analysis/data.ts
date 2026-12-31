@@ -204,11 +204,11 @@ export function useChangeDates(project: string | null, span: Span, kind: readonl
 }
 type AllChanges = Pick<ChangeDatesView, "head" | "changes">;
 
-/** One change: what it changed, and the work counted before and after it. */
-export function useChangeResult(project: string | null, change: string | null) {
+/** One change: what it changed, and the work counted before and after it. `on`: whether it is asked for. */
+export function useChangeResult(project: string | null, change: string, on = true) {
   const root = useWorkspaceInfo(info => info.root);
-  const options = resources.analysisChangeResult(root, change ? { project, change } : {});
-  return usePages(options, !!change);
+  const options = resources.analysisChangeResult(root, { project, change });
+  return usePages(options, on);
 }
 
 /** On-demand check detail: read only while a check is selected. */

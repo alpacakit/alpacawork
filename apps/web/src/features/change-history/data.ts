@@ -23,8 +23,9 @@ import {
 } from "@alpacawork/contract";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { keepPreviousData, queryOptions, useInfiniteQuery, useMutation, useQuery, useQueryClient, type InfiniteData, type QueryClient } from "@tanstack/react-query";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
+import { useFirstWait } from "@/components/ui/read-line";
 import { ApiError, continuingMutationHeaders, mutationHeaders, retryOf } from "@/data/client";
 import { workspaceWriteBasis } from "@/data/connection";
 import { useHeldHistoryMarks, useProjects, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
@@ -277,17 +278,13 @@ export function useChangeFiles(seq: number, group: number | undefined, on = true
 }
 
 /**
- * Reads what an opened line draws, by the line itself, and says whether its first drawing still waits for it: until all
- * of it is read or could not be. Closed, the line keeps what it read, so it opens again at once. Once drawn, it waits
- * for nothing more: a failure asked again, or another change shown in its place, is what it holds changing.
+ * Reads what an opened line draws, by the line itself, and says whether its first drawing still waits for it. Closed, the
+ * line keeps what it read, so it opens again at once.
  */
 export function useOpenedWait(entry: HistoryEntry, shown: readonly HistoryEntry[], open: boolean) {
   const follows = followsFiles(entry);
   const details = useChangeHistoryDetails(shown.map(({ seq }) => seq), open), files = useChangeFiles(entry.seq, undefined, open && follows);
-  const read = !details.isPending && !details.isPlaceholderData && (!follows || !files.isPending);
-  const [drawn, setDrawn] = useState(false), draws = open && (drawn || read);
-  if (drawn !== draws) setDrawn(draws);
-  return !draws;
+  return useFirstWait(open, !details.isPending && !details.isPlaceholderData && (!follows || !files.isPending));
 }
 
 const groupsKey = (root: string) => [...changeGroupsKey, root] as const;
