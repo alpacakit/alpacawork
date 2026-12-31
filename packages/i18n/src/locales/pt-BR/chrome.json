@@ -257,39 +257,40 @@
       "snippet": {
         "typedName": "O que você digita",
         "typed": "{{mark}}Situação",
-        "filledName": "O que entra no campo de mensagem"
+        "filledName": "Seu texto salvo entra no campo de mensagem"
       },
       "policy": {
-        "global": "Política global",
+        "global": "A política global que você definiu",
         "globalRule": "Não enviar nada para fora sem aprovação",
-        "everywhere": "Chega a todos os projetos",
         "projectA": "Projeto A",
         "projectB": "Projeto B",
-        "project": "Política do projeto",
+        "project": "A política do projeto que você definiu",
         "projectRule": "O relatório começa pelos números",
         "none": "Sem política do projeto",
-        "reachesA": "Regras que chegam às tarefas de A: 2",
-        "reachesB": "Regras que chegam às tarefas de B: 1"
+        "keeps": "O que a IA segue"
       },
       "checks": {
         "maker": "A IA cria",
         "made": "Página",
-        "check": "Sua verificação",
+        "check": "A verificação que você registrou",
         "rule": "Tem a data e a hora",
         "yours": "Chega a você",
         "received": "Página com a data e a hora",
-        "again": "Corrigir e verificar de novo"
+        "again": "A IA corrige",
+        "checker": "A IA verifica",
+        "asked": "Tem a data e a hora?"
       },
       "model": {
         "work": "Trabalho",
         "model": "Modelo",
-        "use": "Uso (exemplo)",
+        "use": "Uso",
         "strong": "Modelo potente",
         "research": "Pesquisar",
         "fast": "Modelo rápido",
         "much": "Alto",
         "little": "Baixo",
-        "others": "O resto"
+        "others": "O resto",
+        "decided": "A atribuição que você escolheu"
       },
       "review": {
         "maker": "IA que cria",
@@ -313,19 +314,20 @@
         "repeated": "A mesma correção, 3 vezes",
         "candidate": "Sugestão de verificação",
         "rule": "Tem a data e a hora",
-        "choose": "Você escolhe se registra"
+        "choose": "Você escolhe se registra",
+        "finds": "A IA encontra"
       },
       "automation": {
-        "name": "Sua automação",
-        "what": "Toda manhã às 9h, resumir como está o projeto",
+        "name": "A automação que você registrou",
+        "what": "Toda manhã às 9h, a IA resume como está o projeto",
         "monday": "Seg 9h",
         "tuesday": "Ter 9h",
         "wednesday": "Qua 9h",
-        "arrives": "Chega em “Revisar”",
-        "summary": "Resumo de hoje"
+        "summary": "Resumo de hoje",
+        "read": "Toda manhã, é só ler o resumo em “Revisar”"
       },
       "analysis": {
-        "use": "Para onde vão os tokens",
+        "use": "Uso até agora",
         "research": "Pesquisar",
         "pages": "Criar páginas",
         "proposal": "Sugestão da IA",

@@ -257,45 +257,46 @@
       "snippet": {
         "typedName": "Lo que escribes",
         "typed": "{{mark}}Estado",
-        "filledName": "Lo que aparece en el cuadro de texto"
+        "filledName": "Tu texto guardado entra en el cuadro de texto"
       },
       "policy": {
-        "global": "Política global",
+        "global": "La política global que definiste",
         "globalRule": "No enviar nada fuera sin aprobación",
-        "everywhere": "Llega a todos los proyectos",
         "projectA": "Proyecto A",
         "projectB": "Proyecto B",
-        "project": "Política del proyecto",
+        "project": "La política del proyecto que definiste",
         "projectRule": "El informe empieza por las cifras",
         "none": "Sin política del proyecto",
-        "reachesA": "Reglas que llegan a las tareas de A: 2",
-        "reachesB": "Reglas que llegan a las tareas de B: 1"
+        "keeps": "Lo que cumple la IA"
       },
       "checks": {
         "maker": "La IA la crea",
         "made": "Página",
-        "check": "Tu comprobación",
+        "check": "La comprobación que registraste",
         "rule": "Lleva la fecha y la hora",
         "yours": "Te llega",
         "received": "Página con la fecha y la hora",
-        "again": "Corregir y volver a comprobar"
+        "again": "La IA la corrige",
+        "checker": "La IA la comprueba",
+        "asked": "¿Lleva la fecha y la hora?"
       },
       "model": {
         "work": "Trabajo",
         "model": "Modelo",
-        "use": "Uso (ejemplo)",
+        "use": "Uso",
         "strong": "Modelo potente",
         "research": "Investigar",
         "fast": "Modelo rápido",
         "much": "Alto",
         "little": "Bajo",
-        "others": "Lo demás"
+        "others": "Lo demás",
+        "decided": "La asignación que elegiste"
       },
       "review": {
-        "maker": "IA que lo crea",
+        "maker": "IA que la crea",
         "make": "Crea la página",
-        "reviewer": "IA que lo revisa",
-        "verify": "Lo comprueba otro modelo",
+        "reviewer": "IA que la revisa",
+        "verify": "La comprueba otro modelo",
         "page": "Página creada",
         "finding": "Errores encontrados",
         "hand": "Entrega la página corregida",
@@ -313,19 +314,20 @@
         "repeated": "La misma corrección, 3 veces",
         "candidate": "Posible comprobación",
         "rule": "Lleva la fecha y la hora",
-        "choose": "Tú eliges si se registra"
+        "choose": "Tú eliges si se registra",
+        "finds": "La IA encuentra"
       },
       "automation": {
-        "name": "Tu automatización",
-        "what": "Cada mañana a las 9:00, resumir cómo va el proyecto",
+        "name": "La automatización que registraste",
+        "what": "Cada mañana a las 9:00, la IA resume cómo va el proyecto",
         "monday": "Lun 9:00",
         "tuesday": "Mar 9:00",
         "wednesday": "Mié 9:00",
-        "arrives": "Llega a «Revisar»",
-        "summary": "Resumen de hoy"
+        "summary": "Resumen",
+        "read": "Cada mañana, solo lees el resumen en «Revisar»"
       },
       "analysis": {
-        "use": "En qué se van los tokens",
+        "use": "Uso hasta ahora",
         "research": "Investigar",
         "pages": "Crear páginas",
         "proposal": "Propuesta de la IA",

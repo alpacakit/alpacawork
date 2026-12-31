@@ -249,39 +249,40 @@
       "snippet": {
         "typedName": "What you type",
         "typed": "{{mark}}Status",
-        "filledName": "What goes into the input box"
+        "filledName": "Your saved text goes into the input box"
       },
       "policy": {
-        "global": "Global policy",
+        "global": "The global policy you set",
         "globalRule": "Send nothing outside without approval",
-        "everywhere": "Reaches every project",
         "projectA": "Project A",
         "projectB": "Project B",
-        "project": "Project policy",
+        "project": "The project policy you set",
         "projectRule": "Reports start with the task counts",
         "none": "No project policy",
-        "reachesA": "Rules that reach tasks in A: 2",
-        "reachesB": "Rules that reach tasks in B: 1"
+        "keeps": "What the AI follows"
       },
       "checks": {
         "maker": "The AI makes it",
         "made": "Page",
-        "check": "Your check",
+        "check": "The check you registered",
         "rule": "The date and time are on it",
         "yours": "You receive it",
         "received": "Page with the date and time",
-        "again": "Fix it and check again"
+        "again": "The AI fixes it",
+        "checker": "The AI checks it",
+        "asked": "Are the date and time on it?"
       },
       "model": {
         "work": "Work",
         "model": "Model",
-        "use": "Usage (example)",
+        "use": "Usage",
         "strong": "Top model",
         "research": "Research",
         "fast": "Fast model",
         "much": "High",
         "little": "Low",
-        "others": "Other work"
+        "others": "Other work",
+        "decided": "The assignment you chose"
       },
       "review": {
         "maker": "AI that makes it",
@@ -305,19 +306,20 @@
         "repeated": "The same fix, 3 times",
         "candidate": "Candidate check",
         "rule": "The date and time are on it",
-        "choose": "You choose whether to register it"
+        "choose": "You choose whether to register it",
+        "finds": "The AI finds"
       },
       "automation": {
-        "name": "Your automation",
-        "what": "Every morning at 9:00, sum up how the project stands",
+        "name": "The automation you set up",
+        "what": "Every morning at 9:00, the AI sums up how the project stands",
         "monday": "Mon 9:00",
         "tuesday": "Tue 9:00",
         "wednesday": "Wed 9:00",
-        "arrives": "Arrives under “Review”",
-        "summary": "This morning's summary"
+        "summary": "Summary",
+        "read": "Each morning, just read the summary in “Review”"
       },
       "analysis": {
-        "use": "Where the tokens go",
+        "use": "Usage so far",
         "research": "Research",
         "pages": "Making pages",
         "proposal": "The AI's proposal",
