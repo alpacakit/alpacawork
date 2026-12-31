@@ -387,3 +387,10 @@ test("a diff's marks fold every file or none, keep lines whole on both sides, an
     expect(mark(doc, "wrap")!.disabled).toBe(false);
   } finally { chooseLook({ source: false }); }
 });
+
+test("the first files of a diff are laid out as it opens, so what unfolds it moves by their real height", () => {
+  const long = Array.from({ length: 6 }, (_, i) => patchOf(`src/part-${i}.ts`, Array.from({ length: 80 }, (_, line) => `+const v${line} = ${i};`))).join("");
+  const { container } = render(<TestWorkspace data={screenData()}><UnifiedFileDiff onFollow={() => {}} diff={long} fileName="long.diff" split={false} showSource full /></TestWorkspace>);
+  const deferred = [...container.querySelectorAll("[data-diff-section]")].map(file => file.innerHTML.includes("[content-visibility:auto]"));
+  expect(deferred).toEqual([false, false, true, true, true, true]);
+});

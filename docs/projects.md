@@ -42,7 +42,7 @@ The policy is an agreement with the AI, not something a mechanism enforces. To l
 | --- | --- |
 | Claude Code, Codex | A sign-in through each one's CLI |
 | GitHub Copilot | A GitHub CLI sign-in (`gh auth login`). The agent itself is bundled |
-| Antigravity (`agy`) | Sign in once by running `agy` in a terminal |
+| Antigravity (`agy`) | A sign-in (`agy login`) |
 | Grok Build, pi | A sign-in or an API key |
 | OpenCode (`opencode`) | An [OpenCode 2](https://opencode.ai/docs/) provider configured on the server machine |
 

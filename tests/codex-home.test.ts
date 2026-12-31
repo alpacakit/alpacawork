@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { defaultCodexHome, originalCodexThread, prepareCodexHome } from '../apps/agent-cli/src/codex-home.ts';
+import { defaultCodexHome, originalCodexThread, prepareCodexHome } from '../apps/agent-cli/test-dist/codex-home.js';
 
 test('explicit CODEX_HOME is untouched and default isolation requires file authentication', () => {
   assert.equal(defaultCodexHome({ CODEX_HOME: '/caller/owns/this' }, '/unused'), null);

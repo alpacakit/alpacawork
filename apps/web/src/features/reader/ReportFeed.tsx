@@ -33,7 +33,6 @@ import { Button } from "@/components/ui/button";
 import { PendingRegion } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { beforeWork } from "@/domain/before-work";
-import { causeReason, limitName } from "@/domain/run-labels";
 import { Bar, WaitFrom } from "@/components/ui/skeleton";
 import { ON_RAIL, TimelineMark } from "@/components/ui/timeline-mark";
 import { TONE } from "@/components/ui/tone";
@@ -111,7 +110,7 @@ import { TaskAbout, type ContextTask } from "./TaskAbout";
 import { MediaThumb } from "./TaskMedia";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { useConnection } from "@/data/connection";
-import { AgentNames, DayBase, FeedWords, historyRecordHeading, Today, useFeedClock, useFeedWords } from "./feed-context";
+import { AgentNames, carriedOnAgent, carriedOnReason, DayBase, failureWords, FeedWords, historyRecordHeading, Today, useFeedClock, useFeedWords } from "./feed-context";
 import { lightRow, scrollReport, startOf } from "./scroll-report";
 import { openInboxCheck, shownHistoryMove, useInboxStore } from "@/features/inbox/state";
 import { cancelWorkAfterSend, showWorkAfterSend } from "./work-after-send";
@@ -1450,12 +1449,9 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   const words = same ? t("reportFeed.row.sameTitle")
     : reply ? firstReportLine(report.description ?? "")
     : asked ? taskStatement(asked, home)
-    : report.carriedOn ? carriedOnWords(report, names, t, ui)
-    : historyRecordHeading({
+    : failureWords(report, names, t, ui) ?? historyRecordHeading({
       changed: report.changed, body: report.note?.description ?? report.description, kind: kindWord,
       title: () => {
-        if (report.cause) return causeReason(report.cause, ui);
-        if (report.kind === "error" || report.kind === "run_end") return t(`history.reasons.${report.text}`, { defaultValue: t("history.reasons.unknown") });
         if (report.kind === "answer") return answerLine(taskStatement(report.quote ?? report.answerText ?? report.description ?? report.text, home)) || kindWord;
         return recordHeading(report);
       },
@@ -2014,16 +2010,6 @@ function rowEnds(row: HistoryRow): HistoryRow["name"] {
   return carriedOn && recipient && "ends" in row.name
     ? { ends: [row.name.ends[0], { ...row.name.ends[0], agent: carriedOnAgent(recipient), by: recipient.profileKey }] } : row.name;
 }
-const carriedOnAgent = (agent: NonNullable<ReportEvent["recipient"]>) =>
-  runAgentLabel({ agent: agent.profileKey, modelId: agent.modelId ?? null, effort: agent.effort ?? null });
-const carriedOnReason = (cause: ReportEvent["cause"], t: TFunction<"reader">, ui: TFunction<"ui">) =>
-  cause ? limitName(cause, ui) : t("reportFeed.row.carriedOn.error");
-function carriedOnWords(report: ReportEvent, names: readonly ModelName[], t: TFunction<"reader">, ui: TFunction<"ui">): string {
-  const reason = carriedOnReason(report.cause, t, ui);
-  const next = report.recipient;
-  return next ? t("reportFeed.row.carriedOn.to", { reason, next: `${next.profileKey} ${modelLabel(carriedOnAgent(next), names).short}` })
-    : t("reportFeed.row.carriedOn.next", { reason });
-}
 
 /** The most recently finished turn can still need its first detail read when its live snapshot leaves History. */
 function useLastLiveTurn(scope: string, live: LiveWorkingTurnDTO | null | undefined) {
@@ -2161,7 +2147,7 @@ function TookOver({ run }: { run: LiveRunDTO }) {
   const before = people ? [...people.runsByTask.get(run.taskId) ?? []].find(each => each.supersededBy === run.id) : undefined;
   // A Run handed over for an error without a recognized cause has no availability.
   return before ? <span data-working-took-over className="mt-1 block text-xs text-soft">{t("reportFeed.working.tookOver", { agent: `${before.agent} ${modelLabel(runAgentLabel(before), names).short}`,
-    reason: carriedOnReason(before.availability?.cause, t, ui) })}</span> : null;
+    reason: carriedOnReason(before.availability, t, ui) })}</span> : null;
 }
 
 const WORK_LINE_ROOM = "mt-1 min-h-5 text-xs";

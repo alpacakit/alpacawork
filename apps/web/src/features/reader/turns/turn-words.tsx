@@ -126,7 +126,7 @@ export function useEndingWords() {
   return (ending: Ending) => ending.kind === "stopped" ? (ending.started ? t(`turns.runEnding.stopped.${ending.by ?? "unknown"}`) : t("turns.runEnding.stoppedBeforeStart"))
     + (ending.replaced ? ` · ${t("turns.runEnding.replaced")}` : "")
     : ending.kind === "needs_review" ? t(`history.reasons.${ending.reason ?? "unknown"}`, { defaultValue: t("history.reasons.unknown") })
-    : "cause" in ending ? causeReason(ending.cause, ui) : t(`turns.runEnding.${ending.kind}`);
+    : "cause" in ending ? causeReason(ending, ui) : t(`turns.runEnding.${ending.kind}`);
 }
 
 const RESULT_ICONS = { adopted: "check", sentBack: "reply", dropped: "close" } as const;

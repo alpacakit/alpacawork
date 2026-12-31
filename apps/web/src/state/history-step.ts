@@ -31,7 +31,11 @@ export type ReaderPosition = { task: string; pane: ReaderPane; path: string | nu
  */
 type Opened = { key: string | null; here: boolean };
 export type CheckSubjectPosition = { verdict: number; index: number; view?: DeliverableView };
-export type ViewerPosition = { scroll?: number; pages?: string[]; commits?: boolean; checkSubject?: CheckSubjectPosition; unfolded?: string[] };
+export type ViewerPosition = { scroll?: number; pages?: string[]; checkSubject?: CheckSubjectPosition; unfolded?: string[];
+  /** What else of the screen is where the reader is, by its name (`useKeptReading`). */
+  kept?: Record<string, unknown>;
+  /** The places the same tab goes between, each with its own (`usePlacesReading`). */
+  places?: Record<string, ViewerPosition> };
 type ViewerEntry = { id: string; position?: ViewerPosition };
 export type HistoryEntry = { [HISTORY_KEY]: 1; desk?: DeskStep; readerPosition?: ReaderPosition; viewer?: ViewerEntry;
   turnSequence?: boolean; opened?: Opened[];
@@ -76,8 +80,9 @@ export function noteViewerPosition(id: string, move: Partial<ViewerPosition>) {
   if (id !== viewerEntryId()) return;
   viewerPositions.set(id, { ...viewerPosition(id), ...move });
   clearTimeout(saveViewerTimer);
-  // A chosen row is discrete and must survive an immediate reload. Scrolling writes once it settles.
-  if (move.scroll === undefined) saveViewerPosition();
+  // A chosen row is discrete and must survive an immediate reload. Scrolling, and what is noted of a place
+  // the tab goes between (its scrolling too), writes once it settles or the page goes.
+  if (move.scroll === undefined && !move.places) saveViewerPosition();
   else saveViewerTimer = setTimeout(saveViewerPosition, 200);
 }
 if (typeof window !== "undefined") window.addEventListener("pagehide", saveViewerPosition);
@@ -187,9 +192,9 @@ export function writeStep(push: boolean, entry: HistoryEntry, url: string | URL)
   const before = new URLSearchParams(location.search), after = new URL(url, location.href).searchParams;
   const was = surfacesOf(location.search);
   const now = surfacesOf(new URL(url, location.href).search);
-  // The desk viewer saves its reading with the history entry. Phone tabs own their own reading positions.
-  const viewer = after.has("view") && !now.some(surface => surface.startsWith("panel:"))
-    ? (!push && before.get("view") === after.get("view") && before.get("task") === after.get("task") && previous?.viewer)
+  // The desk viewer and an automation's window save their reading with the history entry. Phone tabs own their own reading positions.
+  const viewer = (after.has("view") || after.has("automation")) && !now.some(surface => surface.startsWith("panel:"))
+    ? (!push && ["view", "task", "automation"].every(key => before.get(key) === after.get(key)) && previous?.viewer)
       || { id: crypto.getRandomValues(new Uint32Array(4)).join("-") }
     : undefined;
   // The step written over keeps its key; a pushed one comes after it.
@@ -253,7 +258,9 @@ export function closeReaderStep() {
 export function closeAutomationRun() {
   navigate(() => {
     const depth = surfacesOf(location.search).length - 1, opened = currentEntry()?.opened, results = () => useViewStore.getState().setAutomationView(automationResults);
-    if (opened?.[depth]?.key === opened?.[depth - 1]?.key) results();
+    const run = opened?.[depth], window = opened?.[depth - 1];
+    // A URL opened straight on the results is the key of both too; there only the run was opened by a step of its own.
+    if (run?.key === window?.key && run?.here === window?.here) results();
     else closeSurface(depth, results);
   }, { bound: true, write: "over" });
 }

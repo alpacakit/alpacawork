@@ -409,15 +409,18 @@
       "modelCapacity": "モデルが混み合っています",
       "modelLimit": "モデルの利用上限に達しました",
       "sessionLimit": "5時間の利用上限に達しました",
+      "signedOut": "サインインが切れています",
       "usageLimit": "利用上限に達しました",
       "weeklyLimit": "週の利用上限に達しました"
     },
     "causeWithReset": "{{reason}}（{{reset}}）。上限が戻ってから同じ AI で続行するか、別の AI で続行するか、中止するかを選択してください。",
+    "causeWithSignIn": "{{reason}}。サーバーの PC で {{command}} を実行してサインインしてください。",
     "limitName": {
       "agentUnavailable": "起動失敗",
       "modelCapacity": "モデルの混雑",
       "modelLimit": "モデルの利用上限",
       "sessionLimit": "5時間の利用上限",
+      "signedOut": "サインイン切れ",
       "usageLimit": "利用上限",
       "weeklyLimit": "週の利用上限"
     }

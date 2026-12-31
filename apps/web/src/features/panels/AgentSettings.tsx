@@ -135,6 +135,7 @@ function AgentSettingsCard({ agent, onChange, onRemove, issues, nextId, environm
     <SettingOpenRow summary={starts && <span title={starts} className={cn('block max-w-[34cqi] truncate', disabled && 'invisible')}>{starts}</span>}
       control={<Switch id={`${id}-enabled`} checked={agent.enabled !== false} onCheckedChange={enabled => onChange({ ...agent, enabled })}
         aria-label={t('agentSettings.useAgent', { name: agent.name })} />}
+      foot={<AgentNoticeLine agent={agent} />}
       toggle={{ open: expanded, onToggle: () => setExpanded(value => !value), controls: `${id}-body`,
         label: t(expanded ? 'agentSettings.collapse' : 'agentSettings.expand', { name: agent.name }) }}>
       <div className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2">
@@ -146,7 +147,6 @@ function AgentSettingsCard({ agent, onChange, onRemove, issues, nextId, environm
           {custom && <Tag>{t('agentModels.custom')}</Tag>}
           {agent.options && <Tag>{t('agentSettings.edited')}</Tag>}
         </div>
-        <div className="col-start-2 mt-type-close text-sm empty:hidden"><AgentNoticeLine agent={agent} /></div>
       </div>
     </SettingOpenRow>
     {/* What an opened agent holds is a list of its own rows, set in under its name: its lines start further in than

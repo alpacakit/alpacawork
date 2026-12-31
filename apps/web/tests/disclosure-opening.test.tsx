@@ -118,7 +118,7 @@ test("a change comes into view for the press that opened it, not for its line dr
   await settle(({ answer }) => answer(detail));
   await waitFor(() => expect(scrolls).toHaveBeenCalledTimes(1));
   fireEvent.click(more());
-  expect(last()).toBeNull();
+  await waitFor(() => expect(last()).toBeNull());
   // Shown again, it stands on what it read.
   fireEvent.click(more());
   await waitFor(() => expect(last()!.nextElementSibling!.getAttribute("data-open")).toBe("true"));

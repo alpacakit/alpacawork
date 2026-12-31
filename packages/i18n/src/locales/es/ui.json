@@ -434,15 +434,18 @@
       "modelCapacity": "El modelo está al límite de su capacidad",
       "modelLimit": "Se alcanzó el límite de uso del modelo",
       "sessionLimit": "Se alcanzó el límite de uso de 5 horas",
+      "signedOut": "Sin sesión iniciada",
       "usageLimit": "Se alcanzó el límite de uso",
       "weeklyLimit": "Se alcanzó el límite de uso semanal"
     },
     "causeWithReset": "{{reason}} ({{reset}}). Sigue con la misma IA cuando el límite se restablezca, sigue con otra IA, o detén la tarea",
+    "causeWithSignIn": "{{reason}}. Para iniciar sesión, ejecuta {{command}} en el PC del servidor",
     "limitName": {
       "agentUnavailable": "un fallo de inicio",
       "modelCapacity": "la capacidad del modelo",
       "modelLimit": "el límite de uso del modelo",
       "sessionLimit": "el límite de uso de 5 horas",
+      "signedOut": "falta de inicio de sesión",
       "usageLimit": "el límite de uso",
       "weeklyLimit": "el límite de uso semanal"
     }

@@ -638,7 +638,7 @@ function keyRelations(key: ChangeKey, change: RecordsChange, gather: Gather, own
         const owner = reader.runOwner(run);
         return owner === null ? undefined : reader.runErrorCause(owner, run);
       };
-      if (causeOf(before)?.cause !== causeOf(after)?.cause) for (const owner of owners)
+      if (!isDeepStrictEqual(causeOf(before), causeOf(after))) for (const owner of owners)
         gather.addAll([owner, ...gather.each(reader => [reader.parent(owner)].filter((id): id is string => id !== null)),
           ...gather.each(reader => reader.historyReferrers(owner))], ['history']);
       return;

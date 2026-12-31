@@ -178,6 +178,7 @@
       "modelCapacity": "モデル混雑",
       "modelLimit": "モデル上限",
       "sessionLimit": "5時間の上限",
+      "signedOut": "サインイン切れ",
       "usageLimit": "利用上限",
       "weeklyLimit": "週の上限"
     },

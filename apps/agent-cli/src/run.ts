@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { boundBridgeEvent, type BridgeEvent, type BridgeInstruction, type CompactionRequest } from '@alpacawork/contract/agent-bridge';
 import { resumeIdentitySchema, type ResumeIdentity } from '@alpacawork/contract';
+import { StartRefused } from './start-refused.js';
 export type Instruction = BridgeInstruction;
 /** How compacting a conversation ended; `message` is the agent's own account of a failure. */
 export type CompactionResult = { compacted: true } | { compacted: false; message: string };
@@ -161,7 +162,10 @@ export function run(create: (io: RuntimeIO) => Runtime, stopping?: AbortSignal):
     buffered = ''; stdinOpen = false; idle(false);
   });
   process.stdin.once('close', () => { stdinOpen = false; idle(false); });
-  work = new Promise<void>(resolve => resolve(runtime.start())).catch(fatal);
+  work = new Promise<void>(resolve => resolve(runtime.start())).catch(error => {
+    if (error instanceof StartRefused && !finishing) emit({ type: 'turn.failed', error: { message: error.message, ...error.availability } });
+    fatal(error);
+  });
 }
 
 /** An input line's optional `compact`: null when absent, false when malformed. */

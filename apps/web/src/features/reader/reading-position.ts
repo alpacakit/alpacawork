@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { onArrival, registerFoldAnchor, syncFoldsToPinnedRow } from "@/components/ui/disclosure";
 import { isFolding, isTurnClosing, settleFolds } from "@/components/ui/fold-motion";
 import { glideReading, reducedMotion, type Held, type Put } from "@/lib/motion";
@@ -1117,6 +1117,16 @@ export function revealUnfolding(row: HTMLElement) {
     noteExplicitScroll(area);
     area.scrollBy({ top: below, behavior: reducedMotion() ? "auto" : "smooth" });
   }
+}
+
+/** For a row that unfolds on a press (`ask`): what it opens comes into view in one move with its unfolding. */
+export function useRevealUnfolding<T extends HTMLElement>(open: boolean) {
+  const row = useRef<T>(null), asked = useRef(false);
+  useEffect(() => {
+    if (open && asked.current && row.current) revealUnfolding(row.current);
+    asked.current = false;
+  }, [open]);
+  return { row, ask: () => { asked.current = true; } };
 }
 
 /** The same, once it has opened: for what still fills in as it unfolds. */

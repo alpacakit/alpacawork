@@ -32,7 +32,8 @@ function bridgeFailure(error: Record<string, unknown>): RunFailure | undefined {
   const cause = runAvailabilitySchema.shape.cause.safeParse(error.cause);
   if (cause.success) {
     const resetsAt = runAvailabilitySchema.shape.resetsAt.safeParse(error.resetsAt).data;
-    return { message: message ?? 'Agent unavailable', cause: cause.data, ...resetsAt ? { resetsAt } : {} };
+    const signIn = runAvailabilitySchema.shape.signIn.safeParse(error.signIn).data;
+    return { message: message ?? 'Agent unavailable', cause: cause.data, ...resetsAt ? { resetsAt } : {}, ...signIn ? { signIn } : {} };
   }
   return message !== undefined ? { message } : undefined;
 }
@@ -159,6 +160,10 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
           if (row.type === 'response.started' || row.type === 'item.completed' && item.type === 'agent_message' &&
             typeof item.text === 'string' && item.text.length > 0) answered = true;
           if (row.type === 'model.changed') identity = undefined;
+        } else if (row.type === 'turn.failed' && row.parent_tool_use_id == null && !diagnosticSession) {
+          // Refused before a conversation opened: a recognized cause is the Run's own, while other words stay unread.
+          const refused = bridgeFailure(object(row.error));
+          if (refused?.cause) runFailure ??= refused;
         }
         if (!session && row.type === 'thread.started' && typeof row.thread_id === 'string' && row.thread_id) session = row.thread_id;
         if (row.type === 'thread.started' && row.thread_id !== session) invalid = true;
@@ -189,7 +194,7 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
       const base = { session: sameSession ? session : null, usage: sameSession ? usage : null, usageEvidence: sameSession ? evidence?.finish(rejection) : evidence ? { observations: [], issues: ['session_mismatch' as const] } : undefined, compaction,
         ...(trusted && diagnosticSession && (!invocation.session || invocation.session === diagnosticSession) && failure
           ? { failure } : {}),
-        // A Run's own cut-off explains it when no conversation owns a failure. A session-less Run shows only this.
+        // A Run's own cut-off or refusal explains it when no conversation owns a failure. A session-less Run shows only this.
         ...(trusted && runFailure ? { runFailure } : {}),
         // Only a bridge that reports each tool call's start can tell that none was cut off.
         ...(trusted && sameSession ? { turnCompleted, answered, identity, timedLimit,

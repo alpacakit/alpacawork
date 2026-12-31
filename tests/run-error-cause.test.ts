@@ -180,8 +180,8 @@ test('synthetic fixture logs reach the live index while opened views carry durab
   assert.ok(view.runs.every(run => !Object.hasOwn(run, 'errorCause')));
   // History's row for each failed Run says the same cause, and a failure without one keeps its general reason.
   const history = taskHistoryWindowSchema.parse(await (await commandFetch(new URL(`/api/task/history?task=${task.id}&mode=latest`, server.url))).json());
-  const rows = new Map(history.events.filter(event => event.kind === 'error').map(event => [event.id, event.cause]));
-  for (const { id, expected } of seeded) if (rows.has(id)) assert.equal(rows.get(id), expected?.cause, `history ${id}`);
+  const rows = new Map(history.events.filter(event => event.kind === 'error').map(event => [event.id, event.errorCause]));
+  for (const { id, expected } of seeded) if (rows.has(id)) assert.deepEqual(rows.get(id), expected, `history ${id}`);
   assert.equal([...rows.values()].filter(Boolean).length, seeded.filter(each => each.expected).length);
   assert.equal(JSON.stringify(body).includes(capacity), false);
   assert.equal(JSON.stringify(body).includes(weekly), false);

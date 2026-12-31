@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { constants } from 'node:fs';
 import { access, readFile, realpath, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { z } from 'zod';
 import { AGENT_ADAPTERS, type BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
 import { followsModelList, settingAdapter, type AgentSetting } from '@alpacawork/contract/agent-settings';
@@ -12,7 +13,7 @@ import { hasCode, platform } from '@alpacawork/core';
 import { agentEnvironment } from '../runs/env.js';
 import { writeCatalogCache } from './catalog-cache.js';
 import { refreshVercelPricing } from './vercel-pricing.js';
-import { probe, type InspectionEnvironment } from './probe.js';
+import { probe, signInStatus, type InspectionEnvironment } from './probe.js';
 
 const cachePath = (root: string) => join(root, META_DIRECTORY, 'agent-cli-model-lists.json');
 const DISCOVERY_TIMEOUT_MS = 12_000;
@@ -234,20 +235,19 @@ const cli: Partial<Record<BuiltinAdapterId, { args: string[]; parse: (text: stri
   agy: { args: ['models'], parse: parseAgy },
   grok: { args: ['models'], parse: parseGrok },
 };
-const signedOut = /not (?:authenticated|logged in|signed in)|sign[- ]in required|login required/i;
 const modelListEnvironmentNames = (adapter: BuiltinAdapterId, setting: AgentSetting) => {
   const descriptor = AGENT_ADAPTERS[adapter];
   return [...descriptor.fixedEnv, ...(setting.env ?? descriptor.defaultEnv)];
 };
 async function readCli(adapter: BuiltinAdapterId, invocation: NonNullable<typeof cli[BuiltinAdapterId]>, command: string, { environment, names }: ModelListSource, signal: AbortSignal) {
-  const descriptor = AGENT_ADAPTERS[adapter];
-  if (descriptor.auth) {
-    const auth = await probe([command, ...descriptor.auth.args], environment, names, signal);
-    if (!auth.failed && auth.status === descriptor.auth.signedOut) return { status: 'signed_out' } as const;
-    if (auth.failed || auth.status !== descriptor.auth.ready) return { status: 'unavailable' } as const;
-  }
-  const output = await probe([command, ...invocation.args], environment, names, signal, { input: invocation.input ?? null, limit: 4 * 1024 * 1024, captureStderr: true });
-  if (signedOut.test(output.stdout) || signedOut.test(output.stderr ?? '')) return { status: 'signed_out' } as const;
+  const { auth } = AGENT_ADAPTERS[adapter];
+  const ask = (args: readonly string[], input: string | null = null) =>
+    probe([command, ...args], environment, names, signal, { input, limit: 4 * 1024 * 1024, captureStderr: true });
+  const signIn = auth && await ask(auth.args);
+  // A check that cannot tell leaves the answer to the list itself.
+  if (signIn && signInStatus(auth, signIn) === 'signed_out') return { status: 'signed_out' } as const;
+  // Grok tells its sign-in with its model list, so one answer gives both.
+  const output = signIn && isDeepStrictEqual(auth.args, invocation.args) ? signIn : await ask(invocation.args, invocation.input);
   if (output.failed || output.status !== 0) return { status: 'unavailable' } as const;
   const list = invocation.parse(output.stdout);
   return discoveredModels.safeParse(list.models).success

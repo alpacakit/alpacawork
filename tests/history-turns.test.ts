@@ -755,6 +755,8 @@ test('stops and execution interruptions retain their recorded endings without be
     [{ state: 'failed', reason: 'exit', availability: { cause: 'weekly_limit' } }, null, { kind: 'limit', cause: 'weekly_limit' }],
     [{ state: 'failed', reason: 'exit', availability: { cause: 'usage_limit' } }, null, { kind: 'limit', cause: 'usage_limit' }],
     [{ state: 'failed', reason: 'output', availability: { cause: 'model_capacity' } }, null, { kind: 'unavailable', cause: 'model_capacity' }],
+    [{ state: 'failed', reason: 'exit', availability: { cause: 'signed_out', signIn: 'agy login' } }, null,
+      { kind: 'unavailable', cause: 'signed_out', signIn: 'agy login' }],
     [{ state: 'failed', reason: 'exit' }, null, null],
   ];
   for (const [runFields, actor, expected] of outcomes) {

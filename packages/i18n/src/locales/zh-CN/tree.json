@@ -178,6 +178,7 @@
       "modelCapacity": "模型繁忙",
       "modelLimit": "模型上限",
       "sessionLimit": "5 小时上限",
+      "signedOut": "未登录",
       "usageLimit": "用量上限",
       "weeklyLimit": "每周上限"
     },

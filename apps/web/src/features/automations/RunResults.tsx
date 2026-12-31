@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -11,6 +11,7 @@ import { TONE, useTaskLook, type LookTask, type Tone } from "@/components/ui/ton
 import { dayClock } from "@/domain/day-clock";
 import { formatCalendarDate, formatClock, formatWeekday } from "@/domain/time";
 import { DayWords } from "@/features/reader/DayHead";
+import { useKeptReading } from "@/features/reader/viewer/reading";
 import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
@@ -133,7 +134,7 @@ function DayHeading({ day, from }: Pick<ResultDay, "day" | "from">) {
 
 function DaySection({ section, row }: { section: ResultDay; row: (result: Result, days: boolean) => ReactNode }) {
   const { t } = useTranslation("automations");
-  const [whole, setWhole] = useState(false);
+  const [whole, setWhole] = useKeptReading(`day:${section.day}`, false);
   const shown = shownOfDay(section.rows, whole), rest = section.rows.length - shown.length;
   return <section className="mt-4 first:mt-0">
     <DayHeading day={section.day} from={section.from} />

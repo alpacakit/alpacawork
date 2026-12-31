@@ -17,6 +17,7 @@ export function failureCause(reason: FailureRecord['reason'], recorded?: RunAvai
   switch (cause) {
     case 'model_limit': case 'weekly_limit': case 'session_limit': case 'usage_limit': return cause;
     case 'model_capacity': return 'overload';
+    case 'signed_out': return 'authentication';
   }
   const message = diagnostic?.message ?? '';
   for (const [code, pattern] of causePatterns) if (pattern.test(message)) return code;

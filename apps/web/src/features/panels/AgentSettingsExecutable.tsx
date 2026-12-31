@@ -26,7 +26,7 @@ export function AgentNoticeLine({ agent }: { agent: AgentDraft }) {
   const { t } = useTranslation('panels');
   const notice = agentNotice(draftAdapter(agent), agentObservation(agent, useAgentObservations()));
   if (!notice) return null;
-  return <p data-agent-notice className="basis-full text-sm text-muted">{notice.kind === 'signedOut'
+  return <p data-agent-notice className="ps-6 text-sm text-muted">{notice.kind === 'signedOut'
     ? <>{t('agentSettings.signedOut')} <code className="whitespace-nowrap font-mono">{notice.action}</code></>
     : <>{t('agentSettings.notFound')} <Path>{notice.executable}</Path></>}</p>;
 }

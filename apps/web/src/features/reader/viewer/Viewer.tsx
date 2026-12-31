@@ -48,7 +48,7 @@ import { readsSideBySide, viewerLayout } from "./viewer-layout";
 import { ViewMarks } from "../ViewMarks";
 import { chooseLook, useLookChoice } from "./viewer-look";
 import { ViewerDesktopClose, ViewerPanel } from "./ViewerPanel";
-import { ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "./reading";
+import { useKeptReading, ViewerEntryId, useViewerEntry, useViewerReading, useViewerScroll } from "./reading";
 import { DIFF_FILE_HEAD } from "@/components/ui/diff-look";
 
 /**
@@ -510,11 +510,7 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
   const [viewed, setViewed] = useViewed(address);
   const position = useViewerReading();
   const attach = useViewerScroll(position);
-  const [commitsOpen, setCommitsOpen] = useState(position.initial?.commits ?? false);
-  const toggleCommits = () => {
-    setCommitsOpen(!commitsOpen);
-    position.note({ commits: !commitsOpen });
-  };
+  const [commitsOpen, setCommitsOpen] = useKeptReading("commits", false);
   // On a computer it starts where the reading was left: the pages marked read closed, the first not yet read open (and
   // brought to the top below), even where the others start on their closed headings, for what is read first is a
   // change, not a list of names. A phone's screen is a list of names first (its headings are its list).
@@ -669,7 +665,7 @@ function Pages({ doc, range, takes, desktop, address, copy }: { doc: Extract<Vie
     {viewed.size === pages.length && <Icon name="check" className="size-3.5" />}{t("viewer.viewedCount", { read: viewed.size, total: pages.length })}</span>;
   // A diff named by its commits leads with their title; under it how much it changes (or its one file) and its commits,
   // folded until pressed. Its versions are only copied.
-  const commitsToggle = range && <CommitsToggle commits={range.commits} open={commitsOpen} onToggle={toggleCommits} className={desktop ? undefined : "-ms-1"} />;
+  const commitsToggle = range && <CommitsToggle commits={range.commits} open={commitsOpen} onToggle={() => setCommitsOpen(!commitsOpen)} className={desktop ? undefined : "-ms-1"} />;
   if (range?.title) return <div data-viewer-pages="" className="pane-sheet relative flex h-full min-h-0 flex-col">
     <ViewerHead desktop={desktop} takes={takes} named
       title={<DiffTitle title={range.title} className={cn("line-clamp-2", desktop ? "text-lg font-semibold" : "text-base")} />}

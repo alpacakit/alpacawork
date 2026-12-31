@@ -2,19 +2,19 @@
 import { z } from 'zod';
 import type { LimitWindow } from './agent-limits.js';
 
-export const runErrorCauseSchema = z.enum(['model_capacity', 'weekly_limit', 'session_limit', 'model_limit', 'usage_limit', 'agent_unavailable']);
+export const runErrorCauseSchema = z.enum(['model_capacity', 'weekly_limit', 'session_limit', 'model_limit', 'usage_limit', 'agent_unavailable', 'signed_out']);
 export const runAvailabilitySchema = z.object({
   cause: runErrorCauseSchema,
+  /** When a usage limit lifts, as the agent reported it. */
   resetsAt: z.iso.datetime({ offset: true }).optional(),
+  /** The command that signs a signed-out agent in. */
+  signIn: z.string().min(1).optional(),
 }).strict();
 export type RunAvailability = z.infer<typeof runAvailabilitySchema>;
 export const RUN_FAILURE_MESSAGE_LIMIT = 2000;
-export const runFailureSchema = z.object({
-  cause: runErrorCauseSchema.optional(),
-  /** When a usage limit lifts, as the agent reported it. */
-  resetsAt: z.iso.datetime({ offset: true }).optional(),
+export const runFailureSchema = runAvailabilitySchema.partial({ cause: true }).extend({
   message: z.string().min(1).max(RUN_FAILURE_MESSAGE_LIMIT),
-}).strict();
+});
 export type RunFailure = z.infer<typeof runFailureSchema>;
 
 const failureKinds = {
@@ -24,6 +24,7 @@ const failureKinds = {
   model_limit: 'limit',
   usage_limit: 'limit',
   agent_unavailable: 'unavailable',
+  signed_out: 'unavailable',
 } as const satisfies Record<RunAvailability['cause'], 'limit' | 'unavailable'>;
 
 export const runFailureKind = (cause: RunAvailability['cause']) => failureKinds[cause];

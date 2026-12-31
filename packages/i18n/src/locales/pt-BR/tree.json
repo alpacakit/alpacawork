@@ -188,6 +188,7 @@
       "modelCapacity": "Modelo sobrecarregado",
       "modelLimit": "Limite do modelo",
       "sessionLimit": "Limite de 5 h",
+      "signedOut": "Sem login",
       "usageLimit": "Limite de uso",
       "weeklyLimit": "Limite semanal"
     },

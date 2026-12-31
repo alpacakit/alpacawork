@@ -628,7 +628,7 @@ export async function runCoordinator(
       const { taskIds, hasWrites } = readCallState(attemptedRunIds, outcome.runId);
       if (hasWrites) {
         return new AlpacaworkError('temporary', name,
-          'The coordinator AI hit a usage limit after making writes', 'temporary',
+          'The coordinator AI became unavailable after making writes', 'temporary',
           { reason: 'ai_limit_after_write', runId: outcome.runId, taskIds });
       }
       return hasNext ? 'fallback' : null;

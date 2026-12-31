@@ -173,7 +173,7 @@ function useListedInSight(read: unknown, block: RefObject<HTMLElement | null>) {
  * Why a turn failed: its last Run's recognized cause, or the general failure reason when the cause is unknown.
  */
 export function coordinatorErrorReason({ error, errorCause }: Pick<CoordinatorTurn, "error" | "errorCause">): string {
-  if (errorCause) return causeReason(errorCause.cause, i18n.getFixedT(null, "ui"));
+  if (errorCause) return causeReason(errorCause, i18n.getFixedT(null, "ui"));
   switch (error) {
     case "attachment_save": return i18n.t("ui:coordinatorCard.error.attachmentSave");
     case "attachment": return i18n.t("ui:coordinatorCard.error.attachment");

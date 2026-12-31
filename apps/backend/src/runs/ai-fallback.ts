@@ -5,7 +5,7 @@ import { DELIVERY_STATE } from '@alpacawork/contract/control';
 import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
 import { isAutomationRun, isCoordinatorRun, isTaskRun, runNumber, type CoordinatorRunRecord, type RuntimeRunRecord, type RunRecord } from '@alpacawork/contract/run';
 import { Problem } from '@alpacawork/core';
-import { compareRequestOrder, currentRequestRun, TAKEN_REQUEST_INPUTS_SQL, type RunStore, type RunTransaction } from '@alpacawork/runs';
+import { AWAITING_RECEIPT_SQL, compareRequestOrder, currentRequestRun, TAKEN_REQUEST_INPUTS_SQL, type RunStore, type RunTransaction } from '@alpacawork/runs';
 import { assignedSession, launchIfResumable, launchSnapshot, readAgentsSettings, type AgentsSettings } from '../agents-settings.js';
 import { deliveredMessages } from '../coordinator/messages.js';
 import { coordinatorInput, coordinatorTurnNumber, prepareCoordinatorStart } from '../coordinator/continuation.js';
@@ -49,11 +49,17 @@ function longestNewConversationInstruction(cause?: string): string {
     .reduce((longest, text) => Buffer.byteLength(text) > Buffer.byteLength(longest) ? text : longest);
 }
 
-function nextPrompt(db: DatabaseSync, run: RunRecord, cause: string): string | undefined {
+/** The inputs handed to a Run's agent that it never said it took: its own prompt and later messages. */
+export function unconfirmedInputs(db: DatabaseSync, attemptId: string) {
+  return db.prepare(`SELECT * FROM run_inputs WHERE attempt_id=? AND state IN (${AWAITING_RECEIPT_SQL}) ORDER BY rowid`).all(attemptId);
+}
+
+/** `unconfirmed`: the Runs of later messages this one was handed and never confirmed. */
+function nextPrompt(db: DatabaseSync, run: RunRecord, cause: string, unconfirmed: readonly number[]): string | undefined {
   const first = db.prepare('SELECT id,prompt FROM runs WHERE request_id=? AND attempt=0').get(run.requestId);
   if (typeof first?.prompt !== 'string') return undefined;
-  const received = db.prepare(`SELECT prompt FROM runs WHERE id IN (${TAKEN_REQUEST_INPUTS_SQL}) ORDER BY id`)
-    .all(runNumber(run.id)).map(row => String(row.prompt));
+  const received = db.prepare(`SELECT prompt FROM runs WHERE id IN (${TAKEN_REQUEST_INPUTS_SQL})
+    OR id IN (SELECT value FROM json_each(?)) ORDER BY id`).all(runNumber(run.id), JSON.stringify(unconfirmed)).map(row => String(row.prompt));
   const required = [first.prompt, ...received].map(newConversationText).join('\n\n');
   const header = [
     'Continue the same request in this new conversation.',
@@ -177,7 +183,10 @@ export function reserveAiFallback(store: RunStore, tx: RunTransaction, run: Runt
     (${currentRequestRun('q.id')}) AS current_run FROM requests q WHERE q.id=?`).get(run.requestId);
   if (typeof saved?.ai_stack !== 'string' || saved.current_run !== runNumber(run.id) ||
     saved.delivery_state === DELIVERY_STATE.aborted || saved.delivery_state === DELIVERY_STATE.recorded_unconfirmed) return;
-  if (db.prepare("SELECT 1 FROM run_inputs WHERE attempt_id=? AND state IN ('attempted','uncertain')").get(attemptId)) return;
+  // An agent that said why it cannot work, with nothing left half done, has answered what it was handed, receipt or not.
+  const inputs = unconfirmedInputs(db, attemptId);
+  if (inputs.length && !end.availability) return;
+  const unconfirmed = inputs.filter(input => !input.initial).map(input => Number(input.instruction_run_no));
   const settings = readAgentsSettings(store.root);
   if (!settings.ok) return;
   const rows = aiStackSchema.parse(JSON.parse(saved.ai_stack));
@@ -185,7 +194,7 @@ export function reserveAiFallback(store: RunStore, tx: RunTransaction, run: Runt
   const holds = [...aiHolds(db, Date.now()), ...end.availability ? [holdFor({ agent: run.agent, values: run.launch.values }, end.availability, Infinity)] : []];
   const cause = end.availability?.cause ?? defaultFallbackCause;
   if (isCoordinatorRun(run))
-    return reserveCoordinatorFallback(store, tx, run, startableAis(settings.config, run, laterRows(rows, run.attempt ?? 0, holds)), cause);
+    return reserveCoordinatorFallback(store, tx, run, startableAis(settings.config, run, laterRows(rows, run.attempt ?? 0, holds)), cause, unconfirmed);
   if (db.prepare('SELECT 1 FROM returns WHERE request_id=?').get(run.requestId)) return;
   const placement = tx.getPlacement(run.placementId);
   if (!placement?.active || placement.revision !== saved.placement_revision || queuedStart(store, tx, run).kind !== 'go') return;
@@ -194,9 +203,9 @@ export function reserveAiFallback(store: RunStore, tx: RunTransaction, run: Runt
     JOIN runs r ON r.id=CAST(substr(json_extract(l.entry,'$.runId'),2) AS INTEGER)
     WHERE t.external_id=? AND r.request_id=? AND json_extract(l.entry,'$.toState') IN ('done','stopped','error')
     LIMIT 1`).get(run.task, run.requestId)) return;
-  const prompt = nextPrompt(db, run, cause);
+  const prompt = nextPrompt(db, run, cause, unconfirmed);
   if (prompt === undefined) return;
-  const lane = tx.conversationRuns(run.placementId);
+  const lane = tx.conversationRuns(run.placementId).filter(waiting => !unconfirmed.includes(runNumber(waiting.id)));
   for (const { attempt, row: { agent, values }, launch, session } of startableAis(settings.config, run, laterRows(rows, run.attempt ?? 0, holds))) {
     const bindings = rebindPending(db, settings.config, lane, run, { agent, values, session, adapter: launch.adapter,
       applied: appliedSessionValues(launch) });
@@ -214,20 +223,23 @@ export function reserveAiFallback(store: RunStore, tx: RunTransaction, run: Runt
   }
 }
 
-function coordinatorFallbackPrompt(db: DatabaseSync, run: CoordinatorRunRecord, adapter: string, cause: string) {
+function coordinatorFallbackPrompt(db: DatabaseSync, run: CoordinatorRunRecord, adapter: string, cause: string,
+  unconfirmed: readonly number[] = []) {
   const input = coordinatorInput(db, run.requestId);
-  const otherInputs = deliveredMessages(db, run.id).filter(id => id !== run.requestId).map(id => coordinatorInput(db, id));
+  const handed = db.prepare('SELECT request_id FROM runs WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id')
+    .all(JSON.stringify(unconfirmed)).map(row => String(row.request_id));
+  const otherInputs = [...deliveredMessages(db, run.id), ...handed].filter(id => id !== run.requestId).map(id => coordinatorInput(db, id));
   return prepareCoordinatorStart(db, run.conversationId, coordinatorTurnNumber(db, run.requestId),
     [input, ...otherInputs], adapter, { run: run.id, cause });
 }
 
-/** The replacement owns the same Request and takes already-received inputs exactly once in its first prompt. */
+/** The replacement owns the same Request and takes the inputs already handed over exactly once in its first prompt. */
 function reserveCoordinatorFallback(store: RunStore, tx: RunTransaction, run: CoordinatorRunRecord,
-  ais: ReturnType<typeof startableAis>, cause: string) {
+  ais: ReturnType<typeof startableAis>, cause: string, unconfirmed: readonly number[]) {
   const db = store.connection;
   if (!db.prepare('SELECT 1 FROM coordinator_conversations WHERE id=? AND cleared_at IS NULL').get(run.conversationId)) return;
   for (const { attempt, row, launch, session } of ais) {
-    const prompt = coordinatorFallbackPrompt(db, run, launch.adapter, cause);
+    const prompt = coordinatorFallbackPrompt(db, run, launch.adapter, cause, unconfirmed);
     if (prompt === undefined) continue;
     return tx.createCoordinatorRun({ requestId: run.requestId, attempt, firstRunId: run.firstRunId ?? run.id,
       agent: row.agent, resumes: null, session, cwd: run.cwd, launch, conversationId: run.conversationId, message: run.message }, prompt).id;

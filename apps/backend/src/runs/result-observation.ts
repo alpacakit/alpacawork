@@ -93,7 +93,7 @@ export function readEnd(ended: { outcome: Outcome;
   // limit is alpacawork's own end, not the AI's.
   const agentFailed = ended.measured && outcome.state === 'failed' && (outcome.reason === 'exit' || outcome.reason === 'output') &&
     (ended.observed.failure !== undefined || ended.exit !== null && (ended.exit.code !== 0 || ended.exit.signal !== null));
-  const availability = agentFailed ? failureAvailability(ended.observed.failure) : undefined;
+  const availability = agentFailed ? failureAvailability(ended.observed.failure ?? ended.observed.runFailure) : undefined;
   // Without a whole-Run containment scope, post-exit cleanup cannot sweep processes a tool detached from the group.
   const processesSettled = ended.processCleanup === undefined || ended.processCleanup === 'contained' ||
     (ended.processCleanup === 'uncontained' && ended.observed.toolsUsed === false);

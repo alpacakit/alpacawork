@@ -1,3 +1,4 @@
+import { AGENT_ADAPTERS, type BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
 import { serviceDefinition } from '../apps/backend/test-dist/installation/setup.js';
 import { setupAgentName } from '../apps/backend/test-dist/installation/setup-output.js';
 import { serverText } from '../packages/i18n/dist/server.js';
@@ -106,7 +107,9 @@ test('public setup reports the running server\'s agent readiness', { skip: proce
   assert.equal(settings.detected.claude.status, 'ready');
   const text = serverText('en'), lines = out.transcript.split(/\r?\n/);
   const said = [text('server:setup.agents.ready', { names: setupAgentName('claude') }),
-    text('server:setup.agents.signIn', { name: setupAgentName('codex'), action: settings.availability.codex.nextAction })];
+    // The server also looks beside its Node.js, where a developer's own agents may be installed. Setup leaves out the bundled one.
+    ...Object.entries<{ status: string; nextAction: string | null }>({ ...settings.availability, ...settings.detected }).flatMap(([id, { status, nextAction }]) =>
+      status === 'signed_out' && AGENT_ADAPTERS[id as BuiltinAdapterId].command ? [text('server:setup.agents.signIn', { name: setupAgentName(id), action: nextAction })] : [])];
   // Every readiness line setup said: the ready list and each sign-in line, whatever agent they name.
   const ready = text('server:setup.agents.ready', { names: '' }), signIn = text('server:setup.agents.signIn', { name: '', action: '' });
   assert.deepEqual(lines.filter(line => line.startsWith(ready) || line.includes(signIn)), said);
