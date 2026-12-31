@@ -22,8 +22,8 @@ const underEdge = (bar: HTMLElement | null) => {
 /**
  * What scrolls (`children`, one element), under the first line of what it shows (HeadLine) with its `marks` at the end:
  * both stay in sight, and the marks stay where they are while what is shown changes. A panel with a heading of its own
- * takes the marks there and leaves the line where it is written, as does what has no `marks`. `column`: the width its
- * words stand in.
+ * takes the marks there and leaves the line where it is written, as does what has no `marks` at all; `marks` that draw
+ * nothing still keep the line in its bar. `column`: the width its words stand in.
  */
 export function HeadLined({ marks, column, children }: { marks?: ReactNode; column: string; children: ReactNode }) {
   const [place, setPlace] = useState<HTMLElement | null>(null);

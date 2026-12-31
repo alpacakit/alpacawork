@@ -336,6 +336,11 @@ test.describe("automation and change history tabs", () => {
     await whose.click();
     await expect(results).toHaveCount(1);
     expect(await length(page)).toBe(steps);
+    // A run that is not there still says whose it is, and leads to what is.
+    await page.goto(`${runtime.origin}/?agent=1&task=T111&view=${encodeURIComponent(`automation:${automation.id}/99`)}`);
+    await expect(shown.locator("[data-run-missing]")).toBeVisible();
+    await whose.click();
+    await expect(results).toHaveCount(1);
   });
 
   for (const phone of [false, true]) test(`a change opened by a link gives its list back where it is pressed again${phone ? " on a phone" : ""}`, async ({ page, runtime }) => {
