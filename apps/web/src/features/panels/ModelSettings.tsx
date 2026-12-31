@@ -861,8 +861,8 @@ export function ModelSettings({ project, actions, focus, request }: {
             <NativeSelect id={targetPick} variant="field" className="w-full min-w-0" value=""
               onChange={event => { select(available[Number(event.target.value)]!.target); fold(new Set([...folded].filter(id => id !== work))); }}>
               <option value="" disabled>{t('models.chooseTarget')}</option>
-              {available.map(({ target }, index) => <option key={index} value={index}>
-                {target.kind === 'folder' ? target.folder : [target.folder, target.check, checkText(target)].filter(Boolean).join(' › ')}
+              {available.map(({ target, text }, index) => <option key={index} value={index}>
+                {target.kind === 'folder' ? target.folder : [target.folder, target.check, text].filter(Boolean).join(' › ')}
               </option>)}
             </NativeSelect>
           </SettingRow>}
