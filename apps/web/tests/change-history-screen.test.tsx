@@ -197,7 +197,7 @@ const backToList = () => fireEvent.keyDown(document, { key: "Escape" });
 
 /** Opens a change from the list, going back to the list first when another is open. */
 function openChange(seq: number) {
-  if (document.querySelector("[data-change-marks]")) backToList();
+  if (document.querySelector("[data-head-marks]")) backToList();
   fireEvent.click(document.querySelector(`[data-change-line="${seq}"]`)!);
 }
 

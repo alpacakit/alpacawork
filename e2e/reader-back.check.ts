@@ -305,27 +305,35 @@ test.describe("automation and change history tabs", () => {
     const { automation: made } = await post("automation/new", { under: "P1", name: "Morning review", reason: "Synthetic setup", files: [{ path: "main.ts", source: `
       export const config = { on: { event: 'schedule', where: { cron: '0 18 * * 5' } }, limits: { perDay: 5 } };
       /** Summarize the weekly work. */
-      export const run = async () => ({ summary: 'Synthetic result' });` }] });
+      export const run = async () => ({ summary: 'Synthetic result', report: 'A line of the report.\\n\\n'.repeat(80) });` }] });
     const { automation } = await post("automation/enable", { automation: made.id, expectedHash: made.hash, reason: "Synthetic setup" });
     await post("automation/run/now", { automation: automation.id });
 
     await page.goto(`${runtime.origin}/?agent=1&task=T111&view=${encodeURIComponent(`automation:${automation.id}`)}`);
     const shown = page.locator("[data-automation-content]:visible");
     const results = shown.locator("[data-result-open]"), run = shown.locator('[data-run-page="1"]');
+    const whose = page.locator("[data-run-automation]:visible");
     await results.first().click();
     await expect(run).toContainText("Synthetic result");
+    // Its marks stay where they are while its report is read; a phone's heading may leave with the scroll.
+    if (!phone) {
+      const mark = page.locator('[data-run-step="up"]:visible'), place = await mark.boundingBox();
+      await shown.evaluate(node => { node.scrollTop = 600; });
+      await expect.poll(() => shown.evaluate(node => node.scrollTop)).toBe(600);
+      expect(await mark.boundingBox()).toEqual(place);
+    }
     await back(page).click();
     await expect(results).toHaveCount(1);
     await forward(page).click();
     await expect(run).toBeVisible();
     // From a run, its automation's name leads to all the results: the step it was opened from, where there is one.
-    await run.locator("[data-run-automation]").click();
+    await whose.click();
     await expect(results).toHaveCount(1);
     await expect(forward(page)).toBeEnabled();
     await page.goto(`${runtime.origin}/?agent=1&task=T111&view=${encodeURIComponent(`automation:${automation.id}/1`)}`);
     await expect(run).toBeVisible();
     const steps = await length(page);
-    await run.locator("[data-run-automation]").click();
+    await whose.click();
     await expect(results).toHaveCount(1);
     expect(await length(page)).toBe(steps);
   });

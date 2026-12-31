@@ -3,6 +3,7 @@ import { totalTokenCounters } from "@alpacawork/contract";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody, DisclosureRow } from "@/components/ui/disclosure";
+import { HeadLine } from "@/components/ui/head-line";
 import { Icon } from "@/components/ui/icon";
 import { LIST_GROUND, LIST_ROW, ROW_COVER } from "@/components/ui/list-row";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -55,10 +56,10 @@ function Folded({ name, note, open, onOpen, children, ...marks }: { name: string
   </section>;
 }
 
-/** What stands over one run: whose it is and which, when it ran and what came of it, then its title. `marked`: the marks of a run stand at the end of the first line. */
-function PageHead({ automation, title, marked, children }: { automation: Automation; title: string; marked: boolean; children: ReactNode }) {
-  return <div data-head-title data-run-page-head className={cn("mb-4 border-b border-line pt-3 pb-3", COLUMN.title)}>
-    <p className={cn("m-0 mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted tabular-nums", marked && "pe-[calc(4*var(--control)+--spacing(12))] narrow:pe-0")}>{children}</p>
+/** What stands over one run: whose it is and which, when it ran and what came of it, then its title. */
+function PageHead({ automation, title, children }: { automation: Automation; title: string; children: ReactNode }) {
+  return <div data-head-title data-run-page-head className={cn("mb-4 border-b border-line pb-3", COLUMN.title)}>
+    <HeadLine className="pt-3 pb-1.5"><p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted tabular-nums">{children}</p></HeadLine>
     <ReaderTitle id={automation.id} title={title} />
   </div>;
 }
@@ -239,13 +240,13 @@ function RunTimes({ runs, open, onOpen }: { runs: Result["runs"]; open: number; 
 
 const WAITING = <div className={COLUMN.body}><RegionSkeleton shape="text" /></div>;
 
-type PageProps = { automation: Automation; number: number; show: (view: AutomationView) => void; marked: boolean; onResults: () => void };
+type PageProps = { automation: Automation; number: number; show: (view: AutomationView) => void; /** Whether it says its own number. */ numbered: boolean; onResults: () => void };
 
 /**
  * One run whole, on one page: what came of it and what it waits for, what it changed and made, and its report. How it
  * went, and the runs that came to the same, are folded under them. `row`: the row the run stands in.
  */
-function RunPage({ automation, row, number, show, marked, onResults }: PageProps & { row: Result }) {
+function RunPage({ automation, row, number, show, numbered, onResults }: PageProps & { row: Result }) {
   const { t } = useTranslation("automations");
   const day = useDayWords(), stop = useRunStop();
   const read = useRunDetail(automation.id, number), detail = read.data;
@@ -271,11 +272,10 @@ function RunPage({ automation, row, number, show, marked, onResults }: PageProps
     </Folded>
   </>;
   return <div data-run-page={number}>
-    <PageHead automation={automation} title={title} marked={marked}>
+    <PageHead automation={automation} title={title}>
       {/* A long name is cut before anything after it goes to the next line. */}
       <Button variant="ref" data-run-automation className="min-w-0 max-w-max flex-[1_1_--spacing(16)]" title={automation.name} onClick={onResults}><span dir="auto" className="block truncate">{automation.name}</span></Button>
-      {/* A tab is named by the number already. */}
-      {!marked && <span data-run-number className="font-semibold text-ink">{t("runs.number", { number })}</span>}
+      {numbered && <span data-run-number className="font-semibold text-ink">{t("runs.number", { number })}</span>}
       <time dateTime={run.at}>{day(Date.parse(run.at))} {formatClock(run.at)}</time>
       <span data-automation-trial={run.kind === "trial" || undefined}>{t(run.kind === "trial" ? "runs.trialRun" : run.event.manual ? "runs.manual" : `filter.trigger.${run.event.kind}`)}</span>
       {triggerTask && <Button variant="ref" data-run-from onClick={() => followTask(triggerTask)}>{t("runs.from", { task: triggerTask })}</Button>}

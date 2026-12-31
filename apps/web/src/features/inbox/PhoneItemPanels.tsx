@@ -363,9 +363,12 @@ function KeptTabsButton({ face, tab, count }: { face: FaceDeskKind; tab: InboxTa
 function PanelTitle({ id, tab, describe, task }: {
   id: string; tab: InboxTab; describe: ReturnType<typeof useTabPresentation>; task: Task;
 }) {
+  const { t } = useTranslation("automations");
   const { name } = usePresentedTab(tab, describe), ofTask = useIsOfTask(tab);
   return <div data-panel-title className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-    <h2 id={id} title={name} className={standsInRow(tab) ? "sr-only" : undefined}>{name}</h2>
+    <h2 id={id} title={name} className={standsInRow(tab) ? "sr-only" : undefined}>
+      {/* The page of a run says whose it is itself. */}
+      {tab.kind === "automation" && tab.run !== undefined ? t("runs.number", { number: tab.run }) : name}</h2>
     {ofTask && <p data-phone-panel-task className="m-0 min-w-0 flex-1 basis-28 truncate text-xs text-muted"><TaskId id={task.id} className="tabular-nums" /> {task.title}</p>}
   </div>;
 }
