@@ -5,7 +5,6 @@ import { projectColorSchema, taskCreateShape } from "@alpacawork/contract";
 import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
 import { workspaceWriteBasis } from "@/data/connection";
 import { admitDirectIntent, checkDirectIntent } from "@/data/direct-write";
 import { useProjects, useWorkspaceInfo } from "@/data/queries";
@@ -23,12 +22,9 @@ import { FormField, useServerForm } from "@/features/forms/server-form";
 import { usePracticeProject } from "@/features/guide/practice";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
-import { ProjectOptions } from "./ProjectOptions";
+import { ParentProjectSelect, TOP } from "./ProjectOptions";
 import { SettingsBar, SettingsBody } from "./SettingsFrame";
 import { locationAbove } from "./ProjectSettings";
-
-/** The parent of a project at the top. */
-const TOP = "none";
 
 /** The dialog's fields as its draft keeps them: the name is the project Task's title. */
 const projectInput = z.object({ name: taskCreateShape.shape.title, color: projectColorSchema, cwd: taskCreateShape.shape.cwd,
@@ -101,10 +97,7 @@ export function CreateProject() {
           {(field) => <ProjectColorField id={field.id} labelledBy={`${field.id}-label`} name={form.watch("name")} value={field.value} onChange={field.onChange} />}
         </FormField>
         <FormField form={form} name="parent" id="project-parent" label={t("project.parent")}>
-          {(field) => <NativeSelect variant="field" {...field}>
-            <option value={TOP}>{t("forms:moveForm.top")}</option>
-            <ProjectOptions projects={projects} />
-          </NativeSelect>}
+          {(field) => <ParentProjectSelect projects={projects} {...field} />}
         </FormField>
         <FormField form={form} name="cwd" id="project-cwd" label={t("project.cwd")}
           hint={above ? t("project.locationInherits", { path: above }) : t("project.locationRoot")}>

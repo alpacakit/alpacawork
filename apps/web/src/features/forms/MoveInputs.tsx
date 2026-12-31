@@ -49,8 +49,8 @@ export function parentChoices(task: Task, index: TaskIndex): { id: string; label
 
 /**
  * Change parent: the task keeps its ID, folder and runs; only its
- * logical parent changes, within its project, and from then on its reports go to the new parent. A project Task does
- * not move.
+ * logical parent changes, within its project, and from then on its reports go to the new parent. A project
+ * is moved in its settings.
  * Running work is not stopped. The form holds the version it was opened on:
  * a change made elsewhere is shown (the parent then and now) and a move
  * against it is refused; the person's choice is kept and "Choose again from the latest state"

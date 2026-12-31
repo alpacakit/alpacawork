@@ -410,6 +410,7 @@
     },
     "within": "位于 {{title}} 下",
     "parentHint": "这个项目的上级项目。会沿用它的准则和设置。",
+    "parentTop": "顶层（无父项目）",
     "saved": "已保存项目"
   },
   "push": {

@@ -61,6 +61,25 @@ function assertCovered(tx: ControlTx, taskIds: readonly string[]): void {
     { reason: { kind: 'assign_responsible_first_task_with_children_or_work_under_way_has_one', tasks: String(uncovered.join(', ')) } });
 }
 
+/** A project stands at the top or under another project, made there or moved there. */
+function assertProjectParent(parent: ControlTask | null): void {
+  if (parent && parent.meta.kind !== 'project')
+    throw new Problem(PROBLEM_CODE.invalidInput, `A project's parent is a project; ${parent.id} is a task`, undefined,
+      { reason: { kind: 'project_s_parent_project_task', parent: String(parent.id) } });
+}
+
+/** The parent a move names (null: the top), once its kind and project fit the Task that moves. */
+function movedParent(snapshot: ControlSnapshot, tree: TaskTree, task: ControlTask, parentId: string | null): ControlTask | null {
+  const parent = parentId === null ? null : find(snapshot, parentId);
+  if (task.meta.kind === 'project') { assertProjectParent(parent); return parent; }
+  if (!parent) throw new Problem(PROBLEM_CODE.invalidInput, TASK_PARENT, undefined, { reason: { kind: 'task_needs_parent_project_or_task_project' } });
+  const project = tree.owningProject(task.id);
+  if (tree.owningProject(parent.id) !== project)
+    throw new Problem(PROBLEM_CODE.invalidInput, `${task.id} moves only within its project ${project}`, undefined,
+      { reason: { kind: 'moves_only_within_project', task: String(task.id), project: String(project) } });
+  return parent;
+}
+
 /** The mark belongs only to a Task immediately below a project. Reads deliberately accept old marks. */
 function markFits(parentKind: TaskKind, mark: boolean): void {
   if (mark && parentKind !== 'project')
@@ -144,9 +163,7 @@ export class ControlTaskCommands {
     if (parent) assertActive(parent);
     if (automationOrigin && parent?.meta.kind !== 'project')
       throw new Problem(PROBLEM_CODE.invalidInput, 'An automation creates tasks directly below its project');
-    if (kind === 'project' && parent && parent.meta.kind !== 'project')
-      throw new Problem(PROBLEM_CODE.invalidInput, `A project's parent is a project; ${parent.id} is a task`, undefined,
-        { reason: { kind: 'project_s_parent_project_task', parent: String(parent.id) } });
+    if (kind === 'project') assertProjectParent(parent);
     const depth = parent ? new TaskTree(writer.branch(writer.projectFor(parent.id))).depth(parent.id) + 1 : 1;
     if (depth > 32) throw new Problem(PROBLEM_CODE.tooDeep, 'Logical task depth exceeds 32 levels', undefined, { reason: { kind: 'logical_task_depth_exceeds_32_levels' } });
     if (kind === 'task') markFits(parent!.meta.kind, userRequested);
@@ -193,42 +210,38 @@ export class ControlTaskCommands {
     const createInput: CreateTasks = { parentId: input.project, userRequested: input.awaitReview, tasks: [{ title: input.title }] };
     return commands.createUnder(writer, tx, parent, createInput, commands.prepareCreate(createInput)).tasks[0]!;
   }
-  /** A task moves within its project, below a parent that keeps its responsible; a project does not move. */
+  /**
+   * A task moves within its project, below a parent that keeps its responsible. A project moves under another project or
+   * to the top, with everything below it; what it inherits is read along its new ancestors from then on.
+   */
   move(input: { id: string; parentId: string | null; expectedTaskHash: string }) {
-    return this.change(input.id, (writer, tx, snapshot) => {
+    return this.change(input.id, (_, tx, snapshot) => {
       const task = find(snapshot, input.id, input.expectedTaskHash); assertActive(task);
-      if (task.meta.kind === 'project') throw new Problem(PROBLEM_CODE.invalidInput, `${task.id} is a project; a project does not move`, undefined,
-        { reason: { kind: 'project_project_does_not_move', task: String(task.id) } });
-      if (input.parentId === null) throw new Problem(PROBLEM_CODE.invalidInput, TASK_PARENT, undefined, { reason: { kind: 'task_needs_parent_project_or_task_project' } });
-      const tree = new TaskTree(snapshot.tasks), project = tree.owningProject(task.id);
-      // The snapshot holds every project and this project's tasks, so a parent missing from it is another project's task.
-      const parent = snapshot.tasks.find(item => item.id === input.parentId);
-      if (!parent) writer.get(input.parentId);
-      if (!parent || tree.owningProject(parent.id) !== project)
-        throw new Problem(PROBLEM_CODE.invalidInput, `${task.id} moves only within its project ${project}`, undefined,
-          { reason: { kind: 'moves_only_within_project', task: String(task.id), project: String(project) } });
-      assertActive(parent);
-      if (parent.id === task.id) throw new Problem(PROBLEM_CODE.conflict, 'A task cannot parent itself', undefined, { reason: { kind: 'task_cannot_parent_itself' } });
-      if (task.meta.parentId === parent.id) return;
-      if (tree.descendants(task.id).some(child => child.id === parent.id))
+      const tree = new TaskTree(snapshot.tasks), parent = movedParent(snapshot, tree, task, input.parentId);
+      if (parent) assertActive(parent);
+      if (parent?.id === task.id) throw new Problem(PROBLEM_CODE.conflict, `A ${task.meta.kind} cannot parent itself`, undefined, { reason: { kind: 'task_cannot_parent_itself' } });
+      if (task.meta.parentId === (parent?.id ?? null)) return;
+      const below = tree.descendants(task.id);
+      if (parent && below.some(child => child.id === parent.id))
         throw new Problem(PROBLEM_CODE.conflict, 'Logical parent cycle', undefined, { reason: { kind: 'logical_parent_cycle' } });
-      const depth = tree.depth(parent.id) + 1;
+      const depth = parent ? tree.depth(parent.id) + 1 : 1;
       if (depth + tree.height(task.id) - 1 > 32)
         throw new Problem(PROBLEM_CODE.tooDeep, 'Logical task depth exceeds 32 levels', undefined, { reason: { kind: 'logical_task_depth_exceeds_32_levels' } });
-      const unmark = parent.meta.kind === 'task' && task.meta.userRequested;
+      const unmark = parent?.meta.kind === 'task' && task.meta.userRequested;
       if (unmark) mayRemoveMark(task);
-      markFits(parent.meta.kind, unmark ? false : task.meta.userRequested);
       const moved = this.record('moved', { formerAncestors: tree.ancestors(task.id).map(ancestor => ancestor.id) });
       this.transition.appendRecords(tx, task.id,
         [moved, ...(unmark ? [this.record('user_request_changed', { userRequested: false })] : [])], undefined,
-        { parentId: parent.id });
+        { parentId: parent?.id ?? null });
+      // Work, its dependencies and its questions stay inside one project, so a project that moves changes none of them.
+      if (!parent || task.meta.kind === 'project') return;
       assertDependencyAcyclic(tx.store.connection);
       if (parent.meta.kind === 'task') {
-        const responsible = tx.runs.responsiblePlacements(project, [parent.id])[0];
+        const responsible = tx.runs.responsiblePlacements(tree.owningProject(task.id), [parent.id])[0];
         if (this.actor.kind !== 'placement' || this.actor.placementId !== responsible?.id)
           returnsAt(tx, parent.id).notice('work_changed', parent.id, moved.id);
       }
-      expireInvalidDestinations(tx, [task.id, ...tree.descendants(task.id).map(child => child.id)], this.actor);
+      expireInvalidDestinations(tx, [task.id, ...below.map(child => child.id)], this.actor);
       assertCovered(tx, [parent.id]);
     }, input.parentId === null ? [] : [input.parentId]);
   }

@@ -222,7 +222,6 @@ const buildBusinessReasonOptions = () => [
   z.object({ kind: z.literal('task_needs_parent_project_or_task_project') }).strict(),
   z.object({ kind: z.literal('project_s_parent_project_task'), parent: z.string() }).strict(),
   z.object({ kind: z.literal('logical_task_depth_exceeds_32_levels') }).strict(),
-  z.object({ kind: z.literal('project_project_does_not_move'), task: z.string() }).strict(),
   z.object({ kind: z.literal('moves_only_within_project'), task: z.string(), project: z.string() }).strict(),
   z.object({ kind: z.literal('logical_parent_cycle') }).strict(),
   z.object({ kind: z.literal('tasks_below_still_at_work'), task: z.string(), working: z.string() }).strict(),

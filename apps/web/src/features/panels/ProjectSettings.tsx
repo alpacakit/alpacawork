@@ -14,12 +14,14 @@ import { Input } from "@/components/ui/input";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useSteadySend } from "@/data/send-wait";
 import { notify } from "@/lib/notify";
-import { DEFAULT_SCHEMA, MAX_PROJECT_ALIAS_LENGTH, SCOPED_SETTING_KEYS } from "@alpacawork/contract";
+import { DEFAULT_SCHEMA, MAX_PROJECT_ALIAS_LENGTH, SCOPED_SETTING_KEYS, type ResolvedScopedSettings } from "@alpacawork/contract";
 import { useFieldCatalog, useTaskSchema } from "@/data/fields";
 import { policyChanged as isPolicyChanged, type PolicyNotSaved } from "@/data/policies";
 import { useWorkspaceInfo } from "@/data/queries";
+import { useScopedSettings } from "@/data/scoped-settings";
 import type { WorkspaceInfo } from "@/data/types";
 import { Textarea } from "@/components/ui/textarea";
+import { projectWithin } from "@/domain/tasks";
 import { ProjectArchiveSection } from "@/features/archive/ProjectArchiveSection";
 import { FolderInput } from "@/features/forms/FolderInput";
 import { ProjectColorField } from "@/features/forms/ProjectColorField";
@@ -29,6 +31,7 @@ import { SettingsSaveError } from "./SettingsSaveError";
 import { SchemaFields } from "./SchemaFields";
 import { TabsContent } from "@/components/ui/tabs";
 import type { ProjectDialogTarget, ProjectTab } from "@/state/dialog-store";
+import { ParentProjectSelect, TOP } from "./ProjectOptions";
 import { InheritedPolicies, PolicyVersusAgentsMd } from "./PolicyContext";
 import { PolicyRow } from "./PolicyRow";
 import { PolicyEditor, useShowPolicyProblem } from "./PolicyEditor";
@@ -43,7 +46,7 @@ const APPROVAL = "automations.edit_approval";
 
 /**
  * A project's settings but its models, as one draft over three tabs. Basic, in the order it is read: name, summary,
- * colour, the project it is in (shown, not changed here), code location, its values, the fields its Tasks use, and
+ * colour, the project it is in, code location, its values, the fields its Tasks use, and
  * Archive project. Notifications and Behavior: what the project decides in place of the workspace's settings. The save
  * row stays below the scrolling content and names a value that keeps the draft from being saved, whichever tab holds it.
  */
@@ -57,13 +60,16 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
   const settingName = useScopedSettingName();
   const { checkKey, form, base, task, query, tasksSchema, scopedQuery, policiesQuery, pending, busy, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason, policyProblem, setPolicyProblem } = useProjectSave(project, { scoped: true, onSaved: () => void notify.success(t("project.saved")) });
   const { fields: views, query: catalog } = useFieldCatalog();
-  const above = useTaskSchema(project.parentId);
   const { isDirty, isSubmitting, submitCount, errors } = useFormState({ control: form.control });
   const dirty = isDirty, saving = isSubmitting || busy;
   const draftStatus = useDraftStatus();
   const discard = () => { form.reset(undefined, { keepErrors: form.blocked }); setReason(""); setPolicyProblem(null); };
   useSettingsDraft({ dirty, busy: isSubmitting || pending, tabs: PROJECT_DRAFT_TABS, discard });
   const draft = useWatch({ control: form.control }) as ProjectDraft;
+  // What it inherits is shown as the parent chosen passes it on, before the move is saved.
+  const parentId = draft.parent === undefined ? project.parentId : draft.parent === TOP ? null : draft.parent;
+  const moving = parentId !== project.parentId, placed = moving ? { ...project, parentId } : project;
+  const above = useTaskSchema(parentId), scopedAbove = useScopedSettings(parentId, moving);
   const steady = useSteadySend(writeDisabled, () => draft);
   const policyChanged = base !== null && isPolicyChanged(base.draft.policy, draft.policy ?? "");
   const approvalChanged = base !== null && draft.scoped !== undefined && draft.scoped[APPROVAL] !== base.draft.scoped[APPROVAL];
@@ -94,18 +100,17 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
         <SettingSection key={heading.id} {...heading} spaced><SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder></SettingSection>)}
     </div>;
 
-  const parent = projects.find(({ id }) => id === project.parentId);
-  const fields = draft.fields ?? [];
   const scoped = draft.scoped ?? base.draft.scoped;
   const unreadable = unreadableLimits(scoped);
-  const scopedRows = { resolved: scopedQuery.data?.settings ?? {}, projects, draft: scoped, saved: base.draft.scoped,
+  const scopedRows = { resolved: resolvedUnder(scopedQuery.data?.settings ?? {}, moving ? scopedAbove.data?.settings : undefined), projects, draft: scoped, saved: base.draft.scoped,
     onChange: (next: typeof scoped) => form.setValue("scoped", next, { shouldDirty: true }) };
   // A project at the top inherits the app's default fields; one inside another, what that project uses.
-  const inheritedFields = project.parentId === null ? [...DEFAULT_SCHEMA] : above.data?.fields;
-  const inheritedFrom = project.parentId !== null && above.data?.from ? projects.find(({ id }) => id === above.data!.from)?.title ?? above.data.from : null;
+  const inheritedFields = parentId === null ? [...DEFAULT_SCHEMA] : above.data?.fields;
+  const inheritedFrom = parentId !== null && above.data?.from ? projects.find(({ id }) => id === above.data!.from)?.title ?? above.data.from : null;
+  const fields = (draft.ownFields ? draft.fields : inheritedFields ?? draft.fields) ?? [];
   const issues = errors.root?.server || unconfirmed;
   const partNames = { title: t("project.name"), alias: t("project.alias"), summary: t("project.summary"), color: t("project.color"),
-    cwd: t("project.cwd"), policy: t("project.policy"), fields: t("settings.tabs.fields"), ownFields: t("settings.tabs.fields") };
+    parent: t("project.parent"), cwd: t("project.cwd"), policy: t("project.policy"), fields: t("settings.tabs.fields"), ownFields: t("settings.tabs.fields") };
   const differs = (now: unknown, was: unknown) => JSON.stringify(now) !== JSON.stringify(was);
   const changed = [...(Object.keys(partNames) as (keyof typeof partNames)[]).filter(part => differs(draft[part], base.draft[part])).map(part => partNames[part]),
     ...SCOPED_SETTING_KEYS.filter(key => differs(scoped[key], base.draft.scoped[key])).map(settingName)];
@@ -128,13 +133,14 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
           <ProjectColorField id="project-color" labelledBy="project-color-label" name={draft.title ?? project.title} value={draft.color}
             onChange={(color) => form.setValue("color", color, { shouldDirty: true })} />
         </SettingRow>
-        <SettingRow id="project-parent-shown" group label={t("project.parent")} hint={t("project.parentHint")} layout="field">
-          <span id="project-parent-shown" className="block text-muted [overflow-wrap:anywhere] [word-break:auto-phrase] @min-[32rem]/setting-list:text-end">
-            {parent ? t("project.named", { title: parent.title, id: parent.id }) : t("forms:moveForm.top")}</span>
+        <SettingRow id="project-parent" label={t("project.parent")} hint={t("project.parentHint")} layout="field">
+          <ParentProjectSelect id="project-parent" className="w-full read-only:text-ink" aria-describedby="project-parent-hint"
+            projects={projects.filter(({ id }) => !projectWithin(id, project.id, projects))} value={parentId ?? TOP}
+            onChange={({ target }) => form.setValue("parent", target.value, { shouldDirty: true })} />
         </SettingRow>
-        <ProjectLocationRow project={project} projects={projects} />
+        <ProjectLocationRow project={placed} projects={projects} />
       </SettingList>
-      <ProjectPolicySection row={{ opened: focus === "policy" }} project={project} projects={projects} problem={policyProblem} onProblemSettled={() => setPolicyProblem(null)} />
+      <ProjectPolicySection row={{ opened: focus === "policy" }} project={placed} projects={projects} problem={policyProblem} onProblemSettled={() => setPolicyProblem(null)} />
       {views ? <SchemaFields heading={fieldsHeading} fields={fields} own={draft.ownFields ?? false} saved={base.draft.ownFields ? base.draft.fields : null} views={views} inheritedFrom={inheritedFrom}
         inherited={inheritedFields}
         onChange={(next, own) => { form.setValue("fields", next, { shouldDirty: true }); form.setValue("ownFields", own, { shouldDirty: true }); }} />
@@ -163,6 +169,15 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
       </SettingsActions>
     </div>, actions)}
   </FormProvider>;
+}
+
+/** A project's settings with what each inherits taken from `above`, the settings of a parent it is not saved in yet. */
+function resolvedUnder(settings: Partial<ResolvedScopedSettings>, above: Partial<ResolvedScopedSettings> | undefined): Partial<ResolvedScopedSettings> {
+  if (!above) return settings;
+  return Object.fromEntries(SCOPED_SETTING_KEYS.flatMap(key => {
+    const own = settings[key], from = above[key];
+    return own ? [[key, from ? { ...own, inherited: { value: from.effective, source: from.source } } : own]] : [];
+  }));
 }
 
 /**
