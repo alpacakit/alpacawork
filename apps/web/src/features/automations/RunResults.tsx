@@ -166,11 +166,15 @@ export function RunResults({ read, names, empty, isActive, onOpen }: {
 }
 
 /** Narrows what is under it by what came of the runs. With `counts`, only what would show something else is offered. */
-export function ResultFilters({ counts, value, onChange, height }: { counts?: Record<ResultFilter, number> | null; value: ResultFilter; onChange: (value: ResultFilter) => void; height?: "control" }) {
+export function ResultFilters({ counts, value, onChange, height, track }: {
+  counts?: Record<ResultFilter, number> | null; value: ResultFilter; onChange: (value: ResultFilter) => void; height?: "control";
+  /** In a sunk track, where it stands right under tabs that say where you are. */
+  track?: boolean;
+}) {
   const { t, i18n } = useTranslation("automations");
   const offered = counts === undefined ? resultFilters : offeredFilters(counts, value);
   if (!offered.length) return null;
-  return <Seg height={height} label={t("filter.stage.result")} value={value} onChange={onChange}
+  return <Seg track={track} height={height} className={track ? "flex-nowrap [&>button]:flex-initial" : undefined} label={t("filter.stage.result")} value={value} onChange={onChange}
     items={offered.map(filter => [filter, t(`filter.result.${filter}`), counts?.[filter].toLocaleString(i18n.language)] as const)} />;
 }
 

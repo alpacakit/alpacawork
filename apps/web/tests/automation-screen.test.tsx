@@ -638,7 +638,13 @@ test("approvalChoices includes the inherited source and effective value for glob
   expect(fallback[0]![1]).toContain(auto);
 });
 
-test("edit approval row is a single select that names its inherited source, asks for a reason, and locks controls while saving", async () => {
+/** Chooses in the menu of the row "Switching to new versions". */
+function pickApproval(value: string) {
+  fireEvent.click(document.querySelector("[data-automation-approval] [data-setting-choice]")!);
+  fireEvent.click(document.querySelector(`[data-setting-pick="${value}"]`)!);
+}
+
+test("the edit approval row is one menu that names its inherited source, asks for a reason, and locks controls while saving", async () => {
   const live = version({ digest: "sha256:" + "1".repeat(64) });
   const latest = version({ digest: "sha256:" + "2".repeat(64) });
   const waiting = automation({ id: "A30", name: "Edits", enabled: true, live, latest, awaitingEnable: true,
@@ -656,17 +662,17 @@ test("edit approval row is a single select that names its inherited source, asks
   const section = () => document.querySelector<HTMLElement>("[data-automation-approval]")!;
   expect(section().getAttribute("data-edit-approval")).toBe("manual");
   expect(section().getAttribute("data-edit-approval-setting")).toBe("inherit");
-  expect(section().querySelector("button:not([data-automation-approval-help])")).toBeNull();
-  const select = section().querySelector<HTMLSelectElement>("select")!;
-  expect(select.value).toBe("inherit");
-  expect(select.selectedOptions[0]?.textContent).toMatch(/global/i);
-  expect(select.selectedOptions[0]?.textContent).toContain(i18n.getFixedT("en", "automations")("approval.manual"));
+  expect(section().querySelectorAll("button")).toHaveLength(1);
+  const choice = section().querySelector<HTMLButtonElement>("[data-setting-choice]")!;
+  expect(choice.dataset.settingChoice).toBe("inherit");
+  expect(choice.textContent).toMatch(/global/i);
+  expect(choice.textContent).toContain(i18n.getFixedT("en", "automations")("approval.manual"));
   const sent: { path: string; body?: unknown }[] = [];
   vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
     sent.push({ path, body });
     return new Promise(() => {});
   });
-  fireEvent.change(select, { target: { value: "auto" } });
+  pickApproval("auto");
   const dialog = await waitFor(() => {
     const el = document.querySelector<HTMLElement>('[data-automation-approval-confirm="auto"]');
     expect(el).not.toBeNull();
@@ -680,7 +686,7 @@ test("edit approval row is a single select that names its inherited source, asks
   await waitFor(() => expect(sent.find(call => call.path.includes("automation/approval/set"))?.body)
     .toEqual({ automation: "A30", expectedHash: waiting.hash, approval: "auto", reason: "Skip routine edits" }));
   await waitFor(() => {
-    expect(section().querySelector<HTMLSelectElement>("select")!.disabled).toBe(true);
+    expect(section().querySelector<HTMLButtonElement>("[data-setting-choice]")!.disabled).toBe(true);
     expect(document.querySelector<HTMLButtonElement>('[data-automation-band="awaiting"] [data-automation-band-act]')!.disabled).toBe(true);
     expect(document.querySelector<HTMLInputElement>("[data-automation-always] input[type='checkbox']")!.disabled).toBe(true);
   });
@@ -732,7 +738,7 @@ test("changing the approval row clears a checked always-skip box after confirmin
   const checkbox = () => document.querySelector<HTMLInputElement>("[data-automation-always] input[type='checkbox']")!;
   fireEvent.click(checkbox());
   expect(checkbox().checked).toBe(true);
-  fireEvent.change(document.querySelector<HTMLSelectElement>("[data-automation-approval] select")!, { target: { value: "manual" } });
+  pickApproval("manual");
   const dialog = await waitFor(() => {
     const el = document.querySelector<HTMLElement>('[data-automation-approval-confirm="manual"]');
     expect(el).not.toBeNull();
