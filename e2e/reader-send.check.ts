@@ -218,18 +218,15 @@ test('answer spacing in History keeps the question and its choices anchored to t
   await page.setViewportSize({ width: 390, height: 844 });
   const description = 'Check the proposed change.';
   const task = await prepare(page, runtime, { count: 2, description });
-  const report = reader(page).getByText(description, { exact: true });
-  const question = reader(page).locator('[data-question="1"]');
-  // New entries may move the entire report. Compare the parts that stay inside it.
-  const positions = async () => {
-    const top = (await report.boundingBox())!.y;
-    const ask = (await question.locator('h3').boundingBox())!;
-    const choice = (await question.getByText('Option1 Send current input', { exact: true }).locator('..').boundingBox())!;
-    const next = (await reader(page).getByRole('heading', { name: 'Additional review' }).boundingBox())!;
-    const other = (await question.getByText('Option2 Decide later', { exact: true }).locator('..').boundingBox())!;
-    return { offsets: [ask, choice, next].map(box => Math.round(box.y - top)), height: choice.height,
-      chosenWidth: choice.width, otherWidth: other.width };
-  };
+  // New entries may move the entire report, while this reads it too: compare the parts that stay inside it, in one frame.
+  const positions = () => reader(page).evaluate((area, description) => {
+    const box = (text: string) => [...area.querySelectorAll('[data-report-key] *')].find(each => !each.children.length && each.textContent === text)!;
+    const top = box(description).getBoundingClientRect().top;
+    const [choice, other] = ['Option1 Send current input', 'Option2 Decide later'].map(name => box(name).parentElement!.getBoundingClientRect());
+    const [ask, next] = ['Which option', 'Additional review'].map(name => box(name).getBoundingClientRect());
+    return { offsets: [ask!, choice!, next!].map(each => Math.round(each.top - top)), height: choice!.height,
+      chosenWidth: choice!.width, otherWidth: other!.width };
+  }, description);
   await settleMotion(page, reader(page));
   const { chosenWidth, ...waiting } = await positions();
   const { questions } = await (await page.request.get(runtime.origin + '/api/task/view?task=' + task.id)).json();
@@ -239,6 +236,51 @@ test('answer spacing in History keeps the question and its choices anchored to t
   const { chosenWidth: answeredWidth, ...answered } = await positions();
   expect(answeredWidth).toBeGreaterThan(chosenWidth);
   expect(answered).toEqual(waiting);
+});
+
+test.describe('an answer sent from its card', () => {
+  test.use({ autoSwipe: false });
+  test('keeps its check and place from the send until the question closes, when the Task is read late', async ({ page, runtime }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await prepare(page, runtime, { count: 2, acting: true, choicesInView: true });
+    const question = reader(page).locator('[data-question="1"]');
+    await question.getByRole('button', { name: /^Option1/ }).click();
+    await reader(page).locator('[data-question="2"]').getByRole('button', { name: /^Option1/ }).click();
+    await launch(page);
+    const held = gate();
+    await page.route(url => url.pathname === '/api/task/view', async route => { await held.wait; await route.continue(); });
+    // Each frame's look of the first question, kept when it differs from the frame before.
+    await reader(page).evaluate(area => {
+      const seen: { closed: boolean; checked: boolean; look: string }[] = [];
+      Object.assign(window, { answerLooks: seen });
+      const look = () => {
+        const one = area.querySelector('[data-question="1"]'), two = area.querySelector('[data-question="2"]');
+        if (one && two) {
+          const top = one.getBoundingClientRect().top;
+          const boxes = [...one.querySelector('[role=group]')!.children].map(each => each.firstElementChild!);
+          const next = { closed: !!one.closest('[data-closed-question]'), checked: !!boxes[0]!.querySelector('.sr-only'),
+            look: JSON.stringify([...boxes, two].map(each => { const box = each.getBoundingClientRect(); return [Math.round(box.width), Math.round(box.top - top)]; })) };
+          if (JSON.stringify(next) !== JSON.stringify(seen.at(-1))) seen.push(next);
+        }
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await card(page).locator('[data-ask-send]').click();
+    await expect.poll(async () => (await (await page.request.get(runtime.origin + '/api/coordinator')).json()).conversation.turns.at(-1)?.result?.writes.length ?? 0,
+      { timeout: 30_000 }).toBeGreaterThan(0);
+    // The page has the result, and still draws the question open.
+    await expect(page.locator('[data-coordinator-turn]').last()).toContainText('"ok":true');
+    await expect(reader(page).locator('[data-waiting-report-actions]')).toBeVisible();
+    held.release();
+    await expect(reader(page).locator('[data-closed-question]')).toBeVisible();
+    await settleMotion(page, reader(page));
+    const looks = await page.evaluate(() => (window as unknown as { answerLooks: { closed: boolean; checked: boolean; look: string }[] }).answerLooks);
+    const given = looks.slice(looks.findIndex(each => each.checked));
+    expect(given.map(each => each.checked)).not.toContain(false);
+    expect([...new Set(given.map(each => each.look))]).toHaveLength(1);
+    expect(given.at(-1)!.closed).toBe(true);
+  });
 });
 
 /** An answered question of the open Task, long enough to read down, over `older` reports, and where History stands on it. */

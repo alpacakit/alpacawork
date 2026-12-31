@@ -8,7 +8,7 @@ import { aiRowSchema } from './ai-stack.js';
 import { launchArgumentValuesSchema } from './agent-settings.js';
 import { runAvailabilitySchema, runFailureSchema } from './run-failure.js';
 import { recordedProblemSchema } from './problem.js';
-import { taskLogSchema } from '@alpacawork/raw/task-log-schema';
+import { answerPartsSchema, taskLogSchema } from '@alpacawork/raw/task-log-schema';
 import { digestSchema, logIdSchema, projectIdSchema, runIdSchema, taskIdSchema } from './fields.js';
 import { changeReferenceSchema } from './change-reference.js';
 import { answerFileSchema } from './coordinator-files.js';
@@ -173,7 +173,9 @@ export const coordinatorResultSchema = z.object({
   writes: z.array(z.object({ task: taskIdSchema, record: logIdSchema, kind: taskLogSchema.shape.kind,
     toState: taskLogSchema.shape.toState, question: logIdSchema.optional(), runId: runIdSchema.optional(),
     /** What the Task was told by this record: a Request's body or an answer's words. Absent on any other record. */
-    words: z.string().min(1).optional() }).strict()),
+    words: z.string().min(1).optional(),
+    /** What an answer chose for each of its question's items, as read when it came. */
+    parts: answerPartsSchema.shape.items.optional() }).strict()),
   refused: z.array(recordedProblemSchema.extend({ task: taskIdSchema })),
   automations: z.array(automationMessageChangeSchema),
   changes: z.array(coordinatorChangeSchema).min(1).optional(),

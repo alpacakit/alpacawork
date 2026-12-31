@@ -377,6 +377,9 @@ test('answering a question via screen Run token or outside coordinator quote doe
   // Screen coordinator with only ALPACAWORK_COORDINATOR_TOKEN (no provider session env), omitting --source-request
   // and explicitly linking the message via coordinator message set.
   await answerQuestion(first, 'screen-answer.txt', '1-Option A', head.env);
+  assert.deepEqual(control(w.root, db => resultsOf(db, [head.requestId])).get(head.requestId)!.writes
+    .map(({ kind, question, parts }) => ({ kind, question, parts })), [{ kind: 'answered', question: first.question,
+    parts: [{ n: 1, kind: 'unmatched', words: true }] }], 'an answer brings what was read of each item');
   await call(url, ['coordinator', 'message', 'set', '--message', head.requestId, '--tasks', first.task], head.env);
   w.end(head, 'succeeded', 'Answered the question.');
 

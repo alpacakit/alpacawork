@@ -105,6 +105,7 @@ export function resultsOf(db: DatabaseSync, requestIds: readonly string[], settl
     results.get(String(row.request_id))!.writes.push({ task: String(row.task), record: event.id,
       kind: event.kind as Write['kind'], toState: event.toState, ...typeof row.words === 'string' && row.words.trim() ? { words: row.words } : {},
       ...(event.kind === 'answered' && event.questionId || event.answers) ? { question: event.questionId ?? event.answers } : {},
+      ...event.answerParts ? { parts: event.answerParts.items } : {},
       ...event.kind === 'review_approved' && event.runId ? { runId: event.runId } : {} });
   }
   if (!settled.length) return results;

@@ -16,7 +16,7 @@ import { badged, observed } from '../src/features/coordinator/editor/lifecycle';
 import { availableInput, inputDraftFiles, canTakeBack, begin, cancelOutgoing, cancelUnsent, freeze, holds, holdsReaderTurn, awaitsReaderResult, observeReaderTurns, nextDelivery, outgoing, outgoingKey, reconcileOutbox, refuse, restoreReaderDraft, parkedReaderDraft, returnReaderSubmission, takeBack, useOutbox } from "../src/features/coordinator/editor/outbox";
 import { draftKey, readDrafts, updateDraft, useDraftStore } from "../src/features/forms/draft-store";
 import { answersIn, automationIn, choiceAnswer, draftDocument, emptyDocument, markReaderOperation, textDocument, toggleAnswer } from "../src/features/coordinator/editor/document";
-import { decideOf } from "../src/domain/questions";
+import { decideOf, offeredChoices } from "../src/domain/questions";
 import { api } from "../src/data/resources";
 import { useConversation } from "../src/features/coordinator/coordinator";
 import { ShownConversationProvider, useShownConversation } from "../src/features/coordinator/shown";
@@ -778,6 +778,26 @@ test("a question's choices wait only until serve admits the message sent on its 
  await waitFor(()=>expect(choice().disabled).toBe(false));
  // Meanwhile the choice given is marked as the answer.
  expect(choice().textContent).toContain(i18n.t('reader:answer.chosen'));
+});
+
+test.each([['answered it', true], ['asked back without answering it', false]])("once the coordinator's work ends, a question still drawn open keeps its given choice marked only if the message %s", (_, answers) => {
+ const data=screenData(tree({tasks:[taskFixture({id:'T1',state:'doing',ball:userBall('question','Q1',at,{questionId:'Q1'})})],
+  questions:[questionFixture({id:'Q1',decide:[decideItem('Storage location',[['OptionA','Local'],['OptionB','Shared']]),decideItem('Color',[['Blue']])]})]}));
+ const id=setup(), task=data.tasks[0]!, [first,second]=decideOf(task.questions[0]!.decide);
+ const other=offeredChoices(second!,{stop:'Stop',other:'Other'}).at(-1)!;
+ const doc=[choiceAnswer(task,'Q1',first!,first!.choices[1]!),choiceAnswer(task,'Q1',second!,other)].reduce((doc,answer)=>toggleAnswer(doc,task,answer),emptyDocument());
+ freeze(root,fixed(),{...values('sent',id),doc:JSON.stringify(doc)},{from:key},[{...binding,turn:readerTurn(task).turn}]);
+ const { container }=render(<TestWorkspace data={data}><WaitingReportActions task={task} question="Q1" onFollow={() => {}} /></TestWorkspace>);
+ const marked=()=>[...container.querySelectorAll('[role=group] button')].filter(each=>each.textContent!.includes(i18n.t('reader:answer.chosen'))).map(each=>each.textContent!.replace(i18n.t('reader:answer.chosen'),''));
+ const given=['OptionB',i18n.t('reader:answer.other')];
+ expect(marked()).toEqual(given);
+ // The result reaches this page before the Task is read again: the question still stands open.
+ const writes=answers?[{task:'T1',record:'L1',kind:'answered',question:'Q1',toState:null,words:'They chose the shared one',
+  parts:[{n:1,kind:'choice',choice:2,recommended:false,words:false},{n:2,kind:'other',words:true}]}]:[];
+ const next=conv(cid,[{...sentTurn(id,'sent','succeeded'),result:{writes,refused:[],automations:[]}}]);
+ act(()=>{setConversationState({conversation:next});reconcileOutbox(next,root,null);});
+ expect(outgoing(useDraftStore.getState().entries,root)).toEqual([]);
+ expect(marked()).toEqual(answers?given:[]);
 });
 
 test("a choice can be changed while the message can still be taken back, and keeps its place when it is", async () => {

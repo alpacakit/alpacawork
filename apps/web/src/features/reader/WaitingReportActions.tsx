@@ -2,7 +2,7 @@ import { createContext, useContext, useMemo, type MouseEvent, type ReactNode } f
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import type { TaskDetail } from "@/data/types";
-import { decideOf, isOther, isStop, offeredChoices, readAnswerTo, type Choice, type Question } from "@/domain/questions";
+import { decideOf, isOther, isStop, offeredChoices, picksIn, readAnswerTo, type Choice, type Question } from "@/domain/questions";
 import type { RowAnswer } from "@/domain/history-rows";
 import { cn } from "@/lib/utils";
 import { Icon } from "@/components/ui/icon";
@@ -22,6 +22,8 @@ import { useWorkspaceInfo } from '@/data/queries';
 import { useDraftStore } from '@/features/forms/draft-store';
 import { outgoing } from '@/features/coordinator/editor/outbox';
 import { localFlag } from '@/features/coordinator/sent-mark';
+import { useConversation } from '@/features/coordinator/coordinator';
+import { writesOf } from '@/features/coordinator/handoff';
 import { useUnknownAnswer } from '@/features/coordinator/shown';
 import { LocalOutcome } from '@/features/coordinator/LocalOutcome';
 
@@ -53,12 +55,17 @@ function useWaitingAnswer(task: TaskDetail, question: string | null) {
   const selected = useInputDraftSelector(draftKey, (_, doc) => new Map(asked
     ? answersIn(doc(), task.id).filter(each => each.question === asked.id).map(each => [each.n, each.answer])
     : []));
-  // Sent, an answer leaves the input before the question closes: until then the card says which one was given.
+  // Sent, an answer leaves the input before the question closes: until then the card says which one was given. This
+  // device's request says it until its result comes; from then the result's answer to this question does, as the Task
+  // may be read later than the conversation. A result that did not answer it leaves the question waiting again.
   const root = useWorkspaceInfo(info => info.root);
   const sent = useDraftStore(useShallow(state => new Map(asked
     ? outgoing(state.entries, root).filter(item => localFlag(item) === 'on').flatMap(item => answersIn(item.doc, task.id))
       .filter(each => each.question === asked.id).map(each => [each.n, each.answer])
     : [])));
+  const recorded = useConversation(view => asked ? view.conversation?.turns.flatMap(writesOf)
+    .find(write => write.kind === 'answered' && write.question === asked.id)?.parts : undefined);
+  const given = useMemo(() => asked && recorded ? picksIn(asked.questions, recorded) : sent, [asked, recorded, sent]);
   // A choice only puts an answer in the input: it waits for the last message only once that can no longer be taken back.
   const unadmitted = useReaderChoiceHeld(task.id);
   // Those waits are short in ordinary use, so the choices dim only when one lasts; a press in one toggles once it ends,
@@ -85,10 +92,10 @@ function useWaitingAnswer(task: TaskDetail, question: string | null) {
   const keepFocus = (event: MouseEvent) => event.preventDefault();
   const renderChoice = (question: Question, choice: Choice, onFollow: (id: string) => void, gallery?: ReadGallery, galleryReportKey?: string) => {
     // An answer put back in the input after one was sent waits again.
-    const given = selected.has(question.n) ? undefined : sent.get(question.n);
+    const shownAnswer = selected.has(question.n) ? undefined : given.get(question.n);
     return <ChoiceItem key={choice.answer} task={task} onFollow={onFollow}
       question={question} choice={choice} selected={selected.get(question.n) === choice.answer} className={cn(CHOICE_BOX, "h-auto bg-surface")}
-      sent={given === choice.answer} answered={given !== undefined}
+      sent={shownAnswer === choice.answer} answered={shownAnswer !== undefined}
       gallery={gallery} galleryReportKey={galleryReportKey}
       recommendedWord={t("brief.recommended")} stopMarkWord={t("answer.stopMark")} chosenWord={t("answer.chosen")}
       press={{ disabled, onMouseDown: keepFocus, onClick: answer(question, choice) }} />;

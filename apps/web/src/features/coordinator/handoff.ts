@@ -50,7 +50,8 @@ export function handoffs(turns: readonly CoordinatorTurn[], joined: ReadonlyMap<
 
 /** Of all a message did to one Task, its slip says the first of these. */
 const RANK = ["answer", "request", "created", "changed"];
-const writesOf = (turn: CoordinatorTurn) => turn.result?.writes ?? turn.written ?? [];
+/** What a message's writes left, from while its Run is at work. */
+export const writesOf = (turn: CoordinatorTurn) => turn.result?.writes ?? turn.written ?? [];
 
 function handoffOf(turn: CoordinatorTurn, joined: readonly CoordinatorTurn[], reachedLater: ReadonlySet<string>): Handoff {
   const messages = [turn, ...joined], answered = turn.status === "succeeded" && !!turn.result;
