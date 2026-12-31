@@ -19,7 +19,7 @@ export function useGivenUp(line: RefObject<HTMLElement | null>, most: number, sa
     read.current = () => {
       const box = line.current, room = box?.clientWidth;
       if (!box || !room || !most) return;
-      const over = Math.max(0, ...[...box.querySelectorAll(".truncate")].map(each => each.scrollWidth - each.clientWidth));
+      const over = Math.max(0, ...[...box.querySelectorAll(".truncate, .cap-truncate")].map(each => each.scrollWidth - each.clientWidth));
       if (over > 0 && asked.length < most) setKept({ said, asked: [...asked, room + over] });
       else if (asked.length > 0 && room >= asked.at(-1)!) setKept({ said, asked: asked.slice(0, -1) });
     };

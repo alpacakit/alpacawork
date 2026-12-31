@@ -24,7 +24,7 @@ export function CopyButton({ clip, label, words = false, className, onResult }: 
     className={cn(words ? "shrink-0 text-muted hover:text-ink active:bg-press narrow:min-h-11" : "text-muted hover:text-ink", className)}
     onClick={copy}>
     <CopyMark copied={copied} />
-    {words && <span>{name}</span>}
+    {words && name}
   </Button>;
 }
 

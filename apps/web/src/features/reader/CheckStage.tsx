@@ -2,6 +2,7 @@ import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath, type TaskChecklistTimeline, type TaskChecklistView } from "@alpacawork/contract";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
+import { Words } from "@/components/ui/words";
 import { Icon } from "@/components/ui/icon";
 import { NewsList } from "@/components/ui/news-list";
 import { ReadFailure, useReadAppearance, useTabWaited } from "@/components/ui/loadable";
@@ -218,8 +219,8 @@ export function CheckStage({
                 className={cn("touch-target-y", OPEN_TINT)}
               >
                 <Icon name="history" className="size-3.5" />
-                <span>{t("entries.history")}</span>
-                <span className="tabular-nums text-muted">{verdicts.length}</span>
+                {t("entries.history")}
+                <Words className="tabular-nums text-muted">{verdicts.length}</Words>
               </Button>
             )}
             {gear}
@@ -414,10 +415,8 @@ export function CheckStage({
                             onClick={() => selectSubject({ verdict: activeEntry.verdict.seq, index: idx })}
                             className="touch-target-y max-w-full"
                           >
-                            <span className="min-w-0 truncate font-medium">{subj.name}</span>
-                            <span className="shrink-0 tabular-nums text-muted">
-                              {t("deliverable.version", { n: subj.version })}
-                            </span>
+                            <Words cut className="font-medium">{subj.name}</Words>
+                            <Words className="shrink-0 tabular-nums text-muted">{t("deliverable.version", { n: subj.version })}</Words>
                           </Button>
                         ))}
                       </div>

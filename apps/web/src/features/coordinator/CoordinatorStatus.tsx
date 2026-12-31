@@ -71,7 +71,7 @@ export function CoordinatorSetup({ className }: { className: string }) {
   return <Button type="button" title={t("coordinatorCard.ai.none")}
     className={cn("flex-none gap-1 px-3", className)} onClick={openCoordinatorAiSettings}>
     <Icon name="caution" className="size-4 flex-none" />
-    <span className="cap-box">{t("coordinatorCard.ai.setUp")}</span>
+    {t("coordinatorCard.ai.setUp")}
   </Button>;
 }
 

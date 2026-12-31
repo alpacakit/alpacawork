@@ -3,6 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { Words } from "@/components/ui/words";
 import { isComposingKey } from "@/components/ui/composing";
 import { Dialog, DialogBody, DialogContent, DialogHeading } from "@/components/ui/dialog";
 import { FieldError } from "@/components/ui/field";
@@ -60,7 +61,7 @@ export function ChangeGroupSettings({ groups, first, focusExclusions, onClose }:
             <div role="group" aria-label={t("group.pick")} className="flex flex-wrap gap-1 border-b border-line pb-3">
               {groups.map((each) => <Button key={each.id} type="button" variant="quiet" size="note" data-change-group-pick={each.id}
                 aria-pressed={each === group} onClick={() => setPicked(each.id)} className="max-w-full">
-                <span className="truncate">{groupName(t, each)}</span>
+                <Words cut>{groupName(t, each)}</Words>
               </Button>)}
               <Button type="button" variant="quiet" size="note" data-change-group-add disabled={edit.isPending} onClick={() => void create()}>
                 <Icon name="plus" className="size-3.5" />{t("group.add")}

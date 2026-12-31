@@ -189,7 +189,8 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
 
           {beside ? <>
             <div className="flex items-start gap-2">
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
+              {/* As high as the mark at its end, so a lower choice stands on the mark's centre line. */}
+              <div className="flex min-h-(--control) min-w-0 flex-wrap items-center gap-2">
                 {beside.choice}{viewFilter}{!task && dayFilter}
               </div>
               {wholeHistory && <span className="ms-auto flex flex-none items-center empty:hidden"><HeadAction>{wholeHistory}</HeadAction></span>}

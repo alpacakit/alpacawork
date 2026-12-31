@@ -2,6 +2,7 @@ import { useId, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { Words } from "@/components/ui/words";
 import { CopyButton } from "@/components/ui/copy-button";
 import { DisclosureBody, DisclosureChevron, InlineDisclosureMark } from "@/components/ui/disclosure";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -270,8 +271,8 @@ function AgentRow({ row, on, pending, onChange, onRecheck, rechecking }: {
     </label>}
     {row.status === "signedOut" && <Button variant="outline" asChild={pending} className={cn(signInButton, pending && "invisible")}
       aria-expanded={pending ? undefined : how} onClick={pending ? undefined : () => setHow(open => !open)}>
-      {pending ? <span aria-hidden>{t("agents.enable")}<DisclosureChevron open={false} /></span>
-        : <>{t("agents.enable")}<DisclosureChevron open={how} /></>}
+      {pending ? <span aria-hidden><Words>{t("agents.enable")}</Words><DisclosureChevron open={false} /></span>
+        : <><Words>{t("agents.enable")}</Words><DisclosureChevron open={how} /></>}
     </Button>}
     {/* The rows of this grid have no gap of their own, so folded it takes no room. */}
     {!pending && !ready && <DisclosureBody open={how} release className="col-[2/-1]"><div className="mt-1 rounded-control bg-well px-4 py-3 text-sm text-muted">

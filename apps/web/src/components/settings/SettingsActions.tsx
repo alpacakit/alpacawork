@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { FieldHint } from "@/components/ui/field";
+import { Words } from "@/components/ui/words";
 import { useOfflineShown } from "@/data/reach";
 
 /** What the save row names before it counts the rest: this many changed parts, in about this many letters. */
@@ -34,10 +35,10 @@ export function SettingsActions({ status, issues, children }: {
   children: ReactNode;
 }) {
   const { t } = useTranslation("panels");
-  const offline = useOfflineShown();
+  const offline = useOfflineShown(), said = offline ? t("settings.status.offline") : status;
   return <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
     {issues && <div className="max-h-[23dvh] w-full space-y-2 overflow-y-auto">{issues}</div>}
-    <FieldHint role="status" className="my-0 min-w-0 flex-1 basis-28">{offline ? t("settings.status.offline") : status}</FieldHint>
+    <FieldHint role="status" className="my-0 min-w-0 flex-1 basis-28">{typeof said === "string" ? <Words className="block">{said}</Words> : said}</FieldHint>
     <div className="ms-auto flex max-w-full flex-wrap justify-end gap-2">{children}</div>
   </div>;
 }

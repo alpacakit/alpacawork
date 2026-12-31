@@ -3,6 +3,7 @@ import type { deliverableItemChanges } from "@alpacawork/contract";
 import type { z } from "zod";
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
+import { Words } from "@/components/ui/words";
 import { Icon } from "@/components/ui/icon";
 import { Popup } from "@/components/ui/popup";
 import { SearchInput } from "@/components/ui/search-input";
@@ -123,11 +124,11 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
           onClick={() => pick(option.label)}
           className="focus-inset w-full justify-start px-2 text-left whitespace-normal narrow:min-h-11"
         >
-          <span className="min-w-0 flex-1 break-words">{option.label}</span>
+          <Words className="min-w-0 flex-1 break-words">{option.label}</Words>
           {mark && (
             <span data-deliverable-item-mark={mark} className="inline-flex flex-none items-center gap-1 whitespace-nowrap text-micro text-muted">
               <PartMark mark={mark} />
-              {t(MARK_WORD[mark])}
+              <Words>{t(MARK_WORD[mark])}</Words>
             </span>
           )}
         </Button>
@@ -217,9 +218,9 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
         onClick={() => setOpen(previous => !previous)}
         className="focus-inset touch-target-y min-w-0 flex-1 justify-start px-2 text-left"
       >
-        <span className="min-w-0 flex-1 truncate font-medium">{selectedOption?.label ?? ""}</span>
-        <span className="flex-none rounded-full bg-well px-1.5 py-0.5 text-xs tabular-nums text-muted">
-          {t("imageSlider.position", { current: position, total })}
+        <Words cut className="flex-1 font-medium">{selectedOption?.label ?? ""}</Words>
+        <span className="flex flex-none rounded-full bg-well px-1.5 py-0.5 text-xs tabular-nums text-muted">
+          <Words>{t("imageSlider.position", { current: position, total })}</Words>
         </span>
         <Icon name="down" aria-hidden="true" className="size-4 flex-none text-muted" />
       </Button>

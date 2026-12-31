@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { Words } from "@/components/ui/words";
 import { Icon } from "@/components/ui/icon";
 import { menuRow } from "@/components/ui/menu-rows";
 import { Popup } from "@/components/ui/popup";
@@ -23,7 +24,7 @@ export function TuckedTabs({ entries, describe, activate }: {
   return <>
     <Button ref={button} type="button" variant="quiet" size="icon" data-desk-more aria-label={label} aria-haspopup="dialog" aria-expanded={open}
       className="hidden flex-none text-xs in-data-desk-crowded:inline-flex tabular-nums" onClick={() => setOpen(true)} {...inboxTip(label)}>
-      <span aria-hidden="true">+{new Intl.NumberFormat(i18n.language).format(entries.length)}</span>
+      <Words aria-hidden="true">{`+${new Intl.NumberFormat(i18n.language).format(entries.length)}`}</Words>
     </Button>
     {open && !none && <Popup open onOpenChange={setOpen} label={label} anchorRef={button} className="w-64">
       {entries.map(entry => <TuckedTab key={entry.id} entry={entry} describe={describe}

@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import type { ChecklistVerdictVersionRef } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
+import { Words } from "@/components/ui/words";
 import { Icon } from "@/components/ui/icon";
 
 export function VersionChips({
@@ -29,8 +30,8 @@ export function VersionChips({
       className="gap-1 font-normal narrow:min-h-11"
     >
       <Icon name="file" className="size-3 text-muted" />
-      <span className="font-mono font-medium">{ref.version}</span>
-      {ref.name && <span className="max-w-36 truncate text-soft">{ref.name}</span>}
+      <Words className="font-mono font-medium">{ref.version}</Words>
+      {ref.name && <Words cut className="max-w-36 text-soft">{ref.name}</Words>}
     </Button>
   );
 

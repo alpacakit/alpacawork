@@ -1,6 +1,7 @@
 import { deliverableFrame } from "@alpacawork/contract";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { Words } from "@/components/ui/words";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { openInboxDeliverableDiff } from "../inbox/state";
@@ -44,8 +45,8 @@ export function DeliverableGitInfo({ id, task, version, parts, base }: {
                 onClick={() => openInboxDeliverableDiff(task, { deliverableId: id, version, part: part.label, gitKind: kind })}
                 title={t("deliverable.gitOpen")}
               >
-                <span className="font-mono">{reference.ref}</span>
-                <span className="text-xs text-muted">{t("deliverable.version", { n: version })}</span>
+                <Words className="font-mono">{reference.ref}</Words>
+                <Words className="text-xs text-muted">{t("deliverable.version", { n: version })}</Words>
                 <Icon name="right" className="size-3 shrink-0" />
               </Button>
             ))}
