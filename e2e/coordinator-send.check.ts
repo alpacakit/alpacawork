@@ -126,6 +126,10 @@ test.describe('coordinator three-second grace',()=>{
     await expect(pill).toBeVisible();
     await expect(page.locator('[data-coordinator-panel]')).toHaveCount(0);
     await expect(page.locator('[data-still-copy], [data-grow-back]')).toHaveCount(0);
+    // Its two presses are lit under the pointer as high as each other.
+    const heights = await pill.locator('button').evaluateAll(all => all.map(one => one.getBoundingClientRect().height));
+    expect(heights).toHaveLength(2);
+    expect(heights[1]).toBe(heights[0]);
     await page.waitForTimeout(500);
     expect(posts.bodies).toHaveLength(0);
     await expect.poll(()=>posts.bodies.length,{timeout:7000}).toBe(1);
