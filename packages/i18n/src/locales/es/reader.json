@@ -343,8 +343,8 @@
     "sent": "$t(reader:swipe.send)",
     "stopped": "Detener",
     "only": {
-      "hold": "Puesto en pausa",
-      "stop": "Detenido"
+      "hold": "Puesta en pausa",
+      "stop": "Detenida"
     }
   },
   "order": {

@@ -40,11 +40,12 @@ const PRESS: Record<SkillState, SkillPress | null> = {
 };
 
 /**
- * The press that replaces files which may be the person's own, so it asks first: a take-over, or an update of files whose
- * install is not recorded. One that stopped halfway was asked about, or was replacing recorded files.
+ * The press that replaces or deletes files which may be the person's own, so it asks first: a take-over, a removal tried
+ * again, or an update of files whose install is not recorded. One that stopped halfway was asked about, or was replacing
+ * recorded files.
  */
-export const asksToReplace = (row: SkillRowView): row is SkillRowView & { press: "takeOver" | "update" } =>
-  row.press === "takeOver" || row.press === "update" && row.state === "undated" && !row.incompleteUpdate;
+export const asksToReplace = (row: SkillRowView): row is SkillRowView & { press: "takeOver" | "update" | "remove" } =>
+  row.press === "takeOver" || row.press === "remove" || row.press === "update" && row.state === "undated" && !row.incompleteUpdate;
 
 export type SkillRowAction =
   | { kind: "none" }

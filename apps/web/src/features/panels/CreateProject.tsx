@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { z } from "zod";
 import { projectColorSchema, taskCreateShape } from "@alpacawork/contract";
@@ -22,7 +22,7 @@ import { FormField, useServerForm } from "@/features/forms/server-form";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
 import { ParentProjectSelect, TOP, parentGone } from "./ProjectOptions";
-import { SettingsBar, SettingsBody } from "./SettingsFrame";
+import { SettingsBar, SettingsBody, SettingsFooter } from "./SettingsFrame";
 import { locationAbove } from "./ProjectSettings";
 
 /** The dialog's fields as its draft keeps them: the name is the project Task's title. */
@@ -58,6 +58,7 @@ export function CreateProject() {
       });
     } });
   const intent = useWriteIntent<ProjectInput, unknown>(writeKey);
+  const [actions, setActions] = useState<HTMLDivElement | null>(null);
   const { watch } = form;
   useEffect(() => {
     const { unsubscribe } = watch((values, { name: field }) => {
@@ -82,7 +83,7 @@ export function CreateProject() {
   return <>
     <SettingsBar />
     <SettingsBody description={t("project.description")} examples>
-      <FormContents onCancel={() => useDialogStore.getState().closeSettings()}
+      <FormContents actions={actions} onCancel={() => useDialogStore.getState().closeSettings()}
           submitLabel={t("project.create")} pendingLabel={t("project.creating")} form={form}
           disabled={gone || stored.unavailable || intent.unavailable || intent.status === "pending" || intent.status === "unconfirmed"}
           fieldsDisabled={intent.status === "pending"}
@@ -107,5 +108,6 @@ export function CreateProject() {
         </FormField>
       </FormContents>
     </SettingsBody>
+    <SettingsFooter ref={setActions} />
   </>;
 }

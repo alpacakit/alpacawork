@@ -432,7 +432,10 @@ test("a new project is named and put at the top or in the project chosen, whatev
   expect(parent.value).toBe("none");
   fireEvent.change(parent, { target: { value: "P200" } });
   fireEvent.change(document.getElementById("project-new-name")!, { target: { value: "Mobile tools" } });
-  fireEvent.click(screen.getByRole("button", { name: i18n.t("panels:project.create") }));
+  // It stands under what scrolls, so a phone never cuts it at the coordinator's input.
+  const create = screen.getByRole("button", { name: i18n.t("panels:project.create") });
+  expect(create.closest("[data-settings-face-scroll]")).toBeNull();
+  fireEvent.click(create);
   await waitFor(() => expect(useViewStore.getState().project).toBe("P400"));
   const sent = vi.mocked(globalThis.fetch).mock.calls.filter(([input, init]) => String(input) === "/api/commands/task/new" && init?.method === "POST");
   expect(sent).toHaveLength(1);

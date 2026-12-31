@@ -194,7 +194,7 @@
     "failedWhat": "検索の続きを読み込めませんでした。",
     "loading": "検索中…",
     "more": "続きを表示",
-    "everywhere": "すべてのプロジェクトで探す"
+    "everywhere": "すべてのプロジェクトで検索"
   },
   "toolbar": {
     "searchInputLabel": "タイトル・本文・ID を検索",

@@ -343,8 +343,8 @@
     "sent": "$t(reader:swipe.send)",
     "stopped": "Parar",
     "only": {
-      "hold": "Adiado",
-      "stop": "Parado"
+      "hold": "Adiada",
+      "stop": "Parada"
     }
   },
   "order": {
