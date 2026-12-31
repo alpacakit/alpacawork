@@ -6,9 +6,6 @@
   "scope": {
     "global": "全局"
   },
-  "tabs": {
-    "backToTimeline": "返回变更历史"
-  },
   "kind": {
     "check": "检查",
     "automation": "自动化",

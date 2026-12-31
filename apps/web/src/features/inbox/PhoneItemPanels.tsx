@@ -10,7 +10,6 @@ import { closePhonePanel } from "@/state/history-step";
 import { faceOf, storedReaderTask, useViewStore } from "@/state/view-store";
 import { Icon } from "@/components/ui/icon";
 import { barsHeight } from "@/lib/panel-bar";
-import { cn } from "@/lib/utils";
 import { TaskId } from "@/components/ui/task-id";
 import { setStickyHeadInset, StickyInsetContext } from "@/features/reader/sticky-heads";
 import { SCROLL_AWAY_END_ROOM, watchLayerHeight, watchScrollAway } from "@/lib/scroll-away";
@@ -35,13 +34,11 @@ export type PhoneDockedTabProps = {
  * What a phone opens over the page: a sheet whose head, and foot where it has one, leave and come back as one with the
  * scroll of what it shows (`shown`), and which a swipe down or Escape puts away.
  */
-function PhonePanel({ id, shown, labelledBy, untitled, head, foot, onDismiss, children }: {
+function PhonePanel({ id, shown, labelledBy, head, foot, onDismiss, children }: {
   id: string;
   shown: { id: string; kind: string } | null;
   /** The tab that names the panel. */
   labelledBy?: string;
-  /** Its head holds no title, so its tab names the whole sheet too. */
-  untitled?: boolean;
   head: ReactNode;
   foot?: ReactNode;
   onDismiss: () => void;
@@ -111,7 +108,7 @@ function PhonePanel({ id, shown, labelledBy, untitled, head, foot, onDismiss, ch
   }, [shown?.id]);
 
   return (
-    <DockedViewerSheet labelledBy={untitled && labelledBy || `${id}-title`} onDismiss={onDismiss}>
+    <DockedViewerSheet labelledBy={`${id}-title`} onDismiss={onDismiss}>
       {shown ? (
         <HeadScope>
           <header ref={headerRef} className="pane-side" data-viewer-dock-grip data-task-sheet-grab data-sheet-handle>
@@ -140,7 +137,6 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
   activeTab,
   tabListLabel,
   renderTitle,
-  dismissLabel,
   onDismiss,
   onSelect,
   onClose,
@@ -151,8 +147,6 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
   activeTab: T | null;
   tabListLabel: string;
   renderTitle: (id: string, tab: T) => ReactNode;
-  /** Where putting it away leads; without one the button is its arrow alone. */
-  dismissLabel?: string;
   onDismiss: () => void;
   onSelect: (tab: T) => void;
   onClose: (tab: T) => void;
@@ -224,7 +218,7 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
     const item = tabs[next];
     if (!item) return;
     event.preventDefault();
-    onSelect(item);
+    if (next !== selected) onSelect(item);
     document.getElementById(tabDomId(next))?.focus({ preventScroll: true });
   }
 
@@ -244,9 +238,8 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
       head={activeTab && <div data-viewer-dock-head>
         {renderTitle(`${id}-title`, activeTab)}
         <HeadActions />
-        <Button variant="quiet" size={dismissLabel ? "default" : "icon"} data-phone-panel-close className={cn("-me-2 flex-none", dismissLabel && "touch-target")}
-          aria-label={dismissLabel ?? t("viewer.collapsePanel")} title={dismissLabel ? undefined : t("viewer.collapsePanel")} onClick={onDismiss}>
-          {dismissLabel}
+        <Button variant="quiet" size="icon" data-phone-panel-close className="-me-2 flex-none"
+          aria-label={t("viewer.collapsePanel")} title={t("viewer.collapsePanel")} onClick={onDismiss}>
           <Icon name="down" />
         </Button>
       </div>}
@@ -299,12 +292,10 @@ export function PhoneItemPanels({ data, tab, row }: {
   const [sources, setSources] = useState<Record<string, boolean>>({});
   const { titled, onShown } = useTitledTab(tab);
   const id = useId();
-  // A run says what it is itself, in the bar that holds its marks.
-  const untitled = tab?.kind === "automation" && tab.run !== undefined;
-  return <PhonePanel id={id} shown={tab} labelledBy={`${id}-tab`} untitled={untitled} onDismiss={closePhonePanel}
+  return <PhonePanel id={id} shown={tab} labelledBy={`${id}-tab`} onDismiss={closePhonePanel}
     head={tab && <>
       <PhoneTabRow {...row} shown={tab} tabProps={{ id: `${id}-tab`, "aria-controls": `${id}-content` }} />
-      {!untitled && <div data-viewer-dock-head><PanelTitle id={`${id}-title`} tab={titled ?? tab} describe={row.describe} task={data.task} /><HeadActions /></div>}
+      <div data-viewer-dock-head><PanelTitle id={`${id}-title`} tab={titled ?? tab} describe={row.describe} task={data.task} /><HeadActions /></div>
       <TaskReadingLine key={task} taskId={task} pane={tabAddress(task, tab).pane} />
     </>}>
     {tab && <OpenedPlace id={tab.id} within={task} onShown={onShown}><ViewerReadingScope value={reading}><PanelBody>

@@ -14,7 +14,7 @@ import { ANALYSIS_DESK, addressAnalysisTab, analysisDeskTab, analysisLayerTabs }
 import { roomForNewColumn, startNewColumn } from "./column-width";
 import { openedFaceTab } from "./desk-reader-address";
 import { addressResourceDeskTab, faceDesk, isResourceDesk, resourceDeskTab, type ResourceDeskKind } from "./resource-desk-address";
-import { isFaceDesk, isFixedKind, SETTINGS_DESK, tabAddress, tabFromView, tabId, tabOwner, type Column, type Kind, type Slot, type TabRef } from "./tab-kinds";
+import { changeClosed, isFaceDesk, isFixedKind, SETTINGS_DESK, tabAddress, tabFromView, tabId, tabOwner, type Column, type Kind, type Slot, type TabRef } from "./tab-kinds";
 
 /**
  * `last` is the desk last shown, whose shared tabs the next task takes over, also across the app's other faces.
@@ -215,6 +215,13 @@ export function activateDeskTab(task: string, tab: Entry) {
     if ((tab.ref.kind === "history" || isResourceDesk(tab.ref.kind)) && addressed && addressed.at !== tab.at) return;
     addressTab(task, tab);
   }, { bound: true });
+}
+
+/** A tab pressed: it comes forward, or, there already, gives back the list under its opened change. */
+export function pressDeskTab(task: string, tab: Entry, shown: boolean) {
+  const closed = shown && changeClosed(tab.ref);
+  if (closed) changeDeskTab(task, tab.ref, closed, { closes: "chSeq" });
+  else activateDeskTab(task, tab);
 }
 
 /** Change what an open tab shows, in view or covered, keeping the selection of every slot and, unless `write` says otherwise, the browser step. */

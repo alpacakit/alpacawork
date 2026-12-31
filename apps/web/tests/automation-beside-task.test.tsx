@@ -77,24 +77,18 @@ test("opened with the keyboard from the Overview's panel, a tab takes the focus"
   await waitFor(() => expect(document.activeElement?.closest<HTMLElement>("[data-desk-tab]")?.dataset.deskTab).toBe("app-automations"));
 });
 
-test("an automation leads back to the automations while their tab is open, and to the results once it is closed", async () => {
+test("an automation leads on to the automations with a gear, unless their tab is open", async () => {
   await deskWith(automation({ id: "A2", name: "Morning" }));
-  const bar = () => find("[data-detail-bar]")!;
-  const shown = () => deskModel("T1").store.getState().tasks.T1!;
-  const open = () => shown().open.map(tab => tab.id);
-  expect(bar().querySelector("[data-automations-open-screen]")).toBeTruthy();
+  const gear = () => find('[data-automation-window="A2"] [data-automations-open-screen]');
+  expect(gear()).toBeTruthy();
   act(() => openAutomations());
   act(() => openAutomationBeside("A2"));
-  await waitFor(() => expect(bar().querySelector("[data-automations-open-screen]")).toBeNull());
-  const before = open();
-  fireEvent.click(bar().querySelector("[data-detail-back]")!);
-  expect(open()).toEqual(before);
-  expect(Object.values(shown().shown)).toContain("automation-list");
+  await waitFor(() => expect(gear()).toBeNull());
   act(() => { closeDeskTabById("T1", "automation-list"); });
   act(() => openAutomationBeside("A2"));
-  await waitFor(() => expect(bar().querySelector("[data-automations-open-screen]")).toBeTruthy());
-  fireEvent.click(bar().querySelector("[data-detail-back]")!);
-  expect(open()).toContain("app-automations");
+  await waitFor(() => expect(gear()).toBeTruthy());
+  fireEvent.click(gear()!);
+  await waitFor(() => expect(Object.values(deskModel("T1").store.getState().tasks.T1!.shown)).toContain("automation-list"));
 });
 
 test("on a phone an automation opens from the automations' tab", async () => {
