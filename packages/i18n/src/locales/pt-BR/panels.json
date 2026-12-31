@@ -399,7 +399,7 @@
     "policyEmpty": "Nada escrito",
     "policyExample": "Por exemplo:\nComo trabalhamos: antes de mudar uma tela, mostrar uma amostra e perguntar\nNunca: publicar em produção sem aprovação",
     "policyNote": "O que você escreve aqui é passado, tal como está, a todos os agentes deste projeto e dos projetos dentro dele. Se divergir da política global, vale esta.",
-    "policyText": "Texto",
+    "policyText": "Escrever a política",
     "policyVsAgentsMd": {
       "detail": "A diferença: os agentes só a recebem quando trabalham pelo alpacawork. As instruções que eles devem seguir também fora do alpacawork continuam no AGENTS.md ou no CLAUDE.md.",
       "title": "Use como você usa o AGENTS.md ou o CLAUDE.md"
@@ -756,8 +756,7 @@
         "open": "Mostrar os detalhes de {{name}}",
         "close": "Ocultar os detalhes de {{name}}",
         "source": "Origem",
-        "version": "Versão",
-        "remove": "Como remover"
+        "version": "Versão"
       },
       "press": {
         "install": {
@@ -791,6 +790,14 @@
           "failed": "Não foi possível substituir pela versão incluída. {{reason}}",
           "notStarted": "Não foi possível começar a substituição.",
           "failedFor": "Não foi possível substituir {{names}} pela versão incluída"
+        },
+        "remove": {
+          "label": "Remover",
+          "running": "Removendo",
+          "finished": "Skills removidas: {{names}}",
+          "failed": "Não foi possível remover. {{reason}}",
+          "notStarted": "Não foi possível começar a remover.",
+          "failedFor": "Não foi possível remover {{names}}"
         }
       },
       "standing": {
@@ -801,16 +808,11 @@
         "apart": "Não é atualizada com o alpacawork",
         "differs": "Diferente da versão incluída"
       },
-      "remove": {
-        "notAlone": "Depois de instalada, esta skill não pode ser removida separadamente.",
-        "putBack": "Se você excluir a pasta, a próxima atualização a coloca de volta.",
-        "folders": "Para remover, exclua:"
-      },
       "replace": {
         "cancel": "Cancelar",
         "takeOver": {
           "title": "Substituir “{{name}}” pela versão incluída?",
-          "body": "Ao atualizar o alpacawork, esta skill também será atualizada. Depois de substituída, ela não pode ser removida separadamente.",
+          "body": "Ao atualizar o alpacawork, esta skill também será atualizada.",
           "replaces": "O conteúdo de <folder>{{folder}}</folder> é substituído pela versão que acompanha o alpacawork. As alterações feitas ali são perdidas.",
           "confirm": "Substituir"
         },
@@ -819,6 +821,13 @@
           "body": "Não há registro da instalação desta skill, então o alpacawork não sabe se você a alterou.",
           "replaces": "O conteúdo de <folder>{{folder}}</folder> é substituído pela versão mais recente do GitHub. As alterações feitas ali são perdidas.",
           "confirm": "Substituir e atualizar"
+        },
+        "remove": {
+          "title": "Remover “{{name}}”?",
+          "body": "Você pode instalá-la de novo nesta tela.",
+          "replaces": "<folder>{{folder}}</folder> é excluída com todo o conteúdo, incluindo as alterações feitas ali.",
+          "confirm": "Remover",
+          "commandStays": "O comando {{command}} continua neste PC."
         }
       },
       "busy": "Disponível quando a skill em andamento terminar",

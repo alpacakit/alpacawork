@@ -128,6 +128,8 @@ export type GuideFacts = {
   sent: boolean;
   /** The coordinator is still on what the person sent (about to send, handing over, or working on it). */
   busy: boolean;
+  /** What was last sent failed, with nothing more on its way: the Tasks it left may have nobody on them. */
+  failed: boolean;
   /** The coordinator does not have what the person sent yet: it can still be taken back ("about to send"), or is on its way. */
   soon: boolean;
   /** The practice project, where some guides are gone through, is not the one in view (or is not there at all). */

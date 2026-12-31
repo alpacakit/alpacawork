@@ -96,7 +96,6 @@
   },
   "checkCatalog": {
     "count_other": "{{count}} 项",
-    "empty": "还没有。让 AI 登记检查后，会显示在这里。",
     "noMatch": "没有包含这些文字的检查。请换个说法再试。",
     "open": "打开检查列表",
     "scope": "{{project}} 可用的检查",
@@ -310,7 +309,11 @@
       "stop": "已中止"
     },
     "sent": "$t(reader:swipe.send)",
-    "stopped": "中止"
+    "stopped": "中止",
+    "only": {
+      "hold": "已搁置",
+      "stop": "已中止"
+    }
   },
   "order": {
     "history": {

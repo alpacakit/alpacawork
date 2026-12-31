@@ -7,7 +7,7 @@ import { isDeepStrictEqual } from 'node:util';
 import { REPOSITORY_SKILL_OFFERS, SKILL_OFFERS, skillInstallRequestSchema, skillNameSchema, skillTool, type RepositorySkillOffer, type SkillInstallRequest, type SkillJob, type SkillName, type SkillTool, type SkillStatus, type SkillsResponse } from '@alpacawork/contract';
 import { platform, Problem, PROBLEM_CODE, parseInput, redactSecrets, hasCode, executableCandidates } from '@alpacawork/core';
 import { serverText, type ServerLocale } from '@alpacawork/i18n/server';
-import { BUNDLED_SKILL_NAMES, REQUIRED_MANAGED_SKILL, bundledSkillSelection, InstalledSkillsStore, SkillsRefused, type ManagedSkillName } from '@alpacawork/core/installed-skills';
+import { BUNDLED_SKILL_NAMES, REQUIRED_MANAGED_SKILL, bundledSkillSelection, InstalledSkillsStore, SkillsRefused, type ManagedSkillName, type SkillInstallSession } from '@alpacawork/core/installed-skills';
 import { appRoot } from '../app-paths.js';
 import { installationSkillsRoot } from './setup.js';
 import { ManagedSkillsWriter } from './skills.js';
@@ -176,6 +176,10 @@ export class FirstRunSkills {
         const writing = () => { written = this.input.writing?.(join(this.root, name)); };
         try {
           if (this.abort.signal.aborted) throw new FirstRunCommandFailure('timeout');
+          if (job.press === 'remove') {
+            writing(); await this.remove(name, session);
+            job.items[at] = { name, state: 'done' }; continue;
+          }
           if (this.linkStatus(name) === 'conflict') {
             job.items[at] = { name, state: 'failed', reason: 'link_conflict' }; continue;
           }
@@ -236,6 +240,22 @@ export class FirstRunSkills {
       // With its last item, not once the lock is let go: a read in between would see every item over and the job not.
       job.finished = true;
     }, { signal: this.abort.signal });
+  }
+  /**
+   * Its folder and our link to it go. A bundled one leaves the installation record with them, so no update puts it
+   * back. The command a skill drives stays: the person may use it themselves.
+   */
+  private async remove(name: SkillName, session: SkillInstallSession) {
+    const bundled = BUNDLED_SKILL_NAMES.find(each => each === name);
+    if (bundled && session.current) {
+      await new ManagedSkillsWriter({ root: this.root }).install({ version: 2,
+        operationId: randomUUID(), release: this.release(), intent: { place: [], remove: [bundled] } }, session);
+      return;
+    }
+    rmSync(join(this.root, name), { recursive: true, force: true });
+    syncAgentSkillLinks(this.root, { place: [], remove: [name] }, []);
+    const repository = REPOSITORY_SKILL_OFFERS.find(offer => offer.name === name);
+    if (repository) this.installedVersions.record(repository.name, null);
   }
   /**
    * The command first, installed or brought up to date by its own package, so the skill is never placed without what

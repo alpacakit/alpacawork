@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { CopyButton } from "@/components/ui/copy-button";
 import { closeRoomOver, makeRoomForWords, wordsFade } from "@/lib/motion";
 import { textClip } from "@/lib/clipboard";
-import { DisclosureBody, InlineDisclosureMark, onArrival, SwapBody, type SwapBodyHandle } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureChevron, InlineDisclosureMark, onArrival, SwapBody, type SwapBodyHandle } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { HelpTip } from "@/components/ui/tip";
 import { ON_DISC, ON_RAIL, TimelineMark } from "@/components/ui/timeline-mark";
@@ -151,7 +151,7 @@ function Reply({ turn, retry, handoff }: { turn: CoordinatorTurn; retry: (turn: 
     <TurnWork turn={turn} work={work} />
     {said !== null && <div ref={words} data-coordinator-reply-words><ReplyBody id={turn.id} text={said} answered={answered} answerFiles={turn.answerFiles} filesExpired={turn.filesExpired} /></div>}
     {handoff && <HandoffLines ref={slips} handoff={handoff} live={delivering(turn)} apart={said !== null} />}
-    {delivering(turn) ? <MessageDelivery turn={turn} /> : answered ? <AnswerFoot ref={foot} turn={turn} under={handoff ? "slips" : "words"} /> : <Failure ref={foot} turn={turn} retry={retry} className={handoff ? REPLY_FOOT.slips : undefined} />}
+    {delivering(turn) ? <MessageDelivery turn={turn} /> : answered ? <AnswerFoot ref={foot} turn={turn} under={handoff ? "slips" : "words"} /> : <Failure ref={foot} turn={turn} retry={retry} begun={!!handoff} className={handoff ? REPLY_FOOT.slips : undefined} />}
     <PassMarks passes={turn.passes?.filter(({ kind }) => kind === "reply")} className="mt-1.5" />
     <Attempts turn={turn} />
   </>;
@@ -195,14 +195,24 @@ function AnswerFoot({ turn, under, ref }: { turn: CoordinatorTurn; under: keyof 
     </span>
   </div>;
 }
-function Failure({ turn, retry, className, ref }: { turn: CoordinatorTurn; retry: (turn: CoordinatorTurn) => void; className?: string; ref: Ref<HTMLDivElement> }) {
+/** `begun`: it left Tasks behind, which sending it again goes on from (serve tells the agent of them). */
+function Failure({ turn, retry, begun, className, ref }: { turn: CoordinatorTurn; retry: (turn: CoordinatorTurn) => void; begun: boolean; className?: string; ref: Ref<HTMLDivElement> }) {
   const { t } = useTranslation("ui");
   const steady = useSteadySend(useWriteDisabled());
-  // The Run's own error words follow in full, even with a known cause: only they carry details such as when a limit resets.
+  const [open, setOpen] = useState(false), detail = useId();
+  const again = turn.status === "failed" && !turn.attachments.length && !turn.sentAgain;
+  // With a known cause the Run's own words are the provider's to the person, and carry details such as when a limit
+  // resets. Without one they are a program's, kept behind a press.
+  const words = turn.failure && <span data-coordinator-failure-message className="mt-type-close block whitespace-pre-wrap text-xs [overflow-wrap:anywhere]">{turn.failure.message}</span>;
   return <div ref={ref} role="alert" data-coordinator-reply-words className={cn(className, "text-error")}>{t("coordinatorCard.failed", { reason: coordinatorErrorReason(turn) })}
-    {turn.status === "failed" && !turn.attachments.length && !turn.sentAgain && <button type="button" disabled={steady.disabled} className={LINE_ACTION}
+    {again && <button type="button" disabled={steady.disabled} className={LINE_ACTION}
       onClick={steady.press(() => retry(turn))}>{t("coordinatorCard.retry")}</button>}
-    {turn.failure && <span data-coordinator-failure-message className="mt-type-close block whitespace-pre-wrap text-xs [overflow-wrap:anywhere]">{turn.failure.message}</span>}</div>;
+    {again && begun && <p data-coordinator-failure-begun className="mt-type-close mb-0 text-ink">{t("coordinatorCard.begun")}</p>}
+    {turn.errorCause ? words : words && <div className="mt-type-close text-muted">
+      <button type="button" aria-expanded={open} aria-controls={detail} className="inline-flex items-center gap-1 text-xs hover:text-ink narrow:min-h-11" onClick={() => setOpen(!open)}>
+        <DisclosureChevron open={open} />{t("coordinatorCard.failureDetail")}</button>
+      <DisclosureBody id={detail} open={open}>{words}</DisclosureBody>
+    </div>}</div>;
 }
 
 /**
@@ -474,8 +484,14 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
   }, [joinedTo, handed]);
   // The store's opening (coordinator.ts owns when it is taken); drawn outside one, as an opening of what is here would be.
   const opened = taken ?? opening(work);
-  // Read facts never change where the history folds.
-  const start = Math.max(0, work.findIndex(turn => turn.id === opened.from));
+  // Read facts never change where the history folds, nor does its message leaving the thread (a failed one sent again):
+  // it folds before the first row at or after that message in serve's order.
+  const start = useMemo(() => {
+    const from = turns.findIndex(turn => turn.id === opened.from);
+    if (from < 0) return 0;
+    const since = new Set(turns.slice(from).map(turn => turn.id)), first = work.findIndex(turn => since.has(turn.id));
+    return first < 0 ? work.length : first;
+  }, [turns, work, opened.from]);
   const thread = useRef<HTMLOListElement>(null);
   const drawn = useRef(false);
   useEffect(() => { if (empty || work.length || shown.tail.length) drawn.current = true; }, [empty, work.length, shown.tail.length]);
@@ -526,7 +542,8 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
   const resetLines = (id: string | null) => resets.get(id)?.map(reset => <ResetLine key={reset.id} reset={reset} />) ?? [];
   // Folded, the history is counted as it opens: the turns of the snapshot before the fold and those before
   // it that the screen keeps (earlier.reach).
-  const count = Math.max(0, shown.thread.findIndex(turn => turn.id === opened.from)) + earlier.reach;
+  const before = start < work.length ? shown.thread.findIndex(turn => turn.id === work[start]!.id) : shown.thread.length;
+  const count = Math.max(0, before) + earlier.reach;
   const entrance = count > 0 && !earlierOpen && <EarlierRow key="earlier" count={count} beyond={earlier.beyond} reveal={() => toggle(EARLIER, true)} />;
   // A reset with no message yet stands before the first one that has not started, where it stays once that one does:
   // one serve has taken and not started yet, or else what is still on its way, or the end.
@@ -541,7 +558,7 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
     ...at >= start || earlierOpen ? resetLines(row.turn.id) : [],
     <Fragment key={row.kind === 'local' && row.turn.stage === "refused" ? `refused:${row.turn.id}` : row.turn.id}>{drawRow(row, at)}</Fragment>,
   ]);
-  if (!all.length) rows.push(entrance);
+  if (start === all.length) rows.push(entrance);
   if (nextAt === all.length) rows.push(...resetLines(null));
   function drawRow(row: { kind: 'server'; turn: CoordinatorTurn } | (typeof shown.tail)[number], at: number) {
     if (row.kind === 'local')

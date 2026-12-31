@@ -407,7 +407,7 @@ test("a new project's parent archived while the form is open is said at its fiel
   expect([document.getElementById("project-parent-error"), create().disabled]).toEqual([null, false]);
 });
 
-test("a new project is named and put in the project chosen (the one in view at first), made as a project Task, then shown", async () => {
+test("a new project is named and put at the top or in the project chosen, whatever is in view, made as a project Task, then shown", async () => {
   const made = project({ id: "P400", parentId: "P200", title: "Mobile tools" });
   const value = projectsTree();
   queryClient.setQueryData(indexKey, indexOf(value));
@@ -429,9 +429,13 @@ test("a new project is named and put in the project chosen (the one in view at f
   expect(document.getElementById("project-key")).toBeNull();
   expect([...parent.options].map((option) => option.value)).toEqual(["none", "P100", "P200", "P300"]);
   expect([...parent.options].slice(1).map((option) => option.textContent)).toEqual(["alpacawork P100", "Mobile rewrite P200", "  Mobile web P300"]);
-  expect(parent.value).toBe("P200");
+  expect(parent.value).toBe("none");
+  fireEvent.change(parent, { target: { value: "P200" } });
   fireEvent.change(document.getElementById("project-new-name")!, { target: { value: "Mobile tools" } });
-  fireEvent.click(screen.getByRole("button", { name: i18n.t("panels:project.create") }));
+  // It stands under what scrolls, so a phone never cuts it at the coordinator's input.
+  const create = screen.getByRole("button", { name: i18n.t("panels:project.create") });
+  expect(create.closest("[data-settings-face-scroll]")).toBeNull();
+  fireEvent.click(create);
   await waitFor(() => expect(useViewStore.getState().project).toBe("P400"));
   const sent = vi.mocked(globalThis.fetch).mock.calls.filter(([input, init]) => String(input) === "/api/commands/task/new" && init?.method === "POST");
   expect(sent).toHaveLength(1);

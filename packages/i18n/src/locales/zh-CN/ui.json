@@ -109,7 +109,6 @@
       "count_other": "{{count}} 条"
     },
     "height": "卡片高度",
-    "heightHint": "上下拖动可调整高度（向上快速滑动为全屏，向下为关闭）",
     "interrupted": "发送前已中断",
     "joinedCount_other": "还有 {{count}} 条",
     "loadFailed": "无法加载对话",
@@ -243,7 +242,9 @@
       "removed": "已删除{{thing}}",
       "restored": "已撤销对{{thing}}的更改",
       "check": "{{kind}} {{id}}"
-    }
+    },
+    "begun": "已完成的部分会保留。重新发送后将从中断处继续。",
+    "failureDetail": "错误详情"
   },
   "copied": "已复制",
   "copyFailed": "无法复制。请选中显示的文本后手动复制。",

@@ -45,7 +45,7 @@ Once they are installed, ask as usual. The AI uses a skill when the work needs a
 
 ## Remove
 
-Uninstalling alpacawork does not remove these two. To remove one, run its lines in a terminal.
+Uninstalling alpacawork does not remove these two. To remove only the skill, open its details in Settings → Recommended skills and select “Remove”. To remove the command as well, run its lines in a terminal.
 
 ```sh
 # agent-browser

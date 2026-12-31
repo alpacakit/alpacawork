@@ -410,3 +410,42 @@ test("looks again on request where the latest version could not be read", async 
   await waitFor(() => expect(container.querySelector('[data-settings-skill="agent-browser"][data-skill-state="behind"]')).not.toBeNull());
   expect(screen.queryByRole("button", { name: i18n.t("panels:settings.skills.recheck") })).toBeNull();
 });
+
+test("removes an installed skill from its details, only once confirmed, a removal tried again included", async () => {
+  const posted: unknown[] = [];
+  vi.spyOn(notify, "success").mockImplementation(() => "");
+  let payload = skillsPayload();
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (url.endsWith("/api/skills/latest")) return json(latestPayload);
+    if (url.endsWith("/api/skills/install")) {
+      posted.push(JSON.parse(String(init!.body)));
+      const done = posted.length > 1;
+      const job: SkillJob = { id: `remove-${posted.length}`, press: "remove", finished: true,
+        items: [{ name: "alpacawork-betterquality", ...done ? { state: "done" } : { state: "failed", reason: "folder_in_use" } }] };
+      payload = skillsPayload({ "alpacawork-betterquality": done ? { installed: false } : {} }, job);
+      return json({ job });
+    }
+    if (url.endsWith("/api/skills")) return json(payload);
+    throw new Error(`Unexpected fetch: ${url}`);
+  });
+
+  const { container } = render(<TestWorkspace><SkillsSettingsTab /></TestWorkspace>);
+  await waitFor(() => expect(container.querySelector("[data-settings-skill]")).not.toBeNull());
+  const row = container.querySelector<HTMLElement>('[data-settings-skill="alpacawork-betterquality"]')!;
+  fireEvent.click(row.querySelector("button[aria-expanded]")!);
+  const remove = () => row.querySelector<HTMLElement>("[data-skill-remove]");
+  fireEvent.click(await waitFor(() => { expect(remove()).toBeTruthy(); return remove()!; }));
+  const dialog = await screen.findByRole("dialog");
+  expect(dialog.textContent).toContain("/home/user/.agents/skills/alpacawork-betterquality");
+  expect(posted).toEqual([]);
+  fireEvent.click(within(dialog).getByRole("button", { name: i18n.t("panels:settings.skills.replace.remove.confirm") }));
+  const asked = { press: "remove", names: ["alpacawork-betterquality"] };
+  await waitFor(() => expect(posted).toEqual([asked]));
+  fireEvent.click(await within(row).findByRole("button", { name: i18n.t("panels:settings.skills.retry") }));
+  const again = await screen.findByRole("dialog");
+  expect(posted).toEqual([asked]);
+  fireEvent.click(within(again).getByRole("button", { name: i18n.t("panels:settings.skills.replace.remove.confirm") }));
+  await waitFor(() => expect(posted).toEqual([asked, asked]));
+  await waitFor(() => expect(remove()).toBeNull());
+});

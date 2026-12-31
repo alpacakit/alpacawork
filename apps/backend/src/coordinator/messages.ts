@@ -137,17 +137,30 @@ function writingOf(db: DatabaseSync, id: string): Writing | undefined {
   return row && { sent: String(row.sent), ...row.began === null ? {} : { beganAt: String(row.began) },
     ...row.retry_of === null ? {} : { retryOf: String(row.retry_of) } };
 }
+/** The failed messages a message stands for, the one it was sent again for first. */
+function standsFor(db: DatabaseSync, message: Pick<Writing, 'retryOf'>): (Writing & { id: string })[] {
+  const originals: (Writing & { id: string })[] = [];
+  for (let id = message.retryOf; id !== undefined; id = originals.at(-1)!.retryOf) {
+    const original = writingOf(db, id);
+    if (!original) break;
+    originals.push({ ...original, id });
+  }
+  return originals;
+}
+/** What the agent given a message sent again is told: that it is one, and the Tasks the earlier attempts left, so it goes on from them. */
+export function earlierAttempts(db: DatabaseSync, message: Pick<Writing, 'retryOf'>): string {
+  const ids = standsFor(db, message).map(({ id }) => id);
+  if (!ids.length) return '';
+  const tasks = [...new Set([...resultsOf(db, ids).values()].flatMap(({ writes }) => writes.map(({ task }) => task)))];
+  return `The user sent this message again: the run that took it before stopped without answering.${
+    tasks.length ? ` It had already written to ${tasks.join(', ')}. Read what it left and go on from there; do not create the same task again.` : ''}`;
+}
 /**
  * When the person wrote a message, as the agent given its words is told: they saw what they write about shortly before
  * they began. One sent again after a failure keeps the times of the message it stands for.
  */
 export function writingTimes(db: DatabaseSync, message: Writing, timeZone: string): string {
-  let written = message;
-  while (written.retryOf !== undefined) {
-    const original = writingOf(db, written.retryOf);
-    if (!original) break;
-    written = original;
-  }
+  const written = standsFor(db, message).at(-1) ?? message;
   const second = (at: string) => promptTime(at, timeZone);
   // The device's clock may run ahead of this one; a beginning after the end says nothing.
   return written.beganAt !== undefined && Date.parse(written.beganAt) <= Date.parse(written.sent)

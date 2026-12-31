@@ -118,7 +118,7 @@ test("a second project's tasks join the list under their own IDs; the header's m
 
 });
 
-test("New project makes it in the project in view, names each wrong field, and keeps the folder", async ({ page, runtime }) => {
+test("New project makes it under the parent chosen, names each wrong field, and keeps the folder", async ({ page, runtime }) => {
   const code = mkdtempSync(join(tmpdir(), "alpacawork-e2e-code-"));
   const folder = join(code, "shop-app");
   try {
@@ -130,8 +130,10 @@ test("New project makes it in the project in view, names each wrong field, and k
     const name = form.getByLabel("Name", { exact: true });
     const cwd = form.locator("#project-cwd");
     await expect(name).toBeEditable();
-    // Its parent is the project in view until another is chosen.
-    await expect(form.getByLabel("Parent project", { exact: true })).toHaveValue(SAMPLE_PROJECT.id);
+    // It is made at the top until a parent is chosen, whichever project is in view.
+    const parent = form.getByLabel("Parent project", { exact: true });
+    await expect(parent).toHaveValue("none");
+    await parent.selectOption(SAMPLE_PROJECT.id);
     await name.fill("Shop redesign");
     // The screen finds a relative folder.
     await cwd.fill("shop-app");
@@ -149,7 +151,7 @@ test("New project makes it in the project in view, names each wrong field, and k
     await expect(cwd).toHaveValue(folder);
     // A refused folder made nothing: the project and its folder are one write.
     expect((await listed(page, runtime)).map(({ title }) => title)).not.toContain("Shop redesign");
-    // Made with its folder: the list opens the project, inside the one in view, and the project keeps where its
+    // Made with its folder: the list opens the project, inside the one chosen, and the project keeps where its
     // agents start.
     mkdirSync(folder);
     await form.getByRole("button", { name: "Create", exact: true }).click();

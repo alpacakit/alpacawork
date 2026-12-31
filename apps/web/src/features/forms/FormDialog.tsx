@@ -1,6 +1,7 @@
 import { useCheckShownHere } from "@/data/write-intent";
 import { useSteadySend } from "@/data/send-wait";
-import { useRef, type ReactNode, type Ref } from "react";
+import { useId, useRef, type ReactNode, type Ref } from "react";
+import { createPortal } from "react-dom";
 import { useFormState, type FieldValues } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -30,23 +31,30 @@ type FormContentProps<T extends FieldValues> = {
   children?: ReactNode;
 };
 
-/** A form's fields, recovery and actions, used by both settings and the run confirmation. */
+/**
+ * A form's fields, recovery and actions, used by both settings and the run confirmation. `actions`: the foot of the page
+ * they stand in, which does not scroll, null until it is there; without it they end the form.
+ */
 export function FormContents<T extends FieldValues>({
   submitLabel, pendingLabel, form, onReread, checkRequired, checkMessage, checking, fieldsDisabled, rereadLabel,
-  disabled, children, formRef, onCancel,
-}: FormContentProps<T> & { formRef?: Ref<HTMLFormElement>; onCancel: () => void }) {
+  disabled, children, formRef, onCancel, actions,
+}: FormContentProps<T> & { formRef?: Ref<HTMLFormElement>; actions?: HTMLElement | null; onCancel: () => void }) {
   const { t } = useTranslation("forms");
   useCheckShownHere(checking, !!checkRequired);
   const writeDisabled = useWriteDisabled();
   const steady = useSteadySend(writeDisabled, () => JSON.stringify(form.getValues()));
   const { isSubmitting } = useFormState({ control: form.control });
-  return <form ref={formRef} onSubmit={event => { event.preventDefault(); if (!writeDisabled && !disabled) void form.save(); }}>
-    {children && <fieldset disabled={isSubmitting || fieldsDisabled} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">{children}</fieldset>}
+  const id = useId();
+  const foot = <>
     <FormError form={form} onReread={onReread} checkRequired={checkRequired} checkMessage={checkMessage} rereadLabel={rereadLabel} />
-    <DialogFooter>
+    <DialogFooter className={actions ? "mt-0 border-t-0 pt-0 narrow:mt-0" : undefined}>
       <Button type="button" variant="outline" onClick={onCancel}>{t("formDialog.cancel")}</Button>
-      <SubmitButton form={form} label={submitLabel} pendingLabel={pendingLabel} type="submit" disabled={disabled || steady.disabled} onClick={steady.press()} />
+      <SubmitButton form={form} label={submitLabel} pendingLabel={pendingLabel} submits={id} type="submit" disabled={disabled || steady.disabled} onClick={steady.press()} />
     </DialogFooter>
+  </>;
+  return <form id={id} ref={formRef} onSubmit={event => { event.preventDefault(); if (!writeDisabled && !disabled) void form.save(); }}>
+    {children && <fieldset disabled={isSubmitting || fieldsDisabled} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">{children}</fieldset>}
+    {actions === undefined ? foot : actions && createPortal(foot, actions)}
   </form>;
 }
 

@@ -24,6 +24,9 @@ test('failed coordinator keeps weekly reset, redacted general details and fallba
   for (const [message, words] of [['fail-general', 'Service unavailable.'], ['fail-exit', 'The agent exited before finishing']] as const) {
     await field.fill(message); await send.click();
     const failed = page.locator('[data-coordinator-turn=failed]').filter({ hasText: message });
+    // Without a known cause, what the program said is behind a press.
+    const details = failed.getByRole('button', { name: 'Error details', exact: true });
+    if (message === 'fail-general') { await expect(failed).not.toContainText(words); await details.click(); }
     await expect(failed).toContainText(words);
     const alert = failed.getByRole('alert');
     await expect(alert).not.toContainText('sk-syntheticSecret123456');
@@ -37,6 +40,7 @@ test('failed coordinator keeps weekly reset, redacted general details and fallba
     if (message === 'fail-exit') expect(last.failure).toBeUndefined();
     // On reload the latest failure is shown; earlier unread failures can be opened together.
     await page.reload(); await openCoordinator(page); await revealReplies(page);
+    if (message === 'fail-general') await details.click();
     await expect(page.locator('[data-coordinator-turn=failed]').last()).toContainText(words);
   }
   // Retry the general failure using its actual control after repairing only the synthetic agent.

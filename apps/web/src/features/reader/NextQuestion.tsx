@@ -2,11 +2,14 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
+import { TONE } from "@/components/ui/tone";
 import type { Task } from "@/data/types";
 import { readerHasTask } from "@/data/queries";
 import { useWorkspaceStore } from "@/data/workspace-store";
 import { readScheduler } from "@/data/read-scheduler";
 import { duration, easing, reducedMotion } from "@/lib/motion";
+import { cn } from "@/lib/utils";
 import { afterFirstFrame, untilShown } from "./departure";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { useGuideEnding } from "@/features/guide/learn";
@@ -167,11 +170,15 @@ function AllAnswered({ taskId, answers }: { taskId: string; answers: Departure[]
   const totals: Record<Answer, number> = { send: 0, done: 0, stop: 0, hold: 0 };
   for (const answer of answers) totals[answer.answer]++;
   const counts = (Object.keys(said) as Answer[]).map(kind => [kind, totals[kind]] as const).filter(([, n]) => n > 0);
+  // Stopped or put on hold, nothing was finished: no mark of success, and where it was only the one, that is what it says.
+  const setAside = !totals.send && !totals.done;
+  const only = !setAside || totals.stop && totals.hold ? null : t(totals.stop ? "nextQuestion.only.stop" : "nextQuestion.only.hold");
   return (
     <div data-empty-deck className="absolute inset-0 z-40 overflow-y-auto bg-surface px-6 text-center">
       {/* Centred while it fits, and scrolled where it does not. */}
       <div className="flex min-h-full flex-col items-center justify-center gap-6 py-6 pb-[10%]">
-        <svg ref={ring} data-answered-ring={pieces} viewBox="0 0 120 120" className="size-28 flex-none" aria-hidden="true">
+        {setAside ? <Icon name={totals.stop ? "stopped" : "held"} aria-hidden="true" className={cn("size-12 flex-none", totals.stop ? TONE.stopped : TONE.quiet)} />
+          : <svg ref={ring} data-answered-ring={pieces} viewBox="0 0 120 120" className="size-28 flex-none" aria-hidden="true">
           <circle cx="60" cy="60" r={RING.r} fill="none" stroke="var(--line)" strokeWidth={RING.width} />
           <g transform="rotate(-90 60 60)">
             {Array.from({ length: pieces }, (_, at) => <circle key={at} data-ring-piece cx="60" cy="60" r={RING.r} fill="none" stroke="var(--done)"
@@ -179,11 +186,11 @@ function AllAnswered({ taskId, answers }: { taskId: string; answers: Departure[]
           </g>
           <path ref={tick} d="M42 61 l12 12 l25 -27" pathLength={1} fill="none" stroke="var(--done)" strokeWidth={RING.width}
             strokeLinecap="round" strokeLinejoin="round" strokeDasharray="1" />
-        </svg>
+        </svg>}
         <div>
-          <p className="m-0 text-xl font-semibold text-balance text-ink">{t(shelf === "held" ? "nextQuestion.allAnsweredHeld" : "nextQuestion.allAnswered")}</p>
-          <p data-answered-count className="mt-type-close mb-0 text-sm text-muted tabular-nums">
-            {counts.map(([kind, n]) => t("nextQuestion.countPart", { word: said[kind], n })).join(" · ")}</p>
+          <p className="m-0 text-xl font-semibold text-balance text-ink">{only ?? t(shelf === "held" ? "nextQuestion.allAnsweredHeld" : "nextQuestion.allAnswered")}</p>
+          {!(only && answers.length === 1) && <p data-answered-count className="mt-type-close mb-0 text-sm text-muted tabular-nums">
+            {counts.map(([kind, n]) => t("nextQuestion.countPart", { word: said[kind], n })).join(" · ")}</p>}
         </div>
         {/* One button leads at a time: a walkthrough's own, at its last words. */}
         <Button autoFocus variant={ending && !narrow ? "outline" : "primary"} className="min-h-control-lg px-8 narrow:min-h-11" onClick={closeReaderStep}>{t("nextQuestion.close")}</Button>

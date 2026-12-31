@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { useTranslation } from "react-i18next";
 import { Popover, PopoverAnchor } from "@/components/ui/popover";
 import { TipBox } from "@/components/ui/tip";
+import { TIP_FACE } from "@/features/inbox/ui/tooltip";
 import { duration, easing, glideTop, reducedMotion } from "@/lib/motion";
 import { listenSheetPress, pullsFrom } from "@/lib/sheet-press";
 
@@ -333,7 +334,7 @@ export const PhoneSheet = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivEleme
       <PopoverAnchor asChild><span aria-hidden="true" className="pointer-events-none absolute size-0" style={hint ? { left: hint.x, top: hint.y } : undefined} /></PopoverAnchor>
       <TipBox data-sheet-hint role="status" side="top" align="center" sideOffset={26} collisionPadding={16}
         onOpenAutoFocus={event => event.preventDefault()} onCloseAutoFocus={event => event.preventDefault()}
-        className="pointer-events-none whitespace-pre-line">{t("coordinatorCard.sheetHint")}</TipBox>
+        className={cn("pointer-events-none border-0 shadow-none", TIP_FACE)}>{t("coordinatorCard.sheetHint")}</TipBox>
     </Popover>
   </div>;
 });
