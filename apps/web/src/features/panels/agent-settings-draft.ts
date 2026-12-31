@@ -120,9 +120,16 @@ function compileDraftAgent(agent: AgentDraft) {
   const read = agentSettingSchemaFor(agent.name).safeParse(settingInput(agent).input);
   return read.success ? compileAgentSetting(agent.name, read.data, draftModelList(agent)) : null;
 }
+/** A draft is replaced, never changed, by an edit, so what it offers is read from its settings once, however many rows ask. */
+const offersByDraft = new WeakMap<AgentDraft, SelectionOffer | null>();
 export function agentOffer(agent: AgentDraft): SelectionOffer | null {
-  const compiled = compileDraftAgent(agent);
-  return compiled && selectionOffer(compiled);
+  let offer = offersByDraft.get(agent);
+  if (offer === undefined) {
+    const compiled = compileDraftAgent(agent);
+    offer = compiled && selectionOffer(compiled);
+    offersByDraft.set(agent, offer);
+  }
+  return offer;
 }
 /**
  * The offer to show while the agent's settings do not all read, so an error in one field takes none of its models off

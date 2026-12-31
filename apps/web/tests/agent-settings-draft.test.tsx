@@ -192,6 +192,13 @@ describe('agent form YAML boundary', () => {
     expect(agentOffer(value(readAgentsDraft(followed, 'agents', discovered)).agents[0]!)?.model?.candidates).toEqual(['current']);
   });
 
+  it('reads what an agent offers once for a draft, and anew for an edited one', () => {
+    const agent = value(readAgentsDraft('claude: { params: { model: [opus, sonnet], effort: [high] } }')).agents[0]!;
+    expect(agentOffer(agent)).toBe(agentOffer(agent));
+    expect(agentOffer(editModelList(agent, ['haiku']))?.model?.candidates).toEqual(['haiku']);
+    expect(agentOffer(agent)?.model?.candidates).toEqual(['opus', 'sonnet']);
+  });
+
   it('keeps the models readable while another field of the agent is wrong', () => {
     const agent = value(readAgentsDraft('claude: { params: { model: [opus, sonnet], effort: [high] } }')).agents[0]!;
     const broken = { ...agent, env: ['CODEX_HOME', 'CODEX_HOME'], options: { base, start: '[', resume: '[' },
