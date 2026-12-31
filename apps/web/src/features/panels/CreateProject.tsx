@@ -72,9 +72,9 @@ export function CreateProject() {
     form.clearFailure();
   }, [intent.status]);
   // What the last create was refused for: at the field it names while that holds what was refused, else over the fields.
-  const named = intent.failure?.issues.filter(({ path }) => path in projectInput.shape) ?? [];
+  const named = intent.failure?.issues.filter(({ path }) => path === "parent" || path === "cwd") ?? [];
   const failure = intent.failure && !named.length && formProblemText(intent.failure);
-  const refusedAt = (field: keyof ProjectInput) => {
+  const refusedAt = (field: "parent" | "cwd") => {
     const issue = named.find(({ path }) => path === field);
     return issue && form.watch(field) === intent.payload?.[field] ? issueText(issue) : undefined;
   };
