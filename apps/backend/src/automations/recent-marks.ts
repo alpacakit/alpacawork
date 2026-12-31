@@ -2,6 +2,7 @@ import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import type { AutomationRecent } from '@alpacawork/contract/automation-program';
 import { automationOpenTasksAsked } from './automation-task-records.js';
 import type { RunScope } from './bundle-run-scope.js';
+import { gains, outcomeOf } from './run-outcome.js';
 
 /** More live runs than this in a day, and a list or a calendar speaks of the day rather than of each run. */
 export const MANY_A_DAY = 7;
@@ -16,9 +17,10 @@ export function dayIn(timezone: string): (at: string) => string {
 
 type Mark = AutomationRecent['marks'][number];
 type Row = Record<string, SQLOutputValue>;
-const markOf = (row: Row): Mark => row.state === 'failed' ? row.resolved_at === null ? 'failed' : 'recovered' : row.state as 'done' | 'stopped';
+/** The mark of a run that ended: what it came to, a failure told apart once something worked since. */
+const markOf = (row: Row, any: ReadonlySet<number>): Mark => row.resolved_at === null ? outcomeOf(row, any) as Mark : 'recovered';
 /** The mark a day takes from its runs: the first of these that any of them has. */
-const DAY_MARKS = ['failed', 'recovered', 'done', 'stopped'] as const;
+const DAY_MARKS = ['failed', 'recovered', 'result', 'quiet', 'stopped'] as const;
 
 /**
  * Reads how an automation's latest live runs ended: run by run, or day by day once it runs many times a day, and what it
@@ -26,14 +28,14 @@ const DAY_MARKS = ['failed', 'recovered', 'done', 'stopped'] as const;
  * turn back to runs every midnight.
  */
 export function recentMarks(db: DatabaseSync, read: RunScope): (automation: { uuid: string; id: string }, timezone: string) => AutomationRecent {
-  const ended = db.prepare(`SELECT r.at,r.state,r.resolved_at FROM automation_runs r
+  const ended = db.prepare(`SELECT r.number,r.at,r.state,r.resolved_at FROM automation_runs r
     WHERE r.automation_id=$uuid AND r.mode='live' AND r.state IN ('done','failed','stopped') AND ${read.owned('r')} ORDER BY r.at DESC,r.number DESC`);
   const running = db.prepare(`SELECT 1 FROM automation_runs r
     WHERE r.automation_id=$uuid AND r.mode='live' AND r.state='running' AND ${read.owned('r')} LIMIT 1`);
-  const asked = automationOpenTasksAsked(db, read);
+  const gained = gains(db), asked = automationOpenTasksAsked(db, read);
   return ({ uuid, id }, timezone) => {
     // More than a day apart, the runs read so far are all there is to say.
-    const latest: Row[] = [], days: { day: string; marks: Set<Mark> }[] = [], dayOf = dayIn(timezone);
+    const latest: Row[] = [], days: { day: string; marks: Set<Mark> }[] = [], dayOf = dayIn(timezone), { any } = gained(uuid, id);
     const often = () => latest.length > MANY_A_DAY && Date.parse(String(latest[0]!.at)) - Date.parse(String(latest[MANY_A_DAY]!.at)) < DAY_MS;
     for (const row of ended.iterate({ ...read.params, $uuid: uuid })) {
       latest.push(row);
@@ -43,10 +45,10 @@ export function recentMarks(db: DatabaseSync, read: RunScope): (automation: { uu
         if (days.length === MARKS) break;
         days.push({ day, marks: new Set() });
       }
-      days.at(-1)!.marks.add(markOf(row));
+      days.at(-1)!.marks.add(markOf(row, any));
     }
     const by = often() ? 'day' : 'run';
-    const marks = by === 'day' ? days.map(({ marks }) => DAY_MARKS.find(mark => marks.has(mark))!) : latest.slice(0, MARKS).map(markOf);
+    const marks = by === 'day' ? days.map(({ marks }) => DAY_MARKS.find(mark => marks.has(mark))!) : latest.slice(0, MARKS).map(row => markOf(row, any));
     return { by, marks: marks.reverse(), running: running.get({ ...read.params, $uuid: uuid }) !== undefined, asked: asked.get(id) ?? [] };
   };
 }

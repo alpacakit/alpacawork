@@ -779,8 +779,9 @@ test('a day of many runs is a row for each thing they came to, and what came of 
   assert.deepEqual(read({ show: 'result' }).days.flatMap(day => day.rows.map(row => row.run.summary)), ['Stopped for 5 minutes', 'Stopped for 3 minutes']);
 
   const failed = first.days[0]!.rows.find(row => row.outcome === 'failed' && row.run.recoveredAt === null)!.run.number;
-  withControlWrite(root, tx => ControlTaskCommands.createAutomationTask(tx, { project, title: 'Made before the failure', awaitReview: false,
-    origin: { automationId: automation.id, revision: automation.revision, runNumber: failed, digest: automation.latest, name: automation.name } }));
+  const madeBy = (runNumber: number) => withControlWrite(root, tx => ControlTaskCommands.createAutomationTask(tx, { project, title: 'Made by a run', awaitReview: false,
+    origin: { automationId: automation.id, revision: automation.revision, runNumber, digest: automation.latest, name: automation.name } }));
+  madeBy(failed);
   const calendar = await write(db => bundleCalendar(db, root, { automation, scope: null, timezone: 'UTC', now: when('2026-01-08T11:00:00Z'),
     start: '2026-01-07T00:00:00Z', end: '2026-01-10T00:00:00Z' }));
   assert.deepEqual(calendar.busyDays.map(row => [row.day, row.count, row.failed, row.unresolved]),
@@ -788,8 +789,10 @@ test('a day of many runs is a row for each thing they came to, and what came of 
   assert.deepEqual(calendar.entries.map(entry => [entry.at.slice(11, 16), entry.outcome, entry.run?.recoveredAt != null]),
     [['10:00', 'result', false], ['10:10', 'result', false], ['10:20', 'failed', true], ['10:40', 'failed', false]]);
   assert.equal(calendar.entries.at(-1)!.text, 'No answer', 'a failure is told by why it failed, not by the task it made first');
-  const recent = await write(db => recentMarks(db, bundleRunScope(null))(automation, 'UTC'));
-  assert.deepEqual(recent, { by: 'day', marks: ['done', 'failed'], running: false, asked: [] });
+  const recent = () => write(db => recentMarks(db, bundleRunScope(null))(automation, 'UTC'));
+  assert.deepEqual(await recent(), { by: 'day', marks: ['quiet', 'failed'], running: false, asked: [] });
+  madeBy(1);
+  assert.deepEqual((await recent()).marks, ['result', 'failed'], 'one run that came to something speaks for its day');
 });
 
 test('days in a row that came to the same one thing share a row, which any of its runs leads back to', async t => {
@@ -824,4 +827,9 @@ test('days in a row that came to the same one thing share a row, which any of it
   const first = read({ days: 1 });
   assert.deepEqual([sections(first), sections(read({ cursor: first.nextCursor! }))], [all.slice(0, 1), all.slice(1)]);
   for (const number of [3, 4, 5]) assert.deepEqual(sections(read({ run: number })), [all[1]]);
+
+  withControlWrite(root, tx => ControlTaskCommands.createAutomationTask(tx, { project, title: 'Look into it', awaitReview: false,
+    origin: { automationId: automation.id, revision: automation.revision, runNumber: 5, digest: automation.latest, name: automation.name } }));
+  const recent = await write(db => recentMarks(db, bundleRunScope(null))(automation, 'UTC'));
+  assert.deepEqual([recent.by, recent.marks], ['run', ['quiet', 'quiet', 'quiet', 'quiet', 'result', 'quiet', 'quiet']], 'only the run that made a task has the mark of a result');
 });

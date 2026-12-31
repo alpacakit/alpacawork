@@ -309,7 +309,8 @@
       "day_other": "Last {{count}} days with runs, one mark a day, newest at the end"
     },
     "mark": {
-      "done": "Done",
+      "result": "With result",
+      "quiet": "No result",
       "failed": "Failed",
       "recovered": "Failed, since recovered",
       "stopped": "Stopped",

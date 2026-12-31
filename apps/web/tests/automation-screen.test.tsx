@@ -1204,15 +1204,15 @@ test("the task list's column says when an automation moves next, turns while wha
     log: [logEntry({ actor: { kind: "automation", ...byDigest }, origin: { ...byDigest, name: "Digest" } })] })], runs: [taskRun("R1", { state: "running" })] }));
   const news = automation({ id: "A2", name: "Morning", results: { choice: "urgent", unread: 2,
     latest: { run: 5, at: "2026-11-27T00:00:00.000Z", summary: "3 new items", tasks: [] } } });
-  const recent = { A2: { by: "run" as const, marks: ["failed" as const, "done" as const], running: false, asked: [] }, A3: { by: "run" as const, marks: ["done" as const, "done" as const], running: false, asked: [] } };
+  const recent = { A2: { by: "run" as const, marks: ["failed" as const, "result" as const], running: false, asked: [] }, A3: { by: "run" as const, marks: ["quiet" as const, "result" as const], running: false, asked: [] } };
   const waiting = automation({ id: "A4", name: "Orders", pendingSignal: { count: 37, firstAt: "2026-11-27T00:00:00.000Z", lastAt: "2026-11-27T00:00:00.000Z" } });
   const listed = (...automations: ReturnType<typeof automation>[]) => listOf([...automations, automation({ id: "A3", name: "Digest" }), waiting]);
   seedAutomations(data, listed(news), { A2: [run(5, { summary: "3 new items" })] }, recent);
   const request = vi.spyOn(api, "request").mockRejectedValue(new ApiError("Synthetic"));
   const list = render(<TestWorkspace data={data}><HomeTaskList mode="automations" widthTier="wide" /></TestWorkspace>);
   const marks = (id: string) => document.querySelector(`[data-row="${id}"] [data-automation-recent]`)?.getAttribute("aria-label");
-  expect(marks("A2")).toMatch(/Failed, Done$/);
-  expect(marks("A3")).toMatch(/Done, In progress$/);
+  expect(marks("A2")).toMatch(/Failed, With result$/);
+  expect(marks("A3")).toMatch(/No result, In progress$/);
   expect(document.querySelector('[data-row="A4"]')?.textContent).toContain("Calls waiting: 37");
   expect([...document.querySelectorAll('[data-unread="true"]')].map(title => title.textContent)).toEqual(["Morning"]);
   fireEvent.click(document.querySelector('[data-row="A2"] button')!);

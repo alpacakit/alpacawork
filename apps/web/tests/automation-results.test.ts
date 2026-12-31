@@ -7,10 +7,11 @@ const came = (number: number, summary: string, extra: Partial<Run> = {}) => resu
 
 test("work under way turns where it stands, and never covers a failure", () => {
   // The last run went through; the task it handed the work to is still at it.
-  expect(shownMarks({ marks: ["failed", "done"], running: false }, true)).toEqual(["failed", "active"]);
-  expect(shownMarks({ marks: ["done", "failed"], running: false }, true)).toEqual(["done", "failed", "active"]);
-  expect(shownMarks({ marks: ["done", "done"], running: true }, true)).toEqual(["done", "done", "active"]);
-  expect(shownMarks({ marks: ["done"], running: false }, false)).toEqual(["done"]);
+  expect(shownMarks({ marks: ["failed", "result"], running: false }, true)).toEqual(["failed", "active"]);
+  expect(shownMarks({ marks: ["result", "failed"], running: false }, true)).toEqual(["result", "failed", "active"]);
+  expect(shownMarks({ marks: ["result", "result"], running: true }, true)).toEqual(["result", "result", "active"]);
+  expect(shownMarks({ marks: ["result"], running: false }, false)).toEqual(["result"]);
+  expect(shownMarks({ marks: ["result", "quiet"], running: false }, true)).toEqual(["result", "quiet", "active"]);
 });
 
 test("a day with many results is cut, but not a failure nothing has worked since", () => {
