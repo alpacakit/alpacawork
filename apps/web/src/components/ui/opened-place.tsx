@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useReducer, useRef, useState, type Key, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
-import { TAB_WAIT_MS, useWaited } from "./loadable";
-import { OpeningWait, WaitFrom } from "./skeleton";
+import { TAB_WAIT_MS } from "./loadable";
+import { OpeningWait, useWaited, WaitFrom } from "./skeleton";
 
 type Opened = { id: string; within: Key; children: ReactNode };
 type Place = Opened & {

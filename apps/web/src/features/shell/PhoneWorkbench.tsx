@@ -1,8 +1,7 @@
 import { memo, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { PreservedSurface } from "@/components/ui/preserved-surface";
 import { restingHeight, useScreenHeight } from "@/components/ui/bottom-sheet";
-import { useWaited } from "@/components/ui/loadable";
-import { Bar as SkeletonBar, RegionSkeleton } from "@/components/ui/skeleton";
+import { Bar as SkeletonBar, RegionSkeleton, useWaited } from "@/components/ui/skeleton";
 import { useQueryClient } from "@tanstack/react-query";
 import { readerHasTask } from "@/data/queries";
 import { subscribeReads } from "@/data/read-model";

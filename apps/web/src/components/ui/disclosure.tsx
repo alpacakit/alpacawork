@@ -1,7 +1,6 @@
 import { Icon } from "./icon";
 import { readInk } from "./new-mark";
-import { useWaited } from "./loadable";
-import { OpeningWait } from "./skeleton";
+import { OpeningWait, useWaited } from "./skeleton";
 import { TextMark } from "./text-mark";
 import { useCallback, useContext, useEffect, useId, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type ComponentProps, type ReactNode, type Ref } from "react";
 import {

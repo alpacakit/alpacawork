@@ -1,4 +1,4 @@
-import { createContext, Fragment, useContext, useLayoutEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { createContext, Fragment, useContext, useEffect, useLayoutEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
@@ -442,6 +442,22 @@ export type SkeletonShape = keyof typeof SHAPES;
 
 /** How long a wait goes unseen: a read that ends sooner shows no placeholder at all. */
 export const PLACEHOLDER_WAIT_MS = 150;
+
+/**
+ * One wait policy for an initial resource or a missing part: fast reads never flash a placeholder. `pending` may name
+ * what is waited for: the wait then counts afresh when another thing is waited for, unless it has already run out.
+ * `began`: when the wait this one is the rest of began, asked as this one starts (nothing: it starts now).
+ */
+export function useWaited(pending: boolean | string, wait = PLACEHOLDER_WAIT_MS, began?: () => number | undefined) {
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    if (!pending) { setWaited(false); return; }
+    const from = began?.();
+    const timer = setTimeout(() => setWaited(true), from === undefined ? wait : Math.max(0, from + wait - performance.now()));
+    return () => clearTimeout(timer);
+  }, [pending, wait, began]);
+  return !!pending && waited;
+}
 
 /** The wait that what is put on the page now is the rest of, where one is under way (a feed's first reads): its placeholders' `waitFrom`. Asked as it is put there, so the wait's end draws nothing again. */
 export const WaitFrom = createContext<() => number | undefined>(() => undefined);
