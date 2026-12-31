@@ -42,6 +42,7 @@ import { useOpeningWait } from "@/data/read-scheduler";
 import { turnResources } from "@/data/turns";
 import { cn } from "@/lib/utils";
 import { hidesHeldContent } from "./ReaderReadState";
+import { useViewerEntry, ViewerEntryId } from "./viewer/reading";
 import { openingHeaderRoom, useReaderHeaderAway } from "./reader-header-away";
 import { subscribeScroll } from "@/lib/scroll-hub";
 import { syncScrolled, watchScrollEdge } from "@/lib/scroll-edge";
@@ -96,12 +97,12 @@ export function Reader({ mode, chrome = "history", inline, children, deskHistory
   mode: ReaderMode; chrome?: ReaderChrome; inline?: ReaderInline; children?: ReactNode; deskHistory?: { showUrlViewer: boolean }; taskTab?: ReaderTaskTab;
 }) {
   const automation = useViewStore((state) => taskTab ? null : state.automation?.id ?? null);
-  const whole = useViewStore((state) => state.reader.whole === true);
+  const whole = useViewStore((state) => state.reader.whole === true), entry = useViewerEntry();
   // An automation open stands in the same window a task does (its frame, width, Expand and ×), with its own head.
   const sheet = mode === "sheet";
   return <div data-inbox-center className={sheet ? "contents" : "relative flex min-h-0 min-w-0 flex-1 flex-col"}>
     {automation
-      ? <ReaderFrame sheet={sheet} whole={whole}><LazyAutomationWindow id={automation} mode={mode} /></ReaderFrame>
+      ? <ReaderFrame sheet={sheet} whole={whole}><ViewerEntryId value={entry}><LazyAutomationWindow id={automation} mode={mode} /></ViewerEntryId></ReaderFrame>
       : <TaskReader mode={mode} chrome={chrome} inline={inline} deskHistory={deskHistory} taskTab={taskTab} />}
     {children}
   </div>;

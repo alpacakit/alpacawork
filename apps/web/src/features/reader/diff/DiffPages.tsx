@@ -378,7 +378,8 @@ const FileJumpList = memo(function FileJumpList({ id, files, jump }: {
 
 /**
  * Every file of an open diff. A long one makes thousands of rows: the first files come as it opens, the rest in a render
- * that gives way to input.
+ * that gives way to input. Those first files are laid out at once too: what the diff is unfolded in then moves by the
+ * height it will have, not by the one held for rows out of sight.
  */
 function DiffFileSections({ files, closed, whole, allWhole, ...section }: {
   files: readonly DiffEntry[];
@@ -388,7 +389,7 @@ function DiffFileSections({ files, closed, whole, allWhole, ...section }: {
 } & Omit<ComponentProps<typeof DiffFileSection>, "file" | "expanded" | "drawn" | "whole">) {
   const first = useMemo(() => firstFiles(files), [files]);
   const drawn = useDeferredValue(files.length, first);
-  return files.map((file, i) => <DiffFileSection key={file.key} file={file} expanded={!closed.has(file.key)} drawn={i < drawn} whole={allWhole || whole.has(file.key)} {...section} />);
+  return files.map((file, i) => <DiffFileSection key={file.key} file={file} expanded={!closed.has(file.key)} drawn={i < drawn} whole={allWhole || i < first || whole.has(file.key)} {...section} />);
 }
 
 const DiffFileSection = memo(function DiffFileSection({ file, multiple, expanded, drawn, whole, toggle, renderProse, look, textHighlight, needles, marks, renderFileBody, renderFileActions }: {

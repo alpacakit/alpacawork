@@ -81,12 +81,11 @@ export function useDeskTabReading(desk: string | null, id: string) {
     const { store } = deskModel(desk);
     return {
       read: () => store.getState().tasks[desk]?.open.find(tab => tab.id === id)?.reading,
-      note: (change: Partial<ViewerPosition>) => store.setState(state => {
-        const tabs = state.tasks[desk];
-        if (!tabs?.open.some(tab => tab.id === id)) return state;
-        const open = tabs.open.map(tab => tab.id === id ? { ...tab, reading: { ...tab.reading, ...change } } : tab);
-        return { tasks: { ...state.tasks, [desk]: { ...tabs, open } } };
-      }),
+      // Written in place: no screen draws it, and every scroll and fold writes it, so the desk is not told to draw again.
+      note: (change: Partial<ViewerPosition>) => {
+        const tab = store.getState().tasks[desk]?.open.find(each => each.id === id);
+        if (tab) tab.reading = { ...tab.reading, ...change };
+      },
     };
   }, [desk, id]);
 }

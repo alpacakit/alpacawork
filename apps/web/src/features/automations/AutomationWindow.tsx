@@ -57,7 +57,7 @@ import { Fact, IntentLine } from "./RunParts";
 import { automationPanes, automationResults, type AutomationPane, type AutomationView } from "./place";
 import { localDay, type Result, type ResultFilter } from "./results";
 import { InsertAutomation, RunSteps } from "./RunMarks";
-import { RunPages } from "./RunPage";
+import { RunPages, RunWaiting } from "./RunPage";
 import { ResultFilters, resultView, RunResults } from "./RunResults";
 import { missingDestination, type Automation, type Doc, type Version } from "./shape";
 import { aiName, aiPills, limitItems, nextText, programFailed, reasonText, statsDurationText, whenNotes, whenText, changesTexts } from "./words";
@@ -73,12 +73,16 @@ import { wordChanges } from "@/features/reader/diff/word-changes";
 import { AutomationMark, AutomationScopeTile } from "./AutomationMark";
 import { AutomationToggle } from "./AutomationToggle";
 import { ResultChoice } from "./ResultChoice";
+import { useKept, usePlacesReading, useViewerScroll, ViewerReadingScope } from "@/features/reader/viewer/reading";
 import { useStickyHeads } from "@/features/reader/sticky-heads";
 import { AutomationChanges } from "./AutomationChanges";
 import { FilesPane } from "./FilesPane";
 import { HEAD_ROW, ENTRY_ROW } from "@/components/ui/reading";
 import { ringAsked } from "@/lib/asked-ring";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
+
+/** The place of an automation's page a reader is in: one of its runs, or its results and what stands beside them. */
+const placeOf = (id: string, { run }: AutomationView) => run === undefined ? id : `${id}/${run}`;
 
 /**
  * `tab`: what the tab it stands in shows of it. `headed`: with the window's own head. `gear`: the way on to all the
@@ -105,7 +109,13 @@ export function AutomationWindow({ id, mode, tab, gear, onDeleted }: {
   const known = automation ?? layout.automations?.find(each => each.id === id);
   const header = useRef<HTMLElement>(null);
   const content = useRef<HTMLDivElement>(null);
-  const scroller = useComposedRefs<HTMLDivElement>(content, measureScrollGutter);
+  // Each place it goes between is read apart; the box they share goes on to the next one's as that is shown.
+  const places = usePlacesReading(), [place, setPlace] = useState(() => placeOf(id, view));
+  const goOn = (to: string) => { if (to === place) return; if (content.current) content.current.scrollTop = 0; setPlace(to); };
+  const scrollOf = useMemo(() => { const at = places.at(place); return { initial: at.read(), note: at.note }; }, [places, place]);
+  const scroller = useComposedRefs<HTMLDivElement>(content, useViewerScroll(scrollOf), measureScrollGutter);
+  /** Pressed, a run opens from its top; only a way back finds a place as it was left. */
+  const open = (next: AutomationView) => { if (next.run !== undefined) places.leave(placeOf(id, next)); show(next); };
   useEffect(() => {
     const area = content.current;
     const headerEl = header.current;
@@ -117,6 +127,8 @@ export function AutomationWindow({ id, mode, tab, gear, onDeleted }: {
   const group = automation ? groupOf(automation) : null;
   const beside = inTab && !tab.headed, browsing = !beside;
   useLayoutEffect(() => { if (group && browsing) revealAutomationGroup(group); }, [id, group, browsing]);
+  const onResults = inTab ? () => navigate(() => show(automationResults), { write: "close" }) : closeAutomationRun;
+  const waiting = view.run !== undefined ? <RunWaiting automation={known} number={view.run} numbered={!beside} onResults={onResults} /> : <RegionSkeleton shape="reports" />;
   return <aside aria-label={t("window.label", { id })} data-reader-mode={mode} data-window="" data-automation-window={id}
     onKeyDown={sheet?.whole ? event => keepFocusInside(event, event.currentTarget) : undefined}
     className={cn("pane-side", inTab ? "flex min-h-0 flex-1 flex-col text-ink" : readerBox(mode))}>
@@ -128,22 +140,22 @@ export function AutomationWindow({ id, mode, tab, gear, onDeleted }: {
           <AutomationNumber id={id} automation={known} />
         </span>
         {(view.run !== undefined || navigation.ids.includes(id)) && <span className={`flex flex-none items-center ${HEAD_MARK_GAP} ${HEAD_ROW}`}>
-          {view.run !== undefined ? <RunSteps id={id} run={view.run} show={show} />
+          {view.run !== undefined ? <RunSteps id={id} run={view.run} show={open} />
             : <ListPager id={id} navigation={navigation} labels={{ previous: t("window.previous"), next: t("window.next") }} />}
         </span>}
         {!inTab && <FrameButtons />}
       </div>
     </header>}
     <HeadLined column={COLUMN.body} marks={beside && <>
-      {view.run !== undefined && <><RunSteps id={id} run={view.run} show={show} /><InsertAutomation id={id} name={known?.name} /></>}{gear}
+      {view.run !== undefined && <><RunSteps id={id} run={view.run} show={open} /><InsertAutomation id={id} name={known?.name} /></>}{gear}
     </>}>
     <div ref={scroller} data-automation-content data-reader-content data-sheet-scroll className="min-h-0 flex-1 overflow-auto pt-0 pb-(--foot-gap) scroll-gutter [overflow-wrap:anywhere]">
       {/* The head goes on at once, and its pager with it; what is read stays the former's until the next is whole. */}
-      <OpenedPlace id={id} within="automation" waiting={<RegionSkeleton shape="reports" />} onShown={() => { if (content.current) content.current.scrollTop = 0; }}>
-        {automation ? <Opened key={automation.id} automation={automation} view={view} show={show} inTab={beside}
-          onResults={inTab ? () => navigate(() => show(automationResults), { write: "close" }) : closeAutomationRun} onDeleted={onDeleted} />
+      <OpenedPlace id={id} within="automation" waiting={waiting} onShown={() => goOn(placeOf(id, view))}>
+        {automation ? <Opened key={automation.id} automation={automation} view={view} show={open} places={places} onShown={goOn} inTab={beside}
+          onResults={onResults} onDeleted={onDeleted} />
           : read.error ? <ReadFailure size="pane" what={t("window.failed", { id })} error={read.error} retry={() => read.refetch()} />
-          : <RegionSkeleton shape="reports" />}
+          : waiting}
       </OpenedPlace>
         <SheetScrollRoom />
     </div>
@@ -162,20 +174,22 @@ function AutomationNumber({ id, automation }: { id: string; automation: Pick<Aut
   </>;
 }
 
-function Opened({ automation, view, show, inTab, onResults, onDeleted }: {
+function Opened({ automation, view, show, places, onShown, inTab, onResults, onDeleted }: {
   automation: Automation; view: AutomationView; show: (view: AutomationView) => void; inTab: boolean;
+  /** Where each of its places was read, and told which of them is on screen now. */
+  places: ReturnType<typeof usePlacesReading>; onShown: (place: string) => void;
   /** From a run to all the results. */
   onResults: () => void; onDeleted?: () => void;
 }) {
   const { pane, run } = view;
   const setPane = (next: AutomationPane) => show({ pane: next });
   const [trying, setTrying] = useState(false);
-  const [filter, setFilter] = useState<ResultFilter>("all");
   /** The version a press asked to turn on; each press is an object of its own, so pressing again is answered again. */
   const [reading, setReading] = useState<{ digest: string } | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const body = useRef<HTMLDivElement>(null);
-  const { frame, open, onShown } = useRunOverResults(run, show);
+  const place = placeOf(automation.id, view), scope = useMemo(() => places.at(place), [places, place]);
+  const { frame, onRow } = useRunFocus(run);
   const pressed = useViewStore(readerOpenedByPress);
   const focusBeforeOn = useFocusBeforeOn(state => state === automation.id);
   const shown = useOpeningState() === "shown";
@@ -221,7 +235,7 @@ function Opened({ automation, view, show, inTab, onResults, onDeleted }: {
   const failedBand = attention?.band && <FailedBand automation={automation} attention={attention}
     onRead={failedRun?.run ? () => show({ pane: "log", run: failedRun.run! }) : pane === "log" ? undefined : () => setPane("log")} />;
   const awaitingBand = !beforeOn && automation.awaitingEnable && automation.live && <AwaitingBand automation={automation} live={automation.live} onRead={read} />;
-  return <div ref={frame}><OpenedPlace id={run === undefined ? "results" : `run:${run}`} within={automation.id} onShown={onShown}>
+  return <div ref={frame}><OpenedPlace id={place} within={automation.id} onShown={() => { onShown(place); onRow(); }}><ViewerReadingScope value={scope}>
     {run !== undefined ? <RunPages automation={automation} number={run} show={show} numbered={!inTab} onResults={onResults} /> : <>
       <div data-head-title className={`relative mb-3 border-b border-line pb-1 ${COLUMN.title}`}>
         {/* A tab without a bar over it is a phone's, whose sheet is headed by the name already. */}
@@ -235,7 +249,7 @@ function Opened({ automation, view, show, inTab, onResults, onDeleted }: {
         {pane === "log" ? <>
           {failedBand}
           {awaitingBand}
-          <LogPane automation={automation} filter={filter} onFilter={setFilter} onOpen={open}
+          <LogPane automation={automation} onOpen={result => show(resultView(result))}
             onTurnOn={beforeOn ? read : undefined} />
         </>
           : pane === "code" ? <CodePane key={automation.id} automation={automation} />
@@ -252,35 +266,20 @@ function Opened({ automation, view, show, inTab, onResults, onDeleted }: {
         onSettings={() => { setTrying(false); read(); }}
         onTried={() => { setTrying(false); setPane("log"); }} />}
     </>}
-  </OpenedPlace></div>;
+  </ViewerReadingScope></OpenedPlace></div>;
 }
 
-/** Opens a run over the results from its top, and coming back puts the results where they were read, on the row that was opened. */
-function useRunOverResults(run: number | undefined, show: (view: AutomationView) => void) {
-  const frame = useRef<HTMLDivElement>(null);
-  const left = useRef<{ top: number; run: number } | null>(null);
-  const scroller = () => frame.current?.closest<HTMLElement>("[data-sheet-scroll]");
-  const open = (result: Result) => {
-    const view = resultView(result);
-    left.current = { top: scroller()?.scrollTop ?? 0, run: view.run! };
-    show(view);
-  };
-  const before = useRef(run);
-  const onShown = () => {
-    const was = before.current, area = scroller(), from = left.current;
-    if (was === run) return;
+/** As a run opens over the results the focus goes to its title, and as they come back to the row it was opened from. */
+function useRunFocus(run: number | undefined) {
+  const frame = useRef<HTMLDivElement>(null), before = useRef(run);
+  const onRow = () => {
+    const was = before.current;
     before.current = run;
-    if (run !== undefined) {
-      if (area) area.scrollTop = 0;
-      // A step from run to run keeps the focus on its button.
-      if (was === undefined) frame.current?.querySelector<HTMLElement>("[data-reader-title]")?.focus({ preventScroll: true });
-    } else if (from) {
-      left.current = null;
-      if (area) area.scrollTop = from.top;
-      frame.current?.querySelector<HTMLElement>(`[data-automation-run$=":${from.run}"] [data-result-open]`)?.focus({ preventScroll: true });
-    }
+    // A step from run to run keeps the focus on its button.
+    if (was === run || was !== undefined && run !== undefined) return;
+    frame.current?.querySelector<HTMLElement>(run !== undefined ? "[data-reader-title]" : `[data-automation-run$=":${was}"] [data-result-open]`)?.focus({ preventScroll: true });
   };
-  return { frame, open, onShown };
+  return { frame, onRow };
 }
 
 /** When it starts, under its name whichever pane is read. The next run keeps its place where the rest is cut. */
@@ -746,10 +745,11 @@ function ProgramSpecs({ docs }: { docs: Version["docs"] }) {
 }
 
 /** What its runs came to; the tab it opens on. */
-function LogPane({ automation, filter, onFilter, onOpen, onTurnOn }: {
-  automation: Automation; filter: ResultFilter; onFilter: (filter: ResultFilter) => void; onOpen: (result: Result) => void; onTurnOn?: () => void;
+function LogPane({ automation, onOpen, onTurnOn }: {
+  automation: Automation; onOpen: (result: Result) => void; onTurnOn?: () => void;
 }) {
   const { t } = useTranslation("automations"), { t: treeT } = useTranslation("tree");
+  const [filter, setFilter] = useKept<ResultFilter>("filter", "all");
   const read = useAutomationRunResults(automation.id, filter);
   const { counts } = useAutomationRunResults(automation.id);
   useReadResults(automation);
@@ -757,7 +757,7 @@ function LogPane({ automation, filter, onFilter, onOpen, onTurnOn }: {
   const cost = stats && stats.calls > 0 && stats.durationMs > 0;
   return <div data-automation-runs>
     <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 empty:hidden">
-      <ResultFilters counts={counts} value={filter} onChange={onFilter} />
+      <ResultFilters counts={counts} value={filter} onChange={setFilter} />
       {cost && <p data-automation-stats className="m-0 ms-auto flex flex-wrap gap-x-3 text-xs text-muted tabular-nums">
         <span>{t("stats.total")}</span>
         <span>{startsText(t, (automation.live ?? automation.latest).facts.when, stats.calls)}</span>

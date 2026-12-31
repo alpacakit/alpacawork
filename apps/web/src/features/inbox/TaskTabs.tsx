@@ -579,11 +579,11 @@ function AutomationTab({ task, tab, inPanel, onDeleted }: { task: string; tab: T
   const id = tab.automationId, shown = useAutomationTab(task, tab, inPanel);
   const gear = !useAutomationListOpen() && <GearButton data-automations-open-screen {...inPanel ? { label: t("openInScreen"), onClick: () => openAutomationInFace(id, shown.view) }
     : { label: t("openScreen"), onClick: openAutomations }} />;
-  return <LazyAutomationWindow id={id} mode="embedded" tab={shown} gear={gear} onDeleted={onDeleted} />;
+  return <DeskTabReading desk={useContext(DeskTabsContext)} tabId={tabId(tab)}><LazyAutomationWindow id={id} mode="embedded" tab={shown} gear={gear} onDeleted={onDeleted} /></DeskTabReading>;
 }
 
 /** Keeps a desk tab's place in its reading; a phone's panel keeps its own. */
-function DeskTabReading({ desk, tabId, children: body }: { desk: string | null; tabId: string; children: ReactNode }) {
+export function DeskTabReading({ desk, tabId, children: body }: { desk: string | null; tabId: string; children: ReactNode }) {
   const reading = useDeskTabReading(desk, tabId);
   return reading ? <ViewerReadingScope value={reading}>{body}</ViewerReadingScope> : body;
 }

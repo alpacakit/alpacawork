@@ -14,6 +14,8 @@ import { presentRunDetail } from "../src/features/automations/run-presentation";
 import type { Operation } from "../src/features/automations/shape";
 import { openInboxAutomationRun } from "../src/features/inbox/state";
 import { useViewStore } from "../src/state/view-store";
+import type { ViewerPosition } from "../src/state/history-step";
+import { ViewerReadingScope } from "../src/features/reader/viewer/reading";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
 afterEach(() => {
@@ -308,5 +310,42 @@ test("a run read again as its automation moves stays on the page until the answe
   expect(asked.mock.calls.some(([url]) => String(url).includes("automation/run/get"))).toBe(true);
   expect(document.querySelector("[data-run-page]")).toBe(shown);
   expect(shown.textContent).toBe(before);
+  asked.mockRestore();
+});
+
+test("a run come back to stands as it was left, and one that is pressed opens from its top", () => {
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  seedRun(data);
+  let kept: ViewerPosition | undefined;
+  const tab = { read: () => kept, note: (change: Partial<ViewerPosition>) => { kept = { ...kept, ...change }; } };
+  const shown = () => render(<TestWorkspace data={data}><ViewerReadingScope value={tab}><RunTab /></ViewerReadingScope></TestWorkspace>);
+  const area = () => document.querySelector<HTMLElement>("[data-automation-content]")!;
+  const unfolded = () => document.querySelector("[data-run-record] button")!.getAttribute("aria-expanded");
+  const left = shown();
+  expect(unfolded()).toBe("false");
+  pressed("[data-run-record] button");
+  area().scrollTop = 120;
+  fireEvent.scroll(area());
+  left.unmount();
+  shown();
+  expect(unfolded()).toBe("true");
+  expect(area().scrollTop).toBe(120);
+  // From its automation's results, the same run is opened anew.
+  pressed("[data-run-automation]");
+  pressed('[data-automation-run="A1:42"] [data-result-open]');
+  expect(unfolded()).toBe("false");
+  expect(area().scrollTop).toBe(0);
+});
+
+test("a run on its way names its automation and holds the shape it will stand in", () => {
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  seedRun(data);
+  queryClient.removeQueries({ predicate: query => JSON.stringify(query.queryKey).includes("automation-run") });
+  const asked = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  runTab(data);
+  const waiting = document.querySelector("[data-run-waiting]")!;
+  expect(waiting.textContent).toContain("Register reusable guidance");
+  expect(waiting.textContent).toContain("Run #42");
+  for (const shape of ["runTitle", "runParts"]) expect(waiting.querySelector(`[data-skeleton="${shape}"]`)).toBeTruthy();
   asked.mockRestore();
 });

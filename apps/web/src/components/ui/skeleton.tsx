@@ -248,6 +248,12 @@ function AnalysisListRow({ row }: { row: number }) {
   </div>;
 }
 
+/** The heading of a part of a run's page, over its line (SectionHead). */
+const RunHead = ({ first = false }: { first?: boolean }) => <div className={cn("border-b border-line pb-1.5 text-xs", !first && "mt-6")}><div className="flex h-lh items-center"><Bar className="h-3 w-16" /></div></div>;
+/** A line under it: its icon, its words, and what stands at its end. */
+const RunRow = ({ row }: { row: number }) => <div className="flex items-center gap-2 border-b border-line py-2 text-sm last:border-b-0"><div className="flex h-lh min-w-0 flex-1 items-center gap-2">
+  <Bar className="size-3.5 flex-none" /><Bar className={cn("h-3.5", length(row))} /></div><Bar className="h-3 w-8 flex-none" /></div>;
+
 /** The shape of each region that waits for data, as it will stand once drawn; not every element, only where the blocks go. */
 const SHAPES = {
   analysisOverview: () => <AnalysisFace />,
@@ -403,6 +409,12 @@ const SHAPES = {
   runStep: () => <div className="space-y-2 rounded-control border border-line bg-well px-2.5 py-2.5">
     {[0, 1, 2].map(row => <Bar key={row} className={cn("h-3", length(row))} />)}
   </div>,
+  // A run's title, on its page: one line, on a phone two.
+  runTitle: () => <div className="mb-1 text-xl narrow:text-lg"><div className="flex h-lh items-center"><Bar className="h-5 w-4/5" /></div><div className="hidden h-lh items-center narrow:flex"><Bar className="h-5 w-2/5" /></div></div>,
+  // What stands under it (RunPage): what the run changed, what it made, then its report.
+  runParts: () => <div><RunHead first /><div>{[0, 1, 2].map(row => <RunRow key={row} row={row} />)}</div>
+    <RunHead /><div><RunRow row={3} /></div>
+    <RunHead /><div className="space-y-3 pt-4"><Bar className="h-4 w-full" /><Bar className="h-4 w-11/12" /><Bar className="h-4 w-4/6" /></div></div>,
   // A list of settings (General, Notifications, Advanced options): rows of a name over its hint, the control at the right.
   settingRows: (rows = 4) => <div>{Array.from({ length: rows }, (_, row) => <SettingLine key={row} row={row} />)}</div>,
   // AI: the two stacks in their boxes (a title, what it does, an add button), then the agents' heading and one agent.

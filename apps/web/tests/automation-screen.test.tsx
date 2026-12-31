@@ -95,7 +95,8 @@ test("a failure is explained in the settings and by its run, which reads its rec
   const one = { ...failing, attention: [{ kind: "failed" as const, at: failed.at, run: failed.number, reasonKind: "program_failed",
     reasonText: null, httpStatus: 503, destinationFailed: true }] };
   seedAutomations(data, listOf([one]), { [one.id]: [failed] });
-  const read = vi.spyOn(api, "request").mockResolvedValue({ run: { ...serverRun(4, "live"), state: "failed", report: "Synthetic delivery report" }, tasks: [], event: null });
+  // What it is asked for beside the run's record is still on its way.
+  const read = vi.spyOn(api, "request").mockImplementation(async path => path.includes("automation/run/results") ? new Promise(() => {}) : { run: { ...serverRun(4, "live"), state: "failed", report: "Synthetic delivery report" }, tasks: [], event: null });
   opened(one.id);
   windowOn(data, one.id);
   expect(text("[data-automation-failure-reason]")).toContain("503");

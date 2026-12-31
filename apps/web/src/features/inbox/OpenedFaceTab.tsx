@@ -9,6 +9,7 @@ import { besideAddress, besideTab } from "./beside-tab";
 import { DeskReaderTab } from "./DeskReaderTab";
 import type { Entry } from "./desk-layout";
 import { closeDeskTab } from "./desk-tabs";
+import { DeskTabReading } from "./TaskTabs";
 
 /** The body of a tab opened over a face (`openedFaceTab`). */
 export function OpenedFaceTab({ desk, entry }: { desk: string; entry: Entry }) {
@@ -16,7 +17,7 @@ export function OpenedFaceTab({ desk, entry }: { desk: string; entry: Entry }) {
   const close = () => closeDeskTab(desk, entry);
   const beside = ref.kind === "automation-preview" ? null : besideTab(besideAddress(ref));
   return <OpenedPlace id={id} within={desk}>
-    {ref.kind === "automation-preview" ? <AutomationPreview key={id} automation={ref} close={close} />
+    {ref.kind === "automation-preview" ? <DeskTabReading key={id} desk={desk} tabId={id}><AutomationPreview automation={ref} close={close} /></DeskTabReading>
       : beside ? <BesidePane key={id} desk={desk} tab={beside} onClose={close} /> : <DeskReaderTab key={id} tab={ref} />}
   </OpenedPlace>;
 }

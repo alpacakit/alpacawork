@@ -1,6 +1,6 @@
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MoreLine } from "@/components/ui/disclosure";
+import { useKept } from "@/features/reader/viewer/reading";
 import { ValueDiff, wordsOf } from "./PassCompare";
 import { SectionHead } from "./RunParts";
 import type { RunDetail } from "./shape";
@@ -11,7 +11,7 @@ const isLong = (words: string) => words.length > 160 || words.split("\n").length
 /** What a run did with the words it was given on their way: what it changed in them, or the words it left or sent back. */
 export function PassPart({ run: { passed, received, returned } }: { run: RunDetail }) {
   const { t } = useTranslation("automations");
-  const [whole, setWhole] = useState(false);
+  const [whole, setWhole] = useKept("passed", false);
   if (passed === null || received === undefined) return null;
   const words = wordsOf(received), changed = passed === "changed" && returned !== undefined;
   const reason = returned && typeof returned === "object" && "rejected" in returned ? String(returned.rejected) : null;

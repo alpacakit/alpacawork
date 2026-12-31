@@ -12,7 +12,7 @@ import { seedDraft } from "./draft-fixture";
 import { queryClient } from "../src/data/query-client";
 import { readState, receiveFullIndex, resources } from "../src/data/resources";
 import { restoreReadScope } from "../src/data/read-model";
-import { useUrlBootstrap } from "../src/state/bootstrap";
+import { openScreenLink, useUrlBootstrap } from "../src/state/bootstrap";
 
 const workspace = () => screenData(tree({ tasks: [
   dto({ id: "T1", title: "Parent" }),
@@ -76,6 +76,21 @@ test("shared URL and popstate apply a validated snapshot without writing it back
   expect(push).not.toHaveBeenCalled();
   // The step is written over as the URL is read: its addresses kept while looked up, then left out once missing.
   expect(replace.mock.calls.length).toBeLessThanOrEqual(2);
+});
+
+test("a task read only once it is opened adds no second step to pass over with Back", async () => {
+  const late = tree({ tasks: [dto({ id: "T9", title: "Read late", state: "done" })] });
+  const [view] = viewsOf(late);
+  let answer!: (response: Response) => void;
+  vi.spyOn(globalThis, "fetch").mockImplementation(url => new Promise(done => { if (String(url).includes("task/view")) answer = done; }));
+  mount();
+  const push = vi.spyOn(history, "pushState");
+  act(() => openScreenLink("/?task=T9"));
+  await waitFor(() => expect(answer).toBeTruthy());
+  await act(async () => { answer(Response.json(view)); });
+  // The list that holds the task is chosen once the task is known, over the step its opening took.
+  await waitFor(() => expect(new URL(location.href).searchParams.get("tasks")).toBe("other"));
+  expect(push).toHaveBeenCalledTimes(1);
 });
 
 test("a direct link survives a temporary address lookup failure", async () => {

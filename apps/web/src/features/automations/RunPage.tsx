@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { totalTokenCounters } from "@alpacawork/contract";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -8,7 +8,7 @@ import { Icon } from "@/components/ui/icon";
 import { LIST_GROUND, LIST_ROW, ROW_COVER } from "@/components/ui/list-row";
 import { ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
-import { RegionSkeleton } from "@/components/ui/skeleton";
+import { HeldWords, RegionSkeleton } from "@/components/ui/skeleton";
 import { TONE, useTaskLook } from "@/components/ui/tone";
 import { useReaderTask, useTask, useTaskIndexFor } from "@/data/queries";
 import { awaitedReasons } from "@/domain/awaited-reason";
@@ -24,7 +24,8 @@ import { openAsTab } from "@/features/inbox/state";
 import { ReaderTitle } from "@/features/reader/ReaderTitle";
 import { ReportBody } from "@/features/reader/ReportBody";
 import { COLUMN } from "@/features/reader/reading-column";
-import { revealOpened } from "@/features/reader/reading-position";
+import { useRevealUnfolding } from "@/features/reader/reading-position";
+import { useKept } from "@/features/reader/viewer/reading";
 import { AwaitedBadge } from "@/features/tree/RowStatus";
 import { navigate } from "@/lib/history";
 import { cn } from "@/lib/utils";
@@ -49,8 +50,9 @@ const HEAD_RULE = "border-b border-line";
 
 /** A part of the page that waits folded under its name. */
 function Folded({ name, note, open, onOpen, children, ...marks }: { name: string; note?: string; open: boolean; onOpen: (open: boolean) => void; children: ReactNode } & Record<`data-${string}`, string | undefined>) {
+  const { row, ask } = useRevealUnfolding<HTMLDivElement>(open);
   return <section className="mt-6" {...marks}>
-    <div className={HEAD_RULE}><DisclosureRow open={open} onClick={({ currentTarget }) => { if (!open) revealOpened(currentTarget.parentElement!); onOpen(!open); }} className="hang row-lit min-h-9 text-xs font-semibold text-ink narrow:min-h-11">
+    <div ref={row} className={HEAD_RULE}><DisclosureRow open={open} onClick={() => { ask(); onOpen(!open); }} className="hang row-lit min-h-9 text-xs font-semibold text-ink narrow:min-h-11">
       <span>{name}{note && <span className="ms-2 font-normal text-muted tabular-nums">{note}</span>}</span></DisclosureRow></div>
     <DisclosureBody open={open} release>{children}</DisclosureBody>
   </section>;
@@ -58,12 +60,15 @@ function Folded({ name, note, open, onOpen, children, ...marks }: { name: string
 
 type PageProps = { automation: Automation; number: number; show: (view: AutomationView) => void; /** Whether it says its own number. */ numbered: boolean; onResults: () => void };
 
+type LineProps = Pick<PageProps, "number" | "numbered" | "onResults"> & { /** Not there until it is read. */ automation?: Pick<Automation, "name"> | null };
+
 /** The line over one run: whose it is, which leads to all its results, and which run, then what is known of it. */
-function RunLine({ automation, number, numbered, onResults, children }: PageProps & { children?: ReactNode }) {
+function RunLine({ automation, number, numbered, onResults, children }: LineProps & { children?: ReactNode }) {
   const { t } = useTranslation("automations");
   return <HeadLine className="pt-3 pb-1.5"><p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted tabular-nums">
     {/* A long name is cut before anything after it goes to the next line. */}
-    <Button variant="ref" data-run-automation className="min-w-0 max-w-max flex-[1_1_--spacing(16)]" title={automation.name} onClick={onResults}><span dir="auto" className="block truncate">{automation.name}</span></Button>
+    {automation ? <Button variant="ref" data-run-automation className="min-w-0 max-w-max flex-[1_1_--spacing(16)]" title={automation.name} onClick={onResults}><span dir="auto" className="block truncate">{automation.name}</span></Button>
+      : <HeldWords words={t("runs.title")} shown />}
     {numbered && <span data-run-number className="font-semibold text-ink">{t("runs.number", { number })}</span>}
     {children}
   </p></HeadLine>;
@@ -146,7 +151,7 @@ function TaskWords({ task, work, title }: { task: Task; /** The page's title, no
   const { t } = useTranslation("automations");
   const { id } = task, said = work?.find(each => each.id === id)?.words, beside = useBeside(id);
   const own = useMadeTaskLook(task), look = useTaskLook(own ?? NO_TASK);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useKept(`report:${id}`, false);
   const heading = t(said ? SAID_AS[said.as] : "runs.workOf", { task: id });
   const body = said && <>
     {said.title !== title && <p className="m-0 mb-3 text-sm font-medium" dir="auto">{said.title}</p>}
@@ -186,7 +191,7 @@ function useWorked(automation: string, run: number, on: boolean) {
 /** What came of the work a run handed on: it stands here once all of it is read, so nothing under a part moves as another comes in. */
 function Worked({ automation, worked: { changes, work }, tasks, unsettled, title, report, after }: { automation: string; worked: ReturnType<typeof useWorked>; tasks: readonly Task[]; unsettled: boolean; title: string; /** The words the run itself gave back. */ report: ReactNode; /** What stands under it all. */ after: ReactNode }) {
   const { t } = useTranslation("automations");
-  if (work.isPending || !changes.lines && !changes.list.isError) return <RegionSkeleton shape="text" />;
+  if (work.isPending || !changes.lines && !changes.list.isError) return <RegionSkeleton shape="runParts" />;
   const read = work.data?.tasks;
   return <>
     <Changed automation={automation} changes={changes} tasks={tasks} unsettled={unsettled} />
@@ -248,7 +253,16 @@ function RunTimes({ runs, open, onOpen }: { runs: Result["runs"]; open: number; 
   </div>;
 }
 
-const WAITING = <div className={COLUMN.body}><RegionSkeleton shape="text" /></div>;
+/** The band over a run's page: its line and its title, to the pane's edges. */
+const HEAD_BAND = cn("mb-4 border-b border-line pb-3", COLUMN.title);
+
+/** A run's page while it is read, laid out as it will stand, with what is known of it already. */
+export function RunWaiting({ automation, number, numbered, onResults }: LineProps) {
+  return <div data-run-waiting>
+    <div className={HEAD_BAND}><RunLine automation={automation} number={number} numbered={numbered} onResults={onResults} /><RegionSkeleton shape="runTitle" /></div>
+    <div className={COLUMN.body}><RegionSkeleton shape="runParts" /></div>
+  </div>;
+}
 
 /**
  * One run whole, on one page: what came of it and what it waits for, what it changed and made, and its report. How it
@@ -264,11 +278,11 @@ function RunPage({ row, ...props }: PageProps & { row: Result }) {
   const run: Run | RunDetail | undefined = detail ?? (newest && read.error ? row.run : undefined), at = run?.at;
   // Read beside the run, by what its row says of it, so the page waits once for both.
   const worked = useWorked(automation.id, number, (run ?? row.run).tasks.length > 0);
-  const [recordPressed, setRecord] = useState<boolean | null>(null), [times, setTimes] = useState(false);
+  const [recordPressed, setRecord] = useKept<boolean | undefined>("record", undefined), [times, setTimes] = useKept("times", false);
   useEffect(() => at === undefined ? undefined : noteOpenedRun(automation.id, number, at), [automation.id, number, at]);
   const own: Result = { ...row, run: run ?? row.run, ...!(newest && row.runs.length === 1) && { received: null }, ...!newest && { followed: [], reported: null, usualMs: null } };
   const look = useResultLook(own);
-  if (!run) return read.error ? <NoRun {...props}><ReadFailure size="pane" what={t("runs.detailFailed")} error={read.error} retry={() => read.refetch()} /></NoRun> : WAITING;
+  if (!run) return read.error ? <NoRun {...props}><ReadFailure size="pane" what={t("runs.detailFailed")} error={read.error} retry={() => read.refetch()} /></NoRun> : <RunWaiting {...props} />;
   // With nothing else to read, how it went is what there is.
   const title = resultTitle(t, own), bare = !!detail && detail.received === undefined && !detail.report && !detail.tasks.length, { triggerTask, tasks } = run;
   const report = detail?.report && <section data-run-report=""><SectionHead first={!tasks.length} className="mb-3">{t("runs.ownReport")}</SectionHead><div className="text-base"><RunReport text={detail.report} onFollow={followTask} /></div></section>;
@@ -281,7 +295,7 @@ function RunPage({ row, ...props }: PageProps & { row: Result }) {
     </Folded>
   </>;
   return <div data-run-page={number}>
-    <div data-head-title data-run-page-head className={cn("mb-4 border-b border-line pb-3", COLUMN.title)}>
+    <div data-head-title data-run-page-head className={HEAD_BAND}>
       <RunLine {...props}>
         <time dateTime={run.at}>{day(Date.parse(run.at))} {formatClock(run.at)}</time>
         <span data-automation-trial={run.kind === "trial" || undefined}>{t(run.kind === "trial" ? "runs.trialRun" : run.event.manual ? "runs.manual" : `filter.trigger.${run.event.kind}`)}</span>
@@ -308,7 +322,7 @@ export function RunPages(props: PageProps) {
   const { t } = useTranslation("automations");
   const { data: row, error, refetch } = useRunRow(automation.id, number);
   if (row) return <RunPage key={number} {...props} row={row} />;
-  if (row === undefined && !error) return WAITING;
+  if (row === undefined && !error) return <RunWaiting {...props} />;
   return <NoRun {...props}>
     {error ? <ReadFailure size="pane" what={t("runs.detailFailed")} error={error} retry={() => refetch()} />
       : <Message data-run-missing tone="empty" size="region" title={t("runTab.runMissing")} />}
