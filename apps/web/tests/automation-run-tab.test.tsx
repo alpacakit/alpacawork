@@ -1,25 +1,32 @@
 import { useState } from "react";
-import { afterEach, beforeAll, expect, test, vi } from "vitest";
-import { act, cleanup, fireEvent, render } from "@testing-library/react";
+import { flushSync } from "react-dom";
+import { afterEach, beforeAll, expect, onTestFinished, test, vi } from "vitest";
+import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { automationAddress, viewerTarget } from "../src/domain/viewer-target";
 import { automation, listOf, result, run, runWhole, seedAutomations, seedResults, seedRunWhole, seedRunWork, version } from "./automation-fixture";
 import { dto, pointerCanHover, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
+import { fakeNavigation, sessionHistory } from "./navigation-fake";
 import { queryClient } from "../src/data/query-client";
 import { madeTasksKey } from "../src/features/automations/data";
-import { showAutomationsFace } from "../src/features/automations/open";
+import { openAutomation, showAutomationsFace } from "../src/features/automations/open";
 import { AutomationWindow } from "../src/features/automations/AutomationWindow";
 import type { AutomationView } from "../src/features/automations/place";
 import { presentRunDetail } from "../src/features/automations/run-presentation";
 import type { Operation } from "../src/features/automations/shape";
 import { openInboxAutomationRun } from "../src/features/inbox/state";
+import { Workbench } from "../src/features/shell/Workbench";
+import { onPersonMove } from "../src/lib/history";
 import { useViewStore } from "../src/state/view-store";
+import type { ViewerPosition } from "../src/state/history-step";
+import { ViewerReadingScope } from "../src/features/reader/viewer/reading";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
 afterEach(() => {
   cleanup();
   queryClient.clear();
   useViewStore.setState(useViewStore.getInitialState());
+  vi.unstubAllGlobals();
 });
 
 test("automation addresses parse and round-trip", () => {
@@ -308,5 +315,88 @@ test("a run read again as its automation moves stays on the page until the answe
   expect(asked.mock.calls.some(([url]) => String(url).includes("automation/run/get"))).toBe(true);
   expect(document.querySelector("[data-run-page]")).toBe(shown);
   expect(shown.textContent).toBe(before);
+  asked.mockRestore();
+});
+
+test("a run stands as it was left, whether the tab comes back to it or it is pressed again", () => {
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  seedRun(data);
+  let kept: ViewerPosition | undefined;
+  const tab = { read: () => kept, note: (change: Partial<ViewerPosition>) => { kept = { ...kept, ...change }; } };
+  const shown = () => render(<TestWorkspace data={data}><ViewerReadingScope value={tab}><RunTab /></ViewerReadingScope></TestWorkspace>);
+  const area = () => document.querySelector<HTMLElement>("[data-automation-content]")!;
+  const unfolded = () => document.querySelector("[data-run-record] button")!.getAttribute("aria-expanded");
+  const left = shown();
+  expect(unfolded()).toBe("false");
+  pressed("[data-run-record] button");
+  area().scrollTop = 120;
+  fireEvent.scroll(area());
+  left.unmount();
+  shown();
+  expect(unfolded()).toBe("true");
+  expect(area().scrollTop).toBe(120);
+  // From its automation's results, the same run stands there too.
+  pressed("[data-run-automation]");
+  pressed('[data-automation-run="A1:42"] [data-result-open]');
+  expect(unfolded()).toBe("true");
+  expect(area().scrollTop).toBe(120);
+});
+
+test("a run in the window over the page stands as it was left after Back", async () => {
+  history.replaceState(null, "", "/");
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  seedRun(data);
+  const asked = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
+  const unfolded = () => document.querySelector("[data-run-record] button")?.getAttribute("aria-expanded");
+  act(() => openAutomation("A1", { pane: "log", run: 42 }));
+  await waitFor(() => expect(unfolded()).toBe("false"));
+  pressed("[data-run-record] button");
+  expect(unfolded()).toBe("true");
+  act(() => useViewStore.getState().openTask("T1", { reader: true }));
+  await waitFor(() => expect(unfolded()).toBeUndefined());
+  act(() => history.back());
+  await waitFor(() => expect(unfolded()).toBe("true"));
+  asked.mockRestore();
+});
+
+test("the results stand where they were read, by Back and by the automation's name", async () => {
+  sessionHistory();
+  fakeNavigation();
+  // As a browser does between two listeners of one event, what the first changed is drawn before the next runs.
+  onPersonMove(() => {})();
+  const drawn = () => flushSync(() => {});
+  addEventListener("popstate", drawn);
+  onTestFinished(() => removeEventListener("popstate", drawn));
+  history.replaceState(null, "", "/?automation=A1");
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  seedRun(data);
+  const asked = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
+  const area = () => document.querySelector<HTMLElement>("[data-automation-content]")!, onRun = () => !!document.querySelector("[data-run-record]");
+  for (const back of [() => history.back(), () => pressed("[data-run-automation]")]) {
+    await waitFor(() => expect(document.querySelector('[data-automation-run="A1:42"] [data-result-open]')).toBeTruthy());
+    area().scrollTop = 120;
+    fireEvent.scroll(area());
+    pressed('[data-automation-run="A1:42"] [data-result-open]');
+    await waitFor(() => expect(onRun()).toBe(true));
+    expect(area().scrollTop).toBe(0);
+    await act(async () => { back(); await new Promise(resolve => setTimeout(resolve, 20)); });
+    await waitFor(() => expect(onRun()).toBe(false));
+    expect(area().scrollTop).toBe(120);
+  }
+  asked.mockRestore();
+});
+
+test("a run on its way names its automation and holds the shape it will stand in", () => {
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  seedRun(data);
+  queryClient.removeQueries({ predicate: query => JSON.stringify(query.queryKey).includes("automation-run") });
+  const asked = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  runTab(data);
+  const waiting = document.querySelector("[data-run-waiting]")!;
+  expect(waiting.textContent).toContain("Register reusable guidance");
+  expect(waiting.textContent).toContain("Run #42");
+  for (const shape of ["runTitle", "runParts"]) expect(waiting.querySelector(`[data-skeleton="${shape}"]`)).toBeTruthy();
   asked.mockRestore();
 });

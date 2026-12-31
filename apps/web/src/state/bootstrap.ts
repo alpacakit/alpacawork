@@ -298,6 +298,8 @@ export function useUrlBootstrap() {
   };
   /** Shows the URL again once the data it is read with has changed: only when the screen does not show it as it is. */
   const refresh = useRef<() => void>(() => {});
+  /** What the URL already names becoming known is no move of the person's: Back passes over nothing it wrote. */
+  const settle = () => navigate(refresh.current, { write: "over" });
   useEffect(() => {
     let live = true;
     /** The landing's wait for its saved destination, while it lasts. */
@@ -328,12 +330,12 @@ export function useUrlBootstrap() {
         void queryClient.fetchQuery(resources.taskView(root, address)).then(() => {
           pending.delete(address);
           // The page row enters the workspace index on the query notification.
-          if (live) navigate(refresh.current);
+          if (live) settle();
         }).catch((error: unknown) => {
           pending.delete(address);
           if (shelvedReadDetail(error) || !(error instanceof ApiError && error.code === "not_found")) return;
           missing.add(address);
-          if (live) navigate(refresh.current);
+          if (live) settle();
         });
       }
       const navigation = readNavigation(url, index, root, projects, missing, fresh
@@ -484,6 +486,6 @@ export function useUrlBootstrap() {
   const { assessment: { project: filesQualified } } = useReadState(fileQuery.queryKey);
   useEffect(() => {
     // A task or pane can disappear after a feed update; the URL is read again, in turn with every other intent.
-    navigate(refresh.current);
+    settle();
   }, [openedRow, root, view, files, filesQualified, readable, projects]);
 }

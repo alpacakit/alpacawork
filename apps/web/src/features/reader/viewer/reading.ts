@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useLayoutEffect, useState, useSyncExternalStore } from "react";
+import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { onFoldSettled } from "@/components/ui/disclosure";
 import { noteViewerPosition, subscribeStep, viewerEntryId, viewerPosition, type ViewerPosition } from "@/state/history-step";
 import { onReadingMove } from "../reading-move";
@@ -9,21 +9,49 @@ export function useViewerEntry() {
 }
 
 export const ViewerEntryId = createContext<string | null>(null);
-export const ViewerReadingScope = createContext<{
+type ReadingScope = {
   read: () => ViewerPosition | undefined;
   note: (change: Partial<ViewerPosition>) => void;
-} | null>(null);
+};
+export const ViewerReadingScope = createContext<ReadingScope | null>(null);
 
-export function useViewerReading() {
+/** Where what is drawn here keeps its reading: its tab's, else its step's. */
+function useReadingScope() {
   const scope = useContext(ViewerReadingScope);
   const id = useContext(ViewerEntryId);
   const read = useCallback(() => scope ? scope.read() : id ? viewerPosition(id) : undefined, [scope, id]);
-  const [initial] = useState(read);
   const note = useCallback((change: Partial<ViewerPosition>) => {
     if (scope) scope.note(change);
     else if (id) noteViewerPosition(id, change);
   }, [scope, id]);
+  return { read, note };
+}
+
+export function useViewerReading() {
+  const { read, note } = useReadingScope();
+  const [initial] = useState(read);
   return { initial, note };
+}
+
+/**
+ * The reading of what goes from one place to another in the same tab (an automation's results and its runs), each place
+ * apart: whichever way it is come to again, one stands as it was left.
+ */
+export function usePlacesReading() {
+  const scope = useReadingScope(), latest = useRef(scope);
+  latest.current = scope;
+  return useMemo(() => {
+    const places = () => latest.current.read()?.places;
+    return (place: string): ReadingScope => ({ read: () => places()?.[place],
+      note: change => latest.current.note({ places: { ...places(), [place]: { ...places()?.[place], ...change } } }) });
+  }, []);
+}
+
+/** State that is part of where the reader is (what they unfolded, a choice of what is listed): kept with the place it is read in. */
+export function useKeptReading<T>(name: string, fallback: T): [T, (value: T) => void] {
+  const { read, note } = useReadingScope();
+  const [value, setValue] = useState(() => (read()?.kept?.[name] ?? fallback) as T);
+  return [value, next => { setValue(next); note({ kept: { ...read()?.kept, [name]: next } }); }];
 }
 
 /** Restore a viewer's own scrollport as its content arrives, yielding to the first reading move. */

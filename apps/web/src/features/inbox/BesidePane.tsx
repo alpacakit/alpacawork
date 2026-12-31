@@ -6,8 +6,8 @@ import { navigate } from "@/lib/history";
 import { useViewStore } from "@/state/view-store";
 import { useAutomationTab } from "./automation-tab";
 import type { BesideTab } from "./beside-tab";
-import { OpenTaskTabBody } from "./TaskTabs";
-import type { TabRef } from "./tab-kinds";
+import { DeskTabReading, OpenTaskTabBody } from "./TaskTabs";
+import { tabId, type TabRef } from "./tab-kinds";
 
 /** What belongs to no task, read in a tab over the face `desk`. */
 export function BesidePane({ desk, tab, inPanel, onClose }: {
@@ -34,5 +34,5 @@ export function BesidePane({ desk, tab, inPanel, onClose }: {
 }
 
 function BesideAutomation({ desk, tab, inPanel, onClose }: { desk: string; tab: TabRef<"automation">; inPanel?: boolean; onClose: () => void }) {
-  return <LazyAutomationWindow id={tab.automationId} mode="embedded" tab={useAutomationTab(desk, tab, inPanel)} onDeleted={onClose} />;
+  return <DeskTabReading desk={inPanel ? null : desk} tabId={tabId(tab)}><LazyAutomationWindow id={tab.automationId} mode="embedded" tab={useAutomationTab(desk, tab, inPanel)} onDeleted={onClose} /></DeskTabReading>;
 }

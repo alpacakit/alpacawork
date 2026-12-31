@@ -3,7 +3,7 @@ import { useRef } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { closeTab, defaultAnalysisLayout, defaultLayout, deskFromStep, deskStepOf, drawnDesk, emptyTabs, moveTab, openTab, placeFor, planSplit, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
 import { analysisDeskLayout, deskLayout } from "@/features/inbox/desk-preferences";
-import { activateDeskTab, closeDeskTab, closeDeskTabsBeside, deskModel, moveDeskTab, openDeskTab, resetDeskLayout, showDesk, toggleDeskMaximize, useDeskPlacement, useDeskTabs, useDeskTabTakesKeys } from "@/features/inbox/desk-tabs";
+import { activateDeskTab, closeDeskTab, closeDeskTabsBeside, deskModel, moveDeskTab, openDeskTab, resetDeskLayout, showDesk, toggleDeskMaximize, useDeskPlacement, useDeskTabReading, useDeskTabs, useDeskTabTakesKeys } from "@/features/inbox/desk-tabs";
 import { ANALYSIS_DESK } from "@/features/inbox/analysis-desk-address";
 import { tabsToTuck, useDeskTabFit } from "@/features/inbox/DeskWorkspace";
 import { startI18n } from "@alpacawork/i18n";
@@ -1074,4 +1074,18 @@ test("a column that a link brings starts readable, also under a tab opened maxim
       deskLayout.set(defaultLayout());
     }
   } finally { localStorage.removeItem(key); }
+});
+
+test("a tab keeps where it was read without the desk drawing again for it", () => {
+  openDeskTab("T1", deliverable);
+  const { store } = deskModel("T1"), id = "deliverable:D1";
+  expect(store.getState().tasks.T1!.open.map(tab => tab.id)).toContain(id);
+  const { result } = renderHook(() => useDeskTabReading("T1", id)), told = vi.fn(), stop = store.subscribe(told);
+  result.current!.note({ scroll: 120 });
+  result.current!.note({ kept: { commits: true } });
+  expect(told).not.toHaveBeenCalled();
+  stop();
+  // A tab opened beside it is a change of the desk, which carries the place on.
+  openDeskTab("T1", file);
+  expect(result.current!.read()).toEqual({ scroll: 120, kept: { commits: true } });
 });
