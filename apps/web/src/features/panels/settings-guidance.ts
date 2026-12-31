@@ -23,7 +23,7 @@ const TAB_EXAMPLE_KEYS = {
   models: ["settings.ask.models.coordinator", "settings.ask.models.research", "settings.ask.models.fallback"],
   // Each skill has its own button on the page.
   skills: [],
-  snippets: ["settings.ask.snippets.short", "settings.ask.snippets.review", "settings.ask.snippets.past"],
+  snippets: ["settings.ask.snippets.register", "settings.ask.snippets.sort", "settings.ask.snippets.unused"],
   checks: ["settings.ask.checks.links", "settings.ask.checks.phone", "settings.ask.checks.history"],
   policy: ["settings.ask.policy.publish", "settings.ask.policy.tidy", "settings.ask.policy.history"],
   projects: ["settings.ask.projects.create", "settings.ask.projects.folder", "settings.ask.projects.rename"],

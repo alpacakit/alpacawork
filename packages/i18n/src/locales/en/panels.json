@@ -470,9 +470,9 @@
         "fallback": "Switch to Codex when a usage limit is reached"
       },
       "snippets": {
-        "short": "Save \"Answer briefly, conclusion first\" under the key short",
-        "review": "Make a snippet for asking for a review",
-        "past": "Suggest snippets from what I often send"
+        "register": "Look through recent task requests and save what I often send as snippets",
+        "sort": "Sort the snippets into categories",
+        "unused": "Delete the snippets I don't use"
       },
       "checks": {
         "links": "Add \"No broken links\" to the checks",

@@ -476,9 +476,9 @@
         "fallback": "Cambia a Codex al alcanzar el límite de uso"
       },
       "snippets": {
-        "short": "Guarda «Responde breve, primero la conclusión» con la clave short",
-        "review": "Crea un fragmento para pedir revisiones",
-        "past": "Sugiere fragmentos a partir de lo que suelo enviar"
+        "register": "Revisa las solicitudes de las tareas recientes y guarda como fragmentos lo que suelo enviar",
+        "sort": "Organiza los fragmentos por categorías",
+        "unused": "Elimina los fragmentos que no uso"
       },
       "checks": {
         "links": "Añade «Sin enlaces rotos» a las comprobaciones",

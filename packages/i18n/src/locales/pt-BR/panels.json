@@ -476,9 +476,9 @@
         "fallback": "Mude para o Codex ao atingir o limite de uso"
       },
       "snippets": {
-        "short": "Salve \"Responda curto, conclusão primeiro\" com a chave short",
-        "review": "Crie um trecho para pedir revisões",
-        "past": "Sugira trechos a partir do que costumo enviar"
+        "register": "Veja os pedidos das tarefas recentes e salve como trechos o que costumo enviar",
+        "sort": "Organize os trechos por categoria",
+        "unused": "Exclua os trechos que não uso"
       },
       "checks": {
         "links": "Adicione \"Sem links quebrados\" às verificações",
