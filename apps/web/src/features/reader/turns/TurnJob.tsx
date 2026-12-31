@@ -23,7 +23,7 @@ import { HandedLine, useHandOver } from "@/components/ui/hand-over";
 import type { WorkNote, WorkRow } from "@/domain/work-rows";
 import type { MarkdownTask } from "../MarkdownBody";
 import { RecordPassMarks } from "@/features/automations/PassMarks";
-import { AgentNames, historyRecordHeading } from "../feed-context";
+import { AgentNames, failureWords, historyRecordHeading } from "../feed-context";
 import { forgetInnerScroll, noteExplicitScroll, readInnerScroll, rememberInnerScroll, type ReadingSurface } from "../reading-position";
 import { followReference } from "@/state/reader-position";
 import { ReportBody } from "../ReportBody";
@@ -349,7 +349,8 @@ function RecordRow({ rowKey, row, at, sender, receiver, named, reading, readingA
   const original = report.note?.title ?? (answer ? report.answerText ?? report.quote ?? report.text : report.text);
   const picks = report.picks?.map(pick => pick.choice).join(" · ");
   const body = report.note?.description ?? report.description;
-  const text = historyRecordHeading({
+  const names = useContext(AgentNames);
+  const text = failureWords(report, names, t, ui) ?? historyRecordHeading({
     changed: report.changed, body, kind,
     title: () => compact(taskStatement([picks, answer ? answerWithoutPicks(original, report.picks) : original].filter(Boolean).join(" · "), reading.taskId)),
   }, t, ui);

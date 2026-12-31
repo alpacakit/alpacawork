@@ -185,7 +185,8 @@ export function workItems(work: TurnWork, records: readonly HistoryRow[]): WorkI
     const matched = ran.length > 1 && end.profileKey ? ran.filter(seat => seat.agent === end.profileKey) : ran;
     return matched.length === 1 ? matched[0]!.key : null;
   };
-  const failures = new Set(work.jobs.flatMap(job => job.report?.failure ? [runPhaseKey(job.report.run, "finished")] : []));
+  const failures = new Set(work.jobs.flatMap(({ report, ending }) => [report?.failure && report.run, ending?.run])
+    .flatMap(run => run ? [runPhaseKey(run, "finished")] : []));
   // A known writing Run identifies its participant even when several use the same model.
   const ranBy = new Map(work.jobs.flatMap(job => job.runs.map(run => [run as string, job.seat])));
   return [
@@ -195,7 +196,7 @@ export function workItems(work: TurnWork, records: readonly HistoryRow[]): WorkI
       return at ? [{ key: job.id, at, seat: job.seat, kind: "job", job }] : [];
     }),
     ...work.notes.filter(speaks).map((note): WorkItem => ({ key: note.id, at: note.at, seat: note.seat, kind: "note", note })),
-    // A member's failed Run the work says as its result is said there; one whose work another Run took on stands by itself.
+    // A member's failed Run the work says as its result or its end is said there; one whose work another Run took on stands by itself.
     ...records.filter(({ report }) => report.kind !== "error" || report.author?.kind !== "member" || !failures.has(report.key)).map((row): WorkItem => ({ key: row.key, at: row.report.at, kind: "record", row,
       seat: (row.report.wroteIn ? ranBy.get(row.report.wroteIn) : undefined) ?? seatFor(row.flow.from), to: seatFor(row.flow.to) })),
   ].sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);

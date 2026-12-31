@@ -2,9 +2,11 @@ import { createContext, useContext } from "react";
 import type { TFunction } from "i18next";
 import { stateWord } from "@/components/ui/tone";
 import type { TaskState } from "@/data/types";
-import type { ModelName } from "@/domain/agent-label";
+import { modelLabel, runAgentLabel, type ModelName } from "@/domain/agent-label";
 import { dayClock, dayClockLabel } from "@/domain/day-clock";
+import type { ReportEvent } from "@/domain/report-events";
 import { firstReportLine } from "@/domain/report-labels";
+import { causeReason, limitName } from "@/domain/run-labels";
 
 /**
  * The feed's words, read once by the feed for every row under it: a row's own `useTranslation` made a copy of the i18n
@@ -22,6 +24,22 @@ export function historyRecordHeading({ changed, title, body, kind }: {
 }, t: TFunction<"reader">, ui: TFunction<"ui">): string {
   if (changed) return t("reportFeed.row.changedTo", { state: stateWord(changed, ui) });
   return title() || firstReportLine(body ?? "") || kind;
+}
+
+/** The AI a stop was carried on to, and what stopped the one before it. */
+export const carriedOnAgent = (agent: NonNullable<ReportEvent["recipient"]>) =>
+  runAgentLabel({ agent: agent.profileKey, modelId: agent.modelId ?? null, effort: agent.effort ?? null });
+export const carriedOnReason = (errorCause: ReportEvent["errorCause"], t: TFunction<"reader">, ui: TFunction<"ui">) =>
+  errorCause ? limitName(errorCause.cause, ui) : t("reportFeed.row.carriedOn.error");
+/** What a record of a failed or interrupted Run says, wherever History draws it: its title is only the reason's code. Null for any other record. */
+export function failureWords(report: ReportEvent, names: readonly ModelName[], t: TFunction<"reader">, ui: TFunction<"ui">): string | null {
+  if (report.carriedOn) {
+    const reason = carriedOnReason(report.errorCause, t, ui), next = report.recipient;
+    return next ? t("reportFeed.row.carriedOn.to", { reason, next: `${next.profileKey} ${modelLabel(carriedOnAgent(next), names).short}` })
+      : t("reportFeed.row.carriedOn.next", { reason });
+  }
+  if (report.errorCause) return causeReason(report.errorCause, ui);
+  return report.kind === "error" || report.kind === "run_end" ? t(`history.reasons.${report.text}`, { defaultValue: t("history.reasons.unknown") }) : null;
 }
 
 /** Model identities for the agents named in this History feed. */

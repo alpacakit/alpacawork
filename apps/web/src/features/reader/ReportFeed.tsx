@@ -33,7 +33,6 @@ import { Button } from "@/components/ui/button";
 import { PendingRegion } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { beforeWork } from "@/domain/before-work";
-import { causeReason, limitName } from "@/domain/run-labels";
 import { Bar, WaitFrom } from "@/components/ui/skeleton";
 import { ON_RAIL, TimelineMark } from "@/components/ui/timeline-mark";
 import { TONE } from "@/components/ui/tone";
@@ -111,7 +110,7 @@ import { TaskAbout, type ContextTask } from "./TaskAbout";
 import { MediaThumb } from "./TaskMedia";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
 import { useConnection } from "@/data/connection";
-import { AgentNames, DayBase, FeedWords, historyRecordHeading, Today, useFeedClock, useFeedWords } from "./feed-context";
+import { AgentNames, carriedOnAgent, carriedOnReason, DayBase, failureWords, FeedWords, historyRecordHeading, Today, useFeedClock, useFeedWords } from "./feed-context";
 import { lightRow, scrollReport, startOf } from "./scroll-report";
 import { openInboxCheck, shownHistoryMove, useInboxStore } from "@/features/inbox/state";
 import { cancelWorkAfterSend, showWorkAfterSend } from "./work-after-send";
@@ -1450,12 +1449,9 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   const words = same ? t("reportFeed.row.sameTitle")
     : reply ? firstReportLine(report.description ?? "")
     : asked ? taskStatement(asked, home)
-    : report.carriedOn ? carriedOnWords(report, names, t, ui)
-    : historyRecordHeading({
+    : failureWords(report, names, t, ui) ?? historyRecordHeading({
       changed: report.changed, body: report.note?.description ?? report.description, kind: kindWord,
       title: () => {
-        if (report.errorCause) return causeReason(report.errorCause, ui);
-        if (report.kind === "error" || report.kind === "run_end") return t(`history.reasons.${report.text}`, { defaultValue: t("history.reasons.unknown") });
         if (report.kind === "answer") return answerLine(taskStatement(report.quote ?? report.answerText ?? report.description ?? report.text, home)) || kindWord;
         return recordHeading(report);
       },
@@ -2013,16 +2009,6 @@ function rowEnds(row: HistoryRow): HistoryRow["name"] {
   const { carriedOn, recipient } = row.report;
   return carriedOn && recipient && "ends" in row.name
     ? { ends: [row.name.ends[0], { ...row.name.ends[0], agent: carriedOnAgent(recipient), by: recipient.profileKey }] } : row.name;
-}
-const carriedOnAgent = (agent: NonNullable<ReportEvent["recipient"]>) =>
-  runAgentLabel({ agent: agent.profileKey, modelId: agent.modelId ?? null, effort: agent.effort ?? null });
-const carriedOnReason = (errorCause: ReportEvent["errorCause"], t: TFunction<"reader">, ui: TFunction<"ui">) =>
-  errorCause ? limitName(errorCause.cause, ui) : t("reportFeed.row.carriedOn.error");
-function carriedOnWords(report: ReportEvent, names: readonly ModelName[], t: TFunction<"reader">, ui: TFunction<"ui">): string {
-  const reason = carriedOnReason(report.errorCause, t, ui);
-  const next = report.recipient;
-  return next ? t("reportFeed.row.carriedOn.to", { reason, next: `${next.profileKey} ${modelLabel(carriedOnAgent(next), names).short}` })
-    : t("reportFeed.row.carriedOn.next", { reason });
 }
 
 /** The most recently finished turn can still need its first detail read when its live snapshot leaves History. */
