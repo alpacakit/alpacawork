@@ -78,6 +78,7 @@
       "server": "Could not load the server connection details",
       "timeout": "Stopped after the time limit",
       "tooLarge": "The reply is too large",
+      "unconfirmed": "Ended without confirming that it arrived. It may have been acted on",
       "unreadable": "The reply is corrupted"
     },
     "exchangeFold": "Collapse",

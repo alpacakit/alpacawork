@@ -191,6 +191,7 @@
       "output": "输出无法读取",
       "stopped": "已中断",
       "timeout": "已超时",
+      "unconfirmed": "送达未确认",
       "unknown": "原因不明"
     },
     "length": {

@@ -187,6 +187,7 @@ export function coordinatorErrorReason({ error, errorCause }: Pick<CoordinatorTu
     case "server": return i18n.t("ui:coordinatorCard.error.server");
     case "timeout": return i18n.t("ui:coordinatorCard.error.timeout");
     case "too_large": return i18n.t("ui:coordinatorCard.error.tooLarge");
+    case "unconfirmed": return i18n.t("ui:coordinatorCard.error.unconfirmed");
     case "unreadable": return i18n.t("ui:coordinatorCard.error.unreadable");
     case null: return i18n.t("ui:coordinatorCard.unknown");
   }

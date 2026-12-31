@@ -80,10 +80,12 @@ test("coordinator failure codes become Japanese and English reasons", async () =
   expect(reason("conversation_busy")).toBe("会話が使用中です");
   expect(reason("launch")).toBe("エージェントを起動できませんでした");
   expect(reason("attachment_save")).toBe("返答の添付を保存できませんでした");
+  expect(reason("unconfirmed")).toBe("届いたか確認できないまま終わりました。実行された可能性があります");
   await i18n.changeLanguage("en");
   expect(reason("conversation_busy")).toBe("The conversation is in use");
   expect(reason("output")).toBe("Could not read the reply");
   expect(reason("attachment_save")).toBe("Could not save the reply attachments");
+  expect(reason("unconfirmed")).toBe("Ended without confirming that it arrived. It may have been acted on");
 });
 
 test("a resolved cause replaces the general failure reason in both languages", async () => {

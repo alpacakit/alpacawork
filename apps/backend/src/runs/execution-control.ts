@@ -154,7 +154,7 @@ export function commandOf(row: Record<string, SQLOutputValue>): RunCommand {
 }
 /**
  * Queued work with a reservation stays queued while delivery remains uncertain. A resolved one holds no Run: its instruction
- * ended when it was resolved (`resolveUncertainInputs`).
+ * ended when it was resolved (`resolveUncertainInputs`). Only one that carries returns waits past the Run it was fed to (the importer's `endUnconfirmed`).
  */
 export function queuedInputReservations(store: RunStore, runIds?: readonly string[]): Set<number> {
   if (runIds?.length === 0) return new Set();
@@ -163,10 +163,16 @@ export function queuedInputReservations(store: RunStore, runIds?: readonly strin
       AND (i.state NOT IN ('not_sent','resolved') OR a.completed_digest IS NULL)`)
     .all(...runIds ? [JSON.stringify(runIds.map(runNumber))] : []).map(r => Number(r.instruction_run_no)));
 }
+/**
+ * Runs that hold their lane: the invocation's record is at fault, or a receipt is missing while it has not completed or
+ * while the request handed over still waits. One whose request has ended holds nothing: its requester was told.
+ */
 export function blockedInvocations(store: RunStore, runIds: readonly string[]): Set<number> {
   if (!runIds.length) return new Set();
   return new Set(store.connection.prepare(`SELECT DISTINCT a.run_no FROM run_attempts a LEFT JOIN run_inputs i USING(attempt_id)
-    WHERE a.run_no IN (SELECT value FROM json_each(?)) AND ((a.diagnostic IS NOT NULL AND json_extract(a.diagnostic,'$.kind')<>'launch_aborted') OR i.state IN (${AWAITING_RECEIPT_SQL}) OR (a.completed_digest IS NOT NULL AND i.state='reserved'))`).all(JSON.stringify(runIds.map(runNumber))).map(r => Number(r.run_no)));
+    WHERE a.run_no IN (SELECT value FROM json_each(?)) AND ((a.diagnostic IS NOT NULL AND json_extract(a.diagnostic,'$.kind')<>'launch_aborted')
+      OR i.state IN (${AWAITING_RECEIPT_SQL}) AND (a.completed_digest IS NULL
+        OR EXISTS (SELECT 1 FROM runs fed WHERE fed.id=i.instruction_run_no AND fed.state='queued')))`).all(JSON.stringify(runIds.map(runNumber))).map(r => Number(r.run_no)));
 }
 /**
  * The placement has ended or a person's replacement Request takes over its uncertain inputs

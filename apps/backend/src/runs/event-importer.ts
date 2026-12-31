@@ -13,7 +13,7 @@ import { ackSchema, eventSchema, launchSchema, protocolFingerprint, PROTOCOL_LIM
 import { isAutomationRun, isCoordinatorRun, isTaskRun, runNumber, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import type { RunId } from '@alpacawork/contract/fields';
 import { DELIVERY_STATE } from '@alpacawork/contract/control';
-import { UNFINISHED_SQL, type RunStore, type RunTransaction } from '@alpacawork/runs';
+import { AWAITING_RECEIPT_SQL, UNFINISHED_SQL, type RunStore, type RunTransaction } from '@alpacawork/runs';
 import { touch } from '@alpacawork/db';
 import type { RoutingTasks } from '../control/routing-work.js';
 import { executionFolder, identityOf, messageName, names, sameIdentity } from './execution-files.js';
@@ -55,6 +55,22 @@ export function releaseReserved(db: DatabaseSync, attempt: string, receipt: { ev
   const inputs = db.prepare("UPDATE run_inputs SET state='not_sent',receipt_json=? WHERE attempt_id=? AND state='reserved' RETURNING input_id")
     .all(JSON.stringify(receipt), attempt);
   for (const input of inputs) touch(db, { kind: 'input', id: String(input.input_id) });
+}
+
+/**
+ * Ends the work fed to a Run that completed without a receipt for it: it may have been acted on, so it is not sent again,
+ * and whoever sent it is told. Work that carries returns stays queued instead: those are the person's turn to send again
+ * (wake.seatFactsOf, ReturnLifecycle.resendUnconfirmed).
+ */
+function endUnconfirmed(db: DatabaseSync, tx: RunTransaction, run: RuntimeRunRecord, attempt: string, at: string): void {
+  const inputs = db.prepare(`SELECT i.instruction_run_no FROM run_inputs i JOIN runs fed ON fed.id=i.instruction_run_no
+    WHERE i.attempt_id=? AND i.initial=0 AND i.state IN (${AWAITING_RECEIPT_SQL}) AND NOT EXISTS (SELECT 1 FROM return_deliveries d
+      WHERE d.wake_request_id=fed.request_id AND d.released_at IS NULL AND d.consumed_at IS NULL)`).all(attempt);
+  for (const input of inputs) {
+    const fed = tx.runtimeGet(`R${input.instruction_run_no}`);
+    if (fed?.state === 'queued') tx.finish({ ...fed, state: 'failed', reason: 'unconfirmed', ended_at: at }, { state: 'present',
+      text: `Not confirmed: this was handed to ${run.id} while it worked, and ${run.id} ended without confirming that it took it in. It may have been acted on, so it was not sent again.` });
+  }
 }
 
 export type RoutingReceipt = { readonly attemptId: string; readonly nextSeq: number;
@@ -294,6 +310,7 @@ export class RunEventImporter {
       db.prepare('UPDATE run_attempts SET completed_digest=?,resume_evidence=?,resume_due_at=? WHERE attempt_id=?')
         .run(digest, evidence ? JSON.stringify(evidence) : null, resumeAt, attempt);
       touch(db, { kind: 'attempt', id: attempt });
+      endUnconfirmed(db, tx, run, attempt, event.occurredAt);
     }
   }
 }

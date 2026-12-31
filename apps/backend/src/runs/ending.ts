@@ -2,6 +2,7 @@
 import type { RunUsage,RuntimeRunRecord,TokenCounters } from '@alpacawork/contract/run';
 import type { RunTransaction } from '@alpacawork/runs';
 import type { DatabaseSync } from 'node:sqlite';
+import type { RunId } from '@alpacawork/contract/fields';
 import { isAutomationRun, isCoordinatorRun, isTaskRun, TOKEN_COUNTER_KEYS, runNumber } from '@alpacawork/contract/run';
 import { automationTerminalFailure } from './automation-lifetime.js';
 import { startReplyPass } from '../automations/reply-pass.js';
@@ -9,19 +10,29 @@ import { captureAnswerFiles } from '../coordinator/answer-files.js';
 import type { AnswerFile } from '@alpacawork/contract';
 export { terminateAgent } from './termination.js';
 import type { EndObservation } from './result-observation.js';
+/** The Run whose usage `run` adds to. One that ended before it started used nothing, so the Run it was to continue stands for it. */
+function resumedUsage(run: RuntimeRunRecord, tx: RunTransaction): { resumes: RunId | null; predecessor: RuntimeRunRecord | null } {
+  let resumes = run.resumes, predecessor = resumes === null ? null : tx.runtimeGet(resumes);
+  while (predecessor && predecessor.ended_at !== null && predecessor.started_at === null) {
+    resumes = predecessor.resumes;
+    predecessor = resumes === null ? null : tx.runtimeGet(resumes);
+  }
+  return { resumes, predecessor };
+}
 /** The transaction sees the preceding committed conversation total. */
 function runUsage(run: RuntimeRunRecord, observed: { scope: 'conversation' | 'run'; counters: TokenCounters }, tx: RunTransaction): RunUsage {
+  const from = resumedUsage(run, tx), { resumes } = from;
+  let { predecessor } = from;
   if (observed.scope === 'run') {
-    const previous = run.resumes === null ? null : tx.runtimeGet(run.resumes)?.usage?.conversation;
-    const conversation = run.resumes === null ? observed.counters : previous &&
+    const previous = predecessor?.usage?.conversation;
+    const conversation = resumes === null ? observed.counters : previous &&
       Object.fromEntries(TOKEN_COUNTER_KEYS.map(key => [key, previous[key] + observed.counters[key]])) as TokenCounters;
     const valid = conversation && TOKEN_COUNTER_KEYS.every(key => Number.isSafeInteger(conversation[key]));
     return { conversation: valid ? conversation : null, run: observed.counters, includesEarlier: false };
   }
   const conversation = observed.counters;
-  let predecessor = run.resumes === null ? null : tx.runtimeGet(run.resumes);
   const includesEarlier = predecessor !== null && predecessor.usage === null ||
-    run.resumes !== null && predecessor === null;
+    resumes !== null && predecessor === null;
   const seen = new Set([run.id]);
   while (predecessor && predecessor.usage === null && predecessor.resumes && !seen.has(predecessor.id)) {
     seen.add(predecessor.id);

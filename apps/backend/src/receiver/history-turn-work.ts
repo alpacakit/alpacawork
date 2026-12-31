@@ -170,7 +170,7 @@ function runEnding(index: HistoryTurnRecords, run: TurnRun): RunEnding | null {
     return { kind: 'unconfirmed' };
   if (run.state === 'cancelled') return { kind: 'cancelled' };
   if (run.state !== 'failed') return null;
-  if (run.reason === 'timeout' || run.reason === 'launch') return { kind: run.reason };
+  if (run.reason === 'timeout' || run.reason === 'launch' || run.reason === 'unconfirmed') return { kind: run.reason };
   const cause = runErrorCause(run.availability, bundle?.runFiles?.get(run.id)?.errorCause)?.cause;
   return cause ? { kind: runFailureKind(cause), cause } : { kind: 'failed', reason: run.reason ?? run.state };
 }

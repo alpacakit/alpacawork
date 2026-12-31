@@ -267,6 +267,7 @@
       "stopped": "Se detuvo a mitad del trabajo.",
       "stopped_before_start": "Se detuvo antes de empezar.",
       "timeout": "Se alcanzó el límite de tiempo. El trabajo queda sin terminar.",
+      "unconfirmed": "El agente que trabajaba terminó sin confirmar que lo recibió. Es posible que lo haya ejecutado, así que no se volvió a enviar.",
       "unknown": "No se registró el motivo de la detención."
     }
   },

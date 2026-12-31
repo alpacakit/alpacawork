@@ -250,10 +250,13 @@ export function stopEffectForRun(run: RuntimeRunRecord): StopEffect | null {
   return isEnded(run) && run.role === 'owner' ? 'hold' : null;
 }
 export const stopEffect = (runs: Runs, run: RunRecord): StopEffect | null => relationships(runs).stopEffect(run);
-/** A Run still working cannot be found busy by failing; only a Run already waiting for review can (`needs_review`). */
-const WORK_FAILURES = RUN_STATE_REASONS.failed.filter(reason => reason !== 'conversation_busy');
+/**
+ * A Run still working cannot be found busy by failing; only a Run already waiting for review can (`needs_review`). Only
+ * one that never started ends `unconfirmed`.
+ */
+const WORK_FAILURES = RUN_STATE_REASONS.failed.filter(reason => reason !== 'conversation_busy' && reason !== 'unconfirmed');
 const RUN_TRANSITIONS = {
-  queued: { running: [null], cancelled: RUN_STATE_REASONS.cancelled, failed: ['launch', 'timeout'], joined: [null] },
+  queued: { running: [null], cancelled: RUN_STATE_REASONS.cancelled, failed: ['launch', 'timeout', 'unconfirmed'], joined: [null] },
   running: { succeeded: [null], failed: WORK_FAILURES, cancelled: ['stopped'], needs_review: RUN_STATE_REASONS.needs_review },
   needs_review: { cancelled: ['stopped'], failed: RUN_STATE_REASONS.failed, succeeded: [null], needs_review: RUN_STATE_REASONS.needs_review },
   succeeded: {}, failed: {}, cancelled: {}, joined: {},

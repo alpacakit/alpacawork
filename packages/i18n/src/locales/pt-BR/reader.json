@@ -267,6 +267,7 @@
       "stopped": "Interrompido antes de concluir.",
       "stopped_before_start": "Foi interrompido antes de começar.",
       "timeout": "O limite de tempo foi atingido. O trabalho ficou inacabado.",
+      "unconfirmed": "O agente em trabalho terminou sem confirmar que recebeu. Pode ter sido executado, por isso não foi enviado de novo.",
       "unknown": "Nenhum motivo de parada foi registrado."
     }
   },

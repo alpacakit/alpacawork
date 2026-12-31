@@ -385,6 +385,7 @@ function failureWord(failure: string, t: T): string {
     case "no_report": return t("tree:status.failure.noReport");
     case "stopped": return t("tree:status.failure.stopped");
     case "timeout": return t("tree:status.failure.timeout");
+    case "unconfirmed": return t("tree:status.failure.unconfirmed");
     default: return t("tree:status.failure.unknown");
   }
 }

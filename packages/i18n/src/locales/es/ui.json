@@ -79,6 +79,7 @@
       "server": "No se pudo cargar la información de conexión del servidor",
       "timeout": "Se detuvo al alcanzar el límite de tiempo",
       "tooLarge": "La respuesta es demasiado grande",
+      "unconfirmed": "Terminó sin confirmar que llegó. Es posible que se haya ejecutado",
       "unreadable": "La respuesta está dañada"
     },
     "exchangeFold": "Contraer",

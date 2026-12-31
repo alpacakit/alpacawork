@@ -27,7 +27,8 @@ export type Conversation = { id: string };
 type Handover = { state: string; refused: boolean; into: string };
 /** How a coordinator Run that did not answer says why; any other end is an interruption. */
 const ERRORS: Partial<Record<NonNullable<CoordinatorRunRecord['reason']>, CoordinatorError>> = { exit: 'exit',
-  output: 'output', timeout: 'timeout', launch: 'launch', conversation_busy: 'conversation_busy', attachment_save: 'attachment_save' };
+  output: 'output', timeout: 'timeout', launch: 'launch', conversation_busy: 'conversation_busy', attachment_save: 'attachment_save',
+  unconfirmed: 'unconfirmed' };
 /** An answer that could not be read is told apart from one the agent did not give (`missing`, an `output` error). */
 const UNREAD_ANSWERS = ['too_large', 'unreadable'] as const satisfies readonly CoordinatorError[];
 /** Whether an ended Run took any steps, by its ID: an ended Run's activity no longer changes. */

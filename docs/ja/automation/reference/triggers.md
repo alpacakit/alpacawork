@@ -525,6 +525,7 @@ export const config = {
 | `launch` | AI を起動できなかった |
 | `conversation_busy` | 続けようとした AI との会話が別の実行で使用中だった |
 | `attachment_save` | 添付ファイルを保存できなかった |
+| `unconfirmed` | 作業中の AI に渡したが、届いたか確認できないまま終わった（実行された可能性がある） |
 
 ```json
 {

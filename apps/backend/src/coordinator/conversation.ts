@@ -121,7 +121,7 @@ export class CoordinatorConversation {
     const ended = pendingCoordinatorReset(db, conversation.id) ? null : db.prepare(`SELECT r.record FROM requests q
       JOIN runs r ON r.id=(${currentRequestRun('q.id')}) WHERE q.conversation_id=?
       AND ${visible} AND q.coordinator_turn_no>=?
-      AND r.state IN ('succeeded','failed','cancelled') ORDER BY q.coordinator_turn_no DESC LIMIT 1`)
+      AND r.state IN ('succeeded','failed','cancelled') AND json_extract(r.record,'$.started_at') IS NOT NULL ORDER BY q.coordinator_turn_no DESC LIMIT 1`)
       .get(conversation.id, coordinatorBoundary(db, conversation.id));
     const run = ended ? coordinatorRunRecordSchema.parse(JSON.parse(String(ended.record))) : null;
     return { ...history, nextLaunch: next?.row ? { agent: next.row.agent, values: next.appliedValues,

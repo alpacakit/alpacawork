@@ -79,6 +79,7 @@
       "server": "Não foi possível carregar os dados de conexão do servidor",
       "timeout": "Parou ao atingir o limite de tempo",
       "tooLarge": "A resposta é grande demais",
+      "unconfirmed": "Terminou sem confirmar que chegou. Pode ter sido executado",
       "unreadable": "A resposta está corrompida"
     },
     "exchangeFold": "Recolher",

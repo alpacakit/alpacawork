@@ -201,6 +201,7 @@
       "output": "Saída ilegível",
       "stopped": "Interrompida",
       "timeout": "Tempo esgotado",
+      "unconfirmed": "Recebimento não confirmado",
       "unknown": "Motivo desconhecido"
     },
     "length": {

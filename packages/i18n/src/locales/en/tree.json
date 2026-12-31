@@ -196,6 +196,7 @@
       "output": "Output unreadable",
       "stopped": "Interrupted",
       "timeout": "Timed out",
+      "unconfirmed": "Receipt unconfirmed",
       "unknown": "Reason unknown"
     },
     "length": {
