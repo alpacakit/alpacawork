@@ -68,7 +68,9 @@ type Reader<T> = {
  * `mark` is where an item's bullet or number stands: a line indented past it goes on in the item, whatever block it is.
  * `text` is where the words in it start: a block may be indented up to three spaces past that (CommonMark).
  */
-type Container<T> = { type: "text" | "quote" | "item"; blocks: Block<T>[]; mark: number; text: number };
+type Container<T> = { type: "text" | "quote" | "item"; blocks: Block<T>[]; mark: number; text: number;
+  /** The ends looked for and not found before this closes, so that many blocks left open are not each looked through to it. */
+  unended?: Set<string> };
 /** Containers inside one another past this are words: no writer means them, and each costs a level of recursion to draw. */
 const MAX_DEPTH = 100;
 
@@ -125,12 +127,15 @@ export function parseBlocks<T>(text: string, { inline, onLine, onCode }: Reader<
   let offset = 0;
   const lines = text.split(/\r?\n/);
   /** Whether a block opened on a line comes to its own end before what holds it does. */
-  const endsInside = (index: number, isEnd: (line: Line) => boolean): boolean => {
+  const endsInside = (index: number, end: string, isEnd: (line: Line) => boolean): boolean => {
+    const unended = open.at(-1)!.unended ??= new Set();
+    if (unended.has(end)) return false;
     for (let i = index + 1; i < lines.length; i++) {
       const line = new Line(lines[i]!);
-      if (line.enter(open) < open.length) return false;
+      if (line.enter(open) < open.length) break;
       if (isEnd(line)) return true;
     }
+    unended.add(end);
     return false;
   };
   /** Reads one line; says whether it belongs to a block (a blank line between blocks does not). */
@@ -175,7 +180,7 @@ export function parseBlocks<T>(text: string, { inline, onLine, onCode }: Reader<
       // is words about a tag, and must not take the text after it. A fence under an item's words may lose its indent.
       const indent = line.column;
       if (near && /^`{3,}[^`]*$/.test(words)
-        && (holder.type === "text" || holder.type === "item" && !marked || endsInside(index, next => next.closesFence(indent)))) {
+        && (holder.type === "text" || holder.type === "item" && !marked || endsInside(index, `\`\`\`${indent}`, next => next.closesFence(indent)))) {
         const block: CodeBlock = { type: "code", text: "", language: words.replace(/^`+/, "").trim().split(/\s/)[0]!.toLowerCase(), closed: false };
         add(block);
         leaf = { type: "code", block, indent, empty: true };
@@ -184,7 +189,7 @@ export function parseBlocks<T>(text: string, { inline, onLine, onCode }: Reader<
       }
       const end = near && htmlBlockEnd(words);
       const ended = end instanceof RegExp && end.test(words.slice(2));
-      if (end && (end === "blank" || ended || holder.type === "text" || endsInside(index, next => end.test(next.words)))) {
+      if (end && (end === "blank" || ended || holder.type === "text" || endsInside(index, end.source, next => end.test(next.words)))) {
         const block = { type: "html" as const, text: asWritten() };
         add(block);
         leaf = ended ? null : { type: "html", block, end };

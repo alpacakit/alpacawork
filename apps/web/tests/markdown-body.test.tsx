@@ -802,6 +802,8 @@ test("git commands in a list stand in the diff right under it, as those outside 
   }
   const listed = `- Changes:\n${fence("  ")}\n- next\n`;
   expect(findDiffCommands(listed).map(found => listed.slice(found.after))).toEqual(["- next\n"]);
+  const quoted = `> Changes:\n${fence("> ")}\n> more\n\nafter`;
+  expect(findDiffCommands(quoted).map(found => quoted.slice(found.after))).toEqual(["\nafter"]);
 });
 
 test("HTML in Markdown draws only its permitted tags and attributes; scripts, handlers and unsafe addresses go", () => {
