@@ -4,7 +4,7 @@ import { DeliverableFrame } from "./DeliverableFrame";
 import { EntityReference, TaskReference } from "./EntityReference";
 import { openView } from "./viewer/Viewer";
 import { Message } from "@/components/ui/message";
-import { markdownDocument, markdownMediumId, type InlineContent, type List } from "@/domain/markdown";
+import { markdownDocument, markdownMediumId, everyBlock, type InlineContent, type MarkdownBlock } from "@/domain/markdown";
 import { CodeBlock } from "./CodeBlock";
 import { CELL_FLOOR, TableFrame } from "./TableFrame";
 import { FENCE_PARTS, FILE_PARTS, fenceLabel, type EmbedSource } from "./embeds";
@@ -97,7 +97,7 @@ function ownParagraphSource(text: string, scope: EmbedScope): { kind: keyof type
 /**
  * The screen's own small Markdown,
  * written as React elements rather than HTML:
- * - `#` to `###` headings as h3 and `####` as h4, `- ` lists, `>` quotes (QUOTE);
+ * - `#` to `###` headings as h3 and `####` as h4, `- ` lists, `>` quotes (QUOTE), any block in a list's item or a quote;
  * - pipe tables without a header row (separator rows are dropped);
  * - fenced code with a copy mark in its top right corner (an unclosed fence stays ordinary code until closed); a
  *   closed ```diff or ```patch fence paints its rows once its colours come (DiffBlock);
@@ -255,114 +255,113 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
   }, [gallery, readBodyImages, openUrl, openViewer]);
   const galleryValue = useMemo(() => ({ open, overrides }), [open, overrides]);
   const inline = (value: InlineContent, mediaBlockSpace?: string, html?: { inners: Inners }, endsBody?: boolean) => <InlineMarkdown inHistory={inHistory} content={value} html={html} endsBody={endsBody} mediaKey={key} galleryReportKey={galleryReportKey} scope={scope} codeRoots={ABSOLUTE_PATH.test(value.text) ? codeRoots : EMPTY_CODE_ROOTS} onFollow={onFollow} variant={variant} mediaBlockSpace={mediaBlockSpace} />;
-  // A list under an item stands under the item's text, its bullets in the next shape (disc, circle, square) as GitHub draws them.
-  const list = (block: List<InlineContent>, className: string, depth = 0): ReactNode => {
-    const Tag = block.ordered ? "ol" : "ul";
-    return <Tag start={block.ordered ? block.start : undefined} className={cn(className, flow.list, block.ordered ? "list-decimal" : BULLETS[Math.min(depth, 2)])}>
-      {block.items.map((item, j) => <li key={j}>
-        {inline(item.text)}
-        {item.children.map((child, k) => child.type === "p"
-          ? <p key={k} className="mt-type-close">{inline(child.text)}</p>
-          : <Fragment key={k}>{list(child, "mt-type-close", depth + 1)}</Fragment>)}
-      </li>)}
-    </Tag>;
-  };
   const blocks = document.blocks;
   const first = blocks[0];
   const shown = underTitle && first?.type === "heading" && first.text.text.trim() === task?.title.trim() ? blocks.slice(1) : blocks;
   const flow = FLOW[variant ?? "page"];
   // Each heading's anchor as GitHub names it, a repeated one numbered, for `#…` links to scroll to.
-  const anchors = new Map<number, string>();
+  const anchors = new Map<MarkdownBlock, string>();
   const seen = new Map<string, number>();
-  shown.forEach((block, i) => {
-    if (block.type !== "heading") return;
+  for (const block of everyBlock(shown)) {
+    if (block.type !== "heading") continue;
     const base = headingAnchor(cellWords(block.text.text)), count = seen.get(base) ?? 0;
     seen.set(base, count + 1);
-    anchors.set(i, count ? `${base}-${count}` : base);
-  });
+    anchors.set(block, count ? `${base}-${count}` : base);
+  }
+  // Only the body's own lines draw a file as a piece: in a list or a quote it is a link, as a report's writer is told.
   const paragraphs = shown.map(block => block.type === "p" ? ownParagraphSource(block.text.text, scope) : null);
-  const spaceOf = (i: number) => {
-    const underHeading = shown[i - 1]?.type === "heading";
-    return shown[i]!.type === "heading" ? (underHeading ? flow.block : flow.headingSpace) : underHeading ? flow.afterHeading : flow.block;
-  };
   // A code block the piece under it stands for (FILE_PARTS' standsFor: the git commands of the diffs under it), by index.
   const standing = shown.map((block, i) => {
     const next = paragraphs[i + 1];
     return block.type === "code" && block.closed && next ? FILE_PARTS[next.kind].standsFor?.(block.text) ?? null : null;
   });
+  /**
+   * The blocks of one place: the body's own, a quote's or a list item's, each kind drawn the same in all of them.
+   * `depth`: how many lists hold it. The first block of a quote or an item starts where its holder does.
+   */
+  const draw = (blocks: readonly MarkdownBlock[], place: "body" | "quote" | "item", depth: number): ReactNode[] => {
+    const spaceOf = (i: number) => {
+      if (place !== "body" && i === 0) return "";
+      const underHeading = blocks[i - 1]?.type === "heading";
+      if (blocks[i]!.type === "heading") return underHeading ? flow.block : flow.headingSpace;
+      return underHeading || place === "item" ? flow.afterHeading : flow.block;
+    };
+    return nest(blocks.flatMap((block, i) => block.type === "html"
+      // An HTML block in pieces where it closes a fold an earlier one left open: one piece inside, the next outside.
+      ? htmlPieces(block.text).map((piece, j) => ({ closes: piece.closes, opens: piece.opens, draw: (inners: Inners = []) =>
+        !piece.text.replace(/<!--[\s\S]*?-->/g, "").trim() ? null
+        : <div key={`${i}.${j}`} data-markdown-html="" className={spaceOf(i)}>{inline({ text: piece.text, media: [] }, undefined, { inners })}</div> }))
+      : [{ closes: 0, opens: 0, draw: () => {
+      const space = spaceOf(i), body = place === "body";
+      // Files of one kind written one after another are one piece, drawn where the first is (where the code block it
+      // stands for is, when it stands for one).
+      const own = body ? paragraphs[i] : null;
+      if (own) {
+        if (paragraphs[i - 1]?.kind === own.kind) return null;
+        const group: EmbedSource[] = [];
+        for (let j = i; paragraphs[j]?.kind === own.kind; j++) group.push(paragraphs[j]!.source);
+        const after = i + group.length < blocks.length ? flow.frameAfter : undefined;
+        return <Fragment key={i}>{FILE_PARTS[own.kind].ownParagraph!(group, { space: standing[i - 1] ? spaceOf(i - 1) : space, after, standing: standing[i - 1] ?? [] })}</Fragment>;
+      }
+      if (body && standing[i]) return null;
+      switch (block.type) {
+        case "heading": {
+          const Heading = block.level < 4 ? "h3" : "h4";
+          return <Heading key={i} data-anchor={anchors.get(block)} className={cn(space, flow.heading(block.level))}>{inline(block.text)}</Heading>;
+        }
+        case "p": {
+          const endsBody = body && i === blocks.length - 1;
+          // An item's first words stand beside its mark.
+          if (place === "item" && i === 0) return <Fragment key={i}>{inline(block.text)}</Fragment>;
+          // The block holds the space, so the words shown for an image that cannot be drawn keep it too.
+          if (/^!\[([^\]]*)\]\(([^)]+)\)$/.test(block.text.text)) return <div key={i} className={space}>{inline(block.text, "", undefined, endsBody)}</div>;
+          return <p key={i} className={cn(space, flow.prose)}>{inline(block.text, undefined, undefined, endsBody)}</p>;
+        }
+        case "quote":
+          return <blockquote key={i} className={cn(space, QUOTE)}>{draw(block.blocks, "quote", depth)}</blockquote>;
+        case "list": {
+          // A list under an item takes its bullets in the next shape (disc, circle, square) as GitHub draws them.
+          const Tag = block.ordered ? "ol" : "ul";
+          return <Tag key={i} start={block.ordered ? block.start : undefined}
+            className={cn(space, flow.prose, flow.list, block.ordered ? "list-decimal" : BULLETS[Math.min(depth, 2)])}>
+            {block.items.map((item, j) => <li key={j}>{draw(item.blocks, "item", depth + 1)}</li>)}
+          </Tag>;
+        }
+        case "rule":
+          return <hr key={i} className={cn(space, flow.prose, "border-0 border-t border-line")} />;
+        case "table":
+          return <TableFrame key={i} className={space}>
+            <table className={cn("w-auto border-collapse", flow.table)}>
+              <tbody>
+                {block.rows.map((row, j) => (
+                  <tr key={j}>
+                    {row.map((cell, k) => (
+                      <td key={k} data-fit={cellWords(cell.text)} className={cn("text-left align-top", CELL_FLOOR)}>
+                        {inline(cell)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableFrame>;
+        case "code": {
+          // A frame's look is the place's; a figure's space is its own.
+          const frame = (at?: string) => ({ className: cn(at, flow.codeFrame, flow.code), codeClassName: flow.code });
+          const plain = (at?: string) => <CodeBlock text={block.text} language={block.closed ? block.language : undefined} {...frame(at)} />;
+          // Only a closed fence is drawn as its kind: one still being written stays ordinary code until it closes.
+          const kind = block.closed ? fenceKind(block.language) : null;
+          if (!kind) return <Fragment key={i}>{plain(space)}</Fragment>;
+          return <Fragment key={i}>{FENCE_PARTS[kind].draw({ text: block.text, medium: block.medium, space, frame, plain,
+            figureClassName: flow.diagram, captionClassName: flow.caption, galleryReportKey,
+            mediumId: medium => markdownMediumId(key, medium), open })}</Fragment>;
+        }
+      }
+    } }]));
+  };
   return (
     <MarkdownGallery.Provider value={galleryValue}><div data-markdown-body="" data-report-variant={variant} className={cn(flow.root, FOLD, "[&>:first-child]:mt-0")}>
-      {nest(shown.flatMap((block, i) => block.type === "html"
-        // An HTML block in pieces where it closes a fold an earlier one left open: one piece inside, the next outside.
-        ? htmlPieces(block.text).map((piece, j) => ({ closes: piece.closes, opens: piece.opens, draw: (inners: Inners = []) =>
-          !piece.text.replace(/<!--[\s\S]*?-->/g, "").trim() ? null
-          : <div key={`${i}.${j}`} data-markdown-html="" className={spaceOf(i)}>{inline({ text: piece.text, media: [] }, undefined, { inners })}</div> }))
-        : [{ closes: 0, opens: 0, draw: () => {
-        // A code block written under a list item stands where the item's text does (the list's own indent).
-        const space = cn(spaceOf(i), block.type === "code" && block.nested && "ml-5");
-        // Files of one kind written one after another are one piece, drawn where the first is (where the code block it
-        // stands for is, when it stands for one).
-        const own = paragraphs[i];
-        if (own) {
-          if (paragraphs[i - 1]?.kind === own.kind) return null;
-          const group: EmbedSource[] = [];
-          for (let j = i; paragraphs[j]?.kind === own.kind; j++) group.push(paragraphs[j]!.source);
-          const after = i + group.length < shown.length ? flow.frameAfter : undefined;
-          return <Fragment key={i}>{FILE_PARTS[own.kind].ownParagraph!(group, { space: standing[i - 1] ? spaceOf(i - 1) : space, after, standing: standing[i - 1] ?? [] })}</Fragment>;
-        }
-        if (standing[i]) return null;
-        switch (block.type) {
-          case "heading": {
-            const Heading = block.level < 4 ? "h3" : "h4";
-            return <Heading key={i} data-anchor={anchors.get(i)} className={cn(space, flow.heading(block.level))}>{inline(block.text)}</Heading>;
-          }
-          case "p":
-            // The block holds the space, so the words shown for an image that cannot be drawn keep it too.
-            if (/^!\[([^\]]*)\]\(([^)]+)\)$/.test(block.text.text)) return <div key={i} className={space}>{inline(block.text, "", undefined, i === shown.length - 1)}</div>;
-            return (
-              <p key={i} className={cn(space, flow.prose)}>
-                {inline(block.text, undefined, undefined, i === shown.length - 1)}
-              </p>
-            );
-          case "quote":
-            return (
-              <blockquote key={i} className={cn(space, QUOTE)}>
-                {block.paragraphs.map((paragraph, j) => <p key={j} className={j > 0 ? flow.block : undefined}>{inline(paragraph)}</p>)}
-              </blockquote>
-            );
-          case "list":
-            return <Fragment key={i}>{list(block, cn(space, flow.prose))}</Fragment>;
-          case "rule":
-            return <hr key={i} className={cn(space, flow.prose, "border-0 border-t border-line")} />;
-          case "table":
-            return <TableFrame key={i} className={space}>
-              <table className={cn("w-auto border-collapse", flow.table)}>
-                <tbody>
-                  {block.rows.map((row, j) => (
-                    <tr key={j}>
-                      {row.map((cell, k) => (
-                        <td key={k} data-fit={cellWords(cell.text)} className={cn("text-left align-top", CELL_FLOOR)}>
-                          {inline(cell)}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableFrame>;
-          case "code": {
-            // A frame's look is the place's; a figure's space is its own.
-            const frame = (at?: string) => ({ className: cn(at, flow.codeFrame, flow.code), codeClassName: flow.code });
-            const plain = (at?: string) => <CodeBlock text={block.text} language={block.closed ? block.language : undefined} {...frame(at)} />;
-            // Only a closed fence is drawn as its kind: one still being written stays ordinary code until it closes.
-            const kind = block.closed ? fenceKind(block.language) : null;
-            if (!kind) return <Fragment key={i}>{plain(space)}</Fragment>;
-            return <Fragment key={i}>{FENCE_PARTS[kind].draw({ text: block.text, medium: block.medium, space, frame, plain,
-              figureClassName: flow.diagram, captionClassName: flow.caption, galleryReportKey,
-              mediumId: medium => markdownMediumId(key, medium), open })}</Fragment>;
-          }
-        }
-      } }]))}
+      {draw(shown, "body", 0)}
     </div>{viewer}</MarkdownGallery.Provider>
   );
 });

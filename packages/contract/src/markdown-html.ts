@@ -1,4 +1,4 @@
-import { inlineLinkSpans, unescapeMarkdownText } from './report-media.js';
+import { inlineLinkSpans, unescapeMarkdownText } from './markdown-links.js';
 
 /**
  * The HTML a Markdown text may hold, as GitHub draws it: only the tags and attributes a README uses for its layout

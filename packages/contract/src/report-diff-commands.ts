@@ -1,5 +1,4 @@
-import { fenceLines } from './markdown-fences.js';
-import { markdownBlockEnds } from './markdown.js';
+import { parseBlocks } from './markdown-blocks.js';
 
 type Located = { command: string; after: number };
 export type ReportDiffCommand = Located & (
@@ -97,13 +96,12 @@ export const readDiffCommand = (command: string): ReportDiffCommand | null => co
 
 /** Commands in code only. Fences and inline-code rules match markdownLinks and the renderer. */
 export function findDiffCommands(markdown: string): ReportDiffCommand[] {
-  const ends = markdownBlockEnds(markdown), result: ReportDiffCommand[] = [];
+  const { ends, fences } = parseBlocks(markdown, { inline: () => null }), result: ReportDiffCommand[] = [];
   const after = (end: number) => ends.find(value => value >= end) ?? markdown.length;
   const append = (source: string, end: number) => { const found = commandAt(source, after(end)); if (found) result.push(found); };
-  const fences = fenceLines();
   let fenced = false, offset = 0, continued = '', fenceStart = 0;
-  for (const raw of markdown.split('\n')) {
-    const line = raw.replace(/\r$/, ''), end = Math.min(markdown.length, offset + raw.length + 1), read = fences(line);
+  for (const [index, raw] of markdown.split('\n').entries()) {
+    const line = raw.replace(/\r$/, ''), end = Math.min(markdown.length, offset + raw.length + 1), read = fences[index];
     if (read && 'edge' in read) {
       if (continued) { append(continued, end); continued = ''; }
       fenced = read.edge === 'open';

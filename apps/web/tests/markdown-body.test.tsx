@@ -742,6 +742,30 @@ test("a coordinator's reply draws its rules, nested lists and the paragraphs und
   expect(container.textContent).not.toMatch(/---|\*\*\*|- /);
 });
 
+test("any block in a list's item or a quote is drawn as it is outside, to any depth, and the list goes on", () => {
+  // Every kind of block, with what it is drawn as, and one of its words that must not keep its mark.
+  const kinds: [string[], string][] = [
+    [["> quoted", ">", "> again"], "blockquote > p + p"], [["| a | b |", "|---|---|", "| c | d |"], "table tr + tr"], [["## Title"], "h3"],
+    [["Under a line", "---"], "h3"], [["words", "", "***"], "hr"], [["```ts", "const a = 1;", "```"], "[data-code-block]"],
+    [["<details><summary>More</summary>", "", "**inside**", "</details>"], "details strong"], [["- one", "  1. two"], "ul > li > ol > li"],
+  ];
+  const put = (first: string, rest: string, lines: string[]) => lines.map((line, i) => (i ? rest : first) + line);
+  for (const [lines, drawn] of kinds) {
+    const places: [string[], string][] = [
+      [["1. item", ...put("   ", "   ", lines), "2. next"], "ol > li"], [put("- ", "  ", lines), "ul > li"], [put("> ", "> ", lines), "blockquote"],
+      [["- item", ...put("  > - ", "  >   ", lines)], "li > blockquote > ul > li"], [["> 1. item", ...put(">    - deep\n>      ", ">      ", lines)], "blockquote > ol > li > ul > li"],
+    ];
+    for (const [text, place] of places) {
+      const { container } = show(text.join("\n"));
+      const held = [...container.querySelectorAll(place)].some(each => each.querySelector(drawn));
+      expect(held, text.join("\n")).toBe(true);
+      expect(container.textContent, text.join("\n")).not.toMatch(/>|\||```|##|\*\*|---/);
+      if (place === "ol > li") expect(container.querySelector("[data-markdown-body]")!.children, text.join("\n")).toHaveLength(1);
+      cleanup();
+    }
+  }
+});
+
 test("HTML in Markdown draws only its permitted tags and attributes; scripts, handlers and unsafe addresses go", () => {
   const { container } = show([
     '<p align="center" onclick="alert(1)" style="color:red">',

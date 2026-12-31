@@ -1,4 +1,4 @@
-import { THEMATIC_BREAK } from './markdown-fences.js';
+import { THEMATIC_BREAK } from './markdown-blocks.js';
 import { leadingTaskLabel } from './task-tokens.js';
 
 // These are labels in the request's language, independent of the reader's language.
