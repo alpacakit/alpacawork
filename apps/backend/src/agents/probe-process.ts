@@ -24,7 +24,13 @@ function run({ argv, cwd, env, input, limit, captureStderr }: ProbeRequest, sign
     let stdout = '', stderr = '', size = 0, failed = false;
     const decoder = new StringDecoder('utf8'), stderrDecoder = captureStderr ? new StringDecoder('utf8') : undefined;
     const stop = () => { if (group) platform.run.forceStop(group); };
-    const abort = () => { failed = true; stop(); };
+    const abort = () => {
+      failed = true;
+      stop();
+      // A process outside the group may still hold them open, and the end of the check waits for them.
+      child.stdout!.destroy();
+      child.stderr!.destroy();
+    };
     signal.addEventListener('abort', abort, { once: true });
     for (const stream of [child.stdout!, child.stderr!]) stream.on('data', (data: Buffer) => {
       size += data.length;

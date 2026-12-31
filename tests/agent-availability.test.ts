@@ -103,6 +103,8 @@ function reportingAgents(f: ReturnType<typeof fixture>, hang: boolean) {
   return () => readFileSync(log, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line) as [pid: number, starter: number]);
 }
 const gone = (pid: number) => { try { process.kill(pid, 0); return false; } catch { return true; } };
+/** A program whose starter is already gone reports the system's own process as its parent, so the starter is named apart. */
+const allGone = (started: readonly [pid: number, starter: number][], starter: number) => gone(starter) && started.every(([pid]) => gone(pid));
 async function until(condition: () => boolean, what: string) {
   for (const deadline = Date.now() + 10_000; !condition();) {
     assert.ok(Date.now() < deadline, what);
@@ -124,12 +126,23 @@ test('one kept process starts every check, never the asking process; when it is 
     const lost = started()[0]![1];
     process.kill(lost, signal);
     assert.equal((await checking).status, 'unknown');
-    await until(() => started().flat().every(gone), `a process was left after ${signal}`);
+    await until(() => allGone(started(), lost), `a process was left after ${signal}`);
 
     started = reportingAgents(f, false);
     assert.equal((await inspectAgent('claude', undefined, f.environment)).version, 'synthetic 1');
     assert.notEqual(started()[0]![1], lost);
   }
+});
+test('a check whose program leaves a process holding its output ends at the deadline without failing the check beside it', async t => {
+  const f = fixture(t), log = join(f.root, 'left');
+  writeFileSync(join(f.bin, 'claude'), `#!${process.execPath}
+const left = require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(()=>{},20000)'], { detached: true, stdio: ['ignore', 'inherit', 'inherit'] });
+require('node:fs').writeFileSync(${JSON.stringify(log)}, String(left.pid));setInterval(()=>{},1000);\n`, { mode: 0o700 });
+  writeFileSync(join(f.bin, 'codex'), `#!${process.execPath}\nsetTimeout(()=>console.log('synthetic 1'),2500);\n`, { mode: 0o700 });
+  const [left, beside] = await Promise.all([inspectAgent('claude', undefined, f.environment, false, 500), inspectAgent('codex', undefined, f.environment)]);
+  process.kill(Number(readFileSync(log, 'utf8')), 'SIGKILL');
+  assert.equal(left.status, 'unknown');
+  assert.equal(beside.version, 'synthetic 1');
 });
 test('the starting process and what it started end with the process that asked', async t => {
   const f = fixture(t), started = reportingAgents(f, true);
@@ -143,12 +156,14 @@ test('the starting process and what it started end with the process that asked',
   };
   const killed = ask('', 60_000);
   await until(() => started().length > 0, 'the check did not start');
+  const first = started()[0]![1];
   killed.kill('SIGKILL');
-  await until(() => started().flat().every(gone), 'a process outlived the one that asked');
+  await until(() => allGone(started(), first), 'a process outlived the one that asked');
 
   // A terminal's Ctrl-C reaches the whole process group; one that goes on after it still ends its check at the deadline.
   const interrupted = ask("process.on('SIGINT',()=>{});", 1500);
   await until(() => started().length > 0, 'the check did not start');
+  const second = started()[0]![1];
   process.kill(-interrupted.pid!, 'SIGINT');
-  await until(() => interrupted.exitCode === 0 && started().flat().every(gone), 'a process outlived the deadline after Ctrl-C');
+  await until(() => interrupted.exitCode === 0 && allGone(started(), second), 'a process outlived the deadline after Ctrl-C');
 });

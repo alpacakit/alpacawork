@@ -54,6 +54,7 @@ function startStarter(): NonNullable<typeof starter> {
 export function probe(argv: readonly string[], environment: InspectionEnvironment, names: readonly string[], signal: AbortSignal,
   { input = null, limit = 64 * 1024, captureStderr = false }: { input?: string | null; limit?: number; captureStderr?: boolean } = {}): Promise<Probe> {
   if (signal.aborted) return Promise.resolve(unanswered());
+  const env = agentEnvironment(environment.env, platform.commands.path(environment.env), undefined, names);
   try { starter ??= startStarter(); }
   catch { return Promise.resolve(unanswered()); }
   const { child, waiting } = starter;
@@ -75,7 +76,6 @@ export function probe(argv: readonly string[], environment: InspectionEnvironmen
     } });
     child.channel?.ref();
     signal.addEventListener('abort', abort, { once: true });
-    send({ type: 'start', id, request: { argv, cwd: environment.cwd, input, limit, captureStderr,
-      env: agentEnvironment(environment.env, platform.commands.path(environment.env), undefined, names) } });
+    send({ type: 'start', id, request: { argv, cwd: environment.cwd, input, limit, captureStderr, env } });
   });
 }
