@@ -747,13 +747,15 @@ export const automationLocalDay = (timezone: string, now: Date): string =>
 // are produced at run time, so a settings change has no request text to expose.
 export function automationMessageChanges(db: DatabaseSync, messageIdsJson: string): Map<string, AutomationMessageChange[]> {
   const changes = new Map<string, AutomationMessageChange[]>();
-  const rows = db.prepare(`SELECT c.message_id,a.external_id,s.name,a.deleted,c.kind,c.revision,c.badge_match,
+  const rows = db.prepare(`SELECT c.message_id,a.external_id,s.name,a.deleted,c.kind,c.badge_match,h.seq,
       c.schedule_timezone,CASE WHEN c.schedule_timezone IS NOT NULL THEN (
         SELECT v.config ->> '$.on.where.cron' FROM automation_versions v
         WHERE v.automation_id=c.automation_id AND v.digest=c.digest
       ) END AS cron
     FROM automation_changes c JOIN automations a ON a.id=c.automation_id
     LEFT JOIN automation_state_versions s ON s.id=c.state_version_id AND s.automation_id=c.automation_id
+    LEFT JOIN change_history h ON c.kind<>'hook_created' AND h.kind='automation'
+      AND h.target_id=a.external_id AND h.after_version_id=c.state_version_id
     WHERE c.message_id IN (SELECT value FROM json_each(?)) ORDER BY c.at,a.number,c.revision`).all(messageIdsJson);
   for (const row of rows) {
     const id = String(row.message_id), list = changes.get(id) ?? [];
@@ -762,7 +764,8 @@ export function automationMessageChanges(db: DatabaseSync, messageIdsJson: strin
       ...(typeof row.cron === 'string' && typeof row.schedule_timezone === 'string'
         ? { schedule: { cron: row.cron, timezone: row.schedule_timezone } } : {}),
       kind: (row.kind === 'saved' ? 'edited' : row.kind) as AutomationMessageChange['kind'],
-      revision: Number(row.revision), badgeMatch: row.badge_match as AutomationMessageChange['badgeMatch'] });
+      seq: row.seq === null ? null : Number(row.seq),
+      badgeMatch: row.badge_match as AutomationMessageChange['badgeMatch'] });
     changes.set(id, list);
   }
   return changes;

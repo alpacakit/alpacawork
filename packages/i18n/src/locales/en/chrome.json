@@ -28,7 +28,7 @@
   "howItWorks": {
     "button": "How to use",
     "child": "The result of a subtask goes to the owner of its parent task, not to you.",
-    "coordinator": "It turns what you ask for into tasks and hands them to owners.",
+    "coordinator": "The AI that turns what you ask for into tasks and hands them to owners.",
     "member": "An AI that helps an owner when needed. It does the work it is given and returns the result to the owner.",
     "owner": "The AI in charge of one task. It does the work and brings you questions and reports, and splits large work into subtasks.",
     "title": "AI roles",
@@ -44,7 +44,7 @@
     "policyLead": "Register your usual rules in the “policy”, and you no longer have to write them each time.",
     "model": "Using a top model even for easy work?",
     "modelLead": "Leave light work to a fast model and save your usage limit.",
-    "next": "Next up ({{level}})",
+    "next": "More ways to use it",
     "nextHide": "Hide",
     "analysis": "Not sure what to improve in how you use AI?",
     "analysisLead": "The AI reads the records of its work and proposes one improvement.",
@@ -61,8 +61,8 @@
     },
     "levelLead": {
       "first": "Ask and receive",
-      "rules": "Say it only once",
-      "hands-off": "Results without asking"
+      "rules": "Make it work your way",
+      "hands-off": "Hand over more"
     },
     "practice": "This takes place in the practice project, “{{project}}”. A real AI does the work, which counts toward your usage limit.",
     "tips": "More you can ask for",
@@ -71,7 +71,7 @@
     "snippetLead": "Call up a long request by pressing {{mark}} in the input box and choosing its name.",
     "snippetCleared": "Press {{mark}} in the input box to call up the text you saved.",
     "policyCleared": "Review the rules you registered under “Policy” in Settings.",
-    "checksCleared": "The AI goes through your checks every time before handing work over.",
+    "checksCleared": "When a check fits the work, the AI goes through it before handing the work over.",
     "modelCleared": "Change the model for each kind of work under “Model assignment” in Settings.",
     "review": "Still looking for the AI's mistakes yourself?",
     "reviewLead": "Have a model other than the one that did the work review it before you get it.",
@@ -210,17 +210,12 @@
   },
   "course": {
     "close": "Close How to use",
-    "closed": "How to use is closed",
-    "closedDetail": "To open it again, choose “How to use” in the project name menu at the top left",
-    "closedResume": "To pick up where you left off, choose “How to use” in the project name menu at the top left",
     "fold": "Collapse How to use",
     "unfold": "Open How to use",
     "going": "In progress",
-    "paused": "Partway",
     "toApp": "Back to the app",
     "see": "View",
-    "steps": "What you do",
-    "tipsHint": "Press one to put its request in the input box. You can edit it before sending.",
+    "steps": "What you will try",
     "realAi": "A real AI does the work, which counts toward your usage limit.",
     "name": {
       "computer": "Ask for one thing",
@@ -229,20 +224,136 @@
       "checks": "Have work checked first",
       "model": "Use the right model",
       "review": "Have another AI review",
-      "conversations": "Find checks to add",
+      "conversations": "Find what you keep fixing",
       "automation": "Get a morning summary",
       "analysis": "Get an improvement tip"
     },
     "does": {
       "computer": "Send the sample request.\nAnswer the AI's question.\nRead the report and finish the task.",
-      "snippet": "Save a request for a task overview under the name “Status”.\nAsk for the same thing by just choosing its name.\nLook at the overview that arrives.",
-      "policy": "Have “the first line of a report gives how many tasks are done and how many are left” registered in the policy.\nAsk for other work without mentioning the counts.\nSee that the report starts with the counts.",
-      "checks": "Have “the date and time are on the page” registered as a check.\nThe AI makes a page and checks it itself before handing it over.\nSee that the missing date and time were added before you got the page.",
-      "model": "Ask for only research to go to a fast model.\nOpen the settings and see what changed.",
+      "snippet": "Save a request for a task overview under the name “Status”.\nChoose “Status” in the input box and send it.\nLook at the overview that arrives.",
+      "policy": "Have “the first line of a report gives the task counts” registered in the policy.\nAsk for other work without mentioning the counts.\nSee that the report starts with the counts.",
+      "checks": "Have “the date and time are on the page” registered as a check.\nThe AI makes a page and checks it itself before handing it over.\nYou get the page with the date and time that were missing at first.",
+      "model": "Ask the AI to use a fast model for research only.\nSee what changed in the settings.",
       "review": "Have “a different model reviews the work before it is handed over” registered in the policy.\nAsk for one page without mentioning a review.\nRead in the report what the review fixed.",
-      "conversations": "Have the last 30 days of Claude Code and Codex conversations on this PC searched for things you keep having fixed.\nFrom the candidates, choose what to register as checks.\nSee that the ones you chose are registered.",
-      "automation": "Have an automation made that brings a summary every morning at 9:00.\nRun it once right there, without waiting for the morning.\nRead the summary that arrives.",
-      "analysis": "Have one improvement proposed from the records and settings.\nRead the proposal.\nSee where the time and tokens went on the Analysis screen."
+      "conversations": "Have the AI look through the last 30 days of Claude Code and Codex conversations for fixes you keep asking for.\nFrom the candidates it finds, choose what to register as checks.\nSee that the ones you chose are registered.",
+      "automation": "Have an automation made that brings a summary every morning at 9:00.\nRun it once with a button, without waiting for the morning.\nRead the summary that arrives.",
+      "analysis": "Have one improvement proposed from the work records and settings.\nRead the proposal and decide whether to change the settings.\nSee where the time and tokens went on the Analysis screen."
+    },
+    "closed": "How to use is closed",
+    "closedDetail": "To open it again, choose “How to use” in the project name menu at the top left",
+    "closedResume": "To pick up where you left off, choose “How to use” in the project name menu at the top left",
+    "paused": "Partway",
+    "tipsHint": "Press one to put its request in the input box. You can edit it before sending.",
+    "picture": {
+      "snippet": {
+        "typedName": "What you type",
+        "typed": "{{mark}}Status",
+        "filledName": "What goes into the input box"
+      },
+      "policy": {
+        "global": "Global policy",
+        "globalRule": "Send nothing outside without approval",
+        "everywhere": "Reaches every project",
+        "projectA": "Project A",
+        "projectB": "Project B",
+        "project": "Project policy",
+        "projectRule": "Reports start with the task counts",
+        "none": "No project policy",
+        "reachesA": "Rules that reach tasks in A: 2",
+        "reachesB": "Rules that reach tasks in B: 1"
+      },
+      "checks": {
+        "maker": "The AI makes it",
+        "made": "Page",
+        "check": "Your check",
+        "rule": "The date and time are on it",
+        "yours": "You receive it",
+        "received": "Page with the date and time",
+        "again": "Fix it and check again"
+      },
+      "model": {
+        "work": "Work",
+        "model": "Model",
+        "use": "Usage (example)",
+        "strong": "Top model",
+        "research": "Research",
+        "fast": "Fast model",
+        "much": "High",
+        "little": "Low",
+        "others": "Other work"
+      },
+      "review": {
+        "maker": "AI that makes it",
+        "make": "Makes the page",
+        "reviewer": "AI that reviews it",
+        "verify": "A different model checks it",
+        "page": "Finished page",
+        "finding": "Mistakes found",
+        "hand": "Hands over the fixed page",
+        "you": "You",
+        "receive": "You receive a reviewed page",
+        "before": "Before you get it"
+      },
+      "conversations": {
+        "past": "What you asked for in past conversations",
+        "first": "Add the date and time",
+        "blue": "Make it blue",
+        "second": "The date and time are missing",
+        "table": "Turn it into a table",
+        "third": "Write the date and time too",
+        "repeated": "The same fix, 3 times",
+        "candidate": "Candidate check",
+        "rule": "The date and time are on it",
+        "choose": "You choose whether to register it"
+      },
+      "automation": {
+        "name": "Your automation",
+        "what": "Every morning at 9:00, sum up how the project stands",
+        "monday": "Mon 9:00",
+        "tuesday": "Tue 9:00",
+        "wednesday": "Wed 9:00",
+        "arrives": "Arrives under “Review”",
+        "summary": "This morning's summary"
+      },
+      "analysis": {
+        "use": "Where the tokens go",
+        "research": "Research",
+        "pages": "Making pages",
+        "proposal": "The AI's proposal",
+        "ask": "How about leaving research to a fast model?",
+        "goAhead": "You send “go ahead”",
+        "setting": "Changed setting",
+        "rule": "Research: fast model"
+      },
+      "roles": {
+        "asks": "You ask",
+        "hands": "Hands over as tasks",
+        "task": "Task {{number}}",
+        "helps": "Asks for help",
+        "back": "Questions and reports"
+      }
+    },
+    "setting": {
+      "title": "Where to set it",
+      "place": "Settings › {{tab}}",
+      "open": "Open",
+      "ask": "Example of a change to ask AI for",
+      "hint": "Change it on the screen, or ask the AI to change it from the input box.",
+      "snippet": "Register a name and the text.",
+      "policy": "Write both the rules for every project and the rules for a single project here.",
+      "checks": "Register what a finished result must be like.\nRules on how to work go in the policy.",
+      "model": "Choose the model for each kind of work.\nIf you are not sure which one is fast, let the AI choose.",
+      "reviewPolicy": "Write that you want work reviewed.",
+      "reviewModel": "Choose the model that reviews.",
+      "reviewAsk": "Set it up so that a different model reviews anything to be published before you hand it over",
+      "conversations": "Look over the checks you registered.",
+      "automation": "See what each automation does, and turn it on or off.\nIt starts while alpacawork is running on your PC.",
+      "modelAsk": "For research, use a fast model that takes less of my usage limit",
+      "snippetAsk": "Look through recent task requests and save what I often send as snippets",
+      "policyAsk": "Add “Keep reports short and start with the conclusion” to this project's policy",
+      "checksAsk": "Add a check that the screen does not break at phone width",
+      "conversationsAsk": "Find what keeps needing the same fix in past work, and register it as checks",
+      "automationAsk": "Make the morning summary arrive on weekdays only"
     }
   }
 }

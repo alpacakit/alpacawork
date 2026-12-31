@@ -12,7 +12,8 @@ import type { WorkspaceInfo } from "@/data/types";
 import { intentKey, useWriteIntent } from "@/data/write-intent";
 import { useAnswerGuard } from "@/features/forms/answer-guard";
 import { useServerForm } from "@/features/forms/server-form";
-import { draftAfterResend, draftSummary, projectChange, projectDraftSchema, saveProject, schemaChanged, scopedChanges, scopedDraft, unreadableLimits, type ProjectDraft, type ProjectUpdate } from "./settings-draft";
+import { draftAfterResend, draftSummary, projectChange, projectCommand, projectDraftSchema, saveProject, schemaChanged, scopedChanges, scopedDraft, unreadableLimits, type ProjectDraft, type ProjectUpdate } from "./settings-draft";
+import { TOP } from "./ProjectOptions";
 import { settingsWrites } from "./settings-writes";
 
 export type Project = WorkspaceInfo["projects"][number];
@@ -24,7 +25,7 @@ type Base = { hash: string; policyRevision: number; revision: number; draft: Pro
  * leaves.
  *
  * Saving writes, each only when it changed: config.yaml's code location first (it leaves the Task's hash as it was
- * read), then the project's own fields (field use, so a field just added takes its value), then the Task once
+ * read), then the project it is in, then its own fields (field use, so a field just added takes its value), then the Task once
  * (title, colour, summary), then its policy, then the settings it decides in place of the workspace's (`scoped`:
  * read and written only where they are shown). Each says its own failure, so one may be saved while another is not.
  */
@@ -51,14 +52,16 @@ export function useProjectSave(project: Project, options?: {
   const [base, setBase] = useState<Base | null>(null);
   const [reason, setReason] = useState("");
   const send = (input: ProjectUpdate, opId: string, basis?: WriteBasis) => saveProject(client, input, opId, basis);
-  const taskIntent = useWriteIntent<ProjectUpdate, ControlTaskHeadDTO>(intentKey(root, "project-settings", project.id), body => ({ path: 'task/update', response: 'task', body }));
-  const placeIntent = useWriteIntent<ProjectUpdate, ControlTaskHeadDTO>(intentKey(root, "project-location", project.id), body => ({ path: 'task/update', response: 'task', body }));
+  const recovery = (body: ProjectUpdate) => ({ path: projectCommand(body), response: 'task' as const, body });
+  const taskIntent = useWriteIntent<ProjectUpdate, ControlTaskHeadDTO>(intentKey(root, "project-settings", project.id), recovery);
+  const placeIntent = useWriteIntent<ProjectUpdate, ControlTaskHeadDTO>(intentKey(root, "project-location", project.id), recovery);
+  const moveIntent = useWriteIntent<ProjectUpdate, ControlTaskHeadDTO>(intentKey(root, "project-parent", project.id), recovery);
   // In the order they are written: the location first.
-  const writes = settingsWrites([placeIntent, taskIntent], send);
+  const writes = settingsWrites([placeIntent, moveIntent, taskIntent], send);
   /** The draft as a save sends it. */
   const sentDraft = (typed: ProjectDraft): ProjectDraft => ({ ...typed, title: typed.title.trim(), alias: typed.alias.trim(), cwd: typed.cwd.trim() });
   /** Whether any part of `sent` is still to be written over `was`. */
-  const unsaved = (was: ProjectDraft, sent: ProjectDraft) => sent.cwd !== was.cwd || schemaChanged(was, sent)
+  const unsaved = (was: ProjectDraft, sent: ProjectDraft) => sent.cwd !== was.cwd || sent.parent !== was.parent || schemaChanged(was, sent)
     || Object.keys(projectChange(was, sent)).length > 0 || policyChanged(was.policy, sent.policy)
     || includeScoped && Object.keys(scopedChanges(was.scoped, sent.scoped)).length > 0;
   const form = useServerForm<ProjectDraft>({ schema: projectDraftSchema,
@@ -71,6 +74,9 @@ export function useProjectSave(project: Project, options?: {
       const change = projectChange(was, sent);
       // The location goes first: it writes config.yaml only, so the Task keeps the hash both writes were read with.
       let saved: Base = base, placeFailure: { error: unknown } | null = null;
+      // The location publishes a row with the expected hash. A move or a schema save may advance the hash before the feed.
+      const sendNext = (input: ProjectUpdate, opId: string, basis?: WriteBasis) => saved === base ? send(input, opId, basis)
+        : send(input, opId, basis ?? (saved.hash !== base.hash ? workspaceWriteBasis() : rowWriteBasis(project.id, input.expectedTaskHash)));
       if (sent.cwd !== was.cwd) {
         const writing = placeIntent.submit(() => ({ task: project.id, cwd: sent.cwd || null, expectedTaskHash: base.hash }), send);
         if (writing === undefined) return false;
@@ -84,6 +90,13 @@ export function useProjectSave(project: Project, options?: {
         }
       }
       try {
+        if (sent.parent !== was.parent) {
+          const writing = moveIntent.submit(() => ({ task: project.id, parent: sent.parent, expectedTaskHash: saved.hash }), sendNext);
+          if (writing === undefined) { keep(saved, valid); return false; }
+          const task = await writing;
+          if (!answer.sameDraft()) return;
+          saved = { ...saved, hash: task.hash, draft: { ...saved.draft, parent: sent.parent } };
+        }
         if (schemaChanged(was, sent)) {
           // The fields before the values: a value of a field just added is written against the schema that has it.
           const written = await saveSchema(client, root, { task: project.id, fields: sent.ownFields ? sent.fields : null, expectedTaskHash: saved.hash }, crypto.randomUUID());
@@ -91,10 +104,7 @@ export function useProjectSave(project: Project, options?: {
           saved = { ...saved, hash: written.task.hash, draft: { ...saved.draft, fields: sent.fields, ownFields: sent.ownFields } };
         }
         if (Object.keys(change).length) {
-          // The location publishes a row with the expected hash. A schema save may advance the hash before the feed.
-          const placed = saved !== base, reschemed = saved.hash !== base.hash;
-          const writing = taskIntent.submit(() => ({ task: project.id, ...change, expectedTaskHash: saved.hash }), placed
-            ? (input, opId, basis) => saveProject(client, input, opId, basis ?? (reschemed ? workspaceWriteBasis() : rowWriteBasis(project.id, input.expectedTaskHash))) : send);
+          const writing = taskIntent.submit(() => ({ task: project.id, ...change, expectedTaskHash: saved.hash }), sendNext);
           if (writing === undefined) { keep(saved, valid); return false; }
           const task = await writing;
           if (!answer.sameDraft()) return;
@@ -158,7 +168,7 @@ export function useProjectSave(project: Project, options?: {
     const scopedReady = !includeScoped || Boolean(scopedQuery.data && !scopedQuery.isFetching);
     const policy = policiesQuery.isFetching ? undefined : policyOf(project.id);
     if (base !== null || !read || query.isFetching || !detail?.settings || !schema || tasksSchema.isFetching || !scopedReady || !policy) return;
-    const start: ProjectDraft = { title: detail.title, alias: detail.settings.alias ?? "", color: detail.settings.color, cwd: project.cwd ?? "",
+    const start: ProjectDraft = { title: detail.title, alias: detail.settings.alias ?? "", color: detail.settings.color, parent: detail.parent ?? TOP, cwd: project.cwd ?? "",
       fields: [...schema.fields], ownFields: schema.from === project.id,
       scoped: scopedDraft(includeScoped ? scopedQuery.data?.settings : undefined),
       summary: draftSummary(detail.values.values), policy: policy.text };

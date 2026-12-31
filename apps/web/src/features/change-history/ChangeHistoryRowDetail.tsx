@@ -14,13 +14,13 @@ import { ReferencedText } from "../reader/ReferencedText";
 import { ChangeActions, type ActionContext } from "./ChangeActions";
 import { useChangeFiles, useChangeHistoryDetails, useProjectNames, useReadWhileShown } from "./data";
 import { EntryFiles, ExcludeButton, TurnBy } from "./EntryFiles";
-import { FieldDiffList } from "./FieldDiffList";
-import { actionLabel, formatEntryClock, isCheckFolder, makerOf, modelRuleTargetLabel, projectsNow, reasonText, sameMaker, severalMakers, tasksUnnamed, valuesBesideTitle } from "./format";
+import { FieldDiffList, FieldHelp } from "./FieldDiffList";
+import { actionLabel, formatEntryClock, isCheckFolder, makerOf, modelRuleTargetLabel, projectsNow, reasonText, resolveDiffValue, sameMaker, severalMakers, tasksUnnamed, valuesBesideTitle } from "./format";
 import { changesTogether, isShownThing, linesAcrossDays, type HistoryLine } from "./grouping";
 import { LineRow, TaskLink } from "./LineRow";
 
 /** One line of the opened change's name and value table. */
-type Fact = { name: string; value: ReactNode } & Record<`data-${string}`, string | boolean | undefined>;
+type Fact = { name: string; help?: ReactNode; value: ReactNode } & Record<`data-${string}`, string | boolean | undefined>;
 
 /** The tasks behind a change that no name on it opens, but for the one it is listed for. */
 function tasksFact(t: TFunction<"changes">, entries: readonly HistoryEntry[], inTask: string | undefined): Fact[] {
@@ -31,8 +31,8 @@ function tasksFact(t: TFunction<"changes">, entries: readonly HistoryEntry[], in
 /** Nothing where there is no fact: one the entry does not have gets no line. */
 function Facts({ facts }: { facts: readonly Fact[] }) {
   return facts.length === 0 ? null : <SummaryGrid stackOnNarrow className="my-0 items-baseline [&>dt]:text-xs [&>dt]:font-medium">
-    {facts.map(({ name, value, ...marks }) => <Fragment key={name}>
-      <dt>{name}</dt>
+    {facts.map(({ name, help, value, ...marks }) => <Fragment key={name}>
+      <dt className="flex items-center gap-x-2">{name}{help}</dt>
       <dd {...marks} className="min-w-0 [overflow-wrap:anywhere]">{value}</dd>
     </Fragment>)}
   </SummaryGrid>;
@@ -145,7 +145,7 @@ export function ChangeHistoryRowDetail({ shown, relatedEntries, onSelectEntry, .
   relatedEntries: readonly HistoryEntry[];
   onSelectEntry: (seq: number) => void;
 } & ActionContext) {
-  const { t } = useTranslation("changes");
+  const { t, i18n } = useTranslation("changes");
   const entry = shown.at(-1)!;
   const detailQuery = useChangeHistoryDetails(shown.map(({ seq }) => seq));
   useReadWhileShown(detailQuery.data?.map((each) => each.entry.unread));
@@ -172,7 +172,9 @@ export function ChangeHistoryRowDetail({ shown, relatedEntries, onSelectEntry, .
   const { target } = entry;
   const sameOperation = (detail.relatedEntries ?? []).filter((related) => related.seq !== entry.seq);
   const sameOperationSeqs = new Set(sameOperation.map((related) => related.seq));
-  const together = changesTogether(details), changes = valuesBesideTitle(together, entry, true);
+  const together = changesTogether(details), valued = valuesBesideTitle(together, entry, true);
+  // The number a save got is no setting: it is told among the facts, away from what the save changed.
+  const saved = valued.find(({ label }) => label === "savedVersion"), changes = valued.filter((change) => change !== saved);
 
   const facts: Fact[] = [];
   if (target.kind === "model-rule" && detail.modelKey) {
@@ -190,6 +192,10 @@ export function ChangeHistoryRowDetail({ shown, relatedEntries, onSelectEntry, .
       facts.push({ name: t("detail.project"), value: projectNames.get(entry.project) ?? entry.project });
     }
   }
+  if (saved) {
+    facts.push({ name: t("field.savedVersion"), help: <FieldHelp field="savedVersion" />, "data-change-saved-version": true,
+      value: (["before", "after"] as const).flatMap((side) => resolveDiffValue(saved, side, t, i18n.language) ?? []).join(" → ") });
+  }
   facts.push(...tasksFact(t, shown, context.inTask));
   const affected = projectsNow(detail.affectedProjects, projectNames);
   if (affected.length > 0) {
@@ -198,12 +204,13 @@ export function ChangeHistoryRowDetail({ shown, relatedEntries, onSelectEntry, .
 
   return (
     <div data-change-detail={entry.seq} className="flex flex-col gap-4 text-sm text-ink">
+      {/* Why comes before what changed, which can be long. */}
+      <Reasons details={details} />
+
       {/* The one framed block: the field diff. */}
       {changes.length > 0 ? <FieldDiffList changes={changes} variant="detail" />
         // Values left out because the title gives them are not a change without any.
         : together.length === 0 && <p className="m-0 text-xs text-muted">{t(shown.length > 1 ? "diff.sameAfterDay" : "diff.noFieldChanges")}</p>}
-
-      <Reasons details={details} />
 
       <Facts facts={facts} />
 

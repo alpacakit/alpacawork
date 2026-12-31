@@ -11,7 +11,7 @@ import { factsSchema } from "@/features/automations/shape";
 import { limitItems, whenNotes, whenText } from "@/features/automations/words";
 import { buildFilesPatch, type FilesPatchSummary } from "@/features/reader/diff/text-diff";
 import { changesTogether, followsFiles, gitForm, gitRefId, type HistoryLine } from "./grouping";
-import { dayFilterBounds, isDayPreset, localDayKey, type ChangeHistoryPlace } from "./place";
+import { dayFilterBounds, historyScopeLabel, isDayPreset, localDayKey, type ChangeHistoryPlace } from "./place";
 
 export const KIND_ICON: Record<ChangeHistoryKind, IconName> = {
   check: "checks", automation: "automation", "automation-approval": "lock", policy: "compass", "model-rule": "cube",
@@ -126,6 +126,8 @@ const lineDeeds = (entries: readonly HistoryEntry[]): Deed[] => entries.flatMap(
 export type LineEffect = {
   /** The kind of thing and what became of it, read on from its name ("alpacawork", "Skill updated"). */
   did: string;
+  /** What became of a setting, by itself; not given for Git work. */
+  state?: string;
   /** What else a Git line stands for: its other references, and how many files. */
   beside?: string;
   tone: "added" | "removed" | "changed" | "plain";
@@ -158,10 +160,18 @@ export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "ent
   const makers = deeds.flatMap((deed) => apart || deed.action === action ? [deed.maker] : []), by = makers.find(({ madeBy }) => madeBy) ?? makers[0]!;
   const deed = apart ? "updated" : action;
   return {
-    did: t(`line.what.${deed}`, { thing: thingName(t, entry) }), by,
+    did: t(`line.what.${deed}`, { thing: thingName(t, entry) }), state: deedState(t, deed), by,
     tone: deed === "removed" ? "removed" : deed === "created" ? "added" : "changed",
     from: deed === "created" || deed === "updated" || deed === "removed" ? deed : "changed",
   };
+}
+
+/** Whether a setting is new or was changed, in a word. */
+function deedState(t: TFunction<"changes">, deed: HistoryEntry["action"]): string {
+  switch (deed) {
+    case "created": case "removed": case "restored": case "activated": case "deactivated": return t(`state.${deed}`);
+    default: return t("state.updated");
+  }
 }
 
 /** A value longer than this is read where the change is opened. */
@@ -255,8 +265,9 @@ export function formatDayHeading(dayKey: string, sampleAtMs: number, language: s
 }
 
 /** What a part of the change history is of, short enough for a tab: the item, else the day. */
-export function historyPartName(t: TFunction<"changes">, language: string, { target, day }: ChangeHistoryPlace): string | undefined {
-  if (target) return target === GLOBAL_POLICY ? t("scope.global") : target;
+export function historyPartName(t: TFunction<"changes">, language: string, place: ChangeHistoryPlace): string | undefined {
+  const { target, day } = place;
+  if (target) return historyScopeLabel(place, t) ?? undefined;
   if (!day) return undefined;
   if (isDayPreset(day)) return t(`filters.dayPreset.${day}`);
   return formatCalendarDate(dayFilterBounds(day).from!, Date.now(), language);

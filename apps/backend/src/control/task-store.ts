@@ -325,7 +325,7 @@ function readTaskDocuments(db: DatabaseSync, ids: readonly string[], values: 'al
     : { ...decodeTaskMetadata(row, logs.get(String(row.id)) ?? []), values: undefined });
 }
 
-type TaskBranchRecord = { id: string; meta: BranchTask & { kind: TaskKind; baseState: ControlMetadata['baseState']; hold: boolean } };
+export type TaskBranchRecord = { id: string; meta: BranchTask & { kind: TaskKind; baseState: ControlMetadata['baseState']; hold: boolean } };
 function decodeTaskBranch(row: Record<string, unknown>): TaskBranchRecord {
   const id = String(row.external_id);
   return { id, meta: { id, kind: String(row.kind) as TaskKind, parentId: row.parent_id === null ? null : String(row.parent_id),

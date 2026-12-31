@@ -156,7 +156,7 @@ type Transition = { actor: TaskActor; taskId: string; at: string; record?: Trans
 
 /** What a record changes of its Task besides the log: its title or values, its parent, its lifecycle, a project's settings. */
 type DocumentChange = {
-  title?: string; values?: TaskValues; parentId?: string; lifecycle?: TaskLifecycle; settings?: ProjectSettings | null;
+  title?: string; values?: TaskValues; parentId?: string | null; lifecycle?: TaskLifecycle; settings?: ProjectSettings | null;
   analysisSubject?: ControlMetadata['analysisSubject'] | null;
 };
 

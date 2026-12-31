@@ -10,6 +10,7 @@ import { inputSetAside } from "../src/features/coordinator/editor/draft";
 import { draftKey, useDraftStore } from "../src/features/forms/draft-store";
 import { useGuideRows } from "../src/features/guide/learn";
 import { FIRST_GUIDE, firstRequest, GUIDES } from "../src/features/guide/guides";
+import { courseState, openCourse, type CourseState } from "../src/features/course/course-state";
 import { Welcome } from "../src/features/tree/Welcome";
 import { useSitting } from "../src/features/reader/next-question";
 import { NARROW_QUERY, useViewStore } from "../src/state/view-store";
@@ -207,6 +208,39 @@ test("a walkthrough's end closes the report Done was pressed on here, and nothin
   await act(() => new Promise(resolve => setTimeout(resolve, 300)));
   expect(open()).toBe(true);
   act(() => { useSitting.setState({ departures: {} }); useViewStore.getState().closeReader(); });
+});
+
+test("at the last words How to use stays as it was: the button names it while closed, and a page of it opened ends the guide", { timeout: 20_000 }, async () => {
+  await import("../src/features/guide/Guide");
+  const guide = GUIDES.find(each => each.id === "snippet")!, stage = guideStage(guide), over = { stage: "done", read: true } as const;
+  const reach = async (course: CourseState | null) => {
+    act(() => { courseState.set(course); stage.set({ stage: "started", at: 1, cursor: "snippet-end", sent: true, read: true, known: [],
+      seen: guide.steps.slice(0, -1).map(step => step.id), made: { snippet: { key: "S1", id: "S1" }, task: { key: "T1", id: "T1" } } }); });
+    render(<TestWorkspace data={practice([taskFixture({ state: "done", projectId: "P100" })])}><GuideHost /></TestWorkspace>);
+    openInput({ doc: JSON.stringify(emptyDocument()), phase: "composing" });
+    await waitFor(() => expect(document.querySelector("[data-guide-end]")).not.toBeNull(), { timeout: 3000 });
+    expect(courseState.get()).toEqual(course);
+    return document.querySelector("[data-guide-on]")!.textContent;
+  };
+  const t = i18n.getFixedT("en"), beside = { page: "snippet", reading: false, folded: false };
+  const folded = { ...beside, folded: true };
+  for (const [course, name] of [[null, t("chrome:course.unfold")], [beside, t("tree:guide.goOn")], [folded, t("chrome:course.unfold")]] as const) {
+    expect(await reach(course)).toBe(name);
+    act(() => document.querySelector<HTMLElement>("[data-guide-end]")!.click());
+    expect([stage.get(), courseState.get()]).toEqual([over, course]);
+    cleanup();
+  }
+  // A window too narrow for the contents shows them as a strip too.
+  const wide = window.matchMedia;
+  vi.spyOn(window, "matchMedia").mockImplementation(query => ({ ...wide(query), matches: query === "(width < 1000px)" }));
+  expect(await reach(beside)).toBe(t("chrome:course.unfold"));
+  vi.mocked(window.matchMedia).mockRestore();
+  cleanup();
+  await reach(null);
+  act(() => openCourse("checks"));
+  await waitFor(() => expect(stage.get()).toEqual(over));
+  expect(courseState.get()).toMatchObject({ page: "checks", reading: true });
+  act(() => courseState.set(null));
 });
 
 test("only a message about the practice project counts as a guide's request: one about the person's own work does not", { timeout: 20_000 }, async () => {

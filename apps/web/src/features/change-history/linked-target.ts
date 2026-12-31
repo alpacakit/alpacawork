@@ -1,14 +1,22 @@
 import type { HistoryEntry } from "@alpacawork/contract";
 import { automationAddress, checkCatalogAddress } from "@/domain/viewer-target";
 import { openSettings, useDialogStore, type ProjectTab } from "@/state/dialog-store";
-import { settingTab } from "./setting-tab";
 import { isCheckFolder } from "./format";
 
 const link = <K extends string>(label: K, open: () => void) => ({ label, open });
 const projectLink = (project: string, at: ProjectTab | "policy") =>
   link("detail.openProjectSettings", () => useDialogStore.getState().openProject(project, at));
 
-/** The same recorded target opens from a reply and from its history. A global check needs a project to host its list. */
+function settingTab({ target, project }: Pick<HistoryEntry, "target" | "project">) {
+  switch (target.kind) {
+    case "policy": return { project, tab: "policy" } as const;
+    case "automation-approval": return project ? { project, tab: "behavior" } as const : { project: null, tab: "general" } as const;
+    case "model-rule": return { project, tab: "models" } as const;
+    default: return null;
+  }
+}
+
+/** A global check needs a project to host its list. */
 export function linkedTarget({ target, project }: Pick<HistoryEntry, "target" | "project">, onOpenView: (view: string) => void,
   { project: viewed, shownAutomation }: { project?: string | null; shownAutomation?: string }) {
   const { kind, id } = target;

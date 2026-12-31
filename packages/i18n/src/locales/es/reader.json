@@ -321,8 +321,8 @@
     "diagramLoading": "Preparando el diagrama…"
   },
   "nextQuestion": {
-    "allAnswered": "Ya respondiste todo lo que estaba por revisar",
-    "allAnsweredHeld": "Ya respondiste todo lo que estaba en pausa",
+    "allAnswered": "No queda nada por revisar",
+    "allAnsweredHeld": "No queda nada en pausa",
     "autoSwipe": {
       "hint": "Activado: al responder a una pregunta o a un informe de «$t(tree:home.turn)», la tarjeta se desliza y pasas a la siguiente tarea. Desactivado: al enviar, te quedas en esta tarea con el cuadro de texto abierto.",
       "label": "Avance automático",

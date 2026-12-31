@@ -18,10 +18,14 @@ export function PolicyVersusAgentsMd() {
     description={<>{t("project.policyVsAgentsMd.detail")}</>} />;
 }
 
-/** What else this project's agents are given, folded: the global policy, then what each project above passes on, the nearest last. */
+/**
+ * What else this project's agents are given, folded: the global policy, then what each project above passes on, the
+ * nearest last. `project` may name a parent it is not saved in yet, whose policies are then read for that parent.
+ */
 export function InheritedPolicies({ project, projects }: { project: Project; projects: WorkspaceInfo["projects"] }) {
   const { t } = useTranslation("panels");
-  const { policyOf } = usePolicies(project.id);
+  const saved = projects.find(({ id }) => id === project.id)?.parentId === project.parentId;
+  const { policyOf } = usePolicies(saved ? project.id : project.parentId ?? project.id);
   const above = ancestorsOf(projects, project).reverse(), shared = policyOf(null)?.text ?? "";
   if (!above.length && !shared) return null;
   return <Disclosure className="mt-2 text-sm" data-project-inherited swap="" rowClassName="touch-target-y text-muted" summary={t("project.inherited")}>

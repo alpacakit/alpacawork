@@ -684,3 +684,112 @@ test("what is typed in a project's settings and the tab it is on stay when the s
     }
   } finally { width.restore(); }
 });
+
+test("the parent is chosen among the projects not inside it, shows what it passes on before the save, and is moved in a write of its own", async () => {
+  const web = goal("", SAVED_1, { id: "P7", parentId: PROJECT_TASK, title: "Inside" });
+  const other = goal("", SAVED_1, { id: "P8", parentId: null, title: "Other" });
+  const value = () => tree({ tasks: [dto(), goal("# Goal\n", OPEN), web, other] });
+  const update = serve([written(goal("# Goal\n", LATEST, { title: "Renamed", parentId: "P8" }))]);
+  const base = update.getMockImplementation()!;
+  const moves: unknown[] = [];
+  update.mockImplementation(async (url, init) => {
+    if (!String(url).includes("/api/commands/task/move")) return base(url, init);
+    moves.push(JSON.parse(String(init!.body)));
+    return refusal(409);
+  });
+  const shown = screenData(value());
+  const data = { ...shown, info: { ...shown.info, projects: shown.info.projects.map(each => each.id === "P8" ? { ...each, cwd: "/srv/other" } : each) } };
+  useDialogStore.getState().openProject(PROJECT_TASK);
+  render(<TestWorkspace data={data}><ProjectDialog /><Toaster /></TestWorkspace>);
+  await waitFor(() => expect(body()?.value).toBe("# Goal"));
+  const parent = screen.getByLabelText("Parent project") as HTMLSelectElement;
+  expect([...parent.options].map(({ value }) => value)).toEqual(["none", "P8"]);
+  expect([parent.value, save().disabled]).toEqual(["none", true]);
+
+  fireEvent.change(parent, { target: { value: "P8" } });
+  expect(screen.getByText(/\/srv\/other/)).toBeTruthy();
+  expect(document.querySelector("[data-project-save]")!.textContent).toContain("Parent project");
+  fireEvent.change(parent, { target: { value: "none" } });
+  expect(save().disabled).toBe(true);
+
+  // Refused, nothing after it is written and the choice stays.
+  fireEvent.change(parent, { target: { value: "P8" } });
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Renamed" } });
+  fireEvent.click(save());
+  await waitFor(() => expect(moves).toEqual([{ task: PROJECT_TASK, parent: "P8", expectedTaskHash: OPEN }]));
+  await waitFor(() => expect(document.querySelector("[data-project-save] [role=alert]")).toBeTruthy());
+  expect([parent.value, updateCalls(update).length]).toEqual(["P8", 0]);
+});
+
+const GONE = /can no longer be chosen/;
+const parentRow = () => document.getElementById("project-parent")!.closest("[data-slot=setting-row]")!;
+
+test("a parent archived after it was chosen is said at its field, passes nothing on and holds the save until another is chosen", async () => {
+  const other = goal("", SAVED_1, { id: "P8", parentId: null, title: "Other" }), third = goal("", SAVED_1, { id: "P9", parentId: null, title: "Third" });
+  serve([]);
+  const shown = screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN), other, third] }));
+  const listing = (ids: string[]) => ({ ...shown, info: { ...shown.info, projects: shown.info.projects.filter(({ id }) => ids.includes(id)).map(each => each.id === "P8" ? { ...each, cwd: "/srv/other" } : each) } });
+  const screenOf = (ids: string[]) => <TestWorkspace data={listing([PROJECT_TASK, ...ids])}><ProjectDialog /><Toaster /></TestWorkspace>;
+  useDialogStore.getState().openProject(PROJECT_TASK);
+  const { rerender } = render(screenOf(["P8", "P9"]));
+  await waitFor(() => expect(body()?.value).toBe("# Goal"));
+  const location = () => document.getElementById("project-location")!.closest("[data-slot=setting-row]")!.textContent;
+  const atTop = location();
+  const parent = () => document.getElementById("project-parent") as HTMLSelectElement;
+  fireEvent.change(parent(), { target: { value: "P8" } });
+  expect(location()).toContain("/srv/other");
+  rerender(screenOf(["P9"]));
+  expect([parent().value, parent().getAttribute("aria-invalid"), save().disabled]).toEqual(["P8", "true", true]);
+  expect(parentRow().textContent).toMatch(GONE);
+  expect(location()).toBe(atTop);
+  // From another tab, the save row's hint comes back to the field.
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Notifications" }), { button: 0, ctrlKey: false });
+  fireEvent.click(document.querySelector("[data-project-fix]")!);
+  await waitFor(() => expect(document.activeElement).toBe(parent()));
+  fireEvent.change(parent(), { target: { value: "P9" } });
+  expect([parent().value, save().disabled]).toEqual(["P9", false]);
+  expect(parentRow().textContent).not.toMatch(GONE);
+});
+
+test("a parent the server refuses as archived is said at its field, and another can be saved", async () => {
+  const other = goal("", SAVED_1, { id: "P8", parentId: null, title: "Other" }), third = goal("", SAVED_1, { id: "P9", parentId: null, title: "Third" });
+  const fetcher = serve([]);
+  const base = fetcher.getMockImplementation()!;
+  const moves: string[] = [];
+  fetcher.mockImplementation(async (url, init) => {
+    if (!String(url).includes("/api/commands/task/move")) return base(url, init);
+    moves.push((JSON.parse(String(init!.body)) as { parent: string }).parent);
+    return moves.length > 1 ? written(goal("# Goal\n", SAVED_1, { parentId: "P9" }))
+      : new Response(JSON.stringify({ error: { code: "invalid_input", message: "P8 is archived", retry: "fix", reason: { kind: "validation_error" },
+        issues: [{ path: "parent", code: "parent_unavailable", message: "P8 is archived" }] } }), { status: 400, headers: { "Content-Type": "application/json" } });
+  });
+  useDialogStore.getState().openProject(PROJECT_TASK);
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN), other, third] }))}><ProjectDialog /><Toaster /></TestWorkspace>);
+  await waitFor(() => expect(body()?.value).toBe("# Goal"));
+  fireEvent.change(document.getElementById("project-parent")!, { target: { value: "P8" } });
+  fireEvent.click(save());
+  await waitFor(() => expect(parentRow().textContent).toMatch(GONE));
+  expect(document.querySelector("[data-project-save] [role=alert]")).toBeNull();
+  fireEvent.change(document.getElementById("project-parent")!, { target: { value: "P9" } });
+  expect(parentRow().textContent).not.toMatch(GONE);
+  fireEvent.click(save());
+  await screen.findByText("Saved");
+  expect(moves).toEqual(["P8", "P9"]);
+});
+
+test("a move and a new name are saved together, the name against the move's hash", async () => {
+  const other = goal("", SAVED_1, { id: "P8", parentId: null, title: "Other" });
+  const fetcher = serve([written(goal("# Goal\n", LATEST, { title: "Renamed", parentId: "P8" }))]);
+  const base = fetcher.getMockImplementation()!;
+  fetcher.mockImplementation(async (url, init) => String(url).includes("/api/commands/task/move")
+    ? written(goal("# Goal\n", SAVED_1, { parentId: "P8" })) : base(url, init));
+  useDialogStore.getState().openProject(PROJECT_TASK);
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN), other] }))}><ProjectDialog /><Toaster /></TestWorkspace>);
+  await waitFor(() => expect(body()?.value).toBe("# Goal"));
+  fireEvent.change(screen.getByLabelText("Parent project"), { target: { value: "P8" } });
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Renamed" } });
+  fireEvent.click(save());
+  await screen.findByText("Saved");
+  expect(updateBody(fetcher)).toEqual({ task: PROJECT_TASK, title: "Renamed", expectedTaskHash: SAVED_1 });
+  expect(save().disabled).toBe(true);
+});

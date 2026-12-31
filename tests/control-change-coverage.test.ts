@@ -298,6 +298,12 @@ export async function run(event, context) {
     expectedTaskHash: (await tasks.get(first.id)).hash }), ['wait_cycle', 'return', 'delivery', 'resolution']);
   await step('restore logical parent', async () => commands.move({ id: first.id, parentId: 'P1',
     expectedTaskHash: (await tasks.get(first.id)).hash }), ['wait_cycle', 'return', 'delivery', 'resolution']);
+  const group = (await step('create a second top project', () => commands.create({ kind: 'project', color: '#39659b', parentId: null,
+    userRequested: null, tasks: [{ title: 'Group' }] }))).tasks[0]!;
+  await step('move a project with its Tasks', async () => commands.move({ id: 'P1', parentId: group.id,
+    expectedTaskHash: (await tasks.get('P1')).hash }));
+  await step('move a project to the top', async () => commands.move({ id: 'P1', parentId: null,
+    expectedTaskHash: (await tasks.get('P1')).hash }));
 
   const placements = new PlacementStore(root); after(() => placements.close());
   const member = await step('place member', () => placements.createAndPlace({ taskId: first.id, profileKey: 'fake', responsible: false }));

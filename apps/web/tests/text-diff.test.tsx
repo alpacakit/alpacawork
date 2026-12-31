@@ -282,6 +282,14 @@ describe("TextDiff and FieldDiffList components", () => {
     expect(toggle().textContent).toBe("Changes only");
   });
 
+  test("says how to read what an automation tells AI, in lines and as a whole", () => {
+    for (const before of ["One line\nTwo lines", null]) {
+      const { getByRole, unmount } = render(<FieldDiffList changes={[{ label: "instructions", before, after: "One line\nTwo ${more}" }]} />);
+      expect(getByRole("button", { name: "About “Instructions to AI”" })).toBeTruthy();
+      unmount();
+    }
+  });
+
   test("omits redundant Added badges on pure-creation items while showing Added when paired with comparisons", () => {
     const pureCreation = render(
       <FieldDiffList

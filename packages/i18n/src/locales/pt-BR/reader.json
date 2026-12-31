@@ -321,8 +321,8 @@
     "diagramLoading": "Preparando o diagrama…"
   },
   "nextQuestion": {
-    "allAnswered": "Você respondeu a tudo que aguardava revisão",
-    "allAnsweredHeld": "Você respondeu a tudo que estava adiado",
+    "allAnswered": "Não há mais nada aguardando revisão",
+    "allAnsweredHeld": "Não há mais nada adiado",
     "autoSwipe": {
       "hint": "Ativado: ao responder a uma pergunta ou a um relatório em “$t(tree:home.turn)”, o cartão sai da tela e você passa para a próxima tarefa. Desativado: ao enviar, você continua nesta tarefa, com o campo de mensagem aberto.",
       "label": "Avanço automático",

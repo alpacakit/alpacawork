@@ -11,6 +11,7 @@ import {
 import {
   bundleLimits, bundleVersionSummaries, bundleWhen, readBundleAutomation, restoreBundleAutomation, runnableConfig, type SavedVersion,
 } from '../automations/bundle-store.js';
+import { readAiInstructions } from '../automations/ai-instructions.js';
 import type { AutomationOrigin } from '@alpacawork/raw/automation';
 import { calendar } from '../analysis/calendar.js';
 import { automationMadeTaskIds, automationsBehind } from '../automations/automation-task-records.js';
@@ -320,30 +321,42 @@ function automationVersionChange(label: 'savedVersion' | 'liveVersion',
 }
 
 /**
- * What a saved version's code declares, one value per history field. Structured values are JSON that the screen words.
+ * What a saved version's code declares, one value per history field, in the order the automation's own
+ * page has them. Structured values are JSON that the screen words.
  * A version whose code names no time zone shows the workspace's, as it runs.
  * It reads only these, since a version saved under an earlier contract can lack what running one needs.
  */
 function automationVersionValues(db: DatabaseSync, root: string, uuid: string, digest: string) {
-  const row = db.prepare(`SELECT config,docs ->> '$.condition.summary' AS condition FROM automation_versions
-    WHERE automation_id=? AND digest=?`).get(uuid, digest);
+  const row = db.prepare('SELECT config,docs FROM automation_versions WHERE automation_id=? AND digest=?').get(uuid, digest);
   if (!row) throw new Error(`Automation version is missing: ${digest}`);
   const config = runnableConfig(root, JSON.parse(String(row.config)) as SavedVersion['config']);
+  const { condition, run } = JSON.parse(String(row.docs)) as SavedVersion['docs'];
+  const said = (doc: typeof condition) => doc && [doc.summary, doc.body].filter(Boolean).join('\n\n');
   const ai = Object.values(config.uses?.ai ?? {}), coordinator = Boolean(config.uses?.coordinator), destinations = config.uses?.destinations ?? [];
   return {
     trigger: JSON.stringify({ when: bundleWhen(config, null), timezone: config.timezone }),
-    condition: row.condition === null ? null : String(row.condition),
-    limits: JSON.stringify(bundleLimits(config)),
+    condition: said(condition),
+    run: said(run),
     ai: ai.length ? JSON.stringify(ai) : null,
     destinations: destinations.length ? destinations.join('\n') : null,
     coordinator: coordinator ? 'true' : null,
+    limits: JSON.stringify(bundleLimits(config)),
   } satisfies Partial<Record<HistoryValue['label'], string | null>>;
 }
 
 const automationCode = (db: DatabaseSync, digest: string) =>
   String(db.prepare('SELECT files FROM automation_bundles WHERE digest=?').get(digest)!.files);
 
-/** `live`: which version runs and how a new one is approved are told too; `code`: so is the whole code, which is long. */
+/** What a version's code tells AI, each text under what its call is for. */
+function automationInstructions(code: string): string | null {
+  const told = readAiInstructions(JSON.parse(code) as SavedVersion['files']);
+  return told.length ? told.map(({ purpose, text }) => purpose ? `[${purpose}]\n${text}` : text).join('\n\n') : null;
+}
+
+/**
+ * `live`: which version runs and how a new one is approved are told too; `code`: so are the whole code, which is long,
+ * and what it tells AI, which takes reading all of it.
+ */
 function automationChanges(db: DatabaseSync, root: string, uuid: string, versions: ReturnType<typeof automationVersionLabels>,
   beforeState: AutomationStateVersion | null, afterState: AutomationStateVersion | null, told: { live: boolean; code: boolean }): HistoryValue[] {
   const effective = (state: AutomationStateVersion | null) => state && !state.deleted ? state : null;
@@ -355,10 +368,13 @@ function automationChanges(db: DatabaseSync, root: string, uuid: string, version
     if (oldValue !== newValue) changes.push({ label, before: oldValue, after: newValue });
   };
   push('name', before?.name ?? null, after?.name ?? null);
-  for (const label of ['trigger', 'condition', 'limits', 'ai', 'destinations', 'coordinator'] as const)
+  const code = told.code && before?.latest !== after?.latest
+    ? { before: before && automationCode(db, before.latest), after: after && automationCode(db, after.latest) } : null;
+  for (const label of ['trigger', 'condition', 'run'] as const) push(label, beforeValues?.[label] ?? null, afterValues?.[label] ?? null);
+  if (code) push('instructions', code.before && automationInstructions(code.before), code.after && automationInstructions(code.after));
+  for (const label of ['ai', 'destinations', 'coordinator', 'limits'] as const)
     push(label, beforeValues?.[label] ?? null, afterValues?.[label] ?? null);
-  if (told.code && before?.latest !== after?.latest)
-    push('code', before && automationCode(db, before.latest), after && automationCode(db, after.latest));
+  if (code) push('code', code.before, code.after);
   const saved = automationVersionChange('savedVersion', versions(before?.latest), versions(after?.latest));
   if (saved) changes.push(saved);
   if (told.live) {

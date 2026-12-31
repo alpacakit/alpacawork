@@ -289,8 +289,8 @@
     "diagramLoading": "図を準備しています"
   },
   "nextQuestion": {
-    "allAnswered": "確認待ちへの回答が完了しました",
-    "allAnsweredHeld": "保留タスクへの回答が完了しました",
+    "allAnswered": "確認待ちはすべて済みました",
+    "allAnsweredHeld": "保留タスクはすべて済みました",
     "autoSwipe": {
       "hint": "オン: 「$t(tree:home.turn)」の質問や報告に返信すると、カードが右へ抜けて次のタスクへ移ります。オフ: 送信してもこのタスクに留まり、入力欄も開いたままです。",
       "label": "自動スワイプ",

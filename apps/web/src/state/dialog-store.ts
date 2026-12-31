@@ -1,7 +1,7 @@
 import { create } from "zustand";
 import { projectIdSchema } from "@alpacawork/contract";
 import { showApp } from "@/features/course/course-state";
-import { guardPersonMove, navigate } from "@/lib/history";
+import { forgetOrigin, givenLater, guardPersonMove, navigate } from "@/lib/history";
 import type { ReaderCard } from "@/features/reader/next-question";
 
 /**
@@ -71,7 +71,7 @@ type DialogState = {
   openInput: (input: Omit<OpenInput, "kind">) => void;
   /** Back to the settings a modal dialog was opened from; with none behind, closes it. */
   back: () => void;
-  /** Closes the open dialog. Settings go back over every step taken in them, so a later Back does not open them again. */
+  /** Closes the open dialog, for `afterClose` where that is what it is closed for. Settings go back over every step taken in them, so a later Back does not open them again. */
   close: (afterClose?: () => void) => void;
   /**
    * Leaves what lies over the app for another place in it: a page of How to use, and the settings, for which that place
@@ -167,6 +167,7 @@ export const useDialogStore = create<DialogState>((set, get) => {
     openInput: (input) => leaveDialog(() => navigate(() => set({ dialog: { kind: "input", ...input }, behind: null }))),
     back: () => leaveDialog(() => set(({ behind }) => ({ dialog: behind, behind: null }))),
     close: (afterClose) => leaveDialog(() => {
+      if (afterClose) forgetOrigin();
       if (openSettingsAddress(get()) === null) set(CLOSED);
       else navigate(() => set(CLOSED), { write: { closes: "settings" } });
       afterClose?.();
@@ -185,7 +186,7 @@ export function leaveDialog(leave: () => void, next?: SettingsOpening) {
   const { dialog } = useDialogStore.getState();
   const guard = dialog && leaveGuards.get(dialog.kind);
   // A tab is named only for a move inside the open settings: another dialog leaves every draft of this one.
-  if (guard) guard(leave, next?.kind === "settings" && dialog.kind === "settings" ? next.tab : undefined);
+  if (guard) guard(givenLater(leave), next?.kind === "settings" && dialog.kind === "settings" ? next.tab : undefined);
   else leave();
 }
 
