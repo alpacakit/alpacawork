@@ -846,7 +846,7 @@ function TurnSummaryRow({ row, says, focused, beside, fold }: {
       {...here}
       aria-expanded={fold.open}
       onClick={fold.onToggle}
-      className={`${TURN_SUMMARY_ROW} hover:bg-hover active:bg-press data-[turn-focused]:bg-tint data-[turn-focused]:active:bg-press focus-inset narrow:min-h-11`}
+      className={`${TURN_SUMMARY_ROW} hover:bg-hover active:bg-press data-[turn-focused]:bg-tint data-[turn-focused]:active:bg-tint-strong focus-inset narrow:min-h-11`}
     >
       {content}
     </button>

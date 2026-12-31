@@ -53,7 +53,7 @@ export function TaskActions({ task, phone, waitingQuestion = false }: { task: Ta
 /**
  * Auto-swipe: while on, a send from the input stamps its card and goes on to the next (swipesOnSend); off (the
  * default), the send stays on its card and the input stays open. Its outline, raised as its neighbours, says off;
- * on, it sits down in the row, an opaque step darker with no shadow, and its card is filled. It is one switch
+ * on, it sits down in the row on the tint with no shadow, and its card is filled. It is one switch
  * (aria-pressed) with one word; what on and off do is in its title, and said as a toast as it is pressed. It leaves the
  * input as it is (INPUT_OWN), up with what is written in it.
  */
@@ -65,7 +65,7 @@ function AutoSwipe({ look }: { look: ActionLook }) {
   const tool = useRowTool();
   return <button type="button" data-auto-swipe data-input-own aria-pressed={on} aria-label={t('nextQuestion.autoSwipe.label')}
     title={t('nextQuestion.autoSwipe.hint')} disabled={!card}
-    className={cn(tool, look === 'mark' && markTool, "transition-colors aria-pressed:border-press-line aria-pressed:bg-press aria-pressed:text-ink aria-pressed:shadow-none")}
+    className={cn(tool, look === 'mark' && markTool, "transition-colors aria-pressed:border-accent-line aria-pressed:shadow-none")}
     onClick={(event) => {
       event.stopPropagation(); setAutoSwipe(!on); countUse(on ? 'pin.off' : 'pin.on');
       // What it does now, said once per press for whoever meets it first; a press again replaces it in its one slot.

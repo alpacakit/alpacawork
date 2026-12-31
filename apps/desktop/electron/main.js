@@ -84,7 +84,7 @@ function pageUrl(path, options) {
 }
 
 function onboardingColor() {
-  return nativeTheme.shouldUseDarkColors ? '#07090c' : '#ebeff7';
+  return nativeTheme.shouldUseDarkColors ? '#07090c' : '#edf0f4';
 }
 
 function applyOnboardingAppearance(window, appearance) {

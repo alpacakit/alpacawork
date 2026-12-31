@@ -21,8 +21,8 @@ import type { IconName } from "./icon";
  *   aside    what a line says under its title (a list row's id, words and time), a step under the title in either theme
  *   plain    ink
  *
- * The accent is not a state (styles/tokens.css says what it stands for): the app's own sending, loading and updating
- * are in it, not in `working`. A link inside a sentence is `inline-link`.
+ * The accent is not a state (styles/tokens.css says what it stands for): the app's own sending, requesting, loading and
+ * updating are in it, not in `working`. A link inside a sentence is `inline-link`.
  *
  * Tokens with a fixed meaning, used by class: `new` not yet read or newly arrived, `warn` Warning (a read, a save or a
  * setting that failed), `scrim` under a dialog.
