@@ -69,7 +69,7 @@ function AnalysisBody({ place, mode }: Props) {
   return <>
     {/* The scroll frame takes back the 8px round the face and keeps the words' line itself: a phone's detail stands on
         16px, and on a computer the column it stands in already set the line. */}
-    <ListScroll ref={setRoot} overlaid className={cn("overflow-x-hidden overflow-y-auto", mode === "sheet" ? "pane-side -mx-(--list-line) scroll-gutter [--stick-top:var(--bar-h,0px)] in-data-[bar-away=hidden]:[--stick-top:var(--screen-top,0px)]" : "pane-read -mx-(--scroll-side) scroll-gutter [--scroll-room:var(--hang)]")}>
+    <ListScroll ref={setRoot} overlaid className={cn("overflow-x-hidden overflow-y-auto", mode === "sheet" ? "pane-side -mx-(--list-line) scroll-gutter [--stick-top:var(--bar-h,0px)]" : "pane-read -mx-(--scroll-side) scroll-gutter [--scroll-room:var(--hang)]")}>
       <div className="@container/analysis flex flex-col gap-6 pb-8">
         <div className="flex flex-wrap items-center gap-x-2 gap-y-2 pt-1 @max-pane-sm/analysis:justify-between @max-pane-sm/analysis:gap-y-1 @min-pane-lg/analysis:gap-x-4">
           <div className="me-auto @max-pane-sm/analysis:w-full"><Seg place className="@max-pane-lg/analysis:[&>button]:px-2" label={t("tabs.label")} value={tab} onChange={next => showFace({ tab: next, filters: { ...filters, change: undefined } })}

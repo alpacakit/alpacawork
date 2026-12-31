@@ -54,7 +54,10 @@ export interface SkillInstallSession {
   begin(input: { operationId: string; place: ManagedSkillName[]; remove: ManagedSkillName[]; release: string }): CompleteSkillsReceipt | null;
   /** Publish completion after the writer has placed and flushed the selected directories. */
   commit(): CompleteSkillsReceipt;
+  /** Record skills whose files are already the release's own. No byte is touched, so it is one write and never unfinished. */
+  record(input: { operationId: string; place: ManagedSkillName[]; release: string }): CompleteSkillsReceipt;
 }
+type InstallationInput = Parameters<SkillInstallSession['begin']>[0];
 const RECEIPT = 'installed.json', LOCK = 'install.lock', LIMIT = 64 * 1024;
 /** Node ERR_* can describe malformed input; only POSIX errno names identify I/O here. */
 const ioFault = (error: unknown) => typeof error === 'object' && error !== null && 'code' in error &&
@@ -127,26 +130,29 @@ export class InstalledSkillsStore {
         if (!active) throw new Error('Skill installation session has ended');
         return action();
       };
+      const plan = (input: InstallationInput): CompleteSkillsReceipt => {
+        const { operationId, ...request } = input;
+        z.uuid().parse(operationId);
+        const intent = installationRequestSchema.parse(request);
+        const previous = current?.receipt;
+        if (previous?.operationId === operationId && !isDeepStrictEqual(previous.request, intent))
+          throw new Error('An operation ID cannot be reused for a different installation request.');
+        if (previous?.state === 'installing' &&
+            [...previous.request.place, ...previous.request.remove].some(skill => !intent.place.includes(skill) && !intent.remove.includes(skill)))
+          throw new Error('Rerun all unfinished skill changes before completing installation.');
+        const skills = new Map((previous?.skills ?? []).map(skill => [skill.name, skill]));
+        for (const skill of intent.remove) skills.delete(skill);
+        const selected = new Set([...skills.keys(), ...intent.place]);
+        if (!selected.has(REQUIRED_MANAGED_SKILL)) throw new Error('Installation must preserve alpacawork.');
+        for (const skill of installationSkills(intent.release, intent.place)) skills.set(skill.name, skill);
+        return completeSkillsReceiptSchema.parse({ version: 2, state: 'complete', operationId, request: intent,
+          skills: [...skills.values()].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0) });
+      };
       const session: SkillInstallSession = {
         get current() { return perform(() => current ? structuredClone(current) : null); },
         begin: input => perform(() => {
-          const { operationId, ...request } = input;
-          z.uuid().parse(operationId);
-          const intent = installationRequestSchema.parse(request);
-          const previous = current?.receipt;
-          if (previous?.operationId === operationId && !isDeepStrictEqual(previous.request, intent))
-            throw new Error('An operation ID cannot be reused for a different installation request.');
-          if (previous?.state === 'installing' &&
-              [...previous.request.place, ...previous.request.remove].some(skill => !intent.place.includes(skill) && !intent.remove.includes(skill)))
-            throw new Error('Rerun all unfinished skill changes before completing installation.');
-          const skills = new Map((previous?.skills ?? []).map(skill => [skill.name, skill]));
-          for (const skill of intent.remove) skills.delete(skill);
-          const selected = new Set([...skills.keys(), ...intent.place]);
-          if (!selected.has(REQUIRED_MANAGED_SKILL)) throw new Error('Installation must preserve alpacawork.');
-          for (const skill of installationSkills(intent.release, intent.place)) skills.set(skill.name, skill);
-          const planned = completeSkillsReceiptSchema.parse({ version: 2, state: 'complete', operationId, request: intent,
-            skills: [...skills.values()].sort((a, b) => a.name < b.name ? -1 : a.name > b.name ? 1 : 0) });
-          if (previous?.operationId === operationId) {
+          const planned = plan(input), previous = current?.receipt;
+          if (previous?.operationId === planned.operationId) {
             if (!isDeepStrictEqual(planned.skills, previous.skills))
               throw new Error('An operation ID cannot be reused for a different final skill version table.');
             if (previous.state === 'complete') return structuredClone(previous);
@@ -158,6 +164,11 @@ export class InstalledSkillsStore {
           if (current?.receipt.state !== 'installing') throw new Error('Call begin before commit.');
           const complete = completeSkillsReceiptSchema.parse({ ...current.receipt, state: 'complete' });
           publish(complete); return complete;
+        }),
+        record: input => perform(() => {
+          if (current?.receipt.state !== 'complete') throw new Error('Finish the installation before recording skills beside it.');
+          const planned = plan({ ...input, remove: [] });
+          publish(planned); return planned;
         }),
       };
       try { return await work(session); }

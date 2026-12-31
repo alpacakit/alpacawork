@@ -142,7 +142,7 @@ test('model receipts keep the named order and only its explicit choices across c
       const view = rules.view(key);
       return { key, expectedVersion: view.latestVersion, expectedActiveVersion: view.activeVersion };
     };
-    const order = { exclude: [], preferTo: [] };
+    const order = { preferTo: [] };
     rules.set([
       { key: row, ...first, content: { name: 'Build', description: 'Private description', parent: null, deleted: false } },
       { key, ...first, content: { ...order, prefix: [

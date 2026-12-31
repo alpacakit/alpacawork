@@ -10,6 +10,7 @@ import { useViewStore } from "../src/state/view-store";
 import { openTaskLink, useUrlBootstrap } from "../src/state/bootstrap";
 import { TestWorkspace, screenData, dto, tree, openReference, pointerCanHover } from "./fixtures";
 import { showObservedImages } from "./image-viewport-fixture";
+import { noteMediaSize } from "../src/features/reader/media-size";
 
 beforeAll(() => {
   // These tests resolve files without a layout engine. The browser check covers loading as they scroll into view.
@@ -26,6 +27,27 @@ function show(text: string, { urlOwner = false } = {}) {
   const view = render(<TestWorkspace data={data}>{urlOwner && <Bootstrap />}<MarkdownBody task={data.tasks[0]!} text={text} onFollow={follow} /></TestWorkspace>);
   return { ...view, follow, data };
 }
+
+test("a picture keeps the room it was first drawn in, as it loads and each time it is drawn again", () => {
+  const files = [{ name: "told.png", size: 8, revision: "rev1", at: "2026-09-24T09:00:00Z", pixels: [640, 160] as [number, number] },
+    { name: "untold.png", size: 8, revision: "rev1", at: "2026-09-24T09:00:00Z" }];
+  const data = screenData(tree({ tasks: [dto({ files })] }));
+  const drawn = () => {
+    render(<TestWorkspace data={data}><MarkdownBody task={data.tasks[0]!} text={"![told](told.png)\n\n![untold](untold.png)"} onFollow={() => {}} /></TestWorkspace>);
+    return ["told", "untold"].map(name => screen.getByRole<HTMLImageElement>("img", { name }));
+  };
+  const shapes = (images: HTMLImageElement[]) => images.map(image => Number.parseFloat(image.style.aspectRatio).toFixed(2));
+  const images = drawn();
+  expect(shapes(images)).toEqual(["4.00", "1.33"]);
+  // Opened large, each tells its real size.
+  for (const image of images) {
+    fireEvent.load(image);
+    noteMediaSize(image.getAttribute("src")!, 300, 200);
+  }
+  expect(shapes(images)).toEqual(["4.00", "1.33"]);
+  cleanup();
+  expect(shapes(drawn())).toEqual(["4.00", "1.33"]);
+});
 
 test("Markdown keeps the approved headings, lists, quotes, tables, bold and code blocks", () => {
   const { container } = show("# Heading\nText **bold** and `code`.\n- one\n- two\n> quote\n| a | b |\n|---|---|\n| c | d |\n```ts\nconst value = 1;\n```");
@@ -227,7 +249,13 @@ test("a report image traps focus in its modal and restores focus on Escape or th
   fireEvent.keyDown(trigger, { key: "Escape" });
   expect(useViewStore.getState().reader.open).toBe(false);
   fireEvent.click(trigger);
-  fireEvent.click(document.querySelector("[data-image-slider-modal]")!);
+  // Begun on a button and let go past it, a press is no press on the backdrop.
+  const viewer = document.querySelector("[data-image-slider-modal]")!;
+  fireEvent.pointerDown(viewer.querySelector("button")!);
+  fireEvent.click(viewer);
+  expect(document.querySelector("[data-image-slider-modal]")).toBe(viewer);
+  fireEvent.pointerDown(viewer);
+  fireEvent.click(viewer);
   await waitFor(() => expect(trigger).toBe(document.activeElement));
   expect(document.querySelector("[data-image-slider-modal]")).toBeNull();
   useViewStore.setState(useViewStore.getInitialState());

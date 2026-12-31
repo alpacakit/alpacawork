@@ -1,3 +1,4 @@
+import './utc.ts';
 import { commandFetch as fetch } from './command-fetch.ts';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';

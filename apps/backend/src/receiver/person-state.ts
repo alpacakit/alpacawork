@@ -182,6 +182,8 @@ export function createPersonSettings(root: string, definitions: readonly Setting
 export function savedTimeZone(root: string): string {
   return String(createPersonSettings(root).values().timezone);
 }
+/** The time zone agents are told times in: as `savedTimeZone`, but settings that cannot be read stop no message or answer. */
+export const agentTimeZone = (root: string): string => String(savedPersonSettings(root)?.timezone ?? serverZone());
 /** The settings the SDK reads and changes, as its contract names them. */
 export const sdkSettings = (values: SettingValues): SdkSettings =>
   ({ timezone: String(values.timezone), language: uiLocaleOrDefault(values.language) });
@@ -268,7 +270,7 @@ export function createSnippets(root: string) {
     },
     /** `added`: how a new snippet came: `unseen` new to the person until a list shows it, `auto` an AI's own judgment. */
     set: (input: SnippetChange, expectedRevision: string, added: { unseen: boolean; auto: boolean }) =>
-      change(expectedRevision, list => setSnippet(list, input, { id: randomUUID(), ...added })),
+      change(expectedRevision, list => setSnippet(list, input, { id: randomUUID(), addedAt: new Date().toISOString(), ...added })),
     /** Counted and seen as they happen, so no earlier read is compared. */
     mark: (input: SnippetMark) => change(null, list => markSnippets(list, input)),
     delete: (id: string, expectedRevision: string) => change(expectedRevision, list => deleteSnippet(list, id)),

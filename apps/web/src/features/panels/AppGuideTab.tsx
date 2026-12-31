@@ -14,6 +14,7 @@ import { QrCode } from "@/components/ui/qr-code";
 import { textClip } from "@/lib/clipboard";
 import { useMobileAccess } from "@/data/mobile-access";
 import { isPhone, usePushDevices } from "@/data/push";
+import { useSteadyControl } from "@/lib/steady-control";
 import { cn } from "@/lib/utils";
 
 /** The command a person runs when they set the URL up without an AI; its placeholder is the same in every language. */
@@ -34,7 +35,7 @@ export function AppGuideTab() {
   const publicUrl = serving?.publicUrl;
   if (connection.isLoading) return <SettingPlaceholder><PendingRegion pending shape="settingRows" /></SettingPlaceholder>;
   return <div data-app-guide>
-    <SettingSection id="app-guide-phone" title={t("settings.apps.phoneTitle")} note={<>{t("settings.apps.phoneLead")}<span className="block">{t("settings.apps.keepAwake")}</span></>} spaced>
+    <SettingSection id="app-guide-phone" title={t("settings.apps.phoneTitle")} note={t("settings.apps.keepAwake")} spaced>
       <SettingList as="ol">
         <Step number={1} title={t("settings.apps.vpnTitle")} end={<OutLink href="https://tailscale.com/download">{t("settings.apps.vpnLink")}</OutLink>}>
           <FieldHint>{t("settings.apps.vpnBody")}</FieldHint>
@@ -93,10 +94,14 @@ function GetUrl({ connection, answer }: { connection: ReturnType<typeof useMobil
   </div>;
 }
 
-/** While the URL is read again the code and the link keep their room, unseen and out of reach. */
+/**
+ * While the URL is read again the code and the link keep their room, out of reach at once and unseen once that lasts:
+ * a reading that ends soon does not blink them (useSteadyControl).
+ */
 function Scan({ url, current }: { url: string; current: boolean }) {
   const { t } = useTranslation("panels");
-  return <div data-mobile-url className={cn("mt-2 flex flex-wrap items-center gap-x-4 gap-y-2", !current && "invisible")}>
+  const { disabled: unread } = useSteadyControl(!current);
+  return <div data-mobile-url inert={!current} className={cn("mt-2 flex flex-wrap items-center gap-x-4 gap-y-2", unread && "invisible")}>
     <QrCode value={url} label={t("settings.apps.qrLabel")} className="size-36" />
     <div className="flex min-w-0 items-center gap-1 text-sm">
       <a href={url} target="_blank" rel="noreferrer" className="min-w-0 [overflow-wrap:anywhere]">{url}</a>

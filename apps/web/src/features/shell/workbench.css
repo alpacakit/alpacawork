@@ -106,7 +106,7 @@
   /* Role: header row. One height for the first row of every column, closed by one hairline that runs on across the
      list, the middle and the side column. */
   :is([data-inbox-left-head], [data-inbox-search]),
-  [data-inbox] :is([data-inbox-tabbar], [data-inbox-right-head]) {
+  [data-inbox] :is([data-inbox-tabbar], [data-inbox-right-head], [data-course-head]) {
     flex: none;
     height: var(--header-h);
     align-items: center;
@@ -120,17 +120,39 @@
     border-bottom-color: transparent;
   }
 
-  /* Unified phone scroll-away chrome: matches reader-heading (200ms --motion-base, ease-out show / ease-in-out hide),
-     animating transforms while keeping reserved bar/foot heights unchanged. */
-  [data-inbox="sheet"] [data-bar-inner],
+  /* Role: How to use (features/course), beside <main>: panes of the desk's frame, one frame gap from the window and one
+     desk gutter from the list. Its head joins the header line as the list's does, and always while its page is read. */
+  [data-inbox] [data-course-pane] {
+    margin-block: var(--layout-gutter);
+    overflow: clip;
+  }
+  [data-inbox] :is([data-course-contents], [data-course-strip]) {
+    margin-inline-start: var(--layout-gutter);
+  }
+  [data-page][data-inbox="columns"] [data-course-pane] ~ main#main {
+    padding-inline-start: var(--desk-gutter);
+  }
+  /* Under a page read, the app is one layer: nothing in it, however high in its own order, is drawn over the page. */
+  [data-inbox] [data-course-page] ~ main#main {
+    isolation: isolate;
+  }
+  html:not([data-page-inbox-tabbar]) [data-inbox] [data-course-contents]:not(:has(~ [data-course-page])) [data-course-head] {
+    border-bottom-color: transparent;
+  }
+
+  /* The phone's scroll-away bar and foot keep their reserved heights. The bar goes as every such header does (chrome-bound);
+     nothing sticks to the foot, so its transform goes by itself. */
+  [data-inbox="sheet"] [data-bar-inner] {
+    transform: translateY(calc(var(--chrome-away) * (-100% - var(--screen-top, 0px))));
+    @apply chrome-bound;
+  }
   [data-inbox="sheet"] [data-coordinator-card][data-coordinator-folded],
   [data-inbox="sheet"] [data-coordinator-fold-row] {
     transform: translateY(0);
     transition: transform var(--motion-base) var(--ease-out);
   }
   [data-inbox="sheet"][data-bar-away="hidden"] [data-bar-inner] {
-    transform: translateY(calc(-100% - var(--screen-top, 0px)));
-    transition-timing-function: var(--ease-in-out);
+    @apply chrome-gone;
   }
   /* Written in with the keyboard up, the settings take the foot's room too: their field and Save row need what is left. */
   :root[data-keyboard-up] [data-inbox="sheet"]:has([data-settings-column]:focus-within) [data-coordinator-card][data-coordinator-folded],
@@ -172,6 +194,7 @@
       border-inline-end: 1px solid CanvasText;
     }
   }
+  [data-inbox] [data-course-pane],
   [data-inbox] main#main[data-inbox-desk] :is([data-inbox-left], [data-inbox-center-pane], [data-desk-slot], [data-inbox-right-strip], [data-inbox-right-surface]) {
     background: var(--surface);
     border-radius: var(--radius-surface);
@@ -183,6 +206,7 @@
     border-end-start-radius: 0;
   }
   @media (forced-colors: active) {
+    [data-inbox] [data-course-pane],
     [data-inbox] main#main[data-inbox-desk] :is([data-inbox-left], [data-inbox-center-pane], [data-desk-slot], [data-inbox-right-strip], [data-inbox-right-surface]) {
       outline-color: CanvasText;
     }
@@ -201,10 +225,8 @@
     scrollbar-width: thin;
     scrollbar-color: var(--scroll-thumb) transparent;
   }
-  /* Leave the list's resize band outside its surface; its own rows provide their scroll boundary. Undoes right.css's
-     hairline pull on the strip. */
+  /* Leave the list's resize band outside its surface; its own rows provide their scroll boundary. */
   [data-inbox] main#main[data-inbox-desk] [data-inbox-right-strip] {
-    margin-inline-start: 0;
     /* Both the painted edge and the mouse targets stay above the sliding preview. */
     z-index: 1;
   }

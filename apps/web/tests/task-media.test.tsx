@@ -180,25 +180,18 @@ test("volume zero can be unmuted, volume changes unmute, and labels follow the e
   expect(element().volume).toBe(.3);
 });
 
-test("one registry stops videos in both documents, pagehide stops the detached-window element, and cleanup unregisters it", async () => {
-  const frame = document.createElement("iframe"); document.body.append(frame);
-  const at = frame.contentDocument!;
-  const main = render(<TaskVideo src="main.webm" />);
-  const other = render(<TaskVideo src="other.webm" />, { container: at.body });
-  const a = main.container.querySelector("video")!, b = at.querySelector("video")!;
-  // jsdom gives the iframe its own unimplemented media prototype too.
-  b.play = a.play.bind(b); b.pause = a.pause.bind(b);
+test("one video plays at a time, a page put away stops it, and those that are gone are left alone", async () => {
+  const main = render(<TaskVideo src="main.webm" />), other = render(<TaskVideo src="other.webm" />);
+  const a = main.container.querySelector("video")!, b = other.container.querySelector("video")!;
   await act(async () => { await a.play(); await b.play(); });
   expect(a.paused).toBe(true); expect(b.paused).toBe(false);
-  act(() => { at.defaultView!.dispatchEvent(new Event("pagehide")); });
+  act(() => { window.dispatchEvent(new Event("pagehide")); });
   expect(b.paused).toBe(true);
-  other.unmount();
+  main.unmount(); other.unmount();
   const pause = vi.spyOn(b, "pause"); pause.mockClear();
   act(() => pauseTaskMedia());
   expect(pause).not.toHaveBeenCalled();
-  frame.remove();
 });
-
 
 test("a media write failure reports its cause and draws the real value, then a successful action recovers", () => {
   render(<TaskVideo viewer src="clip.webm" />);
@@ -242,7 +235,9 @@ test("a body's video takes the player's keys while the focus is in it, and leave
   expect(element().currentTime).toBe(5);
   press("m"); expect(element().muted).toBe(true);
   press(">"); expect(element().playbackRate).toBe(2);
-  press("<"); expect(element().playbackRate).toBe(1);
+  press(">"); expect(element().playbackRate).toBe(3);
+  press("<"); press("<"); expect(element().playbackRate).toBe(1);
+  press("<"); press("<"); expect(element().playbackRate).toBe(0.2);
   press("f"); expect(open).toHaveBeenCalledTimes(1);
   press("f", { metaKey: true });
   fireEvent.keyDown(screen.getByLabelText("note"), { key: "f" });
@@ -266,4 +261,109 @@ test("the info mark lists the keys as they work here: the arrows move in a body'
   cleanup();
   render(<TaskVideo viewer paged src="keys-viewer.webm" />); metadata(element(), 10);
   expect(await listed()).toEqual(expect.arrayContaining(["Back / forward 1 s: Shift ← →", "Previous / next item: ← →"]));
+});
+
+/** A playing video, its frame, and whether its controls stand over it; the clock is the test's. */
+async function playingVideo(src: string) {
+  render(<TaskVideo src={src} />);
+  metadata();
+  vi.useFakeTimers();
+  onTestFinished(() => { vi.useRealTimers(); });
+  const frame = document.querySelector<HTMLElement>("[data-video-frame]")!;
+  const shown = () => frame.querySelector("[data-video-controls]")!.hasAttribute("data-shown");
+  const pass = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+  expect(shown()).toBe(true);
+  await act(async () => { fireEvent.click(element()); });
+  expect(element().paused).toBe(false);
+  return { frame, shown, pass };
+}
+
+test("the controls stand over a stopped video, and over a playing one only while the mouse is used on it", async () => {
+  const { frame, shown, pass } = await playingVideo("shown.webm");
+  const mouse = { pointerType: "mouse" };
+  fireEvent.pointerMove(frame, mouse); pass(2900); expect(shown()).toBe(true);
+  pass(200); expect(shown()).toBe(false);
+  fireEvent.pointerMove(frame, mouse); expect(shown()).toBe(true);
+  fireEvent.pointerLeave(frame, mouse); pass(200); expect(shown()).toBe(false);
+  // Lying still on a button, the mouse keeps it there for its next click.
+  const mute = screen.getByRole("button", { name: "Mute" });
+  fireEvent.pointerMove(mute, mouse); pass(9000); expect(shown()).toBe(true);
+  act(() => { fireEvent.pointerDown(mute, mouse); fireEvent.mouseDown(mute); fireEvent.pointerUp(mute, mouse); fireEvent.click(mute); }); pass(9000); expect(shown()).toBe(true);
+  fireEvent.pointerLeave(frame, mouse); pass(200); expect(shown()).toBe(false);
+  fireEvent.keyDown(frame, { key: "ArrowRight" }); expect(shown()).toBe(true);
+  pass(3100); expect(shown()).toBe(false);
+  await act(async () => { fireEvent.click(element()); });
+  expect([element().paused, shown()]).toEqual([true, true]);
+});
+
+test("a control pressed with the pointer stays while it is held, and then leaves with the rest", async () => {
+  const { frame, shown, pass } = await playingVideo("held.webm");
+  const seek = screen.getByRole("slider", { name: "Playback position" });
+  for (const pointerType of ["mouse", "touch"]) {
+    act(() => { fireEvent.pointerDown(seek, { pointerType }); });
+    expect(document.activeElement).toBe(seek);
+    fireEvent.pointerLeave(frame, { pointerType }); pass(9000); expect(shown()).toBe(true);
+    fireEvent.pointerUp(document.body, { pointerType }); pass(6100); expect(shown()).toBe(false);
+  }
+  // A key moves the bar the pointer left the focus on; only the keyboard's own walk to a control keeps it there.
+  document.documentElement.dataset.input = "keyboard";
+  onTestFinished(() => { delete document.documentElement.dataset.input; });
+  fireEvent.keyDown(seek, { key: "ArrowRight" }); expect(shown()).toBe(true);
+  pass(6100); expect(shown()).toBe(false);
+  act(() => screen.getByRole("button", { name: "Mute" }).focus()); pass(9000); expect(shown()).toBe(true);
+});
+
+test("a video that waits for its data says so while its controls are away", async () => {
+  const { frame, shown, pass } = await playingVideo("waits.webm");
+  pass(3100); expect(shown()).toBe(false);
+  expect(frame.querySelector("[data-video-waiting]")!.closest("[data-video-controls]")).toBeNull();
+});
+
+test("the black beside a picture takes a press as the picture does", async () => {
+  const { frame } = await playingVideo("beside.webm");
+  await act(async () => { fireEvent.pointerDown(frame, { pointerType: "mouse" }); fireEvent.click(frame); });
+  expect(element().paused).toBe(true);
+});
+
+test("a press that began on a control and is let go over the picture leaves the video playing", async () => {
+  const { frame } = await playingVideo("slipped.webm");
+  // The browser gives such a click to what holds both.
+  await act(async () => { fireEvent.pointerDown(screen.getByRole("button", { name: "Mute" }), { pointerType: "mouse" }); fireEvent.pointerUp(element(), { pointerType: "mouse" }); fireEvent.click(frame); });
+  expect(element().paused).toBe(false);
+});
+
+test("the speed list, whose letting go the system may keep to itself, does not hold the controls", async () => {
+  const { frame, shown, pass } = await playingVideo("list.webm");
+  act(() => { fireEvent.pointerDown(screen.getByRole("combobox"), { pointerType: "mouse" }); });
+  fireEvent.pointerLeave(frame, { pointerType: "mouse" }); pass(200); expect(shown()).toBe(false);
+});
+
+test("a body's frame is black past the picture, not the report's ground", () => {
+  render(<TaskVideo src="black.webm" />);
+  const frame = document.querySelector<HTMLElement>("[data-video-frame]")!;
+  expect([frame.classList.contains("bg-scrim"), frame.classList.contains("bg-surface")]).toEqual([true, false]);
+});
+
+test("a finger's first tap on a playing video brings its controls, and the next one pauses it", async () => {
+  const { shown, pass } = await playingVideo("tapped.webm");
+  const tap = () => act(async () => { fireEvent.pointerDown(element(), { pointerType: "touch" }); fireEvent.click(element()); });
+  pass(3100); expect(shown()).toBe(false);
+  await tap(); expect([element().paused, shown()]).toEqual([false, true]);
+  await tap(); expect([element().paused, shown()]).toEqual([true, true]);
+});
+
+test("the pointer over the seek sees the picture and the time it would go to, without moving the video", () => {
+  render(<TaskVideo src="ahead.webm" />);
+  Object.defineProperties(element(), { videoWidth: { value: 320, configurable: true }, videoHeight: { value: 180, configurable: true } });
+  metadata(element(), 100);
+  const at = element().currentTime;
+  const seek = screen.getByRole("slider", { name: "Playback position" }).parentElement!.parentElement!;
+  seek.getBoundingClientRect = () => ({ left: 0, width: 211, top: 0, height: 24, right: 211, bottom: 24, x: 0, y: 0, toJSON: () => ({}) });
+  fireEvent.pointerMove(seek, { clientX: 105.5 });
+  const preview = document.querySelector("[data-video-preview]")!;
+  expect(preview.textContent).toBe("0:50");
+  expect(preview.querySelector("video")!.getAttribute("src")).toBe("ahead.webm");
+  expect(element().currentTime).toBe(at);
+  fireEvent.pointerLeave(seek);
+  expect(document.querySelector("[data-video-preview]")).toBeNull();
 });

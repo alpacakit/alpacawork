@@ -23,7 +23,7 @@ const largeGif = Buffer.concat([gif.subarray(0, -1), ...Array<Buffer>(16300).fil
 test('filename policy unifies embeds, MIME types and streaming without treating active or unsupported formats as media', () => {
   for (const [name, kind, type] of [
     ['scene.GIF', 'image', 'image/gif'], ['scene.apng', 'image', 'image/apng'], ['scene.avif', 'image', 'image/avif'],
-    ['scene.bmp', 'image', 'image/bmp'], ['scene.ico', 'image', 'image/x-icon'], ['scene.jfif', 'image', 'image/jpeg'],
+    ['scene.bmp', 'image', 'image/bmp'], ['scene.ico', 'image', 'image/x-icon'], ['scene.SVG', 'image', 'image/svg+xml'], ['scene.jfif', 'image', 'image/jpeg'],
     ['clip.MOV', 'video', 'video/quicktime'], ['clip.m4v', 'video', 'video/mp4'], ['clip.ogv', 'video', 'video/ogg'],
     ['sound.mp3', 'audio', 'audio/mpeg'], ['sound.m4a', 'audio', 'audio/mp4'], ['sound.aac', 'audio', 'audio/aac'],
     ['sound.wav', 'audio', 'audio/wav'], ['sound.flac', 'audio', 'audio/flac'], ['sound.ogg', 'audio', 'audio/ogg'],
@@ -35,7 +35,7 @@ test('filename policy unifies embeds, MIME types and streaming without treating 
     assert.deepEqual(reportEmbed(name), { path: name, kind });
     assert.equal(fileStreams(name), kind === 'image' || kind === 'video' || kind === 'audio', name);
   }
-  for (const name of ['file.svg', 'file.ts', 'file.heic', 'file.tiff', 'file.jxl', 'file.mkv', 'file.avi', 'file.gif.exe', 'file.gif/notes'])
+  for (const name of ['file.ts', 'file.heic', 'file.tiff', 'file.jxl', 'file.mkv', 'file.avi', 'file.gif.exe', 'file.gif/notes'])
     assert.equal(fileKind(name), null, name);
   assert.equal(fileFormat('dir.with.gif/no-extension'), null);
   const extensions = FILE_FORMATS.flatMap(format => [...format.extensions]);
@@ -104,7 +104,32 @@ test('formal reports accept small and large GIFs and reject forgery, incomplete 
   assert.equal(denied.status, 403);
 });
 
-test('managed file responses keep safe names and headers for audio ranges, unknown binary and inert markup', async () => {
+test('an SVG counts as a picture when a browser can draw it: well-formed XML with an SVG root', async t => {
+  const { validImageContent } = await import('@alpacawork/backend/test-dist/control/image-content.js');
+  const directory = mkdtempSync(join(tmpdir(), 'alpacawork-svg-'));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const xmlns = 'xmlns="http://www.w3.org/2000/svg"', path = join(directory, 'drawing.svg');
+  const valid = (text: string | Buffer) => { writeFileSync(path, text); return validImageContent('svg', path); };
+  for (const text of [
+    `<svg ${xmlns}/>`, `<svg ${xmlns} data-note="a > b"><path d="M0 0"/></svg>\n<!-- made by hand -->\n`,
+    `\uFEFF<?xml version="1.0"?>\n<!-- <svg> -->\n<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "svg11.dtd" [\n<!ENTITY ns "x">\n]>\n<svg ${xmlns}></svg >`,
+    `<!DOCTYPE svg [\n<!ENTITY ns_svg "http://www.w3.org/2000/svg">\n]>\n<svg xmlns="&ns_svg;"/>`, `<svg ${xmlns}/><?editor "a > b"?>`,
+    Buffer.from(`\uFEFF<svg ${xmlns}/>`, 'utf16le'), Buffer.from(`<?xml version="1.0" encoding="ISO-8859-1"?><svg ${xmlns}><text>\xe9</text></svg>`, 'latin1'),
+    `<s:svg xmlns:s="http://www.w3.org/2000/svg"><s:rect/></s:svg>`,
+  ]) assert.equal(valid(text), true, String(text));
+  for (const text of [
+    `<svg ${xmlns}><text>A & B</text></svg>`, `<svg ${xmlns} width=24/>`, '<svg xmlns="http://example.com/"/>', `<?xml version="1.0" encoding="none"?><svg ${xmlns}/>`,
+    '', 'plain text', '<svg></svg>', '<svg xmlns:xlink="http://www.w3.org/1999/xlink"></svg>', `<svg ${xmlns}><path d="M0`, `<svg ${xmlns}><g>`,
+    `<html><svg ${xmlns}></svg></html>`, `<svg ${xmlns}></svg><p>`,
+    Buffer.from(`<svg ${xmlns}><text>\xe9</text></svg>`, 'latin1'),
+    `<!DOCTYPE svg [<!ENTITY e "${'x'.repeat(1_000_000)}">]><svg ${xmlns} a="${'&e;'.repeat(600)}"/>`,
+  ]) assert.equal(valid(text), false, String(text).slice(0, 200));
+  const from = performance.now();
+  assert.equal(valid(`<svg ${xmlns}>${'<g>'.repeat(1_000_000)}`), false);
+  assert(performance.now() - from < 1000, 'without a limit this takes minutes');
+});
+
+test('managed file responses keep safe names and headers for audio ranges, unknown binary and sandboxed SVG', async () => {
   const { fileBytesResponse, fileResponsePlan } = await import('@alpacawork/backend/test-dist/receiver/file-response.js');
   const bytes = Buffer.from('RIFF0000WAVEdata');
   const response = fileBytesResponse('folder/音声 "試聴".wav', bytes, { range: 'bytes=0-3' });
@@ -123,8 +148,8 @@ test('managed file responses keep safe names and headers for audio ranges, unkno
   assert.match(binary.headers.get('content-disposition')!, /^attachment;/);
   assert.doesNotMatch(binary.headers.get('content-disposition')!, /[\r\n]/);
   const svg = fileBytesResponse('drawing.svg', Buffer.from('<svg onload="alert(1)"/>'));
-  assert.equal(svg.headers.get('content-type'), 'text/plain; charset=utf-8');
-  assert.equal(svg.headers.get('content-security-policy'), "sandbox; default-src 'none'");
+  assert.equal(svg.headers.get('content-type'), 'image/svg+xml');
+  assert.equal(svg.headers.get('content-security-policy'), "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:");
 });
 
 test('managed file validators select cache freshness and take precedence over byte ranges', async () => {

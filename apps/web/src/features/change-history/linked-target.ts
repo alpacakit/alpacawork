@@ -1,5 +1,5 @@
-import type { HistoryDetail, HistoryEntry } from "@alpacawork/contract";
-import { automationAddress, checkCatalogAddress, deliverableAddress } from "@/domain/viewer-target";
+import type { HistoryEntry } from "@alpacawork/contract";
+import { automationAddress, checkCatalogAddress } from "@/domain/viewer-target";
 import { openSettings, useDialogStore, type ProjectTab } from "@/state/dialog-store";
 import { isCheckFolder } from "./format";
 
@@ -18,7 +18,7 @@ function settingTab({ target, project }: Pick<HistoryEntry, "target" | "project"
 
 /** A global check needs a project to host its list. */
 export function linkedTarget({ target, project }: Pick<HistoryEntry, "target" | "project">, onOpenView: (view: string) => void,
-  { project: viewed, shownAutomation, git }: { project?: string | null; shownAutomation?: string; git?: HistoryDetail["git"] }) {
+  { project: viewed, shownAutomation }: { project?: string | null; shownAutomation?: string }) {
   const { kind, id } = target;
   switch (kind) {
     case "check": {
@@ -31,11 +31,7 @@ export function linkedTarget({ target, project }: Pick<HistoryEntry, "target" | 
     }
     case "automation":
       return id === shownAutomation ? null : link("detail.openAutomation", () => onOpenView(automationAddress(id)));
-    case "git": {
-      const deliverable = git?.deliverable;
-      return deliverable ? link("detail.openDeliverable", () => onOpenView(deliverableAddress(deliverable, { version: git.version, part: git.part }))) : null;
-    }
-    case "skill": case "file": return null;
+    case "git": case "skill": case "file": return null;
   }
   const settings = settingTab({ target, project });
   if (!settings) return null;

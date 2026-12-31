@@ -2,7 +2,7 @@ import { createContext, useContext, useLayoutEffect, useState, type ReactNode } 
 import { createStore } from "zustand/vanilla";
 import { useStore } from "zustand";
 
-/** A list publishes the rows it actually draws, with its own ordinary row-opening action.
+/** A list publishes the rows it actually draws, with its own way of going on to one of them from the one read.
  * This is a read-only projection of that list, never a second sort or reader history. */
 export type ListNavigation = {
   ids: readonly string[];

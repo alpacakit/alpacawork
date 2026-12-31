@@ -1,6 +1,6 @@
 import { AGENT_ADAPTERS } from '@alpacawork/contract/agent-adapters';
 import { type ModelRuleView } from '@alpacawork/contract';
-import { agentOffer, draftAdapter, draftModelList, type AgentDraft } from './agent-settings-draft';
+import { draftAdapter, draftModelList, readableOffer, type AgentDraft } from './agent-settings-draft';
 
 export function catalogForAgent(agent: AgentDraft) {
   const adapter = draftAdapter(agent);
@@ -20,13 +20,13 @@ export function changeModel(agent: AgentDraft, model: string, change: NonNullabl
 
 export function withoutExcludedValues(agent: AgentDraft, model: string) {
   const current = agent.models?.[model];
-  return agentOffer(current?.off?.length ? {
+  return readableOffer(current?.off?.length ? {
     ...agent, models: { ...agent.models, [model]: { ...current, off: [] } },
   } : agent);
 }
 
 export function rulesUsingAgent(rows: readonly ModelRuleView[], agent: string): number {
-  return new Set(rows.flatMap(({ key, active }) => key.kind === 'order' && key.work &&
+  return new Set(rows.flatMap(({ key, active }) => key.kind === 'order' &&
     active && 'prefix' in active.content && active.content.prefix.some(candidate => candidate !== 'stop' && candidate.agent === agent)
-    ? [JSON.stringify([key.project, key.work, key.target])] : [])).size;
+    ? [JSON.stringify([key.project, key.coordinator, key.work, key.target])] : [])).size;
 }

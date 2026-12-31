@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isComposingKey, observeComposition } from '@/components/ui/composing';
+import { isComposingKey } from '@/components/ui/composing';
 import { defineLazyModule, useLazyModule } from '@/lib/lazy-module';
 import { LazyFailureView } from '@/lib/lazy-surface';
-import { sizeObserver, useSurfaceDocument } from '@/lib/surface';
 import { useConversation, type AnswerAt, type FocusAt } from '../coordinator';
 import { slideChips, stopChipMotion } from './answer-chips';
 import { draftDocument, sameAnswer, type Document, type Inline } from './document';
@@ -219,7 +218,6 @@ function LightweightEditorShell({
   pendingTriggerRef,
 }: ShellProps) {
   const { t } = useTranslation('ui');
-  const at = useSurfaceDocument();
   const shellRef = useRef<HTMLDivElement>(null);
   const layerRef = useRef<HTMLDivElement>(null);
   const hintRef = useRef<HTMLSpanElement>(null);
@@ -355,7 +353,7 @@ function LightweightEditorShell({
       });
     };
     measureLayer();
-    const ro = sizeObserver(layer, schedule);
+    const ro = new ResizeObserver(schedule);
     ro.observe(root);
     for (const face of faceMapRef.current.values()) ro.observe(face);
     const mo = new MutationObserver(schedule);
@@ -419,7 +417,7 @@ function LightweightEditorShell({
   const syncShellToDraft = useCallback(() => {
     const root = shellRef.current;
     if (!root) return null;
-    const snapshot = readShellDocument(root, at.getSelection());
+    const snapshot = readShellDocument(root, document.getSelection());
     // A1: Never overwrite the canonical draft when the DOM cannot parse cleanly (e.g. duplicate reply labels).
     if (!snapshot.doc) {
       const preserved = currentInputDraftValues(draftKeyRef.current).doc ?? '';
@@ -454,18 +452,18 @@ function LightweightEditorShell({
     }
     onLongRef.current(isEditorLong(root));
     return snapshot;
-  }, [at, measureLayer, replaceFromStore]);
+  }, [measureLayer, replaceFromStore]);
 
   const tryFinishHandoff = useCallback((loaded: LabelEditorModule) => {
     if (swappedRef.current || composingRef.current) return;
     swappedRef.current = true;
     const root = shellRef.current;
-    const wasFocused = !!root && (at.activeElement === root || root.contains(at.activeElement));
+    const wasFocused = !!root && (document.activeElement === root || root.contains(document.activeElement));
     let selection: number | undefined;
     if (root) {
       const snapshot = editingRef.current
         ? syncShellToDraft()
-        : readShellDocument(root, at.getSelection());
+        : readShellDocument(root, document.getSelection());
       if (wasFocused && snapshot && snapshot.caret !== null) {
         selection = snapshot.caret;
       }
@@ -484,17 +482,13 @@ function LightweightEditorShell({
     pendingFocusAtRef.current = null;
     pendingTriggerRef.current = null;
     onCompleteHandoffRef.current(loaded, handoff);
-  }, [at, pendingTriggerRef, syncShellToDraft]);
+  }, [pendingTriggerRef, syncShellToDraft]);
 
   useLayoutEffect(() => {
     if (readyModule && !composingRef.current) {
       tryFinishHandoff(readyModule);
     }
   }, [readyModule, tryFinishHandoff]);
-
-  useLayoutEffect(() => {
-    observeComposition(at);
-  }, [at]);
 
   // Register the shell with coordinator focus so external actions (e.g. "Add task to input") commit latest store state
   // into the shell DOM before placing the caret, matching LabelEditor's commitDraft registration.
@@ -518,7 +512,7 @@ function LightweightEditorShell({
         onActivateRef.current();
       },
     );
-  }, [at, replaceFromStore]);
+  }, [replaceFromStore]);
 
   // A3: Remove a label by its exact canonical document position rather than DOM order.
   const handleRemoveAtom = useCallback((atomId: number) => {
@@ -559,7 +553,7 @@ function LightweightEditorShell({
 
   const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     const isComposing = composingRef.current || isComposingKey(event.nativeEvent);
-    if (resolveEnterAction(event, isComposing, at) !== 'send') return;
+    if (resolveEnterAction(event, isComposing) !== 'send') return;
     event.preventDefault();
     if (!disabled) {
       if (editingRef.current) syncShellToDraft();
@@ -582,15 +576,15 @@ function LightweightEditorShell({
     editingRef.current = true;
     hideHintsImmediately();
     onActivate();
-    if (typeof at.execCommand === 'function' && at.execCommand('insertText', false, plain)) {
+    if (typeof document.execCommand === 'function' && document.execCommand('insertText', false, plain)) {
       syncShellToDraft();
       return;
     }
-    const selection = at.getSelection();
+    const selection = document.getSelection();
     if (selection && selection.rangeCount > 0) {
       const range = selection.getRangeAt(0);
       range.deleteContents();
-      const node = at.createTextNode(plain);
+      const node = document.createTextNode(plain);
       range.insertNode(node);
       range.setStartAfter(node);
       range.collapse(true);

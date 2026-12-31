@@ -56,10 +56,11 @@
     "stopping": "Parando"
   },
   "band": {
+    "agentSettings": "Abrir as configurações de agentes",
     "aiUnavailable": "Não foi possível usar {{ai}}.",
     "awaitingTitle": "Nova versão disponível ({{time}})",
     "beforeTitle": "Antes de ativar",
-    "checkAi": "Confira as configurações de IA ou mude para outra IA.",
+    "checkAi": "Confira as configurações de agentes ou mude para outro agente.",
     "checkDelivery": "Verifique se chegou ao destino antes de tentar novamente.",
     "checkDestination": "Verifique as configurações do destino e se ele está respondendo antes de tentar novamente.",
     "checkProgram": "Veja o que falhou e peça ao coordenador para corrigir, se necessário.",
@@ -80,7 +81,32 @@
     "turnOn": "Ativar",
     "updateProgram": "Peça ao coordenador para atualizá-la e depois ative a nova versão.",
     "checkVersion": "Revisar e trocar",
-    "writeReason": "Adicionar motivo"
+    "writeReason": "Adicionar motivo",
+    "changes": "Alterações",
+    "changesWords": "Reescreve {{items}} antes de chegarem ao destino.",
+    "changesSendBack": "Também pode pedir que a IA os escreva de novo.",
+    "change": {
+      "your": {
+        "requests": "suas solicitações e mensagens",
+        "answers": "suas respostas",
+        "sendBacks": "suas instruções de devolução",
+        "notes": "seus registros"
+      },
+      "ai": {
+        "requests": "as solicitações da IA",
+        "answers": "as respostas da IA",
+        "sendBacks": "as instruções de devolução da IA",
+        "notes": "os registros da IA",
+        "questions": "as perguntas da IA",
+        "reports": "os relatórios da IA"
+      },
+      "replies": "as respostas do coordenador",
+      "results": "os resultados dos membros",
+      "automations": {
+        "requests": "as solicitações das automações",
+        "notes": "os registros das automações"
+      }
+    }
   },
   "cancel": "Cancelar",
   "calendar": {
@@ -178,25 +204,14 @@
     "other": "Outros",
     "process": "Outros programas"
   },
-  "empty": {
-    "title": "Ainda não há automações",
-    "lead": "Peça no campo de mensagem e a IA escreve o código que cria a automação.",
-    "examplesTitle": "Outras coisas para pedir",
-    "examples": {
-      "schedule": "Crie uma automação que me avise das tarefas em andamento toda segunda às 9h",
-      "task": "Crie uma automação que resuma em uma linha cada tarefa concluída e me avise",
-      "signal": "Crie uma automação que, ao ser chamada de fora, abra uma tarefa para conferir o que chegou"
-    },
-    "example": "Exemplo",
-    "request": "O que você pede",
-    "try": "Testar",
-    "made": "A automação que a IA cria",
-    "madeWhen": "Quando",
-    "madeWhenValue": "Todo dia às 9h",
-    "madeDoes": "O que faz",
-    "madeDoesValue": "Reúne as tarefas aguardando revisão e avisa você",
-    "madeCode": "Código",
-    "madeCodeValue": "Para quem quiser ver como foi feita"
+  "examples": {
+    "about": "A IA começa sozinha o trabalho que você sempre pede, em um horário definido ou quando algo acontece em uma tarefa.",
+    "lead": "Escolha um exemplo para colocá-lo no campo de mensagem; mude o que quiser e envie.",
+    "improve": "Crie uma automação que, todo dia às 6h, revise o trabalho do dia anterior e sugira melhorias",
+    "week": "Crie uma automação que, toda sexta às 17h, resuma os resultados das tarefas concluídas na semana e me avise",
+    "share": "Crie uma automação que, quando uma tarefa for concluída, envie o resultado para o Slack",
+    "learn": "Crie uma automação que, quando uma tarefa for concluída, inclua no AGENTS.md ou nas skills o aprendizado útil para a próxima vez",
+    "failed": "Crie uma automação que, quando uma tarefa der erro, descubra a causa e a solução e me avise"
   },
   "field": {
     "by": "Por",
@@ -248,7 +263,8 @@
       "tasksPerRun": "Criação de tarefas",
       "timeout": "Tempo limite por execução",
       "timezone": "Fuso horário",
-      "until": "Ativa até"
+      "until": "Ativa até",
+      "valueWithin": "Espera por alteração"
     },
     "perDay_many": "Até {{count}} vezes por dia",
     "perDay_one": "Até {{count}} vez por dia",
@@ -258,7 +274,10 @@
     "tasksPerRun_other": "Até {{count}} por execução",
     "tasksPerRunZero": "Nenhuma (0)",
     "until": "Até {{date}}",
-    "waitsForPrevious": "Aguardar terminar"
+    "waitsForPrevious": "Aguardar terminar",
+    "valueWithin_one": "Até {{count, number}} segundo",
+    "valueWithin_many": "Até {{count, number}} segundos",
+    "valueWithin_other": "Até {{count, number}} segundos"
   },
   "list": {
     "failed": "Não foi possível carregar as automações",
@@ -312,7 +331,7 @@
       "stopped": "Interrompida",
       "active": "Em andamento"
     },
-    "waiting": "{{calls, number}} chamadas aguardando"
+    "waiting": "Chamadas aguardando: {{calls, number}}"
   },
   "listJoin": ", ",
   "mark": {
@@ -420,7 +439,7 @@
     "pending_other": "{{count, number}} chamadas aguardando",
     "reason": {
       "aborted": "A operação foi cancelada",
-      "ai_unavailable": "A IA atribuída não estava disponível (Configurações → IA)",
+      "ai_unavailable": "O agente não estava disponível (Configurações → Agentes)",
       "answered": "O destino retornou HTTP {{status}}",
       "automation_expired": "Passou da data limite",
       "cancelled": "Interrompida manualmente",
@@ -459,7 +478,19 @@
       "temporary": "Falhou por um erro temporário",
       "unknown": "Não foi possível criar a tarefa",
       "unknown_result": "Não foi possível confirmar o resultado (verifique no destino se chegou)",
-      "version_changed": "A versão mudou"
+      "version_changed": "A versão mudou",
+      "value_invalid": "Não retornou um valor que possa ser entregue",
+      "value_timeout": "Tempo esgotado",
+      "value_total_timeout": "A espera total pelas alterações atingiu o limite",
+      "passed_as_written": "“Entregar sem alterar” foi acionado",
+      "restarted": "Interrompida por uma reinicialização",
+      "landing_failed": "O valor alterado não foi aceito",
+      "reject_limit": "Já havia sido devolvido 3 vezes",
+      "background_limit": "O resultado está registrado. O trabalho em segundo plano foi cortado pelo limite de trabalhos simultâneos.",
+      "background_interrupted": "O resultado está registrado. O trabalho em segundo plano foi cortado.",
+      "background_failed": "O resultado está registrado. O trabalho em segundo plano falhou.",
+      "background_cancelled": "O resultado está registrado. O trabalho que continuava em segundo plano foi interrompido manualmente.",
+      "background_timeout": "O resultado está registrado. O trabalho que continuava em segundo plano foi interrompido no limite de tempo."
     },
     "rejected": "Condição não atendida ({{reason}})",
     "seconds": "{{seconds}} s",
@@ -480,10 +511,8 @@
     "usually": "normalmente {{time}}",
     "recovered": "recuperada {{time}}",
     "recoveredNote": "{{time}}: uma execução posterior deu certo. Nada precisa ser feito.",
-    "times": "Horários de execução",
     "newer": "Execução mais recente",
     "older": "Execução anterior",
-    "tasks": "Tarefas criadas",
     "record": "Registro da execução",
     "range": "{{from}} – {{to}}",
     "hour": "{{hour}}h",
@@ -502,7 +531,37 @@
     "from": "Por {{task}}",
     "besides_one": "e mais {{count, number}}",
     "besides_many": "e mais {{count, number}}",
-    "besides_other": "e mais {{count, number}}"
+    "besides_other": "e mais {{count, number}}",
+    "passedOn": "O texto não ficou retido: seguiu adiante sem as alterações desta automação.",
+    "valueTotalLimits": "As alterações podem reter um texto por até 5 minutos no total em solicitações, respostas a perguntas, instruções de devolução e respostas do coordenador ou resultados de membros, e por até 60 segundos em relatórios, perguntas e registros.",
+    "alike": "Execuções com o mesmo resultado",
+    "changed": "Alterações",
+    "changedNone": "Nenhuma alteração",
+    "changedNotYet": "Ainda não há alterações",
+    "items_one": "{{count, number}}",
+    "items_other": "{{count, number}}",
+    "items_many": "{{count, number}}",
+    "made": "Entregáveis",
+    "commits_one": "{{count, number}} commit",
+    "commits_other": "{{count, number}} commits",
+    "commits_many": "{{count, number}} commits",
+    "commitsHide_one": "Ocultar o commit",
+    "commitsHide_other": "Ocultar os commits",
+    "commitsHide_many": "Ocultar os commits",
+    "asksNote": "Aguardando sua resposta",
+    "reviewNote": "Aguardando sua revisão",
+    "belowNote": "Uma subtarefa está aguardando",
+    "answer": "Responder em {{task}}",
+    "review": "Revisar {{task}}",
+    "openTask": "Abrir {{task}}",
+    "reportOf": "Relatório de conclusão de {{task}}",
+    "soFarOf": "Relatório de andamento de {{task}}",
+    "asksOf": "Pergunta de {{task}}",
+    "workOf": "Trabalho de {{task}}",
+    "sameBeside": "Igual ao histórico de {{task}}",
+    "ownReport": "Relatório desta execução",
+    "goesOn": "{{word}}, continua em segundo plano",
+    "number": "Execução #{{number}}"
   },
   "schedule": {
     "betweenHours_many": "A cada {{count}} horas das {{from}} às {{to}}",
@@ -599,6 +658,9 @@
         "unheld": "Quando o adiamento de uma tarefa é retirado",
         "archived": "Quando uma tarefa é arquivada",
         "restored": "Quando uma tarefa é restaurada"
+      },
+      "reply": {
+        "sent": "Quando uma IA responde"
       }
     },
     "what": {
@@ -631,6 +693,30 @@
         "unheld": "fim do adiamento",
         "archived": "tarefa arquivada",
         "restored": "tarefa restaurada"
+      },
+      "reply": {
+        "sent": "resposta de uma IA"
+      }
+    },
+    "manyBefore": "Antes de chegar algo disto: {{items}}",
+    "before": {
+      "request": {
+        "sent": "Antes de uma solicitação chegar a uma IA"
+      },
+      "question": {
+        "asked": "Antes de registrar a pergunta de uma IA",
+        "answered": "Antes de uma resposta chegar à IA"
+      },
+      "report": {
+        "progress": "Antes de registrar o relatório de andamento de uma IA",
+        "done": "Antes de registrar o relatório de conclusão de uma IA",
+        "sent_back": "Antes de a devolução de um resultado chegar à IA"
+      },
+      "comment": {
+        "added": "Antes de adicionar um registro"
+      },
+      "reply": {
+        "sent": "Antes de chegar a resposta de uma IA"
       }
     }
   },
@@ -661,7 +747,11 @@
     "startFailed": "Não foi possível iniciar o teste.",
     "which": "Evento de teste",
     "write": "Inserir JSON manualmente",
-    "writeLabel": "Dados de teste (JSON)"
+    "writeLabel": "Dados de teste (JSON)",
+    "change": "Resultado",
+    "unchanged": "Sem alteração (entregue como está)",
+    "rejected": "Devolvido à IA ({{reason}})",
+    "valueStays": "Em um teste, o texto alterado não é entregue a ninguém."
   },
   "toggleDialog": {
     "enableTitle": "Ativar {{id}} “{{name}}”?",
@@ -722,7 +812,8 @@
       "comment": "Registros",
       "run": "Execuções de IA",
       "task": "Alterações na tarefa",
-      "signal": "Chamada externa"
+      "signal": "Chamada externa",
+      "reply": "Respostas da IA"
     },
     "triggerHint": {
       "schedule": "Em um horário programado",
@@ -732,7 +823,8 @@
       "comment": "Quando um registro é adicionado a uma tarefa",
       "run": "Quando uma execução de IA começa ou termina",
       "task": "Quando uma tarefa é criada, muda de estado, é adiada, arquivada etc.",
-      "signal": "Quando chamada por HTTP ou CLI"
+      "signal": "Quando chamada por HTTP ou CLI",
+      "reply": "Antes ou na chegada da resposta do coordenador ou do resultado de um membro"
     },
     "from": "De",
     "to": "Para",
@@ -808,7 +900,7 @@
   "results": {
     "choice": {
       "label": "Como os resultados chegam a você",
-      "button": "Avisos:",
+      "button": "Resultados:",
       "urgent": "Só urgentes",
       "urgentHint": "Resultados urgentes vão para o celular; os demais ficam na aba Automações",
       "list": "Não avisar",
@@ -816,7 +908,7 @@
       "history": "Fora da lista",
       "historyHint": "Ficam guardados só nos resultados das execuções",
       "always": "Falhas e tarefas aguardando sua revisão avisam você em qualquer opção",
-      "saved": "Avisos: {{choice}}. Salvo."
+      "saved": "Resultados: {{choice}}. Salvo."
     },
     "unreadMark": "Não lido"
   },
@@ -827,12 +919,7 @@
     "body": "As automações não podem chamar a IA até {{time}}. As automações que não usam IA e a IA que trabalha nas tarefas continuam funcionando."
   },
   "changes": {
-    "run": "Alterações da execução #{{number}}",
-    "emptyRun": "Nenhuma alteração das tarefas criadas por esta execução",
-    "emptySettings": "Nenhuma alteração de configurações",
-    "ofRun_one": "{{count}} alteração desta execução",
-    "ofRun_many": "{{count}} alterações desta execução",
-    "ofRun_other": "{{count}} alterações desta execução"
+    "emptySettings": "Nenhuma alteração de configurações"
   },
   "taskTab": {
     "empty": "Nenhuma automação vinculada a esta tarefa.",
@@ -846,7 +933,7 @@
     "moreFailed": "mais {{n}}, {{failed}} com falha"
   },
   "openScreen": "Abrir a tela de automações",
-  "openInScreen": "Abrir esta automação em tela cheia",
+  "openInScreen": "Abrir esta automação em uma página própria",
   "files": {
     "all": "Todos",
     "failed": "Não foi possível carregar os arquivos",
@@ -866,5 +953,31 @@
     "comment": "Registro",
     "signal": "Chamada externa",
     "empty": "Nenhuma automação ativa começa com as mudanças de uma tarefa nem com uma chamada externa"
+  },
+  "pass": {
+    "passing": "{{name}} está alterando isto",
+    "passAsWritten": "Entregar sem alterar",
+    "changed": "Alterado por {{name}} antes da entrega",
+    "skipped": "{{name}} não conseguiu alterar isto ({{reason}}). Foi ignorada.",
+    "asWritten": "Entregue como foi escrito.",
+    "failed": "Não foi possível carregar o texto antes e depois da alteração",
+    "compare": "Antes e depois da alteração",
+    "waiting": {
+      "report": "Relatório “{{title}}”: {{name}} está alterando",
+      "question": "Pergunta “{{title}}”: {{name}} está alterando",
+      "comment": "Registro “{{title}}”: {{name}} está alterando"
+    },
+    "word": {
+      "changed": "Alterado e entregue",
+      "unchanged": "Sem alteração",
+      "rejected": "Devolvido à IA"
+    },
+    "head": {
+      "changed": "O que alterou",
+      "unchanged": "Texto entregue sem alteração",
+      "asWritten": "Texto entregue como foi escrito",
+      "rejected": "Texto devolvido à IA"
+    },
+    "sentBack": "Motivo: {{reason}}"
   }
 }

@@ -1,9 +1,11 @@
 /** Runs the watcher of changed files (watcher.ts) on a thread of its own, and records what it finds. */
+import { randomUUID } from 'node:crypto';
 import { Worker } from 'node:worker_threads';
 import { faultReason } from '@alpacawork/core';
 import type { ChangeLog } from '@alpacawork/db';
 import { backendEntry } from '../app-paths.js';
 import type { ChangeBatch } from '../control/file-changes.js';
+import type { PressedWrite } from './writers.js';
 
 /** The least time between two looks at everything that a list being opened, or an agent's end, asks for. */
 const OPENED_MS = 60_000, ENDED_MS = 5 * 60_000;
@@ -14,6 +16,8 @@ const STEADY_MS = 60_000, LONGEST_WAIT_MS = 5 * 60_000;
 export type ChangeWatchJob = {
   /** A list was opened: look at everything unless that was just done. */ opened: () => void;
   /** The groups changed. */ regrouped: () => void;
+  /** The server begins to write at a path because a person pressed for it; call what it returns once that is over. */
+  pressed: (path: string) => () => void;
   close: () => Promise<void>;
 };
 
@@ -66,6 +70,11 @@ export function startChangeWatch(options: { root: string; home: string; changes:
   return {
     opened: () => { if (Date.now() - looked >= OPENED_MS) sweep(); },
     regrouped: sweep,
+    pressed: path => {
+      const write: PressedWrite = { id: randomUUID(), path, from: Date.now(), to: null };
+      worker?.postMessage({ pressed: write });
+      return () => worker?.postMessage({ pressed: { ...write, to: Date.now() } });
+    },
     close: async () => {
       stopping = true; clearTimeout(later); clearTimeout(restart); unsubscribe(); release();
       await worker?.terminate();

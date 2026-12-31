@@ -105,7 +105,7 @@ function MoveFields({ task }: { task: Task }) {
   return (
     <InputSection data-move-section onDismiss={closeInput}>
       <InlineForm submitLabel={t("moveForm.submit")} error={[notice, (intent.failure && formProblemText(intent.failure)), form.formState.errors.root?.server?.message].filter(Boolean).join(" ") || undefined} pending={intent.status === "pending"}
-        disabled={denied || form.blocked || intent.blocked || unchanged || stale} onSubmit={() => void form.save()} onCancel={closeInput} note={t("moveForm.note")}>
+        blocked={denied} written={() => JSON.stringify(form.getValues())} disabled={form.blocked || intent.blocked || unchanged || stale} onSubmit={() => void form.save()} onCancel={closeInput} note={t("moveForm.note")}>
         <FormField form={form} name="parent" id="move-parent" label={t("moveForm.parent")}>
           {field => <NativeSelect {...field} className="w-full">
             {choices.map((choice) => <option key={choice.id} value={choice.id}>{choice.label}</option>)}

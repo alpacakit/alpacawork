@@ -1,3 +1,4 @@
+import { SAMPLE_PROJECT_NAME } from "@alpacawork/contract";
 import { ProjectMenu } from '../src/features/chrome/ProjectMenu';
 import { TaskLabelText } from '../src/features/coordinator/LabelFace';
 import { newProjectColor } from '@alpacawork/contract';
@@ -369,6 +370,15 @@ test("a written finished top-level task leaves its place to the server: no finis
   for (const scope of [null, "P100", "P200", "P300"]) {
     expect(ids(scope), String(scope)).toEqual([]);
   }
+});
+
+test("a new project is not put in the practice project by itself, even with that one in view", async () => {
+  const value = tree({ tasks: [project({ id: "P100", title: SAMPLE_PROJECT_NAME })] });
+  queryClient.setQueryData(indexKey, indexOf(value));
+  act(() => useViewStore.getState().setProject("P100"));
+  render(<TestWorkspace data={screenData(value)}><SettingsHost /></TestWorkspace>);
+  act(() => useDialogStore.getState().openProject());
+  await waitFor(() => expect((document.getElementById("project-parent") as HTMLSelectElement | null)?.value).toBe("none"));
 });
 
 test("a new project is named and put in the project chosen (the one in view at first), made as a project Task, then shown", async () => {

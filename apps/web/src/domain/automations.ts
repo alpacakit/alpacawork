@@ -134,7 +134,9 @@ export const groupOf = (automation: Grouped): AutomationGroup =>
 export const offRow = (automation: Grouped, open: boolean) => ({ "data-off": !open && groupOf(automation) === "rest" || undefined });
 
 /** Whether what happens on tasks starts it, not a schedule or a signal. */
-export const startsOnTasks = (when: ListedAutomation["latest"]["when"]) => when.on.some(({ event }) => event !== "schedule" && event !== "signal");
+export const startsOnTasks = (when: ListedAutomation["latest"]["when"]) => when.on.some(({ event, where }) => event !== "schedule" && event !== "signal"
+  // What is said in the coordinator's chat is on no task.
+  && ![where.role ?? where.to].flat().every(who => who === "coordinator"));
 
 /** Whether what happens on a project's tasks is what starts an automation, turned on or not (one with no project watches every project's). */
 export const startsOnTasksOf = (automation: Pick<ListedAutomation, "project" | "live" | "latest">, project: string | null) =>

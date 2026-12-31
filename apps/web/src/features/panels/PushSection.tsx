@@ -4,7 +4,8 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import { SettingRow } from "@/components/settings/SettingRow";
-import { SettingGroupLabel } from "@/components/settings/SettingGroupLabel";
+import { SettingGroup } from "@/components/settings/SettingGroup";
+import { SettingList } from "@/components/settings/SettingList";
 import { SettingReadFailure } from "@/components/settings/SettingReadFailure";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { useReadFailure } from "@/components/ui/loadable";
@@ -63,25 +64,26 @@ export function PushSection() {
     : ownDevice ? (native ? t("push.desktopSubscribed") : t("push.subscribed"))
     : native ? t("push.desktopHint") : t("push.hint", { events: t("settings.personal.pushEvents") });
   return <>
-    <SettingRow id="push-this-device" group label={t("push.title")} hint={hint} layout="action">
+    <SettingList><SettingRow id="push-this-device" group label={t("push.title")} hint={hint} layout="action">
       {supported && permission !== "denied" && own !== undefined && devices.data && (ownDevice
         ? <Button variant="outline" disabled={busy} onClick={() => removeDevice(ownDevice)}>{t("push.unsubscribe")}</Button>
         : <Button disabled={busy} onClick={start}>{t("push.subscribe")}</Button>)}
-    </SettingRow>
+    </SettingRow></SettingList>
     {/* One row per registered device; with none, one row that says so. This device is removed by the row above. */}
-    {supported && <SettingGroupLabel>{t("push.devices")}</SettingGroupLabel>}
-    {supported && !devices.data && devicesFailure.failed && <SettingReadFailure what={t("push.devicesError")}
-      error={devicesFailure.error} retry={devicesFailure.retry} />}
-    {/* The list keeps one row's room until it is read, so what follows does not move down when it comes. */}
-    {supported && !devices.data && !devicesFailure.failed && <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={1} /></SettingPlaceholder>}
-    {supported && devices.data && (devices.data.devices.length ? devices.data.devices.map((device) => (
-      <SettingRow key={device.id} id={`push-device-${device.id}`} group label={device.label}
-        hint={[isOwn(device) ? t("push.thisDevice") : null, t("push.registeredAt", { time: formatNoticeTime(device.created_at, i18n.language) })].filter(Boolean).join(" · ")}>
-        {!isOwn(device) && <Button variant="outline" disabled={busy} aria-describedby={`push-device-${device.id}-label`} onClick={() => setRemoving(device)}>
-          {t("push.remove")}
-        </Button>}
-      </SettingRow>
-    )) : <div data-push-none className="row-inset flex min-h-13 items-center text-sm text-muted narrow:min-h-14">{t("push.none")}</div>)}
+    {supported && <SettingGroup title={t("push.devices")}>
+      {!devices.data && devicesFailure.failed && <SettingReadFailure what={t("push.devicesError")}
+        error={devicesFailure.error} retry={devicesFailure.retry} />}
+      {/* The list keeps one row's room until it is read, so what follows does not move down when it comes. */}
+      {!devices.data && !devicesFailure.failed && <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={1} /></SettingPlaceholder>}
+      {devices.data && (devices.data.devices.length ? devices.data.devices.map((device) => (
+        <SettingRow key={device.id} id={`push-device-${device.id}`} group label={device.label}
+          hint={[isOwn(device) ? t("push.thisDevice") : null, t("push.registeredAt", { time: formatNoticeTime(device.created_at, i18n.language) })].filter(Boolean).join(" · ")}>
+          {!isOwn(device) && <Button variant="outline" disabled={busy} aria-describedby={`push-device-${device.id}-label`} onClick={() => setRemoving(device)}>
+            {t("push.remove")}
+          </Button>}
+        </SettingRow>
+      )) : <div data-push-none className="row-inset flex min-h-13 items-center text-sm text-muted narrow:min-h-14">{t("push.none")}</div>)}
+    </SettingGroup>}
     <Dialog open={removing !== null} onOpenChange={open => { if (!open) setRemoving(null); }}>
       {removing && <DialogContent data-push-remove>
         <DialogHeading title={t("push.removeConfirm.title", { device: removing.label })} description={t("push.removeConfirm.description")} />

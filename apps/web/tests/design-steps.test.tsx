@@ -22,6 +22,17 @@ const LOCAL_NAMES = /^--(surface|corner|pane-inset$|hang$)/;
 /** Spacing steps in Tailwind's 4px units (2 4 6 8 12 16 20 24 32px), with none and the 1px line. */
 const SPACING_STEPS = new Set(["0", "0.5", "1", "1.5", "2", "3", "4", "5", "6", "8", "px"]);
 const SPACING_PX = new Set(["0", "1", "2", "4", "6", "8", "12", "16", "20", "24", "32"]);
+/** The utilities that take a colour. */
+const COLOUR_UTILITY = "(?:text|bg|fill|stroke|border(?:-[trblxyse])?|ring(?:-offset)?|outline|decoration|divide|caret|placeholder|from|via|to)";
+/** Tailwind's own colours, which no theme of the screen changes. */
+const OWN_PALETTE = new RegExp(`(?<![\\w-])${COLOUR_UTILITY}-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\\d+)(?![\\w-])`, "g");
+/** The colours that say a state, a change or what can be pressed (components/ui/tone.ts). */
+const MEANING = "(?:accent|turn|working|done|stopped|error|warn|todo|new|sent-back)";
+/** One of them let through: `bg-error/15`, `text-(--sent-back)/60`, or mixed with `transparent`. */
+const SEE_THROUGH = [
+  new RegExp(`(?<![\\w-])${COLOUR_UTILITY}-(?:${MEANING}(?:-[a-z]+)*|\\((?:--)?(?:color-)?${MEANING}[\\w-]*\\))/(?:\\d+|\\[[^\\]]*\\])`, "g"),
+  new RegExp(`color-mix\\((?:[^()]|\\([^()]*\\))*?var\\(--(?:color-)?${MEANING}(?:-[a-z]+)*\\)(?:[^()]|\\([^()]*\\))*?transparent(?:[^()]|\\([^()]*\\))*?\\)`, "g"),
+];
 const TYPE_STEPS = ["micro", "xs", "sm", "base", "read", "md", "lg", "xl", "seal", "display", "display-compact", "heading", "figure", "figure-compact"];
 
 type Declaration = { property: string; value: string; selectors: string[] };
@@ -107,8 +118,12 @@ const SHADOW_SCRIPTS = ["features/reader/departure.ts", "lib/motion.ts"];
 const RULES: Record<string, (source: Source) => string[]> = {
   /** A second system of names beside the shared one. */
   "legacy-names": ({ text }) => all(text, /--(?:inbox|app)-[\w-]*/g),
-  "raw-color": source => VALUE_HOMES.includes(source.file) ? []
-    : all(plain(source), /(?<![\w&-])#(?:[\da-fA-F]{8}|[\da-fA-F]{6}|[\da-fA-F]{3,4})(?![\w-])|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(\s*[\d.]/g),
+  "raw-color": source => VALUE_HOMES.includes(source.file) ? [] : [
+    ...all(plain(source), /(?<![\w&-])#(?:[\da-fA-F]{8}|[\da-fA-F]{6}|[\da-fA-F]{3,4})(?![\w-])|\b(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(\s*[\d.]/g),
+    ...isCss(source.file) ? all(stripCss(source.text), /@apply[^;]*/g).flatMap(rule => all(rule, OWN_PALETTE)) : inStrings(source.text, OWN_PALETTE),
+  ],
+  /** A colour that means something, made faint on a screen: the wash or line is named in tokens.css. */
+  "see-through-meaning": source => VALUE_HOMES.includes(source.file) ? [] : SEE_THROUGH.flatMap(pattern => all(plain(source), pattern)),
   "raw-curve": source => VALUE_HOMES.includes(source.file) ? [] : all(plain(source), /cubic-bezier\(|\blinear\(\s*[\d.]/g),
   "raw-duration": source => {
     if (VALUE_HOMES.includes(source.file)) return [];
@@ -226,7 +241,13 @@ const kept = readList();
 /** One violation of each rule, as a part would write it. */
 const VIOLATIONS: Record<string, [string, string][]> = {
   "legacy-names": [["features/a.tsx", `const a = "p-(--inbox-pad)";`], ["features/a.css", `.a { color: var(--app-ink); }`]],
-  "raw-color": [["features/a.tsx", `const a = "text-[#123456]";`], ["features/a.css", `.a { color: oklch(50% 0.1 260); }`]],
+  "raw-color": [["features/a.tsx", `const a = "text-[#123456]";`], ["features/a.css", `.a { color: oklch(50% 0.1 260); }`],
+    ["features/a.tsx", `const a = "bg-white";`], ["features/a.tsx", `const a = "dark:text-red-500";`], ["features/a.css", `.a { @apply border-t-black/20; }`]],
+  "see-through-meaning": [
+    ...["bg-error/15", "hover:bg-error/[0.07]", "border-t-working/25", "ring-accent/30", "fill-turn/15", "bg-accent-wash/50", "text-(--sent-back)/60",
+      "bg-[color-mix(in_oklab,var(--done)_14%,transparent)]"].map((name): [string, string] => ["features/a.tsx", `const a = "${name}";`]),
+    ["features/a.css", `.a { background: color-mix(in oklch, var(--accent) 26%, transparent); }`],
+  ],
   "raw-curve": [["features/a.css", `.a { transition: color 1s cubic-bezier(0, 0, 1, 1); }`]],
   "raw-duration": [["features/a.css", `.a { transition: color 120ms; }`], ["features/a.tsx", `const a = "duration-150";`], ["features/a.ts", `el.animate(k, { duration: 300 });`]],
   "own-type": [
@@ -260,7 +281,8 @@ describe("design steps", () => {
       for (const [file, text] of samples) expect(RULES[rule]!({ file, text }), `${rule}: ${text}`).not.toEqual([]);
     const fine: Source = { file: "features/a.css", text: `@layer components { .a { --surface: var(--lit); padding: 8px --spacing(3); margin: -0.375rem 1.5rem; color: var(--ink); line-height: var(--leading); } }` };
     const part: Source = { file: "features/a.tsx", text: `const a = "rounded-control rounded-t-box px-3 text-base text-[var(--ink)] lineHeight: style.lineHeight [--hang:8px]";` };
-    for (const [rule, find] of Object.entries(RULES)) { expect(find(fine), rule).toEqual([]); expect(find(part), rule).toEqual([]); }
+    const colours: Source = { file: "features/a.tsx", text: `const a = "text-new bg-error-wash border-line/75 text-raised/60 bg-[color-mix(in_oklab,var(--ink)_6%,transparent)] to-transparent", b = "color-mix(in oklab, var(--sent-back) 76%, var(--ink))";` };
+    for (const [rule, find] of Object.entries(RULES)) for (const source of [fine, part, colours]) expect(find(source), rule).toEqual([]);
   });
 
   it.each(Object.keys(RULES))("adds nothing under %s", rule => {

@@ -5,14 +5,13 @@ import { GearButton } from "@/components/ui/gear-button";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure, useDimmed } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
-import { CardGuide } from "@/features/inbox/CardGuide";
+import { CardGuide, CardWaiting } from "@/features/inbox/CardGuide";
 import { useBesideScope } from "@/features/inbox/use-beside-scope";
-import { openInboxChanges } from "@/features/inbox/state";
+import { openChanges, openInboxChanges } from "@/features/inbox/state";
 import { cn } from "@/lib/utils";
 import { useChangeHistoryList, useChangeHistorySummary, useReadToEnd, useTaskChangeVersion, WHOSE } from "./data";
 import { historyLines, linesAcrossDays, listedForTask, type HistoryLine } from "./grouping";
 import { CARD_LINE, LineRow } from "./LineRow";
-import { openChangeHistory } from "./open";
 import { changeHistoryPlace } from "./place";
 import { CHANGES_TAB, useOpenedBeside } from "./tab-places";
 
@@ -28,7 +27,7 @@ export function ChangesCardBody({ task }: { task: string }) {
   const version = useTaskChangeVersion(task);
   const { data, error, refetch, isPlaceholderData } = useChangeHistorySummary({ taskTree, taskProject }, version), dim = useDimmed(isPlaceholderData);
   const latest = useMemo(() => historyLines(data?.latest ?? []), [data]);
-  if (!data) return error ? <ReadFailure what={t("list.failed")} error={error} retry={() => void refetch()} /> : <RegionSkeleton shape="rows" rows={5} />;
+  if (!data) return error ? <ReadFailure what={t("list.failed")} error={error} retry={() => void refetch()} /> : <CardWaiting task={!!taskTree} rows={5} />;
   if (data.lines === 0) return <CardGuide say={data.asked.taskTree ? t("empty.task") : data.asked.taskProject ? t("empty.project") : t("inbox.widgets.guide.changes", { ns: "ui" })} />;
   const more = (left: number) => t("card.more", { count: left }), gitLines = data.lines - data.settings;
   return <div className={cn("@container/changes", dim)}>
@@ -76,5 +75,5 @@ function Unfolding({ label, children, ...marks }: { label: string; children: Rea
 /** The gear of a card of the change history, or of one of its groups. */
 export function ChangesCardGear({ group }: { group?: number }) {
   const { t } = useTranslation("changes");
-  return <GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChangeHistory(changeHistoryPlace({ group }))} />;
+  return <GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChanges(changeHistoryPlace({ group }))} />;
 }

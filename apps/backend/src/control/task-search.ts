@@ -2,6 +2,7 @@
 import { Problem, PROBLEM_CODE, originalTextIndex, textExcerpt } from '@alpacawork/core';
 import { valuesText } from '@alpacawork/contract';
 import type { TaskSearchPlace } from '@alpacawork/contract/inputs';
+import { replyArrivedSql } from '@alpacawork/runs';
 import { FileWriter } from '../raw/storage.js';
 import { visitTaskFiles } from './task-files.js';
 import { FileJournal } from './file-journal.js';
@@ -88,8 +89,8 @@ export function readTaskSearch(root: string, tasks: readonly SearchTask[], place
           }
         }
         if (places.includes('runs')) {
-          for (const row of db.prepare(`SELECT id,task_id,result,result_state FROM runs
-            WHERE task_id IN (SELECT value FROM json_each(?)) ORDER BY id DESC`).iterate(ids)) {
+          for (const row of db.prepare(`SELECT r.id,r.task_id,r.result,r.result_state FROM runs r
+            WHERE r.task_id IN (SELECT value FROM json_each(?)) AND ${replyArrivedSql('r')} ORDER BY r.id DESC`).iterate(ids)) {
             if (row.result_state === 'present' && typeof row.result === 'string')
               found.add(String(row.task_id), { kind: 'runs', runId: `R${row.id}` }, row.result);
             else if (row.result_state !== 'pending' && row.result_state !== 'missing')

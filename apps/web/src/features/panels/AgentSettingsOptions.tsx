@@ -18,7 +18,7 @@ import { beginDraftOptionsEdit, draftAdapter, draftOptions, resetDraftOptions, u
 
 function OptionWordView({ word }: { word: OptionWord }) {
   return <>{word.parts.map((part, index) => <Fragment key={index}>{part.kind === 'literal' ? optionPartText(part)
-    : <span className={part.kind === 'selection' ? 'font-semibold text-option-param' : 'font-semibold text-soft'}>{`{${part.name}}`}</span>}</Fragment>)}</>;
+    : <span className={part.kind === 'selection' ? 'font-semibold text-accent' : 'font-semibold text-soft'}>{`{${part.name}}`}</span>}</Fragment>)}</>;
 }
 /** A chunk moves to the next line whole, and wraps inside only when it is wider than the block itself. */
 const CHUNK = 'inline-block max-w-full [overflow-wrap:anywhere]';
@@ -91,12 +91,13 @@ export function AgentSettingsOptions({ agent, onChange, issues, base }: {
         onClick={() => onChange(beginDraftOptionsEdit(agent, base))}>{t('agentSettings.editAdvanced')}</Button></div>}
     </div>
     <Dialog open={confirmReset} onOpenChange={setConfirmReset}>
-      <DialogContent><DialogHeading title={t('agentSettings.resetTitle', { name: agent.name })} />
+      {/* Drawn only while open: it gives the focus back to what had it when it was first drawn. */}
+      {confirmReset && <DialogContent><DialogHeading title={t('agentSettings.resetTitle', { name: agent.name })} />
         <DialogBody><p>{t('agentSettings.resetDescription')}</p><DialogFooter>
           <Button type="button" variant="outline" onClick={() => setConfirmReset(false)}>{t('agentSettings.cancel')}</Button>
           <Button type="button" disabled={disabled} onClick={() => { onChange(resetDraftOptions(agent)); setConfirmReset(false); }}>{t('agentSettings.reset')}</Button>
         </DialogFooter></DialogBody>
-      </DialogContent>
+      </DialogContent>}
     </Dialog>
   </SettingRow>;
 }

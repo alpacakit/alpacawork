@@ -1,5 +1,6 @@
 {
   "title": "Change history",
+  "titleWhole": "Full change history",
   "openItemHistory": "Change history for this item",
   "join": ", ",
   "scope": {
@@ -13,7 +14,7 @@
     "automation": "Automation",
     "policy": "Policy",
     "git": "Git",
-    "model-rule": "Model rules",
+    "model-rule": "Model assignment",
     "automation-approval": "How automations switch to new versions",
     "skill": "Skill",
     "file": "File"
@@ -31,10 +32,7 @@
     "uncommitted": "Not committed yet"
   },
   "gitStatus": {
-    "merged": "Merged",
-    "open": "Open",
-    "closed": "Closed",
-    "unknown": "Status unknown"
+    "merged": "Merged"
   },
   "field": {
     "title": "Title",
@@ -55,7 +53,6 @@
     "summary": "Summary",
     "cwd": "Working folder",
     "fields": "Context fields",
-    "status": "Status",
     "branch": "Branch",
     "files": "Files",
     "version": "Version",
@@ -64,11 +61,11 @@
     "code": "Code",
     "savedVersion": "Saved version",
     "liveVersion": "Running version",
-    "modelOrder": "AI priority order",
-    "modelRow": "Model rules row",
-    "modelState": "Effective period",
-    "modelExpiry": "Active until",
-    "modelTrial": "Trial reviewer",
+    "modelOrder": "Models to use",
+    "modelRow": "Name and purpose of the work",
+    "modelState": "How long to use it",
+    "modelExpiry": "Ends",
+    "modelTrial": "Model reviewing the trial",
     "modelReturnVersion": "Return version",
     "editApproval": "Switching to new versions",
     "ai": "AI",
@@ -134,7 +131,6 @@
     "failed": "Could not load change history",
     "loadMore": "Older changes",
     "loadingMore": "Loading…",
-    "back": "All changes",
     "readAll": "Mark all as read",
     "readAllNarrowed": "Not available while a search or a date narrows the list",
     "readAllNone": "Nothing is unread",
@@ -148,7 +144,7 @@
   },
   "empty": {
     "title": "No changes recorded yet",
-    "body": "Changes to checks, automations, policies, model rules, skills, the files you add, and Git references will appear here.",
+    "body": "Changes to checks, automations, policies, model assignment, skills, the files you add, and Git references will appear here.",
     "filteredTitle": "No matching changes",
     "filteredBody": "Searched titles, IDs, task names and branch names.",
     "task": "No changes are linked to this task.",
@@ -169,7 +165,7 @@
     "systemReasons": {
       "seed_model_recommendations": "Recommended settings come with the app",
       "consecutive_failures": "Its runs kept failing",
-      "program_contract_changed": "The automation contract changed",
+      "program_contract_changed": "The specification for running automations changed",
       "program_disabled": "The automation program requested a stop",
       "ai_unavailable": "AI was unavailable",
       "builtin_install": "It comes with the app",
@@ -182,15 +178,14 @@
     "reasonRestricted": "Change reason hidden due to access restrictions",
     "sameOperationTitle": "Changed in the same operation",
     "appliesTo": "Applies to",
-    "openModelSettings": "Open model settings",
+    "openModelSettings": "Open model assignment",
+    "openAgentSettings": "Open agent settings",
     "openCheck": "Open current check",
     "openAutomation": "Open automation",
     "openPolicySettings": "Open policy settings",
     "openProjectSettings": "Open project settings",
     "openDeliverable": "Open deliverable",
     "openGeneralSettings": "Open general settings",
-    "openOnGitHub": "Open on GitHub",
-    "openOnHost": "Open on {{host}}",
     "gitRefs": "Pull requests and commits of this task",
     "day": "Whole day",
     "updates": "Changes",
@@ -243,7 +238,8 @@
       "clearPolicyTag": "Clears policy",
       "clearPolicy": "Clears the policy text.",
       "recreateTag": "Re-adds item",
-      "recreate": "Undoing this change brings back the removed setting."
+      "recreate": "Undoing this change brings back the removed setting.",
+      "removeModelRule": "This goes back to before the setting was saved, so what was set here is removed."
     },
     "selectableCount_one": "{{count}} can be undone",
     "selectableCount_other": "{{count}} can be undone",
@@ -267,7 +263,7 @@
     "pointInTask": "To go back to this point, choose a scope other than “{{only}}”",
     "blocked": {
       "changed-later": "There is a newer change after this one, so it cannot be undone on its own",
-      "live-automation": "This automation is running, so it cannot be deleted here. Open the automation, turn it off, then delete it",
+      "live-automation": "This automation is on, so it cannot be deleted here. Open the automation, turn it off, then delete it",
       "live-version": "Switching the running version cannot be undone here. Open the automation to turn it off or switch versions",
       "project-gone": "This project is no longer in use, so this change cannot be undone",
       "catalog-conflict": "This no longer fits the current checks, so it cannot be undone. Edit it in the check list",
@@ -339,8 +335,7 @@
     "instructionsIn": {
       "home": "Shared by all projects",
       "project": "Each project's working folder"
-    },
-    "autosave": "Changes are saved as you make them."
+    }
   },
   "card": {
     "all": "See all",
@@ -351,6 +346,7 @@
     "git_other": "{{count}} PRs and commits"
   },
   "line": {
+    "changed": "{{field}}: {{before}} → {{after}}",
     "policyOf": "Policy of {{name}}",
     "modelOf": "Models: {{name}}",
     "unread": "Unread",
@@ -367,7 +363,7 @@
       "checkFolder": "Check folder",
       "automation": "Automation",
       "policy": "Policy",
-      "model-rule": "Model rules",
+      "model-rule": "Model assignment",
       "automation-approval": "How automations switch to new versions",
       "skill": "Skill",
       "file": "File"

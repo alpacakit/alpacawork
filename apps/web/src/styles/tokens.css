@@ -7,8 +7,8 @@
    added here first.
 
    theme.ts writes `data-theme`. `.theme-light` and `.theme-dark` give a part of the page one theme's colours
-   whatever the page's (the share card reads both, features/analysis/ShareCard.tsx). Colours are OKLCH except the sRGB ground shared with PWA metadata; small text on every surface and on hover is 4.5:1 or more.
-   One colour says one thing. The ground, ink and lines:
+   whatever the page's (the share card reads both, features/analysis/ShareCard.tsx). Colours are OKLCH except the sRGB ground shared with PWA metadata and the white of what floats; small text on every surface and on hover is 4.5:1 or more.
+   One meaning, one colour, on every screen; two meanings never share one. The ground, ink and lines:
    the four surfaces bg (the page) · list (the list's pane) · sheet (a column or a phone's sheet on the page) ·
    raised (what floats: a menu, a dialog, a hover card, the input), each stood on by writing `surface-page`,
    `-list`, `-sheet` or `-raised` (surfaces.css), which names the ground as surface (`bg-surface` paints it) ·
@@ -16,9 +16,11 @@
    soft · line (a row's rule) · lit-line (an edge: a field, the frozen column, a group's head).
    What lies over another colour is named here too, never `/60` on a screen:
    dim (under a sheet or a menu) · dim-dialog (under a dialog) · picked (an
-   answer chosen) and picked-hover · found (a search hit) · well (also the side of a diff side by side that a
-   change has nothing on) ·
-   placeholder (a part still reading) · tab-shown (the ground under the tab shown) ·
+   answer chosen) and picked-hover · found (a search hit, in the accent) · well (also the side of a diff side by side
+   that a change has nothing on) · turn-wash (your turn's row in a drawing) · working-wash (a run under way in a
+   plan) and working-part (what is under way in a bar of shares) · mark-done, mark-new, mark-warn and mark-quiet (the disc under a ToneMark) · error-wash (under words that
+   say a failure), error-line (that box's edge) and error-asking and -hover (a removal pressed once) ·
+   placeholder (a part still reading) ·
    strain (when the host was hard
    pressed) · usage (what a host line or bar has taken, under its line) · progress-track (under the feed's progress line and an upload's ring, in its colour) ·
    pale (the white over a picture still on its way, in either theme) and pale-ink (the ring drawn on it) ·
@@ -38,16 +40,21 @@
    lighter step and its edge. A surface's edge is a hairline (`border-hairline`) in lit-line; the rules
    inside the surfaces (rows, a head's foot, a rail) are rule, fainter than line.
    Only the image viewer's controls stay white and black over the picture,
-   which has no theme (its video row's seek and volume: `media-range`, parts.css). Opacity elsewhere fades a whole thing (disabled,
+   which has no theme (its video row's seek and volume: MediaRange.tsx). Opacity elsewhere fades a whole thing (disabled,
    reading, shown on hover, motion), never makes a colour.
    Every other colour is named for what it says, and components/ui/tone.ts
-   is the one place that says which state, wait or emphasis takes which:
+   is the one place that says which state, wait, change or emphasis takes which:
    turn (Your turn: a review or a question waits on you) · error (a failure:
    Error, stopped by an error, a read or a save that failed — `warn` is the same) ·
-   working (Working) · done (Done) · stopped (Stop) · todo (Not started) ·
-   changed (not yet read) ·
-   scrim (under a dialog). A wait that is not yours is said in muted, and so
-   is a turn the reader has set aside (Hold, `[data-held]` below).
+   working (someone is at work right now, and the time worked while they are; nothing else) · done (Done) ·
+   stopped (Stop) · todo (Not started) · new (not yet read, or newly arrived) ·
+   scrim (under a dialog). The accent is not a state: it says the main action, what is selected or dropped on, the
+   focus ring, today and now, a project's own value, a change, usage, the app's own progress (sending, requesting,
+   loading, updating), what is on, a search hit, and a skill's or MCP's mark. A link inside a sentence is `inline-link` (ink and
+   underline), not the accent. A thing added is done's green, removed error's red, changed the accent. A wait that
+   is not yours is said in muted, and so is a turn the reader has set aside (Hold, `[data-held]` below).
+   One exception: a turn's flow graph, with its legend and what hangs on it (the working tag, a conversation's marks),
+   has a blue of its own, `--flow-working`, finished work too, so that the line of work is followed by one colour.
 */
 
 :root, .theme-light, .theme-dark {
@@ -75,6 +82,8 @@
   /* The coordinator's input, one over its conversation, so the conversation's shadow passes under it. */
   --layer-coordinator-input: 26;
   --layer-bar: 28;
+  /* A page of How to use, over the whole app beside its contents; what is opened for a moment still comes over it. */
+  --layer-course: 30;
   --layer-edit-surface: 50;
   /* The answer crosses the folded controls above the coordinator input. */
   --layer-answer-cue: 51;
@@ -89,10 +98,12 @@
      failure that comes while it is open is read, not timed out under it. What stays waits for it to close. */
   --layer-toast: 85;
   /* The page's ground (the browser's own bars continue it: vite.config.ts reads both themes' values) and the surfaces
-     that stand on it: a sheet, and what floats (white, raised). The list's pane is between the two (--list, below). */
-  --bg: #ebeff7;
-  --sheet: oklch(99.6% 0.002 262);
-  --raised: oklch(99.8% 0.001 262);
+     that stand on it: a sheet, and what floats (white, raised). The list's pane is between the two (--list, below).
+     In the light theme these, your own rows and History's grounds are one pale slate (hue 258, chroma 0.014 at most),
+     told apart by lightness alone, so a clear blue is left to what the tint and the accent say. */
+  --bg: #edf0f4;
+  --sheet: oklch(99.7% 0.001 258);
+  --raised: #fff;
   /* Text in three steps; soft is the lightest words take (4.5:1 on every ground and on hover). Off is a step lighter
      still, at the same 4.5:1, only for a row that is turned off (`[data-off]` below). */
   --ink: oklch(21% 0.012 262);
@@ -109,53 +120,42 @@
   --lit-line: oklch(22% 0.012 262 / 0.22);
   --hover: oklch(22% 0.012 262 / 0.05);
   --press: oklch(22% 0.012 262 / 0.13);
-  /* The one accent: the main action, new-arrival marks and the focus ring (--focus-ring, below). */
-  --accent: oklch(50% 0.16 262);
-  --accent-hover: oklch(45% 0.16 262);
+  /* The one accent (what it says: the header above); the focus ring takes it (--focus-ring, below). */
+  --accent: oklch(50.5% 0.18 262);
+  --accent-hover: oklch(45.5% 0.175 262);
   --on-accent: oklch(99.6% 0.002 262);
-  --accent-wash: oklch(50% 0.16 262 / 0.10);
-  --accent-line: oklch(50% 0.16 262 / 0.28);
-  /* Where you are: the row, tab or view you stand on. */
-  --tint: oklch(91.5% 0.040 258);
-  --tint-strong: oklch(87.5% 0.055 258);
+  --accent-wash: oklch(50.5% 0.18 262 / 0.10);
+  --accent-line: oklch(50.5% 0.18 262 / 0.30);
+  /* Where you are and what is chosen: the row, tab or view you stand on, a filter in force, a toggle left on. */
+  --tint: oklch(93% 0.034 258);
+  --tint-strong: oklch(90.5% 0.045 258);
   --ink-fill: oklch(24% 0.012 262);
   --on-ink-fill: oklch(99.8% 0.001 260);
-  /* Digits on count badges, whose grounds are --turn and --changed. */
+  /* Digits on count badges, whose grounds are --turn and --new. */
   --on-status: oklch(99.8% 0.001 260);
-  --turn: oklch(49.5% 0.155 52);
-  --working: oklch(48% 0.125 245);
+  --turn: oklch(51.5% 0.155 47);
+  --working: oklch(48.5% 0.083 208);
+  /* The turn's flow graph and what hangs on it, in a blue of their own (header above). */
+  --flow-working: oklch(48% 0.125 245);
   --done: oklch(47% 0.115 158);
   --stopped: oklch(50% 0.11 350);
-  /* A stamp's lines while it is drawn, one color for each way of answering. */
-  --stamp-done: oklch(50% 0.095 165);
-  --stamp-send: oklch(50% 0.13 258);
-  --stamp-hold: oklch(48% 0.03 260);
-  --stamp-stop: oklch(52% 0.12 28);
-  /* A stamp's disc, once it is done, and the glyph on it. */
+  /* A stamp's disc, once it is done, and the glyph on it: deep enough in either theme for the white glyph to read, so
+     not the state's own colour, which its lines take while it is drawn (features/reader/stamp.tsx). */
   --stamp-done-disc: oklch(50% 0.11 160);
   --stamp-send-disc: oklch(50% 0.14 258);
   --stamp-hold-disc: oklch(45% 0.035 260);
-  --stamp-stop-disc: oklch(50% 0.14 28);
+  --stamp-stop-disc: oklch(50% 0.11 350);
   --on-stamp: oklch(99.8% 0.001 260);
   /* Behind the reader's card while one gives way to the next: the ground, and the next card's edge on it. */
-  --behind-card: oklch(89% 0.008 262);
+  --behind-card: oklch(89% 0.005 258);
   --behind-edge: oklch(0% 0 0 / 7%);
   --error: oklch(50.5% 0.19 27);
   --todo: oklch(48.5% 0.025 260);
   /* Sent back: the orange of what waits on you, as the analysis counts fixes; its mark and words tell it apart. Its own
      value, so a held task's grey turn does not take it. */
-  --sent-back: oklch(49.5% 0.155 52);
-  --changed: oklch(50% 0.2 290);
-  /* An automation's change in the change history: a cool teal distinct from working blue, done green, turn orange and unread violet. */
-  --auto: oklch(44% 0.095 195);
-  /* What a change did, beside added (--done) and removed (--error). */
-  --altered: oklch(48% 0.085 80);
-  /* The kinds of change in the change history, quieter than any state so that a list of them stays calm; an automation's
-     change takes --auto. */
-  --kind-check: oklch(46% 0.055 235);
-  --kind-policy: oklch(47% 0.06 75);
-  --kind-model: oklch(48% 0.08 320);
-  --option-param: oklch(48% 0.19 265);
+  --sent-back: oklch(51.5% 0.155 47);
+  /* Not yet read, or newly arrived. */
+  --new: oklch(50% 0.2 290);
   --warn: var(--error);
   /* Who a History row was between (ReportFeed's PartyTag): you in slate and the Coordinator in a greyed violet, both of the
      History cards' cool family and too faint in chroma to read as a state; a member and Tasks in grey. Their marks' shapes
@@ -164,23 +164,21 @@
   --party-coordinator: oklch(50% 0.065 300);
   /* The ground of your own rows in History, so going back through it finds where you spoke; pointed at, a step deeper.
      Soft words keep 4.5:1 on both. */
-  --you-ground: oklch(96.8% 0.014 255);
-  --you-hover: oklch(94.8% 0.02 255);
-  --you-line: oklch(88% 0.022 255);
-  /* The ground of an active automation run's pill. */
-  --question-wait: oklch(94.4% 0.05 68);
+  --you-ground: oklch(97.6% 0.006 258);
+  --you-hover: oklch(95.6% 0.010 258);
+  --you-line: oklch(88.5% 0.013 258);
   /* Every ground in History is one slate (the hue of --you-ground), so a colour stands only for a state. What tells the
      rows apart is how far they stand out: a turn waiting on you, then work going on, then your own rows, then a past
      turn, a step off the page. Work going on stands on the waiting turn's ground (--history-turn-wait) inside the
      quieter --work-line. The footer tray (turn checks, work details) sinks into whichever holds it. Soft words keep
      4.5:1 on every ground. */
-  --history-turn-ground: oklch(98.6% 0.006 255);
-  --history-turn-hover: oklch(96.8% 0.011 255);
-  --history-turn-line: oklch(90.5% 0.012 255);
-  --history-turn-wait: oklch(96.6% 0.018 255);
-  --history-turn-wait-hover: oklch(94.6% 0.024 255);
-  --history-turn-wait-line: oklch(70% 0.045 255);
-  --history-tray-ground: oklch(50% 0.08 255 / 7%);
+  --history-turn-ground: oklch(98.7% 0.003 258);
+  --history-turn-hover: oklch(97% 0.006 258);
+  --history-turn-line: oklch(90.5% 0.008 258);
+  --history-turn-wait: oklch(96.7% 0.010 258);
+  --history-turn-wait-hover: oklch(94.7% 0.014 258);
+  --history-turn-wait-line: oklch(68% 0.04 258);
+  --history-tray-ground: oklch(50% 0.04 258 / 6%);
   --tag-line: color-mix(in oklab, var(--ink) 16%, transparent);
   --tag-fill: color-mix(in oklab, var(--ink) 4%, transparent);
   /* How far a History record's words stand in from its ground, its border included. */
@@ -191,9 +189,9 @@
      it reads a step down on every surface and on every ground in History; a canvas paints it over its ground before
      reading it. It sinks once, not again inside itself (`.bg-well > *` below); --well-tone is its value wherever it
      starts over. --work-line rounds the card of work going on. */
-  --well-tone: oklch(55% 0.12 255 / 9%);
+  --well-tone: oklch(55% 0.05 258 / 9%);
   --well: var(--well-tone);
-  --work-line: oklch(84% 0.03 255);
+  --work-line: oklch(83% 0.018 258);
   /* A switch that is off: its outline and knob a mid grey, 3:1 on white, so it does not read as on. */
   --control-off: oklch(60% 0.016 265);
   --scrim: #000;
@@ -223,6 +221,9 @@
 :root, .theme-light, .theme-dark {
   --list: color-mix(in oklab, var(--sheet) 56%, var(--bg));
   --focus-ring: var(--accent);
+  /* Where a tab being dragged would go (features/inbox/center.css): the edge of the place, and the light it leaves. */
+  --accent-drop-edge: color-mix(in oklab, var(--accent) 50%, transparent);
+  --accent-landing: color-mix(in oklab, var(--accent) 26%, transparent);
   /* The surface an element stands on and its solid hover (surfaces.css); the page, until a surface says otherwise. */
   --surface: var(--bg);
   --surface-hover: color-mix(in oklab, var(--ink) 5%, var(--surface));
@@ -269,29 +270,20 @@
   --hover: oklch(96% 0.006 262 / 0.06);
   --press: oklch(96% 0.006 262 / 0.16);
   --turn: oklch(78% 0.13 70);
-  --working: oklch(76% 0.09 225);
+  --working: oklch(78% 0.105 215);
+  --flow-working: oklch(76% 0.09 225);
   --done: oklch(76% 0.1 160);
   --stopped: oklch(76% 0.07 350);
-  --stamp-done: oklch(80% 0.085 165);
-  --stamp-send: oklch(79% 0.09 255);
-  --stamp-hold: oklch(80% 0.03 260);
-  --stamp-stop: oklch(77% 0.085 30);
   --stamp-done-disc: oklch(56% 0.115 160);
   --stamp-send-disc: oklch(55% 0.14 258);
   --stamp-hold-disc: oklch(50% 0.035 260);
-  --stamp-stop-disc: oklch(54% 0.14 28);
+  --stamp-stop-disc: oklch(54% 0.1 350);
   --behind-card: oklch(10% 0.01 262);
   --behind-edge: oklch(100% 0 0 / 13%);
   --error: oklch(71% 0.16 25);
   --todo: oklch(76% 0.02 260);
   --sent-back: oklch(78% 0.13 70);
-  --changed: oklch(74% 0.12 290);
-  --auto: oklch(76% 0.095 192);
-  --altered: oklch(82% 0.09 88);
-  --kind-check: oklch(80% 0.045 225);
-  --kind-policy: oklch(80% 0.06 85);
-  --kind-model: oklch(78% 0.06 320);
-  --option-param: oklch(78% 0.12 265);
+  --new: oklch(74% 0.12 290);
   --warn: var(--error);
   --party-you: oklch(80% 0.045 255);
   --party-coordinator: oklch(77% 0.05 300);
@@ -299,7 +291,6 @@
   --you-ground: oklch(25.5% 0.02 255);
   --you-hover: oklch(28% 0.024 255);
   --you-line: oklch(36% 0.026 255);
-  --question-wait: oklch(31.5% 0.046 66);
   --history-turn-ground: oklch(22.8% 0.013 255);
   --history-turn-hover: oklch(25% 0.016 255);
   --history-turn-line: oklch(32% 0.016 255);
@@ -396,7 +387,6 @@
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-on-accent: var(--on-accent);
-  --color-accent-wash: var(--accent-wash);
   --color-accent-line: var(--accent-line);
   --color-tint: var(--tint);
   --color-tint-strong: var(--tint-strong);
@@ -413,17 +403,11 @@
   --color-line: var(--line);
   --color-lit-line: var(--lit-line);
   --color-field-line: color-mix(in oklab, var(--lit-line), var(--muted) 40%);
-  /* A setting a project decides for itself, beside the ones it takes from the scope above: the field's ground and
-     rule lean to the working blue; the rule keeps its width. */
-  --color-own-ground: color-mix(in oklab, var(--working) 9%, var(--surface));
-  --color-own-line: color-mix(in oklab, var(--working) 45%, var(--lit-line));
-  --color-own-line-lit: color-mix(in oklab, var(--working) 70%, var(--lit-line));
   --color-hover: var(--hover);
   --color-you-ground: var(--you-ground);
   --color-you-hover: var(--you-hover);
   --color-you-line: var(--you-line);
   --color-party-you: var(--party-you);
-  --color-question-wait: var(--question-wait);
   --color-history-turn-ground: var(--history-turn-ground);
   --color-history-turn-hover: var(--history-turn-hover);
   --color-history-turn-line: var(--history-turn-line);
@@ -439,10 +423,6 @@
   --color-working: var(--working);
   --color-done: var(--done);
   --color-stopped: var(--stopped);
-  --color-stamp-done: var(--stamp-done);
-  --color-stamp-send: var(--stamp-send);
-  --color-stamp-hold: var(--stamp-hold);
-  --color-stamp-stop: var(--stamp-stop);
   --color-stamp-done-disc: var(--stamp-done-disc);
   --color-stamp-send-disc: var(--stamp-send-disc);
   --color-stamp-hold-disc: var(--stamp-hold-disc);
@@ -451,14 +431,7 @@
   --color-behind-card: var(--behind-card);
   --color-error: var(--error);
   --color-todo: var(--todo);
-  --color-changed: var(--changed);
-  --color-auto: var(--auto);
-  --color-altered: var(--altered);
-  --color-kind-check: var(--kind-check);
-  --color-kind-policy: var(--kind-policy);
-  --color-kind-model: var(--kind-model);
-  /* Editable selection references in launch options; system references stay soft. */
-  --color-option-param: var(--option-param);
+  --color-new: var(--new);
   --color-warn: var(--warn);
   --color-scrim: var(--scrim);
   --color-diff-add: var(--diff-add);
@@ -471,8 +444,18 @@
   --color-diff-del-line: color-mix(in oklab, var(--error) 50%, transparent);
   --color-verdict-ng-wash: color-mix(in oklab, var(--sent-back) var(--verdict-wash-strength), transparent);
   --color-verdict-ng-wash-hover: color-mix(in oklab, var(--sent-back) var(--verdict-wash-hover-strength), transparent);
-  --color-error-wash: color-mix(in oklab, var(--error) var(--verdict-wash-strength), transparent);
   --color-verdict-ok-wash: color-mix(in oklab, var(--done) var(--verdict-wash-strength), transparent);
+  --color-error-wash: color-mix(in oklab, var(--error) var(--verdict-wash-strength), transparent);
+  --color-error-line: color-mix(in oklab, var(--error) 50%, transparent);
+  --color-error-asking: color-mix(in oklab, var(--error) 15%, transparent);
+  --color-error-asking-hover: color-mix(in oklab, var(--error) 20%, transparent);
+  --color-working-wash: color-mix(in oklab, var(--working) 13%, transparent);
+  --color-working-part: color-mix(in oklab, var(--working) 55%, var(--surface));
+  --color-turn-wash: color-mix(in oklab, var(--turn) 15%, transparent);
+  --color-mark-done: color-mix(in oklab, var(--done) 14%, transparent);
+  --color-mark-new: color-mix(in oklab, var(--new) 14%, transparent);
+  --color-mark-warn: color-mix(in oklab, var(--warn) 14%, transparent);
+  --color-mark-quiet: color-mix(in oklab, var(--ink) 6%, transparent);
   /* The one shadow (above). Tailwind's own named steps of shadow, inset shadow and drop shadow are removed. */
   --shadow-*: initial;
   --inset-shadow-*: initial;
@@ -485,13 +468,10 @@
   --color-dim-dialog: color-mix(in oklab, var(--scrim) 33%, transparent);
   --color-picked: color-mix(in oklab, var(--turn) 12%, transparent);
   --color-picked-hover: color-mix(in oklab, var(--turn) 18%, transparent);
-  --color-found: color-mix(in oklab, var(--turn) 15%, transparent);
+  --color-found: color-mix(in oklab, var(--accent) 15%, transparent);
   --color-well: var(--well);
   --color-work-line: var(--work-line);
   --color-control-off: var(--control-off);
-  /* The ground under the tab shown (TabMarker, tabs.tsx): ink laid thin over whatever surface the row stands on, so it
-     reads alike on a sheet and on a dialog, where hover would all but vanish. */
-  --color-tab-shown: color-mix(in oklab, var(--ink) 9%, transparent);
   /* The analysis's charts (features/analysis), each colour one thing: a task that went through without a fix is done's
      green; one accepted after fixes a quiet grey between ink and the ground; stopped is stop's. The days of the
      finished-task calendar deepen from the ground to the blue of an amount in four steps. The time that is neither yours nor the AI's
@@ -602,8 +582,8 @@
    Weight         400 · 500 titles · 600 heads, pressed words and the project's name
                   (700 only a project's tile letter)
    Corner radius  rounded-mark 2 · control 8 (buttons, fields, rows, chips) · box 12 (cards,
-                  menus) · surface 16 (what stands by itself over the page: the detail, the
-                  conversation, a dialog) · full
+                  menus, the conversation and its input) · surface 16 (what stands by itself
+                  over the page: the detail, a dialog) · full
    Control height h-(--control) 32 (36 on a phone) · min-h-control-xs 28 · -sm 32 · -lg 40
                   (also h-control-*, max-h-control-*)
    Head line      A window keeps window 12px from the screen's edges all
@@ -706,10 +686,9 @@
   --container-pane-lg: 64rem;
 }
 
-/* A phone's steps (Type steps, above) under the narrow variant, the same names everywhere. They are set on the body,
-   not the root, so the coordinator's own window on a computer (picture-in-picture, a body marked data-surface="pip")
-   keeps a computer's steps, as the narrow variant says it does. */
-body:not([data-surface="pip"]) {
+/* A phone's steps (Type steps, above) under the narrow variant, the same names everywhere. They are set on the body:
+   what the root works out from these names itself stays as on a computer. */
+body {
   @variant narrow {
     --control: 2.25rem;
     --touch-size: 2.75rem;

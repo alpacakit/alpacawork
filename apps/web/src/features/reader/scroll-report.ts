@@ -1,5 +1,6 @@
-import { frameClock, reducedMotion } from "@/lib/motion";
+import { reducedMotion } from "@/lib/motion";
 import { flushScroll } from "@/lib/scroll-hub";
+import { scrollToward } from "@/lib/scroll-toward";
 import { holdExplicitScroll, noteExplicitScroll, reserveReadingScroll } from "./reading-position";
 
 /** How fast a moved goal is caught up with (per second): a critically damped approach, soft and never overshooting. */
@@ -102,7 +103,6 @@ export function fadeRowLight(layer: HTMLElement, startedAt: number, ms = ROW_LIG
   if (fade) fade.startTime = startedAt;
 }
 
-const pending = new WeakMap<HTMLElement, () => void>();
 /**
  * Brings a target in the reader's scrollport to `block`: it glides there (at once
  * under reduced motion) and stands still on the goal for a frame before it is over, so whatever moves the goal on the
@@ -112,46 +112,19 @@ const pending = new WeakMap<HTMLElement, () => void>();
 export function scrollReport(target: HTMLElement, block: Alignment, landed?: () => void) {
   const area = target.closest<HTMLElement>(SCROLLPORT);
   if (!area) { landed?.(); return; }
-  pending.get(area)?.();
-  const releaseExplicit = holdExplicitScroll(area);
-  let path: ReturnType<typeof glide> | null = null, written = area.scrollTop, stood = Number.NaN, frame = 0, over = false, clock: ((stamp: number) => number) | null = null, began = 0;
-  const stop = () => {
-    if (over) return;
-    over = true;
-    cancelAnimationFrame(frame);
-    for (const event of ["wheel", "touchstart", "pointerdown", "keydown"]) area.removeEventListener(event, stop);
-    pending.delete(area);
-    releaseExplicit();
-    landed?.();
-  };
-  const step = (time: number) => {
-    if (over || !target.isConnected || (typeof block === "object" && ((block.revealFrom && !block.revealFrom.isConnected) || !block.revealThrough.isConnected))) { stop(); return; }
-    // Each frame is a frame later, even where frames are called with no time between them or Safari stamps them unevenly.
-    const now = clock?.(time) ?? time;
-    clock ??= frameClock(time);
-    // The last scroll can change the reading header's inset in the scroll hub's write phase.
-    if (Number.isFinite(stood)) flushScroll(area);
-    const landedAt = landing(area, target, block, !path);
-    if (landedAt === null) { stop(); return; }
-    const { goal, clamped } = landedAt;
-    // It stood on the goal last frame, and the goal stayed there: the jump is over.
-    if (Math.abs(goal - stood) < 0.5 && Math.abs(area.scrollTop - goal) < 1) { stop(); return; }
-    // The glide sets out from where the column is at its first frame, so what moved it before then is already in it.
-    if (!path) { path = glide(area.scrollTop, goal, now, reducedMotion()); began = now; }
-    // Something else moved the column since the last frame (rows kept in place as records arrive above): the glide and
-    // its goal move with it.
-    else if (Math.abs(area.scrollTop - written) >= 1) path.moved(area.scrollTop - written);
-    // A goal that never stays put (nothing known does this) does not keep the column gliding: it stops where it is.
-    if (now - began > LONGEST + 1000) { stop(); return; }
-    const next = path.at(goal, now);
-    stood = next.over && !(clamped && growing(area)) ? goal : Number.NaN;
-    area.scrollTop = next.at;
-    noteExplicitScroll(area);
-    written = area.scrollTop;
-    frame = requestAnimationFrame(step);
-  };
-  pending.set(area, stop);
-  for (const event of ["wheel", "touchstart", "pointerdown", "keydown"]) area.addEventListener(event, stop, { once: true, passive: true });
-  frame = requestAnimationFrame(step);
+  let release = () => {};
+  const stop = scrollToward(area, {
+    goal: ({ first, stood }) => {
+      if (!target.isConnected || (typeof block === "object" && ((block.revealFrom && !block.revealFrom.isConnected) || !block.revealThrough.isConnected))) return null;
+      // The last scroll can change the reading header's inset in the scroll hub's write phase.
+      if (stood) flushScroll(area);
+      const place = landing(area, target, block, first);
+      return place && { at: place.goal, final: !(place.clamped && growing(area)) };
+    },
+    path: (from, goal, now) => glide(from, goal, now, reducedMotion()),
+    wrote: () => noteExplicitScroll(area),
+    landed: () => { release(); landed?.(); },
+  });
+  release = holdExplicitScroll(area);
   return stop;
 }

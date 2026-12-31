@@ -7,7 +7,7 @@ const address = byId('address');
 const addressMessage = byId('address-message');
 const form = byId('remote');
 const connect = byId('connect');
-const progress = byId('progress');
+const steps = [...byId('steps').children];
 const cancel = byId('cancel');
 const language = byId('language');
 const theme = byId('theme');
@@ -87,9 +87,9 @@ async function closeSettings() {
 
 function showFailure(reason) {
   const unsupported = reason === 'unsupported';
-  byId('failure-title').textContent = text[unsupported ? 'unsupported' : 'failed'];
+  byId('failure-title').textContent = text[unsupported ? 'unsupported' : reason === 'stopped' ? 'startFailed' : 'failed'];
   byId('failure-hint').textContent = text[
-    unsupported ? 'unsupportedHint' : ['disk', 'network'].includes(reason) ? reason : 'other'
+    unsupported ? 'unsupportedHint' : ['disk', 'network', 'stopped'].includes(reason) ? reason : 'other'
   ];
   byId('log-error').textContent = '';
   byId('retry').hidden = unsupported;
@@ -97,18 +97,22 @@ function showFailure(reason) {
   show('failed');
 }
 
-const steps = { download: 42, install: 67, setup: 90 };
+/** Marks the steps before `step` done and `step` under way. The installer skips what an earlier run finished. */
+function showStep(step) {
+  const at = steps.findIndex(item => item.dataset.step === step);
+  steps.forEach((item, index) => {
+    item.dataset.state = index < at ? 'done' : index === at ? 'doing' : 'waiting';
+    item.ariaCurrent = index === at ? 'step' : null;
+  });
+  byId('step').textContent = text[step] ?? '';
+}
 
 async function install() {
   const previous = current;
-  progress.removeAttribute('value');
-  byId('step').textContent = '';
+  showStep();
   cancel.disabled = false;
   show('installing');
-  const result = await shell.installLocal(locale, (step) => {
-    progress.value = steps[step];
-    byId('step').textContent = text[step];
-  }).catch(() => 'other');
+  const result = await shell.installLocal(locale, showStep).catch(() => 'other');
   if (result === 'busy') {
     show(previous);
     return;
@@ -177,11 +181,12 @@ form.addEventListener('submit', async (event) => {
 });
 
 shell.onLocalServerConnected(() => {
-  if (firstRun && current === 'choose') void closeSettings();
+  if ((firstRun && current === 'choose') || current === 'failed') void closeSettings();
 });
 
 byId('use-remote').disabled = true;
 show('choose', false);
+if (params.get('retry') === '1') void install();
 shell.readServerUrl().then((url) => {
   if (url) address.value = url;
 }).catch(() => {}).finally(() => {

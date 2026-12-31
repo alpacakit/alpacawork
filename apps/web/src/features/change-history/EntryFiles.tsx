@@ -4,9 +4,8 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { MoreLine } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
-import { ReadFailure } from "@/components/ui/loadable";
+import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
-import { RegionSkeleton } from "@/components/ui/skeleton";
 import { UnifiedFileDiff } from "@/features/reader/diff/DiffPages";
 import { readDiff, type DiffEntry, type ReadDiff } from "@/features/reader/diff/diff-files";
 import { buildFilesPatch } from "@/features/reader/diff/text-diff";
@@ -80,10 +79,9 @@ export function EntryFiles({ entry, group, times = false }: {
     return { parsedDiff: { kind: "files", files: entries } satisfies ReadDiff, byKey: lookup };
   }, [query.data?.files]);
 
-
   if (query.isError && !query.data)
     return <ReadFailure what={t("detail.filesFailed")} error={query.error} retry={() => void query.refetch()} />;
-  if (!query.data) return <RegionSkeleton shape="rows" />;
+  if (!query.data) return <PendingRegion pending shape="rows" />;
   const { files, more, excluded } = query.data;
   const timed = times && saysTimes([entry], query.data.times);
   if (!timed && files.length === 0 && more === 0 && excluded === 0) return null;

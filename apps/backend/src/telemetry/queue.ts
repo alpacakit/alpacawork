@@ -1,6 +1,6 @@
 /** Frozen reports retry with their original random ID; the receiver owns deduplication. */
 import { existsSync, rmSync } from 'node:fs';
-import { basename, join } from 'node:path';
+import { join } from 'node:path';
 import { z } from 'zod';
 import { deadline, dayRange, telemetryReportSchema, type TelemetryReport } from '@alpacawork/contract/telemetry';
 import { readJson, writeJson, jsonFiles } from './files.js';
@@ -25,11 +25,12 @@ export class TelemetryQueue {
     writeJson(join(this.state, 'queue', name), { report: telemetryReportSchema.parse(report), notBefore, nextAttempt: notBefore, createdAt, attempts: 0 });
     return true;
   }
-  /** Queued reports; one of an earlier report format (a week's) is dropped unsent. */
+  /** Queued reports; one this version does not accept (another version's names or format) is dropped unsent. */
   queued(): { path: string; value: QueuedReport }[] {
     return jsonFiles(join(this.state, 'queue')).flatMap(path => {
-      if (!basename(path).startsWith('day-')) { rmSync(path, { force: true }); return []; }
-      return [{ path, value: queuedSchema.parse(readJson(path)) }];
+      const queued = queuedSchema.safeParse(readJson(path));
+      if (!queued.success) { rmSync(path, { force: true }); return []; }
+      return [{ path, value: queued.data }];
     });
   }
   async send(runtime: QueueRuntime): Promise<void> {

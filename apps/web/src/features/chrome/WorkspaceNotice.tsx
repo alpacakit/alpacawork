@@ -74,7 +74,7 @@ export function WorkspaceNotice() {
       icon={notice.icon} className="mt-2" title={notice.title} description={notice.detail || undefined}
       action={{ label: notice.action, run: notice.onAction }} />
     {info.migrationVerify && (
-      <Dialog open={confirmOpen} onOpenChange={(next) => { if (!opening) setConfirmOpen(next); }}>
+      <Dialog open={confirmOpen} sending={opening} onOpenChange={setConfirmOpen}>
         <DialogContent data-migration-open-confirm-dialog>
           <DialogHeading title={t("notice.migrationOpenConfirmTitle")} description={t("notice.migrationOpenConfirmBody")} />
           <DialogBody>

@@ -8,18 +8,13 @@ const buttons = {
   close: document.getElementById('close'),
 };
 
-function name(element, label) {
-  element.setAttribute('aria-label', label);
-  element.title = label;
-}
-
 shell.onShow(({ language, find, previous, next, close }) => {
   document.documentElement.lang = language;
   query.setAttribute('aria-label', find);
   query.placeholder = find;
-  name(buttons.previous, previous);
-  name(buttons.next, next);
-  name(buttons.close, close);
+  buttons.previous.setAttribute('aria-label', previous);
+  buttons.next.setAttribute('aria-label', next);
+  buttons.close.setAttribute('aria-label', close);
   query.focus();
   query.select();
   shell.search(query.value);

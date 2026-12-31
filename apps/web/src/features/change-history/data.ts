@@ -96,8 +96,9 @@ export function changeHistoryListPath(
  * deduplicating by `seq` across pages so live updates cannot duplicate rows. When `version` moves, the pages read so
  * far are read again, so the list keeps up with a count read for the same version. `over`: the filters
  * whose change leaves the last answer standing until the next is read; `asked` says which filters what is held answers.
+ * `on`: whether there is anything to ask for yet.
  */
-export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version?: string, over: readonly FilterKey[] = []) {
+export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version?: string, over: readonly FilterKey[] = [], on = true) {
   const root = useWorkspaceInfo((info) => info.root);
   const query = useInfiniteQuery({
     queryKey: [
@@ -109,7 +110,7 @@ export function useChangeHistoryList(filters: ChangeHistoryQueryFilters, version
       filters.q ?? "",
       filters.day ?? null,
     ] as const,
-    enabled: Boolean(root),
+    enabled: on && Boolean(root),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (lastPage: HistoryList) => lastPage.nextBefore ?? undefined,
     staleTime: 0,

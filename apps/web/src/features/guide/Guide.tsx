@@ -1,15 +1,15 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
+import { Icon } from "@/components/ui/icon";
 import { Sentences } from "@/components/ui/sentences";
 import { cn } from "@/lib/utils";
 import { useDialogStore } from "@/state/dialog-store";
 import { giveFocusBack } from "@/lib/focus-return";
 import { notify } from "@/lib/notify";
-import { tutorialOver } from "./tutorial-over";
 import {
   BALLOON_PRIMARY,
   BALLOON_SECONDARY,
@@ -24,11 +24,11 @@ import {
   useBalloonPlacement,
   type Placed,
 } from "./balloon-frame";
-import { acted, closeGuide, going, guideStage, putAway, resumeGuide, type GoingStage } from "./guide-state";
-import { PARTS, partSelector, stepsLeft, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
-import { RolesPicture } from "./RolesPicture";
+import { endGuide, going, guideStage, pauseGuide, putAway, resumeGuide, type GoingStage } from "./guide-state";
+import { useNextRow } from "./learn";
+import { achieved, PARTS, partSelector, showHome, stepsLeft, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
-import { StoryPicture } from "./StoryPicture";
+import { openCourse, useCourse } from "@/features/course/course-state";
 import { useGuide } from "./use-guide";
 
 export { bringInAt, frontPart, placeBalloon, roomUnder, seenPart };
@@ -36,17 +36,18 @@ export { bringInAt, frontPart, placeBalloon, roomUnder, seenPart };
 function GuideExitDialog({ guide, dismiss, returnFocus }: { guide: GuideDefinition; dismiss: () => void; returnFocus: () => void }) {
   const { t } = useTranslation("tree");
   const continueButton = useRef<HTMLButtonElement>(null);
-  // One the lists offer can be started again from there.
-  const canRestart = !!guide.offer;
+  // One the lists offer goes on from here when it is started there again.
+  const offered = !!guide.offer;
   const endTutorial = () => {
     const before = going(guideStage(guide).get());
     dismiss();
     if (!before) return;
-    closeGuide(guide);
-    tutorialOver(t, guide, { label: t("guide.reopen"), run: () => { resumeGuide(guide, before); notify.hide("guide-closed"); } });
+    pauseGuide(guide);
+    notify.info(offered ? t("guide.paused") : t("guide.over"), { id: "guide-closed", detail: offered ? t("guide.pausedDetail") : undefined,
+      action: { label: t("guide.reopen"), run: () => { resumeGuide(guide, before); notify.hide("guide-closed"); } } });
   };
   return <Dialog open onOpenChange={open => { if (!open) dismiss(); }}>
-    <DialogContent {...(canRestart ? {} : { "aria-describedby": undefined })}
+    <DialogContent {...(offered ? {} : { "aria-describedby": undefined })}
       onOpenAutoFocus={event => {
         event.preventDefault();
         continueButton.current?.focus();
@@ -56,11 +57,11 @@ function GuideExitDialog({ guide, dismiss, returnFocus }: { guide: GuideDefiniti
         event.preventDefault();
         returnFocus();
       }}>
-      <DialogHeading title={t("guide.confirmExitTitle")}
-        description={canRestart ? t("guide.confirmExitDescription") : undefined} />
+      <DialogHeading title={offered ? t("guide.confirmPauseTitle") : t("guide.confirmExitTitle")}
+        description={offered ? t("guide.confirmPauseDescription") : undefined} />
       <DialogBody>
         <DialogFooter className="mt-2 flex-wrap narrow:mt-2">
-          <Button variant="outline" onClick={endTutorial}>{t("guide.end")}</Button>
+          <Button variant="outline" onClick={endTutorial}>{offered ? t("guide.pause") : t("guide.end")}</Button>
           <DialogClose asChild><Button ref={continueButton}>{t("guide.continue")}</Button></DialogClose>
         </DialogFooter>
       </DialogBody>
@@ -80,9 +81,11 @@ export function GoingBalloon({ guide, stage }: { guide: GuideDefinition; stage: 
   const [shownStep, setShownStep] = useState<string | null>(null);
   const [restoreTick, setRestoreTick] = useState(0);
   const [confirmExit, setConfirmExit] = useState(false);
-  // The exit dialog puts the page aside, so what is on the screen is held as it was meanwhile.
-  const { entry, again, acknowledge, facts } = useGuide(guide, stage, reads, shownStep, confirmExit);
+  const reading = useCourse()?.reading === true;
+  // The exit dialog and a page of How to use put the app aside, so what is on the screen is held as it was meanwhile.
+  const { entry, again, acknowledge, facts, closed } = useGuide(guide, stage, reads, shownStep, confirmExit || reading);
   const dialog = useDialogStore((state) => state.dialog);
+  useEffect(() => { if (closed) showHome(); }, [closed]);
   const named = entry?.part ? partSelector(entry.part, facts.made) : null;
   // While settings (or another face) lie over the page, only what they hold is pointed at.
   const part = named && dialog && dialog.kind !== "input" ? `[data-settings-column] :is(${named})` : named;
@@ -160,32 +163,49 @@ function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }
   const leads = !!action && (!next || !!action.primary);
   // Read and put away, by "Got it" or by doing what the step offers: the guide goes on.
   const read = () => { putAway(guide, entry.id); };
+  const end = () => { endGuide(guide, entry, facts); entry.leave?.(); };
+  // Over with its last words, there is nothing left to put aside: the × ends it as Finish does.
+  const exit = entry.last ? t("guide.finishTour") : guide.offer ? t("guide.pause") : t("guide.close");
   return <BalloonSurface placed={placed}>
     {/* The × has a column of its own, so it keeps the top right corner beside words and pictures alike. */}
     <div className="flex items-start gap-1">
       <div className="min-w-0 flex-1">
-        {/* At Send, the picture stands over the buttons over the input: a press on it stops there, never reaching them. */}
-        {entry.roles && !again && <div className={cn(entry.part === "send" && "pointer-events-auto")}><RolesPicture lit={entry.roles} /></div>}
-        {entry.story && !again && <StoryPicture story={entry.story(t as TFunction)} />}
         {/* A little room between sentences, so a sentence's own second line reads as part of it; a lead bold as a whole
             stands a little further apart. */}
         <p ref={words} className="m-0 py-1.5 text-sm [&>span]:py-0.5 [&>span[data-bold]:first-child]:mb-1">
           <Sentences words={say} />
         </p>
-        {entry.picture && !again && <PhoneSwipePicture answer={entry.picture(facts)} />}
+        {entry.swipe && !again && <PhoneSwipePicture />}
       </div>
-      <BalloonClose data-guide-close aria-haspopup="dialog" aria-label={t("guide.close")} title={t("guide.close")}
-        onClick={event => { event.currentTarget.focus({ preventScroll: true }); onExit(); }} />
+      <BalloonClose data-guide-close aria-haspopup={entry.last ? undefined : "dialog"} aria-label={exit} title={exit}
+        onClick={event => { if (entry.last) return end(); event.currentTarget.focus({ preventScroll: true }); onExit(); }} />
     </div>
+    {entry.last && <Ending guide={guide} facts={facts} end={end} />}
     {/* Its buttons side by side at the right, the leading one last; one under the other where they do not fit beside each
         other. */}
     {(next || action) && <div className="mt-1.5 flex flex-wrap items-center justify-end gap-2 pr-1">
-      {entry.minutes && !again && <span data-guide-minutes className="me-auto text-xs text-raised/60">{t("guide.minutes", { minutes: entry.minutes })}</span>}
       {action && <Button variant={leads ? "primary" : "outline"} data-guide-action
         className={cn(leads ? BALLOON_PRIMARY : BALLOON_SECONDARY, action.primary && "order-last")}
-        onClick={() => { if (action.run(t as TFunction, facts) === false) return; read(); acted(guide); }}>{action.label(t as TFunction)}</Button>}
+        onClick={() => { if (action.run(t as TFunction, facts) === false) return; read(); }}>{action.label(t as TFunction)}</Button>}
       {next && <Button variant={action?.primary ? "outline" : "primary"} data-guide-next className={action?.primary ? BALLOON_SECONDARY : BALLOON_PRIMARY}
         onClick={() => { read(); entry.leave?.(); }}>{entry.nextLabel?.(t as TFunction) ?? t("guide.next")}</Button>}
     </div>}
   </BalloonSurface>;
+}
+
+/** Under a guide's last words: that it is cleared, the next one there is, and the buttons that end this one here or go on to that. */
+function Ending({ guide, facts, end }: { guide: GuideDefinition; facts: GuideFacts; end: () => void }) {
+  const { t } = useTranslation(["tree", "chrome"]);
+  const next = useNextRow(guide.id);
+  const cleared = achieved(guide, facts);
+  return <div data-guide-ending className="mt-1 pr-2 text-sm">
+    {(cleared || next) && <div className="flex flex-col gap-1 border-t border-raised/25 pt-2">
+      {cleared && <span data-guide-cleared className="flex items-center gap-1.5 font-semibold"><Icon name="check" className="size-4" />{t("chrome:howItWorks.done")}</span>}
+      {next && <span className="text-raised/75"><Sentences words={t("guide.nextUp", { level: t(`chrome:howItWorks.level.${next.level}`), title: next.title })} /></span>}
+    </div>}
+    <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
+      <Button variant="outline" data-guide-end className={next ? BALLOON_SECONDARY : BALLOON_PRIMARY} onClick={end}>{t("guide.finishTour")}</Button>
+      {next && <Button variant="primary" data-guide-on className={BALLOON_PRIMARY} onClick={() => { end(); openCourse(next.key); }}>{t("guide.goOn")}</Button>}
+    </div>
+  </div>;
 }

@@ -151,7 +151,7 @@ test('coordinator media share Task byte ranges, keep sent bytes immutable, and r
     assert.equal(first.headers.get('accept-ranges'), 'bytes');
     assert.equal(first.headers.get('content-range'), `bytes 0-3/${bytes.length}`);
     assert.equal(first.headers.get('content-length'), '4');
-    assert.equal(first.headers.get('content-security-policy'), "sandbox; default-src 'none'");
+    assert.equal(first.headers.get('content-security-policy'), "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:");
     assert.deepEqual(Buffer.from(await first.arrayBuffer()), bytes.subarray(0, 4));
     // A tab cannot play from the sandboxed address; the screen's link to the original saves it under its name.
     const original = new URL(file); original.searchParams.set('download', '1');

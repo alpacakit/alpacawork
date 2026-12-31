@@ -181,10 +181,13 @@ test('an opened check lists only the results the checklist counted, so its lates
   assert.deepEqual(history.verdicts.map(v => [v.kind, v.note]), [['ng', 'First reviewer: broken']]);
   const ng = history.verdicts[0]!.seq;
   assert.deepEqual(history.now, { status: 'ng', verdict: ng });
+  assert.equal(history.through, ng, 'read up to the last event that counted, not the late OK');
   // A reopened item has no standing result, so the opened check must not present the old NG as its state; opened at
   // an earlier point (a past turn's row), it shows the item as it stood then, before any result included.
   writeChecklist(flow.root, reviewer.id, { kind: 'reopen', input: { item: 'C1' } }, actor, caller, randomUUID());
-  assert.deepEqual(readCheckItemHistory(store, human, reviewer.id, 'C1').now, { status: 'unchecked', verdict: null });
+  const reopened = readCheckItemHistory(store, human, reviewer.id, 'C1');
+  assert.deepEqual(reopened.now, { status: 'unchecked', verdict: null });
+  assert.ok(reopened.through > ng);
   assert.deepEqual(readCheckItemHistory(store, human, reviewer.id, 'C1', ng).asOf, { status: 'ng', verdict: ng });
   assert.deepEqual(readCheckItemHistory(store, human, reviewer.id, 'C1', ng - 1).asOf, { status: 'unchecked', verdict: null });
 });

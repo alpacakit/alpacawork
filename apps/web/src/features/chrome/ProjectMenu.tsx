@@ -19,7 +19,7 @@ import { inboxTip } from "@/features/inbox/ui/tooltip";
 import { UpdateMark } from "@/features/update/UpdateView";
 import { HEADER_CONTROL_H, HEADER_SPECS } from "./header-layout";
 import { moveMenuFocus } from "@/components/ui/menu-move";
-import { commandKey } from "./shortcut-label";
+import { MenuKey, shortcutLabel } from "./shortcut-label";
 import { usePresenceActivity } from "@/data/presence";
 import { countUse } from "@/features/telemetry/count";
 import { openSearchAndFocus } from "./search-ref";
@@ -40,7 +40,7 @@ type ProjectCounts = WorkspaceInfo["projects"][number]["counts"];
 const COUNT_MARKS = [["turn", "bg-turn", "text-turn"], ["running", "bg-working", "text-working"]] as const;
 
 /**
- * The numbers that ask for the reader, in the list's colours: orange Your turn (the user's turns not held), blue Working;
+ * The numbers that ask for the reader, in the list's colours: orange Your turn (the user's turns not held), teal Working;
  * none when zero.
  */
 export function CountMarks({ counts, className }: { counts: ProjectCounts; className?: string }) {
@@ -146,7 +146,7 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef, display }
             // On the icon's upper shoulder, opposite the inbox count's corner; the update mark sharing that shoulder
             // moves it to the lower one, so both stay whole and apart.
             <i data-turn-elsewhere aria-hidden="true"
-              className="absolute -top-px -end-0.5 z-1 size-(--project-dot-size) rounded-full bg-changed ring-2 ring-surface [[data-update-mark]~&]:top-auto [[data-update-mark]~&]:-bottom-px" />
+              className="absolute -top-px -end-0.5 z-1 size-(--project-dot-size) rounded-full bg-new ring-2 ring-surface [[data-update-mark]~&]:top-auto [[data-update-mark]~&]:-bottom-px" />
           )}
         </span>
         {kind === "single" && activeMark && (
@@ -178,7 +178,7 @@ function DesktopMenu({ open, setOpen, trigger }: { open: boolean; setOpen: (open
   const close = () => setOpen(false);
   const { rows, popups } = useMenuUtilities({ present, triggerRef: trigger, close,
     search: () => { countUse("search"); openSearchAndFocus(close, "tasks"); },
-    searchLabel: t("toolbar.searchLabel"), searchKey: `${commandKey()}K` });
+    searchLabel: t("toolbar.searchLabel") });
   return <>
     {open && <Popup open onOpenChange={setOpen} label={t("projects.menu")} pad="groups" className="w-80" anchorRef={trigger}>
       <div role="menu" aria-label={t("projects.menu")} onKeyDown={moveMenuFocus}>
@@ -202,7 +202,6 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
   const all = useAllProjectCounts();
   const unread = useUnreadWaiting();
   const marks = useProjectMarks();
-  const key = commandKey();
   const multi = projects.length > 1;
   // Projects of one name are told apart by their IDs; any other's ID is in its tooltip.
   const sameName = (id: string, title: string) => projects.some((other) => other.id !== id && other.title === title);
@@ -233,8 +232,8 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
       </span>
       <span className="flex flex-none items-center gap-2 text-sm font-normal tabular-nums">
         <CountMarks counts={count} />
-        {waiting > 0 && <span data-count="unread" title={tt("home.unreadCount", { count: waiting })} className="flex items-center gap-1 text-changed">
-          <i aria-hidden="true" className="size-1.5 rounded-full bg-changed" /><span className="cap-box">{waiting}</span></span>}
+        {waiting > 0 && <span data-count="unread" title={tt("home.unreadCount", { count: waiting })} className="flex items-center gap-1 text-new">
+          <i aria-hidden="true" className="size-1.5 rounded-full bg-new" /><span className="cap-box">{waiting}</span></span>}
       </span>
     </>;
     const itemBtn = (trailing?: ReactNode) => (
@@ -258,7 +257,7 @@ export function ProjectChoices({ onDone, focusBack }: { onDone: () => void; focu
         </span>
       </> : itemBtn(multi && (
         <span className={trailingSlot}>
-          {shortcut <= 9 && <kbd className="pe-1 font-sans text-xs font-normal text-soft narrow:hidden">{`${key}${shortcut}`}</kbd>}
+          {shortcut <= 9 && <MenuKey className="pe-1">{shortcutLabel(shortcut)}</MenuKey>}
         </span>
       ))}
     </div>;

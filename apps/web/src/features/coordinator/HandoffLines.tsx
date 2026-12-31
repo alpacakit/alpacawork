@@ -14,7 +14,7 @@ import { hasSnapshot, slipKey, toldSlip, type Handoff } from "./handoff";
 
 /*
  * Hallmark · component: where a message's words went, from the first it sends while at work until long after its answer
- * (folded: under its first line) · states: at work (the plane in the working colour, gliding until the answer comes) ·
+ * (folded: under its first line) · states: at work (the plane in the accent, gliding until the answer comes) ·
  * handed (filled, opens when there is a receipt to read) · refused (to be sent again, in the turn's colour;
  * quiet once a later message reached that Task) · none. Every state is a slip, so none of them reads as one more line of
  * the answer: a handed one is filled, one that reached no Task is only outlined, in a line of the screen's own (no
@@ -64,7 +64,7 @@ export function HandoffLines({ handoff, live = false, apart = false, ref }: { ha
 
 // Glide the box while a message is being delivered. Chromium restyles every frame on an SVG.
 function Plane({ live = false }: { live?: boolean }) {
-  return <span className={cn("flex-none transition-colors", live && "text-working motion-safe:animate-plane-glide")}>
+  return <span className={cn("flex-none transition-colors", live && "text-accent motion-safe:animate-plane-glide")}>
     <Icon name="plane" className={cn(MARK, "block")} />
   </span>;
 }

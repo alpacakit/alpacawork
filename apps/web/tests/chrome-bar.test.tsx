@@ -111,7 +111,7 @@ test.each([false, true])("result arrows follow adjacent rows and leave boundarie
 
 function Shortcuts() { useGlobalShortcuts(); return null; }
 
-test("⌘, and Ctrl+, open the settings from an input, keep them as they are, and replace another dialog", async () => {
+test("⌘, and Ctrl+, open the settings on General from an input, keep them as they are, and replace another dialog", async () => {
   vi.useFakeTimers();
   try {
     useDialogStore.setState(useDialogStore.getInitialState());
@@ -119,9 +119,10 @@ test("⌘, and Ctrl+, open the settings from an input, keep them as they are, an
     const field = screen.getByTestId("field");
     field.focus();
     for (const press of [{ metaKey: true }, { ctrlKey: true }]) {
-      useDialogStore.setState({ dialog: null, settingsTab: "notifications" });
+      // Whatever tab was read last, the settings start from the first.
+      act(() => { useDialogStore.getState().open("settings", { tab: "notifications" }); useDialogStore.getState().close(); });
       expect(fireEvent.keyDown(field, { key: ",", ...press })).toBe(false);
-      expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "notifications" });
+      expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "general" });
     }
     // Already open on a tab of its own, the press leaves it there.
     useDialogStore.setState({ dialog: { kind: "settings", tab: "projects", request: 3 } });
@@ -132,7 +133,7 @@ test("⌘, and Ctrl+, open the settings from an input, keep them as they are, an
     fireEvent.keyDown(document, { key: ",", ctrlKey: true });
     expect(useDialogStore.getState().dialog).toBeNull();
     await act(async () => { await vi.runAllTimersAsync(); });
-    expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "notifications" });
+    expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "general" });
     // A comma alone, with Shift or Option, or while an IME is composing, is left to the page.
     for (const press of [{}, { metaKey: true, shiftKey: true }, { ctrlKey: true, altKey: true }, { metaKey: true, isComposing: true }]) {
       useDialogStore.setState({ dialog: null });

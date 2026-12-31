@@ -559,7 +559,7 @@ describe('serve', () => {
     assert.equal((await raw(base, '/api/workspace/live', { Host: `127.0.0.1:${new URL(base).port}`, Origin: base })).status, 200);
     assert.equal((await raw(base, '/api/workspace/live', { Host: `127.0.0.1:${new URL(base).port}`, Origin: 'https://alpacawork.example.ts.net:8443' })).status, 403);
     // The PWA files are served, with the manifest allowed by CSP.
-    for (const [path, type] of [['/manifest.webmanifest', 'application/manifest+json'], ['/sw.js', 'text/javascript'], ['/icons/icon-192-2c.png', 'image/png']]) {
+    for (const [path, type] of [['/manifest.webmanifest', 'application/manifest+json'], ['/sw.js', 'text/javascript'], ['/icons/icon-192-x2.png', 'image/png']]) {
       const response = await raw(base, path, pub);
       assert.equal(response.status, 200, path);
       assert.ok(String(response.headers['content-type']).startsWith(type!), path);

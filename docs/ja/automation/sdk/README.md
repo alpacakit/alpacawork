@@ -157,7 +157,7 @@ if (updated.lastRun !== null) {
 
 #### 使う AI を指定する
 
-`createAndRequest` で `ai` を省略すると設定画面の「タスク実行用 AI」の並びが使われます。明示するときは `ai` を足します。`agent` には設定画面や `config.yaml` に登録してある AI の名前を書きます。登録が無い名前は `Unknown agent` で失敗します。
+`createAndRequest` で `ai` を省略すると設定画面の「責任者・作業者のデフォルト」の並びが使われます。明示するときは `ai` を足します。`agent` には設定画面や `config.yaml` に登録してある AI の名前を書きます。登録が無い名前は `Unknown agent` で失敗します。
 
 ```ts
 const { taskId } = await aw.tasks.createAndRequest({

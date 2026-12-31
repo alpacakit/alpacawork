@@ -6,9 +6,8 @@ import { FieldError, FieldHint } from "@/components/ui/field";
 import { Icon } from "@/components/ui/icon";
 import { Textarea } from "@/components/ui/textarea";
 import type { PolicyNotSaved } from "@/data/policies";
-import { openChangeHistory } from "@/features/change-history/open";
-import { changeHistoryPlace } from "@/features/change-history/place";
 import { SavedElsewhere } from "@/features/forms/SavedElsewhere";
+import { openChanges } from "@/features/inbox/state";
 
 /** Why a policy's last save was not made: serve's words for a refusal, or what `PolicyNotSaved` found. */
 export type PolicyProblem = string | PolicyNotSaved;
@@ -27,7 +26,7 @@ export function PolicyEditor({ id, project, length, problem, onTakeSaved, ...fie
     <Textarea id={id} dir="auto" aria-invalid={!!problem} aria-describedby={problem ? policyProblemId(id) : length === null ? undefined : `${id}-count`} className="min-h-32 whitespace-pre-wrap [field-sizing:content]" {...field} />
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
       {length !== null && <Button type="button" variant="ref" data-policy-change-history={policyKey(project)} className="gap-1.5 text-sm narrow:min-h-11"
-        onClick={() => openChangeHistory(changeHistoryPlace({ kind: "policy", target: policyKey(project) }))}>
+        onClick={() => openChanges({ kind: "policy", target: policyKey(project) })}>
         <Icon name="changeHistory" className="size-3.5" />
         <span>{t("changes:openItemHistory")}</span>
       </Button>}

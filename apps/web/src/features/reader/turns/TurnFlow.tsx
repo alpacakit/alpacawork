@@ -180,7 +180,7 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, projection
   if (!projection.hasTimeline) return null;
   const order = orders && <Button variant="quiet" size="note" data-flow-order onClick={() => { hold(); setShowAllFor(null); onOldFirstChange(!oldFirst); }}
     aria-label={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")} title={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")}
-    className={cn(HEAD_PRESS, hasSeatList && activeSeat && FOLDED_ORDER, oldFirst && "bg-tint font-semibold text-ink")}>
+    className={cn(HEAD_PRESS, hasSeatList && activeSeat && FOLDED_ORDER, oldFirst && "bg-tint font-semibold text-ink hover:bg-tint active:bg-tint-strong")}>
     <span className={hasSeatList && activeSeat ? "@max-[430px]:hidden" : undefined}>{t(oldFirst ? "turns.order.old" : "turns.order.new")}</span><Icon name="swap" className="size-3.5 flex-none rotate-90" />
   </Button>;
   const jobsToggle = showJobsToggle && <Button variant="quiet" size="note" data-flow-jobs-toggle aria-pressed={jobsOnly} onClick={toggleJobs}
@@ -290,7 +290,7 @@ function LaneMarks({ columns, narrow, focus, setAttention, interactive, selected
         onPointerLeave={narrow ? undefined : () => setAttention(null)}>
         {inner}
       </span>;
-      return <button key={seat.key} type="button" className="flow-seat row-lit absolute text-micro active:[--row-ground:var(--press)] aria-pressed:[--row-ground:var(--tint)] data-lane-matched:[--row-ground:var(--tint)]" style={at} data-lane-mark-of={seat.key} data-live={!!since || undefined}
+      return <button key={seat.key} type="button" className="flow-seat row-lit row-apart absolute text-micro active:[--row-ground:var(--press)] aria-pressed:[--row-ground:var(--tint)] data-lane-matched:[--row-ground:var(--tint)]" style={at} data-lane-mark-of={seat.key} data-live={!!since || undefined}
         data-lane-matched={matched || undefined} aria-pressed={picked} aria-label={t(picked ? "turns.filter.clearParticipant" : "turns.filter.byParticipant", { name: label })} title={description}
         onClick={() => onChoose(picked ? null : seat.key)}
         onPointerEnter={event => { if (event.pointerType !== "touch") setAttention({ seat: seat.key }); }}

@@ -1,4 +1,4 @@
-import { openAutomationBeside, openChangesBeside } from "@/features/inbox/state";
+import { openAutomationBeside, openChanges } from "@/features/inbox/state";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
 import type { SlipChange } from "./handoff";
 
@@ -10,12 +10,12 @@ export function changeLink(change: SlipChange) {
     if (change.kind === "automation" && change.seq === null && !change.deleted) {
       return { label: "detail.openAutomation", open: () => openAutomationBeside(id) } as const;
     }
-    return { label: past, open: () => openChangesBeside({ kind, target: id, seq: change.seq ?? undefined }) } as const;
+    return { label: past, open: () => openChanges({ kind, target: id, seq: change.seq ?? undefined }) } as const;
   }
 
   const settings = "ui:coordinatorCard.handoff.openSettings";
   const { area, project } = change;
-  if (area === "exclusions") return { label: past, open: () => openChangesBeside({ settings: "exclusions" }) } as const;
+  if (area === "exclusions") return { label: past, open: () => openChanges({ settings: "exclusions" }) } as const;
   if (project && (area === "notifications" || area === "behavior")) {
     return { label: settings, open: () => useDialogStore.getState().openProject(project, area) } as const;
   }

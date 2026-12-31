@@ -1,4 +1,5 @@
-import type { HistoryEntry, HistoryRestoreInput, HistoryRestorePlan } from "@alpacawork/contract";
+import { modelRuleKeySchema, type ChangeHistoryKind, type HistoryEntry, type HistoryRestoreInput, type HistoryRestorePlan } from "@alpacawork/contract";
+import type { TFunction } from "i18next";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -11,12 +12,13 @@ import { ITEM_LABEL } from "@/components/ui/summary-grid";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Tag } from "@/components/ui/tag";
 import { ChangeReasonField, changeReasonText } from "@/components/settings/ChangeReasonField";
-import { errorText } from "@/data/client";
-import { useWriteDisabled } from "@/data/queries";
+import { ApiError, errorText } from "@/data/client";
+import { useSendDisabled } from "@/data/send-wait";
 import { formatLogTime } from "@/domain/time";
 import { automationAddress } from "@/domain/viewer-target";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
+import { parseModelSaveRefusal } from "@/features/panels/model-draft";
 import { FieldDiffList } from "./FieldDiffList";
 import { useProjectNames, useRestoreApply, useRestorePlan } from "./data";
 import {
@@ -26,12 +28,13 @@ import {
   projectsNow,
   refsBesideTitle,
   restoreItemEffect,
-  targetOpenIcon,
+  KIND_ICON,
   undoBlocked,
   valuesBesideTitle,
 } from "./format";
 import { isRestoreConflict, linesAcrossDays } from "./grouping";
 import { GitRefName } from "./LineRow";
+import { ModelRestoreFailure } from "./ModelRestoreFailure";
 
 type PlanItem = HistoryRestorePlan["items"][number];
 
@@ -57,7 +60,7 @@ export function RestoreDrawer({
   const open = request !== null;
   const planQuery = useRestorePlan(request);
   const apply = useRestoreApply();
-  const writeDisabled = useWriteDisabled();
+  const writeDisabled = useSendDisabled();
   const projectNames = useProjectNames();
 
   const [selectedSeqs, setSelectedSeqs] = useState<Set<number>>(() => new Set());
@@ -143,6 +146,12 @@ export function RestoreDrawer({
     );
   };
 
+  const [sent, ...others] = apply.variables?.items ?? [];
+  const only = sent && !others.length ? allItems.find((item) => item.entry.seq === sent.seq)?.entry.target : undefined;
+  const refusal = apply.error instanceof ApiError
+    ? parseModelSaveRefusal(apply.error.detail, only?.kind === "model-rule" ? modelRuleKeySchema.parse(JSON.parse(only.id)) : undefined)
+    : undefined;
+
   const heading =
     request.mode === "point" ? t("restore.titlePoint") : t("restore.titleUndo");
   const subtitle = anchorEntry
@@ -164,7 +173,7 @@ export function RestoreDrawer({
   );
 
   return (
-    <Drawer open onOpenChange={(next) => { if (!next && !apply.isPending) onClose(); }}>
+    <Drawer open sending={apply.isPending} onOpenChange={(next) => { if (!next) onClose(); }}>
       <DrawerContent side="end" data-change-restore-drawer>
         <header className="flex flex-none items-start justify-between gap-2 border-b border-line px-pane pt-4 pb-3">
           <div className="flex min-w-0 flex-1 flex-col gap-1">
@@ -188,7 +197,10 @@ export function RestoreDrawer({
             />
           )}
 
-          {apply.isError && !conflictNotice && (
+          {apply.isError && !conflictNotice && (refusal ? (
+            <ModelRestoreFailure refusal={refusal} scope={anchorEntry?.project ?? null} title={t("restore.applyFailed")}
+              onLeave={onClose} onOpenView={onOpenView} />
+          ) : (
             <Message
               data-change-restore-error
               tone="error"
@@ -196,7 +208,7 @@ export function RestoreDrawer({
               title={t("restore.applyFailed")}
               description={errorText(apply.error)}
             />
-          )}
+          ))}
 
           {writeDisabled && (
             <Message
@@ -335,6 +347,16 @@ function GitRefLink({ entry, children }: { entry: HistoryEntry; children: ReactN
     ? <a href={entry.target.id} target="_blank" rel="noreferrer" className="inline-link touch-target">{children}</a> : <span>{children}</span>;
 }
 
+/** What undoing the creation of a thing takes away; null for a kind a restore never removes. */
+function removalNote(t: TFunction<"changes">, kind: ChangeHistoryKind): string | null {
+  switch (kind) {
+    case "check": return t("restore.effect.removeCheck");
+    case "automation": return t("restore.effect.removeAutomation");
+    case "model-rule": return t("restore.effect.removeModelRule");
+    case "policy": case "automation-approval": case "skill": case "file": case "git": return null;
+  }
+}
+
 function RestoreItemRow({
   item,
   checked,
@@ -365,9 +387,7 @@ function RestoreItemRow({
 
   const effectDescription =
     effect === "remove"
-      ? item.entry.target.kind === "automation"
-        ? t("restore.effect.removeAutomation")
-        : t("restore.effect.removeCheck")
+      ? removalNote(t, item.entry.target.kind)
       : effect === "clear-policy"
         ? t("restore.effect.clearPolicy")
         : effect === "recreate"
@@ -412,7 +432,7 @@ function RestoreItemRow({
 
             <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-muted">
               <span>{kindLabel(t, item.entry.target.kind)}</span>
-              <span className="font-mono tabular-nums">{item.entry.target.id}</span>
+              {item.entry.target.kind !== "model-rule" && <span className="font-mono tabular-nums">{item.entry.target.id}</span>}
               <span className="tabular-nums">
                 {formatLogTime(new Date(item.entry.at).toISOString(), i18n.language)}
               </span>
@@ -461,7 +481,7 @@ function RestoreItemRow({
               className="self-start"
               onClick={() => onOpenAutomation(item.entry)}
             >
-              <Icon name={targetOpenIcon("automation")} className="size-3.5 flex-none" />
+              <Icon name={KIND_ICON.automation} className="size-3.5 flex-none" />
               {t("detail.openAutomation")}
             </Button>
           )}

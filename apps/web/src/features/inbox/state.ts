@@ -5,10 +5,10 @@ import { useSurfaceReveal } from "@/components/ui/preserved-surface";
 import { fileOpening } from "@/domain/task-files";
 import { deliverableViewOf, viewerAddress, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
 import { openAnalysis } from "@/features/analysis/open";
-import { automationResults, type AutomationView } from "@/features/automations/place";
-import { leaveCalendarAt, openAutomation, showAutomationsTab, type SoughtRun } from "@/features/automations/open";
+import { automationListAddress, automationResults, type AutomationView } from "@/features/automations/place";
+import { leaveCalendarAt, openAutomation, placeLeft, showAutomationsFace, showAutomationsTab, type SoughtRun } from "@/features/automations/open";
 import { openChangeHistory } from "@/features/change-history/open";
-import { changeListAddress, type ChangeHistoryPlace } from "@/features/change-history/place";
+import { changeHistoryAddress, changeListAddress, isPartOfHistory, type ChangeHistoryPlace } from "@/features/change-history/place";
 import { CHANGES_TAB, groupTabPlace, updateTabFilters, type ChangesContent } from "@/features/change-history/tab-places";
 import { dismissSearch } from "@/features/chrome/search-ref";
 import { foldConversation } from "@/features/coordinator/coordinator";
@@ -198,7 +198,7 @@ export function openInboxFile(taskId: string, path: string) {
 
 export function openReaderFile(taskId: string, path: string, { sourcePane, maximize }: { sourcePane?: ReaderPane; maximize?: boolean } = {}) {
   // A project's file belongs to no task to open it in.
-  if (ofProject(taskId)) return openViewBeside(viewerAddress(taskId, path));
+  if (ofProject(taskId)) return openAsTab(viewerAddress(taskId, path));
   const reader = useViewStore.getState();
   const onTaskFace = faceOf(reader) === "use";
   if (!isNarrow() && (!onTaskFace || (reader.reader.open && reader.selected === taskId))) {
@@ -339,41 +339,21 @@ export function closeOpenedChange(taskId: string, content: ChangesContent) {
   else changeDeskTab(taskId, ref, { seq: undefined });
 }
 
-/** Opens what a change or a run points at as a tab of the task. */
-export function openInboxView(taskId: string, view: string) {
-  const tab = tabFromView(taskId, "task", view, undefined, isNarrow() ? "phone" : "desk");
-  if (tab) openItem(taskId, tab);
-}
-
 /** The task whose own tabs what is opened now joins: the one read, where its tabs are on screen rather than a face's. */
 function hostTask() {
   const state = useViewStore.getState();
   return isNarrow() || faceOf(state) === "use" ? storedReaderTask(state) : null;
 }
 
-/** Opens what an address names as a tab of its own, beside what is on screen: the task read, or else the face. */
-export function openViewBeside(view: string) {
+/** Opens what an address names as a tab of its own, of the task read or else of the face: where it stands is its kind's (`placeFor`). */
+export function openAsTab(view: string) {
   const task = hostTask();
-  if (task) openInboxView(task, view);
-  else if (besideTab(view)) openBeside(view);
-}
-
-/** Opens the change history at a place beside what is on screen; on its own face it is that face, brought forward. */
-export function openChangesBeside(place: ChangeHistoryPlace) {
-  leaveSettingsFace(() => {
-    const task = hostTask(), state = useViewStore.getState();
-    // Opening a tab from the task list can put the history face behind it.
-    if (!task && state.changes && besideTab(state.beside)?.kind !== "change-list") {
-      return openChangeHistory(place.settings ? { ...state.changes, ...place } : place);
-    }
-    // Settings sit over the existing list, including a tab covered by another one.
-    if (place.settings) {
-      const desk = task ?? faceOf(state);
-      const tab = isNarrow() ? openedPhoneTab(desk, "change-list") : openedDeskTab(desk, "change-list")?.ref;
-      if (tab?.kind === "change-list") place = { ...tab.changes, ...place };
-    }
-    openViewBeside(changeListAddress(place));
-  });
+  if (!task) {
+    if (besideTab(view)) openBeside(view);
+    return;
+  }
+  const tab = tabFromView(task, "task", view, undefined, isNarrow() ? "phone" : "desk");
+  if (tab) openItem(task, tab);
 }
 
 /** Opens an automation beside what is on screen: as a tab of the task read, or else in the reader's window. */
@@ -381,6 +361,47 @@ export function openAutomationBeside(id: string, { view = automationResults, ...
   const task = hostTask();
   if (task) openInboxAutomationRun(task, id, view, options);
   else openAutomation(id, view);
+}
+
+/**
+ * The desk a list of the whole app joins as a tab: of the task read, or of the face shown, unless that face is the list
+ * itself. None on a phone and where nothing is read, where the list has its face.
+ */
+function deskForList(own: "automations" | "changes") {
+  if (isNarrow()) return null;
+  const face = faceOf(useViewStore.getState());
+  return hostTask() ?? (face === "use" || face === own ? null : face);
+}
+
+/** Opens the automations where they already stand open, else where they were last left. */
+export function openAutomations() {
+  leaveSettingsFace(() => {
+    const desk = deskForList("automations"), open = desk && openedDeskTab(desk, "automation-list");
+    if (!desk) showAutomationsFace();
+    else if (open) activateDeskTab(desk, open);
+    else openAsTab(automationListAddress({ automations: placeLeft() }));
+  });
+}
+
+/**
+ * Opens the change history at `place`: a part of it (an item's changes, a day's) beside what is read, or all of it where
+ * the automations would open. The face shows either where it is on screen or nothing is read.
+ */
+export function openChanges(place: ChangeHistoryPlace) {
+  leaveSettingsFace(() => {
+    const state = useViewStore.getState(), task = hostTask(), onFace = !task && state.changes;
+    // Settings sit over the list as it stands, in a tab covered by another one too.
+    if (place.settings) {
+      const desk = task ?? faceOf(state), standing = (kind: "change-list" | "change-history") => {
+        const tab = isNarrow() ? openedPhoneTab(desk, kind) : openedDeskTab(desk, kind)?.ref;
+        return tab?.kind === kind ? tab.changes : undefined;
+      };
+      place = { ...onFace || (standing("change-list") ?? standing("change-history")), ...place };
+    }
+    const part = isPartOfHistory(place), nothingRead = !task && faceOf(state) === "use" && !state.automation;
+    if (part ? onFace || nothingRead : !deskForList("changes")) openChangeHistory(place);
+    else openAsTab(part ? changeListAddress(place) : changeHistoryAddress(place));
+  });
 }
 
 /** Shows the automations' calendar beside what is on screen: as a tab of the task read, or else on the automations face, before what is open there. Left as it was unless a run is sought. */

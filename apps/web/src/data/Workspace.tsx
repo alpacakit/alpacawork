@@ -1,12 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { useShallow } from "zustand/react/shallow";
-import { indexPeople } from "@/domain/people";
 import { useWorkspace } from "./feed";
 import { useReadError } from "./queries";
-import { createWorkspaceStore, publishWorkspace, WorkspaceContext, type WorkspaceData, type WorkspaceStore } from "./workspace-store";
-import { mapWorkspace } from "./map";
+import { WorkspaceContext } from "./workspace-store";
+import { createWorkspaceProjection } from "./workspace-projection";
 import { receiveServerFacts, useReadStore } from "../state/read-store";
 import { usePersonalSettings } from "./personal-settings";
 import { readState, resources } from "./resources";
@@ -30,13 +28,14 @@ export function Workspace({ children }: { children: ReactNode }) {
   const { t } = useTranslation("panels");
   const feed = useWorkspace();
   const server = useServerReadFacts();
-  const { index, restoredAt } = useDisplayReadFacts();
+  const { index } = useDisplayReadFacts();
+  const [projection] = useState(() => createWorkspaceProjection(client));
+  const data = useSyncExternalStore(projection.subscribe, projection.current);
   useEffect(() => {
     if (index) useReadStore.getState().bind(index.root);
     if (server) receiveServerFacts(server);
   }, [index?.root, server]);
-  // Only what the projection reads, so a periodic reload that finds nothing new does not redraw the workbench.
-  const baseline = useReadStore(useShallow(({ root, status, checkpoint, reads }) => ({ root, status, checkpoint, reads })));
+  const readStatus = useReadStore((state) => state.status);
   const root = feed.data?.root ?? null;
   const personStatus = usePersonalSettings((state) => state.status);
   const personError = usePersonalSettings((state) => state.loadError);
@@ -53,42 +52,17 @@ export function Workspace({ children }: { children: ReactNode }) {
   const coordinator = feed.data?.person.coordinator;
   useEffect(() => { if (root) useConversation.setState({ root, wanted: false }); }, [root]);
   useEffect(() => { if (root) useConversation.getState().follow(); }, [root, feed.data?.generation, coordinator?.id, coordinator?.revision]);
-  const previousPeople = useRef<ReturnType<typeof indexPeople> | null>(null);
-  const rows = index?.tasks, placements = index?.placements, runs = index?.runs;
-  const people = useMemo(() => {
-    if (!rows || !placements || !runs) return null;
-    return previousPeople.current = indexPeople({ tasks: rows, placements, runs }, previousPeople.current ?? undefined);
-  }, [rows, placements, runs]);
-  // Without the server's current facts, what was known to be read stays so.
-  const readIds = useRef<WorkspaceData['readIds'] | null>(null);
-  const staleIds = index?.staleIds, indexRoot = index?.root, serverRows = server?.tasks;
-  const { checkpoint, reads } = baseline;
-  const mapped = useMemo(() => {
-    if (!rows || !staleIds || !checkpoint || baseline.root !== indexRoot || personStatus !== "ready") return null;
-    const mapped = mapWorkspace({ tasks: rows, staleIds }, { checkpoint, reads }, serverRows && { tasks: serverRows });
-    if (serverRows || !readIds.current) readIds.current = mapped.readIds;
-    return { ...mapped, readIds: readIds.current };
-  }, [rows, staleIds, indexRoot, serverRows, baseline.root, checkpoint, reads, personStatus]);
-  const data = useMemo(() => {
-    if (!index || !people || !mapped || !checkpoint) return null;
-    return { ...mapped,
-      people, drawing: { root: index.root, restoredAt },
-      finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`,
-      info: { root: index.root, rev: index.rev, writable: index.writable, migrationVerify: index.migrationVerify, errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles, attachmentBytes: index.attachmentBytes,
-        projects: index.projects, presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork,
-        counts: index.counts, home: index.home, checkpointAt: checkpoint.at, automationsVersion: index.automationsVersion, scopedSettingsRevisions: index.scopedSettingsRevisions, policyRevisions: index.policyRevisions } };
-  }, [index, restoredAt, mapped, checkpoint, people]);
   // What the screen cannot be drawn without, not read at first: the whole screen says so.
   // An update whose switch has not ended holds the workspace: nothing else is read until it goes on, so its line (and
   // the one press it offers) is shown here, the only place left; with no update under way the line is empty.
-  const failed = personStatus === "error" || baseline.status === "error";
+  const failed = personStatus === "error" || readStatus === "error";
   // Refused because an update's switch holds the workspace: the page is that update's, whether or not its status has
   // been read yet (the serve may be restarting in the switch), and whether or not earlier reads are still shown.
   const refused = { person: heldByRelease(personError), reads: heldByRelease(noticeError) };
   const held = refused.person || refused.reads;
   // Why the page cannot be drawn, by its one way back: serve is another version (the page is opened again), serve does
   // not answer yet (it is asked again until it does), or a failure the person may retry.
-  const failures = [personStatus === "error" ? personError : undefined, baseline.status === "error" ? noticeError : undefined]
+  const failures = [personStatus === "error" ? personError : undefined, readStatus === "error" ? noticeError : undefined]
     .filter((error) => error !== undefined);
   const stop: Stop = failures.some(fromOtherVersion) ? "version" : failures.length && failures.every(unreachable) ? "unreachable" : "failed";
   const waiting = held || failed && stop === "unreachable";
@@ -96,7 +70,7 @@ export function Workspace({ children }: { children: ReactNode }) {
   /** What keeps this page up, or was refused for the update, read again: the person's settings and the reads. */
   const retryReads = () => {
     if (root && (personStatus === "error" || refused.person)) void loadPerson(root);
-    if (baseline.status === "error") void useReadStore.getState().reload();
+    if (readStatus === "error") void useReadStore.getState().reload();
     else if (refused.reads) void readState(client, noticeKey).retry?.().catch(() => {});
   };
   // After a hold: once the switch ended with what it refused still failing, that is read again by itself, once; once
@@ -126,12 +100,12 @@ export function Workspace({ children }: { children: ReactNode }) {
     const timer = setInterval(() => latestRetry.current(), HELD_RETRY_MS);
     return () => clearInterval(timer);
   }, [waiting]);
-  const displayed = useRef<WorkspaceData | null>(null);
+  const displayed = useRef<string | null>(null);
   const keepDuringUpdate = held || !data && needsUpdateRecovery
     || failed && (stop === "version" || stop === "unreachable" && (needsUpdateRecovery || afterHold.current !== "none"));
-  const retained = keepDuringUpdate && (!root || root === displayed.current?.info.root) ? displayed.current : null;
+  const retained = keepDuringUpdate && !!displayed.current && (!root || root === displayed.current);
   useLayoutEffect(() => {
-    if (!held && !failed && data) displayed.current = data;
+    if (!held && !failed && data) displayed.current = data.info.root;
     else if (!retained) displayed.current = null;
   }, [data, held, failed, retained]);
 
@@ -150,17 +124,9 @@ export function Workspace({ children }: { children: ReactNode }) {
     </div>
   </main>;
   return <>
-    <WorkspaceProvider data={retained ?? data}>{children}</WorkspaceProvider>
+    <WorkspaceContext value={data || retained ? projection.store() : null}>{children}</WorkspaceContext>
     {retained && (held || !failed || stop === "unreachable" ? <HeldUpdateOverlay /> : <aside className="fixed inset-x-4 bottom-4 z-40 mx-auto max-w-md rounded-box border border-line bg-surface p-4 shadow-float">{stopMessage}</aside>)}
   </>;
 }
 
 type Stop = "version" | "unreachable" | "failed";
-
-/** The store is made with the first projection and follows it; while there is none the frame waits without it. */
-function WorkspaceProvider({ data, children }: { data: WorkspaceData | null; children: ReactNode }) {
-  const [store, setStore] = useState<WorkspaceStore | null>(null);
-  if (!data !== !store) setStore(data ? createWorkspaceStore(data) : null);
-  useLayoutEffect(() => { if (store && data) publishWorkspace(store, data); }, [store, data]);
-  return <WorkspaceContext value={store}>{children}</WorkspaceContext>;
-}

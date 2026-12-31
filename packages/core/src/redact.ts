@@ -206,3 +206,11 @@ export function redactSecrets(text: string): string {
   redacted = redacted.replace(URL_CREDENTIAL.pattern, URL_CREDENTIAL.replacement);
   return redactLines(redacted.replace(YAML_ERROR, redactYamlError));
 }
+
+/** The same, for every text and key in a JSON value. */
+export function redactRecord(value: unknown): unknown {
+  if (typeof value === 'string') return redactSecrets(value);
+  if (Array.isArray(value)) return value.map(redactRecord);
+  if (value === null || typeof value !== 'object') return value;
+  return Object.fromEntries(Object.entries(value).map(([key, part]) => [redactSecrets(key), redactRecord(part)]));
+}

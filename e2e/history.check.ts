@@ -89,27 +89,27 @@ checklistTest('the checklist opens from task details and returns to History wher
   await expect(center.getByRole('tab', { name: 'History', selected: true })).toBeFocused();
 });
 
-// Spanish words make the first figure too wide for the narrowest phones: it is left out whole as well.
-checklistTest.describe('es-ES', () => {
-  checklistTest.use({ locale: 'es-ES' });
-  checklistTest('the phone summary beside the tabs shows whole figures side by side, leaving out one that does not fit', async ({ page, runtime }) => {
+// Spanish names are the longest of the row's: they stay whole beside an opened tab, whose own name gives way.
+test.describe('es-ES', () => {
+  test.use({ locale: 'es-ES' });
+  test('the phone row keeps the names of its three tabs whole beside an opened one', async ({ page, runtime }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, runtime, '?task=T111&agent=1');
-    const figures = page.locator('aside[data-reader-mode=sheet] [data-phone-figures]');
-    await expect(figures.locator('[data-figure]')).toHaveCount(2);
+    await page.locator('[data-reader-header] [data-phone-more]').click();
+    await page.locator('[data-add-tab="turns"]').click();
+    const row = page.locator('[data-viewer-dock-sheet][data-open] [data-phone-tabbar]');
+    await expect(row.locator('[data-phone-placed]')).toBeVisible();
     for (const width of [320, 360, 390, 430]) {
       await page.setViewportSize({ width, height: 844 });
-      const shown = await figures.evaluate(area => {
-        const box = area.getBoundingClientRect();
-        return [...area.querySelectorAll<HTMLElement>('[data-figure]')].map(figure => ({ figure, box: figure.getBoundingClientRect() }))
-          .filter(({ box: own }) => own.top < box.bottom)
-          .map(({ figure, box: own }) => ({ left: own.left, right: own.right, inside: own.left >= box.left - 0.5 && own.right <= box.right + 0.5,
-            whole: figure.scrollWidth <= Math.ceil(own.width) }));
-      });
-      for (const figure of shown) expect(figure, `${width}px`).toMatchObject({ inside: true, whole: true });
-      const [first, second] = shown;
-      if (first && second) expect(first.right, `${width}px`).toBeLessThanOrEqual(second.left);
+      const at = await row.evaluate(bar => ({
+        cut: [...bar.querySelectorAll('[data-phone-views] [data-text] > span')].filter(name => name.scrollWidth > name.clientWidth).map(name => name.textContent),
+        inside: bar.lastElementChild!.getBoundingClientRect().right <= bar.getBoundingClientRect().right + 0.5,
+      }));
+      expect(at, `${width}px`).toEqual({ cut: [], inside: true });
     }
+    await row.locator('[data-phone-more]').click();
+    await page.locator('[data-add-tab="turns"] ~ [data-phone-close-tab]').click();
+    await expect(page.locator('[data-phone-placed]:visible')).toHaveCount(0);
   });
 });
 
@@ -304,6 +304,8 @@ checklistPlaceTest('the desktop checklist switches past verdicts, survives navig
   await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBe(550);
 
   // History lists this check even while the file stands in the neighbouring tab.
+  const moreChecks = page.locator('[data-inbox-widget="checklist"]:visible [data-widget-more]');
+  await moreChecks.click();
   await page.getByRole('button', { name: /The long comment keeps its place/ }).click();
   await expect(scroll).toHaveCount(0);
   const stage = page.locator('[data-check-stage="T111/C13"]');
@@ -339,15 +341,16 @@ checklistPlaceTest('the desktop checklist switches past verdicts, survives navig
   await page.setViewportSize({ width: 1920, height: 900 });
   await open(page, runtime, '?face=analysis&task=T111&agent=1');
   const sideWindow = page.locator('aside[data-reader-mode="embedded"]');
-  const center = page.locator('[data-desk-slot="center.top"]');
+  // What is opened from the task's tab in the right column opens over it.
   const right = page.locator('[data-desk-slot="right.top"]');
-  const overview = center.locator('[data-desk-tab="task-overview"]');
+  const overview = right.locator('[data-desk-tab="task-overview"]');
   const catalog = page.locator('[data-check-catalog]');
   await expect(sideWindow.locator('[data-checklist-toggle]')).toHaveCount(0);
   await sideWindow.locator('[data-reader-overview-button]').click();
   await expect(overview.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
-  await sideWindow.getByRole('button', { name: /The long comment keeps its place/ }).click();
-  await expect(center.locator('[data-desk-tab^="checklist"]').getByRole('tab')).toHaveAttribute('aria-selected', 'true');
+  await moreChecks.click();
+  await right.getByRole('button', { name: /The long comment keeps its place/ }).click();
+  await expect(right.locator('[data-desk-tab^="checklist"]').getByRole('tab')).toHaveAttribute('aria-selected', 'true');
   await expect(page.locator('[data-check-stage="T111/C13"]')).toBeVisible();
   await page.locator('[data-check-source-btn]').click();
   await expect(page.getByRole('tab', { name: /List of checks/ })).toHaveAttribute('aria-selected', 'true');
@@ -361,9 +364,7 @@ checklistPlaceTest('the desktop checklist switches past verdicts, survives navig
   const source = catalogCheck.getByRole('button', { name: 'T112' });
   await source.click();
   await expect(page).toHaveURL(/task=T112/);
-  await expect(center.locator('[data-desk-tab="task:T112"]').getByRole('tab')).toHaveAttribute('aria-selected', 'true');
-  await expect(catalog).toBeVisible();
-  await expect(catalog.locator('[data-seg="all"]')).toHaveAttribute('aria-current', 'true');
+  await expect(right.locator('[data-desk-tab="task:T112"]').getByRole('tab')).toHaveAttribute('aria-selected', 'true');
   await page.goBack();
   await expect(page).toHaveURL(/face=analysis.*task=T111|task=T111.*face=analysis/);
   await expect(catalog.locator('[data-seg="all"]')).toHaveAttribute('aria-current', 'true');
@@ -374,7 +375,7 @@ checklistPlaceTest('the desktop checklist switches past verdicts, survives navig
   await open(page, runtime, '?face=analysis&task=T111&agent=1');
   await sideWindow.locator('[data-reader-overview-button]').click();
   await expect(overview.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
-  await center.locator('[data-inbox-widget="checklist"] [data-check-catalog-open]').click();
+  await right.locator('[data-inbox-widget="checklist"] [data-check-catalog-open]').click();
   await expect(page.getByRole('tab', { name: /List of checks/ })).toHaveAttribute('aria-selected', 'true');
   await expect(catalog.locator('[data-seg="all"]')).toHaveAttribute('aria-current', 'true');
   await page.locator('[data-desk-tab^="check-catalog"] [data-inbox-tab-close]').click();
@@ -402,9 +403,10 @@ checklistPlaceTest.describe('phone task details', () => {
     await expect(more).toHaveAttribute('aria-expanded', 'true');
     await settleMotion(page, reader, true);
     const column = reader.locator('[data-reader-content]');
-    // Scroll down to short of the end of the column: the header comes back at the end.
-    for (const short of [400, 150]) await column.evaluate(async (element, short) => {
-      element.scrollTop = element.scrollHeight - element.clientHeight - short;
+    // Scroll down, in two steps of reading, to where the row that closes the list stands in the middle.
+    for (const short of [250, 0]) await more.evaluate(async (row, short) => {
+      const area = row.closest('[data-reader-content]')!, box = area.getBoundingClientRect();
+      area.scrollTop += row.getBoundingClientRect().top - box.top - box.height / 2 - short;
       await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     }, short);
     const header = reader.locator('[data-reader-header]');
@@ -422,6 +424,92 @@ checklistPlaceTest.describe('phone task details', () => {
     expect(Math.abs((await more.boundingBox())!.y - top)).toBeLessThanOrEqual(1);
     await expect(header).toHaveAttribute('data-reader-header', 'hidden');
     await keepShot(page, 'phone-checklist-after-close');
+  });
+
+  checklistPlaceTest('opened tabs close one after another in the phone row\'s menu', async ({ page, runtime }) => {
+    await page.addInitScript(() => localStorage.setItem('alpacawork.guide.phone', '{"stage":"done"}'));
+    await open(page, runtime, '?task=T111&agent=1');
+    const reader = page.locator('aside[data-reader-mode="sheet"]'), menu = page.getByRole('dialog').filter({ has: page.locator('[data-add-tab-menu]') });
+    await reader.locator('[data-phone-more]').tap();
+    await menu.locator('[data-add-tab="context"]').tap();
+    const panel = page.locator('[data-viewer-dock-sheet][data-open]');
+    await panel.locator('[data-phone-more]').tap();
+    await menu.locator('[data-add-tab="turns"]').tap();
+    await panel.locator('[data-phone-more]').tap();
+    await expect(menu.locator('[data-phone-close-tab]')).toHaveCount(2);
+    // A finger's press outside is told after its click, which takes this row's × away.
+    await menu.locator('[data-phone-close-tab]').last().tap();
+    await expect(menu.locator('[data-phone-close-tab]')).toHaveCount(1);
+    await settleMotion(page, menu, true);
+    await expect(menu).toBeVisible();
+    // With nothing left to close, the menu leaves the screen behind it in view.
+    await menu.locator('[data-phone-close-tab]').tap();
+    await expect(menu).toHaveCount(0);
+  });
+
+  checklistPlaceTest('the turn list scrolls under its header: a stuck turn head keeps to the header\'s lower edge as it leaves and comes back', async ({ page, runtime }) => {
+    await page.addInitScript(() => localStorage.setItem('alpacawork.guide.phone', '{"stage":"done"}'));
+    await open(page, runtime, '?task=T111&agent=1');
+    const reader = page.locator('aside[data-reader-mode="sheet"]');
+    await reader.locator('[data-reader-grow]').tap();
+    await reader.locator('[data-phone-more]').tap();
+    await page.getByRole('dialog').getByRole('button', { name: /^Turns/ }).tap();
+    const sheet = page.locator('[data-viewer-dock-sheet][data-open]');
+    const scroller = sheet.locator('[data-phone-panel="turns"] [data-sheet-scroll]').first();
+    await expect(scroller.locator('[data-panel-sticky]').first()).toBeVisible();
+    // The gear stands in the heading, not in a row of its own.
+    await expect(sheet.locator('[data-viewer-dock-head] [data-check-catalog-open]')).toBeVisible();
+    await expect(sheet.locator('[data-panel-bar]')).toHaveCount(0);
+    const more = scroller.locator('[data-widget-more]').first();
+    if (await more.isVisible()) await more.tap();
+    await settleMotion(page, sheet, true);
+    // Scrolled in steps down and back up, turning back midway too, a head stands where its turn has it or, stuck, at the
+    // header's lower edge: never under the header, nor away from it, also on the frames it comes to the edge or leaves it.
+    const seen = await scroller.evaluate(async element => {
+      const sheet = element.closest('[data-viewer-dock-sheet]')!, header = sheet.querySelector('[data-viewer-dock-grip]')!;
+      element.scrollTop = 0;
+      await new Promise(resolve => setTimeout(resolve, 400));
+      const heads = [...element.querySelectorAll('[data-panel-sticky]')], off: number[] = [], states = new Set<string>();
+      const inTurn = heads.map(head => head.getBoundingClientRect().top - head.parentElement!.getBoundingClientRect().top);
+      let edges = 0;
+      const measure = () => {
+        const edge = Math.max(header.getBoundingClientRect().bottom, sheet.getBoundingClientRect().top);
+        for (const [at, head] of heads.entries()) {
+          const box = head.getBoundingClientRect(), turn = head.parentElement!.getBoundingClientRect();
+          const own = turn.top + inTurn[at]!, place = Math.min(Math.max(own, edge), turn.bottom - box.height);
+          if (place + box.height < edge || place > sheet.getBoundingClientRect().bottom) continue;
+          off.push(Math.abs(box.top - place));
+          if (Math.abs(own - edge) < 60) edges++;
+          states.add(sheet.getAttribute('data-panel-chrome-away')!);
+        }
+      };
+      const frame = (by: number) => new Promise<void>(resolve => requestAnimationFrame(() => {
+        element.scrollTop += by;
+        requestAnimationFrame(() => { measure(); resolve(); });
+      }));
+      const run = (frames: number, by: number) => Array<number>(frames).fill(by);
+      const steps = [...run(30, 12), ...run(12, -6), ...run(12, 0), ...run(12, 6), ...run(12, 0)];
+      // Turned back before the header has come to rest.
+      const turns = [...run(4, -6), ...run(4, 6), ...run(4, -6), ...run(12, 0)];
+      // From where the first head comes to the edge.
+      const start = heads[0]!.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+      for (const by of [...steps, ...turns]) await frame(by);
+      element.scrollTop = Math.max(0, start - 20);
+      await new Promise(resolve => setTimeout(resolve, 400));
+      for (const by of [...run(6, 10), ...run(12, 0), ...run(5, -6), ...run(12, 0)]) await frame(by);
+      // What follows the turn pushes the stuck head out while the header leaves, and lets it back in while it returns.
+      element.append(Object.assign(document.createElement('div'), { style: 'height: 1500px' }));
+      const first = heads[0]!, rest = () => first.parentElement!.getBoundingClientRect().bottom - first.getBoundingClientRect().height - header.getBoundingClientRect().bottom;
+      for (const by of [...run(4, -10), ...run(12, 0)]) await frame(by);
+      element.scrollTop += rest();
+      await new Promise(resolve => setTimeout(resolve, 400));
+      // Up far enough for the header to return, so that the push starts just as the next way down sends it off.
+      for (const by of [...run(5, -5), ...run(12, 0), ...run(14, 12), ...run(12, 0), ...run(14, -12), ...run(12, 0)]) await frame(by);
+      return { most: Math.max(...off), edges, states: [...states].sort() };
+    });
+    expect(seen.states).toEqual(['hidden', 'shown']);
+    expect(seen.edges).toBeGreaterThan(10);
+    expect(seen.most).toBeLessThanOrEqual(2);
   });
 });
 

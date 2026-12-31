@@ -4,6 +4,8 @@ import type { Hono } from 'hono';
 import { z } from 'zod';
 import { jsonInput } from '@alpacawork/contract';
 import { CLI_CONTRACT, CONTRACT_HEADER } from '@alpacawork/contract/client-contract';
+import { zonedTimes } from '@alpacawork/contract/zoned-time';
+import { agentTimeZone } from './person-state.js';
 import { isAutomationAiCaller, type Caller } from '@alpacawork/contract/command-access';
 import { byteInputFromMcp, byteRequest, commandCatalog } from '@alpacawork/contract/commands';
 import {
@@ -78,8 +80,9 @@ function text(value: unknown): Content { return { type: 'text', text: JSON.strin
 function withIdentity(root: string, value: unknown) {
   return { ...(value !== null && typeof value === 'object' && !Array.isArray(value) ? value : { result: value }), restoreId: restoreId(root) };
 }
-const errorResult = (value: unknown) => ({ isError: true, content: [text(value)] });
-const announced = (root: string, value: unknown) => ({ content: [text(withIdentity(root, value))] });
+const told = (root: string, value: unknown) => zonedTimes(value, agentTimeZone(root));
+const errorResult = (root: string, value: unknown) => ({ isError: true, content: [text(told(root, value))] });
+const announced = (root: string, value: unknown) => ({ content: [text(withIdentity(root, told(root, value)))] });
 
 function mcpClaim(request: Request) {
   if (request.headers.has(mcpSourceHeader) || request.headers.has('x-alpacawork-provider') || request.headers.has('x-alpacawork-conversation'))
@@ -168,7 +171,7 @@ async function callTool(options: Options, request: Request, claim: CallerClaim, 
   }
   const response = await options.forward(new Request(target, { method: spec.method, headers, body: inputBody }), fileRead);
   const value: unknown = await response.json();
-  if (!response.ok) return errorResult(value);
+  if (!response.ok) return errorResult(options.root, value);
   if (!fileRead) return announced(options.root, value);
   const file = value as { data: object; image?: { data: string; mimeType: string } };
   const contentParts: Content[] = [text(withIdentity(options.root, file.data))];
@@ -204,7 +207,7 @@ export function installMcpRoute(api: Hono, options: Options) {
     if (id !== undefined && method === 'tools/call') {
       // The forwarded command identifies its caller with that command's receipt and replay rules.
       try { return rpc(id, await callTool(options, request, claim, params)); }
-      catch (error) { return rpc(id, errorResult(errorBody(error))); }
+      catch (error) { return rpc(id, errorResult(options.root, errorBody(error))); }
     }
     let caller: Caller;
     try { caller = options.identify(claim); }

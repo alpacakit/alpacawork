@@ -67,7 +67,7 @@ Al terminar la configuración, aparece “Te damos la bienvenida a alpacawork”
 
 Escribe lo que quieres que se haga en el cuadro de texto de la parte inferior de la pantalla y envíalo.
 
-Si solo quieres probar, pulsa “Insertar un prompt de demostración” en el globo y envía tal cual el texto que aparece. Es una solicitud para crear un HTML que muestre “Hello” con dos fuentes y que después te pregunte cuál es mejor.
+Si solo quieres probar, pulsa “Insertar la solicitud de ejemplo” en el globo y envía tal cual el texto que aparece. Es una solicitud para crear un HTML que muestre “Hello” con dos fuentes y que después te pregunte cuál es mejor.
 
 Si es un repositorio existente, empieza con una solicitud que no modifique archivos.
 
@@ -90,7 +90,7 @@ Cuando la IA envía una pregunta o un informe, la tarea pasa a “Por revisar”
 <img src="../images/list-waiting.png" alt="El encabezado “Awaiting review” de la lista y la fila de una tarea debajo" width="336">
 
 - Si es una pregunta, al pulsar una opción la respuesta pasa al cuadro de texto. Envíala tal cual para responder (solo con pulsarla no se envía). También puedes enviar otro mensaje sin elegir ninguna opción. Cuando respondes, la IA sigue trabajando y, al terminar, envía un informe.
-- Si es un informe, léelo y, si está bien, pulsa “Completar” (la marca de verificación) en la parte inferior de la pantalla. Si quieres que corrija algo o pedirle algo más, escríbelo en el cuadro de texto con la tarea abierta y envíalo (en la demostración, “Insertar un prompt de demostración” en el globo pone “Haz una versión más para que pueda compararlas.”).
+- Si es un informe, léelo y, si está bien, pulsa “Completar” (la marca de verificación) en la parte inferior de la pantalla. Si quieres que corrija algo o pedirle algo más, escríbelo en el cuadro de texto con la tarea abierta y envíalo (en la demostración, “Insertar la solicitud de ejemplo” en el globo pone “Haz una versión más para que pueda compararlas.”).
 
 <img src="../images/action-bar.png" alt="Los botones que aparecen abajo al abrir una tarea: “Auto-swipe”, “Change state” y “Done”" width="338">
 

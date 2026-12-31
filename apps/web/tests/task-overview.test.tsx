@@ -7,6 +7,8 @@ import { ANALYSIS_DESK } from "../src/features/inbox/analysis-desk-address";
 import { analysisDeskLayout, deskLayout } from "../src/features/inbox/desk-preferences";
 import { defaultAnalysisLayout, defaultLayout, emptyTabs, shownAt, tabsAt } from "../src/features/inbox/desk-layout";
 import { deskModel, moveDeskTab, useDeskTabs } from "../src/features/inbox/desk-tabs";
+import { usePhoneTabs } from "../src/features/inbox/phone-tabs";
+import { tabId, type InboxTab } from "../src/features/inbox/tab-kinds";
 import { useInboxStore } from "../src/features/inbox/state";
 import { useViewStore } from "../src/state/view-store";
 import { useConversation } from "../src/features/coordinator/coordinator";
@@ -37,6 +39,7 @@ beforeEach(async () => {
   useDeskTabs.setState(useDeskTabs.getInitialState());
   useViewStore.setState(useViewStore.getInitialState());
   useInboxStore.setState(useInboxStore.getInitialState());
+  usePhoneTabs.setState(usePhoneTabs.getInitialState());
   useConversation.setState(useConversation.getInitialState());
   history.replaceState(null, "", "/");
 });
@@ -195,6 +198,7 @@ test("a task with a checklist keeps History free of the old checklist bar when a
     expect(found).toBeTruthy();
     return found!;
   });
+  expect(check.querySelector("[data-check-origin]")?.textContent).toContain("Task only");
   expect(check.querySelector("[data-check-folder-tag]")?.textContent).toBe("Screens");
   fireEvent.click(check);
   await waitFor(() => expect(selected("checklist:T1/C1")).toBe("true"));
@@ -203,42 +207,33 @@ test("a task with a checklist keeps History free of the old checklist bar when a
   expect(historyList()?.hidden).toBe(false);
 });
 
-test("phone task bar exposes only one interactive Overview entry and keeps the summary strip passive", async () => {
-  const seeded = data();
-  const root = seeded.info.root;
-  const historyKey = resources.history(root, "T1").queryKey;
-  const historyPage = queryClient.getQueryData<{ pages: Record<string, unknown>[]; pageParams: unknown[] }>(historyKey)!;
-  const checklist = {
-    summary: { unchecked: 1, ok: 2, ng: 0, excluded: 0 }, senders: {},
-    groups: [{ path: null, summary: { unchecked: 1, ok: 2, ng: 0, excluded: 0 }, items: [] }],
-  };
-  queryClient.setQueryData(historyKey, { ...historyPage, pages: historyPage.pages.map(page => ({ ...page, checklist: "1:" })) } as never);
-  queryClient.setQueryData(turnResources.checklist(root, "T1", "1:").queryKey, { of: "1:", checklist });
-  const onChange = vi.fn();
+test("the phone's row always offers the deliverables, and keeps the tab last shown beside them", async () => {
   function PhoneHost() {
     const task = useTask("T1");
-    return task ? <PhoneDetails task={task} open={false} panel={null} onChange={onChange} head={document.body} foldFlow={{ current: null }} /> : null;
+    return task ? <PhoneDetails task={task} open={false} panel={null} onChange={() => {}} head={document.body} foldFlow={{ current: null }} /> : null;
   }
-  render(
-    <TestWorkspace data={{ ...seeded, seed: () => {} }}>
-      <PhoneHost />
-    </TestWorkspace>,
-  );
-  const overviewButtons = [...document.querySelectorAll<HTMLButtonElement>("[data-phone-tabbar] button")]
-    .filter(button => button.textContent?.includes("Overview") || button.getAttribute("aria-label")?.includes("Overview"));
-  expect(overviewButtons).toHaveLength(1);
-  expect(overviewButtons[0]!.dataset.inboxTab).toBe("details");
+  const tab = (kind: "files" | "turns" | "context" | "stats") => ({ kind, id: tabId({ kind }), lastUsed: 0 }) as InboxTab;
+  const names = () => [...document.querySelectorAll<HTMLElement>("[data-phone-tab]")].map(button => button.dataset.inboxTab);
+  render(<TestWorkspace data={data()}><PhoneHost /></TestWorkspace>);
+  await waitFor(() => expect(names()).toEqual(["history", "details", "files"]));
 
-  const summary = await waitFor(() => {
-    const found = document.querySelector<HTMLElement>("[data-phone-summary]");
-    expect(found).not.toBeNull();
-    return found!;
-  });
-  expect(summary.tagName).toBe("SPAN");
-  expect(summary.closest("button")).toBeNull();
-  fireEvent.click(summary);
-  expect(onChange).not.toHaveBeenCalled();
+  act(() => useViewStore.setState(state => ({ selected: "T1", reader: { ...state.reader, open: true } })));
+  const { show } = usePhoneTabs.getState();
+  act(() => { for (const kind of ["turns", "stats", "context", "turns", "files"] as const) show("T1", tab(kind)); });
+  expect(names()).toEqual(["history", "details", "files", "turns"]);
 
-  fireEvent.click(overviewButtons[0]!);
-  expect(onChange).toHaveBeenCalledWith(true);
+  fireEvent.click(document.querySelector("[data-phone-more]")!);
+  expect(document.querySelectorAll('[data-add-tab="files"]')).toHaveLength(0);
+  expect(document.querySelectorAll('[data-add-tab="context"]')).toHaveLength(1);
+  expect(document.querySelectorAll("[data-phone-other-tab]")).toHaveLength(0);
+
+  // What is open closes from its own row, and the place goes back to the one seen before it, then to the +.
+  const close = (kind: string) => fireEvent.click(document.querySelector(`[data-add-tab="${kind}"] ~ [data-phone-close-tab]`)!);
+  expect(document.querySelectorAll("[data-phone-close-tab]")).toHaveLength(3);
+  close("turns");
+  await waitFor(() => expect(names()).toEqual(["history", "details", "files", "context"]));
+  close("context");
+  await waitFor(() => expect(names()).toEqual(["history", "details", "files", "stats"]));
+  close("stats");
+  await waitFor(() => expect(names()).toEqual(["history", "details", "files"]));
 });

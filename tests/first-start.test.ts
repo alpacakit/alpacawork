@@ -174,14 +174,14 @@ for (const os of ['systemd', 'launchd']) test(`${os} native definition observati
       if (args.includes('show')) return { status: 0, stdout: `LoadState=${loaded ? 'loaded' : 'not-found'}\nActiveState=${running ? 'active' : 'inactive'}\nFragmentPath=${loaded ? native.path : ''}` };
       if (args[0] === 'print') return { status: loaded ? 0 : 113, stderr: loaded ? '' : 'Could not find service', stdout: loaded ? `path = ${native.path}\n${running ? 'pid = 1234567' : ''}` : '' };
       if (args[0] === '-p') return { status: running ? 0 : 1, stdout: running ? 'stable-start' : '' };
-      if (args.includes('enable') || args[0] === 'bootstrap') { loaded = true; running = os === 'launchd'; }
+      if (args.includes(os === 'launchd' ? 'bootstrap' : 'enable')) { loaded = true; running = os === 'launchd'; }
       if (args.includes('stop') || args[0] === 'bootout') { running = false; if (os === 'launchd') loaded = false; }
       if (args.includes('disable')) loaded = false; if (args.includes('restart') || args[0] === 'kickstart') running = true;
       return { status: 0, stdout: '' };
     };
     const service = os === 'systemd' ? createSystemdService(command) : createLaunchdService(command);
     assert.equal(service.observe(definition).state, 'absent'); assert(!existsSync(native.path)); reachable = false; assert.equal(service.observe(definition).state, 'unavailable'); reachable = true;
-    assert(service.register(definition)); assert.equal(service.observe(definition).state, 'matching');
+    assert(service.register(definition)); assert.equal(service.observe(definition).state, 'matching'); assert.equal(service.observe(definition).running, os === 'launchd');
     const other = { ...definition, args: ['different'] }; assert.equal(service.observe(other).state, 'conflict'); assert.equal(service.register(other), false); assert.equal(service.unregister(other), false); assert.equal(service.stop(other), false); assert.equal(service.restart(other), false);
     assert(service.stop(definition)); assert(service.restart(definition)); assert(service.stop(definition)); assert(service.unregister(definition)); assert(!existsSync(native.path)); assert(existsSync(root));
   } finally { rmSync(root, { recursive: true, force: true }); }

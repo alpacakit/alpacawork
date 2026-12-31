@@ -16,7 +16,7 @@ if (process.isMainFrame && location.protocol === 'alpacawork:' && location.hostn
   contextBridge.exposeInMainWorld('alpacaworkOnboarding', waiting ? {
     updates,
     checkConnection: () => ipcRenderer.invoke(onboardingChannels.checkConnection),
-    openConnectionSettings: firstRun => ipcRenderer.invoke(onboardingChannels.openSettings, firstRun),
+    openConnectionSettings: options => ipcRenderer.invoke(onboardingChannels.openSettings, options),
     onAppearanceChanged: listener => { listen(onboardingChannels.appearanceChanged, listener); },
     onCheckRequested: listener => { listen(onboardingChannels.checkRequested, listener); },
   } : {

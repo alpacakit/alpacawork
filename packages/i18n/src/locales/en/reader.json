@@ -101,10 +101,10 @@
     "count_one": "{{count}} check",
     "count_other": "{{count}} checks",
     "empty": "None yet. Ask an AI to register a check, and it appears here.",
-    "noMatch": "No checks match these keywords.",
+    "noMatch": "No checks match these keywords. Try other words.",
     "open": "Open list of checks",
     "scope": "Checks {{project}} can use",
-    "search": "Filter by keyword",
+    "search": "Search checks",
     "sources": "Source tasks",
     "title": "List of checks",
     "unread": "Could not load the checks",
@@ -115,7 +115,9 @@
     "registration": "Registration scope",
     "noFilterMatch": "No checks match these filters.",
     "scopeParent": "{{project}} (parent)",
-    "scopeAncestor": "{{project}} (ancestor)"
+    "scopeAncestor": "{{project}} (ancestor)",
+    "ask": "Ask for a change",
+    "askWords": "Change check {{check}} “{{text}}” ({{project}}) as follows: "
   },
   "delimited": {
     "empty": "This file is empty.",
@@ -351,7 +353,7 @@
     "contextHelpOthersBody": "Passed when starting new work. Subtasks receive it as the parent task's context.",
     "contextHelpOthersTitle": "Members (helper AIs) and subtasks",
     "contextHelpOwnerBody": "Included with its current content each time a request is sent.",
-    "contextHelpOwnerTitle": "The task's owner AI",
+    "contextHelpOwnerTitle": "Task owner",
     "contextHelpUserNote": "The top task's \"User instructions\" are passed to the AIs of every task under it.",
     "createdAt": "Created {{time}}",
     "empty": "No body yet.",
@@ -587,6 +589,7 @@
         "excluded": "Excluded",
         "ng": "Failed",
         "ok": "Passed",
+        "checking": "Checking",
         "unchecked": "Not checked yet"
       },
       "timeline": {
@@ -597,6 +600,7 @@
       "turn": {
         "ok": "Passed {{n}}"
       },
+      "checking": "Checking {{n}}",
       "unchecked": "Not checked yet {{n}}",
       "unread": "Could not load the checklist",
       "turnView": {
@@ -935,7 +939,7 @@
     "binary": "Not a text file, so it cannot be opened",
     "browser": "Browser",
     "cannotOpen": "This file cannot be opened",
-    "close": "Close (Esc)",
+    "close": "Close",
     "copy": "Copy",
     "copyCommand": "Copy diff command",
     "copyText": "Copy contents",
@@ -966,7 +970,7 @@
       "unsupported": "Voice input is not available in this browser. Open the app over HTTPS",
       "unsupportedDesktop": "Voice input isn't available. Connect to an HTTPS server address to use it"
     },
-    "hint": "Voice input (Alt+Shift+M) · Up to 60 seconds",
+    "hint": "Voice input · Up to 60 seconds",
     "start": "Start voice input",
     "stop": "Stop voice input"
   },

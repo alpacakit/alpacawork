@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
-import icon from "../../../public/icons/icon-192-2c.png?inline";
+import icon from "../../../public/icons/icon-192-x2.png?inline";
 import { Button } from "@/components/ui/button";
 import { useWorked } from "@/components/ui/copy-button";
 import { Icon, shareIcon } from "@/components/ui/icon";
@@ -41,7 +41,7 @@ const PROBE = ["bg-bg", "text-ink", "text-muted", "bg-line", "bg-grass-0", "bg-g
 function readPalette(box: HTMLElement): CardPalette {
   const read = (name: typeof PROBE[number], ground?: string) => {
     const style = getComputedStyle(box.querySelector(`[data-token="${name}"]`)!);
-    return srgb(name.startsWith("text-") ? style.color : style.backgroundColor, document, ground);
+    return srgb(name.startsWith("text-") ? style.color : style.backgroundColor, ground);
   };
   // The line is see-through, so every colour is painted over the card's own ground.
   const ground = read("bg-bg");
@@ -206,7 +206,7 @@ export function CardPane({ place, reads: { face, quality, tasks, usage }, waitFr
   const card = place.card!;
   const choice = useDeviceValue(cardChoice);
   const choose = (next: Partial<CardChoice>) => cardChoice.set({ ...choice, ...next });
-  const [appTheme] = useState<Theme>(() => appliedTheme(document));
+  const [appTheme] = useState<Theme>(() => appliedTheme());
   const theme = choice.theme ?? appTheme;
   const probe = useRef<HTMLDivElement>(null);
   const [looks, setLooks] = useState<Record<Theme, CardLook> | null>(null);
@@ -280,7 +280,7 @@ export function CardPane({ place, reads: { face, quality, tasks, usage }, waitFr
   // A number is chosen by the name the card gives it; several can be, so each chosen one carries a check.
   const chip = (key: string, name: string, on: boolean, enabled: boolean, press: () => void, className?: string) =>
     <button key={key} type="button" aria-pressed={on} disabled={!enabled} onClick={press}
-      className={cn(TAB, TALL, className, "text-base aria-pressed:bg-tab-shown aria-pressed:font-semibold aria-pressed:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted")}>
+      className={cn(TAB, TALL, className, "text-base aria-pressed:bg-tint aria-pressed:active:bg-tint-strong aria-pressed:font-semibold aria-pressed:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted")}>
       {on && <Icon name="check" className="-ms-0.5 size-3" />}<TabLabel>{name}</TabLabel></button>;
   // The names stand in a column as wide as the longest of them, each on one line; on a phone each over its choices.
   // Each choice under its name, the name small and quiet as a section's is, so the choices lead.

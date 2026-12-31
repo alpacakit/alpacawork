@@ -132,7 +132,7 @@ function modelRequest(db: DatabaseSync, project: string, id: string, at: string,
     actor_kind: 'user', subject_request_id: id, subject_run_id: numbers.length === 1 ? numbers[0]! : null, code, aspects: '[]' });
 }
 function modelRule(db: DatabaseSync, project: string | null, work: string | null, version: number, at: string,
-  { check, content = { prefix: [], exclude: [{ model: `not-${version}` }], preferTo: [] }, expires }:
+  { check, content = { prefix: [{ agent: 'claude', values: { model: `model-${version}` } }], preferTo: [] }, expires }:
     { check?: string; content?: unknown; expires?: string } = {}) {
   return insert(db, 'model_rule_versions', { kind: 'order', project, coordinator: 0, work,
     target: check ? JSON.stringify({ kind: 'check', project, check, folder: 'quality' }) : null, version, content: JSON.stringify(content),
@@ -360,7 +360,7 @@ test('an owner\'s Run reads the same numbers as a person reading its project alo
   // A rule of this project whose check is one of the project beside: the Run cannot read that project.
   insert(db, 'model_rule_versions', { kind: 'order', project, coordinator: 0, work: 'W1',
     target: JSON.stringify({ kind: 'check', project: beside, check: 'K2', folder: 'quality' }), version: 1,
-    content: '{"prefix":[],"exclude":[],"preferTo":[]}', state: 'normal', origin: 'user', change_id: 'beside', created_at: ago(10) });
+    content: '{"prefix":[],"preferTo":[]}', state: 'normal', origin: 'user', change_id: 'beside', created_at: ago(10) });
   insert(db, 'automations', { id: 'automation', number: 1, project_task_id: uuidOf(db, beside), name: 'Theirs', latest_digest: 'a', revision: 1 });
   insert(db, 'automation_changes', { automation_id: 'automation', revision: 1, kind: 'created', actor: 'human', digest: 'a', at: ago(10) });
   // A global automation run here that called AI for this project and for the one beside.

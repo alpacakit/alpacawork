@@ -72,6 +72,8 @@ html[data-page-coordinator-docked] main#main .min-h-75 { min-height: 0; }
 /* The last item in each scroller must clear the coordinator and phone sheet. */
 @property --coordinator-dock { syntax: "<length>"; inherits: true; initial-value: 0px; }
 @property --coordinator-foot { syntax: "<length>"; inherits: true; initial-value: 0px; }
+/* How far what lies over a phone's scroller has left with the reading, from 0 (shown) to 1 (chrome-bound in layout.css). */
+@property --chrome-away { syntax: "<number>"; inherits: false; initial-value: 0; }
 @property --sheet-cover { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --detail-cover { syntax: "<length>"; inherits: false; initial-value: 0px; }
 @property --list-foot { syntax: "<length>"; inherits: false; initial-value: 8px; }

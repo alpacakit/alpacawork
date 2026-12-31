@@ -357,8 +357,11 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
   assert.equal(JSON.parse(unknownFolder.stderr).error.code, 'not_found');
   await cli(['checklist', 'set', catalog.entry, '--text', 'The focused tests pass', '--reason', 'Clarify test check', '--project', project,
     '--expected-revision', String(catalog.revision)]);
+  // The command itself reads that its item is being checked, by the Run that sent it, before it fails.
   const failed = await cliRun(server.url, ['task', 'checklist', 'test', 'C2', '--', process.execPath,
-    '-e', 'process.stdout.write("試験"); process.exitCode = 3', ''], ownerEnv);
+    '-e', `fetch(${JSON.stringify(new URL(`/api/task/checklist?task=${task}`, server.url))}).then(reply => reply.json()).then(list => {
+      const item = list.groups.flatMap(group => group.items).find(each => each.id === 'C2');
+      process.stdout.write("試験"); process.exitCode = item.checking === ${JSON.stringify(ownerRun)} ? 3 : 4; })`, ''], ownerEnv);
   assert.equal(failed.code, 3, failed.stderr);
   const trial = JSON.parse(failed.stdout);
   assert.equal(trial.item.status, 'ng');
@@ -392,10 +395,20 @@ test('a checklist preserves the selected check, captures the trial, and authoriz
 
   const own = (await cli(['task', 'checklist', 'add', '--new', '--text', 'The page opens', '--pass', 'It opens', '--how', 'self'], ownerEnv))
     .groups.flatMap((group: { items: { id: string; text: string }[] }) => group.items).find((item: { text: string }) => item.text === 'The page opens').id;
+  const checkingNow = async () => {
+    const list = await screen(`/api/task/checklist?task=${task}`), { checklist } = await screen(`/api/task/history?task=${task}&mode=latest`);
+    return [list.groups.flatMap((group: { items: { id: string; checking?: string }[] }) => group.items.flatMap(item => item.checking ? [[item.id, item.checking]] : [])), checklist];
+  };
+  const [idle, idleVersion] = await checkingNow();
+  assert.deepEqual(idle, []);
   const begun = await cli(['task', 'checklist', 'start', own], ownerEnv);
+  const [underWay, version] = await checkingNow();
+  assert.deepEqual(underWay, [[own, ownerRun]]);
+  assert.notEqual(version, idleVersion, 'the screen reads the list again as a check begins');
   const startOf = (result: { events: { detail: { startedAt?: string } }[] }) => result.events.at(-1)!.detail.startedAt;
   assert.equal(startOf(await cli(['task', 'checklist', 'ok', own, '--note', note], ownerEnv)), begun.startedAt);
   assert.equal(startOf(await cli(['task', 'checklist', 'ok', own, '--note', note], ownerEnv)), undefined, 'a start times one result only');
+  assert.deepEqual((await checkingNow())[0], [], 'its result ends the check');
 
   const completed = new RunStore(h.root, { busyTimeoutMs: 1000 });
   try {

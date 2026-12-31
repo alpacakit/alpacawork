@@ -1,6 +1,7 @@
 import { countUse } from '@/features/telemetry/count';
 import { useEffect } from "react";
 import { useReaderPeople } from "@/data/queries";
+import { appCovered } from "@/lib/escape-layer";
 import type { Task } from "@/data/types";
 import { useTaskReport } from './use-task-report';
 import { useReaderCard } from "./next-question";
@@ -15,7 +16,7 @@ export function HoldKey({ task }: { task: Task }) {
   useEffect(() => {
     const press = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() !== "h" || event.metaKey || event.ctrlKey || event.altKey || event.isComposing ||
-          !holding || !(event.target instanceof Element) ||
+          !holding || appCovered() || !(event.target instanceof Element) ||
           event.target.closest("input, textarea, [contenteditable], [role=menu], [role=dialog]")) return;
       event.preventDefault(); if (report.submit('hold').admission !== 'rejected') countUse('key.hold');
     };

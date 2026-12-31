@@ -50,7 +50,7 @@ export function modelExclusionMatches(rule: ModelExclusion, agent: string, effec
 }
 export const modelRuleOrderSchema = z.strictObject({
   cleared: z.literal(true).optional(), prefix: modelOrderPrefixSchema,
-  preferTo: z.array(projectIdSchema).default([]), exclude: z.array(modelExclusionSchema).default([]),
+  preferTo: z.array(projectIdSchema).default([]),
 });
 export const modelRuleRowSchema = z.strictObject({
   name: modelRowNameSchema, description: z.string().max(400), parent: modelRowIdSchema.nullable(), deleted: z.boolean(),
@@ -84,7 +84,6 @@ const writeState = { until: modelExpirySchema.optional(), trial: modelRuleTrialS
 const editFields = { key: modelRuleKeySchema, ...editStamp, ...writeState, reason: changeReasonInputSchema, origin: z.enum(['user', 'approved']).optional() };
 export const modelRuleEditSchema = z.union([
   z.strictObject({ ...editFields, content: z.union([modelRuleOrderSchema, modelRuleRowSchema]) }),
-  z.strictObject({ ...editFields, prefix: modelOrderPrefixSchema }),
   z.strictObject({ ...editFields, to: version }),
 ]);
 const ruleKeyFields = {
@@ -111,7 +110,7 @@ export const MAX_MODEL_RULE_EDITS = 100;
 export const modelRulesSetInput = z.strictObject({
   changes: z.array(modelRuleEditSchema).min(1).max(MAX_MODEL_RULE_EDITS).optional(),
   ...ruleKeyFields, content: z.union([modelRuleOrderSchema, modelRuleRowSchema]).optional(),
-  aiStack: modelOrderPrefixSchema.optional(), exclude: modelRuleOrderSchema.shape.exclude.removeDefault().optional(),
+  aiStack: modelOrderPrefixSchema.optional(),
   preferTo: modelRuleOrderSchema.shape.preferTo.removeDefault().optional(),
   description: modelRuleRowSchema.shape.description.optional(), rename: modelRowNameSchema.optional(),
   reason: changeReasonInputSchema, expectedVersion: editStamp.expectedVersion.optional(), expectedActiveVersion: activeId.optional(), ...writeState,
@@ -143,7 +142,7 @@ const pickCandidate = pickSource.extend({ agent: z.string(), effective: selectio
 }));
 const pickExclusion = z.strictObject({
   agent: z.string(), source: candidateSource, rank: z.number().int().nonnegative(), reason: z.string(),
-  excludedBy: z.strictObject({ source: z.enum(['request', 'placement', 'work', 'root', 'unavailable']),
+  excludedBy: z.strictObject({ source: z.enum(['request', 'placement', 'unavailable']),
     version: activeId, index: z.number().int().nonnegative().nullable() }),
 });
 export const placementModelPickSchema = z.strictObject({
@@ -189,7 +188,7 @@ export const modelRulesReadResultSchema = z.strictObject({
   }).optional(),
   rows: z.array(inspectedRule), definition: inspectedRule.optional(), definitionHistory: z.array(versionDetail).optional(), version: versionDetail.optional(), history: z.array(versionDetail).optional(),
 });
-export const modelRulesPreviewResultSchema = requestModelPickSchema.extend({ availability: modelAvailability });
+export const modelRulesPreviewResultSchema = requestModelPickSchema.omit({ summary: true }).extend({ modelSummary: z.string(), availability: modelAvailability });
 export type ModelRuleSelector = z.infer<z.ZodObject<typeof ruleKeyFields>>;
 export type ModelRuleSetInput = z.infer<typeof modelRulesSetInput>;
 export type ModelRuleListInput = z.infer<typeof modelRulesListInput>;

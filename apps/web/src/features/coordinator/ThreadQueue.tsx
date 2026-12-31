@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { useCloseOnBack } from "@/lib/close-on-back";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
-import { sizeObserver, useSurfaceDocument } from "@/lib/surface";
 import { growBack, growOut, shapeOf } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useImageViewer } from "@/features/reader/ImageSlider";
@@ -78,8 +77,7 @@ function QueueOver({ queue, from, area, byKey, close }: { queue: Waiting; from: 
   useEscapeLayer(true, ESCAPE_LAYER.popup, close);
   useCloseOnBack(true, close);
   // A tap away closes it as a tap away takes the coordinator one step down (only a tap; what is open over it keeps it).
-  const at = useSurfaceDocument();
-  useFoldOnPressAway(true, node => !!root.current?.contains(node), close, { layer: ESCAPE_LAYER.popup, at });
+  useFoldOnPressAway(true, node => !!root.current?.contains(node), close, { layer: ESCAPE_LAYER.popup });
   useLayoutEffect(() => {
     const button = from.current, shown = surface.current!, at = root.current!.ownerDocument;
     if (!button) return;
@@ -105,17 +103,17 @@ function QueueOver({ queue, from, area, byKey, close }: { queue: Waiting; from: 
     // Measured once what changed has been laid out (the input under the area may take its new height after it).
     let frame = 0;
     const soon = () => { view.cancelAnimationFrame(frame); frame = view.requestAnimationFrame(() => place(element, button, content.current!, area)); };
-    const watch = sizeObserver(element, soon);
+    const watch = new ResizeObserver(soon);
     watch.observe(area); watch.observe(button);
     // In the folded row the entrance can change width (new last words, or Done appearing) without resizing the face.
     if (button.previousElementSibling) watch.observe(button.previousElementSibling);
     watch.observe(content.current!);
     view.addEventListener("resize", soon);
     return () => { watch.disconnect(); view.removeEventListener("resize", soon); view.cancelAnimationFrame(frame); };
-  }, [from, area, at]);
+  }, [from, area]);
   return <div ref={root} inert={closing} aria-busy={closing || undefined} data-coordinator-queue-over role="dialog" aria-label={t("coordinatorCard.waitingMessages")}
     className="pointer-events-auto absolute inset-x-0 [--queue-bottom:clamp(0px,var(--queue-anchor,0.375rem),calc(100%-var(--queue-height,0px)))] bottom-(--queue-bottom) z-20 isolate flex max-h-[calc(100%-var(--queue-bottom))] flex-col">
-    <div ref={surface} aria-hidden className="absolute -inset-px -z-10 rounded-surface border border-lit-line bg-raised shadow-float" />
+    <div ref={surface} aria-hidden className="absolute -inset-px -z-10 rounded-box border border-lit-line bg-raised shadow-float" />
     <div ref={content} className="flex min-h-0 flex-col justify-end">
       <WaitingRows queue={queue} open={viewer.open} className="min-h-0 overflow-y-auto overscroll-contain py-1 [&>li:first-child]:border-t-0" />
       <div className="flex flex-none items-center border-t border-line px-0.5 py-0.5 pointer-coarse:py-0">
