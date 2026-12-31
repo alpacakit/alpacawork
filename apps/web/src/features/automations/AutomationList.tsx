@@ -176,8 +176,8 @@ function RecentMarks({ by, marks }: { by: Recent["by"]; marks: readonly RecentMa
   </span>;
 }
 
-/** Something came of it, nothing did, or it was stopped. */
-const DOT = { result: "bg-done", quiet: "bg-soft", stopped: "bg-stopped" } as const;
+/** Something came of it, nothing did, or it was stopped. The empty one is told apart by its shape too: a row that is off has one colour. */
+const DOT = { result: "bg-done", quiet: "border-[1.5px] border-soft", stopped: "bg-stopped" } as const;
 function Mark({ mark, age }: { mark: RecentMark; age: number }) {
   if (mark === "active") return <Icon name="underway" aria-hidden="true" className="size-3 text-working" strokeWidth={3} />;
   if (mark === "failed" || mark === "recovered")
