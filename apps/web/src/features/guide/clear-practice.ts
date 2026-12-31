@@ -8,7 +8,6 @@ import { isFinished } from "@alpacawork/contract/branch";
 import { ApiError, retryOf } from "@/data/client";
 import { rowWriteBasis, workspaceWriteBasis } from "@/data/connection";
 import { sendDirectIntent } from "@/data/direct-write";
-import { firstRunRead } from "@/data/first-run";
 import { useProjects } from "@/data/queries";
 import { queryClient } from "@/data/query-client";
 import { serverReadFacts } from "@/data/read-model";
@@ -22,9 +21,9 @@ import { notify, recordFailure } from "@/lib/notify";
 import { useViewStore } from "@/state/view-store";
 import { showHome } from "./guide-definition";
 import { coordinatorIsBusy } from "./coordinator-turns";
-import { partwayIn, pauseGuide } from "./guide-state";
+import { isPartwayIn, pauseGuide } from "./guide-state";
 import { GUIDES } from "./guides";
-import { isLeaving, leaves, practiceIn, practised, usePracticeProject } from "./practice";
+import { isLeaving, leaves, practiceIn, usePracticeProject } from "./practice";
 
 /**
  * Taking the practice project away: offered as a walkthrough in it ends or is put aside, and done by itself once the
@@ -99,7 +98,6 @@ async function take(id: string, again: () => void, why?: string) {
     notify.success(i18n.t("tree:guide.clear.gone"), { id: NOTICE, detail: why,
       action: { label: i18n.t("tree:guide.reopen"), run: () => { notify.hide(NOTICE); if (why) kept.set(id); void restore(id); } } });
   });
-  practised.set(id);
   try {
     await archive(id);
     // The list lets it go a moment after.
@@ -121,13 +119,11 @@ export function clearPractice() {
   leaves(take(id, clearPractice));
 }
 /**
- * Once the person has a project of their own: the practice project the workspace came with goes by itself, where nothing
+ * Once the person has a project of their own: the practice project goes by itself, where nothing
  * was ever asked for in it and no walkthrough is partway in it.
  */
-export async function clearUnusedPractice() {
-  const { root } = useConversation.getState();
-  const came = await queryClient.fetchQuery(firstRunRead(root)).then(({ state }) => state?.project, error => { recordFailure(error, "practice project"); });
+export function clearUnusedPractice() {
   const id = clearable();
-  if (!id || id !== came || isLeaving() || id === kept.get() || index()?.counts.tasks[id] || partwayIn(id).length || coordinatorIsBusy()) return;
-  leaves(take(id, () => { void clearUnusedPractice(); }, i18n.t("tree:guide.clear.unused")));
+  if (!id || isLeaving() || id === kept.get() || index()?.counts.tasks[id] || isPartwayIn(id) || coordinatorIsBusy()) return;
+  leaves(take(id, clearUnusedPractice, i18n.t("tree:guide.clear.unused")));
 }

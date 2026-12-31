@@ -9,7 +9,8 @@ import { askApartFromGuides, startGuide } from "@/features/guide/guide-state";
 import { reviewTab } from "@/features/guide/guide-definition";
 import { FIRST_GUIDE, firstRequest } from "@/features/guide/guides";
 import { NextSteps, useGuideRows, useNextSteps, useOwnProject } from "@/features/guide/learn";
-import { openCourse, useCourse } from "@/features/course/course-state";
+import { openCourse } from "@/features/course/course-state";
+import { useCourseInSight } from "@/features/course/course-surface";
 import { useCoordinatorBusy, useGoingGuide, useGuideScreen, useGuideStage } from "@/features/guide/use-guide";
 import { useHasOwnProject, usePracticeProject } from "@/features/guide/practice";
 import { useListPlace, useProjects } from "@/data/queries";
@@ -60,9 +61,9 @@ function WelcomeActions() {
   const going = !!useGoingGuide(FIRST_GUIDE), walked = useGuideScreen() === "computer", busy = useCoordinatorBusy();
   const projects = useProjects(), practice = usePracticeProject(), inView = useViewStore(state => state.project);
   const own = useHasOwnProject(), trying = !own || inView !== null && inView === practice;
-  const learned = !!useGuideStage(FIRST_GUIDE)?.read, course = useCourse();
-  // How to use, open beside it, has the walkthrough, and their own project once a walkthrough is cleared.
-  const beside = walked && !!course, ownThere = !!useOwnProject(useGuideRows()) && beside;
+  const learned = !!useGuideStage(FIRST_GUIDE)?.read;
+  // How to use, its contents in sight beside it, has the walkthrough, and their own project once a walkthrough is cleared.
+  const beside = useCourseInSight() && walked, ownThere = !!useOwnProject(useGuideRows()) && beside;
   const offersOwn = !own && !ownThere, none = !projects.length;
   if (walked && going || beside && !offersOwn && !none) return null;
   if (!walked && busy) return <Note words={t("welcome.sent")} />;

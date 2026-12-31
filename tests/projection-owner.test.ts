@@ -61,7 +61,7 @@ test('reads bypass batching, preserve old frames and recover every resource afte
       const heldRevision = personalRevision;
       if (changeDuringPersonal) { changeDuringPersonal = false; personalRevision = 'a'.repeat(64); title('Synthetic concurrent personal change'); }
       return {
-      person: { settings: heldRevision, notices: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null,
+      person: { settings: heldRevision, notices: null, snippets: null, practice: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null,
     }; }, published: frame => { frames.push(frame); } });
   t.after(async () => { await owner.close(); journal.close(); store.close(); closeWriter(); removeWorkspace(root); removeWorkspace(original.root); rmSync(area, { recursive: true, force: true }); });
   await owner.start();
@@ -124,7 +124,7 @@ test('reads bypass batching, preserve old frames and recover every resource afte
     'metadata prepared before an intervening commit cannot claim its later arrival floor');
 });
 
-const personal = async () => ({ person: { settings: null, notices: null, snippets: null, coordinator: null },
+const personal = async () => ({ person: { settings: null, notices: null, snippets: null, practice: null, coordinator: null },
   presence: { state: 'away' as const, until: null }, host: null, coordinatorWork: null });
 
 function workspace(t: TestContext, seed: string) {
@@ -201,7 +201,7 @@ test('a renamed deliverable changes every checklist that inspected its version i
   const reader = new ControlStore(flow.root, { busyTimeoutMs: 0 }, true);
   const owner = new ProjectionOwner({ root: flow.root, generation: 'checklist-deliverables', log: journal.log,
     locations: () => ({}), published: () => {}, personal: async () => ({
-      person: { settings: null, notices: null, snippets: null, coordinator: null },
+      person: { settings: null, notices: null, snippets: null, practice: null, coordinator: null },
       presence: { state: 'away', until: null }, host: null, coordinatorWork: null,
     }) });
   const write = (input: Parameters<typeof writeDeliverable>[3]) => writeDeliverable(store, human, randomUUID(), input);

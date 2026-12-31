@@ -238,7 +238,7 @@ test('a finished Task opens from frozen records and a write publishes its new vi
   const writer = new ControlStore(h.root), changes = keepControlChanges(h.root, journal);
   const owner = new ProjectionOwner({ root: h.root, generation: 'freeze-regression', log: journal,
     locations: () => ({}), published: () => {}, personal: async () => ({
-      person: { settings: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null }) });
+      person: { settings: null, snippets: null, practice: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null }) });
   try {
     await owner.start();
     const before = owner.current!;
@@ -299,7 +299,7 @@ test('the last response retry keeps visited Tasks available and the next publica
   const store = new ControlStore(h.root), changes = keepControlChanges(h.root, journal);
   const owner = new ProjectionOwner({ root: h.root, generation: 'retry-release', log: journal, locations: () => ({}),
     published: () => {}, personal: async () => ({
-      person: { settings: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null }) });
+      person: { settings: null, snippets: null, practice: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null }) });
   t.after(async () => { await owner.close(); changes.close(); store.close(); closeWriter(); });
   await owner.start();
   const first = owner.current!;
@@ -375,7 +375,7 @@ test('activity updates list patches without aging the opened view, while batched
   const owner = new ProjectionOwner({ root: h.root, generation: 'activity-regression', log: journal,
     observations: { runFiles: run => run.id === 'R4' ? files : { activity: null, errorCause: undefined } },
     locations: () => ({}), published: () => {}, personal: async () => ({
-      person: { settings: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null }) });
+      person: { settings: null, snippets: null, practice: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null }) });
   try {
     await owner.start();
     let before = owner.current!;
@@ -673,7 +673,7 @@ test('frozen History reopens previously read windows without loading unchanged r
   const store = new ControlStore(h.root), changes = keepControlChanges(h.root, journal);
   const owner = new ProjectionOwner({ root: h.root, log: journal, history, generation: 'history-reopen',
     locations: () => ({}), published: () => {}, personal: async () => ({
-      person: { settings: null, notices: null, snippets: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null }) });
+      person: { settings: null, notices: null, snippets: null, practice: null, coordinator: null }, presence: { state: 'away', until: null }, host: null, coordinatorWork: null }) });
   t.after(async () => { await owner.close(); changes.close(); store.close(); closeWriter(); });
   await owner.start();
   const first = owner.current!;
@@ -736,7 +736,7 @@ test('a frozen Task only reloads when activity changes its Run file facts', asyn
     root: h.root, generation: 'activity-while-frozen', log: journal, locations: () => ({}), published: () => {},
     observations: { runFiles: (run: { id: string }) => run.id === 'R4' ? files : { activity: null, errorCause: undefined } },
     personal: async () => ({
-      person: { settings: null, snippets: null, coordinator: null }, presence: { state: 'away' as const }, host: null, coordinatorWork: null,
+      person: { settings: null, snippets: null, practice: null, coordinator: null }, presence: { state: 'away' as const }, host: null, coordinatorWork: null,
     }),
   };
   const owner = new ProjectionOwner(options);

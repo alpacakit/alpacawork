@@ -54,7 +54,7 @@ async function fixture() {
   const store = createWorkspaceStore({ ...mapped, people: indexPeople(index), finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`, drawing: { root: index.root, restoredAt: null }, info: {
     root: index.root, rev: index.rev, checkpointAt: new Date(0).toISOString(), automationsVersion: index.automationsVersion, scopedSettingsRevisions: index.scopedSettingsRevisions, policyRevisions: index.policyRevisions, writable: index.writable, migrationVerify: index.migrationVerify,
     errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles,
-    attachmentBytes: value.attachmentBytes, projects: index.projects, presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork,
+    attachmentBytes: value.attachmentBytes, projects: index.projects, practice: index.person.practice, presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork,
     counts: index.counts, home: index.home,
   } });
   const task = mapped.tasks.find(task => task.id === 'T1')!;

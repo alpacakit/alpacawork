@@ -28,7 +28,7 @@ import { laidOut } from "./balloon-frame";
 import { coordinatorFacts, NO_TURNS, stillSending } from "./coordinator-turns";
 import { going, guideStage, moveGuide, type GoingStage, type Made } from "./guide-state";
 import { askToClear } from "./clear-practice";
-import { usePracticeProject } from "./practice";
+import { useIsPractised, usePracticeProject } from "./practice";
 import { advanceGuide, hasClose, stillReads, finishedHere, guideScreen, partSelector, partsOf, startsGuide, turnKind, type GuideDefinition,
   type GuideFacts, type GuideRead, type GuideScreen } from "./guide-definition";
 import { GUIDES } from "./guides";
@@ -345,8 +345,9 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   const shown = useCurrentReader(reader => reader.task);
   const answeredAll = useSitting(state => state.emptied?.taskId ?? null);
   // What another project's list and detail show is none of a guide's that is gone through in the practice project.
-  const practice = usePracticeProject() ?? null, inView = useViewStore(state => state.project);
-  const away = !practice || inView !== practice, apart = !!guide.practice && away;
+  // Nor is one made on another device since this browser began: the way back to it starts the guide over there (practice.ts).
+  const practice = usePracticeProject() ?? null, inView = useViewStore(state => state.project), begunHere = useIsPractised(practice ?? undefined);
+  const away = !practice || inView !== practice || !begunHere, apart = !!guide.practice && away;
   const selected = apart || shown === answeredAll ? null : shown;
   // The rows awaiting the person, and which of them is seen in the detail (awaiting).
   const { submitted } = useSubmittedTurns();

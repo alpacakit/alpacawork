@@ -5,28 +5,34 @@ import { queryClient } from "@/data/query-client";
 import { intentKey } from "@/data/write-intent";
 import { navigateWhen } from "@/features/forms/accept-write";
 import { notify } from "@/lib/notify";
-import { currentProjects, useProjects } from "@/data/queries";
+import { changeFirstRun } from "@/data/first-run";
+import { currentPracticeId, currentProjects, usePracticeId, useProjects } from "@/data/queries";
 import { admissionError } from "@/data/write-intent";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { useViewStore } from "@/state/view-store";
 
 /**
- * The practice project this browser knows: the one walkthroughs last went on in, or that was last taken away. Their
- * progress is of that one (startAfresh).
+ * The project where walkthroughs set and ask for things without touching the person's own: the one the server names
+ * (FirstRun.project), the same on every screen and whatever its title, while it is still among the projects.
  */
-export const practised = deviceValue<string>("alpacawork.practice", { read: raw => raw, write: id => id }, "");
-/**
- * The project a new workspace comes with, where walkthroughs set and ask for things without touching the person's own.
- * It goes by its name only until this browser knows one: one the person gave that name later is their own.
- */
-export const practiceIn = (listed: readonly { id: string; title: string }[], known = practised.get()) =>
-  listed.find(each => known ? each.id === known : each.title === SAMPLE_PROJECT_NAME)?.id;
-export const usePracticeProject = () => practiceIn(useProjects(), useDeviceValue(practised));
+export const practiceIn = (listed: readonly { id: string }[], named = currentPracticeId()) =>
+  named !== null && listed.some(each => each.id === named) ? named : undefined;
+export const usePracticeProject = () => practiceIn(useProjects(), usePracticeId());
+/** The practice project this browser's progress through the walkthroughs is of. In any other they start over (show). */
+const practised = deviceValue<string>("alpacawork.practice", { read: raw => raw, write: id => id }, "");
+export const isPractised = (id: string) => practised.get() === id;
+export const useIsPractised = (id: string | undefined) => useDeviceValue(practised) === id;
 /** Whether the person has a project besides the practice one. */
 export const useHasOwnProject = () => { const practice = usePracticeProject(); return useProjects().some(each => each.id !== practice); };
 
-const show = (id: string) => { practised.set(id); useViewStore.getState().setProject(id); };
+/** What was begun in another practice project starts over (guide-state.ts, which knows the walkthroughs). */
+let startAfresh = () => {};
+export const inAnotherPractice = (run: () => void) => { startAfresh = run; };
+function show(id: string) {
+  if (!isPractised(id)) { startAfresh(); practised.set(id); }
+  useViewStore.getState().setProject(id);
+}
 /** Shows the practice project where there is one; whether there is. */
 function showPractice(): boolean {
   const there = practiceIn(currentProjects());
@@ -39,10 +45,6 @@ let leaving: Promise<void> | null = null;
 export const isLeaving = () => leaving !== null;
 export const leaves = (gone: Promise<void>) => { leaving = gone.finally(() => { leaving = null; }); };
 
-/** What was begun in a practice project that is gone starts over in the next one (guide-state.ts, which knows the walkthroughs). */
-let startAfresh = () => {};
-export const whenPracticeIsGone = (run: () => void) => { startAfresh = run; };
-
 /** The practice project being made, for every press until it is there. */
 let making: Promise<string> | null = null;
 /**
@@ -53,14 +55,22 @@ export function inPractice(then?: () => void) {
   if (leaving) { void leaving.then(() => inPractice(then)); return; }
   if (showPractice()) { then?.(); return; }
   const failed = (error: unknown) => { making = null; notify.failure(error, { about: "practice project", id: "practice-project" }); };
-  (making ??= make()).then(id => navigateWhen(() => currentProjects().some(each => each.id === id), () => { making = null; show(id); then?.(); }), failed);
+  (making ??= make()).then(id => navigateWhen(() => practiceIn(currentProjects()) === id, () => { making = null; show(id); then?.(); }), failed);
 }
+/** Made but not named as the practice one yet, as that failed: trying again names it, and makes no second one. */
+let unnamed: string | null = null;
 async function make(): Promise<string> {
-  const submission = admitDirectIntent(queryClient, intentKey(useConversation.getState().root, "project/new", null),
+  const { root } = useConversation.getState();
+  const id = unnamed !== null && currentProjects().some(each => each.id === unnamed) ? unnamed : await create(root);
+  unnamed = id;
+  await changeFirstRun(queryClient, root, { kind: "practice", project: id });
+  unnamed = null;
+  return id;
+}
+async function create(root: string): Promise<string> {
+  const submission = admitDirectIntent(queryClient, intentKey(root, "project/new", null),
     { path: "task/new", response: "task", label: SAMPLE_PROJECT_NAME, outcomes: "all" },
     () => ({ kind: "project", parent: "none", title: SAMPLE_PROJECT_NAME, color: newProjectColor(currentProjects().map(({ color }) => color)) }), workspaceWriteBasis());
   if (submission.kind === "rejected") throw admissionError(submission.reason);
-  const { task } = await submission.result;
-  startAfresh();
-  return task.id;
+  return (await submission.result).task.id;
 }

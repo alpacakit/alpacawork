@@ -1425,7 +1425,7 @@ test('analysis commands share selection, contribution and tally rules over a sma
       await t.test('the finished marks ignore Run boundaries and advance on acceptance or calendar rollover', async t => {
         t.after(openServerWriter(root));
         const projection = new ProjectionOwner({ root, generation: 'finished-marks-test', log: journal, locations: () => ({}),
-          personal: async () => ({ person: { settings: null, notices: null, snippets: null, coordinator: null },
+          personal: async () => ({ person: { settings: null, notices: null, snippets: null, practice: null, coordinator: null },
             presence: { state: 'away', until: null }, host: null, coordinatorWork: null }), published: () => {} });
         t.after(() => projection.close());
         await projection.start();

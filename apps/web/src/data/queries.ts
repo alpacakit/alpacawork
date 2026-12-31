@@ -356,6 +356,10 @@ export function useServerTask(id: string | null | undefined): Task | undefined {
 export const useProjects = () => useFrameSelector((data) => data?.info.projects ?? NO_PROJECTS);
 /** The projects as last read, for an action outside drawing. */
 export const currentProjects = () => queryClient.getQueryData<ProjectedIndexDTO>(indexKey)?.projects ?? [];
+/** The practice project, whether or not it is still among the projects (FirstRun.project). */
+export const usePracticeId = () => useFrameSelector((data) => data?.info.practice ?? null);
+/** The same as last read, for an action outside drawing. */
+export const currentPracticeId = () => queryClient.getQueryData<ProjectedIndexDTO>(indexKey)?.person.practice ?? null;
 /** The project what is shown is of: the one chosen, or the only one there is; null shows several. */
 export function useProjectInView(): string | null {
   const projects = useProjects(), chosen = useViewStore((state) => state.project);

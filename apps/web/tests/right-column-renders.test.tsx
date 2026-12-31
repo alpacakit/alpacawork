@@ -62,7 +62,7 @@ function toWorkspaceData(index: ProjectedIndexDTO): WorkspaceData {
       runs: index.runs,
       profiles: [],
       attachmentBytes: 1024,
-      projects: index.projects,
+      projects: index.projects, practice: index.person.practice,
       presence: index.presence,
       host: index.host,
       coordinatorWork: index.coordinatorWork,

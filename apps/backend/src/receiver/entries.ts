@@ -82,7 +82,7 @@ export interface Context extends TaskContext, ProjectedReadContext {
   skills?: FirstRunSkills;
   /** The index Owner already serialized this representation; the HTTP adapter sends its bytes directly. */
   readLive?: () => Promise<Response>;
-  personChanged?: (kind: 'settings' | 'notices' | 'snippets', revision: string | null) => void;
+  personChanged?: (kind: 'settings' | 'notices' | 'snippets' | 'practice', revision: string | null) => void;
 }
 /** `host[:port]` as browsers send it: lower-case, no scheme, no path. */
 export { PUBLIC_HOST_PATTERN };

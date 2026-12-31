@@ -1,9 +1,5 @@
 import { commandPost } from "./command-post.ts";
-import { randomUUID } from "node:crypto";
-import { writeFileSync } from "node:fs";
-import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { applyFirstRun, initialFirstRun } from "@alpacawork/contract";
 import { test, expect, open, openCoordinator } from "./fixtures.ts";
 import { configureCoordinator } from "./coordinator-fixture.ts";
 import { archiveFixtureProject } from "./fixture-writes.ts";
@@ -22,6 +18,11 @@ async function post(page: Page, runtime: Runtime, path: string, data: object): P
   const response = await commandPost(page.request, `${runtime.origin}/api/${path}`, { data });
   expect(response.ok(), await response.text()).toBe(true);
   return response.json();
+}
+async function makePractice(page: Page, runtime: Runtime): Promise<string> {
+  const { task: { id } } = await post(page, runtime, "commands/task/new", { kind: "project", color: "#39659b", parent: "none", title: "Sample Project" });
+  await post(page, runtime, "first-run", { change: { kind: "practice", project: id } });
+  return id;
 }
 /** Starts the tutorial from How to use, whichever project is in view. */
 async function tryFromHowToUse(page: Page, name = "Try") {
@@ -65,11 +66,11 @@ test("the first tutorial, started while another project is in view, asks in the 
   configureCoordinator(runtime.root);
   await page.setViewportSize({ width: 1440, height: 900 });
   const { task: own } = await post(page, runtime, "commands/task/new", { kind: "project", color: "#39659b", parent: "none", title: "My own work" });
-  const { task: practice } = await post(page, runtime, "commands/task/new", { kind: "project", color: "#39659b", parent: "none", title: "Sample Project" });
+  const practice = await makePractice(page, runtime);
   await page.goto(`${runtime.origin}/?project=${own.id}`);
   await tryFromHowToUse(page);
   await expect(page.locator('[data-guide-balloon="send"]')).toBeVisible();
-  expect(new URL(page.url()).searchParams.get("project")).toBe(practice.id);
+  expect(new URL(page.url()).searchParams.get("project")).toBe(practice);
   // Words written while back in their own project are not its request: it asks again on return, and sets them aside for its own.
   await page.goto(`${runtime.origin}/?project=${own.id}`);
   await expect(page.locator('[data-guide-balloon="computer-away"]')).toBeVisible();
@@ -135,12 +136,10 @@ test("an empty project shows the welcome alone; the conversation's examples go i
 /** A workspace as setup leaves it: the practice project alone, holding nothing. */
 async function startInPractice(page: Page, runtime: Runtime): Promise<string> {
   configureCoordinator(runtime.root);
-  const { task: practice } = await post(page, runtime, "commands/task/new", { kind: "project", color: "#39659b", parent: "none", title: "Sample Project" });
+  const practice = await makePractice(page, runtime);
   archiveFixtureProject(runtime.root, "P1");
-  writeFileSync(join(runtime.root, ".alpacawork/first-run.json"), JSON.stringify({ version: 1, revision: randomUUID(),
-    value: applyFirstRun(initialFirstRun(practice.id), { kind: "finish" }, new Date().toISOString()) }));
   await page.setViewportSize({ width: 1440, height: 900 });
-  return practice.id;
+  return practice;
 }
 const lifecycle = async (page: Page, runtime: Runtime, id: string) =>
   (await (await page.request.get(`${runtime.origin}/api/commands/task/get?task=${id}`)).json()).task.lifecycle as string;
@@ -363,4 +362,60 @@ test("a practice project put back after it went by itself stays from then on", a
   await expect(page.locator("[data-welcome-note]")).toBeVisible();
   await expect(toast(page, REMOVED)).toHaveCount(0);
   expect(await lifecycle(page, runtime, practice)).toBe("active");
+});
+
+test("with only the strip of How to use beside it, the welcome keeps the ways on", async ({ page, runtime }) => {
+  const practice = await startInPractice(page, runtime);
+  await page.goto(`${runtime.origin}/?project=${practice}`);
+  // One cleared already: How to use, unfolded, would have the way to their own project.
+  await page.evaluate(() => localStorage.setItem("alpacawork.guide.computer", JSON.stringify({ stage: "done", read: true })));
+  await page.reload();
+  await page.locator("[data-project-trigger]").click();
+  await page.locator("[data-bar-menu-how-it-works]").click();
+  await page.locator('[data-course-item="computer"]').click();
+  const own = page.locator("[data-welcome-own]");
+  await page.setViewportSize({ width: 960, height: 900 });
+  await page.keyboard.press("Escape");
+  await expect(page.locator("[data-course-strip]")).toBeVisible();
+  await expect(own).toBeVisible();
+  await expect(page.locator("[data-welcome-learn]")).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(page.locator("[data-course-contents]")).toBeVisible();
+  await expect(own).toHaveCount(0);
+});
+
+test("a practice project made again on one device is the practice one on another, which keeps nothing of the one before", async ({ page, runtime, browser }) => {
+  const practice = await startInPractice(page, runtime);
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 } }), other = await context.newPage();
+  try {
+    await other.goto(`${runtime.origin}/?project=${practice}`);
+    await other.locator("[data-welcome-learn]").click();
+    await other.locator('[data-guide-balloon="send"]').locator("[data-guide-close]").click();
+    await other.getByRole("dialog").getByRole("button", { name: "Pause", exact: true }).click();
+
+    await page.goto(`${runtime.origin}/?project=${practice}`);
+    await page.locator("[data-welcome-learn]").click();
+    await page.locator("[data-guide-balloon] [data-guide-close]").click();
+    await page.locator("[data-guide-clear]").click();
+    await expect(toast(page, REMOVED)).toBeVisible();
+    // The first time naming it fails: trying again makes no second one.
+    await page.route("**/api/first-run", route => route.fulfill({ status: 500, json: { error: { code: "internal", message: "no", retry: "fix" } } }));
+    await page.locator("[data-welcome-learn]").click();
+    await expect(page.locator("[data-toast]").filter({ hasNotText: REMOVED })).toBeVisible();
+    await page.unroute("**/api/first-run");
+    await tryFromHowToUse(page);
+    await expect(page.locator('[data-guide-balloon="send"]')).toBeVisible();
+    const again = new URL(page.url()).searchParams.get("project")!;
+    expect(again).not.toBe(practice);
+
+    await other.goto(`${runtime.origin}/?project=${again}`);
+    await expect(other.locator("[data-welcome-learn]")).toBeVisible();
+    await expect(other.locator("[data-welcome-own]")).toBeVisible();
+    // What was begun in the one before starts over.
+    await tryFromHowToUse(other);
+    await expect(other.locator('[data-guide-balloon="send"]')).toBeVisible();
+    expect(new URL(other.url()).searchParams.get("project")).toBe(again);
+    const { projects } = await (await page.request.get(`${runtime.origin}/api/workspace/live`)).json() as { projects: { title: string }[] };
+    expect(projects.filter(({ title }) => title === "Sample Project")).toHaveLength(1);
+  } finally { await context.close(); }
 });

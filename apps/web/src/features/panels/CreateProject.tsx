@@ -58,7 +58,7 @@ export function CreateProject() {
       if (!mayChangeView) return;
       // The list narrows to it once the index lists it (the URL keeps only a project the index has).
       navigateWhen(() => !!queryClient.getQueryData<ProjectedIndexDTO>(indexKey)?.projects.some((each) => each.id === task.id),
-        () => { useViewStore.getState().setProject(task.id); void clearUnusedPractice(); });
+        () => { useViewStore.getState().setProject(task.id); clearUnusedPractice(); });
       });
     } });
   const intent = useWriteIntent<ProjectInput, unknown>(writeKey);

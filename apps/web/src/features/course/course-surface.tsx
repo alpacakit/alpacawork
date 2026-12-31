@@ -19,6 +19,9 @@ export const useTight = () => useSyncExternalStore(changed => {
 }, () => matchMedia(TIGHT).matches);
 export const isStrip = (state: CourseState, tight: boolean) => !state.reading && (state.folded || tight);
 
+/** Whether How to use shows what it holds: open, and not only the strip. */
+export const useCourseInSight = () => { const state = useCourse(), tight = useTight(); return !!state && !isStrip(state, tight); };
+
 /** The empty column How to use will stand in, from the first frame, so nothing beside it moves as it arrives. */
 export function CourseRoom() {
   const state = useCourse(), tight = useTight();

@@ -29,7 +29,7 @@ import { useNextRow } from "./learn";
 import { PARTS, partSelector, showHome, stepsLeft, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
 import { openCourse, useCourse } from "@/features/course/course-state";
-import { isStrip, useTight } from "@/features/course/course-surface";
+import { useCourseInSight } from "@/features/course/course-surface";
 import { useGuide } from "./use-guide";
 
 export { bringInAt, frontPart, placeBalloon, roomUnder, seenPart };
@@ -203,7 +203,7 @@ function BalloonBody({ guide, entry, facts, again, placed, onExit }: { guide: Gu
 /** Under a guide's last words: ending here, or going on in How to use, named as such while its contents are not in sight. */
 function Ending({ guide, end, finish }: { guide: GuideDefinition; end: () => void; finish: () => void }) {
   const { t } = useTranslation(["tree", "chrome"]);
-  const next = useNextRow(guide.id), course = useCourse(), tight = useTight(), open = course && !isStrip(course, tight);
+  const next = useNextRow(guide.id), open = useCourseInSight();
   return <div data-guide-ending className="mt-1.5 flex flex-wrap items-center justify-end gap-2 pr-1">
     <Button variant="outline" data-guide-end className={next ? BALLOON_SECONDARY : BALLOON_PRIMARY} onClick={finish}>{t("guide.finishTour")}</Button>
     {next && <Button variant="primary" data-guide-on className={BALLOON_PRIMARY} onClick={() => { end(); openCourse(next.key); }}>{open ? t("guide.goOn") : t("chrome:course.unfold")}</Button>}

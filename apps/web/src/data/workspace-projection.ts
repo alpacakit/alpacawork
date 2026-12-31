@@ -36,7 +36,7 @@ export function createWorkspaceProjection(client: QueryClient) {
   const whole = remade(([index, restoredAt, rows, checkpoint, who]: [Index, number | null, ReturnType<typeof mapped>, NonNullable<Reads["checkpoint"]>, ReturnType<typeof people>]): WorkspaceData => ({ ...rows,
     people: who, drawing: { root: index.root, restoredAt },
     finishedMarksVersion: `${index.generation}:${index.finishedMarksPv}`,
-    info: { root: index.root, rev: index.rev, writable: index.writable, migrationVerify: index.migrationVerify, errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles, attachmentBytes: index.attachmentBytes,
+    info: { root: index.root, rev: index.rev, writable: index.writable, migrationVerify: index.migrationVerify, errors: index.errors, staleIds: index.staleIds, runs: index.runs, profiles: index.profiles, attachmentBytes: index.attachmentBytes, practice: index.person.practice,
       projects: index.projects, presence: index.presence, host: index.host, coordinatorWork: index.coordinatorWork,
       counts: index.counts, home: index.home, checkpointAt: checkpoint.at, automationsVersion: index.automationsVersion, scopedSettingsRevisions: index.scopedSettingsRevisions, policyRevisions: index.policyRevisions } }));
   const project = () => {

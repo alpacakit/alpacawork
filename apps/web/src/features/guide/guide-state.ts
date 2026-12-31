@@ -3,7 +3,7 @@ import { hasCoarsePointer } from "@/lib/input-capabilities";
 import { isNarrow } from "@/state/view-store";
 import { requestFits } from "@/features/coordinator/editor/draft";
 import { advanceGuide, askingAgain, askOnHome, guideScreen, newRound, saidOn, showHome, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
-import { inPractice, practised, whenPracticeIsGone } from "./practice";
+import { inAnotherPractice, inPractice, isPractised } from "./practice";
 import { GUIDES } from "./guides";
 import type { GuideRecord, RecordKind } from "./records";
 
@@ -84,13 +84,12 @@ const goingOn = (guide: GuideDefinition, stage: GuideStage | null): GoingStage =
   const { paused: _, ...rest } = stage;
   return rest.stage === "started" && !rest.sent ? newRound(askingAgain(guide, rest)) : rest;
 };
-/** The walkthroughs begun in the practice project `id` and not over, those put aside included. */
-export const partwayIn = (id: string, guides = GUIDES) => practised.get() !== id ? [] : guides.filter(guide => {
-  const stage = guideStage(guide).get();
-  return !!guide.practice && !!stage && stage.stage !== "done";
-});
-whenPracticeIsGone(() => {
-  for (const guide of partwayIn(practised.get())) {
+/** The walkthroughs begun in a practice project and not over, those put aside included. */
+const partway = () => GUIDES.filter(guide => { const stage = guideStage(guide).get(); return !!guide.practice && !!stage && stage.stage !== "done"; });
+/** Whether any was begun in the practice project `id`. */
+export const isPartwayIn = (id: string) => isPractised(id) && partway().length > 0;
+inAnotherPractice(() => {
+  for (const guide of partway()) {
     const stored = guideStage(guide), stage = stored.get();
     stored.set(going(stage) ? fromStart(stage) : { stage: "done", ...stage?.read && { read: true } });
   }

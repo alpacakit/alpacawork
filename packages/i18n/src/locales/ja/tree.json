@@ -122,17 +122,17 @@
     "ownRequest": "{{project}} で試した設定（スニペット・方針・チェック・モデル・自動化）から、ほかのプロジェクトでも使うものを選びたいです。\n1件ずつ中身を見せて、どのプロジェクトに入れるかを聞いてください。\n私が選んだものだけを入れて、自動化はまだ有効にしないでください。",
     "closeLook": "閉じて次へ",
     "clear": {
-      "description": "試しに作ったタスクも一緒に消えます。設定の「プロジェクト」から元に戻せます。また試すときは、自動で用意します。",
+      "description": "試しに作ったタスクも一緒に消えます。設定の「プロジェクト」から元に戻せます。もう一度試すときは、新しい Sample Project を自動で用意します。",
       "failed": "Sample Project を消せませんでした",
       "go": "消す",
       "going": "Sample Project を消しています…",
       "gone": "Sample Project を消しました",
       "keep": "残す",
-      "pauseDescription": "中断しても、「使い方」からいつでも再開できます。Sample Project を消すと、終わっていないタスクは中止し、次は最初からになります。",
+      "pauseDescription": "中断しても、「使い方」からいつでも再開できます。Sample Project を消すと、終わっていないタスクは中止し、次は最初からになります。",
       "restoreFailed": "Sample Project を元に戻せませんでした",
       "stop": "消して終わる",
       "title": "Sample Project を消しますか？",
-      "unused": "使っていなかったためです。試すときは、また自動で用意します。"
+      "unused": "使っていなかったためです。試すときは、新しい Sample Project を自動で用意します。"
     }
   },
   "home": {

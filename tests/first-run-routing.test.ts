@@ -29,6 +29,7 @@ const read = (url: string, path: string, host?: string, extra: Record<string, st
   });
 const change = async (url: string, value: unknown) => (await fetch(new URL('/api/first-run', url), {
   method: 'POST', headers: { 'content-type': 'application/json', 'x-alpacawork-op-id': crypto.randomUUID() }, body: JSON.stringify({ change: value }) })).json();
+const practiceOf = async (url: string) => (await (await fetch(new URL('/api/workspace/live', url))).json()).person.practice;
 
 test('finishing setup seeds the model table using the saved agent choices, once', async t => {
   const root = join(isolatedArea(t), 'new');
@@ -101,6 +102,11 @@ test('a new workspace opens on its setup until it is finished, on local and publ
         // A workspace without setup is never given one by a write.
         assert.deepEqual(await change(app.url, { kind: 'finish' }), { state: null });
         assert.equal(existsSync(join(root, '.alpacawork/first-run.json')), false);
+        // Only the practice project made there is kept, as of a setup already over; from then on every screen reads it.
+        assert.equal(await practiceOf(app.url), null);
+        assert.ok((await change(app.url, { kind: 'practice', project: 'P7' })).state.finishedAt);
+        assert.equal(await practiceOf(app.url), 'P7');
+        assert.equal((await read(app.url, '/welcome' + query)).status, 302);
         continue;
       }
       // The step reached is where a reload reopens; finished, it stays finished.
@@ -108,6 +114,10 @@ test('a new workspace opens on its setup until it is finished, on local and publ
       assert.equal((await (await fetch(new URL('/api/first-run', app.url))).json()).state.step, 'skills');
       assert.ok((await change(app.url, { kind: 'finish' })).state.finishedAt);
       assert.ok((await change(app.url, { kind: 'step', step: 'agents' })).state.finishedAt);
+      const { project, ...rest } = (await change(app.url, { kind: 'finish' })).state;
+      assert.equal(await practiceOf(app.url), project);
+      assert.deepEqual((await change(app.url, { kind: 'practice', project: 'P7' })).state, { ...rest, project: 'P7' });
+      assert.equal(await practiceOf(app.url), 'P7');
       for (const host of [undefined, 'synthetic.ts.net']) {
         const main = await read(app.url, '/', host);
         assert.equal(main.status, 200);

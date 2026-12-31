@@ -7,7 +7,7 @@ import type { GuideFacts } from "./guide-definition";
 const UNDER_WAY = new Set(["queued", "sending", "joined", "running"]);
 
 /** What the guide reads of one message of the conversation: when it was sent, and how far it has gone. */
-export type CoordinatorTurn = { id: string; at: string; status: string; ask?: string };
+type CoordinatorTurn = { id: string; at: string; status: string; ask?: string };
 
 /**
  * What the guide knows of the coordinator, from its conversation and what this device is still sending to it (by
