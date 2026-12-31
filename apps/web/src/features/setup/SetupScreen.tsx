@@ -20,13 +20,12 @@ import { initialSetupAppearance, setupProgress } from "./progress";
 import { DisplayStep } from "./DisplayStep";
 import { AgentsStep } from "./AgentsStep";
 import { SkillsStep } from "./SkillsStep";
-import { ProjectStep } from "./ProjectStep";
 import logo from "../../../public/icons/icon-192-x2.png?inline";
 
 /**
  * Each step of a new workspace's setup saves when left forward, and the step reached is recorded for reloads.
- * The desktop app has already asked for display settings. Finishing opens the page on
- * the project, in the same document.
+ * The desktop app has already asked for display settings. The last step finishes it, which opens the page on the project
+ * the workspace came with, in the same document.
  */
 export function SetupScreen() {
   installSetupTexts();
@@ -42,11 +41,9 @@ function Setup() {
   const change = useFirstRunChange();
   const state = read.data?.state;
   const desktop = desktopShell();
-  const { steps, resume } = setupProgress(!!desktop, state?.step ?? "display");
+  const { steps, resume } = setupProgress(!!desktop, state?.finishedAt === null ? state.step : "display");
   const appearance = initialSetupAppearance(state, desktop?.setupAppearance);
   const [step, setStep] = useState<SetupStep | null>(null);
-  // The project step keeps what was typed while the person goes back to an earlier step.
-  const [projectSeen, setProjectSeen] = useState(false);
   // Finishing here records it too: the read then says finished, and this screen, not the read, decides where to go.
   const finishing = useRef(false);
   useEffect(() => {
@@ -56,7 +53,6 @@ function Setup() {
     if (!state || state.finishedAt) { leaveSetup(new URL("/", location.href)); return; }
     if (!appearance) setStep(was => was ?? resume);
   }, [read.data, appearance, resume]);
-  useEffect(() => { if (step === "project") setProjectSeen(true); }, [step]);
   // A step opens at its heading: its buttons are at the end of a long page, whose scroll the next step would keep.
   useLayoutEffect(() => { if (step) window.scrollTo(0, 0); }, [step]);
   if (read.isError) return <Frame><ReadFailure what={t("title")} error={read.error} retry={() => void read.refetch()} /></Frame>;
@@ -81,18 +77,15 @@ function Setup() {
   const previous = steps[index - 1], next = steps[index + 1];
   const back = previous ? () => go(previous) : undefined;
   const forward = () => { if (next) go(next); };
-  const lead = { display: t("display.lead"), agents: t("agents.lead"), skills: t("skills.lead"), project: t("project.lead") }[step];
+  const lead = { display: t("display.lead"), agents: t("agents.lead"), skills: t("skills.lead") }[step];
   // The step's name is the page's heading: it rises in again whenever the step changes, so a move is seen at once.
   return <Frame aside={<>
     <Steps steps={steps} current={step} onPick={go} />
-    <Heading key={step} title={{ display: t("display.title"), agents: t("agents.title"), skills: t("skills.title"), project: t("project.title") }[step]} lead={lead} />
+    <Heading key={step} title={{ display: t("display.title"), agents: t("agents.title"), skills: t("skills.title") }[step]} lead={lead} />
   </>}>
     {step === "display" && <DisplayStep onNext={forward} />}
     {step === "agents" && <AgentsStep onBack={back} onNext={forward} />}
-    {step === "skills" && <SkillsStep onBack={back} onNext={forward} />}
-    {(step === "project" || projectSeen) && <div hidden={step !== "project"}>
-      <ProjectStep projectId={state.project} onBack={back} onFinish={finish} />
-    </div>}
+    {step === "skills" && <SkillsStep onBack={back} onFinish={finish} />}
   </Frame>;
 }
 
@@ -133,13 +126,13 @@ function SaveAppearance({ appearance, onSaved }: { appearance: DesktopAppearance
 }
 
 /**
- * Where the person is, as a bar of one part per step under "Step 2 of 4": the parts up to this step filled, each named under
+ * Where the person is, as a bar of one part per step under "Step 2 of 3": the parts up to this step filled, each named under
  * its part. A step done can be gone back to from its name; the ones ahead wait.
  */
 function Steps({ steps, current, onPick }: { steps: readonly SetupStep[]; current: SetupStep; onPick: (step: SetupStep) => void }) {
   const { t } = useTranslation("setup");
   const at = steps.indexOf(current);
-  const names = { display: t("steps.display"), agents: t("steps.agents"), skills: t("steps.skills"), project: t("steps.project") };
+  const names = { display: t("steps.display"), agents: t("steps.agents"), skills: t("steps.skills") };
   return <nav aria-label={t("steps.label")}>
     <p className="m-0 mb-2 text-sm font-semibold text-muted" data-setup-step-count>{t("steps.of", { at: at + 1, total: steps.length })}</p>
     <ol className="m-0 flex list-none gap-1.5 p-0 text-sm" data-setup-steps>
@@ -165,7 +158,7 @@ function Steps({ steps, current, onPick }: { steps: readonly SetupStep[]; curren
 /** The page's heading over its description, rising in as it appears. */
 function Heading({ title, lead }: { title: string; lead?: string }) {
   return <div className="flex animate-welcome flex-col gap-3">
-    {/* Beside the settings the column is narrow: a step down keeps a short name such as "First project" on one line. */}
+    {/* Beside the settings the column is narrow: a step down keeps a short name on one line. */}
     <h1 className="m-0 text-display font-semibold [word-break:auto-phrase] @min-[60rem]/setup:text-display-compact">{title}</h1>
     {/* Phrase breaks with lines of even length: filled line by line, the narrow column left a run of short lines. A
         phrase longer than the line still breaks inside it: the column's width (the settings take 37rem) avoids that beside

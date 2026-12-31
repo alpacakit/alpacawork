@@ -120,7 +120,16 @@
     "conflictsRequest": "Crea una automatización que cada mañana a las 9:00 mire si las políticas, comprobaciones, modelos o automatizaciones que cambiaron desde el día anterior contradicen el resto de la configuración. Si es así, avísame.\nNo la actives todavía.",
     "upkeepRequest": "Crea una automatización que el día 1 de cada mes a las 9:00 compruebe en los registros de análisis si las automatizaciones de mejora están sirviendo y proponga si mantener, corregir o quitar cada una.\nNo la actives todavía.",
     "ownRequest": "De la configuración que probé en {{project}} (fragmentos, políticas, comprobaciones, modelos y automatizaciones), quiero elegir lo que usaré también en otros proyectos.\nMuéstrame el contenido de cada elemento, uno por uno, y pregúntame en qué proyecto ponerlo.\nAñade solo lo que yo elija y no actives todavía ninguna automatización.",
-    "closeLook": "Cerrar y seguir"
+    "closeLook": "Cerrar y seguir",
+    "clear": {
+      "description": "También se quitarán las tareas de prueba. Puedes restaurarlo desde los ajustes. Cuando vuelvas a probar un tutorial, se creará uno nuevo.",
+      "go": "Quitar",
+      "gone": "Se quitó Sample Project",
+      "keep": "Conservar",
+      "pauseDescription": "Si lo conservas, puedes continuar el tutorial desde «Cómo usarlo». Si quitas Sample Project, la próxima vez empezará desde el principio.",
+      "stop": "Quitar y terminar",
+      "title": "¿Quitar Sample Project?"
+    }
   },
   "home": {
     "awaited": "En espera",
@@ -263,15 +272,19 @@
     }
   },
   "welcome": {
+    "ask": "Pide tu primer trabajo en el cuadro de texto.",
     "lead": "Controla varias IA desde un solo chat",
+    "learn": "Aprender a usarlo",
+    "own": "Crear mi propio proyecto",
     "picture": {
       "send": "<b>Pide</b> algo en el cuadro de texto",
       "split": "<b>Varias IA se reparten el trabajo</b> y avanzan a la vez",
       "listed": "<b>«{{section}}»</b> reúne preguntas y resultados"
     },
+    "practice": "Puedes practicar en «Sample Project», un proyecto de prueba ya preparado.",
+    "sent": "Cuando se convierta en tarea, aparecerá aquí.",
     "title": "Te damos la bienvenida a alpacawork",
     "try": "Probar con una solicitud",
-    "tryNote": "Trabaja una IA real y consume parte de tu límite de uso.",
-    "sent": "Cuando se convierta en tarea, aparecerá aquí."
+    "tryNote": "Trabaja una IA real y consume parte de tu límite de uso."
   }
 }

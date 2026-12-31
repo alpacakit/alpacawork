@@ -173,8 +173,7 @@
       "title": "Archive \"{{title}}\"?"
     },
     "empty": {
-      "open": "Open the project list",
-      "title": "No projects to show"
+      "open": "Open the project list"
     },
     "list": {
       "empty": "No projects.",

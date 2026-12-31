@@ -104,10 +104,10 @@ test('a new workspace opens on its setup until it is finished, on local and publ
         continue;
       }
       // The step reached is where a reload reopens; finished, it stays finished.
-      assert.equal((await change(app.url, { kind: 'step', step: 'project' })).state.step, 'project');
-      assert.equal((await (await fetch(new URL('/api/first-run', app.url))).json()).state.step, 'project');
+      assert.equal((await change(app.url, { kind: 'step', step: 'skills' })).state.step, 'skills');
+      assert.equal((await (await fetch(new URL('/api/first-run', app.url))).json()).state.step, 'skills');
       assert.ok((await change(app.url, { kind: 'finish' })).state.finishedAt);
-      assert.equal((await change(app.url, { kind: 'step', step: 'agents' })).state.step, 'project');
+      assert.ok((await change(app.url, { kind: 'step', step: 'agents' })).state.finishedAt);
       for (const host of [undefined, 'synthetic.ts.net']) {
         const main = await read(app.url, '/', host);
         assert.equal(main.status, 200);

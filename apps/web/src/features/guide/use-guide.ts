@@ -4,7 +4,7 @@ import { z } from "zod";
 import { userTurn } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
 import { useShallow } from "zustand/react/shallow";
-import { useEveryTaskIndex, useHomeList, useListPlace, useWorkspaceInfo } from "@/data/queries";
+import { useEveryTaskIndex, useHomeList, useWorkspaceInfo } from "@/data/queries";
 import { ApiError, READ_RETRIES, unreachable } from "@/data/client";
 import { api, resources } from "@/data/resources";
 import { useCoarsePointer } from "@/lib/input-capabilities";
@@ -26,7 +26,7 @@ import { useSubmittedTurns } from "@/features/reader/submitted-turns";
 import type { Task } from "@/data/types";
 import { laidOut } from "./balloon-frame";
 import { going, guideStage, moveGuide, type GoingStage, type Made } from "./guide-state";
-import { showPractice, usePracticeProject } from "./practice";
+import { usePracticeProject } from "./practice";
 import { advanceGuide, hasClose, stillReads, finishedHere, guideScreen, partSelector, partsOf, startsGuide, turnKind, type GuideDefinition,
   type GuideFacts, type GuideRead, type GuideScreen } from "./guide-definition";
 import { GUIDES } from "./guides";
@@ -237,18 +237,15 @@ export const useGuideStage = (guide: GuideDefinition) => useDeviceValue(guideSta
 export const useGoingGuide = (guide: GuideDefinition): GoingStage | null => going(useGuideStage(guide));
 
 /**
- * Starts the guides that start by themselves (startsGuide): read from the stored stages, the screen and the workspace's
- * counts alone, so a browser whose guide is over, or never starts, opens no draft and reads no conversation for it.
+ * Starts the guides that start by themselves (startsGuide): read from the stored stages and the screen alone, so a browser whose guide is over, or never starts, opens no draft and reads no conversation for it.
  * Mounted once, beside the balloon, so a stage is written by one owner only.
  */
 export function useGuideStart() {
   // GUIDES is fixed, so these are the same hooks every render.
   const stored = GUIDES.map(useGuideStage);
-  const begun = GUIDES.some((guide, at) => guide.kind === "course" && stored[at] !== null);
-  const opening = { screen: useGuideScreen(), welcome: useListPlace() === "welcome", tasks: useWorkspaceInfo((info) => info.counts.tasks.root ?? 0) };
-  const starting = GUIDES.filter((guide, at) => startsGuide(guide, stored[at]!, opening, begun));
-  // Begun unasked, it makes no project: where the practice one is gone, the guide's own button does (GuideDefinition.practice).
-  useEffect(() => { for (const guide of starting) { moveGuide(guide, null, { stage: "started", at: Date.now(), seen: [] }); if (guide.practice) showPractice(); } },
+  const screen = useGuideScreen();
+  const starting = GUIDES.filter((guide, at) => startsGuide(guide, stored[at]!, screen));
+  useEffect(() => { for (const guide of starting) moveGuide(guide, null, { stage: "started", at: Date.now(), seen: [] }); },
     [starting.map(guide => guide.id).join()]);
 }
 

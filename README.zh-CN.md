@@ -100,7 +100,7 @@ alpacawork setup
      ```
 
 4. 选择在哪台电脑上运行 AI。
-   - 这台电脑：选择“在这台电脑上运行 AI”。初始设置界面打开后，从入门指南的[确定项目](docs/zh-CN/getting-started.md#3-确定项目)继续。
+   - 这台电脑：选择“在这台电脑上运行 AI”。初始设置界面打开后，从入门指南的[完成初始设置](docs/zh-CN/getting-started.md#3-完成初始设置)继续。
    - 另一台电脑：按照[在另一台电脑上运行 AI](docs/zh-CN/server.md)准备好那台电脑，然后连接。
 
 alpacawork 本身、应用和应用设置的删除方法见[卸载](docs/zh-CN/manage.md#卸载)。

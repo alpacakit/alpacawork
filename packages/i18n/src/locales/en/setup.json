@@ -48,19 +48,10 @@
     "lead": "Choose the display language and theme for alpacawork.",
     "title": "Language and theme"
   },
+  "finish": "Finish setup",
+  "finishFailed": "Could not finish setup. Try again.",
   "language": "Display language",
   "next": "Next",
-  "project": {
-    "cwdHint": "Choose a repository you already have and the AI works there. To just try it out, you can leave this empty ({{path}} is used).",
-    "failed": "Could not finish setup. Try again.",
-    "finish": "Finish setup",
-    "gone": "The project created during setup no longer exists. Finish setup, then create a project from the project menu.",
-    "lead": "A project groups your tasks. You can filter tasks by project and write instructions just for it in its project policy. You can change or delete it later.",
-    "offline": "You are offline. You can finish setup once you are back online.",
-    "policyNote": "Write the rules for this project here. You can leave it empty.",
-    "reread": "Load the latest",
-    "title": "First project"
-  },
   "recommended": "Recommended",
   "skills": {
     "done_one": "Installed {{count}} skill",
@@ -115,7 +106,7 @@
       "timeout": "The installation timed out. Try again.",
       "unreachable": "Could not reach the download source. Check your network connection, then try again."
     },
-    "skip": "Continue without installing",
+    "skip": "Finish without installing",
     "title": "Skills to install",
     "where": "Skills install to {{place}} and also apply when you use Claude Code, Codex, or other agents outside alpacawork."
   },
@@ -124,7 +115,6 @@
     "display": "Display",
     "label": "Setup steps",
     "of": "Step {{at}} of {{total}}",
-    "project": "Project",
     "skills": "Skills"
   },
   "theme": "Theme",

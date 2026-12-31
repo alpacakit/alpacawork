@@ -11,12 +11,12 @@ import { useConversation } from "@/features/coordinator/coordinator";
 import { useViewStore } from "@/state/view-store";
 
 /** The project a new workspace comes with, where walkthroughs set and ask for things without touching the person's own. */
-const practiceIn = (listed: readonly { id: string; title: string }[]) => listed.find(each => each.title === SAMPLE_PROJECT_NAME)?.id;
+export const practiceIn = (listed: readonly { id: string; title: string }[]) => listed.find(each => each.title === SAMPLE_PROJECT_NAME)?.id;
 export const usePracticeProject = () => practiceIn(useProjects());
 
 const show = (id: string) => useViewStore.getState().setProject(id);
 /** Shows the practice project where there is one; whether there is. */
-export function showPractice(): boolean {
+function showPractice(): boolean {
   const there = practiceIn(currentProjects());
   if (there) show(there);
   return !!there;

@@ -79,12 +79,6 @@
       "off-scale-spacing": 2
     }
   },
-  "features/archive/NoProjects.tsx": {
-    "why": "Where an empty screen's message stands below the top is a position, not a gap between parts.",
-    "counts": {
-      "off-scale-spacing": 2
-    }
-  },
   "features/chrome/header-layout.ts": {
     "why": "The header writes the height it computed from its layout table, for CSS to read.",
     "counts": {

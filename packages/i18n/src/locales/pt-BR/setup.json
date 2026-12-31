@@ -48,19 +48,10 @@
     "lead": "Escolha o idioma e o tema do alpacawork.",
     "title": "Idioma e tema"
   },
+  "finish": "Concluir configuração",
+  "finishFailed": "Não foi possível concluir a configuração inicial. Tente novamente.",
   "language": "Idioma de exibição",
   "next": "Avançar",
-  "project": {
-    "cwdHint": "Se você escolher um repositório que já tem, a IA trabalha nele. Se for só para testar, pode deixar vazio ({{path}} será usado).",
-    "failed": "Não foi possível concluir a configuração inicial. Tente novamente.",
-    "finish": "Concluir configuração",
-    "gone": "O projeto criado durante a configuração inicial não existe mais. Conclua a configuração e depois crie um projeto pelo menu de projetos.",
-    "lead": "Um projeto reúne suas tarefas. Você pode filtrar as tarefas por projeto e escrever instruções só para ele na política do projeto. Você pode alterar ou excluir o projeto depois.",
-    "offline": "Você está offline. Será possível concluir a configuração quando a conexão voltar.",
-    "policyNote": "Escreva aqui as regras deste projeto. Pode deixar em branco.",
-    "reread": "Carregar dados atuais",
-    "title": "Primeiro projeto"
-  },
   "recommended": "Recomendada",
   "skills": {
     "done_one": "{{count}} skill instalada",
@@ -117,7 +108,7 @@
       "timeout": "A instalação excedeu o tempo limite. Tente novamente.",
       "unreachable": "Não foi possível acessar a origem do download. Verifique sua conexão de rede e tente novamente."
     },
-    "skip": "Continuar sem instalar",
+    "skip": "Concluir sem instalar",
     "title": "Skills para instalar",
     "where": "As skills são instaladas em {{place}} e também valem quando você usa o Claude Code, o Codex ou outros agentes fora do alpacawork."
   },
@@ -126,7 +117,6 @@
     "display": "Exibição",
     "label": "Etapas da configuração",
     "of": "Etapa {{at}} de {{total}}",
-    "project": "Projeto",
     "skills": "Skills"
   },
   "theme": "Tema",

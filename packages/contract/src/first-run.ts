@@ -5,17 +5,19 @@ import { projectIdSchema } from './fields.js';
 export const SAMPLE_PROJECT_NAME = 'Sample Project';
 
 /** The setup screen's steps, in the order they are taken. */
-export const setupSteps = ['display', 'agents', 'skills', 'project'] as const;
+export const setupSteps = ['display', 'agents', 'skills'] as const;
 export const setupStepSchema = z.enum(setupSteps);
 export type SetupStep = z.infer<typeof setupStepSchema>;
 
 /**
- * A new workspace's setup: the project it sets up last, the step it was left on, and when it was finished. A workspace
- * without this file (made before it existed) has nothing to set up.
+ * A new workspace's setup: the project it opens on, and the step it was left on until it is finished. Finished, it is at
+ * no step. A workspace without this file (made before it existed) has nothing to set up.
  */
-export const firstRunSchema = z.object({
-  version: z.literal(1), project: projectIdSchema, step: setupStepSchema, finishedAt: z.iso.datetime().nullable(),
-}).strict();
+const firstRun = z.object({ version: z.literal(1), project: projectIdSchema });
+export const firstRunSchema = z.union([
+  firstRun.extend({ step: setupStepSchema, finishedAt: z.null() }),
+  firstRun.extend({ finishedAt: z.iso.datetime() }),
+]);
 export type FirstRun = z.infer<typeof firstRunSchema>;
 
 export const firstRunChangeSchema = z.discriminatedUnion('kind', [
@@ -33,6 +35,6 @@ export const initialFirstRun = (project: string): FirstRun =>
 
 /** Setup stays finished; until then the step is where the person last was. */
 export function applyFirstRun(state: FirstRun, change: FirstRunChange, now: string): FirstRun {
-  if (state.finishedAt) return state;
-  return change.kind === 'finish' ? { ...state, finishedAt: now } : { ...state, step: change.step };
+  if (state.finishedAt !== null) return state;
+  return change.kind === 'finish' ? { version: state.version, project: state.project, finishedAt: now } : { ...state, step: change.step };
 }

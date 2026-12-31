@@ -19,6 +19,7 @@ import { FormContents } from "@/features/forms/FormDialog";
 import { formProblemText, issueText } from "@/features/forms/problem-text";
 import { ProjectColorField } from "@/features/forms/ProjectColorField";
 import { FormField, useServerForm } from "@/features/forms/server-form";
+import { clearUnusedPractice } from "@/features/guide/clear-practice";
 import { usePracticeProject } from "@/features/guide/practice";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
@@ -57,7 +58,7 @@ export function CreateProject() {
       if (!mayChangeView) return;
       // The list narrows to it once the index lists it (the URL keeps only a project the index has).
       navigateWhen(() => !!queryClient.getQueryData<ProjectedIndexDTO>(indexKey)?.projects.some((each) => each.id === task.id),
-        () => useViewStore.getState().setProject(task.id));
+        () => { useViewStore.getState().setProject(task.id); clearUnusedPractice(); });
       });
     } });
   const intent = useWriteIntent<ProjectInput, unknown>(writeKey);

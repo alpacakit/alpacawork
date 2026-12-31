@@ -100,7 +100,7 @@ O app de desktop abre o alpacawork em uma janela própria. Se o alpacawork ainda
      ```
 
 4. Escolha em qual PC a IA vai rodar.
-   - Neste PC: escolha **Rodar a IA neste PC**. Quando a tela de configuração inicial abrir, continue em [Escolher o projeto](docs/pt-BR/getting-started.md#3-escolher-o-projeto), no guia de primeiros passos.
+   - Neste PC: escolha **Rodar a IA neste PC**. Quando a tela de configuração inicial abrir, continue em [Concluir a configuração](docs/pt-BR/getting-started.md#3-concluir-a-configuração), no guia de primeiros passos.
    - Em outro PC: siga [Rodar a IA em outro PC](docs/pt-BR/server.md) para preparar esse PC e se conectar a ele.
 
 Para remover o alpacawork, o app ou as configurações dele, veja [Desinstalar](docs/pt-BR/manage.md#desinstalar).

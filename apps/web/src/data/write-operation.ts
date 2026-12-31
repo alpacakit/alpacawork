@@ -34,7 +34,8 @@ export const writeOperation = (facts: OperationFacts): Operation =>
 const uses: Record<string, TelemetryOp> = { message: 'w.message', sendback: 'w.sendback', continue: 'w.continue', retry: 'w.retry', switch: 'w.switch',
   'report:approve': 'w.approve', 'report:hold': 'w.hold', 'report:unhold': 'w.unhold', 'task/move': 'w.move',
   move: 'w.move', responsible: 'w.responsible', 'agent/assign': 'w.responsible', 'agent/handover': 'w.responsible',
-  'project/new': 'w.project', 'task/archive': 'w.archive', 'task/delete': 'w.delete', 'task/restore': 'w.restore', 'report:stop': 'w.stop', 'run/stop': 'w.runStop' };
+  'project/new': 'w.project', 'task/archive': 'w.archive', 'task/delete': 'w.delete', 'task/restore': 'w.restore',
+  'practice/archive': 'w.archive', 'practice/restore': 'w.restore', 'report:stop': 'w.stop', 'run/stop': 'w.runStop' };
 export const operationUse = (facts: OperationFacts): TelemetryOp | undefined => uses[operationName(facts)];
 export function undoOfferCopy(facts: OperationFacts) {
   // One line: the press itself. What was just typed or pressed on (the words, the task's title) is not said back.

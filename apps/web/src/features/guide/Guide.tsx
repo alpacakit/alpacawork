@@ -24,6 +24,7 @@ import {
   type Placed,
 } from "./balloon-frame";
 import { endGuide, going, guideStage, pauseGuide, putAway, resumeGuide, type GoingStage } from "./guide-state";
+import { askToClear, clearPractice, useClearablePractice } from "./clear-practice";
 import { useNextRow } from "./learn";
 import { PARTS, partSelector, showHome, stepsLeft, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
@@ -38,6 +39,7 @@ function GuideExitDialog({ guide, dismiss, returnFocus }: { guide: GuideDefiniti
   const continueButton = useRef<HTMLButtonElement>(null);
   // One the lists offer goes on from here when it is started there again.
   const offered = !!guide.offer;
+  const clears = !!useClearablePractice() && !!guide.practice;
   const endTutorial = () => {
     const before = going(guideStage(guide).get());
     dismiss();
@@ -58,9 +60,10 @@ function GuideExitDialog({ guide, dismiss, returnFocus }: { guide: GuideDefiniti
         returnFocus();
       }}>
       <DialogHeading title={offered ? t("guide.confirmPauseTitle") : t("guide.confirmExitTitle")}
-        description={offered ? t("guide.confirmPauseDescription") : undefined} />
+        description={clears ? t("guide.clear.pauseDescription") : offered ? t("guide.confirmPauseDescription") : undefined} />
       <DialogBody>
         <DialogFooter className="mt-2 flex-wrap narrow:mt-2">
+          {clears && <Button variant="outline" data-guide-clear className="me-auto" onClick={() => { dismiss(); clearPractice(); }}>{t("guide.clear.stop")}</Button>}
           <Button variant="outline" onClick={endTutorial}>{offered ? t("guide.pause") : t("guide.end")}</Button>
           <DialogClose asChild><Button ref={continueButton}>{t("guide.continue")}</Button></DialogClose>
         </DialogFooter>
@@ -166,6 +169,8 @@ function BalloonBody({ guide, entry, facts, again, placed, onExit }: { guide: Gu
   // Read and put away, by "Got it" or by doing what the step offers: the guide goes on.
   const read = () => { putAway(guide, entry.id); };
   const end = () => { endGuide(guide, entry, facts); entry.leave?.(); };
+  // Done with the tutorials for now, not going on to the next: what they were tried in can go.
+  const finish = () => { end(); if (guide.practice) askToClear(); };
   // Over with its last words, there is nothing left to put aside: the × ends it as Finish does.
   const exit = entry.last ? t("guide.finishTour") : guide.offer ? t("guide.pause") : t("guide.close");
   return <BalloonSurface placed={placed}>
@@ -180,9 +185,9 @@ function BalloonBody({ guide, entry, facts, again, placed, onExit }: { guide: Gu
         {entry.swipe && !again && <PhoneSwipePicture />}
       </div>
       <BalloonClose data-guide-close aria-haspopup={entry.last ? undefined : "dialog"} aria-label={exit} title={exit}
-        onClick={event => { if (entry.last) return end(); event.currentTarget.focus({ preventScroll: true }); onExit(); }} />
+        onClick={event => { if (entry.last) return finish(); event.currentTarget.focus({ preventScroll: true }); onExit(); }} />
     </div>
-    {entry.last && <Ending guide={guide} end={end} />}
+    {entry.last && <Ending guide={guide} end={end} finish={finish} />}
     {/* Its buttons side by side at the right, the leading one last; one under the other where they do not fit beside each
         other. */}
     {(next || action) && <div className="mt-1.5 flex flex-wrap items-center justify-end gap-2 pr-1">
@@ -196,11 +201,11 @@ function BalloonBody({ guide, entry, facts, again, placed, onExit }: { guide: Gu
 }
 
 /** Under a guide's last words: ending here, or going on in How to use, named as such while its contents are not in sight. */
-function Ending({ guide, end }: { guide: GuideDefinition; end: () => void }) {
+function Ending({ guide, end, finish }: { guide: GuideDefinition; end: () => void; finish: () => void }) {
   const { t } = useTranslation(["tree", "chrome"]);
   const next = useNextRow(guide.id), course = useCourse(), tight = useTight(), open = course && !isStrip(course, tight);
   return <div data-guide-ending className="mt-1.5 flex flex-wrap items-center justify-end gap-2 pr-1">
-    <Button variant="outline" data-guide-end className={next ? BALLOON_SECONDARY : BALLOON_PRIMARY} onClick={end}>{t("guide.finishTour")}</Button>
+    <Button variant="outline" data-guide-end className={next ? BALLOON_SECONDARY : BALLOON_PRIMARY} onClick={finish}>{t("guide.finishTour")}</Button>
     {next && <Button variant="primary" data-guide-on className={BALLOON_PRIMARY} onClick={() => { end(); openCourse(next.key); }}>{open ? t("guide.goOn") : t("chrome:course.unfold")}</Button>}
   </div>;
 }

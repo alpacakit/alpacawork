@@ -377,20 +377,19 @@ export function useClosedCounts() {
   const project = useViewStore((state) => state.project);
   return useWorkspaceInfo((info) => info.counts.closed[project ?? "root"] ?? NO_CLOSED);
 }
-/** What the list's place shows: nothing known yet, search results, a project still looked up, no project yet, how work starts, or the list. */
-export type ListPlace = "loading" | "search" | "lookup" | "no-projects" | "welcome" | "list";
+/** What the list's place shows: nothing known yet, search results, a project still looked up, how work starts, or the list. */
+export type ListPlace = "loading" | "search" | "lookup" | "welcome" | "list";
 /**
  * The one rule for what the list's place shows, read by the page (Workbench) and the list (HomeTaskList). Until the first
- * index arrives nothing is known: no index is not "no project" and not empty. How work starts shows while the project
- * in view (or every project) holds no Task at all, as the index counts them, and nothing else takes the place. The
+ * index arrives nothing is known: no index is not "no project" and not empty. How work starts shows while there is no
+ * project, or the project in view (or every project) holds no Task at all, as the index counts them, and nothing else takes the place. The
  * getting-started guide shown again takes no place of the list's: the work in it stays in view.
  */
 export function listPlace(searching: boolean, project: string | null, info: WorkspaceInfo | null): ListPlace {
   if (searching) return "search";
   if (!info) return "loading";
   if (project && !info.projects.some((item) => item.id === project)) return "lookup";
-  if (!info.projects.length) return "no-projects";
-  return info.counts.tasks[project ?? "root"] === 0 ? "welcome" : "list";
+  return !info.projects.length || info.counts.tasks[project ?? "root"] === 0 ? "welcome" : "list";
 }
 export function useListPlace(): ListPlace {
   const searching = useViewStore(gathering);

@@ -6,17 +6,17 @@ import { SetupScreen } from "../src/features/setup/SetupScreen";
 // The setup at its last step, whose own form is stood in for by its Finish button.
 // Finishing saves the state as finished, which the read then answers, as the server's answer does.
 const run = vi.hoisted(() => ({ left: [] as string[], data: null as unknown }));
-const unfinished = { state: { step: "project", project: "P1", finishedAt: null } };
+const unfinished = { state: { step: "skills", project: "P1", finishedAt: null } };
 vi.mock("../src/data/first-run", () => ({
   useFirstRun: () => ({ data: run.data, isError: false }),
   useFirstRunChange: () => ({ mutate: () => {}, mutateAsync: async () => {
-    run.data = { state: { step: "project", project: "P1", finishedAt: "2026-11-22T00:00:00Z" } }; } }),
+    run.data = { state: { project: "P1", finishedAt: "2026-11-22T00:00:00Z" } }; } }),
 }));
 vi.mock("../src/data/workspace-store", () => ({ useFrameSelector: () => true }));
-vi.mock("../src/features/setup/SkillsStep", () => ({ SkillsStep: () => null }));
+vi.mock("../src/features/setup/AgentsStep", () => ({ AgentsStep: () => null }));
 vi.mock("../src/features/setup/entrance", () => ({ leaveSetup: (url: URL) => run.left.push(url.pathname + url.search) }));
-vi.mock("../src/features/setup/ProjectStep", () => ({
-  ProjectStep: ({ onFinish }: { onFinish: () => Promise<void> }) => <button onClick={() => void onFinish()}>Finish setup</button>,
+vi.mock("../src/features/setup/SkillsStep", () => ({
+  SkillsStep: ({ onFinish }: { onFinish: () => Promise<void> }) => <button onClick={() => void onFinish()}>Finish setup</button>,
 }));
 
 beforeAll(() => startI18n());
@@ -39,7 +39,7 @@ test("each step opens at its heading, wherever the last one was left", () => {
   const to = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
   render(<SetupScreen />);
   to.mockClear();
-  fireEvent.click(document.querySelector<HTMLElement>('[data-setup-step="skills"] button')!);
+  fireEvent.click(document.querySelector<HTMLElement>('[data-setup-step="agents"] button')!);
   expect(to).toHaveBeenCalledWith(0, 0);
   to.mockRestore();
 });

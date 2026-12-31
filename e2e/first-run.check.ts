@@ -11,8 +11,8 @@ import { test, expect } from "./fixtures.ts";
 import type { Runtime } from "./server.ts";
 
 /**
- * A new person's way in, against the real server: the setup's four steps (language and theme, agents, skills, project), then the page
- * opening on that project with its welcome, in the same document.
+ * A new person's way in, against the real server: the setup's three steps (language and theme, agents, skills), then the page
+ * opening with its welcome, in the same document; and the practice project it comes with, kept or cleared away.
  */
 test.use({ isolated: true });
 
@@ -122,29 +122,8 @@ test("a new person goes through the setup steps and lands on the welcome of thei
   for (const name of ["alpacawork-betterreport", "alpacawork-betterdecision"]) await skills.locator(`[data-setup-skill="${name}"] input`).uncheck();
   await skills.locator('[data-setup-skill="alpacawork-betterquality"] input').check();
   await expect(skills.locator("[data-setup-install]")).toHaveText("Install 1 skill");
-  // 4 Project: known settings are visible while a save dependency is still outstanding.
-  const project = setup.locator('[data-setup-panel="project"]');
-  const releaseProject = await holdRead(page, `**/api/commands/field/get?task=${sample}`);
-  try {
-    await skills.locator("[data-setup-install]").click();
-    await expect(page.locator("[data-toast]").filter({ hasText: "Installed 1 skill" })).toBeVisible();
-    await expect(project.locator("#project-name")).toHaveValue("Sample Project");
-    await expect(project.locator("#project-name")).toBeDisabled();
-    await expect(project.locator("#project-location")).toBeDisabled();
-    await expect(project.locator("[data-folder-walk]")).toBeDisabled();
-    await expect(project.locator("#project-policy")).toBeDisabled();
-    await expect(project.locator("[data-setup-finish]")).toBeDisabled();
-    await expect(project.getByRole("button", { name: "Back", exact: true })).toBeEnabled();
-  } finally {
-    releaseProject();
-  }
-
-  await expect(project.locator("[data-setup-finish]")).toBeEnabled();
-  await expect(project.locator("#project-policy")).toHaveValue("");
-  await project.locator("#project-policy").fill("Use the repository guide.");
-  await expect(project.locator("[data-setup-finish]")).toBeEnabled();
-  await project.locator("#project-name").fill("My project");
-  await project.locator("[data-setup-finish]").click();
+  await skills.locator("[data-setup-install]").click();
+  await expect(page.locator("[data-toast]").filter({ hasText: "Installed 1 skill" })).toBeVisible();
 
   // The page opens on the project, drawn in place: no second document, and nothing said.
   await expect(setup).toHaveCount(0);
@@ -159,8 +138,6 @@ test("a new person goes through the setup steps and lands on the welcome of thei
   expect(config.agentsText).toMatch(/^\s*grok:/m);
   const saved = await (await page.request.get(`${runtime.origin}/api/first-run`)).json();
   expect(saved.state.finishedAt).not.toBeNull();
-  const savedPolicy = await (await page.request.get(`${runtime.origin}/api/commands/policy/get?project=${sample}`)).json();
-  expect(savedPolicy.text).toBe("Use the repository guide.");
 });
 
 test("agent choices can be made while setup waits for the usage data decision", async ({ page, runtime }) => {

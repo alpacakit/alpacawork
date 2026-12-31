@@ -175,8 +175,6 @@ export type GuideScreen = "computer" | "phone";
 export const guideScreen = (narrow: boolean, coarse: boolean): GuideScreen | null => !narrow ? "computer" : coarse ? "phone" : null;
 /** Whether a guide's steps are said on this kind of screen. */
 export const saidOn = (guide: GuideDefinition, screen: GuideScreen | null) => !guide.on || guide.on === screen;
-/** What a guide starts by: the screen it is seen on, whether the welcome is on the screen, and the Tasks in the whole workspace. */
-export type GuideOpening = { screen: GuideScreen | null; welcome: boolean; tasks: number };
 
 /** What a step reads from outside the screen for itself alone: this browser's own notifications. */
 export type GuideRead = "push";
@@ -276,11 +274,8 @@ export type GuideDefinition = {
   kind: "course" | "hint";
   /** The one kind of screen it is shown on; any, without. */
   on?: GuideScreen;
-  /**
-   * When it starts by itself on a browser that never had it (without this, only the person starts it). A walkthrough
-   * does so only while none was ever started here.
-   */
-  starts?: (at: GuideOpening) => boolean;
+  /** It starts by itself, on the kind of screen it is said on, on a browser that never had it; only the person starts any other. */
+  unasked?: true;
   offer?: GuideOffer;
   /** Puts up the screen it starts on, where that is not the page's own. */
   screen?: () => void;
@@ -566,12 +561,9 @@ function progressAt(stage: Exclude<GuideStage, { stage: "done" }>, step: GuideSt
     ...(stage.intro && step?.fresh ? { intro: true as const } : {}) };
 }
 
-/**
- * Whether a guide starts by itself: on a browser that has never had it, by its own rule; a walkthrough only while none
- * was ever started here (`begun`).
- */
-export const startsGuide = (guide: GuideDefinition, stage: GuideStage | null, at: GuideOpening, begun: boolean) =>
-  stage === null && !(guide.kind === "course" && begun) && !!guide.starts?.(at);
+/** Whether a guide starts by itself on this kind of screen. */
+export const startsGuide = (guide: GuideDefinition, stage: GuideStage | null, screen: GuideScreen | null) =>
+  stage === null && !!guide.unasked && saidOn(guide, screen);
 
 /** One confirmed completion opens the close. Otherwise every pending read must settle before task steps resume. */
 export function finishedHere(states: readonly (string | null | undefined)[]): boolean | undefined {

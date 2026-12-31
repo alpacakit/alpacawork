@@ -1,4 +1,4 @@
-/** The real screens and CLI, against the disposable packaged server: the four setup steps, then an example's journey. */
+/** The real screens and CLI, against the disposable packaged server: the three setup steps, then an example's journey. */
 import assert from 'node:assert/strict';
 import { chromium, expect } from '@playwright/test';
 import { existsSync, readFileSync, readdirSync, mkdirSync } from 'node:fs';
@@ -41,37 +41,27 @@ export async function checkJourney(url: string, root: string, language: string, 
     const skills = setup.locator('[data-setup-panel="skills"]');
     await expect(skills.locator('[data-setup-install]')).toHaveText(en ? 'Install 2 skills' : '2個のスキルをインストール');
     assert.equal((await get('/api/telemetry/status')).state, 'on');
-    await skills.locator('[data-setup-install]').click();
-    // 4 Project: reached once every ticked skill is installed, with an empty policy.
-    const project = setup.locator('[data-setup-panel="project"]');
-    await expect(project).toBeVisible({ timeout: 40_000 });
-    for (const name of ['alpacawork-betterreport', 'alpacawork-betterdecision'])
-      assert.ok(existsSync(join(marker.home, '.agents/skills', name, 'SKILL.md')), `${name} was not installed`);
-    await expect(project.locator('#project-policy')).toHaveValue('');
     // A reload reopens on the step reached.
     await page.reload();
-    await expect(setup.locator('[data-setup-panel="project"]')).toBeVisible();
-    await expect(project.locator('#project-policy')).toHaveValue('');
-    const folder = join(root, 'project'); mkdirSync(folder);
-    await project.locator('#project-name').fill('Preview project');
-    await project.locator('#project-location').fill(folder);
-    await project.locator('#project-location').press('Tab');
-    await project.locator('[data-setup-finish]').click();
+    await skills.locator('[data-setup-install]').click();
     // The page opens on the project in the same document, and stays the page from then on.
-    await expect(setup).toHaveCount(0);
+    await expect(setup).toHaveCount(0, { timeout: 40_000 });
+    for (const name of ['alpacawork-betterreport', 'alpacawork-betterdecision'])
+      assert.ok(existsSync(join(marker.home, '.agents/skills', name, 'SKILL.md')), `${name} was not installed`);
     await expect(page.locator('[data-welcome]')).toBeVisible();
     expect(new URL(page.url()).pathname).toBe('/');
     const state = (await get('/api/first-run')).state;
     assert.ok(state.finishedAt, 'Setup was not recorded as finished');
     const saved = (await get(`/api/commands/task/get?task=${state.project}`)).task;
-    assert.equal(saved.title, 'Preview project');
+    assert.equal(saved.title, 'Sample Project');
     assert.equal((await get(`/api/commands/policy/get?project=${state.project}`)).text, '');
     await page.goto(`${url}welcome?agent=1`);
     expect(new URL(page.url()).pathname).toBe('/');
 
     // The guide's demo request goes into the input; sent, it becomes a Task with a question, then a result.
     await page.goto(`${url}?agent=1&project=${state.project}`);
-    // The guide offers it on a computer's width, the welcome's own button on a narrower one.
+    // The walkthrough offers it on a computer's width, the welcome's own button on a narrower one.
+    if (width >= 640) await page.locator('[data-welcome-learn]').click();
     await page.locator(width < 640 ? '[data-welcome-try]' : '[data-guide-action]').click();
     await send();
     let id: string | undefined;
@@ -123,7 +113,7 @@ export async function checkJourney(url: string, root: string, language: string, 
       { env: { HOME: marker.home }, encoding: 'utf8', timeout: 5000 });
     assert.equal(probe.status, 0, probe.stderr);
     assert.ok(existsSync(join(root, 'blocked-network.jsonl')), 'The preview transport was not exercised');
-    console.log(`Journey passed (${language}, width ${width}): language and theme, agents, skills, project, welcome, an example's question, result and completion, a greeting without a Task; external sends: 0.`);
+    console.log(`Journey passed (${language}, width ${width}): language and theme, agents, skills, welcome, an example's question, result and completion, a greeting without a Task; external sends: 0.`);
   } catch (error) {
     console.error('Journey error:', error);
     if (existsSync(join(root, 'actor-errors.log'))) console.error(readFileSync(join(root, 'actor-errors.log'), 'utf8'));

@@ -17,7 +17,6 @@ import { notify } from "@/lib/notify";
 import { DEFAULT_SCHEMA, MAX_PROJECT_ALIAS_LENGTH, SCOPED_SETTING_KEYS, type ResolvedScopedSettings } from "@alpacawork/contract";
 import { useFieldCatalog, useTaskSchema } from "@/data/fields";
 import { policyChanged as isPolicyChanged, type PolicyNotSaved } from "@/data/policies";
-import { useWorkspaceInfo } from "@/data/queries";
 import { useScopedSettings } from "@/data/scoped-settings";
 import type { WorkspaceInfo } from "@/data/types";
 import { Textarea } from "@/components/ui/textarea";
@@ -58,7 +57,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
 }) {
   const { t } = useTranslation("panels");
   const settingName = useScopedSettingName();
-  const { checkKey, form, base, task, query, tasksSchema, scopedQuery, policiesQuery, pending, busy, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason, policyProblem, setPolicyProblem } = useProjectSave(project, { scoped: true, onSaved: () => void notify.success(t("project.saved")) });
+  const { checkKey, form, base, task, query, tasksSchema, scopedQuery, policiesQuery, pending, busy, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason, policyProblem, setPolicyProblem } = useProjectSave(project, () => void notify.success(t("project.saved")));
   const { fields: views, query: catalog } = useFieldCatalog();
   const { isDirty, isSubmitting, submitCount, errors } = useFormState({ control: form.control });
   const dirty = isDirty, saving = isSubmitting || busy;
@@ -152,7 +151,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
         </SettingRow>
         <ProjectLocationRow project={placed} projects={projects} />
       </SettingList>
-      <ProjectPolicySection row={{ opened: focus === "policy" }} project={placed} projects={projects} problem={policyProblem} onProblemSettled={() => setPolicyProblem(null)} />
+      <ProjectPolicySection opened={focus === "policy"} project={placed} projects={projects} problem={policyProblem} onProblemSettled={() => setPolicyProblem(null)} />
       {views ? <SchemaFields heading={fieldsHeading} fields={fields} own={draft.ownFields ?? false} saved={base.draft.ownFields ? base.draft.fields : null} views={views} inheritedFrom={inheritedFrom}
         inherited={inheritedFields}
         onChange={(next, own) => { form.setValue("fields", next, { shouldDirty: true }); form.setValue("ownFields", own, { shouldDirty: true }); }} />
@@ -192,16 +191,11 @@ function resolvedUnder(settings: Partial<ResolvedScopedSettings>, above: Partial
   }));
 }
 
-/**
- * The project's name, as the settings and the setup's last step show it, in the form of `useProjectSave`. `stacked`: the
- * box under the name, full width, where the place is narrower than Settings.
- */
-export function ProjectNameRow({ preview, stacked = false }: { preview?: string; stacked?: boolean }) {
+function ProjectNameRow() {
   const { t } = useTranslation("panels");
   const { register, formState: { errors } } = useFormContext<ProjectDraft>();
-  return <SettingRow id="project-name" label={t("project.name")} layout={stacked ? "stack" : "field"} error={errors.title?.message}>
-    <Input key={preview === undefined ? "draft" : "preview"} id="project-name" dir="auto" autoComplete="off"
-      aria-invalid={!!errors.title} {...(preview === undefined ? register("title") : { value: preview, readOnly: true })} />
+  return <SettingRow id="project-name" label={t("project.name")} layout="field" error={errors.title?.message}>
+    <Input id="project-name" dir="auto" autoComplete="off" aria-invalid={!!errors.title} {...register("title")} />
   </SettingRow>;
 }
 
@@ -216,8 +210,8 @@ function ProjectAliasRow() {
 }
 
 /**
- * What the project is for, in one sentence: read beside its name to choose where a request goes. Not in setup or the
- * new project dialog: agents write it with the project's first request when it is empty.
+ * What the project is for, in one sentence: read beside its name to choose where a request goes. Not in the new project
+ * dialog: agents write it with the project's first request when it is empty.
  */
 function ProjectSummaryRow() {
   const { t } = useTranslation("panels");
@@ -230,43 +224,36 @@ function ProjectSummaryRow() {
 }
 
 /** Where its agents start on this PC; empty, where the nearest project above names, else the workspace. */
-export function ProjectLocationRow({ project, projects, rootHint, preview }: { project: Project; projects: WorkspaceInfo["projects"]; preview?: string;
-  /** Where it is read before the person has chosen a folder (setup), a hint for the folder it falls back to. */
-  rootHint?: (path: string) => string }) {
+function ProjectLocationRow({ project, projects }: { project: Project; projects: WorkspaceInfo["projects"] }) {
   const { t } = useTranslation("panels");
-  const root = useWorkspaceInfo((info) => info.root);
   const { control, setValue, formState: { errors } } = useFormContext<ProjectDraft>();
   const cwd = useWatch({ control, name: "cwd" });
   const inherited = inheritedLocation(projects, project);
   // A path can run long, and the folder list opens under the box: it has the row's whole width, as the summary has.
   return <SettingRow id="project-location" label={t("project.cwd")} layout="stack"
-    hint={inherited ? t("project.locationInherits", { path: inherited }) : (rootHint?.(root) ?? t("project.locationRoot"))} error={errors.cwd?.message}>
-    <FolderInput id="project-location" value={preview ?? cwd} onChange={(value) => setValue("cwd", value, { shouldDirty: true })} />
+    hint={inherited ? t("project.locationInherits", { path: inherited }) : t("project.locationRoot")} error={errors.cwd?.message}>
+    <FolderInput id="project-location" value={cwd} onChange={(value) => setValue("cwd", value, { shouldDirty: true })} />
   </SettingRow>;
 }
 
 /** One free text: what to write is the person's own; the example only suggests what helps (how to work, what not to do). */
-export function ProjectPolicySection({ project, projects, note, unread, problem, onProblemSettled, row }: { project: Project; projects: WorkspaceInfo["projects"]; unread?: string;
+function ProjectPolicySection({ project, projects, problem, onProblemSettled, opened }: { project: Project; projects: WorkspaceInfo["projects"];
   /** Why the last save left the policy unsaved, until the policy saved elsewhere is taken in its place. */
   problem: PolicyNotSaved | null; onProblemSettled: () => void;
-  /** Where it is read before the project has any inside it (setup), a note that names only this project's agents. */
-  note?: string;
-  /** Where the policy is one of many settings, its box stands in a row that opens (from the start with `opened`). */
-  row?: { opened: boolean } }) {
+  /** Its box stands in a row that opens, from the start with this. */
+  opened: boolean }) {
   const { t } = useTranslation("panels");
   const { control, register, resetField } = useFormContext<ProjectDraft>();
   const policy = useWatch({ control, name: "policy" }) ?? "";
-  const editor = <>
-    <PolicyEditor key={unread === undefined ? "draft" : "unread"} id="project-policy" project={project.id} aria-labelledby="project-policy-heading"
-      length={unread === undefined ? [...policy].length : null}
-      problem={problem ?? undefined} onTakeSaved={() => { resetField("policy"); onProblemSettled(); }}
-      placeholder={unread ?? t("project.policyExample")}
-      {...(unread === undefined ? register("policy") : { value: "", readOnly: true })} />
-    <InheritedPolicies project={project} projects={projects} />
-  </>;
-  return <SettingSection id="project-policy-heading" title={t("project.policy")} note={note ?? t("project.policyNote")} spaced>
+  const length = [...policy].length;
+  return <SettingSection id="project-policy-heading" title={t("project.policy")} note={t("project.policyNote")} spaced>
     <PolicyVersusAgentsMd />
-    {row ? <SettingList><PolicyRow name={t("project.policyText")} length={[...policy].length} opened={row.opened} problem={problem}>{editor}</PolicyRow></SettingList> : editor}
+    <SettingList><PolicyRow name={t("project.policyText")} length={length} opened={opened} problem={problem}>
+      <PolicyEditor id="project-policy" project={project.id} aria-labelledby="project-policy-heading" length={length}
+        problem={problem ?? undefined} onTakeSaved={() => { resetField("policy"); onProblemSettled(); }}
+        placeholder={t("project.policyExample")} {...register("policy")} />
+      <InheritedPolicies project={project} projects={projects} />
+    </PolicyRow></SettingList>
   </SettingSection>;
 }
 

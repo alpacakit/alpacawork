@@ -1,7 +1,11 @@
 import { useRef } from "react";
+import { useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import { inputSetAside } from "@/features/coordinator/editor/draft";
 import { useDeviceValue } from "@/lib/device-storage";
 import { defineLazySurface } from "@/lib/lazy-surface";
+import { clearPractice, keepPractice, useClearAsk } from "./clear-practice";
 import { going } from "./guide-state";
 import { saidOn, type GuideDefinition } from "./guide-definition";
 import { GUIDES } from "./guides";
@@ -31,7 +35,9 @@ export function GuideHost() {
   walked.current ||= !!course;
   const current = course ?? (walked.current ? undefined : shown[0]);
   const aside = useDeviceValue(inputSetAside);
+  const clearing = useClearAsk(state => state.open);
   return <>
+    {clearing && <ClearPractice />}
     {aside && !course && <ReturnSetAside />}
     {under.filter(each => each.guide.offer?.request && !shown.includes(each)).map(({ guide }) => <ClearElsewhere key={guide.id} guide={guide} />)}
     {current?.stage ? <LazyGoingBalloon key={current.guide.id} guide={current.guide} stage={current.stage} /> : null}
@@ -48,4 +54,21 @@ function ReturnSetAside() {
 function ClearElsewhere({ guide }: { guide: GuideDefinition }) {
   useClearElsewhere(guide);
   return null;
+}
+
+/** A walkthrough over: whether the project it was tried in goes. Closed without a choice, it is asked again after the next one. */
+function ClearPractice() {
+  const { t } = useTranslation("tree");
+  const close = () => useClearAsk.setState({ open: false });
+  return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+    <DialogContent data-clear-practice>
+      <DialogHeading title={t("guide.clear.title")} description={t("guide.clear.description")} />
+      <DialogBody>
+        <DialogFooter className="mt-2 flex-wrap narrow:mt-2">
+          <Button variant="outline" data-clear-keep onClick={() => { keepPractice(); close(); }}>{t("guide.clear.keep")}</Button>
+          <Button data-clear-go onClick={() => { close(); clearPractice(); }}>{t("guide.clear.go")}</Button>
+        </DialogFooter>
+      </DialogBody>
+    </DialogContent>
+  </Dialog>;
 }

@@ -2,12 +2,15 @@ import { commandPost } from "./command-post.ts";
 import type { Page } from "@playwright/test";
 import { test, expect, open, openCoordinator } from "./fixtures.ts";
 import { configureCoordinator } from "./coordinator-fixture.ts";
+import { archiveFixtureProject } from "./fixture-writes.ts";
+import { patchTask } from "./fixture/task-state.ts";
 import type { Runtime } from "./server.ts";
 
 /**
  * A section is drawn while it holds something, its heading included; Awaiting review is drawn over any list that holds
- * something. A list holding nothing has no section and no clock, and its place says how work goes. The conversation, which opens over it, offers examples; an example only goes
- * into the input, and the person sends it.
+ * something. A list holding nothing has no section and no clock, and the welcome beside it (in its place on a narrow
+ * screen) says how work goes. The conversation, which opens over it, offers examples; an example only goes into the
+ * input, and the person sends it. The practice project a new person starts in can go once it is of no more use.
  */
 test.use({ isolated: true });
 
@@ -86,7 +89,9 @@ test("an empty project shows the welcome alone; the conversation's examples go i
   await expect(welcome).toBeVisible();
   await expect(welcome.getByRole("heading", { name: "Welcome to alpacawork" })).toBeVisible();
   await expect(page.locator("[data-section]")).toHaveCount(0);
-  await expect(page.locator("[data-inbox-task-list]")).toHaveCount(0);
+  // In a project of their own the tutorial is not offered over again: only where to ask.
+  await expect(welcome.locator("[data-welcome-note]")).toBeVisible();
+  await expect(welcome.locator("[data-welcome-learn]")).toHaveCount(0);
 
   // The conversation opens over the list and offers its examples there. An example only goes into the input.
   await openCoordinator(page);
@@ -97,18 +102,14 @@ test("an empty project shows the welcome alone; the conversation's examples go i
   const [first, second] = names as [string, string];
   await example(first).click();
   const firstWords = (await field(page).innerText()).trim();
-  // Trying another example takes the untouched one's place, so reading them mixes nothing.
-  await example(second).click();
-  await expect(field(page)).not.toContainText(firstWords);
-  const secondWords = (await field(page).innerText()).trim();
-  // Once the person has written in it, what is there is theirs: an example goes after it, discarding nothing.
+  // Another example goes after it and after what the person wrote, discarding nothing.
   await field(page).click();
   await page.keyboard.press("ControlOrMeta+End");
   await page.keyboard.insertText(" mine");
-  await example(first).click();
-  await expect(field(page)).toContainText(secondWords);
-  await expect(field(page)).toContainText(" mine");
+  await example(second).click();
   await expect(field(page)).toContainText(firstWords);
+  await expect(field(page)).toContainText(" mine");
+  expect((await field(page).innerText()).trim().length).toBeGreaterThan(`${firstWords} mine`.length);
   // Nothing is sent: the project stays empty until the person sends it.
   await page.keyboard.press("Escape");
   await expect(welcome).toBeVisible();
@@ -121,4 +122,91 @@ test("an empty project shows the welcome alone; the conversation's examples go i
   await expect.poll(() => sections(page)).toEqual(["todo"]);
   await post(page, runtime, "commands/task/new", { parent: project.id, title: "First one" });
   await expect(page.locator('[data-inbox-section="todo"] [data-row]')).toHaveCount(2);
+});
+
+/** A workspace as setup leaves it: the practice project alone, holding nothing. */
+async function startInPractice(page: Page, runtime: Runtime): Promise<string> {
+  configureCoordinator(runtime.root);
+  const { task: practice } = await post(page, runtime, "commands/task/new", { kind: "project", color: "#39659b", parent: "none", title: "Sample Project" });
+  archiveFixtureProject(runtime.root, "P1");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  return practice.id;
+}
+const lifecycle = async (page: Page, runtime: Runtime, id: string) =>
+  (await (await page.request.get(`${runtime.origin}/api/commands/task/get?task=${id}`)).json()).task.lifecycle as string;
+
+test("once the tutorial is over, the practice project is kept or removed, and a removed one can be put back", async ({ page, runtime }) => {
+  const practice = await startInPractice(page, runtime);
+  // What the tutorial made and the person finished, beside a Task still open.
+  const { task: tried } = await post(page, runtime, "commands/task/new", { parent: practice, title: "Tried" });
+  patchTask(runtime.root, tried.id, { state: "done" });
+  await post(page, runtime, "commands/task/new", { parent: practice, title: "Left open" });
+  const atLastWords = JSON.stringify({ stage: "turn", at: Date.now() - 60_000, cursor: "accept", finished: [tried.id],
+    seen: ["send", "send-ready", "working", "question", "answer", "result", "accept"] });
+  await page.goto(`${runtime.origin}/?project=${practice}`);
+  const end = async () => {
+    await page.evaluate(stage => localStorage.setItem("alpacawork.guide.computer", stage), atLastWords);
+    await page.reload();
+    await page.locator("[data-guide-end]").click();
+  };
+  const ask = page.locator("[data-clear-practice]");
+  await end();
+  await expect(ask).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(ask).toHaveCount(0);
+  // Closed without a choice, it is asked again after the next one.
+  await end();
+  await ask.locator("[data-clear-go]").click();
+  await expect(page.locator("[data-toast]").filter({ hasText: "Sample Project was removed" })).toBeVisible();
+  expect(await lifecycle(page, runtime, practice)).toBe("archived");
+  // Once through it, the next thing to try stands where the welcome did.
+  await expect(page.locator("[data-next-steps]")).toBeVisible();
+  await page.locator("[data-toast]").getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => lifecycle(page, runtime, practice)).toBe("active");
+
+  await page.goto(`${runtime.origin}/?project=${practice}`);
+  await end();
+  await ask.locator("[data-clear-keep]").click();
+  await expect(ask).toHaveCount(0);
+  // Kept once, it is not asked about again.
+  await end();
+  await expect(page.locator("[data-guide-balloon]")).toHaveCount(0);
+  await expect(ask).toHaveCount(0);
+  expect(await lifecycle(page, runtime, practice)).toBe("active");
+});
+
+test("the welcome's button starts the tutorial, whose exit can take the practice project with it", async ({ page, runtime }) => {
+  const practice = await startInPractice(page, runtime);
+  await page.goto(`${runtime.origin}/?project=${practice}`);
+  const learn = page.locator("[data-welcome-learn]");
+  await expect(learn).toBeVisible();
+  await expect(page.locator("[data-guide-balloon]")).toHaveCount(0);
+  await learn.click();
+  const balloon = page.locator('[data-guide-balloon="send"]');
+  await expect(balloon).toBeVisible();
+  await expect(learn).toHaveCount(0);
+  await balloon.locator("[data-guide-action]").click();
+  await expect(field(page)).not.toHaveText("");
+  await page.locator("[data-guide-balloon] [data-guide-close]").click();
+  await page.locator("[data-guide-clear]").click();
+  await expect(page.locator("[data-toast]").filter({ hasText: "Sample Project was removed" })).toBeVisible();
+  expect(await lifecycle(page, runtime, practice)).toBe("archived");
+  // The request it had put in the input goes with it, and the way to begin again is back.
+  await expect(field(page)).toHaveText("");
+  await expect(learn).toBeVisible();
+  await expect(page.locator("[data-welcome-projects]")).toBeVisible();
+  await learn.click();
+  await expect(balloon).toBeVisible();
+});
+
+test("making a project of one's own takes an unused practice project away", async ({ page, runtime }) => {
+  const practice = await startInPractice(page, runtime);
+  await page.goto(`${runtime.origin}/?project=${practice}`);
+  await page.locator("[data-welcome-own]").click();
+  await page.locator("#project-new-name").fill("My own work");
+  await page.locator("#project-new-name").press("Enter");
+  await expect(page.locator("[data-toast]").filter({ hasText: "Sample Project was removed" })).toBeVisible();
+  expect(await lifecycle(page, runtime, practice)).toBe("archived");
+  expect(new URL(page.url()).searchParams.get("project")).not.toBe(practice);
+  await expect(page.locator("[data-welcome-note]")).toBeVisible();
 });

@@ -173,8 +173,7 @@
       "title": "Arquivar “{{title}}”?"
     },
     "empty": {
-      "open": "Abrir a lista de projetos",
-      "title": "Nenhum projeto para mostrar"
+      "open": "Abrir a lista de projetos"
     },
     "list": {
       "empty": "Nenhum projeto.",

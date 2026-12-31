@@ -120,7 +120,16 @@
     "conflictsRequest": "Create an automation that, every morning at 9:00, checks whether any policy, check, model or automation changed since the day before conflicts with the other settings. If one does, tell me.\nDo not turn it on yet.",
     "upkeepRequest": "Create an automation that, on the 1st of every month at 9:00, checks in the analysis records whether the automations meant for improvement are helping, and proposes whether to keep, fix or drop each one.\nDo not turn it on yet.",
     "ownRequest": "From the settings I tried in {{project}} (snippets, policies, checks, models, automations), I want to choose the ones to use in other projects too.\nShow me what each one says, one at a time, and ask which project to put it in.\nAdd only the ones I choose, and do not turn on any automation yet.",
-    "closeLook": "Close and go on"
+    "closeLook": "Close and go on",
+    "clear": {
+      "description": "The tasks you tried go with it. You can restore it from settings. A new one is made when you next try a tutorial.",
+      "go": "Remove",
+      "gone": "Sample Project was removed",
+      "keep": "Keep",
+      "pauseDescription": "Keep it, and you can pick the tutorial up again from “How to use”. Remove Sample Project, and the next one starts from the beginning.",
+      "stop": "Remove and end",
+      "title": "Remove Sample Project?"
+    }
   },
   "home": {
     "awaited": "Waiting",
@@ -251,15 +260,19 @@
     }
   },
   "welcome": {
+    "ask": "Ask for your first piece of work in the input box.",
     "lead": "Run multiple AIs from one chat",
+    "learn": "Learn how to use it",
+    "own": "Create your own project",
     "picture": {
       "send": "<b>Ask</b> in the input box",
       "split": "<b>AIs split up the work</b> and do it in parallel",
       "listed": "Questions and results arrive under <b>“{{section}}”</b>"
     },
+    "practice": "You can try things out in “Sample Project”, a practice project that is ready for you.",
+    "sent": "Once it becomes a task, it is listed here.",
     "title": "Welcome to alpacawork",
     "try": "Try asking for one thing",
-    "tryNote": "A real AI does the work, which counts toward your usage limit.",
-    "sent": "Once it becomes a task, it is listed here."
+    "tryNote": "A real AI does the work, which counts toward your usage limit."
   }
 }

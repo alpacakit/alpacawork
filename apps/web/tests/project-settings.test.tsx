@@ -6,7 +6,6 @@ import { act, render, screen, fireEvent, waitFor, within } from "@testing-librar
 import { adapterCatalog, DEFAULT_LIMITS, DEFAULT_SCHEMA, PROJECT_SCHEMA } from "@alpacawork/contract";
 import type { ControlTaskDTO } from "@alpacawork/contract/control";
 import { ProjectDialog } from "./settings-fixture";
-import { ProjectStep } from "../src/features/setup/ProjectStep";
 import { SettingsHost } from "../src/features/shell/DialogHost";
 import { Workbench } from "../src/features/shell/Workbench";
 import { ProjectMenu } from "../src/features/chrome/ProjectMenu";
@@ -115,27 +114,6 @@ test("the context's fields say what context is for, from the mark beside their h
   expect(origin()).toBeFalsy();
   fireEvent.click(section.getByRole("button", { name: "About context" }));
   expect(await screen.findByText("Task owner")).toBeTruthy();
-});
-
-test("initial setup saves a project policy without asking for a reason", async () => {
-  const fetcher = serve([refusal(404)], () => goalView("", OPEN));
-  const onFinish = vi.fn(async () => {});
-  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("", OPEN)] }))}>
-    <ProjectStep projectId={PROJECT_TASK} onFinish={onFinish} />
-  </TestWorkspace>);
-  const typed = await waitFor(() => {
-    const field = document.getElementById("project-policy") as HTMLTextAreaElement | null;
-    expect(field?.value).toBe("");
-    expect(field?.matches(":disabled")).toBe(false);
-    return field!;
-  });
-  fireEvent.change(typed, { target: { value: "# Setup policy\n" } });
-  const finish = document.querySelector<HTMLButtonElement>("[data-setup-finish]")!;
-  expect(finish.disabled).toBe(false);
-  fireEvent.click(finish);
-  await waitFor(() => expect(fetcher.policies.sets).toEqual([{ project: PROJECT_TASK, text: "# Setup policy\n", expectedRevision: 0 }]));
-  expect(updateCalls(fetcher)).toHaveLength(0);
-  await waitFor(() => expect(onFinish).toHaveBeenCalled());
 });
 
 test("short name (alias) is saved, cleared to null when emptied, and refused above 12 characters", async () => {

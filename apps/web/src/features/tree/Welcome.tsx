@@ -3,28 +3,34 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { cn } from "@/lib/utils";
 import { Sentences } from "@/components/ui/sentences";
-import { askApartFromGuides } from "@/features/guide/guide-state";
+import { askApartFromGuides, startGuide } from "@/features/guide/guide-state";
 import { reviewTab } from "@/features/guide/guide-definition";
 import { FIRST_GUIDE, firstRequest } from "@/features/guide/guides";
 import { NextSteps, useNextSteps } from "@/features/guide/learn";
 import { useCoordinatorBusy, useGoingGuide, useGuideScreen } from "@/features/guide/use-guide";
-import { useNarrow } from "@/state/view-store";
+import { usePracticeProject } from "@/features/guide/practice";
+import { useListPlace, useProjects } from "@/data/queries";
+import { openSettings, useDialogStore } from "@/state/dialog-store";
+import { useNarrow, useViewStore } from "@/state/view-store";
+
+/** On a wide screen the welcome stands in the column beside the list, which keeps its own place, empty. */
+export function useWelcomeBeside(): boolean {
+  const narrow = useNarrow(), place = useListPlace();
+  return !narrow && place === "welcome";
+}
 
 /**
- * The list's place while the scope in view holds no Task at all (counts.tasks; live, finished or archived): a welcome,
- * one line on what this place is for, and a picture of how work goes (WorkPicture), in one column a little above
- * the middle of the list's place (by the screen's height alone, so it never moves when the input at the foot grows),
- * clear of that input; in a narrow column it starts near the top, so the picture ends above the input. This is the first screen
- * a new person sees; on a computer the guide's one balloon then points at the input, and elsewhere, where the computer's
- * guide is not shown (useGuideScreen), a button under the picture puts its request in the input, and what was sent is
- * said to be on its way until its Task is listed. A
- * phone has no column beside the list, so the next steps after a walkthrough that made no Task stand here too.
+ * Shown while no project is there, or the scope in view holds no Task at all (counts.tasks; live, finished or archived):
+ * a welcome, one line on what this place is for, a picture of how work goes (WorkPicture) and the ways on from it
+ * (WelcomeActions), in one column a little above the middle of its place (by the screen's height alone, so it never
+ * moves when the input at the foot grows). On a wide screen it is beside the list (useWelcomeBeside); on a narrow one
+ * it is in the list's place and starts near the top, so the picture ends above the input. This is the first screen a
+ * new person sees. A phone has no column beside the list, so the next steps after a walkthrough that made no Task stand
+ * here too.
  */
 export function Welcome() {
   const { t } = useTranslation("tree");
-  const going = !!useGoingGuide(FIRST_GUIDE), shown = useGuideScreen() === "computer", sent = useCoordinatorBusy();
   const next = useNextSteps(), narrow = useNarrow();
   // It rises into place in three parts, each a little after the one above, every time it is put on the screen
   // (motion.css, animate-welcome).
@@ -35,14 +41,37 @@ export function Welcome() {
       <div className="animate-welcome [animation-delay:var(--motion-fast)] motion-reduce:[animation-delay:0s]">
         <WorkPicture />
       </div>
-      {going && !shown && <div className="mt-6 text-center">
-        {!sent && <Button data-welcome-try onClick={() => askApartFromGuides(firstRequest(t as TFunction), FIRST_GUIDE)}>{t("welcome.try")}</Button>}
-        <p className={cn("m-0 text-sm text-muted", !sent && "mt-3")}><Sentences words={t(sent ? "welcome.sent" : "welcome.tryNote")} /></p>
-      </div>}
+      <WelcomeActions />
       {next && narrow && <NextSteps className="mx-auto mt-6" />}
     </div>
   </section>;
 }
+
+/**
+ * The ways on from the welcome, nothing while the first guide goes on. Trying it out first, until the person has a
+ * project of their own and is in it: a computer walks them through, elsewhere, where that guide is not shown
+ * (useGuideScreen), a button puts its request in the input, and what was sent is said to be on its way until its Task is
+ * listed. In a project of their own, only where to ask.
+ */
+function WelcomeActions() {
+  const { t } = useTranslation(["tree", "panels"]);
+  const going = !!useGoingGuide(FIRST_GUIDE), walked = useGuideScreen() === "computer", busy = useCoordinatorBusy();
+  const projects = useProjects(), practice = usePracticeProject(), inView = useViewStore(state => state.project);
+  const own = projects.some(project => project.id !== practice), trying = !own || inView !== null && inView === practice;
+  if (walked && going) return null;
+  if (!walked && busy) return <Note words={t("welcome.sent")} />;
+  if (!trying) return <Note words={t("welcome.ask")} />;
+  return <div className="mt-8 text-center @max-[40rem]/welcome:mt-5">
+    <div className="flex flex-wrap justify-center gap-3">
+      {walked ? <Button size="touch" data-welcome-learn className="px-6" onClick={() => startGuide(FIRST_GUIDE.id)}>{t("welcome.learn")}</Button>
+        : <Button size="touch" data-welcome-try className="px-6" onClick={() => askApartFromGuides(firstRequest(t as TFunction), FIRST_GUIDE)}>{t("welcome.try")}</Button>}
+      {!own && <Button size="touch" variant="outline" data-welcome-own onClick={() => useDialogStore.getState().openProject()}>{t("welcome.own")}</Button>}
+    </div>
+    {(!walked || practice) && <p className="mt-3 mb-0 text-sm text-muted"><Sentences words={t(walked ? "welcome.practice" : "welcome.tryNote")} /></p>}
+    {!projects.length && <Button variant="quiet" size="small" data-welcome-projects className="mt-3" onClick={() => openSettings("projects")}>{t("panels:archive.empty.open")}</Button>}
+  </div>;
+}
+const Note = ({ words }: { words: string }) => <p data-welcome-note className="mt-8 mb-0 text-center text-sm text-muted @max-[40rem]/welcome:mt-5"><Sentences words={words} /></p>;
 
 /**
  * How work goes, in three small line drawings joined by arrows, each with a few words under it: a request is sent from
