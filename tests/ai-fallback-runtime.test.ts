@@ -158,7 +158,7 @@ for (const failure of ['native command removed after admission', 'native command
       assert.equal(response.status, 200, JSON.stringify(history.error));
       const row = history.events.find((event: { id: string }) => event.id === first.id);
       assert.equal(row.carriedOn, true);
-      assert.equal(row.cause, 'agent_unavailable');
+      assert.equal(row.errorCause?.cause, 'agent_unavailable');
       assert.equal(row.recipient.profileKey, fallback);
     } finally { await app.close(); }
   });
@@ -225,7 +225,7 @@ test('an exhausted owner gives the same request to another agent and the parent 
     assert.equal(requestRow.recipient.profileKey, 'claude');
     const row = captured.events.find((event: { id: string }) => event.id === first);
     assert.equal(row.carriedOn, true);
-    assert.equal(row.cause, 'session_limit');
+    assert.equal(row.errorCause?.cause, 'session_limit');
     assert.equal(row.author.profileKey, 'claude');
     assert.equal(row.recipient.profileKey, 'codex');
     assert.equal(receipts(h.root).filter(item => item.branch === 'agent').length, 3);
@@ -265,6 +265,22 @@ test('a limit one task hits sends the coordinator and other tasks to the next AI
   assert.equal(started.agent, 'codex');
   assert.equal(started.state, 'running');
   h.release('fallback');
+});
+
+test('a signed-out AI holds nothing, so the next request tries it at once', async t => {
+  const h = await setup(t);
+  h.pauseProjection();
+  writeFixtureAgentConfig(join(h.root, 'config.yaml'), h.config,
+    { tasks: [], coordinator: [{ agent: 'claude', values: {} }, { agent: 'codex', values: {} }] }, { aliasDuplicateObjects: false });
+  const next = () => {
+    const settings = readAgentsSettings(h.root);
+    assert.ok(settings.ok);
+    return coordinatorLaunchFor(h.store.connection, settings.config, randomUUID()).row?.agent;
+  };
+  holdAi(h, 'claude', { cause: 'signed_out' });
+  assert.equal(next(), 'claude');
+  holdAi(h, 'claude');
+  assert.equal(next(), 'codex');
 });
 
 test('a request moved off a held AI before it starts carries the conversation it would have continued', async t => {
@@ -941,7 +957,7 @@ test('a queued coordinator message follows the replacement conversation using th
 
 /** Another conversation's coordinator turn on this AI ends at its limit, holding the AI or only the chosen model. */
 function holdAi(h: Awaited<ReturnType<typeof setup>>, agent: string,
-  hold: { cause?: 'session_limit' | 'model_limit'; values?: Record<string, string> } = {}) {
+  hold: { cause?: 'session_limit' | 'model_limit' | 'signed_out'; values?: Record<string, string> } = {}) {
   const settings = readAgentsSettings(h.root);
   assert.ok(settings.ok);
   const launch = coordinatorLaunchSnapshot(settings.config, agent, 'start', h.path, hold.values);

@@ -1718,7 +1718,7 @@ test("a row's head says who sent it and on which model, in the same place closed
 test("a stop the AI stack carried on goes to the AI that took over; with nothing more to say, its row does not open", async () => {
   await inEnglish();
   const data = screenData(tree({ tasks: [dto()], history: { T1: historyFixture([{ id: "R1", kind: "error", title: "exit",
-    cause: "session_limit", carriedOn: true, author: { kind: "owner", profileKey: "claude", modelId: "opus", effort: "high" },
+    errorCause: { cause: "session_limit" }, carriedOn: true, author: { kind: "owner", profileKey: "claude", modelId: "opus", effort: "high" },
     recipient: { role: "owner", profileKey: "codex", modelId: "gpt-6.2-sol", effort: "high" } }]) } }));
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const row = await waitFor(() => document.querySelector<HTMLElement>('[data-row-words]')!.closest<HTMLElement>("li")!);

@@ -42,7 +42,7 @@ AI 改写文件时不会征求确认。开始之前先用 Git 提交（commit）
 | --- | --- |
 | Claude Code、Codex | 在各自的 CLI 中登录 |
 | GitHub Copilot | 登录 GitHub CLI（`gh auth login`）。本体已附带 |
-| Antigravity (`agy`) | 在终端运行 `agy` 并登录 |
+| Antigravity (`agy`) | 登录（`agy login`） |
 | Grok Build、pi | 登录或 API 密钥 |
 | OpenCode (`opencode`) | 在服务器电脑上配置 [OpenCode 2](https://opencode.ai/docs/) 的模型提供商 |
 

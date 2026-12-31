@@ -4,7 +4,7 @@ import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, type BuiltinAdapterId } from '@alp
 import { settingAdapter, type AgentSetting } from '@alpacawork/contract/agent-settings';
 import { platform, executableCandidates, executableIssue, resolveExecutable } from '@alpacawork/core';
 import { AGENT_CHECK_MS, type AgentAvailability } from '@alpacawork/contract';
-import { probe, probeArgv, type InspectionEnvironment, type Probe } from './probe.js';
+import { probe, probeArgv, signInStatus, type InspectionEnvironment, type Probe } from './probe.js';
 export type { InspectionEnvironment } from './probe.js';
 const host = (): InspectionEnvironment => ({ cwd: process.cwd(), env: process.env });
 /** The same admitted prefix for native and bridge commands; options remain separate. */
@@ -23,9 +23,9 @@ async function inspect<T>(environment: InspectionEnvironment, timeoutMs: number,
   setMaxListeners(0, controller.signal); // One inspection can own more than ten concurrent probes.
   // Share observations only when the executable, arguments and forwarded names agree.
   const probes = new Map<string, Promise<Probe>>();
-  const check = (id: BuiltinAdapterId, command: string | null, args: readonly string[], names: readonly string[]) => {
-    const key = JSON.stringify([id, command, args, names]);
-    if (!probes.has(key)) probes.set(key, probe([...probeArgv(id, command, environment), ...args], environment, names, controller.signal));
+  const check = (id: BuiltinAdapterId, command: string | null, args: readonly string[], names: readonly string[], captureStderr = false) => {
+    const key = JSON.stringify([id, command, args, names, captureStderr]);
+    if (!probes.has(key)) probes.set(key, probe([...probeArgv(id, command, environment), ...args], environment, names, controller.signal, { captureStderr }));
     return probes.get(key)!;
   };
   const observe = async (id: BuiltinAdapterId, setting?: AgentSetting, versionOnly = false): Promise<AgentAvailability> => {
@@ -41,12 +41,11 @@ async function inspect<T>(environment: InspectionEnvironment, timeoutMs: number,
     const [candidates, versionResult, authResult] = await Promise.all([
       Promise.all(versions),
       issue ? null : check(id, command, ['--version'], names),
-      !issue && adapter.auth && !versionOnly ? check(id, command, adapter.auth.args, names) : null,
+      !issue && adapter.auth && !versionOnly ? check(id, command, adapter.auth.args, names, true) : null,
     ]);
     const version = versionResult && !versionResult.failed && versionResult.status === 0 ? versionResult.stdout.trim().split('\n')[0]!.slice(0, 300) || null : null;
     let status: AgentAvailability['status'] = issue ? 'not_found' : 'unknown';
-    if (authResult && !authResult.failed && !versionResult?.failed && adapter.auth)
-      status = authResult.status === adapter.auth.ready ? 'ready' : authResult.status === adapter.auth.signedOut ? 'signed_out' : 'unknown';
+    if (authResult && !versionResult?.failed && adapter.auth) status = signInStatus(adapter.auth, authResult);
     return { command, version, candidates, status, nextAction: adapter.auth?.nextAction ?? null, issue };
   };
   try { return await operation(observe); }

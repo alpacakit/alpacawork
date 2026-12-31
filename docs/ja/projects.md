@@ -42,7 +42,7 @@ AI に任せること、先に聞いてほしいこと、してほしくない�
 | --- | --- |
 | Claude Code、Codex | それぞれの CLI でのサインイン |
 | GitHub Copilot | GitHub CLI のサインイン（`gh auth login`）。本体は同梱 |
-| Antigravity (`agy`) | 端末で `agy` を起動してサインイン |
+| Antigravity (`agy`) | サインイン（`agy login`） |
 | Grok Build、pi | サインインか API キー |
 | OpenCode (`opencode`) | サーバーの PC で [OpenCode 2](https://opencode.ai/docs/) のモデル提供元を設定 |
 

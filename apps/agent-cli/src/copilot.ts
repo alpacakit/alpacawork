@@ -12,6 +12,7 @@ import type { AgentUsage } from '@alpacawork/contract/agent-bridge';
 import { limitWindow, type LimitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
 import { emitToolEnd, emitToolStart } from './tool-activity.js';
+import { signedOutAvailability } from '@alpacawork/contract/agent-adapters';
 import { usageLimitAvailability, type RunFailure } from '@alpacawork/contract/run-failure';
 
 type Options = { model: string | null; output: string | null; resume: string | null; serverUrl: string | null; autoCompactRatio: number | null;
@@ -287,6 +288,7 @@ export class CopilotRuntime implements Runtime {
 
 export function copilotFailure({ message, errorType, errorCode }: { message: string; errorType?: string; errorCode?: string }): RunFailure {
   if (errorCode === 'user_weekly_rate_limited') return { message, ...usageLimitAvailability({ kind: 'weekly', modelScoped: false, resetsAt: null }) };
+  if (errorType === 'authentication' || message.includes('No GitHub OAuth token')) return { message, ...signedOutAvailability('copilot') };
   return errorType === 'quota' ? { message, ...usageLimitAvailability() } : { message };
 }
 

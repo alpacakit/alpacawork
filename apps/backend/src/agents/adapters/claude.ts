@@ -3,6 +3,7 @@ import { agentUsageSchema, type AgentUsage } from '@alpacawork/contract/agent-br
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
 import { limitWindow, limitWindowKind, resetTime, type LimitWindow } from '@alpacawork/contract/agent-limits';
 import { RUN_RESULT_LIMIT } from '@alpacawork/contract/run';
+import { signedOutAvailability } from '@alpacawork/contract/agent-adapters';
 import { usageLimitAvailability, type RunAvailability, type RunFailure } from '@alpacawork/contract/run-failure';
 import { claudeActivity, ToolResults } from './activity.js';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
@@ -339,7 +340,8 @@ export const claudeAdapter: AgentAdapter = {
         rejected = {};
         const content = object(row.message).content;
         const message = diagnosticMessage(answerText(content));
-        const limit = claudeLimit(row.api_error, info);
+        const limit = claudeLimit(row.api_error, info) ??
+          (row.error === 'authentication_failed' ? signedOutAvailability('claude') : undefined);
         // An API error is the AI's own failure even when it carries no text.
         failure = limit ? { ...limit, message: message ?? 'Claude usage limit reached' } : { message: message ?? claudeErrorText(row.api_error) };
       }

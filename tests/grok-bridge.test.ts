@@ -146,7 +146,10 @@ for (const prompt of ['auth', 'malformed', 'disconnect', 'no-end', 'truncated', 
     assert.equal(existsSync(join(h.area, 'result')), false);
     assertInputOutcomes(h.events(), { one: ['auth', 'malformed'].includes(prompt) ? 'uncertain' : 'taken' });
     for (const call of h.invocations()) assert.equal(existsSync(call.promptFile), false);
-    if (prompt === 'auth') assert.match(JSON.stringify(h.events()), /grok login|XAI_API_KEY/);
+    if (prompt === 'auth') {
+      const { cause, signIn } = h.events().find(row => row.type === 'turn.failed')!.error as Record<string, unknown>;
+      assert.deepEqual([cause, signIn], ['signed_out', 'grok login']);
+    }
   });
 }
 

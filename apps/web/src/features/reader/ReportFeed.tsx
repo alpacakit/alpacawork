@@ -1454,7 +1454,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
     : historyRecordHeading({
       changed: report.changed, body: report.note?.description ?? report.description, kind: kindWord,
       title: () => {
-        if (report.cause) return causeReason(report.cause, ui);
+        if (report.errorCause) return causeReason(report.errorCause, ui);
         if (report.kind === "error" || report.kind === "run_end") return t(`history.reasons.${report.text}`, { defaultValue: t("history.reasons.unknown") });
         if (report.kind === "answer") return answerLine(taskStatement(report.quote ?? report.answerText ?? report.description ?? report.text, home)) || kindWord;
         return recordHeading(report);
@@ -2016,10 +2016,10 @@ function rowEnds(row: HistoryRow): HistoryRow["name"] {
 }
 const carriedOnAgent = (agent: NonNullable<ReportEvent["recipient"]>) =>
   runAgentLabel({ agent: agent.profileKey, modelId: agent.modelId ?? null, effort: agent.effort ?? null });
-const carriedOnReason = (cause: ReportEvent["cause"], t: TFunction<"reader">, ui: TFunction<"ui">) =>
-  cause ? limitName(cause, ui) : t("reportFeed.row.carriedOn.error");
+const carriedOnReason = (errorCause: ReportEvent["errorCause"], t: TFunction<"reader">, ui: TFunction<"ui">) =>
+  errorCause ? limitName(errorCause.cause, ui) : t("reportFeed.row.carriedOn.error");
 function carriedOnWords(report: ReportEvent, names: readonly ModelName[], t: TFunction<"reader">, ui: TFunction<"ui">): string {
-  const reason = carriedOnReason(report.cause, t, ui);
+  const reason = carriedOnReason(report.errorCause, t, ui);
   const next = report.recipient;
   return next ? t("reportFeed.row.carriedOn.to", { reason, next: `${next.profileKey} ${modelLabel(carriedOnAgent(next), names).short}` })
     : t("reportFeed.row.carriedOn.next", { reason });
@@ -2161,7 +2161,7 @@ function TookOver({ run }: { run: LiveRunDTO }) {
   const before = people ? [...people.runsByTask.get(run.taskId) ?? []].find(each => each.supersededBy === run.id) : undefined;
   // A Run handed over for an error without a recognized cause has no availability.
   return before ? <span data-working-took-over className="mt-1 block text-xs text-soft">{t("reportFeed.working.tookOver", { agent: `${before.agent} ${modelLabel(runAgentLabel(before), names).short}`,
-    reason: carriedOnReason(before.availability?.cause, t, ui) })}</span> : null;
+    reason: carriedOnReason(before.availability, t, ui) })}</span> : null;
 }
 
 const WORK_LINE_ROOM = "mt-1 min-h-5 text-xs";

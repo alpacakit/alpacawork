@@ -9,7 +9,7 @@ import { ASPECTS, CAUSES, PLACED_AS, DECISION_CODES, TRIGGERS, decisionOriginSch
 import type { TaskActor } from '@alpacawork/raw/task-log-schema';
 import { conversationChangeSchema } from './history-conversation.js';
 import { runIdSchema, taskIdSchema } from './fields.js';
-import { runErrorCauseSchema } from './run-failure.js';
+import { runAvailabilitySchema } from './run-failure.js';
 import { runReasonSchema } from './run-contract.js';
 
 const instant = z.iso.datetime({ offset: true });
@@ -91,7 +91,7 @@ export const turnSeatSchema = z.object({
 const turnInterruptionSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('stopped'), by: z.enum([...Object.values(OUTSIDE_SEAT), 'self', 'parent', 'member', 'child', 'other']).nullable(),
     started: z.boolean(), replaced: z.boolean() }),
-  z.strictObject({ kind: z.enum(['limit', 'unavailable']), cause: runErrorCauseSchema }),
+  z.strictObject({ kind: z.enum(['limit', 'unavailable']), ...runAvailabilitySchema.shape }),
   z.strictObject({ kind: z.literal('needs_review'), reason: runReasonSchema.nullable() }),
   z.strictObject({ kind: z.enum(['cancelled', 'timeout', 'launch', 'busy', 'unconfirmed']) }),
 ]);

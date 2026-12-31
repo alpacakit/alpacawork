@@ -1,7 +1,8 @@
 /**
  * Which AIs every Run, the coordinator's and every Task's, leaves out for now: the one place a limit observed on any Run
  * is shared. A failed Run with a recognized cause holds its AI until the reported reset, or for an hour after it ended
- * when none was reported; a success of the same AI that started after that Run ended lifts it earlier. Launch failures hold nothing.
+ * when none was reported; a success of the same AI that started after that Run ended lifts it earlier. Launch failures hold nothing, and neither
+ * does a signed-out agent: nothing tells when the user signs in, and the next Run finds out at once.
  */
 import type { DatabaseSync } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
@@ -34,7 +35,7 @@ export function aiHolds(db: DatabaseSync, now: number): AiHold[] {
         unixepoch(json_extract(record,'$.ended_at'),'subsec')+?) AS until
     FROM runs WHERE state='failed' AND json_extract(record,'$.availability') IS NOT NULL
       AND json_extract(record,'$.started_at') IS NOT NULL AND json_extract(record,'$.ended_at') IS NOT NULL
-      AND json_extract(record,'$.reason')<>'launch' AND until>?`)
+      AND json_extract(record,'$.reason')<>'launch' AND json_extract(record,'$.availability.cause')<>'signed_out' AND until>?`)
     .all(DEFAULT_HOLD_MS / 1000, now / 1000).map(row => {
       const availability = runAvailabilitySchema.parse(JSON.parse(String(row.availability)));
       return { id: Number(row.id), ended: Number(row.ended),

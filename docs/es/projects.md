@@ -42,7 +42,7 @@ La política es algo que la IA se compromete a cumplir, no un mecanismo que la f
 | --- | --- |
 | Claude Code, Codex | Haber iniciado sesión en su CLI |
 | GitHub Copilot | Haber iniciado sesión en GitHub CLI (`gh auth login`). El agente viene incluido |
-| Antigravity (`agy`) | Inicia sesión al ejecutar `agy` en la terminal |
+| Antigravity (`agy`) | Haber iniciado sesión (`agy login`) |
 | Grok Build, pi | Haber iniciado sesión o una clave de API |
 | OpenCode (`opencode`) | Un proveedor de [OpenCode 2](https://opencode.ai/docs/) configurado en el equipo del servidor |
 

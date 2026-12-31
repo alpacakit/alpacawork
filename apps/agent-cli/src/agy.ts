@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { callTokens } from '@alpacawork/contract/agent-context';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { LIMITS_CALL_MS, limitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
+import { signedOutAvailability } from '@alpacawork/contract/agent-adapters';
 import { usageLimitAvailability } from '@alpacawork/contract/run-failure';
 import { OUTPUT_WINDOW_SECONDS } from '@alpacawork/contract/run';
 import { bridgeModelOutputSchema, type BridgeEvent } from '@alpacawork/contract/agent-bridge';
@@ -187,7 +188,8 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
     if (code !== 0 || result?.status !== 'SUCCESS' || result.error) return {
       failed: failure ?? `Antigravity CLI ${result?.status ?? 'stopped without a result'} (${signal ?? `exit ${code}`})`,
       // The rejection names no window, and its countdown is not taken as the time work can resume.
-      ...(result?.status === 'ERROR' && failure?.startsWith(QUOTA_SPENT) ? { availability: usageLimitAvailability() } : {}),
+      ...(result?.status !== 'ERROR' || !failure ? {} : failure.startsWith(QUOTA_SPENT) ? { availability: usageLimitAvailability() }
+        : SIGN_IN_FAILED.test(failure) ? { availability: signedOutAvailability('agy') } : {}),
       ...(result?.status === 'SUCCESS' ? { answered: true as const } : {}) };
     if (active.purpose.kind === 'compaction') return active.compactCommand && active.checkpoint ? { output: '', events: [] } :
       { failed: 'Antigravity CLI did not report a compaction checkpoint' };
@@ -198,6 +200,8 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
   }
 }
 
+/** What a turn's result says when the CLI has no sign-in, or it was refused. */
+const SIGN_IN_FAILED = /^authentication (?:required|failed)\b/i;
 /** Signed out, the CLI prints a sign-in address under this line and waits for the browser. */
 const SIGN_IN_ASKED = /^Authentication required\b/m;
 

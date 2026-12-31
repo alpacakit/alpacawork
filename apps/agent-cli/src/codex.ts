@@ -5,6 +5,7 @@ import { measuredUsage, ModelOutput, usageRecord } from './usage.js';
 import { boundaryItem, type AgentUsage } from '@alpacawork/contract/agent-bridge';
 import { isLimitWindowHolding, limitWindow, type LimitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
+import { signedOutAvailability } from '@alpacawork/contract/agent-adapters';
 import { usageLimitAvailability, type RunFailure } from '@alpacawork/contract/run-failure';
 /** Codex-specific exec options and app-server protocol. */
 import { type ChildProcessByStdio } from 'node:child_process';
@@ -13,6 +14,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { platform } from '@alpacawork/core';
 import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } from './run.js';
+import { StartRefused } from './start-refused.js';
 import { unknownOption, withUsage } from './options.js';
 import { readJsonRpc } from './json-rpc.js';
 import { defaultCodexHome, originalCodexThread, prepareCodexHome, syncCodexAuth, type CodexHome } from './codex-home.js';
@@ -155,7 +157,8 @@ export class CodexRuntime implements Runtime {
       isolated ? ['-c', `sqlite_home=${JSON.stringify(home.target)}`, '-c', `log_dir=${JSON.stringify(join(home.target, 'log'))}`] : []);
     if (isolated) {
       const account = await this.request('account/read', { refreshToken: false });
-      if (!account.account) throw new Error('Shared Codex file authentication did not load; configure a dedicated CODEX_HOME explicitly');
+      if (!account.account) throw new StartRefused('Shared Codex file authentication did not load; configure a dedicated CODEX_HOME explicitly',
+        signedOutAvailability('codex'));
     }
     if (original) process.stderr.write('alpacawork-agent: resuming the existing conversation in its original Codex home\n');
     const thread = { model: this.options.model, sandbox: this.options.sandbox, approvalPolicy: 'never', cwd: process.cwd(),
@@ -420,6 +423,9 @@ export function codexFailure(value: unknown, rateLimits: unknown, fallback: stri
   const error = usageRecord(value);
   const message = typeof error.message === 'string' ? error.message : fallback;
   if (error.codexErrorInfo === 'serverOverloaded') return { message, cause: 'model_capacity' };
+  // Codex names a refused sign-in by its own word, or by the HTTP status of the connection the provider refused.
+  if (error.codexErrorInfo === 'unauthorized' || Object.values(usageRecord(error.codexErrorInfo)).some(detail => usageRecord(detail).httpStatusCode === 401))
+    return { message, ...signedOutAvailability('codex') };
   if (error.codexErrorInfo !== 'usageLimitExceeded') return { message };
 
   const { rateLimitReachedType } = usageRecord(rateLimits);

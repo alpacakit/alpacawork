@@ -2,13 +2,20 @@
 import { spawn, type ChildProcess } from 'node:child_process';
 import { platform, type ProcessGroup } from '@alpacawork/core';
 import { join } from 'node:path';
-import type { BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
+import type { AdapterDescription, BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
 import { agentEnvironment } from '../runs/env.js';
 import { appRoot, backendEntry } from '../app-paths.js';
 import type { ProbeMessage, StarterMessage } from './probe-process.js';
 
 export type InspectionEnvironment = { cwd: string; env: Readonly<Record<string, string | undefined>>; bridge?: readonly string[] };
 export type Probe = { status: number | null; stdout: string; stderr?: string; failed: boolean };
+
+/** What an agent's own sign-in check (`auth.args`, read with stderr) says. */
+export function signInStatus({ signedOut }: NonNullable<AdapterDescription['auth']>, { status, stdout, stderr = '', failed }: Probe): 'ready' | 'signed_out' | 'unknown' {
+  if (failed) return 'unknown';
+  if (typeof signedOut === 'number' ? status === signedOut : `${stdout}\n${stderr}`.includes(signedOut)) return 'signed_out';
+  return status === 0 ? 'ready' : 'unknown';
+}
 
 /** The bundled bridge (`alpacawork-agent <id>`), or the agent's own executable. */
 export function probeArgv(id: BuiltinAdapterId, command: string | null, environment: InspectionEnvironment): string[] {

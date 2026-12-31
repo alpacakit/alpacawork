@@ -10,7 +10,7 @@ import { runIdSchema, taskIdSchema, taskStateSchema } from './fields.js';
 import { eventTurnSchema } from './history-turns.js';
 import { isFinished } from './finished-branch.js';
 import { RETURN_OUTCOMES } from './return-outcomes.js';
-import { runErrorCauseSchema } from './run-failure.js';
+import { runAvailabilitySchema } from './run-failure.js';
 import { answerFilesSchema } from './coordinator-files.js';
 import { isReviewMark } from './review-target.js';
 
@@ -89,8 +89,8 @@ export const historyEventSchema = z.object({
   /** Records delivered to the writing Run, one level below a child's record. */
   causes: z.array(z.object({ taskId: taskIdSchema, id: z.string().min(1), kind: z.enum(RETURN_OUTCOMES),
     title: z.string(), at: z.iso.datetime({ offset: true }) }).strict()).optional(),
-  /** On a failed Run's row, the cause read in that Run's own error words (its errorCause), when one is known. */
-  cause: runErrorCauseSchema.optional(),
+  /** On a failed Run's row, the cause read in that Run's own error words, when one is known. */
+  errorCause: runAvailabilitySchema.optional(),
   /** The stopped Run's recipient is the agent that took over its request. */
   carriedOn: z.literal(true).optional(),
   /** On a Request row, that the server continued a usage-limit stop by itself: the screen says it, not the body. */
@@ -103,7 +103,7 @@ export const historyEventSchema = z.object({
   { path: ['open'], message: 'Questions and reviews say whether they are open' }).refine(event =>
   event.note === undefined || event.kind === 'request', { path: ['note'], message: 'Only a Request row has a Task note' }).refine(event =>
   event.autoResumed === undefined || event.kind === 'request', { path: ['autoResumed'], message: 'Only a Request row continues by itself' }).refine(event =>
-  event.cause === undefined || event.kind === 'error', { path: ['cause'], message: 'Only a failed Run row has a cause' }).refine(event => event.picks === undefined || event.kind === 'answer',
+  event.errorCause === undefined || event.kind === 'error', { path: ['errorCause'], message: 'Only a failed Run row has a cause' }).refine(event => event.picks === undefined || event.kind === 'answer',
   { path: ['picks'], message: 'Only an answer names choices' }).refine(event =>
   event.carriedOn === undefined || event.kind === 'error' && event.recipient != null,
   { path: ['carriedOn'], message: 'A carried-on Run names the next agent' });

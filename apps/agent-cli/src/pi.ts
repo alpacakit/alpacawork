@@ -11,6 +11,8 @@ import { platform, type ProcessGroup } from '@alpacawork/core';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { parseSkillToken, PI_SKILL_INVOCATION } from '@alpacawork/contract/coordinator';
 import { toolResultText } from '@alpacawork/contract/run';
+import { signedOutAvailability } from '@alpacawork/contract/agent-adapters';
+import type { RunFailure } from '@alpacawork/contract/run-failure';
 import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } from './run.js';
 import { requiredValue, unknownOption, withUsage } from './options.js';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
@@ -40,6 +42,9 @@ type Waiter = { command: string; resolve(value: Record<string, unknown>): void; 
 const RESPONSE_MS = 10_000, COMPACTION_MS = 15 * 60_000;
 const THINKING = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 const USAGE = 'Usage: alpacawork-agent pi [-o FILE] [--session ID] [--model PROVIDER/ID] [--thinking LEVEL] [--instructions FILE] [--approve | --no-approve]';
+/** Pi says in words alone that the model's provider has no sign-in and no key. */
+const piFailure = (message: string): RunFailure =>
+  message.includes('No API key found') ? { message, ...signedOutAvailability('pi') } : { message };
 const INPUT_UNCONFIRMED = 'Pi input processing is unconfirmed';
 const sessionId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/.test(value);
 function options(args: string[]): Options {
@@ -353,7 +358,7 @@ export class PiRuntime implements Runtime {
       record.failure = diagnosticMessage(`${INPUT_UNCONFIRMED}: ${detail}`) ?? INPUT_UNCONFIRMED;
       // Failed preflight has no promised settled event (handled extensions may return immediately).
       // End this bridge through the common failure/receipt/cleanup owner instead of waiting indefinitely.
-      this.io.emit({ type: 'turn.failed', error: { message: record.failure } });
+      this.io.emit({ type: 'turn.failed', error: piFailure(record.failure) });
       this.io.fatal(new Error(record.failure));
       return { state: 'uncertain', message: record.failure };
     } finally { this.maybeFinish(); }
@@ -389,7 +394,7 @@ export class PiRuntime implements Runtime {
       usage = await this.readSessionStats();
     }
     this.turnCount++; this.lastFailed = failure !== null;
-    if (failure) this.io.emit({ type: 'turn.failed', error: { message: diagnosticMessage(failure) ?? 'Pi turn failed' } });
+    if (failure) this.io.emit({ type: 'turn.failed', error: piFailure(diagnosticMessage(failure) ?? 'Pi turn failed') });
     else {
       const text = replies.join('\n\n');
       if (this.options.output) writeFileSync(this.options.output, text);

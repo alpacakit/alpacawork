@@ -36,6 +36,33 @@ test('creation lists only confirmed sign-in; signed-out and uncheckable executab
   f.script('codex', 42);
   assert.equal((await inspectAgent('codex', undefined, f.environment)).status, 'unknown');
 });
+test('each agent says in its own way whether it is signed in, and the command that signs it in', async t => {
+  const f = fixture(t);
+  // What each CLI prints, and its exit code, in the two states; `null` prints nothing.
+  const says = {
+    claude: { args: 'auth status', signedOut: [null, 1], ready: [null, 0], signIn: 'claude auth login' },
+    codex: { args: 'login status', signedOut: ['Not logged in', 1], ready: ['Logged in using ChatGPT', 0], signIn: 'codex login' },
+    agy: { args: 'login --status', signedOut: ["Error: not signed in; run 'agy login' to sign in", 1], ready: ['Signed in', 0], signIn: 'agy login' },
+    grok: { args: 'models', signedOut: ['You are not authenticated.', 0], ready: ['You are logged in with grok.com.', 0], signIn: 'grok login' },
+    pi: { args: '--list-models', signedOut: ['No models available. Use /login to log into a provider.', 0], ready: ['provider  model', 0], signIn: 'pi' },
+  } as const;
+  for (const [id, { args, signIn, ...states }] of Object.entries(says) as [keyof typeof says, typeof says[keyof typeof says]][]) {
+    const answer = ([text, status]: readonly [string | null, number]) => writeFileSync(join(f.bin, id), `#!${process.execPath}
+if (process.argv[2] === '--version') console.log('synthetic 1');
+else if (process.argv.slice(2).join(' ') === ${JSON.stringify(args)}) { ${text === null ? '' : `console.error(${JSON.stringify(text)});`} process.exitCode = ${status}; }
+else process.exitCode = 99;\n`, { mode: 0o700 });
+    for (const [state, status] of [['signedOut', 'signed_out'], ['ready', 'ready']] as const) {
+      answer(states[state]);
+      const observed = await inspectAgent(id, undefined, f.environment);
+      assert.deepEqual([id, observed.status, observed.nextAction], [id, status, signIn]);
+    }
+    answer(['Could not reach the server', 70]);
+    assert.equal((await inspectAgent(id, undefined, f.environment)).status, 'unknown', id);
+  }
+  f.script('opencode', 0);
+  const openCode = await inspectAgent('opencode', undefined, f.environment);
+  assert.deepEqual([openCode.status, openCode.nextAction], ['unknown', null], 'OpenCode works without a sign-in, so it has none to report');
+});
 test('admission fixes native and bridge paths including restart; a missing explicit target cannot fall back', async t => {
   const f = fixture(t), native = f.script('claude', 0), external = f.script('codex', 0);
   const settings = parseAgentsSettings(initialAgentsTemplate(await inspectSetupAgents(f.environment)));

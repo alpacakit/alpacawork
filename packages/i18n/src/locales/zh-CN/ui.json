@@ -401,6 +401,7 @@
       "modelCapacity": "模型繁忙，运行失败。请稍后用同一 AI 继续、换一个 AI 继续，或中止",
       "modelLimit": "智能体已达到所用模型的用量上限，运行失败。请在上限重置后用同一 AI 继续、换一个 AI 继续，或中止",
       "sessionLimit": "智能体已达到 5 小时用量上限，运行失败。请在上限重置后用同一 AI 继续、换一个 AI 继续，或中止",
+      "signedOut": "AI 尚未登录，运行失败。请登录后用同一 AI 继续、换一个 AI 继续，或中止",
       "usageLimit": "智能体已达到用量上限，运行失败。请在上限重置后用同一 AI 继续、换一个 AI 继续，或中止",
       "weeklyLimit": "智能体已达到每周用量上限，运行失败。请在上限重置后用同一 AI 继续、换一个 AI 继续，或中止"
     },
@@ -409,15 +410,18 @@
       "modelCapacity": "模型繁忙",
       "modelLimit": "已达到模型用量上限",
       "sessionLimit": "已达到 5 小时用量上限",
+      "signedOut": "尚未登录",
       "usageLimit": "已达到用量上限",
       "weeklyLimit": "已达到每周用量上限"
     },
     "causeWithReset": "{{reason}}（{{reset}}）。请在上限重置后用同一 AI 继续、换一个 AI 继续，或中止",
+    "causeWithSignIn": "{{reason}}。请在服务器的电脑上执行 {{command}} 登录",
     "limitName": {
       "agentUnavailable": "启动失败",
       "modelCapacity": "模型繁忙",
       "modelLimit": "模型用量上限",
       "sessionLimit": "5 小时用量上限",
+      "signedOut": "未登录",
       "usageLimit": "用量上限",
       "weeklyLimit": "每周用量上限"
     }

@@ -10,12 +10,13 @@ const END = 'press-end flex-none [--edge-icon:--spacing(3)] [--edge-press:var(--
 /**
  * A row that opens what it holds under it: its name, then at the right end what it holds in short (`summary`, which is
  * unseen while open and keeps its place, so opening moves nothing), its switch (`control`) and the chevron. The whole row is pressed to open; the chevron is the keyboard's way.
- * `note`: a line under the name, one block with it. `drop`: in a narrow list the control stands under the words, full
+ * `note`: a line under the name, one block with it. `foot`: a line under the name and what stands beside it, so it has the
+ * row's whole width. `drop`: in a narrow list the control stands under the words, full
  * width (as SettingRow's `drop`), and the chevron stays beside them. Without `toggle` it is a row that does not open.
  * `opening`: the wait of what it opens onto, where that reads for itself.
  */
-export function SettingOpenRow({ children, summary, control, note, drop = false, toggle }: {
-  children: ReactNode; summary?: ReactNode; control?: ReactNode; note?: ReactNode; drop?: boolean;
+export function SettingOpenRow({ children, summary, control, note, foot, drop = false, toggle }: {
+  children: ReactNode; summary?: ReactNode; control?: ReactNode; note?: ReactNode; foot?: ReactNode; drop?: boolean;
   toggle?: { open: boolean; onToggle: () => void; controls: string; label: string; opening?: ReturnType<typeof useOpening> };
 }) {
   // A press on the switch, the chevron or a link is its own.
@@ -37,5 +38,6 @@ export function SettingOpenRow({ children, summary, control, note, drop = false,
         aria-controls={toggle.controls} aria-label={toggle.label} onClick={toggle.onToggle}><DisclosureChevron open={toggle.open} busy={toggle.opening?.waited} /></Button>
         : <span aria-hidden="true" className={cn(END, 'w-(--control)')} />}
     </div>
+    {foot && <div className="order-last col-span-full empty:hidden">{foot}</div>}
   </div>;
 }
