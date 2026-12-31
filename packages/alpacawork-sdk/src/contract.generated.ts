@@ -1404,7 +1404,7 @@ export type AutomationLimits = {
   perDay: number;
   /** Minimum minutes between live runs. */
   cooldownMinutes: number;
-  /** Whether to wait while a task requested by the previous live run is still active. */
+  /** Whether a run is skipped (a signal waits) while a task requested by the last live run that requested any is not over. */
   waitForPrevious: boolean;
   /** Inclusive last date for live runs, or null if none. */
   until: string | null;

@@ -246,7 +246,7 @@
     "label": {
       "aiCallsPerDay": "AI 调用",
       "cooldown": "运行间隔",
-      "overlap": "上次任务",
+      "overlap": "上次任务尚未结束时",
       "perDay": "运行次数",
       "tasksPerRun": "创建任务",
       "timeout": "单次时间上限",
@@ -258,7 +258,9 @@
     "tasksPerRun_other": "每次最多 {{count}} 个",
     "tasksPerRunZero": "不创建（0 个）",
     "until": "截至 {{date}}",
-    "waitsForPrevious": "等待完成后再继续",
+    "runsAnyway": "照常运行",
+    "skipsForPrevious": "跳过本次运行",
+    "waitsForPrevious": "等待其结束",
     "valueWithin_other": "最多 {{count, number}} 秒"
   },
   "list": {
@@ -426,8 +428,8 @@
       "off": "运行前已关闭",
       "other": "未能运行",
       "previous_run_active": "当时上一次运行仍在进行中",
-      "previous_task_active": "当时上一次的任务仍在进行中",
-      "previous_task_failed": "当时上一次的任务处于失败状态",
+      "previous_task_active": "上次任务 {{reason}} 当时尚未结束",
+      "previous_task_failed": "上次任务 {{reason}} 当时仍处于失败状态",
       "program_contract_changed": "因 alpacawork 更新已无法运行",
       "program_failed": "程序以错误结束",
       "program_no_result": "程序未返回结果就结束了",

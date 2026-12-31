@@ -620,8 +620,8 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: {
       content: <DestinationRows automation={automation} names={facts.outside} /> }] : []),
   ];
   return <div data-automation-about>
-    {/* One column of names for what it does and its limits, so every value starts at one line. */}
-    <dl className="m-0 grid grid-cols-[minmax(--spacing(20),max-content)_minmax(0,1fr)] gap-x-4 text-sm">
+    {/* One column of names for what it does and its limits, so every value starts at one line; a long name wraps rather than narrow them all. */}
+    <dl className="m-0 grid grid-cols-[minmax(--spacing(20),max-content)_minmax(0,1fr)] gap-x-4 text-sm [&_dt]:max-w-48">
       <div data-automation-flow className="col-span-2 grid grid-cols-subgrid">
         {stages.map(({ key, title, content, ai, below }, index) => <div key={key} data-automation-stage={key}
           className={cn("col-span-2 grid grid-cols-subgrid items-baseline py-3", !!ai?.length && "gap-y-2", index === 0 ? "pt-0" : "border-t border-line")}>

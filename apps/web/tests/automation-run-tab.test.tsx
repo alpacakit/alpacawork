@@ -78,6 +78,15 @@ const runTab = (data: ReturnType<typeof screenData>) => render(<TestWorkspace da
 const pressed = (selector: string) => fireEvent.click(document.querySelector(selector)!);
 const text = (selector: string) => document.querySelector(selector)?.textContent;
 
+test("a skipped run's row says it was skipped, and which task was not over", () => {
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  seedRun(data);
+  seedResults(data, { automation: "A1" }, [result(run(44, { automationId: "A1", state: "skipped", reasonKind: "previous_task_active", reasonText: "T2", summary: null }))], "A1");
+  render(<TestWorkspace data={data}><AutomationWindow id="A1" mode="embedded" tab={{ view: { pane: "log" }, show: () => {}, headed: true }} /></TestWorkspace>);
+  expect(text("[data-result=skipped] [data-result-open]")).toBe("The previous task T2 was not over yet");
+  expect(text("[data-result=skipped] [data-result-state]")).toBe("Skipped");
+});
+
 test("a run says what it left, what started it and why it went on, and its automation's name leads to its results", () => {
   const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
   seedRun(data);

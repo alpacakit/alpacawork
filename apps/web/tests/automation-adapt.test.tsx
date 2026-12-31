@@ -167,13 +167,31 @@ test("the server's reason kinds are said in words, a limit naming the operation 
     reasonText(t, { reasonKind: "limit:tasks.request", reasonText: null }),
     reasonText(t, { reasonKind: "limit:destinations.send", reasonText: null }),
     reasonText(t, { reasonKind: "timeout", reasonText: "The automation exceeded its time limit" }),
+    reasonText(t, { reasonKind: "previous_task_active", reasonText: "T12" }),
   ]).toEqual([
     "Reached the limit of tasks one run may make",
     "Reached the limit of tasks one run may make",
     "Reached the limit of tasks one run may make",
     "Reached the limit of destinations.send",
     "Stopped at its time limit",
+    "The previous task T12 was not over yet",
   ]);
+});
+
+test("what becomes of a run while the previous task is not over is said either way, and only where a task can be left", async () => {
+  const { i18n, startI18n } = await import("@alpacawork/i18n");
+  startI18n(); await i18n.changeLanguage("en");
+  const t = i18n.getFixedT("en", "automations");
+  const { limitItems } = await import("../src/features/automations/words");
+  const said = (event: "schedule" | "signal", limits: { waitForPrevious: boolean; tasksPerRun?: number; valueWithinSeconds?: number }) => limitItems(t, {
+    when: { on: [{ event, before: false, where: {} }], filter: null },
+    limits: { perDay: 1, cooldownMinutes: 0, until: null, timeoutMinutes: 10, valueWithinSeconds: null, aiCallsPerDay: 20, tasksPerRun: 1, timezone: "UTC", ...limits },
+  }).find(({ key }) => key === "waitForPrevious")?.value;
+  expect(said("schedule", { waitForPrevious: true })).toBe("Skip the run");
+  expect(said("signal", { waitForPrevious: true })).toBe("Wait until it is over");
+  expect(said("schedule", { waitForPrevious: false })).toBe("Run anyway");
+  expect(said("schedule", { waitForPrevious: true, tasksPerRun: 0 })).toBeUndefined();
+  expect(said("schedule", { waitForPrevious: false, valueWithinSeconds: 30 })).toBeUndefined();
 });
 
 test("an operation's target is said in the person's words: a destination by name and host, never a showing's own task number; a read is a read", async () => {
