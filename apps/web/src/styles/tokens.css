@@ -20,7 +20,7 @@
    that a change has nothing on) · turn-wash (your turn's row in a drawing) · working-wash (a run under way in a
    plan) and working-part (what is under way in a bar of shares) · mark-done, mark-new, mark-warn and mark-quiet (the disc under a ToneMark) · error-wash (under words that
    say a failure), error-line (that box's edge) and error-asking and -hover (a removal pressed once) ·
-   placeholder (a part still reading) · tab-shown (the ground under the tab shown) ·
+   placeholder (a part still reading) ·
    strain (when the host was hard
    pressed) · usage (what a host line or bar has taken, under its line) · progress-track (under the feed's progress line and an upload's ring, in its colour) ·
    pale (the white over a picture still on its way, in either theme) and pale-ink (the ring drawn on it) ·
@@ -126,7 +126,7 @@
   --on-accent: oklch(99.6% 0.002 262);
   --accent-wash: oklch(50.5% 0.18 262 / 0.10);
   --accent-line: oklch(50.5% 0.18 262 / 0.30);
-  /* Where you are: the row, tab or view you stand on. */
+  /* Where you are and what is chosen: the row, tab or view you stand on, a filter in force, a toggle left on. */
   --tint: oklch(93% 0.034 258);
   --tint-strong: oklch(90.5% 0.045 258);
   --ink-fill: oklch(24% 0.012 262);
@@ -472,9 +472,6 @@
   --color-well: var(--well);
   --color-work-line: var(--work-line);
   --color-control-off: var(--control-off);
-  /* The ground under the tab shown (TabMarker, tabs.tsx): ink laid thin over whatever surface the row stands on, so it
-     reads alike on a sheet and on a dialog, where hover would all but vanish. */
-  --color-tab-shown: color-mix(in oklab, var(--ink) 9%, transparent);
   /* The analysis's charts (features/analysis), each colour one thing: a task that went through without a fix is done's
      green; one accepted after fixes a quiet grey between ink and the ground; stopped is stop's. The days of the
      finished-task calendar deepen from the ground to the blue of an amount in four steps. The time that is neither yours nor the AI's

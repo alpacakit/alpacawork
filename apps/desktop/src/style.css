@@ -11,12 +11,12 @@
   --muted: light-dark(oklch(36% 0.018 265), oklch(80% 0.006 260));
   --lit-line: light-dark(oklch(84% 0.014 262), oklch(45% 0.008 260));
   --hover: light-dark(oklch(92% 0.014 265), oklch(30.5% 0.007 260));
-  --working: light-dark(oklch(48% 0.125 245), oklch(76% 0.09 225));
+  --accent: light-dark(oklch(50.5% 0.18 262), oklch(76% 0.09 225));
   --error: light-dark(oklch(50.5% 0.19 27), oklch(71% 0.16 25));
   --tint: light-dark(oklch(93% 0.034 258), oklch(31% 0.055 258));
-  --track: color-mix(in oklab, var(--working) 16%, var(--lit));
+  --track: color-mix(in oklab, var(--accent) 16%, var(--lit));
   --primary-hover: color-mix(in oklab, var(--ink) 87%, var(--lit));
-  --focus: var(--working);
+  --focus: var(--accent);
   --font-han: "Hiragino Sans", "Yu Gothic UI", "Noto Sans CJK JP";
   --font-sans: -apple-system, BlinkMacSystemFont, var(--font-han), system-ui, sans-serif;
   --space-page: 40px;
@@ -270,7 +270,7 @@ input[aria-invalid="true"] { border-color: var(--error); }
 [data-state="waiting"] > .step-mark { border: 1.5px solid var(--lit-line); }
 
 [data-state="done"] > .step-mark {
-  background: var(--working);
+  background: var(--accent);
   color: var(--lit);
 }
 
@@ -301,7 +301,7 @@ input[aria-invalid="true"] { border-color: var(--error); }
   width: var(--spin-size, 1em);
   height: var(--spin-size, 1em);
   border: 2px solid var(--spin-track, var(--track));
-  border-top-color: var(--spin-arc, var(--working));
+  border-top-color: var(--spin-arc, var(--accent));
   border-radius: 50%;
   animation: spin 1s linear infinite;
 }
@@ -433,7 +433,7 @@ input[aria-invalid="true"] { border-color: var(--error); }
 }
 
 .server-guide a {
-  color: var(--working);
+  color: var(--accent);
   font-weight: 500;
 }
 
@@ -458,7 +458,7 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .update-bar button {
   margin: 0;
   padding-block: 4px;
-  color: var(--working);
+  color: var(--accent);
 }
 
 .find-bar {

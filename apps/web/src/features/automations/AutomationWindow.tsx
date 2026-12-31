@@ -323,7 +323,7 @@ function AutomationMetaTags({ automation, numbered, draft, banded, onRead, onTry
 function PaneTabs({ pane, setPane }: { pane: AutomationPane; setPane: (pane: AutomationPane) => void }) {
   const { t } = useTranslation("automations");
   return <div role="group" data-reader-entries aria-label={t("list.views")} className={cn(TAB_ROW, ENTRY_ROW)}>
-    <TabMarker place current='[aria-current="page"]' />
+    <TabMarker current='[aria-current="page"]' />
     {automationPanes.map(each => <button key={each} type="button" data-automation-pane={each}
       aria-current={pane === each ? "page" : undefined} onClick={() => { if (pane !== each) setPane(each); }} className={TAB}>
       <TabLabel>{t(`pane.${each}`)}</TabLabel>
