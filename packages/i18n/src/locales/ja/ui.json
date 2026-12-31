@@ -94,6 +94,7 @@
       "changed": "{{task}} を更新しました",
       "created": "{{task}} を作成しました",
       "none": "タスクへの指示なし",
+      "occurrence": "{{number}}回目",
       "openHistory": "変更履歴を開く",
       "openSettings": "設定を開く",
       "openTask": "タスクを開く",

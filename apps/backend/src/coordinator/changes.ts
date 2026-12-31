@@ -76,24 +76,11 @@ function historySummaries(db: DatabaseSync, rows: Row[]) {
 export function messageChanges(db: DatabaseSync, requestIdsJson: string): Map<string, CoordinatorChange[]> {
   const changes = new Map<string, CoordinatorChange[]>();
   const settings = new Map<string, SettingChange>();
-  // The latest history action already distinguishes unfollowing from removal. Only a restore
-  // needs its snapshot to tell whether a definition or a link remains.
   const rows = db.prepare(`SELECT c.request_id,c.area,c.project,c.summary,c.history_seq,h.kind,h.target_id,h.action,h.project AS history_project,
       CASE WHEN h.kind='model-rule' THEN ${choices('before')} END AS before_choices,
       CASE WHEN h.kind='model-rule' THEN ${choices('after')} END AS after_choices,
       CASE WHEN h.kind='check' AND h.target_id NOT LIKE '/%' THEN h.after_check_seq END AS check_seq,
-      CASE WHEN h.kind='model-rule' OR (h.kind='check' AND h.target_id NOT LIKE '/%') THEN h.title END AS title,
-      CASE WHEN h.kind='check' AND h.target_id NOT LIKE '/%' THEN (
-        SELECT CASE latest.action
-          WHEN 'removed' THEN 1
-          WHEN 'restored' THEN json_type(snapshot.definition,'$.definition') IS NULL AND json_type(snapshot.definition,'$.link') IS NULL
-          ELSE 0 END
-        FROM change_history latest
-        LEFT JOIN check_catalog_events snapshot ON latest.action='restored' AND snapshot.seq=latest.after_check_seq
-        WHERE latest.kind='check' AND latest.target_id=h.target_id ORDER BY latest.seq DESC LIMIT 1
-      ) ELSE 0 END AS removed,
-      h.project IS NOT NULL AND NOT EXISTS (SELECT 1 FROM tasks p WHERE p.external_id=h.project
-        AND (p.lifecycle='active' OR h.kind<>'check' AND p.lifecycle<>'deleted')) AS gone
+      CASE WHEN h.kind='model-rule' OR (h.kind='check' AND h.target_id NOT LIKE '/%') THEN h.title END AS title
     FROM coordinator_changes c LEFT JOIN change_history h ON h.seq=c.history_seq
     WHERE c.request_id IN (SELECT value FROM json_each(?)) ORDER BY c.request_id,c.id`).all(requestIdsJson);
   const summaryOf = historySummaries(db, rows);
@@ -103,8 +90,7 @@ export function messageChanges(db: DatabaseSync, requestIdsJson: string): Map<st
           ...(row.summary === null ? {} : { summary: JSON.parse(String(row.summary)) }) }
       : { kind: 'history', seq: row.history_seq, target: { kind: row.kind, id: row.target_id },
           action: row.action, project: row.history_project, ...summaryOf(row),
-          ...(row.title === null ? {} : { title: row.title }),
-          ...(row.gone || row.removed ? { gone: true } : {}) });
+          ...(row.title === null ? {} : { title: row.title }) });
     const message = String(row.request_id);
     if (change.kind === 'setting') {
       const key = JSON.stringify([message, change.area, change.project]);
