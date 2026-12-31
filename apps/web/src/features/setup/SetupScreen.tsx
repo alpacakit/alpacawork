@@ -4,6 +4,7 @@ import { installSetupTexts } from "@alpacawork/i18n/setup";
 import type { SetupStep } from "@alpacawork/contract";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
+import { WORDMARK } from "@/components/ui/wordmark";
 import { cn } from "@/lib/utils";
 import { desktopShell } from "@/lib/desktop-shell";
 import type { DesktopAppearance } from "@alpacawork/contract/desktop-workspace";
@@ -178,8 +179,10 @@ function Frame({ aside, children }: { aside?: ReactNode; children: ReactNode }) 
   // It stands in the workbench's place (main.tsx), so it keeps clear of the screen's edges itself.
   return <div data-setup-screen className="@container/setup screen-cover min-h-dvh surface-page text-ink">
     <header className="flex flex-wrap items-center justify-between gap-3 px-8 py-4 narrow:px-4 narrow:py-3">
-      <span className="inline-flex items-center gap-2 text-lg font-semibold">
-        <img src={logo} alt="" className="size-7" />alpacawork</span>
+      <span className="inline-flex items-center gap-2">
+        <img src={logo} alt="" className="size-7" />
+        <svg role="img" aria-label={WORDMARK.name} viewBox={`${WORDMARK.left} 0 ${WORDMARK.right - WORDMARK.left} ${WORDMARK.side}`} className="h-7">
+          <path d={WORDMARK.d} fill="currentColor" /></svg></span>
     </header>
     <main className="mx-auto grid w-full max-w-272 grid-cols-[minmax(16rem,1fr)_minmax(0,37rem)] items-start gap-8 px-8 py-8 @max-[60rem]/setup:grid-cols-1 @max-[60rem]/setup:gap-6 narrow:px-4 narrow:pt-4">
       <div className="flex min-w-0 flex-col gap-8 narrow:gap-6">{aside}</div>
