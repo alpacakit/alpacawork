@@ -28,13 +28,13 @@ function Face({ who, large }: { who: Actor; large?: boolean }) {
 }
 /** Who acts, and what they say or do, on no ground of its own. */
 function Acts({ who, words, className }: { who: Actor; words: string; className?: string }) {
-  return <span className={cn("flex min-w-0 items-center gap-2.5 text-xs text-muted", className)}><Face who={who} /><span className="min-w-0"><Sentences words={words} /></span></span>;
+  return <span className={cn("flex min-w-0 items-center gap-3 text-xs text-muted", className)}><Face who={who} /><span className="min-w-0"><Sentences words={words} /></span></span>;
 }
 const GROUND = { yours: "bg-tint", other: "bg-well" };
 /** `who` acts in it, or `icon` marks what it is: before its name and words, or above them (`stacked`) where the card is narrow. */
 function Card({ name, words, who, icon, yours = who === "you", stacked, className }: { name?: string; words: string; who?: Actor; icon?: IconName; yours?: boolean; stacked?: boolean; className?: string }) {
-  return <div className={cn("flex min-w-0 items-center gap-2.5 rounded-control px-3 py-2.5", stacked && "flex-col justify-center gap-2 px-2 py-3 text-center", GROUND[yours ? "yours" : "other"], className)}>
-    {who ? <Face who={who} /> : icon && <Icon name={icon} className={cn("size-4.5 flex-none text-muted", name && "mx-1.25")} />}
+  return <div className={cn("flex min-w-0 items-center gap-3 rounded-control px-3 py-3", stacked && "flex-col justify-center gap-2 px-2 py-3 text-center", GROUND[yours ? "yours" : "other"], className)}>
+    {who ? <Face who={who} /> : icon && <span className={cn("grid flex-none place-items-center text-muted", name && "w-7")}><Icon name={icon} className="size-4.5" /></span>}
     <span className={cn("flex min-w-0 flex-col gap-0.5", stacked && "items-center")}>
       {name && <span className="text-xs text-muted"><Sentences words={name} /></span>}
       <span className={cn(name && "font-medium")}><Sentences words={words} /></span>
@@ -82,8 +82,8 @@ export function PolicyPicture() {
     {policy}
     <div className="flex flex-col gap-2">
       <Acts who="ai" words={t("course.picture.policy.keeps")} />
-      <ul className="m-0 flex list-none flex-col gap-1 p-0">{keeps.map(rule => <li key={rule} className="flex gap-2.5">
-        <span aria-hidden="true" className="mx-2.75 mt-1.75 size-1.5 flex-none rounded-full bg-control-off" /><span className="min-w-0"><Sentences words={rule} /></span></li>)}</ul>
+      <ul className="m-0 flex list-none flex-col gap-1 p-0">{keeps.map(rule => <li key={rule} className="flex gap-3">
+        <span aria-hidden="true" className="grid h-lh w-7 flex-none place-items-center"><span className="size-1.5 rounded-full bg-control-off" /></span><span className="min-w-0"><Sentences words={rule} /></span></li>)}</ul>
     </div>
   </div>;
   return <Frame id="policy">
@@ -110,7 +110,7 @@ export function ChecksPicture() {
       <Arrow dir="right" label={<Tag tone="ok-tint">OK</Tag>} />
       <Card stacked who="you" name={t("course.picture.checks.yours")} words={t("course.picture.checks.received")} />
       {/* From under the check back to under the maker: in by half a card from each side of the three columns. */}
-      <div className="relative col-span-3 col-start-1 mx-[calc((100%-2.5rem)/4)] flex flex-wrap items-center justify-center gap-2.5 rounded-b-box border-x border-b border-control-off px-2 pt-5 pb-3">
+      <div className="relative col-span-3 col-start-1 mx-[calc((100%-2.5rem)/4)] flex flex-wrap items-center justify-center gap-3 rounded-b-box border-x border-b border-control-off px-2 pt-5 pb-3">
         <Icon name="up" className="absolute -top-1 left-[-6.5px] size-3 stroke-2 text-control-off" />
         <Tag tone="ng-tint">NG</Tag>
         <Acts who="ai" words={t("course.picture.checks.again")} />
@@ -134,7 +134,7 @@ export function ModelPicture() {
           <th key={head} scope="col" className="px-3 py-2 font-normal">{head}</th>)}</tr></thead>
         <tbody>{rows.map(({ work, model, share, use }) => <tr key={work}>
           <th scope="row" className={cn(cell, "w-1/4 font-semibold")}><Sentences words={work} /></th>
-          <td className={cell}><span className="flex items-center gap-2.5"><Face who="ai" /><span className="min-w-0"><Sentences words={model} /></span></span></td>
+          <td className={cell}><span className="flex items-center gap-3"><Face who="ai" /><span className="min-w-0"><Sentences words={model} /></span></span></td>
           <td className={cn(cell, "w-1/4")}>
             <span className="text-xs">{use}</span>
             <span aria-hidden="true" className={cn("mt-1.5 block h-1.5 rounded-full bg-control-off", share)} />
@@ -152,7 +152,7 @@ export function ReviewPicture() {
       <span className="text-xs text-muted">{t("course.picture.review.before")}</span>
       <div className="grid grid-cols-[minmax(0,1fr)_7.5rem_minmax(0,1fr)]">
         <Card stacked who="ai" name={t("course.picture.review.maker")} words={t("course.picture.review.make")} />
-        <div className="flex flex-col justify-center gap-7 pt-4">
+        <div className="flex flex-col justify-center gap-6 pt-4">
           <Arrow dir="right" label={<Sentences words={t("course.picture.review.page")} />} />
           <Arrow dir="left" label={<Sentences words={t("course.picture.review.finding")} />} />
         </div>
