@@ -36,7 +36,7 @@ Aparecem na linha em “Requer atenção”. O que fazer está em [Solução de 
 | Recebimento não confirmado | Não foi possível confirmar se chegou à IA. Veja o andamento no “Histórico” |
 | Recusada | A solicitação seguinte não foi aceita |
 | Sem perfil de inicialização | Esse agente de IA não está nas configurações ou não está ativado |
-| Não pode iniciar | Não foi possível iniciar a IA responsável |
+| Não pode iniciar | Não foi possível iniciar a IA responsável pela tarefa |
 | Não pode continuar | Não é possível continuar a conversa anterior. Dê a instrução “Continue em uma nova conversa” |
 | Limite de profundidade, Limite de solicitações | Chegou ao limite de níveis de subtarefas ou ao número de solicitações de uma execução |
 | Tempo esgotado | Passou do tempo máximo de uma execução |
@@ -53,9 +53,14 @@ Aparecem na linha em “Requer atenção”. O que fazer está em [Solução de 
 | `#` no campo de mensagem | Escolher e anexar uma tarefa ou um projeto |
 | `;` no campo de mensagem | Inserir um trecho |
 | Tab depois de inserir um trecho | Selecionar a próxima parte `{{…}}` a preencher (Shift+Tab volta) |
+| ⌘/Ctrl+J | Abrir ou fechar a conversa com o coordenador |
+| ⌘/Ctrl+Shift+J | Deixar a conversa na altura máxima ou voltar à altura anterior |
 | ⌘/Ctrl+K | Buscar |
 | ⌘/Ctrl+, | Abrir as configurações |
 | ⌘/Ctrl+W | Fechar a aba que está na frente. Em um navegador, fecha a aba do próprio navegador; use o app para computador |
+| ⌘/Ctrl+D | Mover a aba que está na frente para a coluna direita ou devolvê-la à central |
+| ⌘/Ctrl+Shift+D | Dividir a coluna e colocar embaixo a aba que está na frente, ou desfazer a divisão |
+| ⌘/Ctrl+Shift+[ e ⌘/Ctrl+Shift+] | Mostrar a aba anterior ou a próxima. Em um navegador, podem trocar as abas do próprio navegador; use o app para computador |
 | ⌘/Ctrl+[ e ⌘/Ctrl+] | Voltar e avançar, como `<` e `>` no canto superior esquerdo |
 | Esc | Sair do campo de mensagem, fechar a tarefa aberta |
 | H | Adiar a tarefa aberta |

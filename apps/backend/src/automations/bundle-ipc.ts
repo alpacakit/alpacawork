@@ -1,8 +1,8 @@
 import { z } from 'zod';
 import { Problem, PROBLEM_CODE, redactSecrets } from '@alpacawork/core';
 import {
-  automationOperationErrorCodes, automationOperations, automationRunResultSchema, automationConditionResultSchema, jsonRecord,
-  type AutomationOperation, type AutomationOperationRecordCode, type AutomationProgramError, type AutomationProgramErrorCode,
+  automationOperationErrorCodes, automationOperations, automationConditionResultSchema, jsonRecord,
+  type AutomationOperation, type AutomationOperationRecordCode, type AutomationProgramError, type AutomationProgramErrorCode, type AutomationRunResult,
   type ProgramAutomationEvent,
 } from '@alpacawork/contract/automation-program';
 
@@ -150,7 +150,6 @@ export class PhaseClock {
 
 export type BundlePhase = 'condition' | 'run';
 export type ConditionResult = z.infer<typeof automationConditionResultSchema>;
-export type RunResult = z.infer<typeof automationRunResultSchema>;
 export type BundleOperationErrorCode = typeof automationOperationErrorCodes[number];
 export type BundleError = AutomationProgramError;
 export type BundleOutput = { stream: 'stdout' | 'stderr'; text: string };
@@ -231,7 +230,9 @@ export function bundleError(code: AutomationProgramErrorCode): BundleError {
 export type BundleOutcome = {
   state: 'done' | 'skipped' | 'stopped' | 'failed';
   condition: ConditionResult | null;
-  result: RunResult | null;
+  result: AutomationRunResult | null;
+  /** What run() handed back for a value on its way (config.on.before), before the host checks it. */
+  returned?: { value: unknown } | { rejected: string };
   reason?: string;
   error: BundleError | null;
   limit?: string;
@@ -248,6 +249,8 @@ export type BundleLaunch = {
   server?: string;
   restoreId?: string;
 };
+/** How the work a program did not await came out once nothing of it was left. */
+export type BackgroundEnd = { error: BundleError | null };
 export type RunPermission = { allowed: boolean; reason?: string };
 
 export type BundleControl =
@@ -263,7 +266,9 @@ export type BundleMessage =
   | { type: 'operate'; id: number; phase: BundlePhase; name: AutomationOperation; input: unknown; timeoutMs?: number }
   | { type: 'operate-cancel'; id: number }
   | { type: 'before-run'; condition: ConditionResult | null }
-  | { type: 'outcome'; outcome: BundleOutcome }
+  /** `ended` is null while work the program did not await is still going on. */
+  | { type: 'outcome'; outcome: BundleOutcome; ended: BackgroundEnd | null }
+  | { type: 'ended'; ended: BackgroundEnd }
   | { type: 'timeout'; phase: BundlePhase };
 
 export function bundleReply<T>() {

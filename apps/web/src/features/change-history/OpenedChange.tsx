@@ -1,5 +1,5 @@
 import type { HistoryEntry } from "@alpacawork/contract";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
 import { AiAddedNote } from "@/components/ui/ai-added-mark";
@@ -13,7 +13,7 @@ import { useChangeHistoryDetails, useProjectNames } from "./data";
 import { formatOpenedTime, gitRefsLabel, historyEntryName, isCheckFolder, KIND_ICON, kindLabel, severalMakers } from "./format";
 import { GitRefs } from "./GitRefs";
 import { followsFiles, historyLines, listedForTask, relatedTaskEntries, type HistoryLine, type ListedLine } from "./grouping";
-import { Deed, Makers, TaskLink } from "./LineRow";
+import { Makers, OpenedDeed, TaskLink } from "./LineRow";
 import { DETAIL_WIDTH } from "./widths";
 
 type Actions = {
@@ -21,8 +21,6 @@ type Actions = {
   group?: number;
   /** Goes to another change: one of the same line, or a related one. */
   onOpen: (seq: number) => void;
-  /** At the end of its first line. */
-  steps?: ReactNode;
 } & ActionContext;
 
 /** An opened change names who made it wherever it was opened from. */
@@ -62,7 +60,7 @@ function AddedByAi({ shown }: { shown: readonly HistoryEntry[] }) {
   return shown.some(({ action }) => action === "created") && data?.some(({ auto }) => auto) ? <AiAddedNote className="m-0 text-xs text-soft" /> : null;
 }
 
-function OpenedLine({ seq, line, entries, group, onOpen, steps, ...context }: {
+function OpenedLine({ seq, line, entries, group, onOpen, ...context }: {
   seq: number; line: HistoryLine; entries: readonly HistoryEntry[];
 } & Actions) {
   const { t, i18n } = useTranslation("changes");
@@ -85,11 +83,10 @@ function OpenedLine({ seq, line, entries, group, onOpen, steps, ...context }: {
       <div className="flex items-center gap-2">
         <span className="flex min-w-0 items-baseline gap-1.5 text-xs">
           <Icon name={KIND_ICON[entry.target.kind]} className="size-3.5 flex-none self-center text-muted" />
-          {git ? <span className="font-medium text-muted">{by ? refs : kindLabel(t, "git")}</span> : <Deed line={said} className="font-medium text-muted" />}
+          {git ? <span className="font-medium text-muted">{by ? refs : kindLabel(t, "git")}</span> : <OpenedDeed line={said} />}
           {entry.check?.folder && !isCheckFolder(entry.target) && <span data-change-folder className="truncate text-soft">{entry.check.folder}</span>}
         </span>
         <span data-change-time className="ms-auto flex-none text-xs text-soft tabular-nums">{formatOpenedTime(said.at, now, i18n.language)}</span>
-        {steps}
       </div>
       <h2 dir="auto" className="m-0 text-lg font-semibold wrap-anywhere text-ink">{by ? <TaskLink {...by} /> : git ? refs : historyEntryName(said.entry, t, projectNames)}</h2>
       {/* Where several made it, each is named with its times below, and opens its task there. */}

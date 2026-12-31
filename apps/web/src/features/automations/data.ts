@@ -1,7 +1,7 @@
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { automationHookResultSchema } from "@alpacawork/contract/automation";
-import { automationApprovalSetResultSchema, automationFolderPath, automationCalendarSchema, automationEventKindSchema, automationEvents, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type AutomationApprovalSettingInput, type AutomationResultChoice, type ProgramAutomationEvent, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialExpiredDetailSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunViewSchema,
-  automationLatestResultsViewSchema, automationProgramViewResultSchema, automationRunResultsViewSchema, automationDeleteResultSchema } from "@alpacawork/contract/automation-program";
+import { automationApprovalSetResultSchema, automationFolderPath, automationCalendarSchema, automationEventKindSchema, automationTriggerExample, automationEventSchema, automationVersionsResultSchema, automationWrittenEvent, type AutomationApprovalSettingInput, type AutomationResultChoice, type ProgramAutomationEvent, automationTrialCandidateDisplaySchema, automationTrialCandidatesResultSchema, automationTrialExpiredDetailSchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunViewSchema,
+  automationLatestResultsViewSchema, automationProgramViewResultSchema, automationRunResultsViewSchema, automationRunWorkSchema, automationDeleteResultSchema } from "@alpacawork/contract/automation-program";
 import { taskStateSchema } from "@alpacawork/contract/fields";
 import { z } from "zod";
 import { useEffect, useMemo, useRef } from "react";
@@ -20,7 +20,6 @@ import { useBesideScope } from "@/features/inbox/use-beside-scope";
 import { taskIndex, useFolderFiles, useProjects, useTask, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
 import { useWorkspaceSelector } from "@/data/workspace-store";
 import { isAgentView } from "@/lib/agent-view";
-import { useChangeHistorySummary, type ChangeHistoryScope } from "@/features/change-history/data";
 import { useViewStore } from "@/state/view-store";
 import { listRowFromAutomation, toAutomation, toPreview, toResult, toRunDetail } from "./adapt";
 import { cameBeside, type LatestResult, type Result, type ResultDay, type ResultFilter } from "./results";
@@ -153,6 +152,15 @@ export type ResultsRead = Pick<ReturnType<typeof useResults>, "days" | "more" | 
 export const useAutomationRunResults = (id: string | null, show: ResultFilter = "all") =>
   useResults({ automation: id ?? "", ...show !== "all" && { show } }, id, id !== null);
 
+/** What the tasks of a run say and what they made to be read; read again as they move. */
+export function useRunWork(automation: string, number: number, on: boolean) {
+  const root = useWorkspaceInfo(info => info.root), version = useAutomationChangeVersion(automation);
+  return useQuery({ queryKey: ["automation-run-work", root, automation, number, version], enabled: on && !!root, staleTime: Infinity,
+    queryFn: ({ signal }) => api.request(`${commandRoute("automation/run/work")}?automation=${encodeURIComponent(automation)}&number=${number}`, automationRunWorkSchema, signal),
+    placeholderData: (previous, held) => held?.queryKey[2] === automation && held.queryKey[3] === number ? previous : undefined });
+}
+export type RunWork = z.infer<typeof automationRunWorkSchema>["tasks"][number];
+
 /** The row that holds one run, however far back: until the server says it, the one a list has read already. */
 export function useRunRow(automation: string, number: number) {
   const root = useWorkspaceInfo(info => info.root), version = useAutomationChangeVersion(automation), client = useQueryClient();
@@ -163,13 +171,6 @@ export function useRunRow(automation: string, number: number) {
       : client.getQueriesData<InfiniteData<{ days: ResultDay[] }>>({ queryKey: ["automation-runs", root, "results"] })
         .flatMap(([, read]) => read?.pages.flatMap(page => page.days.flatMap(day => day.rows)) ?? [])
         .find(row => row.automationId === automation && row.runs.some(([own]) => own === number)) });
-}
-
-/**
- * The changes of a scope that belongs to one automation: read again when the automation or a task it created moves.
- */
-export function useAutomationChangeSummary(id: string, scope: ChangeHistoryScope) {
-  return useChangeHistorySummary(scope, useAutomationChangeVersion(id));
 }
 
 /** What each automation last came to, the latest first; those of the last ask stay shown until the answer is here. */
@@ -457,8 +458,7 @@ export function writtenEvent(kind: string, written: string, at = new Date().toIS
 /** Start from the newest matching event, or its first trigger if there is no example yet. */
 export function eventTemplate(when: Automation["latest"]["facts"]["when"], sample?: z.infer<typeof automationTrialCandidatesResultSchema>["example"]): string {
   if (sample !== null && sample !== undefined) return JSON.stringify(sample, null, 2);
-  const { event, where } = when.on[0]!;
-  return JSON.stringify(automationEvents[event].example(new Date().toISOString(), where as never), null, 2);
+  return JSON.stringify(automationTriggerExample(when.on[0]!, new Date().toISOString()), null, 2);
 }
 
 export const trialPreviewExpired = (error: unknown) => error instanceof ApiError && error.code === "conflict"

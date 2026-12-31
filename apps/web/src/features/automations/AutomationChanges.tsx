@@ -1,25 +1,20 @@
-import { useMemo } from "react";
-import { HEAD_MARK_GAP } from "@/components/ui/button";
-import { ChangeHistoryList } from "@/features/change-history/ChangeHistoryList";
-import { ChangeSteps } from "@/features/change-history/ChangeSteps";
-import { useChangeHistoryList, type ChangeHistoryScope } from "@/features/change-history/data";
-import { groupEntriesByDay } from "@/features/change-history/grouping";
-import { useDetailEscape } from "@/features/change-history/use-detail-escape";
-import { openViewBeside } from "@/features/inbox/state";
-import { cn } from "@/lib/utils";
-import { useAutomationChangeVersion } from "./data";
+import { useTranslation } from "react-i18next";
+import { MoreLine } from "@/components/ui/disclosure";
+import { ReadFailure } from "@/components/ui/loadable";
+import { Message } from "@/components/ui/message";
+import { RegionSkeleton } from "@/components/ui/skeleton";
+import { ChangeLines, useChangeLines } from "./ChangeLines";
 
-/** The changes of a scope that belongs to one automation: to its own settings, or by the tasks one of its runs created. */
-export function AutomationChanges({ automation, scope, empty, change, onOpen, onClose }: {
-  automation: string; scope: ChangeHistoryScope; empty: string; /** The one opened in the list's place. */ change?: number; onOpen: (seq: number) => void; onClose: () => void;
-}) {
-  const listQuery = useChangeHistoryList(scope, useAutomationChangeVersion(automation));
-  const { entries } = listQuery;
-  const dayGroups = useMemo(() => groupEntriesByDay(entries), [entries]);
-  useDetailEscape(change !== undefined, onClose);
-  // No task stands beside this window, so what a change points at opens in the change history.
-  return <ChangeHistoryList listQuery={listQuery} dayGroups={dayGroups} openSeq={change ?? null} onOpen={onOpen}
-    onOpenView={openViewBeside} shownTarget={scope.target} shownAutomation={automation}
-    steps={change !== undefined && <span className={cn("flex flex-none items-center empty:hidden", HEAD_MARK_GAP)}><ChangeSteps dayGroups={dayGroups} narrowed seq={change} onStep={onOpen} /></span>}
-    narrowed empty={{ title: empty }} />;
+/** The changes to one automation's settings, newest first; one opens under its line. */
+export function AutomationChanges({ automation }: { automation: string }) {
+  const { t } = useTranslation("changes");
+  const { lines, list } = useChangeLines(automation, { kind: "automation", target: automation });
+  if (list.isError) return <ReadFailure what={t("list.failed")} error={list.error} retry={() => void list.refetch()} />;
+  if (!lines) return <RegionSkeleton shape="rows" />;
+  if (!lines.length) return <Message tone="empty" icon="changeHistory" title={t("automations:changes.emptySettings")} />;
+  return <>
+    <ChangeLines lines={lines} automation={automation} target={automation} whole />
+    {list.hasNextPage && <MoreLine data-change-load-more open={false} disabled={list.waiting || list.isFetchingNextPage}
+      label={t(list.isFetchingNextPage ? "list.loadingMore" : "list.loadMore")} onClick={() => void list.fetchNextPage()} />}
+  </>;
 }

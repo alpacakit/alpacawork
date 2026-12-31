@@ -36,7 +36,9 @@ for(const phone of [false,true])test(`a document link A -> B follows the ${phone
  await go(1);await flush();
  expect(viewed()).toBe('T1/work/b.md');
  if (phone) {
-  expect(phoneTabs()).toEqual([['b.md', 'true'], '+1']);
+  expect(placed()?.textContent).toBe('b.md');
+  openMenu(PANEL_ROW);
+  expect(listed()).toEqual([['a.md', null], ['b.md', 'page']]);
  }
  }finally{mobile.restore();}
 });
@@ -52,10 +54,12 @@ async function openPhoneDocuments() {
 
 const openFile = (path: string, owner = 'T1') =>
  act(() => useViewStore.getState().openTaskFile(owner, path));
-/** What the row over an opened item says: the item, and how many others are open. */
+/** What the row over an opened item says, and the opened items its menu holds. */
 const PANEL_ROW = '[data-viewer-dock-sheet][data-open] [data-phone-nav]';
-const phoneTabs = () => Array.from(document.querySelectorAll(`${PANEL_ROW} :is([role="tab"], [data-phone-more])`),
- tab => tab.role === 'tab' ? [tab.textContent, tab.getAttribute('aria-selected')] : tab.textContent);
+const placed = () => document.querySelector<HTMLElement>(`${PANEL_ROW} [data-phone-placed]`);
+const openMenu = (row: string) => fireEvent.click(document.querySelector(`${row} [data-phone-more]`)!);
+const closeListed = (kind: string, last = false) => fireEvent.click([...document.querySelectorAll(`[data-phone-other-tab="${kind}"] ~ [data-phone-close-tab]`)].at(last ? -1 : 0)!);
+const listed = () => Array.from(document.querySelectorAll('[data-phone-other-tab]'), tab => [tab.textContent, tab.getAttribute('aria-current')]);
 
 test('opening a file again selects its existing phone tab', async () => {
  const mobile = narrowScreen(true);
@@ -64,7 +68,9 @@ test('opening a file again selects its existing phone tab', async () => {
   openFile('a.md');
   openFile('b.md');
   openFile('a.md');
-  expect(phoneTabs()).toEqual([['a.md', 'true'], '+1']);
+  expect(placed()?.textContent).toBe('a.md');
+  openMenu(PANEL_ROW);
+  expect(listed()).toEqual([['a.md', 'page'], ['b.md', null]]);
  } finally { mobile.restore(); }
 });
 
@@ -72,7 +78,7 @@ test('leaving a phone panel for History keeps the item in the task’s row, and 
  const mobile = narrowScreen(true);
  try {
   await openPhoneDocuments();
-  const kept = () => document.querySelector<HTMLElement>('[data-reader-header] [data-phone-opened] [role="tab"]');
+  const kept = () => document.querySelector<HTMLElement>('[data-reader-header] [data-phone-placed]');
   const toHistory = async () => {
    fireEvent.click(document.querySelector(`${PANEL_ROW} [data-reader-entry="task"]`)!);
    await waitFor(() => expect(viewed()).toBeNull());
@@ -83,10 +89,12 @@ test('leaving a phone panel for History keeps the item in the task’s row, and 
   expect(kept()).toBeNull();
   await open('T1');
   fireEvent.click(kept()!);
-  expect(phoneTabs()).toEqual([['a.md', 'true']]);
+  expect(placed()?.textContent).toBe('a.md');
+  expect(placed()?.getAttribute('aria-current')).toBe('page');
   openFile('b.md');
   await toHistory();
-  fireEvent.click(document.querySelector('[data-reader-header] [data-phone-opened] [data-inbox-tab-close]')!);
+  openMenu('[data-reader-header]');
+  closeListed('file', true);
   await waitFor(() => expect(kept()?.textContent).toBe('a.md'));
   expect(viewed()).toBeNull();
  } finally { mobile.restore(); }
@@ -144,7 +152,7 @@ test("the phone check opens a catalog tab for the source task’s project", asyn
       }
       if (url.pathname.endsWith("deliverable/get")) {
         const task = url.searchParams.get("task")!;
-        return Response.json({ task, item: "C1", text: task === "T2" ? "Old check" : "Reader check", verdicts: [], now: { status: "unchecked", verdict: null }, asOf: null });
+        return Response.json({ task, item: "C1", text: task === "T2" ? "Old check" : "Reader check", verdicts: [], now: { status: "unchecked", verdict: null }, through: 0, asOf: null });
       }
       if (url.pathname.endsWith("task/checklist/timeline")) {
         const task = url.searchParams.get("task")!;
@@ -173,7 +181,8 @@ test("the phone check opens a catalog tab for the source task’s project", asyn
     await waitFor(() => expect(catalog()?.closest('[data-phone-panel="check-catalog"]')).toBeTruthy());
     expect(document.querySelector(activeCatalog)).not.toBeNull();
     expect(listedProjects.at(-1)).toBe("P100");
-    fireEvent.click(document.querySelector(activeCatalog + " [data-inbox-tab-close]")!);
+    openMenu(PANEL_ROW);
+    closeListed('check-catalog');
     await waitFor(() => expect(viewed()).toBeNull());
 
     // An unlisted task's check takes its project from that task's own read.
@@ -194,8 +203,9 @@ test("the phone check opens a catalog tab for the source task’s project", asyn
     await waitFor(() => expect(catalog()?.querySelector('[data-check="K7"] [data-check-detail]')).not.toBeNull());
     expect(document.querySelector(activeCatalog)).not.toBeNull();
     expect(document.querySelectorAll("[data-check-catalog]")).toHaveLength(1);
-    expect(phoneTabs().at(-1)).toBe("+1");
-    fireEvent.click(document.querySelector(activeCatalog + " [data-inbox-tab-close]")!);
+    openMenu(PANEL_ROW);
+    expect(listed()).toHaveLength(2);
+    closeListed('check-catalog');
     await waitFor(() => expect(viewed()).toBe("checklist:T2/C1"));
     expect(document.querySelector("[data-check-stage]")?.textContent).toContain("Old check");
   } finally { mobile.restore(); }

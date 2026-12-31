@@ -21,7 +21,10 @@ import { useReadState, useWriteDisabled } from '@/data/queries';
 import { WorkspaceBehaviorRows, WorkspacePushRows } from './ScopedSettings';
 import { resources } from '@/data/resources';
 import { useConnection } from '@/data/connection';
-import { HowItWorksPopup, howItWorksShown, useHowItWorksShown } from '@/features/chrome/HowItWorks';
+import { useNarrow } from '@/state/view-store';
+import { howItWorksShown, useHowItWorksShown } from '@/features/chrome/how-it-works';
+import { openCourse } from '@/features/course/course-state';
+import { useSteadySend } from '@/data/send-wait';
 import { desktopShell } from '@/lib/desktop-shell';
 
 // A new pick can follow a pending save. An unresolved save must be checked first,
@@ -30,8 +33,9 @@ function useSettingRow(keys: readonly string[]) {
   const state = usePersonalSettings();
   const intents = keys.map(key => useWriteIntent(intentKey(state.root ?? '', `personal-setting:${key}`, null)));
   const denied = useWriteDisabled(resources.personalSettings(state.root ?? '').queryKey);
+  const { disabled: waiting } = useSteadySend(denied || state.status !== 'ready');
   const check = usePersonalSaveCheck(keys);
-  return { state, check, held: denied || state.status !== 'ready' || intents.some(intent => intent.status === 'unconfirmed') };
+  return { state, check, held: waiting || intents.some(intent => intent.status === 'unconfirmed') };
 }
 
 /** A setting of this person's: the theme from pictures of the page, every other one with its kind's control. */
@@ -106,14 +110,10 @@ function QuietHoursRow() {
 /** How to use, opened from here: its rows start the walkthroughs or open a feature's screen. */
 function GuideRow() {
   const { t } = useTranslation('panels');
-  const [open, setOpen] = useState(false);
-  const button = useRef<HTMLButtonElement>(null);
   return <SettingRow id="setting-guide" group label={t('settings.personal.guide')} hint={t('settings.personal.guideHelp')}>
     {/* Named by its own words, the row's name said after it: the row's label names the setting, not the press. */}
-    <Button ref={button} variant="outline" aria-describedby="setting-guide-label" onClick={() => setOpen(true)}>
+    <Button variant="outline" aria-describedby="setting-guide-label" onClick={() => openCourse()}>
       {t('settings.personal.guideShow')}</Button>
-    {/* Beside the button, where the list has the whole height of the window: under or over it, its end is cut off. */}
-    {open && <HowItWorksPopup anchorRef={button} side="left" align="center" onClose={() => setOpen(false)} />}
   </SettingRow>;
 }
 
@@ -171,31 +171,34 @@ function DesktopConnectionRow() {
 }
 
 /**
- * General, in five groups: how the screen looks, the ways to learn it, how every project's agents and automations
- * behave unless the project decides otherwise, what is sent by itself, and this server
- * (the desktop app's connection, then what the dialog adds, `children`: its advanced options, folder, environment file
- * and version).
+ * General, in six groups: how the screen looks, the ways to learn it, how every project's agents and automations
+ * behave unless the project decides otherwise, what is sent by itself, the server's limits (`advanced`, given by the
+ * dialog, whose draft holds them), and the rest: the desktop app's connection, then what the dialog adds (`children`:
+ * its folder, environment file and version).
  */
-export function GeneralSettingsTab({ children }: { children?: ReactNode }) {
+export function GeneralSettingsTab({ advanced, children }: { advanced?: ReactNode; children?: ReactNode }) {
   const { t } = useTranslation('panels');
+  const narrow = useNarrow();
   const loading = usePersonalLoading();
   return <>
     <PersonalReadState />
-    <SettingSection id="settings-general-display" title={t('settings.general.display')}>
+    <SettingSection id="settings-general-display" title={t('settings.general.display')} note={t('settings.scope.server')}>
       {loading ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>
         : shownIn('display').map(item => <PersonalSettingRow key={item.key} definition={item} />)}
     </SettingSection>
-    <SettingSection id="settings-general-guide" title={t('settings.general.guide')}>
+    {/* How to use is a computer's: a phone has no room for it beside the app. */}
+    {!narrow && <SettingSection id="settings-general-guide" title={t('settings.general.guide')}>
       <GuideRow />
       <HowItWorksRow />
-    </SettingSection>
+    </SettingSection>}
     <SettingSection id="settings-general-behavior" title={t('settings.general.behavior')} note={t('settings.general.behaviorNote')}>
       <WorkspaceBehaviorRows />
     </SettingSection>
     <SettingSection id="settings-general-data" title={t('settings.general.data')}>
       <TelemetrySection />
     </SettingSection>
-    <SettingSection id="settings-general-server" title={t('settings.general.server')}>
+    {advanced}
+    <SettingSection id="settings-general-other" title={t('settings.general.other')}>
       <DesktopConnectionRow />
       {children}
     </SettingSection>
@@ -219,7 +222,7 @@ export function NotificationSettingsTab({ focus = false, request }: { focus?: bo
   const loading = usePersonalLoading();
   return <div ref={top}>
     <PersonalReadState />
-    <SettingSection id="settings-notifications" title={t('settings.personal.pushDevices')}>
+    <SettingSection id="settings-notifications" title={t('settings.personal.pushDevices')} spaced>
       <PushSection />
     </SettingSection>
     <SettingSection id="settings-notification-events" title={t('settings.personal.pushEvents')} note={t('settings.personal.pushEventsNote')}>

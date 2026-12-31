@@ -15,6 +15,7 @@ import { overviewLayout } from "../src/features/inbox/overview-layout";
 import { openInboxCheck, openInboxPage, useInboxStore } from "../src/features/inbox/state";
 import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
 import { useViewStore } from "../src/state/view-store";
+import { chooseBesideScope } from "../src/features/inbox/beside-scope";
 import { automation, listOf, result, run as automationRun, seedAutomations, seedLatest } from "./automation-fixture";
 import { baselines, dto, indexOf, noFigures, run, screenData, seedHistory, seedViews, tree } from "./fixtures";
 
@@ -115,6 +116,7 @@ test("right column skips full redraws on Run activity ticks and center tab switc
   }));
 
   const store = createWorkspaceStore(toWorkspaceData(initialIndex));
+  chooseBesideScope("automations", "all");
   let nestedUpdates = 0;
 
   const { container } = render(
@@ -286,7 +288,7 @@ test("switching tasks keeps the rail's icons in place without the figures of the
   seedHistory(both);
   seedAutomations(screenData(both), listOf([]));
   queryClient.setQueryData(["task-history", root, "T1"], (held: { pages: object[] }) => ({ ...held, pages: [{ ...held.pages[0], checklist: "c1" }] }));
-  queryClient.setQueryData(["history-checklist", root, "T1"], { of: "c1", checklist: { summary: { unchecked: 1, ok: 2, ng: 0, excluded: 0 }, senders: {}, groups: [] } });
+  queryClient.setQueryData(["history-checklist", root, "T1"], { of: "c1", checklist: { summary: { unchecked: 1, ok: 2, ng: 0, excluded: 0 }, senders: {}, groups: [{ path: null, items: (["ok", "ok", "unchecked"] as const).map((status, at) => ({ id: `C${at + 1}`, text: `Check ${at + 1}`, status, checking: null, source: { kind: "none" }, deliverables: [], log: [] })) }] } });
   queryClient.removeQueries({ queryKey: ["task", root, "T2"] });
   let refuse!: (answer: Response) => void;
   vi.spyOn(globalThis, "fetch").mockImplementation((url) => new Promise((resolve) => { if (String(url).includes("/task/view")) refuse = resolve; }));
@@ -312,7 +314,7 @@ test("switching tasks keeps the rail's icons in place without the figures of the
 
   // A Task that cannot be read is no longer on its way: nothing of the Task left stays, only its own figures, the cards of the whole app and the policy of its project.
   refuse(new Response(JSON.stringify({ error: { code: "forbidden", message: "no" } }), { status: 403, headers: { "content-type": "application/json" } }));
-  await vi.waitFor(() => expect(rail().map((icon) => icon.querySelector("[data-icon]")?.getAttribute("data-icon"))).toEqual(["automation", "changeHistory", "activity", "compass"]));
+  await vi.waitFor(() => expect(rail().map((icon) => icon.querySelector("[data-icon]")?.getAttribute("data-icon"))).toEqual(["activity", "changeHistory", "automation", "compass"]));
   vi.restoreAllMocks();
 });
 

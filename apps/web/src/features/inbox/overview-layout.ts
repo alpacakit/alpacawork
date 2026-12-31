@@ -1,8 +1,11 @@
 import { useSyncExternalStore } from "react";
 import { deviceValue, jsonCodec } from "@/lib/device-storage";
 
-/** The Overview's cards, in the order they stand until the reader moves one: what a task has made, then what runs for it, then the rest. */
-const OVERVIEW_CARDS = ["artifacts", "automations", "family", "checklist", "context", "changes", "stats", "dependencies", "policy"] as const;
+/**
+ * The Overview's cards, in the order they stand until the reader moves one: what the task made and whether it passes its
+ * checks, the tasks it stands among, what it is about and took, then what the whole app shares.
+ */
+const OVERVIEW_CARDS = ["artifacts", "checklist", "family", "dependencies", "context", "stats", "changes", "automations", "policy"] as const;
 export type TaskCardKey = typeof OVERVIEW_CARDS[number];
 /** A task's own card, or the card of one group of the change history. */
 export type InboxSectionKey = TaskCardKey | `group-${number}`;
@@ -16,8 +19,8 @@ export function groupOfCard(key: string): number | undefined {
 
 /** How the reader arranged the Overview on this device, the same for every task. */
 export type OverviewLayout = {
-  /** Every card, those a task has nothing for included. */
-  order: readonly InboxSectionKey[];
+  /** The order the reader gave the cards, those a task has nothing for included. Empty until one is moved. */
+  placed: readonly InboxSectionKey[];
   /** Cards folded to their heading's line. */
   folded: readonly InboxSectionKey[];
   /** Cards the reader added (true) or removed (false). The others stand where the task has something for them. */
@@ -32,14 +35,15 @@ const choicesIn = (value: unknown): OverviewLayout["shown"] =>
 
 export const overviewLayout = deviceValue<OverviewLayout>("alpacawork.inbox.overviewLayout", jsonCodec<OverviewLayout>((value) => {
   if (!value || typeof value !== "object") return null;
-  const { order, folded, shown } = value as Record<keyof OverviewLayout, unknown>;
-  // A card added since the order was saved stands after the ones it names.
-  return { order: cardsIn([...cardsIn(order), ...OVERVIEW_CARDS]), folded: cardsIn(folded), shown: choicesIn(shown) };
-}), { order: OVERVIEW_CARDS, folded: [], shown: {} });
+  const { placed, folded, shown } = value as Record<keyof OverviewLayout, unknown>;
+  return { placed: cardsIn(placed), folded: cardsIn(folded), shown: choicesIn(shown) };
+}), { placed: [], folded: [], shown: {} });
 
-/** The saved order with the cards it does not name in front: a group's card stands first until it is moved. */
-export const orderWith = (layout: OverviewLayout, cards: readonly InboxSectionKey[]): readonly InboxSectionKey[] =>
-  [...cards.filter((key) => !layout.order.includes(key)), ...layout.order];
+/** Every card in its order. One the reader's order does not name stands after those it does, and a group's after the changes it is a part of. */
+export function orderWith(layout: OverviewLayout, cards: readonly InboxSectionKey[]): readonly InboxSectionKey[] {
+  const named = cardsIn([...layout.placed, ...OVERVIEW_CARDS]), at = named.indexOf("changes") + 1;
+  return [...named.slice(0, at), ...cards.filter((key) => !named.includes(key)), ...named.slice(at)];
+}
 
 /**
  * Moves a card to the place `to` among the cards in view. Those take the places they had in the whole order between
@@ -49,7 +53,7 @@ export function moveCard(layout: OverviewLayout, inView: readonly InboxSectionKe
   const moved = inView.filter((key) => key !== card);
   moved.splice(to, 0, card);
   let next = 0;
-  return { ...layout, order: orderWith(layout, inView).map((key) => inView.includes(key) ? moved[next++]! : key) };
+  return { ...layout, placed: orderWith(layout, inView).map((key) => inView.includes(key) ? moved[next++]! : key) };
 }
 
 export const foldCard = (layout: OverviewLayout, card: InboxSectionKey): OverviewLayout =>

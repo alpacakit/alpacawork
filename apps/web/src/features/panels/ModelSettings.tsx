@@ -26,6 +26,7 @@ import {
   useServerSettings,
   useSaveModelRoots,
   useWorkspaceInfo,
+  useWorkspaceWritable,
   useWriteDisabled,
   type RootSettingsEdit,
   type RootSettingsResult,
@@ -37,9 +38,11 @@ import { DisclosureBody, DisclosureChevron, TreeDisclosureChevron } from '@/comp
 import { Icon } from '@/components/ui/icon';
 import { FieldError, FieldHint } from '@/components/ui/field';
 import { ReadFailure } from '@/components/ui/loadable';
-import { SettingGroupLabel } from '@/components/settings/SettingGroupLabel';
 import { AddButton } from '@/components/settings/AddButton';
+import { HeldWords, SettingOrigin, SettingOriginRoom, useAboveWords, type OriginWords } from '@/components/settings/SettingOrigin';
+import { openChanges } from '@/features/inbox/state';
 import { SettingList } from '@/components/settings/SettingList';
+import { SettingRow } from '@/components/settings/SettingRow';
 import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
 import { SETTING_HEADING } from '@/components/settings/SettingSection';
 import { Input } from '@/components/ui/input';
@@ -51,6 +54,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { menuRow } from '@/components/ui/menu-rows';
 import { Message } from '@/components/ui/message';
 import { moveMenuFocus } from '@/components/ui/menu-move';
+import { useSteadySend } from '@/data/send-wait';
 import { cn } from '@/lib/utils';
 import { afterPaint } from '@/lib/later';
 import { SettingsActions, useDraftStatus } from '@/components/settings/SettingsActions';
@@ -61,26 +65,30 @@ import { formatCalendarDate } from '@/domain/time';
 import { useSettingsDraft } from './settings-leave';
 import { readServerAgents } from './server-agent-draft';
 import { ChangeReasonField, changeReasonText } from '@/components/settings/ChangeReasonField';
-import { Description, Fold, ModelRuleEditor } from './ModelRuleEditor';
+import { candidateModelName, DefinitionFold, Description, ModelRuleEditor } from './ModelRuleEditor';
 import {
-  excludes,
   issue,
   nextDraftWork,
+  sameOrder,
   modelOrderPreview,
   renumberNewWork,
   identifyNewWork,
   modelTable,
+  defaultOrder,
   parseModelSaveRefusal,
   serialize,
   type Draft,
   type ModelSaveRefusal,
+  type OrderDraft,
   type RowDraft,
   type Scope,
 } from './model-draft';
 import { plannedDrafts, restorationDrafts, stageDrafts, stageModelRemoval, resetModelDrafts, undoStage, type StagedChange } from './model-settings-stage';
 import type { StackKind } from './AiStack';
-import { activeStackRows, launched, writtenRows } from './ai-stack-draft';
+import { activeStackRows, writtenRows } from './ai-stack-draft';
 import { DeletedModelRows } from './DeletedModelRows';
+import { modelPlaces, ModelRefusalText, refusalDestination, scopeChain } from './model-refusal';
+import { deletedModelsQuery, modelSettingsQuery } from './model-settings-query';
 
 type Target = ModelOrderKey['target'];
 type CheckTarget = Extract<Target, { kind: 'check' }>;
@@ -89,19 +97,10 @@ type SaveFailure =
   | { kind: 'message'; text: string }
   | { kind: 'blocked' }
   | { kind: 'allocation' }
-  | { kind: 'refusal'; refusal: ModelSaveRefusal; fallbackKey?: ModelRuleKey };
+  | { kind: 'refusal'; refusal: ModelSaveRefusal };
 const sectionOf = (key: ModelRuleKey) => (key.work ? JSON.stringify([key.work]) : modelRuleId(key));
 const same = (a: Target, b: Target) => JSON.stringify(a) === JSON.stringify(b);
 const removesRule = (draft: Draft | undefined) => !!draft && ('definition' in draft ? draft.definition.deleted : !!draft.order.cleared);
-
-function refusalDestination(refusal: ModelSaveRefusal, fallbackKey?: ModelRuleKey): { key: ModelRuleKey; field?: string } | undefined {
-  if (refusal.kind === 'work_in_use') {
-    const reference = refusal.children?.[0] ?? refusal.checks?.[0] ?? refusal.overrides?.[0] ?? refusal.orders?.[0];
-    return reference ? { key: reference, field: 'rule' } : undefined;
-  }
-  const key = refusal.key ?? fallbackKey;
-  return key ? { key } : undefined;
-}
 
 function ModelRowNameField({ value, onChange, duplicate, autoFocus }: {
   value: string; onChange: (value: string) => void; duplicate: boolean; autoFocus?: boolean;
@@ -126,9 +125,11 @@ const SET_IN = 'ms-2 @sm/model-table:ms-6';
  * One row of the list. Its order's button covers the whole row, so a press anywhere on it opens the one panel under it;
  * only the fold of its children stands above that. Its ground and its words stand as any settings row's do.
  */
-function ModelRow({ title, description, order, toggle, tag, status, removal, open = false, children }: {
+function ModelRow({ title, description, origin, order, toggle, tag, status, removal, open = false, children }: {
   title: string;
   description?: string;
+  /** Whose order the row runs on, in a project's settings (a SettingOrigin). */
+  origin?: ReactNode;
   order: ReactNode;
   toggle?: ReactNode;
   tag?: string;
@@ -143,7 +144,7 @@ function ModelRow({ title, description, order, toggle, tag, status, removal, ope
   const gone = removed && removal.gone;
   return (
     <section className="min-w-0">
-      <div data-model-row className={cn('row-inset row-ground grid min-w-0 items-start gap-x-4 pointer-fine:has-[[data-model-order]:hover]:[--row-ground:var(--hover)] @max-sm/model-table:pb-1 @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)] @sm/model-table:py-1', removed && '[--row-ground:var(--hover)]')}>
+      <div data-model-row className={cn('row-inset row-ground grid min-w-0 items-start gap-x-4 @sm/model-table:items-center pointer-fine:has-[[data-model-order]:hover]:[--row-ground:var(--hover)] @max-sm/model-table:pb-1 @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)] @sm/model-table:py-1', removed && '[--row-ground:var(--hover)]')}>
         {/* Stacked, a lone name sits at the bottom of its touch height, next to its model, unless a fold needs the room below it. */}
         <div className={cn('grid min-w-0 grid-cols-[minmax(0,1fr)] content-start py-2 narrow:min-h-11 @max-sm/model-table:pb-1', !toggle && '@max-sm/model-table:content-end')}>
           <div className="flex min-w-0 items-start gap-x-1.5 text-base">
@@ -154,6 +155,7 @@ function ModelRow({ title, description, order, toggle, tag, status, removal, ope
             {toggle && <div className="relative z-1 flex h-lh flex-none items-center">{toggle}</div>}
           </div>
           {description && <FieldHint className={cn('mt-type-close text-pretty', gone && 'line-through')}>{description}</FieldHint>}
+          {origin && <div className={cn(removed && 'invisible')} inert={removed}>{origin}</div>}
           {status && <FieldHint className={cn('mt-type-close', removed && 'invisible')}>{status}</FieldHint>}
         </div>
         {/* Both states size the same grid track, including any wrapped notice. */}
@@ -165,9 +167,7 @@ function ModelRow({ title, description, order, toggle, tag, status, removal, ope
       </div>
       {/* Set in under the name; its lines start where its words do. */}
       {children && <DisclosureBody open={open} release>
-        <div className={cn('row-inset min-w-0 pt-1 pb-4', SET_IN)}>
-          <div className="grid min-w-0 gap-3 [--row-inset:0px]">{children}</div>
-        </div>
+        <SettingList className={cn('pb-2', SET_IN)}>{children}</SettingList>
       </DisclosureBody>}
     </section>
   );
@@ -179,40 +179,53 @@ function ModelChildren({ children, id, hidden, headed }: { children: ReactNode; 
   return <div hidden={hidden} className={SET_IN}>
     {/* Unfolds with what stands above it; the line under it is the one between rows. */}
     <DisclosureBody open={headed} release>
-      <SettingGroupLabel>{t('models.childRows')}</SettingGroupLabel>
+      <div className="row-inset flex min-h-9 items-end pt-2 pb-1">
+        <h3 className="m-0 min-w-0 text-sm font-semibold text-muted [overflow-wrap:anywhere]">{t('models.childRows')}</h3>
+      </div>
       <div className="mx-(--row-inset,0px) border-t border-line" />
     </DisclosureBody>
     <ul id={id} className="row-lines list-none p-0">{children}</ul>
   </div>;
 }
 
-/** What a row runs on. A row with an order of its own reads in ink; one that follows another stays quiet and says whom. */
-function ModelOrderButton({ label, open, onClick, preview, inherited, status, notes, ruleKey }: {
+const NOTE_GAP = ' · ';
+const joinNotes = (notes: { text: string }[]) => notes.map(({ text }) => text).join(NOTE_GAP);
+
+/** What a row runs on. A row with an order of its own reads in ink; one that follows another (`follows`) stays quiet. */
+function ModelOrderButton({ label, open, onClick, preview, follows, status, notes, ruleKey, saved }: {
   label: string;
   open: boolean;
   onClick: () => void;
   preview?: { agent: string; model: ModelLabel };
-  inherited?: string;
+  follows: boolean;
   status?: string;
   notes: { text: string; warning?: boolean }[];
   ruleKey: string;
+  /**
+   * In a project's settings, the notes as saved. A reset changes the order in place there, so under the words the button
+   * keeps the room of two lines, and the notes the room of the saved ones: others stay on one line, cut short, until a save.
+   */
+  saved?: string;
 }) {
   const { t } = useTranslation('panels');
   const description = useId();
-  const lines = inherited ? [{ text: inherited, warning: false }, ...notes] : notes;
+  const words = 'min-w-0 text-sm text-muted [text-spacing-trim:trim-start]', wraps = 'wrap-anywhere [word-break:auto-phrase]';
   return (
     <button type="button" data-model-order={ruleKey}
-      className="flex w-full min-w-0 items-center justify-between gap-2 py-2 text-start focus-cover enabled:cursor-pointer narrow:min-h-11"
+      className={cn('flex w-full min-w-0 items-center justify-between gap-2 py-2 text-start focus-cover enabled:cursor-pointer', saved !== undefined ? 'narrow:min-h-15' : 'narrow:min-h-11')}
       aria-label={label} aria-describedby={description} aria-expanded={open} onClick={onClick}>
       <span id={description} className="flex min-w-0 flex-wrap items-center gap-x-2">
-        <span className={cn('flex min-h-[1lh] min-w-0 items-center text-base', inherited ? 'text-muted' : 'font-medium')}>
+        <span className={cn('flex min-h-[1lh] min-w-0 items-center text-base', follows ? 'text-muted' : 'font-medium')}>
           {preview ? <AgentLabel agent={preview.agent} label={preview.model} wrap /> : t('models.unavailable')}
         </span>
         {status && <span className="text-sm text-muted">{status}</span>}
-        {!!lines.length && <span className="basis-full text-sm text-muted wrap-anywhere [text-spacing-trim:trim-start] [word-break:auto-phrase]">
-          {lines.map(({ text, warning }, index) => (
-            <span key={text} className={warning ? 'text-warn' : undefined}>{index > 0 && ' · '}{text}</span>
-          ))}
+        {(!!notes.length || !!saved) && <span className="grid min-w-0 basis-full grid-cols-[minmax(0,1fr)]">
+          {!!saved && <HeldWords className={cn(words, wraps)}>{saved}</HeldWords>}
+          <span className={cn('col-start-1 row-start-1', words, saved === undefined || saved === joinNotes(notes) ? wraps : 'truncate')}>
+            {notes.map(({ text, warning }, index) => (
+              <span key={text} className={warning ? 'text-warn' : undefined}>{index > 0 && NOTE_GAP}{text}</span>
+            ))}
+          </span>
         </span>}
       </span>
       <DisclosureChevron open={open} />
@@ -240,24 +253,28 @@ export function ModelSettings({ project, actions, focus, request }: {
   const server = useServerSettings();
   const profiles = useMemo(() => server.data && readServerAgents(server.data.agentsText, server.data.modelLists), [server.data]);
   const agents = profiles?.ok ? profiles.value.agents : [];
-  const disabled = useWriteDisabled();
+  // Rules are edited in a draft of the device's own; only Save waits for serve.
+  const writable = useWorkspaceWritable(), denied = useWriteDisabled();
   const scope: Scope = project ?? null;
+  const aboveWords = useAboveWords();
   const [section, expand] = useState('');
   const [target, select] = useState<Target>(null);
   const [adding, add] = useState<{ parent: string | null } | null>(null);
   const [filter, setFilter] = useState('');
   const [folded, fold] = useState(new Set<string>());
-  const [definitionOpen, showDefinition] = useState(false);
+  /** The work row whose name and purpose are unfolded. */
+  const [defining, define] = useState<string | null>(null);
   const [showDeleted, setShowDeleted] = useState(false);
   const [menu, setMenu] = useState(false);
   const [restoring, setRestoring] = useState<string>();
   const [restoreError, setRestoreError] = useState(false);
   const [removals, setRemovals] = useState(new Map<string, StagedChange>());
   const [batch, setBatch] = useState<{ stage: StagedChange; label: string }>();
-  const deletedHeading = useId();
+  const deletedHeading = useId(), targetPick = useId();
   const [removalFocus, setRemovalFocus] = useState<{ key: string; action: 'undo' | 'order' }>();
   const [workName, setName] = useState('');
   const [drafts, setDrafts] = useState(new Map<string, Draft>());
+  const steady = useSteadySend(denied, () => drafts);
   const [reason, setReason] = useState('');
   const [separate, setSeparate] = useState(false);
   const [reasons, setReasons] = useState(new Map<string, string>());
@@ -268,26 +285,8 @@ export function ModelSettings({ project, actions, focus, request }: {
   const [jump, go] = useState<{ key: ModelRuleKey; field?: string }>();
   const top = useRef<HTMLDivElement>(null);
   const client = useQueryClient();
-  const query = useQuery({
-    queryKey: ['model-settings', root, scope],
-    staleTime: 0,
-    refetchOnWindowFocus: !drafts.size,
-    queryFn: ({ signal }) =>
-      api.request(
-        commandRoute('model/rules/list') + '?' + new URLSearchParams({ editor: 'settings', ...(scope && { project: scope }) }),
-        modelRulesReadResultSchema,
-        signal,
-      ),
-  });
-  const deleted = useQuery({
-    queryKey: ['model-settings', root, scope, 'deleted'],
-    enabled: showDeleted,
-    queryFn: ({ signal }) => api.request(
-      commandRoute('model/rules/list') + '?' + new URLSearchParams({ deleted: 'true', ...(scope && { project: scope }) }),
-      modelRulesReadResultSchema,
-      signal,
-    ),
-  });
+  const query = useQuery({ ...modelSettingsQuery(root, scope), refetchOnWindowFocus: !drafts.size });
+  const deleted = useQuery({ ...deletedModelsQuery(root, scope), enabled: showDeleted });
   const editor = query.data?.editor;
   const savedPreviews = useMemo(() => new Map(editor?.previews.map(({ key, first }) => [modelRuleId(key), first])), [editor]);
   const ruleViews = useMemo(() => [...query.data?.rows ?? [], ...editor?.related ?? []], [query.data, editor]);
@@ -300,22 +299,17 @@ export function ModelSettings({ project, actions, focus, request }: {
     const timer = setTimeout(() => void query.refetch(), Math.min(2147483647, Math.max(1000, Math.min(...times) - Date.now())));
     return () => clearTimeout(timer);
   }, [query.dataUpdatedAt, query.refetch]);
-  const scopes: Scope[] = [];
-  for (let current = scope; current; current = projects.find((item) => item.id === current)?.parentId ?? null) scopes.push(current);
-  scopes.push(null);
+  const scopes = scopeChain(scope, projects);
   const onScreen = useRef<ReturnType<typeof modelTable>>(undefined);
   const table = useMemo(() => modelTable(ruleViews, drafts, scopes, agents, onScreen.current), [ruleViews, drafts, scope, projects, agents]);
   useEffect(() => { onScreen.current = table; }, [table]);
-  const name = (project: Scope) => (project ? (projects.find((item) => item.id === project)?.title ?? project) : t('models.global'));
+  /** The rows with nothing of what is being edited: a project's rows keep the heights these give them until a save. */
+  const savedTable = useMemo(() => modelTable(ruleViews, new Map(), scopes, agents), [ruleViews, scope, projects, agents]);
+  const places = modelPlaces(t, ruleViews, table, projects);
+  const { project: name, rule: rulePlace } = places;
   const orderTargetName = (value: NonNullable<Target>) => value.kind === 'folder' ? value.folder : value.check;
   const checkText = (value: CheckTarget) => editor?.targets.find(entry => same(entry.target, value))?.text;
   const quote = (value: string) => t('models.quotedName', { name: value });
-  const rulePlace = (key: ModelRuleKey) => {
-    const label = key.work ? table.path(key.work) : key.kind === 'order' && key.coordinator
-      ? t('agentSettings.coordinatorStack.title') : t('models.default');
-    return [name(key.project), label, key.kind === 'order' && key.target ? orderTargetName(key.target) : undefined]
-      .filter(Boolean).join(' › ');
-  };
   const save = useSaveModelRoots();
   const intent = useWriteIntent<RootSettingsEdit, RootSettingsResult>(intentKey(root, 'model-settings', null), (body) => ({
     path: 'model/rules/set',
@@ -397,13 +391,16 @@ export function ModelSettings({ project, actions, focus, request }: {
   /** Whose order `key` follows, when it has none of its own. */
   const followsText = (key: ModelOrderKey, followed: ModelOrderKey, source = table) =>
     followed.work !== key.work || followed.coordinator !== key.coordinator || !same(followed.target, key.target)
-      ? t(key.coordinator && !followed.coordinator ? 'models.inheritModels' : 'models.inherit', { name: orderSource(followed, source) })
+      ? key.work && !followed.work ? t('models.inheritDefault')
+        : t(key.coordinator && !followed.coordinator ? 'models.inheritModels' : 'models.inherit', { name: orderSource(followed, source) })
       : followed.project ? t('models.inheritScope', { name: name(followed.project) }) : t('models.inheritGlobal');
   const context = { table, scopes, agents, name, orderSource, followsText, change };
   const openOrder = (key: ModelOrderKey) => {
-    expand(section === sectionOf(key) && same(target, key.target) ? '' : sectionOf(key));
+    const closing = section === sectionOf(key) && same(target, key.target);
+    expand(closing ? '' : sectionOf(key));
     select(key.target);
-    showDefinition(false);
+    // A row opens with its name folded. One that closes takes it along as it stands, in one move.
+    if (!closing) define(current => current === key.work ? null : current);
   };
   const shown = useOpeningState() === 'shown';
   const visit = (key: ModelRuleKey, field?: string) => {
@@ -411,7 +408,7 @@ export function ModelSettings({ project, actions, focus, request }: {
     if (key.project !== scope) return;
     expand(sectionOf(key));
     select(key.kind === 'order' ? key.target : null);
-    showDefinition(key.kind === 'row');
+    define(key.kind === 'row' ? key.work : null);
     setFilter('');
     fold(new Set());
     setShowDeleted(false);
@@ -428,30 +425,24 @@ export function ModelSettings({ project, actions, focus, request }: {
     );
     if (!block) return;
     top.current?.querySelector<HTMLElement>('[aria-pressed=true]')?.scrollIntoView?.({ inline: 'nearest', block: 'nearest' });
-    const reach = () => {
-      const field =
-        jump.field === 'description'
-          ? block.querySelector<HTMLElement>('textarea')
-          : jump.key.kind === 'row'
-            ? block.querySelector<HTMLElement>('input:not(:disabled)')
-            : jump.field === 'heading'
-            ? block.closest('section')?.querySelector<HTMLElement>('h3')
-            : jump.field === 'rule'
-              ? block.querySelector<HTMLElement>('button')
-              : (block.querySelector<HTMLElement>(
-                  jump.field === 'expiryError'
-                    ? '[data-expiry]'
-                    : jump.field === 'reviewerError'
-                      ? '[data-reviewer] select, [data-reviewer] button'
-                      : '[aria-invalid=true], [data-ai-stack-add]',
-                ) ?? block.querySelector('button'));
-      (field ?? block).scrollIntoView?.({ block: 'center' });
-      field?.focus({ preventScroll: true });
-    };
-    const more = block.querySelector<HTMLElement>('[data-details] > [aria-expanded=false]');
-    // What it goes to inside a closed fold can be reached once the fold has opened.
-    if (more && (jump.field === 'expiryError' || jump.field === 'reviewerError')) { more.click(); afterPaint(reach); }
-    else reach();
+    const field =
+      jump.field === 'description'
+        ? block.querySelector<HTMLElement>('textarea')
+        : jump.key.kind === 'row'
+          ? block.querySelector<HTMLElement>('input:not(:disabled)')
+          : jump.field === 'heading'
+          ? block.closest('section')?.querySelector<HTMLElement>('h3')
+          : jump.field === 'rule'
+            ? block.querySelector<HTMLElement>('button')
+            : (block.querySelector<HTMLElement>(
+                jump.field === 'expiryError'
+                  ? '[data-expiry]'
+                  : jump.field === 'reviewerError'
+                    ? '[data-reviewer] select, [data-reviewer] button'
+                    : '[aria-invalid=true], [data-ai-stack-add]',
+              ) ?? block.querySelector('button'));
+    (field ?? block).scrollIntoView?.({ block: 'center' });
+    field?.focus({ preventScroll: true });
     go(undefined);
   }, [jump, editor, shown, actions]);
   useEffect(() => {
@@ -525,17 +516,17 @@ export function ModelSettings({ project, actions, focus, request }: {
         return;
       }
       if (error instanceof ApiError) {
-        const refusal = parseModelSaveRefusal(error.detail);
+        const only = drafts.size === 1 ? [...drafts.values()][0]!.key : undefined;
+        const refusal = parseModelSaveRefusal(error.detail, only);
         if (refusal) {
-          const fallbackKey = drafts.size === 1 ? [...drafts.values()][0]!.key : undefined;
-          const destination = refusalDestination(refusal, fallbackKey);
+          const destination = refusalDestination(refusal);
           if (refusal.kind === 'duplicate_work_name' && refusal.row) void query.refetch();
           else if (destination) visit(destination.key, destination.field);
-          fail({ kind: 'refusal', refusal, fallbackKey });
+          fail({ kind: 'refusal', refusal });
           return;
         }
         const rejected = modelRuleKeySchema.safeParse((error.detail as { key?: unknown })?.key);
-        const key = rejected.success ? rejected.data : drafts.size === 1 ? [...drafts.values()][0]!.key : undefined;
+        const key = rejected.success ? rejected.data : only;
         if (key) visit(key);
         fail({ kind: 'message', text: error.displayMessage });
         return;
@@ -552,10 +543,11 @@ export function ModelSettings({ project, actions, focus, request }: {
   // The frames the tab opens with: the workspace's coordinator row, then the works under their heading. The row stands
   // with its words, its values still to come, so the heading under it stays where it is.
   if (!editor || !profiles) return <div className="grid min-w-0 gap-8 [--model-value-width:max(10.5rem,40cqi)] @container/model-table">
-    {!scope && <SettingList>
-      <ModelRow title={t('agentSettings.coordinatorStack.title')} description={t('models.coordinatorHint')}
-        order={<div className="py-2 text-sm" aria-busy="true"><Bar className="h-lh w-40 max-w-full" /><Bar className="h-lh w-28 max-w-full" /></div>} />
-    </SettingList>}
+    <SettingList>
+      {[...(!scope ? [[t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint')] as const] : []),
+        [t('models.default'), t('models.defaultHint')] as const].map(([title, description]) => <ModelRow key={title} title={title} description={description}
+        order={<div className="py-2 text-sm" aria-busy="true"><Bar className="h-lh w-40 max-w-full" /><Bar className="h-lh w-28 max-w-full" /></div>} />)}
+    </SettingList>
     <div>
       <h2 className={cn('m-0', SETTING_HEADING)}>{t('models.works')}</h2>
       <FieldHint className="mt-type-close">{t('models.worksHint')}</FieldHint>
@@ -638,29 +630,96 @@ export function ModelSettings({ project, actions, focus, request }: {
     const named = effective.effort ? agentModelName(model, effective.effort, agent) : { model, full: model };
     return { agent, model: modelLabel(named.full, [named]) };
   };
-  const orderButton = (key: ModelOrderKey, title: string, source = table) => {
+  /** The AIs of an order as words: the first with its effort, then those behind it, with theirs when `detailed`. */
+  const orderWords = (order: OrderDraft, detailed = false) => {
+    const [first, ...behind] = activeStackRows(order.rows, agents);
+    return {
+      first: first ? candidateModelName(first, agents).full : t('models.unavailable'),
+      fallback: behind.map(candidate => candidateModelName(candidate, agents)[detailed ? 'full' : 'model']).join(' → '),
+    };
+  };
+  /** An order the row `key` runs on that stands on the same row, there or in a scope above. */
+  const sameRow = (key: ModelOrderKey, order: OrderDraft) => modelRuleId({ ...order.key, project: key.project }) === modelRuleId(key);
+  /** Whether nothing above has this row, or this check's own order: there is nothing on it to go back to. */
+  const onlyHere = (key: ModelOrderKey, ownRow: boolean, source = table) => {
+    if (!scope) return false;
+    if (!key.target) return ownRow;
+    const above = source.resolve(key, true);
+    return ownRow || !above || !sameRow(key, above);
+  };
+  /** Whether the row runs on the project's own order. */
+  const isLocal = (key: ModelOrderKey, source = table) => {
     const current = source.resolve(key);
-    const status = source.isDraft(key) ? t('models.draft')
-      : scope && current && modelRuleId(current.key) === modelRuleId(key) ? t('models.local')
-      : undefined;
-    const inherited = current && modelRuleId(current.key) !== modelRuleId(key) ? followsText(key, current.key, source) : undefined;
+    return !!current && modelRuleId(current.key) === modelRuleId(key);
+  };
+  /** The order the project's own one stands over, which its row names and goes back to. */
+  const overridden = (key: ModelOrderKey, ownRow: boolean, source = table) =>
+    scope && isLocal(key, source) && !onlyHere(key, ownRow, source) ? source.resolve(key, true) : undefined;
+  /** An order that goes back to the one above, on a row that stays: its value there shows at once. */
+  const resets = (key: ModelOrderKey, ownRow: boolean) => !!scope && !onlyHere(key, ownRow) && removesRule(drafts.get(modelRuleId(key)));
+  /** What `above` holds, as far as it takes to tell it from the project's `current`. */
+  const orderAbove = (key: ModelOrderKey, current: OrderDraft, above: OrderDraft) => {
+    const from = !sameRow(key, above) ? orderSource(above.key) : above.key.project && name(above.key.project);
+    const same = sameOrder(current, above, agents);
+    const alike = (detailed: boolean) => {
+      const [own, other] = [orderWords(current, detailed), orderWords(above, detailed)];
+      return own.first === other.first && own.fallback === other.fallback;
+    };
+    const detailed = !same && alike(false);
+    const [own, other] = [orderWords(current, detailed), orderWords(above, detailed)];
+    // Another row of the table lists its own fallbacks: they are repeated here only to tell two equal first AIs apart.
+    const value = !sameRow(key, above) && own.first !== other.first ? other.first : other.fallback ? t('models.withFallback', { first: other.first, models: other.fallback })
+      : own.fallback && own.first === other.first ? t('models.withoutFallback', { first: other.first }) : other.first;
+    return aboveWords(from, detailed && alike(true) ? t('models.otherwiseDiffers', { value }) : value, same);
+  };
+  /** What the line of a row says of whose order it runs on, or null when that needs no word. */
+  const originWords = (key: ModelOrderKey, ownRow: boolean, source = table): OriginWords | null => {
+    const current = source.resolve(key), above = overridden(key, ownRow, source);
+    if (current && above) return { above: orderAbove(key, current, above) };
+    return current?.key.project && current.key.project !== scope && sameRow(key, current) ? { project: name(current.key.project) } : null;
+  };
+  /** Whose order a row runs on. It has the room of a line also while it says nothing, so no row moves when an override comes or goes. */
+  const orderOrigin = (key: ModelOrderKey, title: string, ownRow = false) => {
+    if (!scope) return;
+    const id = modelRuleId(key);
+    // A check just picked has no order yet, so nothing of it is the project's.
+    if (onlyHere(key, ownRow)) return ownRow && !key.target || isLocal(key) ? <SettingOrigin kind="only" text={t(key.target ? 'models.onlyTarget' : 'models.onlyRow')} /> : <SettingOriginRoom whole />;
+    const saved = originWords(key, ownRow, savedTable);
+    if (resets(key, ownRow)) return <SettingOrigin kind="reset" undoKey={id} saved={saved} onUndo={removals.has(id) ? () => undoRemoval(key) : undefined} />;
+    const words = originWords(key, ownRow);
+    if (!words) return <SettingOriginRoom whole />;
+    return 'above' in words ? <SettingOrigin kind="own" name={title} saved={saved} onReset={() => stageRemoval(key)} {...words} />
+      : <SettingOrigin kind="inherited" saved={saved} {...words} />;
+  };
+  /** What stands after the AI a row runs on. */
+  const orderNotes = (key: ModelOrderKey, source: typeof table) => {
+    const current = source.resolve(key);
+    const follows = !!current && modelRuleId(current.key) !== modelRuleId(key);
+    // The same row of a scope above needs no word here: the row's origin says whose it is.
+    const inherited = follows && !sameRow(key, current) ? followsText(key, current.key, source) : undefined;
     const unavailable = current && !source.isDraft(current.key) ? current.base?.unavailable.length : 0;
     const deadline = current?.state !== 'normal' && current?.until
       ? t('models.endsOn', { date: formatCalendarDate(Date.parse(current.until), Date.now(), i18n.resolvedLanguage!) }) : undefined;
-    const fallback = current && activeStackRows(current.rows, agents).filter(each => !excludes(current.order.exclude, each, agents)).slice(1)
-      .map(candidate => launched(agents, candidate)?.model || candidate.values.model || candidate.agent).join(' → ');
-    const notes = [
+    // What is tried after the first AI, up to where it ends. A default goes no further than its own AIs, as its row says.
+    const next = current ? source.continuation(key, current) : [], last = next.at(-1) ?? current;
+    const after = [...new Set(next.map(each => defaultOrder(each.key) && !key.coordinator ? t('models.defaultShort') : orderSource(each.key, source))),
+      ...(last?.fixed && !defaultOrder(last.key) ? [t('models.afterStop')] : [])];
+    const fallback = current && [orderWords(current).fallback, ...after].filter(Boolean).join(' → ');
+    return { follows, notes: [
+      ...(inherited ? [{ text: inherited }] : []),
       ...(unavailable ? [{ text: t('models.unavailableCandidates', { count: unavailable }), warning: true }] : []),
       ...(fallback && !inherited ? [{ text: t('models.fallbackModels', { models: fallback }) }] : []),
-      ...(current?.fixed && !inherited ? [{ text: t('models.fixed') }] : []),
       ...(deadline ? [{ text: deadline }] : []),
-    ];
-    return <ModelOrderButton ruleKey={modelRuleId(key)} preview={preview(key, source)} inherited={inherited} status={status} notes={notes} label={t('models.editOrder', { name: title })}
-      open={section === sectionOf(key) && same(target, key.target)} onClick={() => openOrder(key)} />;
+    ] };
   };
+  const orderButton = (key: ModelOrderKey, title: string, source = table) =>
+    <ModelOrderButton ruleKey={modelRuleId(key)} preview={preview(key, source)} {...orderNotes(key, source)}
+      saved={scope ? joinNotes(orderNotes(key, savedTable).notes) : undefined}
+      status={source.isDraft(key) ? t('models.draft') : undefined} label={t('models.editOrder', { name: title })}
+      open={section === sectionOf(key) && same(target, key.target)} onClick={() => openOrder(key)} />;
   const stack = (key: ModelOrderKey, title: string, description: string) => (
     <div className="min-w-0">
-      <ModelRow title={title} description={description} order={orderButton(key, title)} open={section === sectionOf(key)}>
+      <ModelRow title={title} description={description} origin={orderOrigin(key, title)} order={orderButton(key, title)} open={section === sectionOf(key)}>
         <ModelRuleEditor rule={key} context={context} />
       </ModelRow>
     </div>
@@ -703,7 +762,7 @@ export function ModelSettings({ project, actions, focus, request }: {
         const key = { ...draftKey, work: numbered?.newIds.get(localWork) ?? draftKey.work };
         expand(sectionOf(key));
         select(null);
-        showDefinition(true);
+        define(key.work);
         go({ key, field: 'description' });
         add(null);
         setName('');
@@ -781,32 +840,32 @@ export function ModelSettings({ project, actions, focus, request }: {
       const defines = !item && own;
       const nests = defines && !row.definition.parent && !row.restore && adding?.parent !== work;
       const removals = [
-        ...(hasLocalOrder(key) && (item || !row.restore) ? [key] : []),
+        // An order the row itself resets needs no second press here. One past its end has only this one.
+        ...(hasLocalOrder(key) && (item || !row.restore) && !overridden(key, own) && !resets(key, own) ? [key] : []),
         ...(defines && !row.restore ? [row.key] : []),
       ];
       return (
         <>
           <ModelRuleEditor key={modelRuleId(key)} rule={key} context={context}>
-            {defines && <Fold title={t('models.definition')} open={definitionOpen} onOpenChange={showDefinition} eager>
-              <fieldset className="grid min-w-0 gap-3" data-rule={modelRuleId(row.key)} disabled={!!row.restore}>
+            {defines && <DefinitionFold open={defining === row.key.work} toggle={open => define(open ? row.key.work : null)}>
+              <fieldset className="row-inset grid min-w-0 gap-3 pb-3" data-rule={modelRuleId(row.key)} disabled={!!row.restore}>
                 <ModelRowNameField value={row.definition.name} duplicate={!row.restore && !!duplicateOf(row)} onChange={name =>
                   change({ ...row, definition: { ...row.definition, name } })} />
                 <Description value={row.definition.description} update={description =>
                   change({ ...row, definition: { ...row.definition, description } })} />
               </fieldset>
-            </Fold>}
+            </DefinitionFold>}
           </ModelRuleEditor>
-          {!!available.length && <label className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-base">
-            {t('models.addTarget')}
-            <NativeSelect className="w-60 min-w-0 narrow:w-full" value=""
+          {!!available.length && <SettingRow id={targetPick} layout="field" label={t('models.addTarget')}>
+            <NativeSelect id={targetPick} variant="field" className="w-full min-w-0" value=""
               onChange={event => { select(available[Number(event.target.value)]!.target); fold(new Set([...folded].filter(id => id !== work))); }}>
               <option value="" disabled>{t('models.chooseTarget')}</option>
-              {available.map(({ target }, index) => <option key={index} value={index}>
-                {target.kind === 'folder' ? target.folder : [target.folder, target.check, checkText(target)].filter(Boolean).join(' › ')}
+              {available.map(({ target, text }, index) => <option key={index} value={index}>
+                {target.kind === 'folder' ? target.folder : [target.folder, target.check, text].filter(Boolean).join(' › ')}
               </option>)}
             </NativeSelect>
-          </label>}
-          {(nests || !!removals.length) && <div className="flex flex-wrap items-center justify-between gap-2">
+          </SettingRow>}
+          {(nests || !!removals.length) && <div className="row-inset flex flex-wrap items-center justify-between gap-2 py-2">
             {nests && <AddButton onClick={() => startRow(work)}>{t('models.addChild')}</AddButton>}
             <div className="ms-auto flex flex-wrap justify-end gap-2">{removals.map(each => removeButton(each, title))}</div>
           </div>}
@@ -814,7 +873,7 @@ export function ModelSettings({ project, actions, focus, request }: {
       );
     };
     const targetRemoved = (item: NonNullable<Target>) =>
-      row.definition.deleted || removesRule(drafts.get(modelRuleId(modelOrderKey(scope, work, item))));
+      row.definition.deleted || removesRule(drafts.get(modelRuleId(modelOrderKey(scope, work, item)))) && !resets(modelOrderKey(scope, work, item), own);
     const targetOpen = (item: NonNullable<Target>) => !targetRemoved(item) && active && same(target, item);
     const targetRow = (item: NonNullable<Target>) => {
       const title = orderTargetName(item);
@@ -822,21 +881,21 @@ export function ModelSettings({ project, actions, focus, request }: {
       const removed = targetRemoved(item);
       const source = beforeRemoval.get(modelRuleId(row.definition.deleted ? row.key : key));
       return <ModelRow title={title} tag={t(item.kind === 'folder' ? 'models.checkCategory' : 'models.check')}
-        description={item.kind === 'check' ? checkText(item) : undefined}
-        removal={{ active: removed, gone: true, note: removalNote(key, false, !row.definition.deleted) }}
+        description={item.kind === 'check' ? checkText(item) : undefined} origin={orderOrigin(key, title, own)}
+        removal={resets(key, own) ? undefined : { active: removed, gone: true, note: removalNote(key, false, !row.definition.deleted) }}
         order={orderButton(key, title, removed ? source : undefined)} open={targetOpen(item)}>
         {panel(item, title)}
       </ModelRow>;
     };
-    const cleared = removesRule(drafts.get(modelRuleId(order)));
+    const cleared = removesRule(drafts.get(modelRuleId(order))) && !resets(order, own);
     const removed = row.definition.deleted || cleared;
     const removalKey = row.definition.deleted ? row.key : order;
     const source = removed ? beforeRemoval.get(modelRuleId(removalKey)) ?? table : table;
     return (
       <li key={row.localWork ?? work} className="row-lines min-w-0">
-        <ModelRow title={definitionName} description={row.definition.description}
+        <ModelRow title={definitionName} description={row.definition.description} origin={orderOrigin(order, definitionName, own)}
           order={orderButton(order, definitionName, source)}
-          removal={{ active: removed, gone: row.definition.deleted, note: removalNote(removalKey, row.definition.deleted || own && !cleared,
+          removal={resets(order, own) ? undefined : { active: removed, gone: row.definition.deleted, note: removalNote(removalKey, row.definition.deleted || own && !cleared,
             !row.definition.parent || !table.definition(row.definition.parent)?.definition.deleted) }}
           status={source.isDraft(row.key) && !source.isDraft(order) ? t('models.draft') : undefined}
           toggle={hasChildren && (
@@ -881,56 +940,30 @@ export function ModelSettings({ project, actions, focus, request }: {
     if (failure.kind === 'blocked') return t('models.saveBlocked');
     if (failure.kind === 'allocation') return t('models.allocationConflict');
     if (failure.kind === 'message') return failure.text;
-    const { refusal, fallbackKey } = failure;
-    switch (refusal.kind) {
-      case 'duplicate_work_name': {
-        const rejected = refusal.key ?? fallbackKey;
-        const sent = rejected && drafts.get(modelRuleId(rejected));
-        if (!refusal.row) return t(sent?.restore ? 'models.restoreDuplicateName' : 'models.duplicateName');
-        const peer = viewByKey.get(modelRuleId(refusal.row))?.active;
-        const rowName = peer ? modelRuleRowSchema.parse(peer.content).name :
-          sent && 'definition' in sent ? sent.definition.name : undefined;
-        return <>
-          {rowName && t('models.duplicateAt', { place: name(refusal.row.project), name: rowName })}
-          {sent?.restore ? <p>{t('models.restoreDuplicateName')}</p> : !rowName && t('models.duplicateName')}
-        </>;
-      }
-      case 'invalid_work_parent': return t('models.invalidParent');
-      case 'work_parent_changed': return t('models.changedParent');
-      case 'no_launch_candidates': {
-        const key = refusal.key ?? fallbackKey;
-        return t('models.noLaunchCandidates', { place: quote(key ? rulePlace(key) : name(scope)) });
-      }
-      case 'work_in_use': {
-        const work = table.path(refusal.work);
-        if (refusal.orders?.length) return t('models.workUnavailable', { work });
-        const groups = [
-          ['models.workInUseChildren', refusal.children?.map(key => table.definition(key.work ?? '')?.definition.name ?? rulePlace(key))],
-          ['models.workInUseChecks', refusal.checks?.map(rulePlace)],
-          ['models.workInUseOverrides', refusal.overrides?.map(key => name(key.project))],
-          ['models.workInUseTasks', refusal.placements?.map(placement => placement.task)],
-        ] as const;
-        const list = new Intl.ListFormat(i18n.resolvedLanguage);
-        return <>
-          {t('models.workInUse', { work })}
-          <ul className="my-1 grid gap-0.5">
-            {groups.map(([label, values]) => !!values?.length &&
-              <li key={label}>{t(label, { names: list.format([...new Set(values)]) })}</li>)}
-          </ul>
-        </>;
-      }
-    }
+    const { refusal } = failure;
+    const sent = refusal.key && drafts.get(modelRuleId(refusal.key));
+    return <ModelRefusalText refusal={refusal} places={places} restoring={!!sent?.restore}
+      sentName={sent && 'definition' in sent ? sent.definition.name : undefined} />;
   };
   const failureText = failureMessage();
   const failureDestination = failure?.kind === 'refusal' && failure.refusal.kind !== 'duplicate_work_name'
-    ? refusalDestination(failure.refusal, failure.fallbackKey) : undefined;
+    ? refusalDestination(failure.refusal) : undefined;
   const worksHeading = `${deletedHeading}-works`;
   return (
     <div ref={top} className="@container/model-table min-w-0 wrap-anywhere">
-      <fieldset disabled={pending || uncertain || disabled || !!restoring} className="grid min-w-0 gap-8 border-0 p-0 [--model-value-width:max(10.5rem,40cqi)]">
-        {!scope && <SettingList>
-          {stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'))}
-        </SettingList>}
+      <fieldset disabled={pending || uncertain || !writable || !!restoring} className="grid min-w-0 gap-8 border-0 p-0 [--model-value-width:max(10.5rem,40cqi)]">
+        {/* The link stands midway between what the page opens with (24px over it) and the list. */}
+        <div className="grid min-w-0 gap-6">
+          <Button type="button" variant="ref" data-model-change-history className="touch-target-y gap-1.5 justify-self-end text-sm [--touch-room-y:--spacing(3)]"
+            onClick={() => openChanges({ kind: 'model-rule' })}>
+            <Icon name="changeHistory" className="size-3.5" />
+            <span>{t('models.openHistory')}</span>
+          </Button>
+          <SettingList>
+            {!scope && stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'))}
+            {stack(modelOrderKey(scope), t('models.default'), t('models.defaultHint'))}
+          </SettingList>
+        </div>
         <section aria-labelledby={worksHeading} className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-type-close">
             <h2 id={worksHeading} className={cn('m-0 min-w-0 flex-1 [word-break:auto-phrase]', SETTING_HEADING)}>{t('models.works')}</h2>
@@ -966,7 +999,6 @@ export function ModelSettings({ project, actions, focus, request }: {
               disabled={row => !!restoring || drafts.has(modelRuleId(row.key))} />
           )}
           <SettingList className="mt-2">
-            {stack(modelOrderKey(scope), t('models.default'), t('models.defaultHint'))}
             {adding?.parent === null && addRow(null)}
             {topRows.length > 0 && <ul className="row-lines min-w-0 list-none p-0">
               {topRows.map(row => workBranch(row, matches(row)))}
@@ -1042,8 +1074,10 @@ export function ModelSettings({ project, actions, focus, request }: {
                     {attempted &&
                       issues.filter(({ field }) => field !== 'duplicateName').map(({ key, field, peer }) => (
                         <div key={modelRuleId(key)}>
-                          {t('models.issueAt', { place: quote(rulePlace(key)), message: t('models.' + field) })}
-                          {(field !== 'restoreDuplicateName' || peer) &&
+                          {peer && peer.key.project !== scope
+                            ? <ModelRefusalText refusal={{ kind: 'duplicate_work_name', row: peer.key }} places={places} restoring />
+                            : t('models.issueAt', { place: quote(rulePlace(key)), message: t('models.' + field) })}
+                          {(field !== 'restoreDuplicateName' || peer?.key.project === scope) &&
                             <Button variant="ref" className="ms-1.5" onClick={() => visit(peer?.key ?? key, field)}>
                               {t('agentSettings.aiStack.showRow')}
                             </Button>}
@@ -1057,7 +1091,7 @@ export function ModelSettings({ project, actions, focus, request }: {
               <Button variant="outline" disabled={!(dirty || naming) || pending || uncertain || !!restoring} onClick={discard}>
                 {t('settings.discard')}
               </Button>
-              <Button disabled={disabled || pending || !!restoring || (!uncertain && (!(dirty || naming) || overLimit || !!conflict || failure?.kind === 'allocation'))} onClick={submit}>
+              <Button disabled={steady.disabled || pending || !!restoring || (!uncertain && (!(dirty || naming) || overLimit || !!conflict || failure?.kind === 'allocation'))} onClick={steady.press(() => void submit())}>
                 {t(uncertain ? 'settings.server.checkSave' : 'settings.server.save')}
               </Button>
             </SettingsActions>

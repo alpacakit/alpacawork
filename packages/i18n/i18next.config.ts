@@ -15,7 +15,7 @@ export default defineConfig({
       // The token speed's helper receives useTranslation("tree").t the same way.
       if (/\/features\/tree\/token-speed\.tsx$/.test(path)) return code.replace(/\bt\((["`])speed\./g, "t($1tree:speed.");
       // These receive useTranslation("automations").t the same way.
-      if (/\/features\/automations\/(?:words|filters)\.ts$/.test(path)) return code.replace(/\bt\((["`])(?![a-z]+:)/g, "t($1automations:");
+      if (/\/features\/automations\/(?:words|reason-words|filters)\.ts$/.test(path)) return code.replace(/\bt\((["`])(?![a-z]+:)/g, "t($1automations:");
     },
     onEnd(keys) {
       // The History context passes the reader translator through custom hooks and expressions.
@@ -44,13 +44,14 @@ export default defineConfig({
       "tree:status.turn.*", // Its short word on a row, by the same code.
       "tree:status.cause.*", // A stopped row's word for a recognized failure cause (contract runErrorCauseSchema).
       "tree:status.tokens.*", // A token counter's name, by the counter's key (contract TOKEN_COUNTER_KEYS).
+      "chrome:howItWorks.level.*", "chrome:howItWorks.levelLead.*", // A level of the walkthroughs, by its name (GUIDE_LEVELS).
       "chrome:limits.window.*", // A limit window's name, by its kind (contract LIMIT_KINDS).
-      "panels:agentSettings.context.source.*", // Where a model's context limit came from, by its source (contract CONTEXT_SOURCES).
       "panels:models.*", // Model rule roles, version origins and validation feedback.
       "panels:settings.personal.*",
       "panels:telemetry.blocked.*", // Eligibility reasons come from telemetryGate.
       "setup:skills.items.*", // An offered skill's name and description, looked up by its ID (contract SKILL_OFFERS).
       "setup:skills.reason.*", // Why a skill was not installed, by the server's reason code.
+      "panels:settings.leads.*", // What a settings tab is for, by the tab's name.
       "panels:settings.ask.*", // Prompt examples are selected by the settings area.
       "panels:settings.skills.updateReason.*", // The update reason comes from the server.
       "panels:settings.show.*", "panels:settings.showShort.*",
@@ -69,6 +70,7 @@ export default defineConfig({
       "automations:attention.*", "automations:group.*", "automations:mark.*", "automations:pane.*", "automations:effect.*", "automations:field.*",
       "automations:approval.*", // Edit approval descriptions and status lines are chosen from the setting and status value.
       "automations:filter.*",
+      "automations:pass.word.*", // What a run did with the words on their way, by its outcome.
       "automations:list.recent.*", "automations:list.mark.*", // How the last runs went, by the server's marks.
       "automations:guide.steps.*", // The guide looks up each step by its ID.
       "panels:update.card.failedBody.*", // A failed update said by its category (features/update/UpdateView.tsx).

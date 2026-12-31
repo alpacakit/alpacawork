@@ -270,7 +270,7 @@ export function createSnippets(root: string) {
     },
     /** `added`: how a new snippet came: `unseen` new to the person until a list shows it, `auto` an AI's own judgment. */
     set: (input: SnippetChange, expectedRevision: string, added: { unseen: boolean; auto: boolean }) =>
-      change(expectedRevision, list => setSnippet(list, input, { id: randomUUID(), ...added })),
+      change(expectedRevision, list => setSnippet(list, input, { id: randomUUID(), addedAt: new Date().toISOString(), ...added })),
     /** Counted and seen as they happen, so no earlier read is compared. */
     mark: (input: SnippetMark) => change(null, list => markSnippets(list, input)),
     delete: (id: string, expectedRevision: string) => change(expectedRevision, list => deleteSnippet(list, id)),

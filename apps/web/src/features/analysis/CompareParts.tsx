@@ -121,9 +121,8 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
   // numbers and names of its own, which these would misname.
   // Its ground is on what the unfolding clips, not on the body: the body stands at its full height from the start, and
   // would blank the rows below until they had moved clear.
-  // `top` rather than transform: only names that are stuck move with the phone's bar, and CSS cannot tell that they are.
   return <div role="table" aria-label={label} style={{ "--n": columns.length } as CSSProperties} className="text-sm">
-    <div role="row" className={cn(grid, "sticky top-(--stick-top,0px) z-1 items-end border-b border-line bg-surface pb-1 text-xs text-soft transition-[top] duration-(--motion-base)")}>
+    <div role="row" className={cn(grid, "stick-bar z-1 items-end border-b border-line bg-surface pb-1 text-xs text-soft")}>
       <span role="columnheader" className={cn(nameRoom, "min-h-7 content-center pointer-coarse:min-h-9", !inline && "@max-pane-md/analysis:sr-only")}>{heading}</span>
       {grouped(columns).map(group => !group.name ? group.columns.map(headOf)
         : <span key={group.columns[0]!.key} role="presentation" className="grid grid-cols-subgrid items-end" style={{ gridColumn: `span ${group.columns.length}` }}>

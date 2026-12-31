@@ -14,7 +14,7 @@ import { InboxReader } from "./InboxReader";
 import { InboxRightPanel } from "./RightPanel";
 import { columnOf, type Entry } from "./desk-layout";
 import { DeskTabsContext, useAddressedDeskTab } from "./desk-tabs";
-import { isItemTab, tabAddress, tabOwner, type Slot } from "./tab-kinds";
+import { SETTINGS_DESK, isItemTab, tabAddress, tabOwner, type Slot } from "./tab-kinds";
 import { useHistoryArrival } from "./history-arrival";
 import type { OverviewPlacement } from "./column-fit";
 
@@ -50,8 +50,10 @@ export const InboxDesk = memo(function InboxDesk({ placement, ...shape }: {
         showSource={!!sourceByTab[active.id]} onShowSource={next => changeSource(active.id, next)} />,
     };
   };
+  // The settings need no task: they show while it is read, and with none open.
+  const desk = task?.id ?? (shape.tabs.open.some(({ ref }) => ref.kind === "settings") ? taskId ?? SETTINGS_DESK : null);
   return <DeskTabsContext.Provider value={task?.id ?? null}>
-    <DeskWorkspace {...shape} desk={task?.id ?? null}
+    <DeskWorkspace {...shape} desk={desk}
       words={{ checklist, deliverables, deliverableEntities }} historyHasNew={historyHasNew} paint={paint}
       empty={!readerOpen} fallback={<div className={deskColumnClass} ref={history.place} />}
     />

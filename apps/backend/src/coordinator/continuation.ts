@@ -1,10 +1,12 @@
+import { touch } from '@alpacawork/db';
+import { changedReplyNote } from '../automations/reply-pass.js';
 import { zonedTimes } from '@alpacawork/contract/zoned-time';
 import type { DatabaseSync } from 'node:sqlite';
 import { type AiRow } from '@alpacawork/contract';
 import type { CoordinatorContext } from '@alpacawork/contract/automation-program';
 import { contextPercent, conversationBoundary, type ContextView, type ConversationBoundaryPolicy } from '@alpacawork/contract/agent-context';
 import { skillInvocationSchema, type CoordinatorResetReason } from '@alpacawork/contract/coordinator';
-import { coordinatorRunRecordSchema, type CoordinatorRunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
+import { coordinatorRunRecordSchema, runNumber, type CoordinatorRunRecord, type RuntimeRunRecord } from '@alpacawork/contract/run';
 import { PROTOCOL_LIMITS } from '@alpacawork/contract/run-protocol';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { conversationInUse, currentRequestRun, type RunTransaction } from '@alpacawork/runs';
@@ -87,7 +89,7 @@ function coordinatorNextLaunch(config: AgentsSettings, rows: AiRow[], head: Coor
     }
   }
   return { kind: 'unavailable' as const, row: null, error: refusal ?? new Problem(PROBLEM_CODE.invalidSettings,
-    'Configure an AI for the coordinator in Settings → AI', undefined, { reason: { kind: 'no_configured_agents' } }) };
+    'Configure an AI for the coordinator in Settings → Agents', undefined, { reason: { kind: 'no_configured_agents' } }) };
 }
 
 const records = (rows: { record?: unknown }[]) => rows.map(row => coordinatorRunRecordSchema.parse(JSON.parse(String(row.record))));
@@ -121,7 +123,9 @@ export function coordinatorTurnNumber(db: DatabaseSync, request: string): number
 }
 
 /** The captured input can also be delivered to an existing invocation or included in a fallback once. */
-const capturedInput = z.object({ text: z.string(), language: z.string(), skillBody: z.object({ offset: z.int().nonnegative(), invocation: skillInvocationSchema }).optional() }).strict();
+const capturedInput = z.object({ text: z.string(), language: z.string(), skillBody: z.object({ offset: z.int().nonnegative(), invocation: skillInvocationSchema,
+  /** The words with what automations made of them, when they changed them. */
+  text: z.string().optional() }).optional() }).strict();
 type CapturedInput = z.infer<typeof capturedInput> & { body?: SkillBody };
 export function coordinatorInput(db: DatabaseSync, request: string): CapturedInput {
   const row = db.prepare(`SELECT q.coordinator_input,q.body,json_extract(r.record,'$.message.skills') AS skills
@@ -131,7 +135,27 @@ export function coordinatorInput(db: DatabaseSync, request: string): CapturedInp
   if (input.skillBody === undefined) return input;
   if (typeof row.body !== 'string' || typeof row.skills !== 'string') throw new Error('Coordinator Request has no captured skill labels');
   const skills = z.array(z.string()).parse(JSON.parse(row.skills));
-  return { ...input, body: { ...input.skillBody, text: row.body, skills } };
+  return { ...input, body: { ...input.skillBody, text: input.skillBody.text ?? row.body, skills } };
+}
+
+/** The line right above the person's words in what the coordinator is given. */
+export const messageIdLine = (id: string) => `Request ID of this input: ${id}. Add --source-request ${id} to the records of what you do for this input, and if this exchange is about any tasks, link it to all of them with \`alpacawork coordinator message set --message ${id} --tasks <IDs>\` before you end the reply.`;
+/** Where the person's own words are in a message's captured text, or null when they are not there as written. */
+export function coordinatorBodyAt(text: string, id: string, body: string): number | null {
+  const above = `${messageIdLine(id)}\n`, at = text.indexOf(above + body);
+  return at === -1 ? null : at + above.length;
+}
+/** Puts what automations made of the person's words where they were, for every way the message can still be delivered. */
+export function changeCoordinatorBody(db: DatabaseSync, run: CoordinatorRunRecord, at: number, body: string, changed: string): void {
+  const row = db.prepare('SELECT coordinator_input FROM requests WHERE id=?').get(run.requestId);
+  const input = capturedInput.parse(JSON.parse(String(row!.coordinator_input)));
+  db.prepare('UPDATE requests SET coordinator_input=? WHERE id=?').run(JSON.stringify({ ...input,
+    text: input.text.slice(0, at) + changed + input.text.slice(at + body.length),
+    ...(input.skillBody && { skillBody: { ...input.skillBody, text: changed } }) }), run.requestId);
+  db.prepare('UPDATE runs SET prompt=? WHERE id=?')
+    .run(coordinatorInputText(coordinatorInput(db, run.requestId), run.launch.adapter), runNumber(run.id));
+  touch(db, { kind: 'request', id: run.requestId });
+  touch(db, { kind: 'run', id: run.id });
 }
 
 export function coordinatorInputText(input: CapturedInput, adapter: string): string {
@@ -331,8 +355,12 @@ export function bindCoordinatorLaunch(db: DatabaseSync, tx: RunTransaction, conf
     ? prepareCoordinatorStart(db, run.conversationId, turn, [current], next.launch.adapter)
     : coordinatorInputText(current, next.launch.adapter);
   if (prompt === undefined) return { kind: 'failed' as const };
+  // Its own conversation holds the reply as it wrote it, so it is told what the user read instead.
+  const shown = next.continued ? changedReplyNote(db, next.continued.id) : '';
+  const told = shown && `${prompt}\n\n${shown}`;
   const bound = { ...run, agent: next.row.agent, launch: next.launch, resumes: next.continued?.id ?? null, session };
-  tx.rebindQueued(bound, { aiStack: [next.row, ...next.following], prompt });
+  tx.rebindQueued(bound, { aiStack: [next.row, ...next.following],
+    prompt: told && Buffer.byteLength(told) <= PROTOCOL_LIMITS.prompt ? told : prompt });
   if (next.kind === 'start' && next.reset) {
     const reset = reserveCoordinatorReset(db, run.conversationId, next.reset, new Date().toISOString());
     startCoordinatorReset(db, reset, bound);

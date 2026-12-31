@@ -8,7 +8,14 @@ import { BACKEND_ENTRIES } from './src/app-paths.ts';
 
 export default defineConfig(({ mode }) => {
   const config = nodeAppBuild(new URL('.', import.meta.url),
-    Object.fromEntries(Object.entries(BACKEND_ENTRIES).map(([name, source]) => [name, 'src/' + source + '.ts'])));
+    Object.fromEntries(Object.entries(BACKEND_ENTRIES).map(([name, source]) => [name, 'src/' + source + '.ts'])), [{
+      name: 'saxes',
+      version: '6.0.0',
+      license: 'ISC',
+      author: 'Louis-Dominique Dubeau',
+      repository: 'https://github.com/lddubeau/saxes',
+      texts: [{ file: 'LICENSE', text: readFileSync(new URL('./licenses/saxes.txt', import.meta.url), 'utf8').trim() }],
+    }]);
   config.build!.rollupOptions!.output = {
     entryFileNames: '[name].js', chunkFileNames: 'chunks/[name]-[hash].js',
     banner: '#!/usr/bin/env node',

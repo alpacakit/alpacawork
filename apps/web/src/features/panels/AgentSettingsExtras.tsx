@@ -5,6 +5,7 @@ import { AddAgentGuideLines } from './AgentSettingsExecutable';
 import { AgentMark } from '@/components/ui/agent-mark';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { FieldError } from '@/components/ui/field';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { SettingRow } from '@/components/settings/SettingRow';
@@ -24,7 +25,7 @@ export function AgentDefaultMark({ isDefault, name, field, onRestore }: {
   if (isDefault) return null;
   // On a phone the restore is a fingertip's height and stands clear of the fields around it.
   return <div className="mt-1 flex min-h-6 items-center narrow:mt-2 narrow:mb-1 narrow:min-h-control-sm">
-    <Button type="button" variant="quiet" size="small" className="touch-target-y -ms-2 narrow:min-h-control-sm" aria-label={t('agentSettings.restoreDefaultFor', { name })}
+    <Button type="button" variant="outline" size="small" className="touch-target-y narrow:min-h-control-sm" aria-label={t('agentSettings.restoreDefaultFor', { name })}
       onClick={() => { onRestore(); document.getElementById(field)?.focus(); }}>{t('agentSettings.restoreDefault')}</Button>
   </div>;
 }
@@ -40,9 +41,9 @@ export function AgentExtraFields({ agent, onChange, issues, environmentFile }: {
       {adapter && AGENT_ADAPTERS[adapter].fixedEnv.length > 0 && <div className="flex flex-wrap gap-1 font-mono text-sm">
         {AGENT_ADAPTERS[adapter].fixedEnv.map(name => <AgentSettingsLock key={name} explanation={t('agentSettings.fixedEnv', { name, adapter })}>{name}</AgentSettingsLock>)}
       </div>}
-      <Input id={id} className="font-mono" value={agent.env?.join(', ') ?? ''} placeholder={t('agentSettings.envPlaceholder')} aria-invalid={issues.some(issue => issue.field === 'env')}
+      <Textarea id={id} rows={1} className="min-h-(--control) resize-none py-1 font-mono [field-sizing:content]" value={agent.env?.join(', ') ?? ''} placeholder={t('agentSettings.envPlaceholder')} aria-invalid={issues.some(issue => issue.field === 'env')}
         aria-describedby={issues.some(issue => issue.field === 'env') ? `${id}-error` : undefined}
-        onChange={event => onChange(editDraftEnv(agent, event.target.value === '' ? [] : event.target.value.split(',').map(name => name.trim())))} />
+        onChange={event => onChange(editDraftEnv(agent, event.target.value === '' ? [] : event.target.value.split(/[,\n]/).map(name => name.trim())))} />
       {issues.some(issue => issue.field === 'env') && <FieldError id={`${id}-error`}>{issues.filter(issue => issue.field === 'env').map(issue => agentDraftIssueText(issue, t, agent)).join('\n')}</FieldError>}
       {adapter && AGENT_ADAPTERS[adapter].defaultEnv.length > 0 && <AgentDefaultMark isDefault={followsDefaultEnv(agent)}
         name={t('agentSettings.envNames')} field={id} onRestore={() => onChange(resetDraftEnv(agent))} />}

@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import type { Locator } from '@playwright/test';
 import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -105,9 +106,14 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
       const stage = page.locator(`[data-deliverable-stage="${id}"]:not([data-deliverable-embedded]):visible`);
       // On a phone the task under the panel carries the same row.
       const row = phone ? '[data-viewer-dock-sheet][data-open]' : '[data-desk-slot]';
-      const itemTab = page.locator(`${row} [data-inbox-tab="deliverable"]:visible`).getByRole('tab', { name });
+      const tabOf = (kind: string, tabName: string | RegExp) => phone
+        ? page.locator(`${row} [data-phone-placed][data-inbox-tab="${kind}"]`).filter({ hasText: tabName })
+        : page.locator(`${row} [data-inbox-tab="${kind}"]:visible`).getByRole('tab', { name: tabName });
+      const shownTab = (tab: ReturnType<typeof tabOf>) => phone
+        ? expect(tab).toHaveAttribute('aria-current', 'page') : expect(tab).toHaveAttribute('aria-selected', 'true');
+      const itemTab = tabOf('deliverable', name);
       const showItem = () => phone ? openOtherOnPhone(page, 'deliverable', name) : itemTab.click();
-      await expect(itemTab).toHaveAttribute('aria-selected', 'true');
+      await shownTab(itemTab);
       if (phone) {
         // A finding above the reading position must not make the text jump, even for one frame.
         const paragraph = stage.getByText('Entry 10', { exact: true });
@@ -172,18 +178,17 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
       await expect(stage.getByRole('heading', { name: 'PR', exact: true })).toBeVisible();
       await expect(stage.getByRole('heading', { name: 'コミット', exact: true })).toBeVisible();
       await pr.click();
-      const diffTab = (pattern: RegExp) => page.locator(`${row} [data-inbox-tab="deliverable-diff"]:visible`).filter({ has: page.getByRole('tab', { name: pattern }) });
-      const prTab = diffTab(/PR.*42/);
-      await expect(prTab.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
+      const prTab = tabOf('deliverable-diff', /PR.*42/);
+      await shownTab(prTab);
       await expect(page.locator('[data-deliverable-git-diff="pr"]').getByText('Reviewed catalog headings', { exact: true })).toBeVisible();
 
       await showItem();
       await expect(versionImage(last)).toBeVisible();
       await commit.click();
-      const commitTab = diffTab(/コミット/);
-      await expect(commitTab.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
+      const commitTab = tabOf('deliverable-diff', /コミット/);
+      await shownTab(commitTab);
       await expect(page.locator('[data-deliverable-git-diff="commit"]').getByText('Revised leaf shapes', { exact: true })).toBeVisible();
-      await (phone ? openOtherOnPhone(page, 'deliverable-diff', /PR.*42/) : prTab.getByRole('tab').click());
+      await (phone ? openOtherOnPhone(page, 'deliverable-diff', /PR.*42/) : prTab.click());
       await expect(page.locator('[data-deliverable-git-diff="pr"]')).toBeVisible();
       await showItem();
       await expect(stage).toHaveAttribute('data-deliverable-view', 'compare');
@@ -214,9 +219,50 @@ for (const phone of [false, true]) test.describe(phone ? 'phone' : 'desktop', ()
       await slider.locator('[data-image-slider-close]').click();
       await expect(slider).toHaveCount(0);
       await expect(versionImage('01・植物の一覧', 1)).toBeVisible();
-      await expect(itemTab).toHaveAttribute('aria-selected', 'true');
+      await shownTab(itemTab);
     } finally {
       rmSync(repo, { recursive: true, force: true });
     }
   });
+});
+
+test('an SVG in a deliverable takes one size, and the areas marked on it stand on it, in its frame, cropped and opened large', async ({ page, runtime }) => {
+  const folder = mkdtempSync(join(tmpdir(), 'alpacawork-drawing-'));
+  try {
+    const add = (...args: string[]) => {
+      const added = cliSync(runtime.origin, ['deliverable', 'add', ...args], {}, folder);
+      expect(added.code, added.stderr || added.stdout).toBe(0);
+      return JSON.parse(added.stdout).id as string;
+    };
+    const file = (name: string, content: string) => { writeFileSync(join(folder, name), content); return join(folder, name); };
+    // The marked area is red, then blue. The drawing states no size of its own; the note states one.
+    const drawn = (area: string) => file('drawing.svg', `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 400"><rect width="800" height="400" fill="#0a8"/><rect x="400" y="200" width="200" height="100" fill="${area}"/></svg>`);
+    const note = file('note.svg', '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="150"><rect width="200" height="150" fill="#fa0"/></svg>');
+    const id = add('--task', 'T112', '--new', 'Drawing', '--file', `${drawn('#f00')}=Drawing`, '--file', `${note}=Note`);
+    add('--id', id, '--file', `${drawn('#00f')}=Drawing`, '--change-file', `${note}=Mark@Drawing:400,200,200,100`);
+    seedReview(runtime.root, 'T112', { title: report, description: [`${id}@1#Note`, `${id}@2#Drawing?show=whole`, `${id}@1..2`].map(ref => `![Drawing](deliverable:${ref})`).join('\n\n') });
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await open(page, runtime, '?agent=1&task=T112');
+    const frames = page.locator('[data-inline-image-frame]');
+    const size = (locator: Locator) => locator.evaluate(element => [element.clientWidth, element.clientHeight]);
+    /** Where a mark stands on its picture, in shares of the picture. */
+    const share = (mark: Locator) => mark.evaluate(element => {
+      const box = element.getBoundingClientRect(), on = element.parentElement!.querySelector('img')!.getBoundingClientRect();
+      return [(box.x - on.x) / on.width, (box.y - on.y) / on.height, box.width / on.width, box.height / on.height].map(at => Math.round(at * 100));
+    });
+    const marked = [50, 50, 25, 25];
+    await expect.poll(() => size(frames.nth(0).locator('img'))).toEqual([200, 150]);
+    await expect.poll(async () => { const [w, h] = await size(frames.nth(1).locator('img')); return w! > 300 && Math.abs(w! / h! - 2) < 0.02; }).toBe(true);
+    expect(await share(frames.nth(1).locator('[data-annotation]'))).toEqual(marked);
+    const crop = page.locator('[data-cropped-region="400,200,200,100"] canvas');
+    await expect(crop).toBeVisible();
+    expect(await crop.evaluate((canvas: HTMLCanvasElement) => [[2, 2], [198, 98]].map(([x, y]) => [...canvas.getContext('2d')!.getImageData(x!, y!, 1, 1).data])))
+      .toEqual([[255, 0, 0, 255], [255, 0, 0, 255]]);
+    await frames.nth(1).locator('[data-deliverable-image-trigger]').click();
+    const large = page.locator('[data-image-slider-large]').filter({ has: page.locator('[data-annotation]') });
+    await expect.poll(() => size(large.locator('img'))).toEqual([800, 400]);
+    expect(await share(large.locator('[data-annotation]'))).toEqual(marked);
+  } finally {
+    rmSync(folder, { recursive: true, force: true });
+  }
 });

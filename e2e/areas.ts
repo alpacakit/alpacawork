@@ -89,6 +89,7 @@ export const e2eAreas = {
     "delimited-files",
     "diff-view",
     "file-image-slider",
+    "pictures-keep-reading",
     "front-matter",
     "mermaid",
     "report-diff",
@@ -114,6 +115,9 @@ export const e2eAreas = {
   ],
   "shell": [
     "agent-settings",
+    "settings-opening",
+    "settings-return",
+    "page-return",
     "deploy-reload",
     "console-recovery",
     "notification-recovery",

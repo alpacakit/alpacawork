@@ -1,5 +1,6 @@
 import { countUse } from '@/features/telemetry/count';
-import { onBackInReach } from "@/data/connection";
+import { feedOpening, onBackInReach, waitToSend } from "@/data/connection";
+import { useSendDisabled } from "@/data/send-wait";
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { create } from "zustand";
@@ -9,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { attachmentFileUrl, attachmentFromResult, getAttachmentOperation, uploadAttachment, removeAttachment, admitAttachmentRemoval, type AttachmentDestination, type AttachmentOperation } from "@/data/attachments";
 import { ApiError, retryOf } from "@/data/client";
-import { useAttachmentBytes, useWriteDisabled } from "@/data/queries";
+import { useAttachmentBytes } from "@/data/queries";
 import { attachmentLocation, attachmentsOf, attachmentsValue, kindText, linkSafeName, MAX_ATTACHMENTS, PASTE_AS_FILE_CHARACTERS,
   sizeText, type Attachment } from "@/domain/attachments";
 import { isAudio, isImage, isMedia, isVideo } from "@/domain/task-files";
@@ -18,8 +19,8 @@ import { VideoPoster } from "./TaskMedia";
 import { wrote } from "@/features/coordinator/editor/lifecycle";
 import { updateDraft, useDraftStore, type DraftEntry } from "@/features/forms/draft-store";
 import { useReloadHolds } from "@/features/update/reload-holds";
+import { appCovered } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
-import { useSurfaceDocument } from "@/lib/surface";
 import { notify, recordFailure } from "@/lib/notify";
 import { describeProblem, problemText, SaidFailure } from "@/features/forms/problem-text";
 
@@ -80,8 +81,6 @@ const setPending = (key: string, change: (list: Pending[]) => Pending[]) => {
 type AttachmentDraft = { identity: string; locate: () => string; project?: (entries: Record<string, DraftEntry>, input: string) => Record<string, string> | undefined };
 export function useAttachments(key: string, destination: AttachmentDestination, locked: boolean, owner?: AttachmentDraft) {
   const { t } = useTranslation("people");
-  // What happens to these files is said in the window they were attached in.
-  const at = useSurfaceDocument();
   const destinationKey = destination.kind === "task" ? `task:${destination.taskId}` : `coordinator:${destination.conversationId}`;
   const slice = useDraftStore(useShallow(state => {
     const values = owner?.project ? owner.project(state.entries, key) : state.entries[key]?.values;
@@ -100,7 +99,7 @@ export function useAttachments(key: string, destination: AttachmentDestination, 
   const pending = usePending(state => state[fileKey] ?? EMPTY);
   const removing = useRemoving(state => !!state[fileKey]);
   const editable = !locked && !unavailable && slice.exists;
-  const unreachable = useWriteDisabled();
+  const unreachable = useSendDisabled();
   // New capture needs the server; a picker already opened may return during its foreground connection check.
   const disabled = !editable || unreachable;
   const maxBytes = useAttachmentBytes();
@@ -238,7 +237,7 @@ export function useAttachments(key: string, destination: AttachmentDestination, 
           }, error => {
             keepSaved(saved, item.id);
             finishUpload(item.id);
-            notify.failure(removalFailure(saved.path, removeOpId, error), { about: "attachment: remove after upload", from: at });
+            notify.failure(removalFailure(saved.path, removeOpId, error), { about: "attachment: remove after upload" });
           });
         }
         return;
@@ -271,12 +270,11 @@ export function useAttachments(key: string, destination: AttachmentDestination, 
     const tooLarge = t("attach.tooLarge", { size: `${maxBytes / 1024 / 1024} MiB` });
     const incoming = files.map((file, at) => ({ file, id: ids?.[at] ?? crypto.randomUUID() })).filter(({ id, file }) => { const item = onItsWay(id); return !(item && (item.file || "missing" in file)); });
     let room = MAX_ATTACHMENTS - attached.length - pending.length;
-    if (incoming.filter(({ id }) => !onItsWay(id)).length > room) notify.info(t("attach.tooMany", { limit: MAX_ATTACHMENTS }), { from: at });
+    if (incoming.filter(({ id }) => !onItsWay(id)).length > room) notify.info(t("attach.tooMany", { limit: MAX_ATTACHMENTS }));
     for (const { file, id } of incoming) {
       const known = onItsWay(id);
       if (!known && room-- <= 0) continue;
       takePlace(id);
-      // Told by its mark, not by `instanceof File`: a file picked or dropped in the picture-in-picture window is that window's File.
       if ("missing" in file) {
         // Nothing to send or to look for: taken out by hand, as a file gone from a reselect is.
         setPending(fileKey, list => [...list, {
@@ -308,8 +306,11 @@ export function useAttachments(key: string, destination: AttachmentDestination, 
     }
   };
   const remove = async (id: string) => {
-    if (disabled || removing) return;
+    if (disabled || useRemoving.getState()[fileKey]) return;
+    useRemoving.setState(state => ({ ...state, [fileKey]: true }));
     try {
+      // A removal is admitted as it is sent: asked for while the connection is being opened, it waits for that.
+      if (feedOpening()) await waitToSend();
       const waiting = onItsWay(id);
       if (waiting) {
         if ((waiting.file || settledUpload(waiting.recovery)) && !save(list => list, id)) return;
@@ -327,7 +328,6 @@ export function useAttachments(key: string, destination: AttachmentDestination, 
       }
       const file = attached.find(each => each.path === id);
       if (!file || !requestId) return;
-      useRemoving.setState(state => ({ ...state, [fileKey]: true }));
       const stored = attachmentLocation(file);
       const removal = removals()[file.path] ?? { requestId: stored.requestId, opId: admitAttachmentRemoval(destination) };
       rememberRemoval(file.path, removal);
@@ -336,7 +336,7 @@ export function useAttachments(key: string, destination: AttachmentDestination, 
       save(list => list.filter(each => each.path !== id));
       rememberRemoval(file.path, null);
     } catch (error) {
-      notify.failure(error, { about: "attachment: remove", from: at,
+      notify.failure(error, { about: "attachment: remove",
         text: error instanceof ApiError && error.code === "write_unavailable" && error.cause
           ? t("attach.storageUnavailable") : undefined });
     } finally {
@@ -380,14 +380,14 @@ export function useAttachments(key: string, destination: AttachmentDestination, 
     }
     for (const item of failed) {
       if (said.current.get(item.id) === item.error) continue;
-      const options = { id: `attachment-upload:${item.id}`, ongoing: true, from: at,
+      const options = { id: `attachment-upload:${item.id}`, ongoing: true,
         action: item.file && item.uncertain ? { label: t("translation:retry"), run: () => retryUpload.current(item.id) } : undefined };
       if (typeof item.error === "string") notify.error(`${item.name}: ${item.error}`, options);
       else notify.failure(item.error, { ...options, about: "attachment save or check",
         detail: [item.name, describeProblem(item.error).detail].filter(Boolean).join(": ") });
       said.current.set(item.id, item.error!);
     }
-  }, [pending, at, t]);
+  }, [pending, t]);
   return { attached, pending, disabled, removing, add, remove, paste,
     /** Sending waits until every file is saved, and a refused file is taken out by hand: nothing is left behind unnoticed. */
     waiting: pending.length > 0 || removing };
@@ -412,38 +412,37 @@ export function AttachButton({ attachments }: { attachments: Attachments }) {
   </>;
 }
 
-/** Files dragged anywhere over the window it is drawn in are dropped into the reader's one input (`enabled`). */
+/** Files dragged anywhere over the window are dropped into the reader's one input (`enabled`), unless a page covers the app. */
 function useFileDrop(add: (files: File[]) => void, enabled: boolean) {
-  const view = useSurfaceDocument().defaultView ?? window;
   const [over, setOver] = useState(false);
   const depth = useRef(0);
   const latest = useRef({ add, enabled });
   latest.current = { add, enabled };
   useEffect(() => {
     const carriesFiles = (event: DragEvent) => !!event.dataTransfer?.types.includes("Files");
-    const enter = (event: DragEvent) => { if (carriesFiles(event)) { depth.current++; setOver(true); } };
+    const enter = (event: DragEvent) => { if (carriesFiles(event)) { depth.current++; setOver(!appCovered()); } };
     // While the input is locked a drop is refused, still without the browser opening the file in place of the screen.
     const leave = (event: DragEvent) => { if (carriesFiles(event) && --depth.current <= 0) { depth.current = 0; setOver(false); } };
     // Without this the browser opens a dropped file in place of the screen.
-    const overWindow = (event: DragEvent) => { if (carriesFiles(event)) { event.preventDefault(); event.dataTransfer!.dropEffect = "copy"; } };
+    const overWindow = (event: DragEvent) => { if (carriesFiles(event)) { event.preventDefault(); event.dataTransfer!.dropEffect = appCovered() ? "none" : "copy"; } };
     const dropped = (event: DragEvent) => {
       if (!carriesFiles(event)) return;
       event.preventDefault();
       depth.current = 0;
       setOver(false);
-      if (latest.current.enabled) latest.current.add([...event.dataTransfer!.files]);
+      if (latest.current.enabled && !appCovered()) latest.current.add([...event.dataTransfer!.files]);
     };
-    view.addEventListener("dragenter", enter);
-    view.addEventListener("dragleave", leave);
-    view.addEventListener("dragover", overWindow);
-    view.addEventListener("drop", dropped);
+    window.addEventListener("dragenter", enter);
+    window.addEventListener("dragleave", leave);
+    window.addEventListener("dragover", overWindow);
+    window.addEventListener("drop", dropped);
     return () => {
-      view.removeEventListener("dragenter", enter);
-      view.removeEventListener("dragleave", leave);
-      view.removeEventListener("dragover", overWindow);
-      view.removeEventListener("drop", dropped);
+      window.removeEventListener("dragenter", enter);
+      window.removeEventListener("dragleave", leave);
+      window.removeEventListener("dragover", overWindow);
+      window.removeEventListener("drop", dropped);
     };
-  }, [view]);
+  }, []);
   return over && enabled;
 }
 

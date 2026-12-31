@@ -7,18 +7,19 @@ import { useTranslation } from "react-i18next";
 import { Switch } from "@/components/ui/switch";
 import { SettingList } from "@/components/settings/SettingList";
 import { SettingRow } from "@/components/settings/SettingRow";
-import { useWriteDisabled } from "@/data/queries";
-import { SettingFailure } from "@/components/settings/SettingReadFailure";
+import { SettingReadFailure } from "@/components/settings/SettingReadFailure";
 import { FieldHint } from "@/components/ui/field";
+import { SettingDisclosure } from "@/components/settings/SettingDisclosure";
 import { SettingSection } from "@/components/settings/SettingSection";
 import { Button } from "@/components/ui/button";
 import { ConsequenceNote } from "@/components/ui/consequence-note";
 import { Message } from "@/components/ui/message";
-import { RegionSkeleton } from "@/components/ui/skeleton";
+import { RegionSkeleton, useHoldsOpening } from "@/components/ui/skeleton";
 import { useReadFailure } from "@/components/ui/loadable";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
+import { useSendDisabled } from "@/data/send-wait";
 import { desktopShell } from "@/lib/desktop-shell";
 import { APP_VERSION } from "@/lib/app-version";
 import { formatNoticeTime } from "@/domain/time";
@@ -182,12 +183,14 @@ function ServerUpdateSettings({ desktop }: { desktop: boolean }) {
   const { t: setup } = useTranslation("setup");
   const { card, automatic } = useUpdatePresentation();
   const status = useUpdateStatusRead(), statusFailure = useReadFailure(status);
-  const sending = useUpdateLocal((local) => local.sending);
-  const disabled = useWriteDisabled();
-  const skills = useSkills().data?.skills;
-  const next = card.kind !== "withdrawn" && card.kind !== "reload" && "version" in card ? card.version : null;
+  const sending = useUpdateLocal((local) => local.sending), chosen = useUpdateLocal((local) => local.automatic);
+  const disabled = useSendDisabled();
+  const skillsRead = useSkills(), skillsFailure = useReadFailure(skillsRead);
+  const skills = skillsRead.data?.skills;
   // The release review names the candidate's targets. Otherwise show the ones the installation record lists.
-  const targets = useUpdateTargets("candidateId" in card ? card.candidateId : null)
+  const offered = useUpdateTargets("candidateId" in card ? card.candidateId : null);
+  useHoldsOpening(offered === undefined);
+  const targets = offered
     ?? (skills ? ["alpacawork", ...skills.filter(each => each.updatesWithApp).map(each => each.name)] : null);
   const skillTitle = (name: string) => name === "alpacawork" ? t("update.page.appSkill")
     : SKILL_OFFERS.some(offer => offer.name === name) ? setup(`skills.items.${name}.title`) : null;
@@ -195,46 +198,44 @@ function ServerUpdateSettings({ desktop }: { desktop: boolean }) {
   const items = [{ key: "app", title: t("update.page.app"), name: null },
     ...(targets ?? []).map(name => { const title = skillTitle(name); return { key: name, title: title ?? name, name: title ? name : null }; })];
   const read = status.data !== undefined;
-  return <>
-    <SettingSection id="update-server" title={t(desktop ? "update.serverTitle" : "update.page.state")} spaced>
-      {read ? <UpdateCard showCheck /> : statusFailure.failed
-        ? <SettingFailure what={t("update.loadError")} error={statusFailure.error} retry={statusFailure.retry} />
-        : <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={2} /></SettingPlaceholder>}
-      {read && automatic !== null && <SettingList>
-        <SettingRow id="automatic-update" label={t(desktop ? "update.automaticServer" : "update.automatic")}>
-          <Switch id="automatic-update" checked={automatic} disabled={sending || disabled}
-            onCheckedChange={(enabled) => void setAutomaticUpdate(enabled)} />
-        </SettingRow>
-      </SettingList>}
-    </SettingSection>
-    {/* They move together, so the version stands once, over them all. */}
-    {(read || !statusFailure.failed) && <SettingSection id="update-targets" title={t("update.page.targets")} note={t("update.page.targetsNote")} spaced
-      action={read && <span data-update-targets-version className="text-sm whitespace-nowrap text-muted tabular-nums">
-        {next ? <>{APP_VERSION}<TextMark className="mx-1"><Icon name="arrowRight" className="size-3" /></TextMark><span className="font-semibold text-ink">{next}</span></> : APP_VERSION}</span>}>
-      {!read || targets === null ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder> : <SettingList as="ul">
+  return <SettingSection id="update-server" title={t("update.serverTitle")}>
+    {read ? <UpdateCard inSettings /> : statusFailure.failed
+      ? <SettingReadFailure what={t("update.loadError")} error={statusFailure.error} retry={statusFailure.retry} />
+      : <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>}
+    {read && automatic !== null && <SettingRow id="automatic-update" label={t(desktop ? "update.automaticServer" : "update.automatic")}>
+      <Switch id="automatic-update" checked={chosen ?? automatic} disabled={disabled || sending && chosen === null}
+        onCheckedChange={(enabled) => void setAutomaticUpdate(enabled)} />
+    </SettingRow>}
+    {/* What the server's update replaces. Folded, and whatever becomes of reading the skills, the row says that hand
+        edits to them are overwritten. */}
+    {read && <SettingDisclosure id="update-targets" swap={targets ? "read" : skillsFailure.failed ? "failed" : "reading"} summary={<span className="min-w-0">
+      <span className="block">{t("update.page.targets")}</span>
+      <span className="mt-type-close block text-sm text-muted [word-break:auto-phrase]">{t("update.page.targetsSummary")}</span>
+    </span>}>
+      {targets === null ? <div className="ms-6">{skillsFailure.failed
+        ? <SettingReadFailure what={t("settings.skills.loadError")} error={skillsFailure.error} retry={skillsFailure.retry} />
+        : <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>}</div> : <SettingList as="ul" className="ms-6">
         {items.map(item => <li key={item.key} data-update-target={item.key}>
-          <SettingRow id={`update-target-${item.key}`} group label={<span className="[word-break:auto-phrase]">{item.title}</span>}
+          <SettingRow id={`update-target-${item.key}`} group label={item.title}
             hint={item.name ? <code data-update-skill-name className="font-mono [overflow-wrap:anywhere]">{item.name}</code> : undefined} />
         </li>)}
       </SettingList>}
-      <FieldHint className="mt-0">{t("update.page.handEdits")}</FieldHint>
-    </SettingSection>}
-  </>;
+      <FieldHint className="row-inset ms-6 pt-1 pb-3">{t("update.page.otherSkills")}</FieldHint>
+    </SettingDisclosure>}
+  </SettingSection>;
 }
 
 function DesktopUpdateSettings() {
   const { t } = useTranslation("panels");
   const desktop = useDesktopUpdateState();
   const sending = useDesktopUpdateBusy();
-  return <div data-desktop-update-section><SettingSection id="desktop-update-title" title={t("update.desktop.title")} spaced>
+  return <div data-desktop-update-section><SettingSection id="desktop-update-title" title={t("update.desktop.title")}>
     {desktop ? <>
       <DesktopUpdateCard desktop={desktop} sending={sending} />
-      {desktop.supportsAutoInstall && <SettingList>
-        <SettingRow id="automatic-desktop-update" label={t("update.desktop.automatic")}>
-          <Switch id="automatic-desktop-update" checked={desktop.automatic} disabled={sending}
-            onCheckedChange={(enabled) => void setDesktopAutomaticUpdate(enabled)} />
-        </SettingRow>
-      </SettingList>}
+      {desktop.supportsAutoInstall && <SettingRow id="automatic-desktop-update" label={t("update.desktop.automatic")}>
+        <Switch id="automatic-desktop-update" checked={desktop.automatic} disabled={sending}
+          onCheckedChange={(enabled) => void setDesktopAutomaticUpdate(enabled)} />
+      </SettingRow>}
     </> : <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={1} /></SettingPlaceholder>}
   </SettingSection></div>;
 }
@@ -242,7 +243,7 @@ function DesktopUpdateSettings() {
 function DesktopUpdateCard({ desktop, sending }: { desktop: DesktopUpdateState; sending: boolean }) {
   const { card: state } = presentDesktopUpdate(desktop);
   const card = useDesktopCard(desktop.version, state);
-  return <UpdateCardShell kind={state.kind} card={card} sending={sending} />;
+  return <UpdateCardShell kind={state.kind} card={card} sending={sending} row />;
 }
 
 function useDesktopCard(version: string, state: ReturnType<typeof presentDesktopUpdate>["card"]): Card {
@@ -325,29 +326,34 @@ function useCard(state: ReturnType<typeof useUpdatePresentation>["card"], check:
   }
 }
 
-/** `quiet`: nothing while there is nothing to do (the latest running), where the card stands beside other news. */
-export function UpdateCard({ quiet = false, showCheck = false }: { quiet?: boolean; showCheck?: boolean }) {
+/**
+ * `quiet`: nothing while there is nothing to do (the latest running), where the card stands beside other news.
+ * `inSettings`: a row of the Settings group, which also offers the check for a newer version.
+ */
+export function UpdateCard({ quiet = false, inSettings = false }: { quiet?: boolean; inSettings?: boolean }) {
   const { t } = useTranslation("panels");
   const { card: state, automatic, checkOverdue, checkedAt } = useUpdatePresentation();
   const sending = useUpdateLocal((local) => local.sending);
   // A PC whose alpacawork this app does not update has nothing to check.
-  const card = useCard(state, showCheck && automatic !== null ? { overdue: checkOverdue, at: checkedAt } : null);
+  const card = useCard(state, inSettings && automatic !== null ? { overdue: checkOverdue, at: checkedAt } : null);
   if (quiet && (state.kind === "current" || state.kind === "withdrawn")) return null;
-  const checkNotice = showCheck && checkOverdue && state.kind !== "current"
+  const checkNotice = inSettings && checkOverdue && state.kind !== "current"
     ? <div className="col-span-full mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 [grid-row:5]">
       <p className="m-0 text-sm text-muted">{t("update.card.checkOverdue")}</p>
       <Button variant="outline" disabled={sending} onClick={() => void checkForUpdate()}>{t("update.checkNow")}</Button>
     </div> : null;
-  return <UpdateCardShell kind={state.kind} card={card} sending={sending}>{checkNotice}</UpdateCardShell>;
+  return <UpdateCardShell kind={state.kind} card={card} sending={sending} row={inSettings}>{checkNotice}</UpdateCardShell>;
 }
 
-function UpdateCardShell({ kind, card, sending, children }: {
-  kind: string; card: Card; sending: boolean; children?: ReactNode;
+/** `row`: a row of a settings list, which draws the frame; otherwise the card draws its own. */
+function UpdateCardShell({ kind, card, sending, row = false, children }: {
+  kind: string; card: Card; sending: boolean; row?: boolean; children?: ReactNode;
 }) {
   // One row carries the mark, the state with its versions, and the press, centred on each other: the mark on the two
   // lines boxed to their capitals and baseline, not on the card. What to do or what happens next reads under them.
   return <section data-update-card={kind} role="status" aria-live="polite"
-    className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 rounded-box border border-line px-3 py-4 [grid-template-areas:'mark_head_press'_'._body_body'_'._steps_steps'] narrow:grid-cols-1 narrow:[grid-template-areas:'head'_'body'_'steps'_'press']">
+    className={cn("grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 py-4 [grid-template-areas:'mark_head_press'_'._body_body'_'._steps_steps'] narrow:grid-cols-1 narrow:[grid-template-areas:'head'_'body'_'steps'_'press']",
+      row ? "row-inset" : "rounded-box border border-line px-3")}>
     {/* On a phone the mark stands in the title's line, so the words keep the card's width. */}
     <ToneMark tone={card.tone} size="large" className="[grid-area:mark] narrow:hidden" />
     <div data-update-state className="contents">

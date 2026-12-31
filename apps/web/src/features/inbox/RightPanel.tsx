@@ -1,7 +1,7 @@
 import { NewDot, readInk, UnreadWord } from "@/components/ui/new-mark";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { deliverablePartPath, totalTokenCounters, type ChecklistSummary, type ChecklistVerdictVersionRef, type TaskChecklistView } from "@alpacawork/contract";
+import { deliverablePartPath, totalTokenCounters, type ChecklistVerdictVersionRef, type TaskChecklistView } from "@alpacawork/contract";
 import { isFinished } from "@alpacawork/contract/branch";
 import { DisclosureBody, DisclosureChevron, MoreLine } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -45,6 +45,7 @@ import { CardGuide } from "./CardGuide";
 import { PolicyCardBody, PolicyCardGear, useOpenShownPolicy } from "./PolicyCard";
 import { useDialogStore } from "@/state/dialog-store";
 import { glanceOf } from "./glance";
+import { Tag } from "@/components/ui/tag";
 import { CheckCatalogButton, CheckFolderTag, CheckOrigin, countChecks } from "@/features/reader/turns/Checklist";
 import { deliverableTypeBadge } from "@/features/reader/DeliverablePartView";
 import { VerdictSquare } from "@/features/reader/VerdictSquare";
@@ -58,14 +59,13 @@ import { RightDock } from "./RightDock";
 import { DeskCardFrame, GEAR_GIVES_WAY, PressedBody } from "./DeskCard";
 import { useRightPeek } from "./right-peek";
 import { OverviewStrip } from "./OverviewStrip";
-import { checkFigure, childFigure, countFigure, figureWord, saidOf, waitFigure, type Figure } from "./card-figure";
+import { checkFigure, checkingOf, childFigure, countFigure, figureWord, saidOf, waitFigure, type Figure } from "./card-figure";
 import { OtherFiles } from "@/features/reader/files/OtherFiles";
 import { deliverableTurns, type TurnVersion } from "./deliverable-turns";
 import { DeliverableTurnList } from "./DeliverableTurnList";
-import { turnOf, useCheckPlayback, type Turn } from "@/features/reader/turns/check-playback";
+import { turnLight, useCheckPlayback, type Turn } from "@/features/reader/turns/check-playback";
 import { BELT_STEP, useRowBelt } from "@/lib/row-belt";
 import { checkShares, ShareBar, type BarPart, type PartTone } from "@/features/reader/ShareBar";
-import { TurnedMark } from "@/features/reader/TurnedMark";
 import type { Kind, TabRef } from "./tab-kinds";
 import {
   addInboxTab,
@@ -82,11 +82,12 @@ import {
   type InboxSectionKey,
   useInboxStore,
 } from "./state";
-import { groupCard, groupOfCard, orderWith, overviewLayout, showCard, type TaskCardKey } from "./overview-layout";
+import { foldCard, groupCard, groupOfCard, orderWith, overviewLayout, showCard, useCardFolded, type TaskCardKey } from "./overview-layout";
 import { CardChooser, OverviewStack } from "./OverviewStack";
 import { TaskLine } from "./TaskLine";
 import { Button } from "@/components/ui/button";
-import { CHECK_TONE, CHECK_MARK, CHECK_RANK } from "@/components/ui/check-look";
+import { checkRank, countLooks, lookOf } from "@/components/ui/check-look";
+import { CheckMark } from "@/components/ui/check-mark";
 
 type CheckItem = TaskChecklistView["groups"][number]["items"][number];
 type RelatedTask = Pick<Task, "id" | "title" | "state" | "ball"> & { rowFacts: Task["rowFacts"] | null };
@@ -205,11 +206,12 @@ function gistLines(items: readonly Item[], calm: number): Gist["lines"] {
     : items.slice(0, calm).map((item) => ({ item, quiet: true }));
 }
 
-type CheckCounts = Pick<ChecklistSummary, "ok" | "ng" | "unchecked">;
-/** What a computer's card says of the checks: its figure, their bar and their lines. */
-const checksSaid = (checks: readonly Item[], counts: CheckCounts) => ({
-  figure: checkFigure(counts), summary: summaryOf(checks, { bar: checkShares(counts), unfolds: true }),
-});
+type CheckEntry = Extract<Item, { kind: "check" }>;
+/** What a card says of the checks: its figure, their bar and a computer's lines, all counted from the checks themselves. */
+const checksSaid = (checks: readonly CheckEntry[]) => {
+  const counts = countLooks(checks.map(({ item }) => item)), bar = checkShares(counts);
+  return { figure: checkFigure(counts), bar, summary: summaryOf(checks, { bar, unfolds: true }) };
+};
 
 /** A child's part of the tree's bar says its look; one that has not started, waits or is held stays neutral. */
 const CHILD_PART: Partial<Record<Tone, PartTone>> = { working: "working", turn: "turn", error: "error" };
@@ -247,21 +249,21 @@ export function widgetsOf(facts: WidgetFacts): Widget[] {
   const list: Widget[] = [];
 
   if (checklist && (countChecks(checklist.summary) > 0 || (task.kind === "task" && !!hasTurns))) {
-    type CheckEntry = Extract<Item, { kind: "check" }>;
     const all: CheckEntry[] = checklist.groups
       .flatMap((group) => group.items.map((item): CheckEntry => ({ kind: "check", key: item.id, item })))
       .filter((entry) => entry.item.status !== "excluded")
-      .sort((a, b) => CHECK_RANK[a.item.status] - CHECK_RANK[b.item.status]);
+      .sort((a, b) => checkRank(a.item.status, a.item.checking) - checkRank(b.item.status, b.item.checking));
     const pending = all.filter((entry) => entry.item.status !== "ok");
     const passed = all.filter((entry) => entry.item.status === "ok");
     const shown = pending.length > 0 ? pending : passed;
     const folded = pending.length > 0 ? passed : [];
+    const { bar, ...said } = checksSaid(all);
     list.push(
       widget("checklist", shown, {
         folded,
-        ...checksSaid(all, checklist.summary),
+        ...said,
         gist: {
-          bar: checkShares(checklist.summary),
+          bar,
           lines: gistLines(all, 0),
         },
         signature: signatureOf(all, (entry) => (entry.kind === "check" ? entry.item.status : "")),
@@ -522,7 +524,7 @@ export function useArrivals(task: Task | undefined, widgets: Widget[], columnOpe
 
 export type Arrived = (card: InboxSectionKey, itemKey: string) => boolean;
 
-/** Placeholder right column before the first snapshot: pinned overview panel or 44px strip. */
+/** Placeholder right column before the first snapshot: pinned overview panel or strip. */
 export const RightPanelSkeleton = memo(function RightPanelSkeleton({ placement }: { placement: OverviewPlacement }) {
   if (placement === "pinned") {
     return (
@@ -671,7 +673,7 @@ export const Widgets = memo(function Widgets({
   shelves,
   index,
   lists,
-  widgets: inView,
+  widgets,
   offered,
   failures,
   checklist,
@@ -683,8 +685,6 @@ export const Widgets = memo(function Widgets({
 }: OverviewContent & { arrived: Arrived; phone?: boolean }) {
   const { t } = useTranslation(["ui", "reader"]);
   const filled = offered.filter((card) => !card.empty);
-  // The phone folds every card already and has no way to add one, so it shows each the task has something for.
-  const widgets = phone ? filled : inView;
   const artifacts = offered.find(({ key }) => key === "artifacts");
   const deliverableNames = useMemo(() => new Map([...artifacts?.rows ?? [], ...artifacts?.rest ?? []]
     .flatMap((item): [string, string][] => item.kind === "deliverable" ? [[item.item.id, item.item.name]] : [])), [artifacts]);
@@ -783,7 +783,7 @@ export const Widgets = memo(function Widgets({
       : <OverviewStack list={stack} cards={cards} />}
     {files}
     {nothing}
-    {!phone && <CardChooser cards={offered.map((card) => ({ key: card.key, label: cardLabel(card, t) }))} shown={new Set(widgets.map(({ key }) => key))} onShow={showInView} />}
+    <CardChooser cards={offered.map((card) => ({ key: card.key, label: cardLabel(card, t) }))} shown={new Set(widgets.map(({ key }) => key))} onShow={showInView} />
   </div>;
 });
 
@@ -853,13 +853,15 @@ const emptyGuide = (key: TaskCardKey, task: Task, t: Words): string =>
 
 /** A card of what the whole app shares, with its marks: one group of the change history, the change history or the automations. */
 function AppWideCard({ taskId, card, label, phone, scope, gear, children }: { taskId: string; card: Widget; label: string; phone?: boolean; scope: ReactNode; gear: ReactNode; children: ReactNode }) {
+  const { t } = useTranslation("reader");
   const body = <><div data-card-choice className="on-words flex pb-2">{scope}</div>{children}</>;
   if (!phone) return <DeskCard taskId={taskId} card={card} label={label} gear={gear}>{body}</DeskCard>;
-  const openTab = () => opensOf(card.key)!.open(taskId);
-  return <PhoneSection card={card} label={label} onPress={openTab} action={/* The arrow is narrower than the gear, and so is its button: what is seen of the marks stands evenly. */
-    <span className="flex">{gear}
-      <Button type="button" variant="quiet" size="icon" className="w-7" data-widget-open={card.key} aria-label={label} onClick={openTab}><Icon name="right" className="size-3" /></Button>
-    </span>}>{body}</PhoneSection>;
+  const openLabel = t("deliverable.openInTab");
+  return <PhoneSection card={card} label={label} action={<span className="flex">{gear}
+    <Button type="button" variant="quiet" size="icon" data-widget-open={card.key} aria-label={`${label} ${openLabel}`} title={openLabel} onClick={() => opensOf(card.key)!.open(taskId)}>
+      <Icon name="externalLink" className="size-4" />
+    </Button>
+  </span>}>{body}</PhoneSection>;
 }
 
 /** A line that only leads elsewhere: its name and the arrow. */
@@ -1005,7 +1007,7 @@ const ChecklistWidgetCard = memo(function ChecklistWidgetCard({
   return (
     <PhoneSection card={card} label={label} unread={[...card.rows, ...card.rest, ...card.folded].flatMap(({ key }) => unread(key) ? key : [])}
       action={<CheckCatalogButton taskId={taskId} />}>
-      {checklist && <CheckFigure summary={checklist.summary} />}
+      {checklist && <CheckFigure checklist={checklist} />}
       {turnList || flatList}
     </PhoneSection>
   );
@@ -1132,12 +1134,11 @@ type SummaryCardProps = { taskId: string; card: Widget; label: string; arrived: 
 
 /** The checks' card, which plays the verdicts that arrive (`useCheckPlayback`): all it says is counted from what is played. */
 function CheckSummaryCard({ card, ...props }: SummaryCardProps) {
-  const latest = useMemo(() => [...card.summary.lines, ...card.summary.rest].flatMap(({ item }) => (item.kind === "check" ? [{ key: item.key, verdict: item.item.status, check: item }] : [])), [card]);
+  const latest = useMemo(() => [...card.summary.lines, ...card.summary.rest].flatMap(({ item }) => (item.kind === "check" ? [{ key: item.key, verdict: item.item.status, checking: item.item.checking, check: item }] : [])), [card]);
   const { rows, turn } = useCheckPlayback(latest);
   const played = useMemo((): Widget => {
-    const counts = { ok: 0, ng: 0, unchecked: 0, excluded: 0 };
-    for (const { verdict } of rows) counts[verdict]++;
-    return { ...card, ...checksSaid(rows.map(({ check }) => check), counts) };
+    const { figure, summary } = checksSaid(rows.map(({ check }) => check));
+    return { ...card, figure, summary };
   }, [card, rows]);
   return <SummaryCard {...props} card={played} turn={turn} />;
 }
@@ -1151,7 +1152,7 @@ function SummaryCard({ taskId, card, label, arrived, turn }: SummaryCardProps & 
   const checks = card.key === "checklist";
   const count = checks ? saidOf(card.figure, "ok", t) : card.count;
   return (
-    <DeskCard taskId={taskId} card={card} label={label} count={count} ng={saidOf(card.figure, "ng", t)}
+    <DeskCard taskId={taskId} card={card} label={label} count={count} checks={checks ? { ng: saidOf(card.figure, "ng", t), checking: checkingOf(card.figure, t) } : undefined}
       fresh={news.length > 0} unlisted={news.some(({ key }) => !lines.some(({ item }) => item.key === key))}
       gear={checks && <CheckCatalogButton taskId={taskId} />}>
       <SummaryLines taskId={taskId} summary={summary} arrived={(key) => arrived(card.key, key)} turn={turn} />
@@ -1164,11 +1165,11 @@ function SummaryCard({ taskId, card, label, arrived, turn }: SummaryCardProps & 
  * With the rest of the list shown under them (`whole`), a line may go from the one to the other, so all of them move as
  * one list, by the column's own motion (`useListMotion`), across this body's edge.
  */
-function BeltList({ lines, row, whole }: { lines: readonly Line[]; row: (line: Line) => ReactNode; whole: boolean }) {
+function BeltList({ lines, row, whole, at }: { lines: readonly Line[]; row: (line: Line) => ReactNode; whole: boolean; /** When one last changed where it stands, which may have made it taller. */ at: number }) {
   const list = useRef<HTMLUListElement>(null);
   const keys = lines.map(({ item }) => item.key);
-  useRowBelt(list, keys, whole ? null : "first");
-  return <DisclosureBody open swap={whole ? undefined : keys.join("\n")} swapStep={whole ? undefined : BELT_STEP} unclipped={whole}><ul ref={list} data-motion-own={!whole || undefined} className="relative isolate m-0 flex list-none flex-col p-0">{lines.map(row)}</ul></DisclosureBody>;
+  useRowBelt(list, keys, whole ? null : "first", at);
+  return <DisclosureBody open swap={whole ? undefined : `${keys.join("\n")}@${at}`} swapStep={whole ? undefined : BELT_STEP} unclipped={whole}><ul ref={list} data-motion-own={!whole || undefined} className="relative isolate m-0 flex list-none flex-col p-0">{lines.map(row)}</ul></DisclosureBody>;
 }
 
 function SummaryLines({ taskId, summary: { bar, lines, rest }, arrived, turn }: { taskId: string; summary: Summary; arrived?: (itemKey: string) => boolean; /** Given for a card that plays its changes: its first rows then move as one belt. */ turn?: Turn }) {
@@ -1178,7 +1179,7 @@ function SummaryLines({ taskId, summary: { bar, lines, rest }, arrived, turn }: 
   return (
     <>
       {bar && <ShareBar data-widget-share parts={bar} />}
-      {lines.length > 0 && (turn ? <BeltList lines={lines} row={row} whole={more} /> : <ul className="m-0 flex list-none flex-col p-0">{lines.map(row)}</ul>)}
+      {lines.length > 0 && (turn ? <BeltList lines={lines} row={row} whole={more} at={turn.at} /> : <ul className="m-0 flex list-none flex-col p-0">{lines.map(row)}</ul>)}
       {rest.length > 0 && (
         <>
           <DisclosureBody open={more} release><ul className="m-0 flex list-none flex-col p-0">{rest.map(row)}</ul></DisclosureBody>
@@ -1216,11 +1217,11 @@ function SummaryLine({ taskId, item, quiet, fresh, turn, belt }: Line & { taskId
   const active = useOverviewTab(taskId, (ref) => !!tab?.(ref));
   const source = useInboxStore((state) => state.sourceCheckByTask[taskId]);
   const sourceShown = useOverviewTab(taskId, (ref) => ref.kind === "deliverable" && ref.deliverableId === source?.deliverableId);
-  const sentence = item.kind === "check", turned = turnOf(turn, item.key);
+  const sentence = item.kind === "check", light = turnLight(turn, item.key);
   return (
     <li data-motion-key={rowKey(item.key)} data-belt-row={belt ? item.key : undefined}>
       <ScanRow data-summary-line={item.key} data-origin={sentence && sourceShown && source?.itemId === item.key || undefined}
-        mark={turned ? <TurnedMark at={turned.at}>{mark}</TurnedMark> : mark} light={turned?.light}
+        mark={mark} light={light}
         title={name} end={end} lit={fresh} fresh={fresh} active={active} wraps={sentence}
         struck={item.kind === "deliverable" && !!item.item.dropped_at} onOpen={open} />
     </li>
@@ -1358,7 +1359,13 @@ function ScanFileRow({
     end={<span data-widget-meta className="flex-none tabular-nums">{formatNoticeTime(file.at, i18n.language)}</span>} />;
 }
 
-type CardTab = { tab: Kind; group?: number; open: (taskId: string) => void };
+type CardTab = {
+  tab: Kind;
+  group?: number;
+  /** The card tells of one thing, so a press anywhere on its body opens the tab too. In a card of rows only the rows are pressed. */
+  byBody?: true;
+  open: (taskId: string) => void;
+};
 
 /** Where a card's heading leads: the tab that has all of it, and the tab that then stands open. A card without one is all there is. */
 const OPENS: Partial<Record<InboxSectionKey, CardTab>> = {
@@ -1366,8 +1373,8 @@ const OPENS: Partial<Record<InboxSectionKey, CardTab>> = {
   artifacts: { tab: "files", open: openInboxFiles },
   changes: { tab: "app-changes", open: (taskId) => openInboxChanges(taskId) },
   automations: { tab: "app-automations", open: (taskId) => addInboxTab(taskId, "app-automations") },
-  stats: { tab: "stats", open: (taskId) => openInboxPage(taskId, "stats") },
-  context: { tab: "context", open: (taskId) => openInboxPage(taskId, "context") },
+  stats: { tab: "stats", byBody: true, open: (taskId) => openInboxPage(taskId, "stats") },
+  context: { tab: "context", byBody: true, open: (taskId) => openInboxPage(taskId, "context") },
 };
 
 function opensOf(key: InboxSectionKey): CardTab | undefined {
@@ -1375,7 +1382,7 @@ function opensOf(key: InboxSectionKey): CardTab | undefined {
   return group === undefined ? OPENS[key] : { tab: "app-group", group, open: (taskId) => openInboxGroup(taskId, group) };
 }
 
-type SectionProps = Omit<ComponentProps<typeof DeskCardFrame>, "card" | "active" | "openTab"> & {
+type SectionProps = Omit<ComponentProps<typeof DeskCardFrame>, "card" | "active" | "openTab" | "bodyOpensTab"> & {
   taskId: string;
   card: Pick<Widget, "key" | "icon" | "gist" | "figure">;
 };
@@ -1384,43 +1391,37 @@ type SectionProps = Omit<ComponentProps<typeof DeskCardFrame>, "card" | "active"
 function DeskCard({ taskId, ...section }: SectionProps) {
   const opens = opensOf(section.card.key);
   const active = useOverviewTab(taskId, (ref) => ref.kind === opens?.tab && (ref.kind !== "app-group" || ref.group === opens.group));
-  return <DeskCardFrame {...section} active={active} openTab={opens && (() => opens.open(taskId))} />;
+  return <DeskCardFrame {...section} active={active} openTab={opens && (() => opens.open(taskId))} bodyOpensTab={opens?.byBody} />;
 }
 
 /**
- * On a phone a card with a gist stands folded to it: pressed anywhere it unfolds in place to what it lists, and its
- * heading folds it back.
+ * On a phone a card's heading folds and unfolds it in place. One with a gist starts folded to it and, folded, unfolds
+ * pressed anywhere; any other starts open and, as on a computer, stays folded for every task (overview-layout.ts).
  */
 function PhoneSection({ card, label, count, unread, action, onPress, children }: Pick<SectionProps, "card" | "label" | "count" | "action" | "onPress" | "children"> & {
   /** The keys of its unread records, for a card that tells them from the read ones. */
   unread?: readonly string[];
 }) {
-  const [open, setOpen] = useState(false);
-  const { gist } = card;
-  if (!gist) {
-    return (
-      <section data-inbox-widget={card.key} data-motion-ground data-fold-surface="" aria-label={label} tabIndex={-1} className={cn("flex flex-col", GEAR_GIVES_WAY)}>
-        <Caption icon={card.icon} label={label} count={count} action={action} />
-        <PressedBody label={label} onPress={onPress}>{children}</PressedBody>
-      </section>
-    );
-  }
+  const [unfolded, setUnfolded] = useState(false);
+  const { gist } = card, kept = useCardFolded(card.key);
+  const open = gist ? unfolded : !kept;
+  const toggle = () => gist ? setUnfolded(!open) : overviewLayout.set(foldCard(overviewLayout.get(), card.key));
   return (
-    <section data-inbox-widget={card.key} data-motion-ground data-fold-surface="" data-widget-fold={open ? "open" : "folded"} aria-label={label} tabIndex={-1} className="flex flex-col">
+    <section data-inbox-widget={card.key} data-motion-ground data-fold-surface="" data-widget-fold={open ? "open" : "folded"} aria-label={label} tabIndex={-1} className={cn("flex flex-col", GEAR_GIVES_WAY)}>
       <Caption
         icon={card.icon}
         label={label}
         count={count}
-        figure={<GistFigure figure={card.figure} hidden={open} />}
-        fresh={!open && unread?.some((key) => !gist.lines.some(({ item }) => item.key === key))}
-        fold={{ open, toggle: () => setOpen((prev) => !prev) }}
+        figure={gist && <GistFigure figure={card.figure} hidden={open} />}
+        fresh={!open && unread?.some((key) => !gist?.lines.some(({ item }) => item.key === key))}
+        fold={{ open, toggle }}
         action={action}
       />
-      <DisclosureBody open={!open}>
+      {gist && <DisclosureBody open={!open}>
         <GistBody gist={gist} unread={unread} />
-      </DisclosureBody>
+      </DisclosureBody>}
       <DisclosureBody open={open}>
-        <div className="flex flex-col">{children}</div>
+        <PressedBody label={label} onPress={onPress}>{children}</PressedBody>
       </DisclosureBody>
     </section>
   );
@@ -1480,11 +1481,12 @@ function Caption({ icon, label, count, figure, fresh, end, fold, action }: {
  */
 function GistFigure({ figure, hidden }: { figure: Figure | undefined; hidden: boolean }) {
   const { t } = useTranslation("ui");
-  const ok = saidOf(figure, "ok", t), ng = saidOf(figure, "ng", t);
+  const ok = saidOf(figure, "ok", t), ng = saidOf(figure, "ng", t), checking = saidOf(figure, "checking", t);
   if (!ok) return null;
   return (
     <span data-widget-gist-figure aria-hidden={hidden || undefined} className="flex flex-none items-center gap-2 tabular-nums">
       {ng && <span data-widget-ng>{ng}</span>}
+      {checking && <span data-widget-checking>{checking}</span>}
       <span data-widget-caption-count>{ok}</span>
     </span>
   );
@@ -1517,9 +1519,9 @@ function useRecordLine(item: Item, quiet: boolean) {
   let end: ReactNode = null;
   switch (item.kind) {
     case "check":
-      mark = marked(icon(CHECK_MARK[item.item.status], CHECK_TONE[item.item.status]));
+      mark = <CheckMark named look={lookOf(item.item.status, item.item.checking)} square="sm" />;
       name = <CheckName item={item.item} />;
-      end = <CheckFolderTag path={item.item.path} className="max-w-24" />;
+      end = <><RecheckedNg item={item.item} /><CheckFolderTag path={item.item.path} className="max-w-24" /></>;
       break;
     case "deliverable": {
       const ng = needsAttention(item) ? item.item.verdict_summary?.ng : 0;
@@ -1565,25 +1567,30 @@ function GistTaskWord({ task }: { task: LookTask }) {
   return <span className="sr-only">{useTaskLook(task).word} </span>;
 }
 
-/** "OK 2/3", the failed count, and how the checks divide. */
-function CheckFigure({ summary }: { summary: ChecklistSummary }) {
+/** The NG of a check being looked at again: the mark of a check under way stands where its square was. An NG keeps its place from the start, so that its name wraps the same as the check begins and ends. */
+function RecheckedNg({ item }: { item: CheckItem }) {
+  const { t } = useTranslation("reader");
+  return item.status === "ng" ? <Tag tone="ng-tint" className={item.checking ? undefined : "invisible"}>{t("turns.checklist.status.ng")}</Tag> : null;
+}
+
+/** "OK 2/3", how many failed and are being checked, and how the checks divide. */
+function CheckFigure({ checklist }: { checklist: TaskChecklistView }) {
   const { t } = useTranslation(["ui", "reader"]);
-  const total = countChecks(summary);
+  const counts = countLooks(checklist.groups.flatMap(({ items }) => items)), total = countChecks(checklist.summary);
   return (
     <div data-widget-check-figure>
       <div className="flex items-baseline gap-1">
         <span data-widget-meta>{t("reader:turns.checklist.status.ok")}</span>
         <span data-widget-big className="tabular-nums">
-          {summary.ok}
+          {counts.ok}
           <span data-widget-total>/{total}</span>
         </span>
-        {summary.ng > 0 && (
-          <span data-widget-ng className="ms-auto tabular-nums">
-            {t("inbox.right.ng", { n: summary.ng })}
-          </span>
-        )}
+        <span className="ms-auto flex gap-2 tabular-nums">
+          {counts.ng > 0 && <span data-widget-ng>{t("inbox.right.ng", { n: counts.ng })}</span>}
+          {counts.checking > 0 && <span data-widget-checking>{t("reader:turns.checklist.checking", { n: counts.checking })}</span>}
+        </span>
       </div>
-      <ShareBar data-widget-share parts={checkShares(summary)} />
+      <ShareBar data-widget-share parts={checkShares(counts)} />
     </div>
   );
 }
@@ -1734,14 +1741,11 @@ function CheckRow({
         onClick={onOpen}
         className="flex min-w-0 cursor-pointer items-start gap-2 text-left"
       >
-        {item.status === "ok" || item.status === "ng" ? (
-          <span className={FIRST_LINE_MARK}><VerdictSquare kind={item.status} /></span>
-        ) : (
-          <span className={FIRST_LINE_MARK}><Icon name={CHECK_MARK[item.status]} className={CHECK_TONE[item.status]} /></span>
-        )}
+        <span className={FIRST_LINE_MARK}><CheckMark named look={lookOf(item.status, item.checking)} /></span>
         <span className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="flex min-w-0 items-start gap-1">
             <span data-widget-row-title className={cn("min-w-0 flex-1 line-clamp-2 wrap-anywhere", readInk(fresh || active))}>{fresh && <UnreadWord />}<CheckName item={item} /></span>
+            <RecheckedNg item={item} />
           </span>
           {(item.path || trail || subjectLabel) && (
             <span data-widget-meta className="flex min-w-0 items-center gap-1 tabular-nums">

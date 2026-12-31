@@ -1,6 +1,6 @@
 import type * as React from "react";
 import { Dialog, DialogBody, DialogContent, DialogHeading } from "@/components/ui/dialog";
-import { useDialogBack, useDialogStore } from "@/state/dialog-store";
+import { useDialogStore } from "@/state/dialog-store";
 
 /**
  * The frame for diagnostics: the one modal
@@ -18,12 +18,11 @@ export function PanelDialog({
   children: React.ReactNode;
 }) {
   const close = useDialogStore((state) => state.close);
-  const back = useDialogBack();
   return (
     <Dialog open onOpenChange={(open) => !open && close()}>
       {/* Without a description, Radix is told so explicitly rather than pointed at nothing. */}
       <DialogContent {...(description ? {} : { "aria-describedby": undefined })}>
-        <DialogHeading title={title} description={description} back={back} />
+        <DialogHeading title={title} description={description} />
         <DialogBody>{children}</DialogBody>
       </DialogContent>
     </Dialog>

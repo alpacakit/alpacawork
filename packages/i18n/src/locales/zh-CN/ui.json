@@ -11,8 +11,8 @@
   "clearSearch": "清除搜索",
   "coordinatorCard": {
     "ai": {
-      "label": "协调员 AI：{{ai}}。",
-      "none": "未设置协调员 AI，无法发送。",
+      "label": "协调员：{{ai}}。",
+      "none": "未设置协调员的模型，无法发送。",
       "settings": "打开 AI 设置",
       "setUp": "设置 AI"
     },
@@ -51,7 +51,7 @@
       "waiting": "下一次回复后显示"
     },
     "conversationChanged": "对话已切换",
-    "coordinatorAiChanged": "未发送：协调员 AI 已变更。请确认技能后重新发送。",
+    "coordinatorAiChanged": "未发送：协调员的模型已变更。请确认技能后重新发送。",
     "copyAnswer": "复制回复",
     "deliveryRefused": "智能体未能接收这条消息，消息仍在排队。",
     "done": "完成任务",
@@ -89,12 +89,12 @@
     "filesExpired_other": "{{count}} 个文件已删除",
     "fold": "关闭对话",
     "foldExchange": "收起 {{time}} 的这轮对话",
-    "foldHint": "关闭对话（Esc）",
     "goToReply": "前往原回复",
     "handoff": {
       "changed": "已更新 {{task}}",
       "created": "已创建 {{task}}",
       "none": "未向任务发出指示",
+      "occurrence": "第 {{number}} 次",
       "openHistory": "打开变更历史",
       "openSettings": "打开设置",
       "openTask": "打开任务",
@@ -102,10 +102,10 @@
       "refused": "{{task}} 未接受这条指示",
       "resend": "请重新发送",
       "open": "打开",
-      "request": "已向 {{task}} 发送请求",
+      "request": "已向 {{task}} 发送委托",
       "answer": "已向 {{task}} 发送回答",
       "target": "对象",
-      "schedule": "执行时间",
+      "schedule": "运行时间",
       "count_other": "{{count}} 条"
     },
     "height": "卡片高度",
@@ -123,9 +123,6 @@
     "notReached": "检查时无法连接服务器",
     "open": "打开协调员",
     "openExchange": "展开 {{time}} 的这轮对话",
-    "popOut": "在独立窗口中打开",
-    "popOutFailed": "无法打开独立窗口",
-    "popOutHint": "在独立窗口中打开（始终显示在其他应用上方）",
     "posting": "正在发送…",
     "queuedLocally": "排队中",
     "readerConfirmed": "已发送给“{{tasks}}”。",
@@ -161,8 +158,8 @@
         "context": "用量超过了设定值",
         "contextPercent": "用量超过了 {{percent}}%",
         "contextTokens": "用量超过了 {{tokens}} 令牌",
-        "fallback": "切换到了备用 AI",
-        "recovered": "回到了主 AI",
+        "fallback": "切换到了下一个 AI",
+        "recovered": "回到了第 1 个 AI",
         "unresumable": "无法继续之前的对话"
       },
       "unknown": "无法确认协调员是否已重置。"
@@ -182,13 +179,13 @@
     "sentDuringWork": "工作期间发送",
     "serverRefused": "被服务器拒绝",
     "settingResult": {
-      "ai": "已更改 AI 设置",
+      "ai": "已更改智能体设置",
       "behavior": "已更改行为设置",
       "exclusions": "已更改变更历史设置",
       "general": "已更改通用设置",
       "notifications": "已更改通知设置",
       "snippets": "已更新快捷短语",
-      "models": "已更改模型设置",
+      "models": "已更改模型分配",
       "approval": "已更改“{{setting}}”设置"
     },
     "sheetHint": "拖动可调整高度\n上滑全屏，下滑关闭",
@@ -228,7 +225,6 @@
     "viewImage": "放大查看 {{name}}",
     "waitingCount_other": "{{count}} 条待发送",
     "waitingMessages": "待发送的消息",
-    "window": "协调员 — alpacawork",
     "withdraw": "撤回",
     "withdrawFailed": "无法撤回消息。",
     "withdrawing": "正在撤回…",
@@ -340,7 +336,7 @@
     "openProject": "在列表中查看",
     "openTask": "打开",
     "placeholder": "工作委托或设置修改，都在这里提出",
-    "placeholderAutomation": "输入对 {{id}} 的修改或提问（例如：将执行时间改到 8:30）",
+    "placeholderAutomation": "输入对 {{id}} 的修改或提问（例如：将运行时间改到 8:30）",
     "placeholderAutomations": "说明要创建或修改的自动化（例如：创建一个每天早上 9 点汇总待验收任务的自动化）",
     "placeholderResult": "安排后续工作或提问",
     "resultOf": "{{time}} 的结果",
@@ -561,7 +557,8 @@
         "task": "任务"
       },
       "wholeApp": "整个应用",
-      "opened": "已打开的标签页"
+      "opened": "已打开的标签页",
+      "others": "其他标签页"
     },
     "page": {
       "stats": "统计",
@@ -598,7 +595,9 @@
         "done": "前置"
       },
       "moved": "{{name}}已移到第 {{place}} 位",
-      "choose": "添加或移除栏目",
+      "choose": "选择栏目和顺序",
+      "move": "移动{{name}}",
+      "resetOrder": "恢复初始顺序",
       "open": "打开{{name}}",
       "setUp": "设置",
       "guide": {
@@ -616,7 +615,6 @@
         "builtinGroup": "决定 AI 行为的设置的更改。\n今天有更改时，会列在这里。",
         "group": "本组所选内容的更改。\n今天有更改时，会列在这里。"
       },
-      "orderHint": "拖动栏目标题可调整顺序。",
       "contextOf": "目标与背景"
     },
     "side": "概览",

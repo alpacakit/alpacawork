@@ -1,11 +1,12 @@
 import { isMap, isNode, isScalar, isSeq, parseDocument, type Document, type Pair, type YAMLMap } from 'yaml';
-import { AGENT_ADAPTERS, LAUNCH_MODES, type BuiltinAdapterId, type LaunchMode } from '@alpacawork/contract/agent-adapters';
+import { AGENT_ADAPTERS, LAUNCH_MODES, defaultParamKeys, type BuiltinAdapterId, type LaunchMode } from '@alpacawork/contract/agent-adapters';
 import { agentSettingsSchema, agentSettingSchemaFor, agentSettingShapeSchema, agentSettingOverrides,
-  compileAgentSetting, followsModelList, parseParamValues, resolveAgentSetting, sameSettingValues, settingAdapter, type ResolvedAgentSetting,
+  compileAgentSetting, followsModelList, offersParamValue, parseParamValues, resolveAgentSetting, sameSettingValues, settingAdapter, type ResolvedAgentSetting,
   type WrittenAgentSetting } from '@alpacawork/contract/agent-settings';
 import { completeOptionReferences, missingOptionParams, parseLaunchOptions, optionReferences, InvalidLaunchOptions } from '@alpacawork/contract/launch-options';
 import { duplicateListedAgent, selectionOffer, type SelectionOffer } from '@alpacawork/contract/agent-selection';
 import { modelListFor, type AgentModelLists } from '@alpacawork/contract';
+import { isParamName } from '@alpacawork/contract/agent-variables';
 import { hashKey } from '@tanstack/react-query';
 import { ZodError } from 'zod';
 import { agentDraftIssueDependsOnUnreadableParam } from './agent-settings-issues';
@@ -49,9 +50,9 @@ export function newAgentDraft(name: string, adapter: BuiltinAdapterId, id: strin
 export const draftAdapter = (agent: AgentDraft) => settingAdapter(agent.name, agent);
 export function draftModelList(agent: AgentDraft, adapter = draftAdapter(agent)) {
   if (!adapter) return undefined;
-  // A new draft or the setup screen has no saved profile in a settings response yet.
-  if (agent.originalName && agent.modelLists) return agent.modelLists[agent.originalName];
-  return modelListFor({}, agent.name, adapter);
+  // The settings response lists only the saved agents that follow a list: a new draft, the setup screen, and an agent
+  // just put back to following start from the bundled one.
+  return (agent.originalName && agent.modelLists?.[agent.originalName]) || modelListFor({}, agent.name, adapter);
 }
 export function isCustomAgent(agent: AgentDraft, adapter = draftAdapter(agent)): boolean {
   return !!(adapter && AGENT_ADAPTERS[adapter].modelDiscovery && !agent.listed);
@@ -68,6 +69,28 @@ function defaultDraftParam(agent: AgentDraft, key: string): readonly string[] | 
 }
 export function isDefaultParam(agent: AgentDraft, key: string): boolean {
   return defaultDraftParam(agent, key) !== undefined;
+}
+/** The one row of an agent that lists its models by hand; every place that adds that row gives it this id. */
+const modelRowId = (agent: AgentDraft) => `${agent.id}-param-model`;
+/** The row that holds a hand-kept list of models. A row still being named `model` by hand is not it yet. */
+export function modelParam(agent: AgentDraft): ParamRowDraft | undefined {
+  return agent.listed ? undefined : agent.params.find(row => row.id === modelRowId(agent) && row.key === 'model');
+}
+/** The names in a comma-separated list as far as it reads; `parseParamValues` is what refuses one that a save cannot write. */
+export const modelNames = (values: string) => values.split(',').map(value => value.trim()).filter(Boolean);
+/** Writes the hand-kept list. A model taken off it takes along what was set for it, which nothing could show or clear. */
+export function editModelList(agent: AgentDraft, names: string[]): AgentDraft {
+  // `-` (no model named) is written first, wherever it was added.
+  const row = modelParam(agent), values = [...names.filter(name => name === '-'), ...names.filter(name => name !== '-')].join(', ');
+  const gone = row ? modelNames(row.values).filter(name => !names.includes(name)) : [];
+  const kept = <T,>(of: Record<string, T> | undefined) => {
+    const left = Object.entries(of ?? {}).filter(([name]) => !gone.includes(name));
+    return left.length ? Object.fromEntries(left) : undefined;
+  };
+  return { ...agent, models: kept(agent.models), context: kept(agent.context), without: kept(agent.without),
+    initialModel: agent.initialModel && gone.includes(agent.initialModel) ? undefined : agent.initialModel,
+    params: row ? agent.params.map(was => was === row ? editDraftParam(row, { values }) : was)
+      : [...agent.params, { id: modelRowId(agent), key: 'model', values }] };
 }
 /** Whether the row follows the adapter's default, so an update that changes the default changes it too. */
 export function followsDefaultParam(agent: AgentDraft, row: ParamRowDraft): boolean {
@@ -97,9 +120,40 @@ function compileDraftAgent(agent: AgentDraft) {
   const read = agentSettingSchemaFor(agent.name).safeParse(settingInput(agent).input);
   return read.success ? compileAgentSetting(agent.name, read.data, draftModelList(agent)) : null;
 }
+/** A draft is replaced, never changed, by an edit, so what it offers is read from its settings once, however many rows ask. */
+const offersByDraft = new WeakMap<AgentDraft, SelectionOffer | null>();
 export function agentOffer(agent: AgentDraft): SelectionOffer | null {
-  const compiled = compileDraftAgent(agent);
-  return compiled && selectionOffer(compiled);
+  let offer = offersByDraft.get(agent);
+  if (offer === undefined) {
+    const compiled = compileDraftAgent(agent);
+    offer = compiled && selectionOffer(compiled);
+    offersByDraft.set(agent, offer);
+  }
+  return offer;
+}
+/**
+ * The offer to show while the agent's settings do not all read, so an error in one field takes none of its models off
+ * the screen: read without what the models do not depend on, with only the rows and values that read, then with the launch
+ * options and the exceptions left out in turn. A save never goes by it.
+ */
+export function readableOffer(agent: AgentDraft): SelectionOffer | null {
+  const { env: _env, command: _command, context: _context, ...read } = agent;
+  const readable: AgentDraft = { ...read, params: read.params.filter(row => isParamName(row.key)).map(row => {
+    const values = [...new Set(modelNames(row.values))];
+    return { ...row, values: [...values.filter(value => value === '-'), ...values.filter(value => value !== '-')].join(', ') };
+  }) };
+  return agentOffer(agent) ?? agentOffer(readable) ?? agentOffer({ ...readable, options: undefined })
+    ?? agentOffer({ ...readable, options: undefined, without: undefined });
+}
+/**
+ * Puts an agent kept by hand back to following its list: what was picked among the hand-kept values goes with them, and
+ * so do edited launch options that pass a value of the person's own, which a followed list has no place for.
+ */
+export function followModelList(agent: AgentDraft): AgentDraft {
+  const followed: AgentDraft = { ...agent, listed: true, params: [], without: undefined, models: undefined, initialModel: undefined };
+  const adapter = draftAdapter(agent), known: ReadonlySet<string> = new Set(adapter ? defaultParamKeys(adapter) : []);
+  return agent.options && completeOptionReferences(agent.options.start, agent.options.resume).some(key => isParamName(key) && !known.has(key))
+    ? resetDraftOptions(followed) : followed;
 }
 export function duplicateAgentDraft(agent: AgentDraft, name: string, id: string): AgentDraft | null {
   const compiled = compileDraftAgent(agent);
@@ -128,7 +182,7 @@ export function updateDraftOptions(agent: AgentDraft, options: AgentOptionsDraft
   const additions = missingOptionParams(params, options.start, options.resume);
   const ids = new Set(agent.params.map(row => row.id));
   return { ...agent, options, params: [...agent.params, ...additions.map(key => {
-    let id = `${agent.id}-auto-${key}`;
+    let id = key === 'model' ? modelRowId(agent) : `${agent.id}-auto-${key}`;
     while (ids.has(id)) id += '-';
     ids.add(id);
     return { id, key, values: '' };
@@ -187,6 +241,19 @@ export function readAgentsDraft(source: string, root?: 'agents', modelLists?: Ag
   return { ok: true, value: { source, agents, ...(root ? { root } : {}) } };
 }
 
+/**
+ * What was picked for the models, less any value the hand-kept rows no longer offer: taking a value off a row takes it
+ * out of every model that had picked it. The draft itself keeps the pick, so putting the value back brings it back.
+ */
+function offeredPicks(agent: AgentDraft, params: Readonly<Record<string, string[]>>): Pick<AgentDraft, 'initialModel' | 'models'> {
+  if (agent.listed) return { initialModel: agent.initialModel, models: agent.models };
+  const offers = (key: string, value: string | null) => offersParamValue(Object.hasOwn(params, key) ? params[key] : undefined, value);
+  const values = new Set(Object.entries(params).flatMap(([key, values]) => key === 'model' ? [] : values));
+  return { initialModel: agent.initialModel !== undefined && offers('model', agent.initialModel) ? agent.initialModel : undefined,
+    models: agent.models && Object.fromEntries(Object.entries(agent.models).flatMap(([model, choices]) =>
+      model !== '-' && !offers('model', model) ? [] : [[model, Object.fromEntries(Object.entries(choices).flatMap(([key, value]) =>
+        key === 'off' ? [[key, choices.off!.filter(off => values.has(off))]] : key === 'use' || offers(key, value as string | null) ? [[key, value]] : []))]])) };
+}
 /** One agent's setting as its draft writes it, and the issues of its rows that do not read (their values left empty). */
 function settingInput(agent: AgentDraft) {
   const issues: AgentDraftIssue[] = [];
@@ -206,12 +273,12 @@ function settingInput(agent: AgentDraft) {
         ...(typeof issue.path[0] === 'number' ? { index: issue.path[0] } : {}) }));
     }
   }
+  const { initialModel, models } = offeredPicks(agent, Object.fromEntries(params));
   const input = { ...(agent.adapter === undefined ? {} : { adapter: agent.adapter }),
     ...(agent.enabled === undefined ? {} : { enabled: agent.enabled }),
     ...(agent.command === undefined ? {} : { command: agent.command }),
     ...((!agent.listed) ? { params: Object.fromEntries(params) } : {}),
-    ...(agent.initialModel === undefined ? {} : { initialModel: agent.initialModel }),
-    ...(agent.models === undefined ? {} : { models: agent.models }),
+    ...(initialModel === undefined ? {} : { initialModel }), ...(models === undefined ? {} : { models }),
     ...(agent.pricing === undefined ? {} : { pricing: agent.pricing }),
     ...(agent.env === undefined ? {} : { env: agent.env }), ...(agent.without === undefined ? {} : { without: agent.without }),
     ...(agent.context === undefined || !Object.keys(agent.context).length ? {} : { context: agent.context }),
@@ -229,7 +296,7 @@ function modelChoices(models: AgentDraft['models']) {
 function writtenSetting(agent: AgentDraft): unknown {
   const { input, issues } = settingInput(agent), adapter = draftAdapter(agent);
   const read = !issues.length && adapter ? agentSettingSchemaFor(agent.name).safeParse(input) : undefined;
-  return read?.success ? { ...agentSettingOverrides(adapter!, read.data), models: modelChoices(agent.models) } : [input, agent.params.map(row => [row.key, row.values])];
+  return read?.success ? { ...agentSettingOverrides(adapter!, read.data), models: modelChoices(input.models) } : [input, agent.params.map(row => [row.key, row.values])];
 }
 /** The agents a draft adds, changes or removes, by name: those a save would write differently, so an edit undone by hand counts for nothing. */
 export function changedAgents(before: DraftResult<AgentsDraft>, now: DraftResult<AgentsDraft>): string[] {

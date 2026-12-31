@@ -1,5 +1,5 @@
 import type { ViewerPosition } from "@/state/history-step";
-import { carriedTab, fixedKinds, isFixedKind, isSharedTab, kinds, nextTabId, tabId, takeOverTabs, type Column, type FaceDeskKind, type FixedKind, type Slot, type TabRef } from "./tab-kinds";
+import { carriedTab, fixedKinds, isFixedKind, isSharedTab, kinds, nextTabId, tabId, takeOverTabs, wayOf, type Column, type FaceDeskKind, type FixedKind, type Slot, type TabRef } from "./tab-kinds";
 
 export const columns = ["center", "right"] as const;
 export const slots = ["center.top", "center.bottom", "right.top", "right.bottom"] as const;
@@ -7,6 +7,8 @@ export const topOf = (column: Column): Slot => `${column}.top`;
 export const columnOf = (slot: Slot): Column => slot.startsWith("center.") ? "center" : "right";
 export const opposite = (column: Column): Column => column === "center" ? "right" : "center";
 export const fixedSlot = (layout: DeskLayout, kind: FixedKind): Slot => layout.home[kind];
+/** Where the desk's own content stands, and what is opened from outside its panes. */
+export const mainSlot = ({ home, fixedOrder: [first] }: DeskLayout): Slot => first ? home[first] : "center.top";
 
 export type DeskLayout = {
   /** Where each tab that never closes stays. Opened items have no place of their own; `placeFor` picks it. */
@@ -26,6 +28,8 @@ const layoutFor = (fixedOrder: FixedKind[], itemLimit: number): DeskArrangement 
 });
 export const defaultLayout = () => layoutFor(["history"], 3);
 export const defaultAnalysisLayout = () => layoutFor(["analysis"], 4);
+/** The desk with no tab of its own: it goes with its last one. */
+export const defaultSettingsLayout = () => layoutFor([], 4);
 export const defaultResourceLayout = (face: Exclude<FaceDeskKind, "analysis">) => layoutFor([face], 4);
 
 export type Entry = {
@@ -212,16 +216,17 @@ export function drawnDesk(layout: DeskArrangement, tabs: TaskTabs, oneColumn: bo
 }
 
 /**
- * `from` is the slot whose content was pressed; `at` is the slot the person asked for. `newColumn`: a column that had
- * nothing in it may appear.
+ * `from` is the slot whose content was pressed; `at` is a slot already settled: the one the person chose, as the add menu
+ * of a pane does, or where what they read stands. `newColumn`: a column that had nothing in it may appear.
  */
 type DeskDestination = { from?: Slot; at?: Slot; oneColumn?: boolean; newColumn?: boolean };
 
 /**
- * Where a tab opens, the same for every kind: no column is split, and what was pressed stays in view where another
- * pane can take the tab. A pane on screen that holds only opened items comes first, so History stays too; without one it
- * is the column beside, which appears if it had nothing in it and there is room for it (`newColumn`), else the pane that
- * was pressed. Where one column is drawn, a pane drawn apart from what was pressed goes first. An open tab comes forward where it is, unless it is behind what was pressed.
+ * Where a tab opens: the one place that decides it, by the way its kind opens (`wayOf`). No column is split.
+ * `here` takes the pane that was pressed, or History's from outside the panes. `beside` goes to the right of what was
+ * pressed, never to its left, into a pane of opened items first; the column appears if it had nothing in it and there is
+ * room for it (`newColumn`). With nothing to the right it opens over what was pressed. Where one column is drawn, a pane
+ * drawn apart from what was pressed goes first. An open tab comes forward where it is, unless it is behind what was pressed.
  */
 export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, options: DeskDestination): Slot {
   const { from, at, oneColumn = false, newColumn = true } = options;
@@ -231,16 +236,19 @@ export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, option
   const existing = task.open.find((tab) => tab.id === id);
   if (existing && (at || existing.at !== from || shownAt(layout, task, from)?.id === id)) return existing.at;
   if (at) return at;
-  const source = from ?? fixedSlot(layout, layout.fixedOrder[0]!);
+  const source = from ?? mainSlot(layout);
+  if (wayOf(ref.kind) === "here") return source;
   const visible = visibleSlots(layout, task);
   const reachable = columns.flatMap((column) => {
     const panes = visible.filter((slot) => columnOf(slot) === column);
     return panes.length || !newColumn ? panes : [topOf(column)];
   });
   const covers = (slot: Slot) => drawnAt(slot, oneColumn) === drawnAt(source, oneColumn);
+  // One column has no left: only a pane drawn over the same place counts there.
+  const leftOfPressed = (slot: Slot) => !!from && columnOf(from) === "right" && columnOf(slot) === "center" && (!oneColumn || covers(slot));
   const held = new Set(layout.fixedOrder.map((kind) => fixedSlot(layout, kind)));
   const lastItem = (slot: Slot) => maxLastUsed(task.open.filter((tab) => tab.at === slot && !isFixedKind(tab.ref.kind)));
-  const [best] = reachable.filter((slot) => slot !== source).sort((a, b) =>
+  const [best] = reachable.filter((slot) => slot !== source && !leftOfPressed(slot)).sort((a, b) =>
     Number(covers(a)) - Number(covers(b))
     || Number(held.has(a)) - Number(held.has(b))
     || Number(columnOf(a) === columnOf(source)) - Number(columnOf(b) === columnOf(source))
@@ -334,9 +342,9 @@ export function closeTab(layout: DeskArrangement, tasks: DeskChange["tasks"], ta
  * The next task's tabs. The shared ones are open as they are for the task before, in the same slots; the items are the
  * next task's own. A slot goes on showing its shared tab, or, from an item, the tab that item was opened from.
  */
-export function switchTask(layout: DeskArrangement, before: TaskTabs, next: TaskTabs, project: string | null = null): TaskTabs {
+export function switchTask(layout: DeskArrangement, before: TaskTabs, next: TaskTabs): TaskTabs {
   const open = takeOverTabs(before.open, next.open, tab => tab.ref, ({ id, ref, at, lastUsed }, own): Entry =>
-    ({ ...own, id, at, lastUsed, ref: carriedTab(ref, own?.ref, project) }));
+    ({ ...own, id, at, lastUsed, ref: carriedTab(ref, own?.ref) }));
   const tabs = { ...next, open };
   const shown = { ...next.shown };
   for (const at of slots) {
@@ -438,6 +446,20 @@ export function moveTab(layout: DeskArrangement, tasks: Record<string, TaskTabs>
     ? remapColumn(layout, tasks, column, plan.occupied, plan.remainder, plan.ratio, task)
     : { layout: { ...layout, split: { ...layout.split, [column]: plan.ratio } }, tasks };
   return moveToSlot(split.layout, split.tasks, task, id, { at: plan.at }, false);
+}
+
+/** Where a tab goes in the other column: the pane that stands there, else its first row. */
+export function targetBeside(layout: DeskLayout, task: TaskTabs, tab: Entry): TabBarTarget {
+  const other = opposite(columnOf(tab.at));
+  return { at: visibleSlots(layout, task).find((at) => columnOf(at) === other) ?? topOf(other) };
+}
+
+/** What a tab does to the rows of its column: puts the two together, else takes the lower one. None where it cannot. */
+export function targetInRows(layout: DeskArrangement, task: TaskTabs, tab: Entry): MoveTarget | undefined {
+  const column = columnOf(tab.at);
+  if (visibleSlots(layout, task).filter((at) => columnOf(at) === column).length === 2) return { column, merge: true };
+  const lower: SplitTarget = { column, split: "bottom" };
+  return planSplit(layout, task, tab.id, lower) && lower;
 }
 
 /** Within the pane it is drawn in, a tab changes its order and keeps its slot. */

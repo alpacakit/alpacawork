@@ -18,7 +18,7 @@ export function DeleteAutomationDialog({ automation, onOpenChange, onDelete, pen
 }) {
   const { t } = useTranslation("automations");
   const [reason, setReason] = useState("");
-  return <Dialog open onOpenChange={onOpenChange}>
+  return <Dialog open sending={pending} onOpenChange={onOpenChange}>
     <DialogContent data-automation-delete-confirm>
       <DialogHeading title={<span className="[word-break:auto-phrase]">{t("deleteDialog.title", { id: automation.id, name: automation.name })}</span>} />
       <DialogBody>

@@ -6,8 +6,8 @@
     "none": "无",
     "problem": {
       "invalid_value": "之前的 {{row}}（{{previous}}）已不再提供。请重新选择",
-      "no_models": "此 AI 没有已启用的模型。请在“设置 → AI”中启用模型",
-      "required_option": "{{row}} 为必填项，但没有可选值。请在“设置 → AI”中设置可选值",
+      "no_models": "此智能体没有已启用的模型。请在“设置 → 智能体”中启用模型",
+      "required_option": "{{row}} 为必填项，但没有可选值。请在“设置 → 智能体”中设置可选值",
       "null_required": "{{row}} 不能再设为“无”。请选择一个值",
       "removed": "{{row}}（之前为 {{previous}}）已从设置中移除，因此无法继续此对话。{{next}}",
       "unused": "启动选项已不再使用 {{row}}（之前为 {{previous}}），因此无法继续此对话。{{next}}"
@@ -60,8 +60,7 @@
     "note": "任务的 ID、文件夹和运行都会保留；正在进行的工作不会停止，今后的报告会发给新的父任务",
     "parent": "新的父任务",
     "refused": "未移动：任务已在别处更改（父任务当时：{{opened}}，现在：{{current}}）。你的选择已保留。",
-    "submit": "移动",
-    "top": "顶层（无父任务）"
+    "submit": "移动"
   },
   "projectColor": {
     "code": "颜色代码",
@@ -96,7 +95,7 @@
     "legend": "此任务的负责人",
     "model": "模型",
     "newPerson": "新智能体",
-    "noProfiles": "没有已启用的 AI。请安装并登录一个 AI，然后在“设置 → AI”中启用",
+    "noProfiles": "没有已启用的智能体。请安装并登录一个智能体，然后在“设置 → 智能体”中启用",
     "promote": "由 {{name}} 接手",
     "replaceNote": "{{name}} 不再是负责人，会保留在历史中，但不会成为成员",
     "taskUnavailable": "此任务已不可用。此表单已关闭。",

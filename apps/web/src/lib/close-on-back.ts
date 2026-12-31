@@ -1,6 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useNarrow } from "@/state/view-store";
-import { onPersonMove } from "./history";
+import { onPersonMove, stayOnStep } from "./history";
 
 /**
  * What is open for a moment only (a menu, a dialog, the coordinator's card, a picture shown from a draft) is not in the
@@ -19,4 +19,12 @@ export function useCloseOnBack(open: boolean, close: () => void) {
 /** On a phone, what is open for a moment closes with Back; on a wide screen Back leaves it open. */
 export function useCloseOnPhoneBack(open: boolean, close: () => void) {
   useCloseOnBack(useNarrow() && open, close);
+}
+
+/**
+ * While what was confirmed in something with a Cancel is being sent, or waits for a connection being opened to be, a
+ * person's Back stays too: taking its screen away would look like calling it off, with nowhere left to say how it went.
+ */
+export function useStayWhileSending(sending: boolean) {
+  useLayoutEffect(() => sending ? stayOnStep() : undefined, [sending]);
 }

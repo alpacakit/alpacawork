@@ -1,7 +1,7 @@
 import { useContext } from "react";
-import { viewStepped, type AutomationView } from "@/features/automations/place";
+import { sameView, type AutomationView } from "@/features/automations/place";
 import { automationViewOf } from "@/domain/viewer-target";
-import { changeDeskTab, DeskTabsContext } from "./desk-tabs";
+import { changeDeskTab, deskModel, DeskTabsContext } from "./desk-tabs";
 import { changePhoneTab } from "./phone-tabs";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
 import { tabFromView, type TabRef } from "./tab-kinds";
@@ -11,13 +11,19 @@ export function useAutomationTab(task: string, tab: TabRef<"automation">, inPane
   const desk = useContext(DeskTabsContext);
   const view = automationViewOf(tab);
   const show = (next: AutomationView) => {
-    const { runs, run, runChanges, change } = next, changes = { pane: next.pane, runs, run, runChanges, change };
+    const change = { pane: next.pane, run: next.run };
     // A page over the results is a step to go back from; another pane is not, as in the reader's window.
-    const write = viewStepped({ ...view, pane: next.pane }, next) ? "step" : "over";
-    if (inPanel) changePhoneTab(task, tab, changes, write);
-    else if (desk) changeDeskTab(desk, tab, changes, write);
+    const write = sameView({ ...view, pane: next.pane }, next) ? "over" : "step";
+    if (inPanel) changePhoneTab(task, tab, change, write);
+    else if (desk) changeDeskTab(desk, tab, change, write);
   };
   return { view, show };
+}
+
+/** Whether the automations' own tab stands open on the desk this is drawn in, in view or covered; never in a phone's panel. */
+export function useAutomationListOpen(): boolean {
+  const desk = useContext(DeskTabsContext);
+  return deskModel(desk).store(state => !!desk && !!state.tasks[desk]?.open.some(tab => tab.ref.kind === "automation-list"));
 }
 
 /** The automation being read, in the reader's window or in the tab in front beside a task: the lists mark its row. */

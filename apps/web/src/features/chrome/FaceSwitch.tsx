@@ -8,7 +8,7 @@ import { analysisViewSurface } from "@/features/analysis/lazy";
 import { openAnalysis } from "@/features/analysis/open";
 import { analysisSurfaces } from "@/features/analysis/place";
 import { changeHistoryFaceSurface } from "@/features/change-history/lazy";
-import { openChangeHistory, returnToChangeList } from "@/features/change-history/open";
+import { openChangeHistory } from "@/features/change-history/open";
 import { returnToTasks } from "@/features/inbox/task-face";
 
 /**
@@ -32,13 +32,12 @@ export function FaceSwitch({ className, onChose }: { className?: string; onChose
     // Analysis pressed while something is open over it (a list, the card, a tab beside it, a task): they close as × closes them.
     else if (face === "analysis" && (analysisSurfaces(analysis).length || beside || currentReader().address)) closeAnalysisLayer(0);
     else if (beside) closeBeside();
-    else if (changes) returnToChangeList();
     onChose?.();
   };
   // On a phone the faces sit closer, so they stay whole beside the name in a longer language too.
   const item = cn(TAB, "focus-inset aria-[current=true]:font-semibold aria-[current=true]:text-ink narrow:px-1.5");
   return <div role="group" aria-label={t("face.label")} className={cn("relative flex max-w-full min-w-0 flex-none items-center gap-0.5 overflow-x-auto [scrollbar-width:none]", className)}>
-    <TabMarker place current='[aria-current="true"]' />
+    <TabMarker current='[aria-current="true"]' />
     <button type="button" data-face="use" aria-current={face === "use" ? "true" : undefined} onClick={() => press("use")}
       className={item}><TabLabel>{t("face.use")}</TabLabel></button>
     <button type="button" data-face="analysis" aria-current={face === "analysis" ? "true" : undefined} {...preloadOnIntent(analysisViewSurface)} onClick={() => press("analysis")}

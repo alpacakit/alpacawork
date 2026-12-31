@@ -134,13 +134,42 @@ test('a move stays within its project, below a parent with a responsible, and re
     tasks: [{ title: 'Other' }] })).tasks[0];
   await assert.rejects(move(moving, other.id), { code: 'invalid_input' }, 'not out of its project');
   await assert.rejects(move(moving, null), { code: 'invalid_input' }, 'a task keeps a parent');
-  await assert.rejects(move(f.project, 'P1'), { code: 'invalid_input' }, 'a project does not move');
   const lone = await f.plan('Lone');
   await assert.rejects(move(moving, lone), { code: 'responsible_missing', detail: { tasks: [lone] } });
   await assert.rejects(move(second.id, moving), /cycle/);
   await assert.rejects(f.commands.move({ id: moving, parentId: first.id, expectedTaskHash: before.hash }), /changed/);
   await f.commands.lifecycle({ id: lone, action: 'archive', expectedTaskHash: (await f.get(lone)).hash });
   await assert.rejects(move(moving, lone), /not active/);
+});
+
+test('a project moves under another project or to the top with everything below it; a task, itself, one below it and an archived project are refused', async t => {
+  const f = await taskFlow(t);
+  const project = async (title: string, parentId: string | null) => (await f.commands.create({ kind: 'project', color: '#39659b', parentId,
+    userRequested: null, tasks: [{ title }] })).tasks[0].id;
+  const move = async (id: string, parentId: string | null) =>
+    (await f.commands.move({ id, parentId, expectedTaskHash: (await f.get(id)).hash })).task;
+  const group = await project('Group', null), inner = await project('Inner', f.project), work = await f.plan('Work');
+  const before = await f.get(f.project);
+
+  const moved = await move(f.project, group);
+  assert.deepEqual([moved.id, moved.path, moved.parentId], [f.project, before.path, group]);
+  const record = (await f.get(f.project)).meta.log.at(-1);
+  assert.deepEqual([record?.kind, record?.actor, record?.formerAncestors], ['moved', human, ['P1']]);
+  assert.deepEqual([(await f.get(inner)).meta.parentId, (await f.get(work)).meta.parentId], [f.project, f.project]);
+
+  await assert.rejects(move(f.project, work), /A project's parent is a project/);
+  await assert.rejects(move(f.project, f.project), /cannot parent itself/);
+  await assert.rejects(move(f.project, inner), /cycle/);
+  await assert.rejects(f.commands.move({ id: f.project, parentId: null, expectedTaskHash: before.hash }), /changed/);
+  const closed = await project('Closed', null);
+  await f.commands.lifecycle({ id: closed, action: 'archive', expectedTaskHash: (await f.get(closed)).hash });
+  await assert.rejects(move(f.project, closed), /is archived; choose another parent/);
+
+  assert.equal((await move(f.project, null)).parentId, null);
+  assert.deepEqual((await f.get(f.project)).meta.log.at(-1)?.formerAncestors, [group]);
+  const top = await f.get(f.project);
+  assert.equal((await move(f.project, null)).hash, top.hash, 'where it already is, nothing is written');
+  assert.equal((await move(f.project, 'P1')).parentId, 'P1');
 });
 
 test('new accepts logical depth 32 and rejects depth 33 before publishing a document', async t => {

@@ -16,6 +16,8 @@ Crea un proyecto por repositorio. Pulsa el nombre del proyecto arriba a la izqui
 
 Cada proyecto tiene un “Resumen”, una frase que dice para qué sirve. La IA lo lee para elegir el proyecto de una solicitud que no dice a cuál corresponde, y todas las IA que trabajan en el proyecto lo reciben. Mientras el resumen esté vacío, la IA lo escribe la próxima vez que coloca una solicitud en el proyecto. Puedes cambiarlo en la configuración del proyecto.
 
+Para poner un proyecto dentro de otro, elige ese otro en “Proyecto superior”, en la configuración del proyecto, y pulsa “Guardar”. A partir de entonces también se le aplican la política y los ajustes del proyecto que lo contiene. Para sacarlo, elige “Primer nivel (sin proyecto superior)”.
+
 Los proyectos que ya no uses se pueden archivar desde el final de la configuración del proyecto.
 
 ## Política del proyecto
@@ -48,16 +50,16 @@ alpacawork ejecuta la CLI oficial de Antigravity en modo sin interfaz, tal como 
 
 Para que Antigravity encuentre la habilidad de alpacawork, añade la ruta absoluta de `~/.agents/skills` a `entries` en `~/.gemini/config/skills.json`. Consulta el [ejemplo de configuración de Google](https://antigravity.google/docs/customization-discovery?tab=cli#share-customizations-across-projects).
 
-Activa las IA que vas a usar en “Ajustes de cada agente” de “Configuración → IA” y pulsa “Guardar”. Si quieres repartirlas según el trabajo, escríbelo en la política (“Implementación con Codex, revisión con Claude Code”).
+Activa las IA que vas a usar en “Configuración → Agentes” y pulsa “Guardar”. Si “Predeterminado de responsables y miembros”, en “Configuración → Asignación de modelos”, ya indica modelos, solo se usan esos, así que añade también allí un modelo de la IA nueva. Si quieres repartirlas según el trabajo, escríbelo en la política (“Implementación con Codex, revisión con Claude Code”).
 
 Si el proveedor requiere iniciar sesión, abre OpenCode 2 en el equipo del servidor y usa `/connect`. OpenCode usa su modelo configurado, salvo que elijas un `provider/model` en alpacawork. Añade `#variante` para elegir una variante del modelo. OpenCode aplica sus [permisos de herramientas](https://opencode.ai/docs/permissions/) y rechaza las solicitudes de aprobación durante la ejecución.
 
-Después de conectar OpenCode Go, abre Configuración → IA. En **Ajustes de cada agente**, añade los dos valores de abajo a la fila `model` de `opencode` y guarda. Luego abre Configuración → Modelos, selecciona el valor correspondiente en cada fila de OpenCode y guarda.
+Después de conectar OpenCode Go, abre Configuración → Agentes, abre la fila `opencode`, añade los dos modelos de abajo con “Añadir un modelo” y guarda. Luego abre Configuración → Asignación de modelos, añade el modelo correspondiente en cada uno de estos lugares y guarda.
 
-- **IA predeterminada** — `opencode-go/glm-5.3#high`
-- **IA coordinadora** — `opencode-go/glm-5.3-flash#low`
+- **Predeterminado de responsables y miembros** — `opencode-go/glm-5.3#high`
+- **Coordinador** — `opencode-go/glm-5.3-flash#low`
 
-Si usas OpenCode como alternativa, colócalo después de otros agentes disponibles. Cuando se agota el cupo de OpenCode Go, la ejecución termina sin pasar a la siguiente IA. Puedes añadir el perfil de OpenCode y los modelos disponibles en `config.yaml`. Elige el orden y el modelo de cada rol en Configuración. [Ejemplo de configuración de OpenCode Go](../opencode-go.yaml)
+Para usar OpenCode solo cuando las otras IA no estén disponibles, colócalo después de ellas. Cuando se agota el cupo de OpenCode Go, la ejecución de OpenCode falla y el trabajo no pasa a la siguiente IA. Puedes añadir el perfil de OpenCode y los modelos disponibles en `config.yaml`. Elige el orden y el modelo de cada rol en Configuración. [Ejemplo de configuración de OpenCode Go](../opencode-go.yaml)
 
 Con pi también puedes crear un agente que funcione con un modelo local.
 
@@ -65,9 +67,9 @@ Se usan tus suscripciones y configuraciones actuales de las IA tal como están. 
 
 ## Elegir el modelo
 
-Junto al botón de enviar del cuadro de texto ves el modelo que usa la IA que es tu punto de contacto (por ejemplo `opus(low)`). Al pulsarlo y después pulsar el engranaje se abre “IA coordinadora” en “Configuración → Modelos”, donde eliges esa IA y las IA alternativas que siguen cuando se detiene. En la misma pantalla, el orden de prioridad de las IA y los modelos para las tareas se configura en “Modelos por trabajo” (incluida “IA predeterminada”). Para usar otro modelo en un trabajo concreto, indícalo en la solicitud o en la política (“Haz este trabajo con opus”). Una conversación que pasó a una IA alternativa por un límite de uso o de capacidad sigue con esa IA. Para volver a la IA principal, pulsa “Borrar conversación” o cambia esa fila en la configuración.
+Junto al botón de enviar del cuadro de texto ves el modelo que usa la IA que es tu punto de contacto (por ejemplo `opus(low)`). Al pulsarlo y después pulsar el engranaje se abre “Coordinador” en “Configuración → Asignación de modelos”, donde eliges esa IA y las que se usan después si no está disponible. En la misma pantalla, los modelos para las tareas, y su orden, se configuran en “Predeterminado de responsables y miembros”. Para usar otros en un tipo de trabajo, configúralos en “Modelos por tipo de trabajo”. Para usar otro modelo en un trabajo concreto, indícalo en la solicitud o en la política (“Haz este trabajo con opus”). Una conversación que pasó a la siguiente IA por un límite de uso o de capacidad sigue con esa IA. Para volver a la primera IA, pulsa “Borrar conversación” o cambia esa fila en la configuración.
 
-Qué modelos y opciones están disponibles se configura en “Ajustes de cada agente” de “Configuración → IA”. En las IA que eligen modelos de una lista (Claude Code, Codex, Antigravity y Grok Build), abre la tarjeta, activa los modelos que vas a usar y elige sus valores iniciales en “Valores disponibles al pedir trabajo”, y pulsa “Guardar” (pulsa “Actualizar” para obtener la lista más reciente). Si quieres escribir los valores a mano, pulsa “Editar”: se abrirá una confirmación y, al confirmar (“Duplicar y editar”), se crea una copia personalizada que puedes editar a mano manteniendo la IA original actualizada desde la lista. En las IA donde escribes los modelos libremente (GitHub Copilot, pi, OpenCode y las IA personalizadas), añade los nombres en la fila `model` y pulsa “Guardar”.
+Qué modelos y opciones están disponibles se configura en “Configuración → Agentes”. En las IA que eligen modelos de una lista (Claude Code, Codex, Antigravity y Grok Build), abre la fila, activa los modelos que vas a usar en la lista “Modelos”, elige el “Modelo preseleccionado” y pulsa “Guardar” (pulsa “Actualizar” para obtener la lista más reciente). Si quieres escribir la lista a mano, pulsa “Duplicar y editar”: se abrirá una confirmación y, al pulsar ahí “Duplicar y editar”, se crea una copia personalizada que puedes editar a mano manteniendo la IA original actualizada desde la lista. En las IA donde escribes los modelos libremente (GitHub Copilot, pi, OpenCode y las IA personalizadas), escribe el nombre en “Añadir un modelo”, pulsa “Añadir” y luego “Guardar”.
 
 ## Pasar claves de API
 
@@ -76,7 +78,7 @@ No escribas las claves en el cuadro de texto ni en la pantalla; escríbelas tú 
 1. Comprueba la ruta en “Archivo de entorno”, al final de “Configuración → General” (normalmente `~/.config/alpacawork/env`).
 2. Escribe una por línea, como `ANTHROPIC_API_KEY=...`, y haz que otros usuarios no puedan leer el archivo: `chmod 600 ~/.config/alpacawork/env`
 3. Reinicia alpacawork ([Detener e iniciar](manage.md#detener-e-iniciar)).
-4. Comprueba que el nombre está en “Variables de entorno adicionales” de la tarjeta de la IA. Si no está, añádelo y pulsa “Guardar”.
+4. Comprueba que el nombre está en “Variables de entorno que se pasan” de la tarjeta de la IA. Si no está, añádelo y pulsa “Guardar”.
 
 ## Cuántas se ejecutan a la vez
 

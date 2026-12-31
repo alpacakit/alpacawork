@@ -151,17 +151,6 @@ try {
       await page.screenshot({ path: `${output}.${width}.input.png` });
       results.push({ width, name: 'input-IME-selection-read-scroll', docPreserved: true, selectionPreserved: true,
         ime: '日本', noSend: true, scrollBefore, scrollAfter, seen: await page.evaluate(() => [...window.__renderProbeConversation.getState().seen]) }); save();
-      if (width === 1440 && await page.locator('[data-coordinator-pop-out]').count()) {
-        const before = await field.evaluate(el => (el as HTMLElement & { editor: Editor }).editor.getJSON());
-        const opened = context.waitForEvent('page');
-        await page.locator('[data-coordinator-pop-out]').click();
-        const own = await opened;
-        const ownField = own.locator('[data-one-input]'); await expect(ownField).toBeFocused();
-        expect(await ownField.evaluate(el => (el as HTMLElement & { editor: Editor }).editor.getJSON())).toEqual(before);
-        await own.keyboard.insertText(' own'); await own.screenshot({ path: `${output}.${width}.own.png` }); await own.close();
-        await expect(field).toContainText('own'); await expect(field).toBeFocused();
-        results.push({ width, name: 'own-window', draftAndFocus: true }); save();
-      }
       await page.goto(`${runtime.origin}/?agent=1&task=T111&tab=files&image=clip.webm`);
       const video = page.locator('[data-image-slider-modal] video[data-image-slider-large]');
       await expect.poll(() => video.evaluate((el: HTMLVideoElement) => el.readyState)).toBeGreaterThanOrEqual(2);

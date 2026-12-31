@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { writeClip, type Clip } from "@/lib/clipboard";
-import { useSurfaceDocument } from "@/lib/surface";
 import { cn } from "@/lib/utils";
 import { Button } from "./button";
 import { Icon } from "./icon";
@@ -13,8 +12,7 @@ const COPIED_MS = 1600;
  * A copy mark that says it worked where it was pressed: the mark turns to ✓ for a moment, on a phone as on a
  * computer, instead of a toast far from the finger. A failure still says what to do instead (`writeClip`).
  * `clip` is read at the press, so it is what the screen shows then: a text as it is (`textClip`), or words with
- * references (`piecesClip`). It copies through the window it is drawn in (the coordinator's conversation can be in a
- * window of its own). With `words`, it is a framed button that says what it copies beside its mark (its label), and says
+ * references (`piecesClip`). With `words`, it is a framed button that says what it copies beside its mark (its label), and says
  * it worked in those words too: the one shape of a copy that stands among other words. `onResult` is for a place that
  * cannot count on the toaster to say a refusal.
  */
@@ -37,12 +35,11 @@ export function CopyMark({ copied }: { copied: boolean }) {
 
 /**
  * A copy pressed in place, and whether it just worked (for the ✓ it shows a moment): every copy mark's one behaviour,
- * whatever its face. It copies through the window it is drawn in.
+ * whatever its face.
  */
 export function useCopy(clip: () => Clip, onResult?: (copied: boolean) => void): [copied: boolean, copy: () => void] {
-  const view = useSurfaceDocument().defaultView ?? window;
   return useWorked(async () => {
-    const copied = await writeClip(clip(), { said: false, view });
+    const copied = await writeClip(clip(), { said: false });
     onResult?.(copied);
     return copied;
   });

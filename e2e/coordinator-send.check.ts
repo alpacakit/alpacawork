@@ -94,6 +94,7 @@ test('a refused send is back in the input and its reason is the shared toast, no
   await expect(page.locator('[data-one-input-area] [role=alert]')).toHaveCount(0);
   // A second refusal takes the first one's place; a send that goes takes it away.
   await send.click();
+  await expect.poll(() => posts.bodies.length).toBe(2);
   await expect(field(page)).toContainText('Refused instruction');
   await expect(toast).toHaveCount(1);
   posts.set('pass');

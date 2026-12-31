@@ -1,6 +1,6 @@
-import type { OpenAutomation } from "@/features/automations/place";
+import { automationListAddress, readAutomationList, type AutomationListView, type OpenAutomation } from "@/features/automations/place";
 import type { AnalysisLayer } from "@/features/analysis/place";
-import { changeListAddress, readChangeFilters, type ChangeHistoryPlace } from "@/features/change-history/place";
+import { changeHistoryAddress, changeListAddress, readChangeFilters, type ChangeHistoryPlace } from "@/features/change-history/place";
 import { automationAddress, automationCalendarAddress, automationsAddress, changesAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableDiffAddress, deliverableHtmlAddress, deliverableViewOf, turnsAddress, automationViewOf, viewerAddress, viewerTarget, type AutomationViewFields, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
 import type { ReaderPane } from "@/state/view-store";
 import { followsTask } from "./beside-scope";
@@ -38,19 +38,29 @@ type TabFields = {
   "app-automation-calendar": object;
   /** The change history seen through one of its groups: one tab, which moves from group to group. */
   "app-group": { group: number; seq?: number };
-  /** The change history as something pressed asks for it (a day, an item): one tab, which moves to what is asked next. */
+  /** The change history itself: one tab, which stays as it stands from task to task. */
+  "change-history": { changes: ChangeHistoryPlace };
+  /** The changes something pressed asks for (a day's, an item's): one tab, which moves to what is asked next. */
   "change-list": { changes: ChangeHistoryPlace };
+  /** The automations themselves: one tab, which stays as it stands from task to task. */
+  "automation-list": AutomationListView;
+  /** The settings, on every desk while they are open. `page`: as the URL's `settings` names it (`settingsAddress`). */
+  settings: { page: string };
 };
 export type Kind = keyof TabFields;
 export type TabRef<K extends Kind = Kind> = { [P in K]: { kind: P } & TabFields[P] }[K];
 export type FaceDeskKind = "analysis" | "automations" | "changes";
 export const isFaceDeskKind = (key: string | null): key is FaceDeskKind =>
   key === "analysis" || key === "automations" || key === "changes";
+/** The desk of the settings opened with nothing else open. */
+export const SETTINGS_DESK = "settings-alone";
+/** Whether a desk is no task's: a face's, or the settings' own. */
+export const isFaceDesk = (key: string | null): key is FaceDeskKind | typeof SETTINGS_DESK => isFaceDeskKind(key) || key === SETTINGS_DESK;
 export type FixedKind = "history" | FaceDeskKind;
 export type AnalysisKind = "analysis-check" | "analysis-drill" | "analysis-list" | "analysis-card";
-export type ItemKind = Exclude<Kind, FixedKind | AnalysisKind | "task" | "task-overview" | "automation-preview">;
+export type ItemKind = Exclude<Kind, FixedKind | AnalysisKind | "task" | "task-overview" | "automation-preview" | "settings">;
 export const isItemTab = (ref: TabRef): ref is TabRef<ItemKind> =>
-  !isFixedKind(ref.kind) && ref.kind !== "task" && ref.kind !== "task-overview" && ref.kind !== "automation-preview" && !("place" in ref);
+  !isFixedKind(ref.kind) && ref.kind !== "task" && ref.kind !== "task-overview" && ref.kind !== "automation-preview" && ref.kind !== "settings" && !("place" in ref);
 export type InboxTab = TabRef<ItemKind> & { id: string; lastUsed: number };
 /** The task a tab draws its content from: another task's item when the tab names an owner, else the reader's task. */
 export const tabOwner = (task: string, tab: TabRef) => "owner" in tab && tab.owner ? tab.owner : task;
@@ -61,19 +71,27 @@ type Address = { pane: ReaderPane; view: string | null; path?: string; summary?:
 /** `analysis`: a face's tab of a task's own content. `beside`: a face's tab of what belongs to no task (`beside-tab.ts`). */
 type Destination = "desk" | "phone" | "analysis" | "beside";
 
+/**
+ * Where a tab opens from what was pressed. `here`: it is what the person goes on to, so it takes the pane they pressed in
+ * (History's, from outside the panes). `beside`: it says more about what was pressed, which stays in view to its left.
+ */
+export type Way = "here" | "beside";
+
 interface TabKind<K extends Kind> {
   scope: "task" | "item";
+  /** `beside` unless given. */
+  way?: Way;
   /** A tab that never closes, and the slot it starts in. */
   fixed?: Slot;
   /** What the next task's tab takes from this one, besides being open. */
-  carries?: (tab: TabRef<K>, project: string | null) => Partial<TabRef<K>>;
+  carries?: (tab: TabRef<K>) => Partial<TabRef<K>>;
   idOf?: (tab: TabRef<K>) => string;
   fromView?: (task: string, pane: ReaderPane, target: Target, destination: Destination) => TabRef<K> | null;
   address: (task: string, tab: TabRef<K>) => Address;
 }
 const historyAddress = () => ({ pane: "task", view: null } as const);
 /** An opened change goes on to the next task with the list it stands in, not where that list is of the task or its project. */
-const openedChange = (content: Parameters<typeof followsTask>[0], seq: number | undefined, project: string | null) => ({ seq: followsTask(content, project) ? undefined : seq });
+const openedChange = (content: Parameters<typeof followsTask>[0], seq: number | undefined) => ({ seq: followsTask(content) ? undefined : seq });
 const itemAddress = (view: string): Address => ({ pane: "task", view });
 
 export const kinds: { [K in Kind]: TabKind<K> } = {
@@ -180,7 +198,7 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   },
   "app-changes": {
     scope: "task",
-    carries: ({ seq }, project) => openedChange("changes", seq, project),
+    carries: ({ seq }) => openedChange("changes", seq),
     fromView: (task, _, target, destination) =>
       target?.kind === "changes" && target.group === undefined && target.task === task && (destination === "desk" || destination === "phone")
         ? { kind: "app-changes", seq: target.seq } : null,
@@ -195,6 +213,7 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   },
   "app-automation-calendar": {
     scope: "task",
+    way: "here",
     fromView: (task, _, target, destination) =>
       target?.kind === "automation-calendar" && target.task === task && (destination === "desk" || destination === "phone")
         ? { kind: "app-automation-calendar" } : null,
@@ -202,11 +221,19 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   },
   "app-group": {
     scope: "task",
-    carries: ({ group, seq }, project) => ({ group, ...openedChange(`group-${group}`, seq, project) }),
+    carries: ({ group, seq }) => ({ group, ...openedChange(`group-${group}`, seq) }),
     fromView: (task, _, target, destination) =>
       target?.kind === "changes" && target.group !== undefined && target.task === task && (destination === "desk" || destination === "phone")
         ? { kind: "app-group", group: target.group, seq: target.seq } : null,
     address: (task, { group, seq }) => itemAddress(changesAddress(task, { group, seq })),
+  },
+  "change-history": {
+    scope: "task",
+    way: "here",
+    carries: ({ changes }) => ({ changes }),
+    fromView: (_task, _pane, target, destination) => target?.kind === "change-history" && destination !== "analysis"
+      ? { kind: "change-history", changes: readChangeFilters(new URLSearchParams(target.query)) } : null,
+    address: (_, { changes }) => itemAddress(changeHistoryAddress(changes)),
   },
   "change-list": {
     scope: "item",
@@ -214,6 +241,16 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
       ? { kind: "change-list", changes: readChangeFilters(new URLSearchParams(target.query)) } : null,
     address: (_, { changes }) => itemAddress(changeListAddress(changes)),
   },
+  "automation-list": {
+    scope: "task",
+    way: "here",
+    carries: ({ automations, q }) => ({ automations, q }),
+    fromView: (_task, _pane, target, destination) => target?.kind === "automation-list" && destination !== "analysis"
+      ? { kind: "automation-list", ...readAutomationList(target.query) } : null,
+    address: (_, tab) => itemAddress(automationListAddress(tab)),
+  },
+  // Named by an address of their own (`Navigation.settings`), over what the desk is of.
+  settings: { scope: "task", way: "here", carries: ({ page }) => ({ page }), address: historyAddress },
 };
 
 /** Whether this build has the tab's kind: a saved tab can come from another build. */
@@ -226,18 +263,12 @@ export function isFixedKind(kind: Kind): kind is FixedKind {
   return kinds[kind].fixed !== undefined;
 }
 
-/** What gives the list back in a tab where a change stands in its place, or null. */
-export function changeClosed(tab: TabRef): { seq: undefined } | Pick<TabRef<"change-list">, "changes"> | null {
-  if (tab.kind === "change-list") return tab.changes.seq ? { changes: { ...tab.changes, seq: undefined } } : null;
-  return (tab.kind === "app-changes" || tab.kind === "app-group") && tab.seq ? { seq: undefined } : null;
-}
-
 /** Whether a tab shows the task in view, whichever that is: it stays open from task to task and holds that task's content. */
 export const isSharedTab = (ref: TabRef): boolean => kinds[ref.kind].scope === "task" && !("owner" in ref && ref.owner);
 
 /** The same tab for the next task: where that task last stood in it, with what the reader chose for every task. */
-export function carriedTab<K extends Kind>(tab: TabRef<K>, own: TabRef | undefined, project: string | null): TabRef {
-  return { ...(own?.kind === tab.kind ? own : { kind: tab.kind }), ...kinds[tab.kind as K].carries?.(tab, project) } as TabRef;
+export function carriedTab<K extends Kind>(tab: TabRef<K>, own: TabRef | undefined): TabRef {
+  return { ...(own?.kind === tab.kind ? own : { kind: tab.kind }), ...kinds[tab.kind as K].carries?.(tab) } as TabRef;
 }
 
 /** The tab the next task shows in place of this one: the same tab when it is shared, else the one it was opened from. */
@@ -254,6 +285,8 @@ export function takeOverTabs<T>(before: readonly T[], own: readonly T[], refOf: 
     ...[...shared].flatMap(([key, tab]) => mine.has(key) ? [] : [tab]),
   ];
 }
+
+export const wayOf = (kind: Kind): Way => kinds[kind].way ?? "beside";
 
 export function tabId<K extends Kind>(tab: TabRef<K>): string {
   return kinds[tab.kind as K].idOf?.(tab) ?? tab.kind;

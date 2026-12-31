@@ -6,9 +6,10 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
 import { useProjects } from "@/data/queries";
 import { useViewStore } from "@/state/view-store";
-import { openChangesBeside } from "../inbox/state";
+import { openChanges } from "../inbox/state";
 import { useChangeHistoryDetails } from "./data";
 import { KIND_ICON, undoBlocked } from "./format";
+import { isShownThing } from "./grouping";
 import { linkedTarget } from "./linked-target";
 
 /** What the list around an opened change gives its buttons to work with. */
@@ -53,12 +54,12 @@ export function ChangeActions({ shown, onRequestRestore, onOpenView, inTask, tas
     <Button type="button" variant="outline" {...mark} onClick={press(act)}>{icon && <Icon name={icon} className="size-3.5" />}{label}</Button>;
 
   const linked = !detail.gone && linkedTarget(detail.entry, onOpenView, { shownAutomation, project: viewed ?? projects[0]?.id ?? null });
-  const alone = git || id === shownTarget || kind === "automation" && id === shownAutomation;
+  const alone = git || isShownThing(detail.entry.target, { shownTarget, shownAutomation });
   // One change is put back at a time, and the point after it is a time to go back to: neither is there for a whole day.
   const canReturn = !whole && !shownAutomation && !!later && !inTask;
   const buttons = [
     linked && button({ "data-change-open-target": entry.seq }, KIND_ICON[kind], t(linked.label), linked.open),
-    !alone && button({ "data-change-item-history": id }, "changeHistory", t("openItemHistory"), () => openChangesBeside({ kind, target: id })),
+    !alone && button({ "data-change-item-history": id }, "changeHistory", t("openItemHistory"), () => openChanges({ kind, target: id })),
     !whole && undo === "ready" && button({ "data-change-restore-undo": entry.seq }, null, t("restore.titleUndo"), () => onRequestRestore({ seq: entry.seq, mode: "undo" }, entry)),
     canReturn && button({ "data-change-restore-point": entry.seq }, null, t("restore.titlePointCount", { count: later }), () => onRequestRestore({ seq: entry.seq, mode: "point" }, entry)),
   ].filter(Boolean);
@@ -66,9 +67,8 @@ export function ChangeActions({ shown, onRequestRestore, onOpenView, inTask, tas
   const notes: ReactNode[] = [
     gone,
     whole ? <span data-change-day-hint>{t("detail.dayHint")}</span> : undo && undo !== "ready" && !(detail.gone && SAID_BY_GONE[detail.gone].includes(undo)) && <span data-change-undo-blocked={undo}>{undoBlocked(t, undo)}</span>,
-    // Work in Git is not put back here, so only the way back to its time is offered, without a word where there is none.
-    !whole && !git && !shownAutomation && (later === 0 ? <span data-change-point-blocked="none">{t("restore.pointNone")}</span>
-      : later !== undefined && inTask && <span data-change-point-blocked="task" className="flex flex-wrap items-center gap-2">{t("restore.pointInTask", { only: t("ui:inbox.scope.task") })}{taskChoice}</span>),
+    // Work in Git is not put back here, so only the way back to its time is offered.
+    !whole && !git && !shownAutomation && !!later && inTask && <span data-change-point-blocked="task" className="flex flex-wrap items-center gap-2">{t("restore.pointInTask", { only: t("ui:inbox.scope.task") })}{taskChoice}</span>,
   ].filter(Boolean);
   if (buttons.length === 0 && notes.length === 0) return null;
   return <div data-change-actions className="flex flex-col gap-2">

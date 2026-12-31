@@ -12,7 +12,7 @@ import { taskLogSchema } from '@alpacawork/raw/task-log-schema';
 import { digestSchema, logIdSchema, projectIdSchema, runIdSchema, taskIdSchema } from './fields.js';
 import { changeReferenceSchema } from './change-reference.js';
 import { answerFileSchema } from './coordinator-files.js';
-import { automationBadgeRunSchema, automationBadgeTargetSchema, automationMessageChangeSchema } from './automation.js';
+import { automationBadgeRunSchema, automationBadgeTargetSchema, automationMessageChangeSchema, automationPassMarkSchema } from './automation.js';
 import { jsonRecord } from './json-value.js';
 import { contextViewSchema, conversationBoundaryPolicySchema } from './agent-context.js';
 import { sha256Utf8 } from './options-base.js';
@@ -154,10 +154,10 @@ const settingSummary = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('exclusions'), added: z.number().int().nonnegative(), removed: z.number().int().nonnegative() }),
 ]);
 
-/** A committed change without a task or automation receipt. Titles identify check and model rows. A missing destination opens its recorded change. */
+/** A committed change without a task or automation receipt. Titles identify check and model rows. */
 export const coordinatorChangeSchema = z.discriminatedUnion('kind', [
   z.strictObject({ kind: z.literal('history'), ...changeReferenceSchema.shape,
-    summary: historySummary.optional(), title: z.string().optional(), gone: z.literal(true).optional() }),
+    summary: historySummary.optional(), title: z.string().optional() }),
   z.strictObject({ kind: z.literal('setting'), project: projectIdSchema.nullable(),
     summary: settingSummary.optional(), area: z.enum(['general', 'ai', 'notifications', 'snippets', 'behavior', 'exclusions']) }),
 ]);
@@ -220,6 +220,8 @@ export const coordinatorTurnSchema = z.object({
   result: coordinatorResultSchema.nullable(), written: coordinatorResultSchema.shape.writes.optional(),
   /** The Run that answered it, once ended, when that Run took steps: they open under the answer. */
   workedBy: runIdSchema.optional(),
+  /** What automations did with its words on their way to the coordinator, and with the reply on its way back. */
+  passes: z.array(automationPassMarkSchema).optional(),
 });
 /** The agent and selected values actually passed in the next message's launch arguments. */
 export const coordinatorNextLaunchSchema = coordinatorLaunchRowSchema.extend({ values: launchArgumentValuesSchema }).strict();

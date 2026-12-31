@@ -97,10 +97,10 @@
   "checkCatalog": {
     "count_other": "{{count}}件",
     "empty": "まだありません。AI に登録を頼むと、ここに表示されます。",
-    "noMatch": "このキーワードを含むチェックはありません。",
+    "noMatch": "このキーワードを含むチェックはありません。別の言い方でも探してみてください。",
     "open": "チェック一覧を開く",
     "scope": "{{project}} で使えるチェック",
-    "search": "キーワードで絞り込み",
+    "search": "チェックを検索",
     "sources": "登録元タスク",
     "title": "チェック一覧",
     "unread": "チェックを読み込めませんでした",
@@ -111,7 +111,9 @@
     "registration": "登録先",
     "noFilterMatch": "この条件に合うチェックはありません。",
     "scopeParent": "{{project}}（親）",
-    "scopeAncestor": "{{project}}（上位）"
+    "scopeAncestor": "{{project}}（上位）",
+    "ask": "変更を頼む",
+    "askWords": "チェック {{check}}「{{text}}」（{{project}}）を、次のように変えて："
   },
   "delimited": {
     "empty": "このファイルは空です。",
@@ -287,8 +289,8 @@
     "diagramLoading": "図を準備しています"
   },
   "nextQuestion": {
-    "allAnswered": "確認待ちへの回答が完了しました",
-    "allAnsweredHeld": "保留タスクへの回答が完了しました",
+    "allAnswered": "確認待ちはすべて済みました",
+    "allAnsweredHeld": "保留タスクはすべて済みました",
     "autoSwipe": {
       "hint": "オン: 「$t(tree:home.turn)」の質問や報告に返信すると、カードが右へ抜けて次のタスクへ移ります。オフ: 送信してもこのタスクに留まり、入力欄も開いたままです。",
       "label": "自動スワイプ",
@@ -567,6 +569,7 @@
         "excluded": "対象外",
         "ng": "NG",
         "ok": "OK",
+        "checking": "確認中",
         "unchecked": "未確認"
       },
       "timeline": {
@@ -577,6 +580,7 @@
       "turn": {
         "ok": "OK {{n}}"
       },
+      "checking": "確認中 {{n}}",
       "unchecked": "未確認 {{n}}",
       "unread": "チェックリストを読み込めませんでした",
       "turnView": {
@@ -604,7 +608,8 @@
         "showInHistory": "履歴でこのターンを見る"
       },
       "taskOnly": "専用",
-      "taskOnlyBadge": "このタスク専用"
+      "taskOnlyBadge": "このタスク専用",
+      "back": "チェックの一覧"
     },
     "close": "閉じる",
     "columns": {
@@ -884,7 +889,7 @@
     "binary": "テキストファイルではないため表示できません",
     "browser": "ブラウザ",
     "cannotOpen": "このファイルは開けません",
-    "close": "閉じる（Esc）",
+    "close": "閉じる",
     "copy": "コピー",
     "copyCommand": "差分のコマンドをコピー",
     "copyText": "内容をコピー",
@@ -915,7 +920,7 @@
       "unsupported": "このブラウザでは音声入力を使えません。HTTPS で開くと使えます。",
       "unsupportedDesktop": "音声入力を利用できません。HTTPS の接続先を使用してください。"
     },
-    "hint": "音声入力 (Alt+Shift+M)・1回60秒まで",
+    "hint": "音声入力・1回60秒まで",
     "start": "音声入力を開始",
     "stop": "音声入力を停止"
   },

@@ -1,11 +1,10 @@
 {
   "agentModels": {
-    "removeNote": "保存后，此 AI 将无法使用。",
-    "removeRules_one": "在“模型表”的 {{count}} 行中，此 AI 的候选项将被跳过。",
-    "removeRules_other": "在“模型表”的 {{count}} 行中，此 AI 的候选项将被跳过。",
-    "initial": "初始",
-    "initialOption": "初始{{option}}",
-    "singleChoice": "只有一个可选值。",
+    "removeFoundNote": "保存后，此智能体的设置将被删除，并会停用。",
+    "removeNote": "保存后，此智能体的设置将被删除，且无法再使用。",
+    "removeRules_one": "在“模型分配”的 {{count}} 处，此智能体的候选项将被跳过。",
+    "removeRules_other": "在“模型分配”的 {{count}} 处，此智能体的候选项将被跳过。",
+    "initialOption": "默认选中的{{option}}",
     "keepChoice": "请至少保留一个可选值。",
     "automatic": "不指定",
     "use": "使用 {{model}}",
@@ -14,26 +13,36 @@
     "newEnabled_other": "已启用列表中新加入的 {{count}} 个模型。请停用不使用的模型。",
     "refresh": "更新",
     "retry": "重试",
-    "edit": "编辑",
-    "initialModel": "初始模型",
+    "initialModel": "默认选中的模型",
     "noModels": "没有已启用的模型",
     "enableModel": "请至少启用一个模型。",
-    "removed": "初始模型 {{old}} 已不在列表中。",
-    "removedFallback": "初始模型 {{old}} 已不在列表中，将改用 {{model}}。",
+    "removed": "默认选中的模型 {{old}} 已不在列表中。",
+    "removedFallback": "默认选中的模型 {{old}} 已不在列表中，将改用 {{model}}。",
     "unused": "未使用的模型",
     "refreshing": "正在更新",
     "stale": "无法更新模型列表，当前使用 {{date}} 的列表。",
     "unavailable": "无法更新模型列表，当前使用内置列表。",
-    "bundled": "内置列表",
+    "bundled": "此列表会自动更新。",
     "duplicateTitle": "复制并编辑 {{name}}？",
     "duplicateNote": "副本的模型、effort 等列表将不再自动更新。原有的 {{name}} 会保留并继续自动更新。",
-    "duplicateRules_one": "“模型表”中有 {{count}} 行选择了 {{name}}，这些行将继续使用 {{name}}。",
-    "duplicateRules_other": "“模型表”中有 {{count}} 行选择了 {{name}}，这些行将继续使用 {{name}}。",
+    "duplicateRules_one": "“模型分配”中有 {{count}} 处选择了 {{name}}，这些地方将继续使用 {{name}}。",
+    "duplicateRules_other": "“模型分配”中有 {{count}} 处选择了 {{name}}，这些地方将继续使用 {{name}}。",
     "nameRequired": "请输入名称。",
     "duplicateName": "副本名称",
     "duplicate": "复制并编辑",
     "custom": "自定义",
-    "rulesUnavailable": "无法确认在“模型表”中的使用情况。"
+    "rulesUnavailable": "无法确认在“模型分配”中的使用情况。",
+    "modelName": "模型名称",
+    "addModel": "添加模型",
+    "alreadyListed": "已在列表中。",
+    "follow": "恢复自动更新",
+    "offered": "可选的{{option}}",
+    "title": "模型",
+    "removeModel": "从列表中移除 {{model}}",
+    "manualHint": "不会自动加入新模型。",
+    "followTitle": "恢复 {{name}} 的自动更新？",
+    "followNote": "将删除模型列表、“委托时可选的值”、默认选中的模型以及为各模型所做的选择（例如可选的 effort），改用自动更新的列表。",
+    "followOptions": "启动选项使用了自定义变量，因此也会恢复为默认值。"
   },
   "agentSettings": {
     "adapter": "适配器",
@@ -41,26 +50,23 @@
     "addAgent": "添加智能体",
     "addRow": "添加行",
     "aiStack": {
-      "add": "添加备选 AI",
-      "addFirst": "添加首选 AI",
+      "add": "添加模型",
+      "addFirst": "添加模型",
       "agentFor": "“{{role}}”的智能体",
       "agentsTitle": "智能体",
-      "fallback": "备选 {{n}}",
-      "first": "首选",
       "issue": {
-        "missing": "没有名为 {{agent}} 的智能体。请选择其他智能体，或删除这一行。",
+        "missing": "没有名为 {{agent}} 的智能体。请选择其他智能体，或将其从列表中移除。",
         "value": "{{row}}“{{value}}”不是 {{agent}} 的可选值。请重新选择。"
       },
       "remove": "删除“{{role}}”",
       "repeated": "与“{{role}}”相同，因此这一行不会被使用。",
-      "excluded": "已列入“不使用的 AI”，因此不会使用。",
-      "showRow": "前往该行",
-      "title": "默认 AI",
+      "showRow": "前往需要修改之处",
       "valueFor": "“{{role}}”的{{row}}",
       "agent": "智能体",
       "move": "调整“{{role}}”的顺序",
       "moveHint": "拖动或按 ↑↓ 键调整顺序",
-      "moved": "{{agent}} 现在是“{{role}}”"
+      "moved": "{{agent}} 现在是“{{role}}”",
+      "place": "第 {{n}} 个"
     },
     "authNeeded": "需要认证。请在服务器所在的电脑上登录 {{adapter}}",
     "authNeededCommand": "需要认证。请在服务器所在的电脑上执行 <code>{{command}}</code>",
@@ -70,36 +76,31 @@
     "cancel": "取消",
     "cannotRun": "此路径无法执行",
     "choices": "委托时可选的值",
-    "choicesHint": "AI 列表和委托时可选的值。",
+    "choicesHint": "例如 effort。",
     "collapse": "收起 {{name}}",
     "context": {
-      "from": "{{value}}（{{source}}）",
-      "hint": "任务详情中对话用量圆环达到 100% 时的令牌数。留空时使用 AI 报告的值或默认值。",
+      "hint": "对话用量显示为 100% 时的令牌数。",
       "noModel": "未指定模型",
-      "source": {
-        "default": "默认",
-        "reported": "AI 报告",
-        "setting": "已设置"
-      },
-      "title": "上下文上限",
+      "title": "对话上限（令牌）",
       "unset": "未设置",
-      "windowOf": "{{model}} 的上限（令牌）"
+      "windowOf": "{{model}} 的上限（令牌）",
+      "automatic": "自动：{{value}}"
     },
     "coordinatorStack": {
-      "title": "协调员 AI"
+      "title": "协调员"
     },
     "defaultsChanged": "此适配器的默认启动选项已更新",
     "duplicateName": "{{name}} 已存在，请换一个名称。",
-    "editAdvanced": "在高级设置中编辑",
+    "editAdvanced": "编辑",
     "edited": "已编辑",
     "editedWarning": "已编辑：不在支持范围内",
     "emptyOptional": "留空则不传入（使用 CLI 的默认值）",
     "envHint": "名称（用逗号分隔；值取自服务器的环境变量）",
-    "envHintFile": "名称（用逗号分隔）。请在服务器所在电脑的 {{path}} 中设置它们的值，然后重启服务器",
-    "envNames": "额外的环境变量",
+    "envHintFile": "只填写名称，用逗号分隔。请在服务器所在电脑的 {{path}} 中设置它们的值，然后重启服务器。",
+    "envNames": "要传入的环境变量",
     "envPlaceholder": "例如 ANTHROPIC_API_KEY",
     "errors": {
-      "contextModel": "上下文上限中有此智能体已不再列出的模型。请清空该栏。",
+      "contextModel": "对话上限中有此智能体已不再列出的模型。请清空该栏。",
       "dashFirst": "“-”只能放在最前面，请移到开头。",
       "duplicateAgent": "{{name}} 已存在，请换一个名称。",
       "duplicateEnv": "{{name}} 出现了多次，请只保留一个。",
@@ -117,11 +118,11 @@
       "missingBase": "无法获取默认启动选项的版本，因此暂时不能保存编辑过的启动选项。",
       "processEnv": "{{name}} 由 alpacawork 自行传入，因此不能写在这里。",
       "requiredValue": "启动需要 {{name}}。请在首位填入非空的值，并去掉“-”。",
-      "unknownVariable": "有变量不在任何一行可选值中，请检查键名。",
+      "unknownVariable": "有变量不在“委托时可选的值”中，请检查键名。",
       "unsupportedVariable": "有变量无法在此适配器或此类对话中传入，请检查启动选项。",
       "withoutDuplicate": "模型“{{name}}”的例外设置有重复。例外设置无法在这里编辑。请选择“放弃更改”并关闭设置，在 config.yaml 的 agents 下修正 without 中的重复条目，然后重新打开设置。",
-      "withoutModel": "模型“{{name}}”设有例外。请把它加回模型的值中。如果想改文件，请选择“放弃更改”并关闭设置，从 config.yaml 的 agents 下的 without 中删除它的条目，然后重新打开设置。例外设置无法在这里编辑。",
-      "withoutParam": "{{name}} 的模型例外设置与各行、启动选项不一致。例外设置无法在这里编辑。请选择“放弃更改”并关闭设置，修正 config.yaml 的 agents 下的 without，然后重新打开设置。",
+      "withoutModel": "模型“{{name}}”设有例外。请用“添加模型”把它加回来。如果想改文件，请选择“放弃更改”并关闭设置，从 config.yaml 的 agents 下的 without 中删除它的条目，然后重新打开设置。例外设置无法在这里编辑。",
+      "withoutParam": "{{name}} 的模型例外设置与“委托时可选的值”、启动选项不一致。例外设置无法在这里编辑。请选择“放弃更改”并关闭设置，修正 config.yaml 的 agents 下的 without，然后重新打开设置。",
       "yaml": "无法读取 config.yaml 中的 agents。请修正文件，然后选择“加载最新内容”。"
     },
     "executable": "可执行文件",
@@ -143,7 +144,7 @@
     "remove": "删除 {{name}}",
     "removeRow": "删除 {{key}} 行",
     "reset": "恢复默认",
-    "resetDescription": "移除编辑过的启动选项，改用此适配器的默认值。可选值的各行和额外的环境变量名会保留。",
+    "resetDescription": "移除编辑过的启动选项，改用此适配器的默认值。“委托时可选的值”和额外的环境变量名会保留。",
     "resetTitle": "恢复 {{name}} 的默认启动选项？",
     "restoreDefault": "恢复默认值",
     "restoreDefaultFor": "恢复 {{name}} 的默认值",
@@ -154,8 +155,8 @@
     "unusedOptions": "启动选项中未使用",
     "useAgent": "启用 {{name}}",
     "values": "值（用逗号分隔）",
-    "savedEffect": "保存的更改从之后的委托开始使用。",
-    "referenceLink": "{{adapter}} 官方文档"
+    "referenceLink": "{{adapter}} 官方文档",
+    "launch": "启动设置"
   },
   "archive": {
     "confirm": {
@@ -271,7 +272,7 @@
       "cancel": "取消",
       "create": "创建并添加",
       "hint": "填写说明",
-      "hintHelp": "智能体填写此字段时会阅读这段说明。字数和项数会根据目标值自动加上。",
+      "hintHelp": "智能体填写此字段时会阅读这段说明。",
       "id": "字段 ID",
       "idHint": "只能使用小写字母、数字和 _，并以字母开头。之后无法更改。",
       "idInvalid": "请只使用小写字母、数字和 _，并以字母开头。",
@@ -296,20 +297,21 @@
       "sizeHelp": "给智能体的填写说明会以这段长度要求开头：“{{note}}”保存时最多可达该长度的约 1.3 倍（{{limits}}）。",
       "title": "标题"
     },
-    "inheritDefault": "恢复为应用的标准列表",
-    "inheritFrom": "恢复为 {{project}} 的列表",
-    "inheritsFrom": "正在使用 {{project}} 的字段。更改后，它们将成为此项目自己的字段。",
     "kind": {
       "list": "文本（多项）",
       "schema": "字段组",
       "schemaList": "字段组（多项）",
       "text": "文本"
     },
-    "own": "此项目自己的字段。其中的项目也会使用。",
     "remove": "移除",
     "system": "每个项目都需要此字段，因此无法移除",
     "loadError": "无法加载字段。",
-    "removeKeeps": "移除后，已填写的内容会保留；重新添加该字段后会再次显示。"
+    "removeKeeps": "移除后，已填写的内容会保留；重新添加该字段后会再次显示。",
+    "added": "已添加：{{names}}",
+    "removed": "已移除：{{names}}",
+    "reordered": "顺序已更改",
+    "unchanged": "字段相同",
+    "standard": "正在使用默认字段"
   },
   "host": {
     "automationPreview": "自动化预览",
@@ -329,11 +331,11 @@
     "gpu": "GPU",
     "gpuNumbered": "GPU {{index}}",
     "heavy": "负载明细",
-    "heavyNote": "CPU 为占全部核心的比例。",
+    "heavyNote": "CPU 使用率按全部核心计算。",
     "line": "虚线为 {{value}}",
     "loadError": "无法加载这台电脑的状态。",
     "memory": "内存",
-    "minutesGone": "逐分钟的记录保留 7 天。",
+    "minutesGone": "这段时间的图表已不再保留。",
     "noDiskChart": "不记录磁盘的图表。",
     "noEpisodes": "暂无。",
     "noEpisodesHint": "出现高负载时段时，会连同当时运行的智能体一起记录在这里。",
@@ -351,7 +353,7 @@
     "today": "今天",
     "unsupported": "暂时无法显示这台电脑（{{platform}}）的状态。",
     "unsupportedHint": "支持 Linux、macOS 和 Windows。",
-    "updated": "每 10 秒更新 · {{time}}",
+    "updated": "截至 {{time}}",
     "vram": "VRAM",
     "whole": "全程 {{minutes}} 分钟",
     "worker": "成员",
@@ -369,12 +371,12 @@
     "creating": "正在创建…",
     "cwd": "工作文件夹",
     "description": "把任务、目标和智能体归在一起。",
-    "fieldsNote": "AI 在每个任务中写下、并传给执行任务的 AI 的内容。在这里决定要写哪些字段以及顺序。",
+    "fieldsNote": "AI 在每个任务中写下、并传给执行任务的 AI 的内容。在这里决定要写哪些字段以及顺序，下级项目也会使用。",
     "gone": "此项目已不在列表中。",
     "inherited": "从上级继承的准则和简介（有冲突时，以离此项目最近的准则为准）",
-    "locationInherits": "留空时，智能体使用父项目的 {{path}}。",
+    "locationInherits": "智能体开始工作的文件夹。留空时，使用上级项目的 {{path}}。",
     "locationNotSaved": "工作文件夹未能保存。其他字段已保存。",
-    "locationRoot": "留空时，智能体使用 alpacawork 的记录文件夹。",
+    "locationRoot": "智能体开始工作的文件夹。留空时，使用 alpacawork 的记录文件夹。",
     "name": "名称",
     "named": "{{title}} {{id}}",
     "namePlaceholder": "例如：重写移动应用",
@@ -393,12 +395,12 @@
     "settingsTitle": "项目设置",
     "summary": "简介",
     "summaryEmpty": "留空时，协调员会在下次委托时写好",
-    "summaryHint": "用一句话说明这个项目做什么。智能体会读它。",
+    "summaryHint": "AI 判断任务属于哪个项目时使用的文字。",
     "title": "新建项目",
     "inheritedError": "无法加载“{{title}}”。",
     "tabs": {
       "basic": "基本",
-      "models": "模型",
+      "models": "模型分配",
       "notifications": "通知",
       "behavior": "行为"
     },
@@ -407,7 +409,8 @@
       "fixHere": "修改“{{name}}”后即可保存"
     },
     "within": "位于 {{title}} 下",
-    "parentHint": "可以让协调员移动它。",
+    "parentHint": "这个项目的上级项目。会沿用它的准则和设置。",
+    "parentTop": "顶层（无父项目）",
     "saved": "已保存项目"
   },
   "push": {
@@ -444,101 +447,72 @@
   },
   "settings": {
     "ask": {
-      "label": "示例",
+      "label": "可以这样让 AI 修改",
       "placeholder": "随时在这里询问或修改任何设置",
+      "thisProject": "此项目",
+      "general": {
+        "parallel": "请将可同时运行的智能体上限改为 20",
+        "runMinutes": "请将每次运行的时限设为 60 分钟",
+        "theme": "请将界面主题改为深色"
+      },
       "ai": {
-        "setup": {
-          "label": "咨询 AI 组合",
-          "words": "我平时以方案设计和代码实现为主。请从当前可用的 AI 中推荐协调员 AI 与任务执行 AI 的组合，说明理由，并告诉我切换后会对这台服务器上的所有人产生什么影响。"
-        },
-        "fallback": {
-          "label": "设置备选 AI",
-          "words": "为了防止默认 AI 达到用量上限，请从可用选项中推荐备选方案和接替顺序，等我确认后再应用。"
-        },
-        "specialist": {
-          "label": "新增专用智能体",
-          "words": "我想新增一个专门做快速调研的智能体。请从可用模型中推荐候选，说明各自适合的委托类型，以及是否会影响现有 AI 的优先级。"
-        }
+        "add": "请让我也能使用 Codex",
+        "signIn": "请确认各智能体的登录状态",
+        "models": "请让我可以选择新发布的模型"
+      },
+      "models": {
+        "coordinator": "请将协调员的模型改为 Opus",
+        "research": "请将调研使用的模型改为 Sonnet",
+        "fallback": "达到用量上限时请切换到 Codex"
       },
       "snippets": {
-        "review": {
-          "label": "保存审查模板",
-          "words": "请创建可用 `review` 呼出的审查委托快捷短语，保留对象和关注重点的占位符，并要求指出位置、影响和修改建议。如果同名键已存在，保存前先给我看差异。"
-        },
-        "preface": {
-          "label": "常用开场白",
-          "words": "请让我用 `pre` 呼出每次都要写的开场白"
-        },
-        "past": {
-          "label": "根据常发指示",
-          "words": "请查一下我最近常发的指示，提出快捷短语的备选。只登记我选中的"
-        }
+        "register": "请查看最近任务的指示，把我经常发的指示保存为快捷短语",
+        "sort": "请把快捷短语按分类整理好",
+        "unused": "请删除我不用的快捷短语"
+      },
+      "checks": {
+        "fixes": "请找出以往任务中经常需要修改的所有问题，并以合适的粒度加入检查",
+        "merge": "请合并或删除作用重叠的检查",
+        "script": "请编写一个查找失效链接的脚本，并添加用它来验证的检查"
+      },
+      "policy": {
+        "project": "请查看这个项目的内容，把目的、规则、禁止事项、重要技能等重点整理后加入准则",
+        "history": "请查看工作历史，把我经常交代的内容加入准则",
+        "tidy": "请整理准则中的重复和矛盾"
+      },
+      "projects": {
+        "model": "请将“博客”中调研使用的模型改为 Sonnet",
+        "folder": "请将“博客”的工作文件夹改为 ~/blog",
+        "notify": "仅对“博客”，任务完成时也请通知我"
       },
       "notifications": {
-        "actionOnly": {
-          "label": "仅需处理时通知",
-          "words": "请统一调整通知条件，仅在任务提出问题、等待验收或需要我回复时发送通知。"
-        },
-        "quiet": {
-          "label": "夜间暂停通知",
-          "words": "请设置每天本地时间 22:00 至次日 08:00 暂停通知，并告诉我早上会收到哪些通知。"
-        },
-        "mobile": {
-          "label": "手机收不到通知",
-          "words": "电脑能收到通知，但手机收不到。请检查设备注册情况，并按步骤告诉我手机端需要怎么操作。"
-        }
+        "night": "请在 22 点到次日 8 点暂停通知",
+        "load": "请停止电脑高负载时的通知",
+        "done": "任务完成时也请通知我"
       },
-      "general": {
-        "timeout": {
-          "label": "调整运行时间上限",
-          "words": "较长的调研任务有时会超时。请查看最近停止的运行和当前时间上限，为日常任务和长调研提出合适的上限建议。"
-        }
+      "apps": {
+        "connect": "请设置 Tailscale 和 alpacawork，让我能从手机打开",
+        "trouble": "请查明手机无法打开的原因"
       },
       "host": {
-        "load": {
-          "label": "负载与并发数",
-          "words": "同时运行多个任务时电脑会变卡。请结合负载历史和对应时段的运行情况，告诉我是否应降低并发数，或应先排查其他问题。"
-        }
+        "slow": "请查明电脑变慢的原因",
+        "lower": "请将可同时运行的智能体上限降到 4",
+        "running": "请告诉我哪些智能体正在运行"
+      },
+      "update": {
+        "news": "请告诉我最新版本的变更内容",
+        "pause": "请暂停工作以便更新"
       },
       "project": {
         "placeholder": "提出设置修改 · {{project}}",
-        "policy": {
-          "label": "起草项目准则",
-          "words": "请查看“{{project}}”（{{id}}）的目标和现有项目准则，先向我询问缺失信息，再整理一份涵盖工作方式和需确认操作的准则草稿。"
-        },
-        "field": {
-          "label": "添加任务字段",
-          "words": "我想给“{{project}}”（{{id}}）的任务添加一个仅在有截止日期时填写的字段。请检查现有字段，提出字段名、填写说明和放置位置建议。"
-        },
-        "summary": {
-          "label": "优化名称与简介",
-          "words": "请结合“{{project}}”（{{id}}）最近的任务，提出更清晰的名称和一句话简介，让新来的人一眼明白这里负责什么。"
-        }
+        "policy": "请为{{project}}起草准则",
+        "notifications": "在{{project}}中，请只在收到提问时通知我",
+        "summary": "请将{{project}}的简介改写得更清楚"
       },
       "create": {
         "placeholder": "输入要创建的项目",
-        "fromGoal": {
-          "label": "按目标创建",
-          "words": "我想建一个整理客户访谈计划、记录和复盘的项目。请检查是否与现有项目重叠，并建议名称、简介和归属位置。"
-        },
-        "child": {
-          "label": "准备子项目",
-          "words": "请在“产品开发”下创建“用户调研”，继承父项目的工作文件夹，并添加初始任务“确定访谈对象”和“起草访谈提纲”。若有多个同名父项目，请先确认。"
-        }
-      },
-      "checks": {
-        "links": {
-          "label": "失效链接",
-          "words": "请把“没有失效链接（打开所有链接都能正常显示）”登记为这个项目的检查"
-        },
-        "screens": {
-          "label": "页面确认",
-          "words": "请登记一项检查：改了页面后，确认在电脑和手机的宽度下都不错位"
-        },
-        "recent": {
-          "label": "根据近期修改",
-          "words": "请看看最近任务里我让你改过的地方，提出检查的备选。只登记我选中的"
-        }
+        "blog": "请创建管理博客文章的项目",
+        "child": "请在“产品开发”下创建“用户调研”"
       }
     },
     "desktopConnection": {
@@ -565,7 +539,6 @@
       "manualTitle": "自行设置",
       "notifyBody": "从主屏幕的图标打开，在<ui>{{settings}}</ui> → <ui>{{notifications}}</ui>中点击<ui>{{subscribe}}</ui>，并允许通知。",
       "notifyTitle": "在手机上开启通知",
-      "phoneLead": "即使外出，也能在手机上打开电脑上运行的 alpacawork。",
       "phoneTitle": "在手机上使用",
       "qrLabel": "用于在手机上打开此应用的二维码",
       "readError": "无法检查已配置的 URL。",
@@ -583,15 +556,15 @@
       "display": "显示",
       "guide": "使用指南",
       "data": "数据",
-      "server": "此服务器",
+      "other": "其他",
       "behavior": "行为",
-      "behaviorNote": "更改会自动保存，并成为所有项目的默认设置。可在各项目的设置 → 行为中单独更改。"
+      "behaviorNote": "这是所有项目的默认设置。可在各项目的设置 → 行为中单独更改。"
     },
     "global": {
       "readError": "无法加载项目设置。"
     },
     "leave": {
-      "description": "如果现在离开，未保存的更改将丢失。",
+      "description": "如果继续，设置中未保存的更改将丢失。",
       "keepEditing": "继续编辑",
       "title": "放弃未保存的更改？"
     },
@@ -600,7 +573,7 @@
       "awayAfter": "判定离开的无操作时间",
       "awayAfterHelp": "仅在离开时发送通知。",
       "guide": "使用方法",
-      "guideHelp": "可以开始教程或体验各项功能。",
+      "guideHelp": "可以阅读各项功能的用法并实际试用。",
       "guideShow": "打开",
       "howItWorks": "菜单中显示使用方法",
       "howItWorksHelp": "在点击项目名称打开的菜单中显示“使用方法”。仅对此浏览器生效。",
@@ -636,7 +609,6 @@
       "pushHost": "电脑高负载时",
       "pushQuestion": "任务向你提问时",
       "pushReview": "任务待验收时",
-      "pushScope": "通知类型和时段会自动保存，并应用于所有已注册的设备。",
       "pushStopped": "任务被中止时",
       "pushTiming": "发送时机",
       "quiet": "每日免打扰时段",
@@ -668,12 +640,10 @@
       "saved": "已保存准则"
     },
     "scope": {
-      "server": "显示语言、时区或主题的更改会自动保存，并对使用此服务器的所有人生效。"
+      "server": "对使用此服务器的所有人生效。"
     },
     "server": {
       "advanced": "高级选项",
-      "advancedNote": "服务器高级设置。更改将在保存后生效。",
-      "aiNote": "保存后，AI 设置的更改将应用于此服务器的所有用户。",
       "attachmentHint": "{{min}}–{{max}} · 默认 {{value}} · 从下一个附件起生效",
       "checkSave": "确认保存结果",
       "commandSecondsUnavailable": "此服务器不支持单条命令的时间限制",
@@ -705,12 +675,11 @@
         "context_compaction_percent": "对话压缩阈值（%）",
         "context_compaction_tokens": "对话压缩阈值（令牌数）",
         "coordinator_attachment_days": "协调员附件保留期限（天）",
-        "coordinator_command_seconds": "协调员 AI 命令时限（秒）",
-        "coordinator_run_minutes": "协调员 AI 运行时限（分钟）",
+        "coordinator_command_seconds": "协调员命令时限（秒）",
+        "coordinator_run_minutes": "协调员运行时限（分钟）",
         "depth": "可委托的最大层级数",
         "parallel": "最大并发运行数"
       },
-      "limits": "运行上限",
       "problem": {
         "minimum": "请填写不小于 {{value}} 的整数",
         "range": "请填写 {{min}} 到 {{max}} 之间的整数"
@@ -729,15 +698,18 @@
       "version": "版本",
       "saved": "已保存智能体与上限设置",
       "aiSaved": "已保存智能体设置",
-      "advancedSaved": "已保存上限设置"
+      "limitGroup": {
+        "requests": "运行与委托",
+        "coordinator": "协调员",
+        "compaction": "对话压缩",
+        "attachments": "附件"
+      },
+      "limitsSaved": "已保存上限设置"
     },
     "skills": {
       "bulk": {
-        "allFailed_other": "{{count}} 个技能更新失败",
-        "partialFailed": "已更新 {{done}} 个，{{failed}} 个失败",
         "retryFailed_other": "重试失败的 {{count}} 个",
-        "updated_other": "已更新 {{count}} 个技能",
-        "updating": "正在更新技能（已完成 {{done}} / {{total}}）"
+        "updating": "正在更新 {{done}} / {{total}}"
       },
       "retry": "重试",
       "updateAll": "全部更新",
@@ -749,6 +721,7 @@
       },
       "upToDate": "已是最新",
       "versions": {
+        "bundled": "附带的版本",
         "checking": "正在检查最新版本…",
         "incomplete": "更新未完成",
         "installed": "当前 {{version}}",
@@ -757,57 +730,62 @@
       },
       "waiting": "等待中",
       "loadError": "无法加载推荐技能。",
-      "groups": {
-        "update": "有可用更新",
-        "install": "未安装",
-        "installed": "已安装"
+      "sections": {
+        "own": {
+          "title": "alpacawork 的技能"
+        },
+        "thirdParty": {
+          "title": "第三方技能"
+        }
       },
       "details": {
         "open": "显示{{name}}的详情",
         "close": "隐藏{{name}}的详情",
         "source": "来源",
         "version": "版本",
-        "tool": "附加工具",
-        "update": "更新",
         "remove": "移除方法"
       },
       "press": {
         "install": {
           "label": "安装",
           "running": "正在安装",
-          "finished": "已安装“{{name}}”",
+          "finished": "已安装 {{names}}",
           "failed": "无法安装。{{reason}}",
-          "notStarted": "无法开始安装。"
+          "notStarted": "无法开始安装。",
+          "failedFor": "无法安装 {{names}}"
         },
         "connect": {
           "label": "重新连接",
           "running": "正在重新连接",
-          "finished": "已将“{{name}}”重新连接到 Claude Code",
+          "finished": "已将 {{names}} 重新连接到 Claude Code",
           "failed": "无法重新连接到 Claude Code。{{reason}}",
-          "notStarted": "无法开始重新连接。"
+          "notStarted": "无法开始重新连接。",
+          "failedFor": "无法将 {{names}} 重新连接到 Claude Code"
         },
         "update": {
           "label": "更新",
           "running": "正在更新",
-          "finished": "已更新“{{name}}”",
+          "finished": "已更新 {{names}}",
           "failed": "无法更新。{{reason}}",
-          "notStarted": "无法开始更新。"
+          "notStarted": "无法开始更新。",
+          "failedFor": "无法更新 {{names}}"
         },
         "takeOver": {
-          "label": "纳入更新",
-          "running": "正在纳入更新",
-          "finished": "“{{name}}”将随 alpacawork 一起更新",
-          "failed": "无法纳入更新。{{reason}}",
-          "notStarted": "无法开始纳入更新。"
+          "label": "替换为附带的版本",
+          "running": "正在替换",
+          "finished": "已将 {{names}} 替换为附带的版本",
+          "failed": "无法替换为附带的版本。{{reason}}",
+          "notStarted": "无法开始替换。",
+          "failedFor": "无法将 {{names}} 替换为附带的版本"
         }
       },
       "standing": {
-        "conflict": "Claude Code 的技能文件夹（~/.claude/skills）中有同名的其他内容。请将其移到别处，然后重新打开此页面。",
+        "conflict": "Claude Code 的技能文件夹（~/.claude/skills）中有同名的其他内容。请将其移到别处。",
         "unlinked": "未连接到 Claude Code",
         "unread": "无法检查最新版本",
-        "undated": "没有安装时间的记录",
+        "undated": "无法判断是否为最新",
         "apart": "不随 alpacawork 一起更新",
-        "withApp": "随 alpacawork 一起更新"
+        "differs": "与附带的版本不同"
       },
       "remove": {
         "notAlone": "安装后，无法单独移除此技能。",
@@ -817,20 +795,20 @@
       "replace": {
         "cancel": "取消",
         "takeOver": {
-          "title": "要将“{{name}}”纳入更新吗？",
-          "body": "更新 alpacawork 时，此技能也会一起更新。纳入后，无法单独移除此技能。",
-          "replaces": "<folder>{{folder}}</folder> 的内容将替换为 alpacawork 附带的版本。您在其中所做的修改会丢失。",
-          "confirm": "替换并纳入"
+          "title": "要将“{{name}}”替换为附带的版本吗？",
+          "body": "更新 alpacawork 时，此技能也会一起更新。替换后，无法单独移除此技能。",
+          "replaces": "<folder>{{folder}}</folder> 的内容将替换为 alpacawork 附带的版本。你在其中所做的修改会丢失。",
+          "confirm": "替换"
         },
         "update": {
           "title": "要更新“{{name}}”吗？",
-          "body": "没有此技能的安装记录，因此 alpacawork 无法判断您是否修改过它。",
-          "replaces": "<folder>{{folder}}</folder> 的内容将替换为 GitHub 上的最新版本。您在其中所做的修改会丢失。",
+          "body": "没有此技能的安装记录，因此 alpacawork 无法判断你是否修改过它。",
+          "replaces": "<folder>{{folder}}</folder> 的内容将替换为 GitHub 上的最新版本。你在其中所做的修改会丢失。",
           "confirm": "替换并更新"
         }
       },
-      "lead": "推荐与 alpacawork 一起使用的技能。安装后，AI 的工作方式和能做的事会改变。",
-      "busy": "正在处理的技能完成后可用"
+      "busy": "正在处理的技能完成后可用",
+      "recheck": "重新检查"
     },
     "snippets": {
       "add": "添加快捷短语",
@@ -845,7 +823,6 @@
       "key": "键",
       "keyHint": "在输入框中 {{mark}} 之后输入的词。不填则按文本开头调出",
       "keyInvalid": "键不能包含空格和 ;",
-      "lead": "把常用指示登记下来，在输入框中输入 {{mark}} 后继续打字即可调出。",
       "noMatches": "没有匹配的快捷短语",
       "search": "搜索键、文本和分类",
       "searchPlaceholder": "搜索键或文本",
@@ -866,7 +843,7 @@
       "saved": "已保存"
     },
     "tabs": {
-      "ai": "AI",
+      "ai": "智能体",
       "apps": "手机",
       "fields": "上下文",
       "general": "通用",
@@ -877,7 +854,7 @@
       "skills": "推荐技能",
       "snippets": "快捷短语",
       "update": "更新",
-      "models": "模型",
+      "models": "模型分配",
       "checks": "检查"
     },
     "title": "设置",
@@ -885,7 +862,6 @@
     "scoped": {
       "on": "开启",
       "off": "关闭",
-      "own": "单独设置",
       "automation": "自动化",
       "runs": "任务运行",
       "readFailed": "无法加载设置",
@@ -918,7 +894,6 @@
       }
     },
     "checks": {
-      "lead": "登记的条件，AI 在以后的任务中结束前也会核对。",
       "example": "示例",
       "condition": "条件",
       "pass": "通过条件",
@@ -927,6 +902,32 @@
       "exampleNote": "打开了全部 12 个链接，都能正常显示。",
       "fromConversations": "从以往对话中找",
       "try": "试试"
+    },
+    "leads": {
+      "general": "设置与整个 alpacawork 有关的内容，例如显示语言和主题、智能体的运行时间和同时运行数上限、使用情况的发送等。",
+      "ai": "设置 alpacawork 调用的智能体及其模型。在这里启用的模型，可以在<models>{{models}}</models>标签页中按工作指定，也可以在委托中直接指定。",
+      "models": "为协调员以及实现、调查等各项工作设置使用的模型。可选的是在<ai>{{ai}}</ai>标签页中启用的模型。要按项目更改时，请在<projects>{{projects}}</projects>标签页中选择项目。",
+      "skills": "安装和更新技能，以改进智能体的工作方式或增加它们能做的事。智能体会根据工作内容使用已安装的技能。",
+      "snippets": "登记常用的指示。在输入框中输入 {{mark}} 后继续输入，即可调出。",
+      "checks": "登记智能体在结束工作前要核对的条件。登记的检查会用于适用的任务，智能体会先改好不符合的地方再报告。",
+      "policy": "写下智能体应遵守的工作方式和不能做的事。可以分别写所有项目通用的准则和各项目的准则。",
+      "projects": "选择一个项目，设置它的名称、工作文件夹、准则、模型分配、通知等。",
+      "notifications": "设置在电脑或手机上接收任务完成、提问等通知。先注册接收通知的设备，再选择通知条件和时段。条件和时段由所有已注册的设备共用。",
+      "apps": "让手机可以打开电脑上运行的 alpacawork。按下面的步骤操作后，外出时也能查看任务、提出委托并接收通知。",
+      "host": "查看运行 alpacawork 的电脑的负载和运行中的智能体。负载高时，在<general>{{general}}</general>标签页的“{{advanced}}”中调低“{{parallel}}”，可减少同时运行的智能体。",
+      "update": "将 alpacawork 及其附带的技能更新到新版本，也可以查看当前版本。"
+    },
+    "origin": {
+      "own": "已覆盖",
+      "global": "全局为{{value}}",
+      "globalSame": "与全局相同",
+      "source": "“{{source}}”为{{value}}",
+      "sourceSame": "与“{{source}}”相同",
+      "inherited": "{{project}} 的值",
+      "reset": "恢复",
+      "resetNamed": "将“{{name}}”恢复为继承的值",
+      "willReset": "保存后恢复",
+      "undo": "撤销"
     }
   },
   "telemetry": {
@@ -995,7 +996,7 @@
     "hintAsk": "尚未选择。在你选择之前不会发送任何内容。",
     "hintOn": "发送版本、操作系统、任务的大致数量等使用数据。绝不会发送你的对话、任务标题和内容或文件。",
     "hintReask": "使用数据的发送方式有变，因此已暂停。开启后将按新方式发送。",
-    "historyNote": "这台电脑将要发送和已经发送的全部内容。发送前总会先在这里保存一份副本，并且只发送这份副本。",
+    "historyNote": "这台电脑将要发送和已经发送的全部内容。",
     "historyTitle": "发送内容",
     "idLabel": "这台电脑的 ID",
     "label": "发送使用数据，帮助改进 alpacawork",
@@ -1102,10 +1103,9 @@
     "page": {
       "app": "alpacawork 本体",
       "appSkill": "使用 alpacawork 的技能",
-      "handEdits": "如果你手动修改过这些技能，新版本会覆盖你的修改。",
-      "state": "当前状态",
+      "otherSkills": "其他推荐技能请在设置的“推荐技能”中更新。",
       "targets": "更新对象",
-      "targetsNote": "alpacawork 和此处列出的技能将一同更新至新版本。其他推荐技能请在设置的“推荐技能”中更新。"
+      "targetsSummary": "alpacawork 本体及其技能。手动修改过的技能会被覆盖。"
     },
     "pauseInstruction": "即将把 alpacawork 更新到 {{version}}。请搁置有智能体运行中的任务，并通知运行中的智能体在合适节点停止。请停止无法在运行中接收指示的智能体。",
     "reload": "重新加载",
@@ -1135,21 +1135,20 @@
   },
   "models": {
     "global": "全局",
-    "default": "默认",
-    "defaultHint": "用于未单独指定的工作，或候选项均不可用时。",
+    "default": "负责人和成员的默认模型",
+    "defaultHint": "作为负责人和成员的默认模型。",
     "coordinatorHint": "接收输入框中的委托，回应咨询并分派工作。",
-    "works": "模型表",
-    "name": "行名称",
+    "works": "按工作设置模型",
+    "name": "工作名称",
     "editOrder": "编辑“{{name}}”",
-    "add": "添加行",
+    "add": "添加工作",
     "confirmAdd": "添加",
     "description": "用途说明",
     "guide": "建议 100 字",
     "folder": "类别",
     "checkCategory": "检查类别",
     "check": "检查项",
-    "addTarget": "为检查项使用不同的 AI",
-    "local": "已覆盖",
+    "addTarget": "为检查项使用不同的模型",
     "inherit": "与“{{name}}”相同",
     "inheritScope": "与{{name}}相同",
     "inheritGlobal": "与全局相同",
@@ -1157,138 +1156,116 @@
     "quotedName": "“{{name}}”",
     "override": "单独设置顺序",
     "cleared": "已清除单独设置",
-    "order": "AI 优先顺序",
-    "fixed": "不使用其他 AI",
-    "disabled": "已停用的 AI（{{names}}）会保留在此顺序中。",
-    "unavailable": "没有可用的 AI",
+    "order": "使用的模型",
+    "fixed": "全部不可用时，停止并通知你",
+    "disabled": "已停用的智能体（{{names}}）会保留在此列表中。",
+    "unavailable": "没有可用的模型",
     "draft": "未保存",
-    "advanced": "更多设置",
     "mode": "使用期限",
-    "normal": "无期限",
-    "temporary": "到指定时间为止",
-    "trial": "试用",
-    "until": "截止时间",
-    "reviewer": "试用审查人",
-    "prefer": "优先于以下项目准则使用此顺序",
-    "exclude": "不使用的 AI",
-    "history": "变更历史",
-    "restore": "恢复到此版本",
+    "normal": "一直使用",
+    "temporary": "指定结束时间",
+    "trial": "试用中",
+    "until": "结束时间",
+    "reviewer": "审查试用的模型",
+    "prefer": "此设置优先于所选项目的准则。",
     "restoring": "将恢复到 v{{version}}。保存后生效。",
     "restoringEndless": "将恢复到 v{{version}}，且不再有截止时间。保存后生效。",
-    "restorePending": "保存后恢复",
-    "restoreBlocked": "保存或放弃更改后，才能恢复到以前的版本。",
-    "current": "当前",
-    "user": "用户",
-    "approved": "已批准",
-    "automatic": "自动",
-    "separateReasons": "逐行填写变更原因",
+    "separateReasons": "按工作分别填写变更原因",
     "reason": "变更原因",
     "retry": "重新加载设置",
     "saveBlocked": "无法开始保存。请检查之前的保存结果或浏览器存储后重试。",
-    "duplicateName": "同一层级中已有同名行。请输入其他名称。",
-    "invalidParent": "父行不可用。如果父行已删除，请先恢复父行。",
-    "changedParent": "此版本的父行与当前不同。请选择父行相同的版本。",
-    "workUnavailable": "“{{work}}”行不可用。请先恢复此行，再保存候选顺序。",
-    "workInUse": "无法删除“{{work}}”行。请先更改或移除以下使用处，再保存。",
-    "workInUseChildren": "子行：{{names}}",
-    "workInUseChecks": "检查项的候选顺序：{{names}}",
+    "duplicateName": "同一层级中已有同名工作。请输入其他名称。",
+    "invalidParent": "上一级工作不可用。如果已删除，请先在“按工作设置模型”的“…”菜单中，从“已删除的工作”恢复。",
+    "changedParent": "此版本所属的上一级工作与当前不同。请选择上一级相同的版本。",
+    "workUnavailable": "“{{work}}”已删除。请先在“按工作设置模型”的“…”菜单中，从“已删除的工作”恢复。",
+    "workInUse": "无法删除“{{work}}”。请先更改或移除以下使用处。",
+    "workInUseChildren": "下级工作：{{names}}",
+    "workInUseChecks": "检查项使用的模型：{{names}}",
     "workInUseOverrides": "设有覆盖的项目：{{names}}",
     "workInUseTasks": "已分配智能体的任务：{{names}}",
-    "noLaunchCandidates": "{{place}}没有可用的 AI。请检查 AI 优先顺序、“全部不可用时”和不使用的 AI（如果会继续使用“默认”，也请一并检查）。",
+    "unavailableModels": "其中包含当前不可用的模型：{{names}}。请先在设置的“智能体”中使其可用，然后重试。",
+    "noLaunchCandidates": "{{place}}没有可用的模型。请检查“使用的模型”和“全部不可用时”。如果会使用默认模型，也请检查默认设置。",
     "issueAt": "无法保存{{place}}。{{message}}",
     "kept": "更改内容已保留。",
-    "reloadRow": "仅放弃冲突行的更改并重新加载该行",
+    "reloadRow": "仅放弃冲突工作的更改并重新加载",
     "expiryError": "请选择未来的日期和时间。",
-    "reviewerError": "请选择已启用的审查人。",
+    "reviewerError": "请选择一个已启用的模型来审查。",
     "rowError": "请添加有效候选项或清除优先顺序。",
-    "nameError": "请输入行的名称。",
+    "nameError": "请输入工作的名称。",
     "formatError": "请检查格式和值。",
-    "coordinator": "协调员 AI",
+    "coordinator": "协调员",
     "expired": "已到期，已恢复常规设置。",
     "missingTarget": "请在检查列表中确认此项。",
     "replacing": "保存后将替换当前的限时或试用设置。",
-    "filter": "按名称或用途筛选",
-    "noMatch": "没有匹配的行。",
-    "addChild": "添加子行",
+    "filter": "筛选工作",
+    "noMatch": "没有匹配的工作。",
+    "addChild": "添加下级工作",
     "cancel": "取消",
     "fold": "折叠“{{name}}”的{{children}}",
     "unfold": "展开“{{name}}”的{{children}}",
-    "childCount_other": "{{count}} 个子行",
-    "childRows": "子行",
+    "childCount_other": "{{count}} 个下级工作",
+    "childRows": "下级工作",
     "loadError": "无法加载模型设置。",
-    "deleted": "已删除的行",
-    "noDeleted": "没有已删除的行。",
-    "deletedLoadError": "无法加载已删除的行。",
-    "rowId": "行 ID {{id}}",
+    "deleted": "已删除的工作",
+    "noDeleted": "没有已删除的工作。",
+    "deletedLoadError": "无法加载已删除的工作。",
     "undoDelete": "撤销",
     "actions": "更多操作",
     "deleteNamed": "删除“{{name}}”",
     "clearNamed": "清除“{{name}}”的单独设置",
     "willDelete": "保存后删除",
     "willClear": "保存后清除单独设置",
-    "alsoClears": "保存后也会清除以下项目中针对已删除行的覆盖设置：{{names}}。",
+    "alsoClears": "保存后也会清除以下项目中针对已删除工作的设置：{{names}}。",
     "resetRecommended": "恢复推荐默认设置",
     "resetProject": "与全局设置一致",
     "resetDraft": "已设为推荐默认设置。保存后生效。",
     "projectResetDraft": "已设为与全局设置一致。保存后生效。",
     "restoreDraft": "将恢复“{{name}}”。保存后生效。",
     "restoreNamed": "恢复“{{name}}”",
-    "restoreWithParent": "与父行一起恢复",
+    "restoreWithParent": "与上一级工作一起恢复",
     "restoreRow": "恢复",
     "restoreError": "无法加载要恢复的设置。请重试。",
     "batchLimit": "每次最多保存 {{count}} 项更改。请分批保存。",
     "duplicateAt": "{{place}} 中已使用名称“{{name}}”。",
-    "restoreDuplicateName": "已有同名行。请先重命名现有行，再保存以恢复此行。",
+    "restoreDuplicateName": "已有同名工作，因此无法恢复此工作。请先重命名现有工作。",
     "endsOn": "截至{{date}}",
     "unavailableCandidates": "不可用的候选项：{{count}}",
-    "allocationConflict": "其他位置添加了新行，因此无法保存。请重新加载设置后再试。",
-    "fallbackModels": "备用模型：{{models}}",
-    "orderLead": "从上到下依次使用，不可用时换用下一个 AI。",
+    "allocationConflict": "其他位置添加了新工作，因此无法保存。请重新加载设置后再试。",
+    "fallbackModels": "不可用时：{{models}}",
+    "orderLead": "从上到下使用第一个可用的模型。",
     "after": "全部不可用时",
-    "afterContinue": "继续使用{{names}}的顺序",
-    "afterOthers": "换用其他已启用的 AI",
-    "afterStop": "停止工作并通知我",
-    "afterNone": "没有其他可用的 AI，因此会停止工作并通知你。",
+    "afterStop": "停止并通知我",
+    "afterNone": "之后也没有其他可用的模型。如果上面的模型不可用，会停止工作并通知你。",
     "definition": "名称和用途",
-    "untilHint": "到期后恢复之前的设置。",
-    "excludeHint": "即使在上方的优先顺序中也不使用，也不会作为后续 AI 使用。",
-    "excludeAgent": "不使用的智能体",
-    "excludeModel": "不使用的模型",
-    "excludeChoose": "选择智能体",
-    "excludeAllModels": "所有模型",
-    "excludeAgentAll": "{{agent}}（所有模型）",
-    "excludeOther": "{{names}} 以外的模型",
-    "excludeEffort": "推理强度低于 {{effort}}",
-    "excludeRemove": "从列表中移除“{{name}}”",
-    "preferred": "优先于项目准则",
-    "restoreVersion": "恢复到 v{{version}}",
-    "reasonGiven": "原因：{{reason}}",
-    "change": {
-      "first": "首次设置",
-      "added": "添加了 {{names}}",
-      "changed": "将 {{from}} 改为 {{to}}",
-      "setting": "将 {{name}} 的 {{setting}} 从“{{from}}”改为“{{to}}”",
-      "removed": "移除了 {{names}}",
-      "reordered": "更改了顺序",
-      "stop": "全部不可用时停止工作并通知",
-      "continue": "全部不可用时继续使用其他 AI",
-      "excluded": "将 {{names}} 加入不使用的 AI",
-      "allowed": "将 {{names}} 移出不使用的 AI",
-      "preferred": "此设置优先于 {{names}} 的准则",
-      "yielded": "{{names}} 的准则优先于此设置",
-      "trial": "试用到 {{date}}（审查人：{{reviewer}}）",
-      "until": "使用到 {{date}}",
-      "endless": "取消了截止时间",
-      "trialEnded": "结束试用并取消了截止时间",
-      "same": "与上一版本相同"
-    },
+    "untilHint": "超过后，会自动恢复设定期限之前的设置。",
     "chooseTarget": "选择检查项或类别",
-    "excludedCount_other": "不使用的 AI：{{count}} 个",
-    "versionCount_other": "{{count}} 个版本",
-    "olderVersions_other": "显示更早的 {{count}} 个版本",
-    "lead": "这是所有项目的默认设置。可在各项目的设置 → 模型中单独更改。",
     "projectLead": "仅所更改的项适用于本项目及其子项目。此标签页的更改与其他标签页分开保存。",
-    "worksHint": "决定各项工作使用的模型。",
-    "saved": "已保存模型"
+    "worksHint": "只为需要更换模型的工作进行设置。未设置的工作使用默认模型。",
+    "saved": "已保存模型",
+    "onlyRow": "仅此项目的工作",
+    "onlyTarget": "仅此项目的分配",
+    "otherwiseDiffers": "{{value}}（其他设置不同）",
+    "withFallback": "{{first}}，不可用时：{{models}}",
+    "withoutFallback": "{{first}}，未指定备用模型",
+    "defaultShort": "默认",
+    "inheritDefault": "与默认相同",
+    "openHistory": "模型分配的变更历史",
+    "preferTitle": "优先于准则",
+    "orderLeadOnly": "从上到下使用第一个可用的模型。全部不可用时，会停止工作并通知你。",
+    "afterParents": "依次使用{{names}}和默认模型",
+    "afterDefault": "使用默认模型",
+    "afterParentsOnly": "使用{{names}}",
+    "help": "关于“{{name}}”",
+    "modeHelp": {
+      "use": "设定期限后，可以临时使用上面的模型。例如：仅本周试用另一个模型",
+      "normal": "在下次更改之前，一直使用上面的模型。",
+      "temporary": "超过结束时间后，会自动恢复设定期限之前的设置。进行中的工作照常继续，之后委托的工作使用恢复后的设置。"
+    },
+    "definitionHelp": {
+      "choice": "协调员和负责人在分派工作之前会阅读这里，选择合适的工作。分派的工作使用所选工作的模型。",
+      "otherwise": "没有合适的工作时，使用默认模型。委托中指定了模型时，以该指定为准。",
+      "write": "请在用途中具体写明要交给的工作。例如：查找缺陷的原因、修改画面文字"
+    },
+    "untilBack": "超过后，会自动恢复当前设置（首选 {{model}}）。"
   }
 }

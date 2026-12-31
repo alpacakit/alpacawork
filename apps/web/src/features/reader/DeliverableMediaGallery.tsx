@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { deliverablePartPath } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { STAGE_ICON } from "./deliverable-look";
@@ -8,6 +7,7 @@ import { bringIntoRow, useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 import { AnnotatedImage } from "./AnnotatedMedia";
 import {
+  deliverablePartSource,
   classifyDeliverablePart,
   type DeliverableSlideKey,
   type FocusComparison,
@@ -128,7 +128,6 @@ export function DeliverableMediaGallery(props: GalleryProps) {
           version={props.version}
           titlePrefix={props.titlePrefix}
           part={props.parts[activeIndex]!}
-          videos={props.parts.some(part => classifyDeliverablePart(part) === "video")}
           onOpenPart={props.onOpenPart}
           triggerPropsFor={props.triggerPropsFor}
         />
@@ -162,14 +161,14 @@ export function DeliverableMediaGallery(props: GalleryProps) {
                 idx,
                 key: part.label,
                 label: part.label,
-                src: deliverablePartPath(props.id, props.version, part.label),
+                src: deliverablePartSource(props.id, props.version, part),
                 isVideo: classifyDeliverablePart(part) === "video",
               }))
             : props.comparisons.map((comp, idx) => ({
                 idx,
                 key: comp.label,
                 label: comp.label,
-                src: deliverablePartPath(props.id, props.toVersion, comp.toPart.label),
+                src: deliverablePartSource(props.id, props.toVersion, comp.toPart),
                 isVideo: false,
               }))
           ).map(item => {
@@ -235,7 +234,6 @@ function GalleryPartsStage({
   version,
   titlePrefix,
   part,
-  videos,
   onOpenPart,
   triggerPropsFor,
 }: {
@@ -243,27 +241,25 @@ function GalleryPartsStage({
   version: number;
   titlePrefix: string;
   part: StoredPart;
-  /** The set has a video: the stage keeps room for the control row under it, whichever part is on show. */
-  videos: boolean;
   onOpenPart?: (slideKey: DeliverableSlideKey, from: HTMLElement | null) => void;
   triggerPropsFor?: (slideKey: DeliverableSlideKey) => Record<string, string | undefined> | undefined;
 }) {
   const { t } = useTranslation("reader");
   const kind = classifyDeliverablePart(part);
   const slideKey = `change:${part.label}`;
-  const url = deliverablePartPath(id, version, part.label);
+  const url = deliverablePartSource(id, version, part);
   const mediaAlt = `${titlePrefix} · ${part.label} · ${t("deliverable.version", { n: version })}`;
   return (
     <div
       data-gallery-stage=""
-      className={cn("flex w-full items-center justify-center overflow-hidden rounded-control bg-well", videos ? "h-[26rem] narrow:h-[21rem]" : "h-[22rem] narrow:h-[16rem]")}
+      className="flex h-[22rem] w-full items-center justify-center overflow-hidden rounded-control bg-well narrow:h-[16rem]"
     >
       {kind === "video" ? (
         <ExpandableTaskVideo
           key={part.label}
           src={url}
           label={mediaAlt}
-          className="block max-h-[20rem] max-w-full self-center rounded-control object-contain narrow:max-h-[14.5rem]"
+          className="block max-h-[20rem] max-w-full object-contain narrow:max-h-[14.5rem]"
           onExpand={onOpenPart ? from => onOpenPart(slideKey, from) : undefined}
           triggerProps={triggerPropsFor?.(slideKey)}
         />
@@ -272,7 +268,7 @@ function GalleryPartsStage({
           src={url}
           alt={mediaAlt}
           fillFrame
-          maxHeightClass="max-h-[20rem] narrow:max-h-[14.5rem]"
+          heightClass="[--picture-h:20rem] narrow:[--picture-h:14.5rem]"
           onOpen={onOpenPart ? from => onOpenPart(slideKey, from) : undefined}
           triggerProps={triggerPropsFor?.(slideKey)}
         />
@@ -310,7 +306,7 @@ function GalleryFocusStage({
         ["to", toVersion, comparison.toPart, null],
       ] as const).map(([side, ver, part, crop]) => {
         const slideKey = `focus:${comparison.label}:${side}`;
-        const url = deliverablePartPath(id, ver, part.label);
+        const url = deliverablePartSource(id, ver, part);
         const mediaAlt = `${titleFor} · ${t("deliverable.version", { n: ver })}`;
         return (
           <div key={side} className="flex min-h-0 min-w-0 flex-col gap-1">
@@ -323,7 +319,7 @@ function GalleryFocusStage({
                 alt={mediaAlt}
                 crop={crop}
                 fillFrame
-                maxHeightClass="max-h-[17rem] @max-[30rem]/comparison:max-h-[10.5rem]"
+                heightClass="[--picture-h:17rem] @max-[30rem]/comparison:[--picture-h:10.5rem]"
                 onOpen={onOpenPart ? from => onOpenPart(slideKey, from) : undefined}
                 triggerProps={triggerPropsFor?.(slideKey)}
               />

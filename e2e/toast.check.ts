@@ -1,7 +1,7 @@
 import { test, expect, open } from './fixtures.ts';
 import { commandPost } from './command-post.ts';
 
-// One owner of toasts. What fails is said in the person's words as a toast, in the window it was done in, over
+// One owner of toasts. What fails is said in the person's words as a toast over
 // what was pressed; nothing technical is written over the input.
 test.use({ isolated: true });
 

@@ -7,13 +7,10 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useShallow } from "zustand/react/shallow";
-import { Toaster } from "@/components/ui/toaster";
 import { notify } from "@/lib/notify";
-import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
-import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
+import { appCovered, ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { useCloseOnBack } from "@/lib/close-on-back";
-import { SurfaceDocument } from "@/lib/surface";
 import { cn } from "@/lib/utils";
 import { useWorkspaceWritable } from "@/data/queries";
 import { CoordinatorInput } from './CoordinatorInput';
@@ -39,12 +36,12 @@ import { ReplyReturn } from './ReplyReturn';
 import { ParkedReturn } from './ParkedReturn';
 import { ThreadQueue } from "./ThreadQueue";
 import { CoordinatorThread } from "./CoordinatorThread";
-import { documentPip, openPipWindow } from "./pip-window";
 import { LastWordsPill, useSoon } from "./LastWords";
 import { CoordinatorCapsule } from "./CoordinatorCapsule";
 import { ShownConversationProvider, useShownConversation } from "./shown";
 import { usePageFlag } from "@/features/inbox/inbox-page";
-import { TooltipLayer } from "@/features/inbox/ui/tooltip";
+import { tipKey } from "@/features/inbox/ui/tooltip";
+import { shortcutLabel } from "@/features/chrome/shortcut-label";
 import { useFoldOnPressAway } from "./fold-on-press-away";
 import { COLUMN } from "@/features/reader/reading-column";
 import { BETWEEN, useFramePlacement, type PlacementMode } from "./use-frame-placement";
@@ -148,15 +145,16 @@ function KeyboardClose({ className }: { className?: string }) {
 }
 
 /**
- * At the end of the conversation: the way back to a reply, a parked return, and the
+ * At the end of the conversation: the surface's own controls (`controls`, FootControls), the way back to a reply, a parked return, and the
  * task actions (TaskActionSlot). One line while it holds them all, the actions giving up words first; a way back the
  * line cannot hold whole stands above it (useRowWords).
  */
-function ThreadEnd({ area, active, phone }: { area: React.RefObject<HTMLDivElement | null>; active: boolean; phone: boolean }) {
+function ThreadEnd({ area, active, phone, controls }: { area: React.RefObject<HTMLDivElement | null>; active: boolean; phone: boolean; controls: ReactNode }) {
   const row = useRef<HTMLDivElement>(null);
   const tools = useRef<HTMLDivElement>(null);
   useRowWords(row, tools, active, phone);
-  return <div ref={row} data-coordinator-end className="flex items-center gap-2 whitespace-nowrap p-(--foot-inset) data-[row-split]:flex-wrap narrow:pt-1 narrow:pl-2 [&:not(:has(button))]:hidden [:root[data-keyboard-up]_&:has([data-keyboard-close])]:flex">
+  return <div ref={row} data-coordinator-end className="flex items-center gap-2 whitespace-nowrap p-2 data-[row-split]:flex-wrap narrow:pt-1 [&:not(:has(button))]:hidden [:root[data-keyboard-up]_&:has([data-keyboard-close])]:flex">
+    {controls}
     {active && <ToLatest area={area} />}
     <RowReturns><ReplyReturn /><ParkedReturn /></RowReturns>
     <div ref={tools} className="ml-auto flex min-w-0 items-center justify-end gap-2">
@@ -168,80 +166,50 @@ function ThreadEnd({ area, active, phone }: { area: React.RefObject<HTMLDivEleme
 }
 
 /**
- * A conversation surface is its area (its head over its thread) over its foot. The head holds the pane's own controls
- * at its right end; the foot holds what closes the surface at the left (FootControls) and the end row's tools at the
- * right. Lower than both, the thread gives way first and the foot stays whole, with what closes the surface. The
- * foot's inset is the pane's corner less a control's (--foot-inset), so controls sit concentric with the outer corner.
- * What passes under the head or the foot fades (parts.css pane-head-fade, pane-foot-fade). The end row's tools say their words on a computer
- * while they fit (ThreadEnd).
+ * A conversation surface is its area (its head over its thread) over its foot, the end row (ThreadEnd). Lower than
+ * both, the thread gives way first and the foot stays whole, with what closes the surface. What passes under the head or
+ * the foot fades (parts.css pane-head-fade, pane-foot-fade). The surface's corner is a box's (--radius-box), as that of
+ * the input under it.
  */
 const AREA_UNDER_HEAD = "relative flex min-h-5 flex-1 flex-col [&>[data-card-scroll]]:min-h-0";
-const PANE_FOOT = "pane-foot-fade flex flex-none items-end [--foot-inset:calc(var(--radius-surface)-var(--radius-control))]";
-const END_ROW = "min-w-0 flex-1";
+const PANE_FOOT = "pane-foot-fade flex-none";
 /**
  * What scrolls in a conversation surface, and the height of its head (--pane-head): 32px on a phone, only its grip, tall
- * enough for a finger to take it and no taller, so the thread keeps the room; 48px where it holds the pane's controls,
- * as much room under them as over them (HeadControls). A computer's is set on what scrolls, a phone's on the whole
- * sheet (PhoneSheet's grip is as tall); the head and what stands clear of it in the thread (ConversationStart, an answer
- * scrolled to) read it from there. On a phone the area under the head keeps at least the head's height, so the grip
+ * enough for a finger to take it and no taller, so the thread keeps the room; none on a computer, where it holds nothing.
+ * A phone's is set on the whole sheet (PhoneSheet's grip is as tall); the head
+ * and what stands clear of it in the thread (ConversationStart, an answer scrolled to) read it from there. On a phone the area under the head keeps at least the head's height, so the grip
  * never stands over the foot's controls.
  */
 const PANE_SCROLL = "thread-scrollbar flex-1 overflow-y-auto overscroll-contain";
-const HEAD_WITH_CONTROLS = "[--pane-head:3rem]";
 const HEAD_GRIP_ONLY = "[--pane-head:2rem]";
-/** In its own window there is no head: the window's own bar has the way back, so the thread starts at its top. */
 const NO_HEAD = "[--pane-head:0px]";
 
-/** The head holds desktop controls or the phone sheet's grip. */
-function PanelHead({ children }: { children?: React.ReactNode }) {
-  return <div data-card-grab data-coordinator-panel-head data-sheet-top
-    className="pane-head-fade sticky top-0 z-10 h-(--pane-head) flex-none touch-none bg-raised">
-    {children}
-  </div>;
+/** The top of what scrolls: as tall as --pane-head, with the fade what passes under it goes into. */
+function PanelHead() {
+  return <div data-card-grab data-coordinator-panel-head data-sheet-top className="pane-head-fade sticky top-0 z-10 h-(--pane-head) flex-none touch-none bg-raised" />;
 }
 
-/** The head's one row, 8px inside the pane's top and sides, holding the pane's controls at its right. */
-const HEAD_ROW = "pointer-events-none absolute inset-x-2 top-2 flex items-center justify-end gap-2";
-
-/**
- * The pane's own controls, at the head row's right end: each circle 8px inside the pane's top and side as the input's
- * round action is. They are the reader's frame buttons' face and room (icon buttons, HEAD_MARK_GAP): a mark alone, no
- * ground until pointed at.
- */
-function HeadControls({ children }: { children: React.ReactNode }) {
-  return <div data-coordinator-pane-controls className={cn("pointer-events-auto flex flex-none items-center", HEAD_MARK_GAP)}>{children}</div>;
-}
-
-function HeadButton({ icon, label, title = label, onPress, ...data }: { icon: IconName; label: string; title?: string;
-  onPress: () => void; [data: `data-${string}`]: unknown }) {
-  return <Button variant="quiet" size="icon" {...data} aria-label={label} title={title} onClick={onPress}><Icon name={icon} /></Button>;
-}
-
-/** Desktop controls for popping out the conversation and changing its height. */
-function PaneHeadControls({ popOut, maximize }: { popOut?: () => void; maximize: CoordinatorColumn["maximize"] }) {
-  const { t } = useTranslation("ui");
-  const { maximized } = maximize;
-  return <div className={HEAD_ROW}>
-  <HeadControls>
-    {popOut && <HeadButton data-coordinator-pop-out icon="popOut" label={t("coordinatorCard.popOut")} title={t("coordinatorCard.popOutHint")} onPress={popOut} />}
-    <HeadButton data-coordinator-maximize icon={maximized ? "minimize" : "maximize"} label={t(maximized ? "coordinatorCard.restore" : "coordinatorCard.maximize")}
-      onPress={() => { if (!maximized) countUse('coord.max'); maximize.toggle(); }} />
-  </HeadControls>
-  </div>;
+/** One of the surface's controls: a mark alone, of the end row's other tools' size and shape. */
+function FootButton({ icon, label, title = label, onPress, ...data }: { icon: IconName; label: string; title?: string;
+  onPress: () => void; "aria-expanded"?: boolean; [data: `data-${string}`]: unknown }) {
+  return <button type="button" {...data} aria-label={label} title={title} onClick={onPress} className={cn(conversationTool, markTool)}><Icon name={icon} className="size-4" /></button>;
 }
 
 /**
- * The surface's controls at its foot's bottom left, as the end row's tools are at its bottom right, and of their size and
- * shape (conversationTool, a mark alone): what closes the conversation into its input, on every screen, and on a phone's
- * sheet the place to hold before it (SheetGrip). They stay whole when the pane is low (PANE_FOOT).
+ * The surface's own controls, first in its end row at the bottom left, as the task's tools are last at its bottom right
+ * and as far apart as those are: what closes the conversation into its input, on every screen, then on a computer its
+ * height (`column`). A phone's sheet has the place to hold before them (SheetGrip) instead. The pane
+ * grows from its foot, so a control stays under the pointer that pressed it.
  */
-function FootControls({ sheet = false }: { sheet?: boolean }) {
+function FootControls({ column }: { column?: CoordinatorColumn }) {
   const { t } = useTranslation("ui");
-  return <div data-coordinator-pane-controls className="flex flex-none items-center gap-2 pb-(--foot-inset) pl-(--foot-inset)">
-    {sheet && <SheetGrip />}
-    <button type="button" data-coordinator-fold aria-label={t("coordinatorCard.fold")} title={t("coordinatorCard.foldHint")} aria-expanded
-      onClick={() => { countUse('coord.fold'); foldConversation(sheet); }}
-      className={cn(conversationTool, markTool)}><Icon name="down" className="size-4" /></button>
+  const maximized = column?.maximize.maximized;
+  return <div data-coordinator-pane-controls className="flex flex-none items-center gap-1 narrow:gap-2">
+    {!column && <SheetGrip />}
+    <FootButton data-coordinator-fold icon="down" label={t("coordinatorCard.fold")} {...tipKey(shortcutLabel("J"))} aria-expanded
+      onPress={() => { countUse('coord.fold'); foldConversation(!column); }} />
+    {column && <FootButton data-coordinator-maximize icon={maximized ? "minimize" : "maximize"} label={t(maximized ? "coordinatorCard.restore" : "coordinatorCard.maximize")} {...tipKey(shortcutLabel("J", true))}
+      onPress={column.maximize.toggle} />}
   </div>;
 }
 
@@ -261,14 +229,13 @@ function SheetGrip() {
 }
 
 /* Hallmark · component: coordinator card · genre: modern-minimal · theme: the app's own tokens (the hover card's paper)
- * states: attached to the workspace · own window (picture-in-picture, over every app) · back (its window closed)
+ * states: open · folded into the input
  */
 
 /**
  * The conversation with the coordinator. It is drawn once, into three elements of its own (what scrolls, its controls, and the input
- * under it), and the surface it is in holds those: the card pinned on the screen, or, where the browser has them, a
- * picture-in-picture window that stays over other apps. So moving between them keeps what is written, what is being
- * sent and what failed. Its window closed (by its own close or the app's window closing), it is the card again.
+ * under it), and the surfaces that come and go around them hold those. So opening and folding it keeps what is written,
+ * what is being sent and what failed.
  * An event in it reaches the components above this one twice (from its own element, and again from the surface that
  * holds it, as React does for a portal inside another); the surface's own handlers (the phone sheet's grip that sizes
  * it) are reached only by the second.
@@ -303,9 +270,7 @@ function Card({ column, foldedAccessory }: CardProps) {
   const launch = useCoordinatorLaunch();
   const catalog = useCoordinatorSkills(launch.next?.agent ?? '');
   const card = useRef<HTMLDivElement>(null), panel = useRef<HTMLDivElement>(null), entrance = useRef<HTMLDivElement>(null), ground = useRef<HTMLDivElement>(null);
-  const [own, setOwn] = useState<Window | null>(null);
-  usePageFlag("data-page-coordinator-docked", !own);
-  const opening = useRef(false);
+  usePageFlag("data-page-coordinator-docked", true);
   const handBack = useRef(false), tappedAway = useRef(false);
   const [drawn] = useState(() => {
     const body = document.createElement("div"), foot = document.createElement("div"), end = document.createElement("div");
@@ -317,27 +282,26 @@ function Card({ column, foldedAccessory }: CardProps) {
   // Each area names data-card-scroll in its min-height rule, so stillCopy keeps that mark on the departing body.
   const [area, holdArea] = useState<HTMLDivElement | null>(null);
   const threadArea = useMemo(() => ({ current: area }), [area]);
-  useConversationReading(own?.document ?? document, useConversation(state => state.root), conversationId);
-  // Preload the lazy rich editor chunk on idle after load, plus on pointer/focus intent on the main-window card
-  // (PiP windows do not mount `card.current`, so this DOM listener attaches only while rendered in the main window).
+  useConversationReading(useConversation(state => state.root), conversationId);
+  // Preload the lazy rich editor chunk on idle after load, plus on pointer/focus intent on the card.
   usePreloadLabelEditor(canWrite);
   useEffect(() => {
     const surface = card.current;
     if (!canWrite || !surface) return;
     const onIntent = () => { void preloadLabelEditor(); };
-    // Native DOM listeners cross the `drawn.foot` portal boundary so the closed capsule and open input share one entry in the main window.
+    // Native DOM listeners cross the `drawn.foot` portal boundary so the closed capsule and open input share one entry.
     surface.addEventListener("pointerdown", onIntent, { passive: true });
     surface.addEventListener("focusin", onIntent);
     return () => {
       surface.removeEventListener("pointerdown", onIntent);
       surface.removeEventListener("focusin", onIntent);
     };
-  }, [canWrite, own]);
+  }, [canWrite]);
   // Ref attachment connects the footer; its layout effect prepares the canonical draft first.
   // This surface is the one focus consumer; it commits that draft before resolving the requested position.
-  // A consumed request makes later moves between surfaces leave the user's selection alone.
-  useLayoutEffect(applyCoordinatorFocus, [open, expanded, own, drawn, focusRequested]);
-  const { shown, footSize } = useFramePlacement({ mode, surfaces: { card, panel, entrance }, open, expanded, own, ceiling });
+  // A consumed request makes later openings and folds leave the user's selection alone.
+  useLayoutEffect(applyCoordinatorFocus, [open, expanded, drawn, focusRequested]);
+  const { shown, footSize } = useFramePlacement({ mode, surfaces: { card, panel, entrance }, open, expanded, ceiling });
   const columnPanelRef = column?.panelRef;
   const attachPanel = useCallback((node: HTMLDivElement | null) => {
     panel.current = node;
@@ -386,18 +350,7 @@ function Card({ column, foldedAccessory }: CardProps) {
       : entrance.current?.querySelector<HTMLElement>("[data-coordinator-expand]");
     if (counterpart && counterpart !== at) counterpart.focus({ preventScroll: true });
   }, [expanded, shown]);
-  useThreadPosition(drawn.body, area, open && (expanded || own !== null), own ?? mode === "viewport", shownConversation.local);
-  // Moved between the main page and its own window, the input keeps the focus in the window it is now in.
-  const previousWindow = useRef(own);
-  useEffect(() => {
-    if (previousWindow.current === own) return;
-    previousWindow.current = own;
-    if (open && expanded) drawn.foot.querySelector<HTMLElement>("[data-one-input]")?.focus();
-  }, [own, drawn]);
-  // Closed in the app (its button), its window closes too.
-  useEffect(() => { if (!open) own?.close(); }, [open, own]);
-  useEffect(() => () => own?.close(), [own]);
-  // In its own window Esc does not close it: the key is for what is open over it there.
+  useThreadPosition(drawn.body, area, open && expanded, mode === "viewport", shownConversation.local);
   // One step down, as Esc and a tap away take it: the conversation folds; folded, the input goes down to its one line
   // (Esc ends a recording with it). Esc waits while what was said is being written out, which would throw it away. A
   // tap away, a look elsewhere rather than a wish to stop, leaves a recording's input up, and one that turned to the
@@ -413,25 +366,24 @@ function Card({ column, foldedAccessory }: CardProps) {
   };
   // Pressed while the conversation is read, the input is as good as up: Esc and a tap away take the press back too.
   // In column mode the input stays docked at the foot of the list, so only the expanded conversation steps down.
-  const wanted = useConversation(state => state.wanted), up = !own && (wanted || (mode === "flow" ? expanded : open));
+  const wanted = useConversation(state => state.wanted), up = wanted || (mode === "flow" ? expanded : open);
   useEscapeLayer(up, ESCAPE_LAYER.coordinator, () => { stepDown("key"); return true; });
   // The conversation unfolded is open for a moment only: on a phone Back folds it, as Esc does, along with the page's
   // step. Folded, it is part of the screen's foot, which Back leaves alone.
-  useCloseOnBack(mode === "viewport" && open && expanded && !own, () => useConversation.getState().setExpanded(false));
+  useCloseOnBack(mode === "viewport" && open && expanded, () => useConversation.getState().setExpanded(false));
   // Going from Use to the analysis (by any way: its switch, today's marks, Back, the address) folds the conversation,
-  // which would otherwise stand over the charts. Going back to Use leaves it folded; in its own window it stays open.
+  // which would otherwise stand over the charts. Going back to Use leaves it folded.
   useEffect(() => useViewStore.subscribe((state, before) => {
-    if (state.analysis && !before.analysis && !own) useConversation.getState().setExpanded(false);
-  }), [own]);
+    if (state.analysis && !before.analysis) useConversation.getState().setExpanded(false);
+  }), []);
   // A tap on what it stands over (the list, a task's report) takes it one step down too, where it goes down by itself.
   useFoldOnPressAway(up, node => [card.current, ground.current, panel.current, entrance.current, drawn.foot, drawn.body, drawn.end]
     .some(surface => surface?.contains(node)), turned => stepDown("tap", turned),
     // With a phone's keyboard up, a tap on the list is for closing it: the row under the finger does not open.
     { spends: target => mode === "viewport" && document.documentElement.hasAttribute("data-keyboard-up") && !!target.closest("[data-inbox-list-scroll]") });
   // The same input and sender survive folding the conversation: a report swipe uses that sender too.
-  const footer = createPortal(<SurfaceDocument value={own?.document ?? null}>
-    <CoordinatorFooter /></SurfaceDocument>, drawn.foot, "coordinator-footer");
-  const folded = !expanded && !own;
+  const footer = createPortal(<CoordinatorFooter />, drawn.foot, "coordinator-footer");
+  const folded = !expanded;
   // Folded, its row over the input holds the task actions by the same rule as the open conversation's foot.
   const foldRow = useRef<HTMLDivElement>(null), foldTools = useRef<HTMLSpanElement>(null);
   useRowWords(foldRow, foldTools, folded, mode === "viewport");
@@ -453,30 +405,12 @@ function Card({ column, foldedAccessory }: CardProps) {
     try { await useConversation.getState().ask({ conversationId: again.conversationId, id: again.id, retryOf: turn.id, text: turn.ask, ...(turn.automation ? { automation: turn.automation } : {}), ...(turn.automationRun ? { automationRun: turn.automationRun } : {}), attachments: [],
       ...(turn.replyTo ? { replyTo: turn.replyTo.id } : {}), ...(intent?.success ? { intent: intent.data } : {}), ...(turn.answers ? { answers: turn.answers.map(({ task, question }) => ({ task, question })) } : {}) }); }
     // Pressed again, it goes under the same ID (a lost answer is said as unknown, not as this; lib/notify.ts failure).
-    catch (error) { notify.failure(error, { about: "coordinator retry", from: "coordinator", text: t("coordinatorCard.sendFailed") }); }
+    catch (error) { notify.failure(error, { about: "coordinator retry", text: t("coordinatorCard.sendFailed") }); }
   };
   // Geometry and draft updates do not change the thread; retries still use the choices at the press.
   const latestRetry = useRef(retry);
   latestRetry.current = retry;
   const retryTurn = useCallback((turn: typeof turns[number]) => { void latestRetry.current(turn); }, []);
-  const popOut = async () => {
-    if (opening.current) return;
-    countUse('coord.pip');
-    opening.current = true;
-    const box = (panel.current ?? card.current)?.getBoundingClientRect();
-    try {
-      const next = await openPipWindow({ width: Math.round(box?.width ?? 600), height: Math.round(box?.height ?? 0.75 * innerHeight) },
-        t("coordinatorCard.window"));
-      // Taken out of the window before its document goes: what is still in it then is cut off from React's listeners
-      // (on these elements), and back on the screen its presses would reach nothing.
-      next.addEventListener("pagehide", () => {
-        drawn.body.remove(); drawn.end.remove(); drawn.foot.remove();
-        setOwn(null);
-      }, { once: true });
-      setOwn(next);
-    } catch (error) { notify.failure(error, { about: "coordinator pop-out", text: t("coordinatorCard.popOutFailed") }); }
-    finally { opening.current = false; }
-  };
   // What is read stands in the reader's one column (reading-column.ts): as wide as the conversation up to the column, and
   // in the middle of a wider one.
   const content = <div data-reading-column inert={shownConversation.closing} aria-busy={shownConversation.closing || undefined} className={cn(COLUMN.body, shownConversation.closing && 'opacity-60')}>
@@ -502,61 +436,47 @@ function Card({ column, foldedAccessory }: CardProps) {
         {folded && mode === "viewport" && open && <KeyboardClose className="ml-auto [[data-task-action-slot]:not(:empty)~&]:ml-0" />}
       </div>
     </div>
-    {own ? createPortal(<div data-coordinator-card data-inbox-controls data-coordinator-own-window aria-label={t("coordinatorCard.title")}
-      className="flex h-dvh flex-col surface-raised text-base text-ink">
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div ref={holdArea} className="relative flex min-h-0 flex-1 flex-col [&>[data-card-scroll]]:min-h-0">
-          <div data-card-scroll className={cn(PANE_SCROLL, emptyConversation && "[container-type:size]", NO_HEAD)}><div ref={drawn.holdBody} /></div>
-        </div>
-        <div className={PANE_FOOT}><div ref={drawn.holdEnd} className={END_ROW} /></div>
+    <div ref={card} data-coordinator-card data-inbox-controls data-coordinator-folded={expanded ? undefined : true} role="region" aria-label={t("coordinatorCard.title")}
+      // The input's frame, or its one line, floats by itself (its own edge and shadow). On a computer it lives in
+      // LeftColumn's grid flow with no band round it; what scrolls shows round it and passes behind it. On a phone
+      // it stands across the screen's foot on the ground of what it stands over (--foot-ground), from its top down.
+      className={cn("pointer-events-none z-(--layer-coordinator-input) flex flex-col text-base text-ink *:pointer-events-auto [&_[data-one-input-area]]:border-0 [&_[data-one-input-area]]:bg-transparent [&_[data-one-input-area]]:p-0",
+        mode === "viewport"
+          ? cn(COORDINATOR_VIEWPORT_FOOT,
+            // What scrolls fades into the input's ground, so no cut line shows over it. Presses pass through the fade.
+            !expanded && COORDINATOR_VIEWPORT_FADE)
+          : COORDINATOR_COLUMN_SLOT)}>
+      {/* The composer keeps its draft and sender while the folded controls stand in their row above it. */}
+      {open ? <div className="contents" ref={drawn.holdFoot} /> : <CoordinatorCapsule />}
+    </div>
+    {/* The conversation: a surface of its own over the input, with room between them and nothing round it. On a phone
+        the input's ground (--foot-ground) lies under its foot too, from the screen's foot up to where its corners have
+        turned (--radius-box): its edge and its shadow are drawn whole on that ground, and what scrolls shows neither
+        between it and the input nor round its corners. The ground is laid under the conversation, never over it:
+        laid over, a start a fraction of a pixel off covered its foot line. */}
+    {shown && (mode === "viewport" ? <><div ref={ground} data-coordinator-ground aria-hidden="true" className="fixed inset-x-0 bottom-0 z-(--layer-coordinator) bg-(--foot-ground)"
+      style={{ bottom: footSize.offset, height: `calc(${footSize.below}px + var(--radius-box))` }} />
+    <PhoneSheet ref={panel} data-coordinator-panel data-coordinator-phone role="dialog" aria-label={t("coordinatorCard.title")} label={t("coordinatorCard.height")}
+      below={footSize.below} footOffset={footSize.offset} room={footSize.room} expanded={expanded} onLetGo={() => useConversation.getState().setExpanded(false)}
+      className={cn("[--surface-edge:1px] inset-x-(--list-line) z-(--layer-coordinator) origin-bottom rounded-box border-hairline border-lit-line surface-raised text-base text-ink shadow-float", HEAD_GRIP_ONLY)}>
+      <div ref={holdArea} className={cn(AREA_UNDER_HEAD, "min-h-(--pane-head)")}>
+        <div data-card-scroll className={cn(PANE_SCROLL, emptyConversation && "[container-type:size]")}><PanelHead /><div ref={drawn.holdBody} /></div>
       </div>
-      <div className="contents" ref={drawn.holdFoot} />
-      {/* What is done there (a file too large to attach, a copy) is said there too, and only there, in the one place. */}
-      <SurfaceDocument value={own.document}><Toaster name="coordinator" /></SurfaceDocument>
-      <TooltipLayer page={own.document} />
-    </div>, own.document.body) : <>
-      <div ref={card} data-coordinator-card data-inbox-controls data-coordinator-folded={expanded ? undefined : true} role="region" aria-label={t("coordinatorCard.title")}
-        // The input's frame, or its one line, floats by itself (its own edge and shadow). On a computer it lives in
-        // LeftColumn's grid flow with no band round it; what scrolls shows round it and passes behind it. On a phone
-        // it stands across the screen's foot on the ground of what it stands over (--foot-ground), from its top down.
-        className={cn("pointer-events-none z-(--layer-coordinator-input) flex flex-col text-base text-ink *:pointer-events-auto [&_[data-one-input-area]]:border-0 [&_[data-one-input-area]]:bg-transparent [&_[data-one-input-area]]:p-0",
-          mode === "viewport"
-            ? cn(COORDINATOR_VIEWPORT_FOOT,
-              // What scrolls fades into the input's ground, so no cut line shows over it. Presses pass through the fade.
-              !expanded && COORDINATOR_VIEWPORT_FADE)
-            : COORDINATOR_COLUMN_SLOT)}>
-        {/* The composer keeps its draft and sender while the folded controls stand in their row above it. */}
-        {open ? <div className="contents" ref={drawn.holdFoot} /> : <CoordinatorCapsule />}
+      <div ref={drawn.holdEnd} data-card-grab data-grab-gain="2" className={cn(PANE_FOOT, "touch-none")} />
+    </PhoneSheet></> : column && <div ref={attachPanel} role="dialog" aria-label={t("coordinatorCard.title")} data-coordinator-panel
+      inert={!expanded}
+      className={cn("relative col-start-1 row-start-1 z-(--layer-coordinator) flex min-h-0 w-full self-end origin-bottom flex-col text-base text-ink transition-opacity duration-(--motion-fast)", !expanded && "pointer-events-none")}>
+      {expanded && column.chatEdge}
+      {/* The surface owns a scrolling body and a fixed end row; its still copy keeps the same structure. */}
+      <div data-coordinator-surface className="[--surface-edge:1px] flex min-h-0 flex-1 flex-col overflow-hidden rounded-box border-hairline border-lit-line surface-raised shadow-float">
+        <div ref={holdArea} className={AREA_UNDER_HEAD}>
+          <div data-card-scroll className={cn(PANE_SCROLL, emptyConversation && "[container-type:size]", NO_HEAD)}><div data-card-content><PanelHead /><div ref={drawn.holdBody} /></div></div>
+        </div>
+        <div ref={drawn.holdEnd} className={PANE_FOOT} />
       </div>
-      {/* The conversation: a surface of its own over the input, with room between them and nothing round it. On a phone
-          the input's ground (--foot-ground) lies under its foot too, from the screen's foot up to where its corners have
-          turned (no pane's corner is larger than --radius-surface): its edge and its shadow are drawn whole on that ground,
-          and what scrolls shows neither between it and the input nor round its corners. The ground is laid under the
-          conversation, never over it: laid over, a start a fraction of a pixel off covered its foot line. */}
-      {shown && (mode === "viewport" ? <><div ref={ground} data-coordinator-ground aria-hidden="true" className="fixed inset-x-0 bottom-0 z-(--layer-coordinator) bg-(--foot-ground)"
-        style={{ bottom: footSize.offset, height: `calc(${footSize.below}px + var(--radius-surface))` }} />
-      <PhoneSheet ref={panel} data-coordinator-panel data-coordinator-phone role="dialog" aria-label={t("coordinatorCard.title")} label={t("coordinatorCard.height")}
-        below={footSize.below} footOffset={footSize.offset} room={footSize.room} expanded={expanded} onLetGo={() => useConversation.getState().setExpanded(false)}
-        className={cn("[--surface-edge:1px] inset-x-(--list-line) z-(--layer-coordinator) origin-bottom rounded-surface border-hairline border-lit-line surface-raised text-base text-ink shadow-float", HEAD_GRIP_ONLY)}>
-        <div ref={holdArea} className={cn(AREA_UNDER_HEAD, "min-h-(--pane-head)")}>
-          <div data-card-scroll className={cn(PANE_SCROLL, emptyConversation && "[container-type:size]")}><PanelHead /><div ref={drawn.holdBody} /></div>
-        </div>
-        <div data-card-grab data-grab-gain="2" className={cn(PANE_FOOT, "touch-none")}><FootControls sheet /><div ref={drawn.holdEnd} className={END_ROW} /></div>
-      </PhoneSheet></> : column && <div ref={attachPanel} role="dialog" aria-label={t("coordinatorCard.title")} data-coordinator-panel
-        inert={!expanded}
-        className={cn("relative col-start-1 row-start-1 z-(--layer-coordinator) flex min-h-0 w-full self-end origin-bottom flex-col text-base text-ink transition-opacity duration-(--motion-fast)", !expanded && "pointer-events-none")}>
-        {expanded && column.chatEdge}
-        {/* The surface owns a scrolling body and a fixed end row; its still copy keeps the same structure. */}
-        <div data-coordinator-surface className="[--surface-edge:1px] flex min-h-0 flex-1 flex-col overflow-hidden rounded-surface border-hairline border-lit-line surface-raised shadow-float">
-          <div ref={holdArea} className={AREA_UNDER_HEAD}>
-            <div data-card-scroll className={cn(PANE_SCROLL, emptyConversation && "[container-type:size]", HEAD_WITH_CONTROLS)}><div data-card-content><PanelHead><PaneHeadControls maximize={column.maximize} popOut={documentPip() ? () => void popOut() : undefined} /></PanelHead><div ref={drawn.holdBody} /></div></div>
-          </div>
-          <div className={PANE_FOOT}><FootControls /><div ref={drawn.holdEnd} className={END_ROW} /></div>
-        </div>
-      </div>)}
-    </>}
-    {createPortal(<SurfaceDocument value={own?.document ?? null}>{content}</SurfaceDocument>, drawn.body)}
-    {createPortal(<SurfaceDocument value={own?.document ?? null}><ThreadEnd active={expanded || !!own} area={threadArea} phone={mode === "viewport"} /></SurfaceDocument>, drawn.end)}
+    </div>)}
+    {createPortal(content, drawn.body)}
+    {createPortal(<ThreadEnd active={expanded} area={threadArea} phone={mode === "viewport"} controls={<FootControls column={column} />} />, drawn.end)}
     {footer}
   </>;
 }
@@ -566,7 +486,7 @@ export function useCoordinatorShortcut() {
   const writable = useWorkspaceWritable();
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (!writable || event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (!writable || appCovered() || event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
       const target = event.target as HTMLElement | null;
       if (target?.closest("input, textarea, select, [contenteditable], [role=dialog]")) return;
       event.preventDefault(); focusCoordinator();

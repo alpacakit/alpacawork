@@ -258,16 +258,15 @@ test.describe("automation and change history tabs", () => {
     await expect(line("Scheduled rule")).toBeVisible();
     await search.fill("review");
     await expect(line("Scheduled rule")).toHaveCount(0);
+    const backToList = timeline.locator("..").locator("[data-detail-back]");
     const openChange = async (title: string) => {
       await line(title).click();
       await timeline.locator("[data-change-open-target]").click();
     };
     await openChange("Morning review");
     await expect(page.locator(`[data-desk-tab="automation:${morning.id}"]`)).toBeVisible();
-    // Going on along the list keeps what is open beside it.
-    await page.locator('[data-change-step="above"]').click();
-    await expect(timeline).toContainText("Evening");
-    await timeline.locator("[data-change-open-target]").click();
+    await backToList.click();
+    await openChange("Evening");
     const eveningTab = page.locator(`[data-desk-tab="automation:${evening.id}"]`);
     await expect(eveningTab.getByRole("tab")).toHaveAttribute("aria-selected", "true");
     await page.goBack();
@@ -280,125 +279,16 @@ test.describe("automation and change history tabs", () => {
     await page.reload();
     const sheet = page.locator("[data-viewer-dock-sheet][data-open]");
     await expect(sheet).toBeVisible();
-    await sheet.getByRole("button", { name: "Collapse panel" }).click();
+    await sheet.getByRole("button", { name: "Back to changes" }).click();
     await expect(sheet).toHaveCount(0);
-    // The face pressed again gives the list back, with or without a step to go back to.
-    await page.locator("[data-bar-menu-trigger]:visible").click();
-    await page.locator('[data-bar-menu] [data-face="changes"]').click();
+    await backToList.click();
     await expect(search).toHaveValue("review");
     await page.locator("[data-phone-tabs-reopen]").click();
     await expect(sheet.getByRole("tab")).toContainText("Evening summary");
-    await sheet.getByRole("button", { name: "Collapse panel" }).click();
+    await sheet.getByRole("button", { name: "Back to changes" }).click();
     await openChange("Morning review");
     await expect(sheet.getByRole("tab")).toHaveCount(2);
     await sheet.getByRole("tab", { name: "Evening summary" }).click();
     await expect(sheet.getByRole("tab", { name: "Evening summary" })).toHaveAttribute("aria-selected", "true");
-  });
-
-  for (const phone of [false, true]) test(`the header's back and forward walk an automation's pages beside a task${phone ? " on a phone" : ""}`, async ({ page, runtime }) => {
-    if (phone) await page.setViewportSize({ width: 390, height: 844 });
-    const post = async (path: string, data: object) => {
-      const result = await commandPost(page.request, `${runtime.origin}/api/commands/${path}`, { data });
-      expect(result.ok(), await result.text()).toBe(true);
-      return result.json();
-    };
-    const { automation: made } = await post("automation/new", { under: "P1", name: "Morning review", reason: "Synthetic setup", files: [{ path: "main.ts", source: `
-      export const config = { on: { event: 'schedule', where: { cron: '0 18 * * 5' } }, limits: { perDay: 5 } };
-      /** Summarize the weekly work. */
-      export const run = async () => ({ summary: 'Synthetic result' });` }] });
-    const { automation } = await post("automation/enable", { automation: made.id, expectedHash: made.hash, reason: "Synthetic setup" });
-    await post("automation/run/now", { automation: automation.id });
-
-    await page.goto(`${runtime.origin}/?agent=1&task=T111&view=${encodeURIComponent(`automation:${automation.id}`)}`);
-    const shown = page.locator("[data-automation-content]:visible");
-    const results = shown.locator("[data-result-open]"), run = shown.locator('[data-run-page="1"]'), lines = shown.locator("[data-change-line]");
-    const detail = (seq: string) => shown.locator(`[data-change-detail="${seq}"]`);
-    await results.first().click();
-    await expect(run).toContainText("Synthetic result");
-    await back(page).click();
-    await expect(results).toHaveCount(1);
-    await forward(page).click();
-    await expect(run).toBeVisible();
-    // From a page over one result, its automation's name leads to all of them.
-    await run.locator("[data-run-automation]").click();
-    await expect(results).toHaveCount(1);
-
-    const settingsChanges = shown.locator('[data-automation-pane="changes"]');
-    await settingsChanges.click();
-    await expect(lines).toHaveCount(2);
-    const [newer, older] = await lines.evaluateAll(all => all.map(line => line.getAttribute("data-change-line")!));
-    await lines.first().click();
-    await expect(detail(newer!)).toBeVisible();
-    await shown.locator('[data-change-step="below"]').click();
-    await expect(detail(older!)).toBeVisible();
-    await page.reload();
-    await expect(detail(older!)).toBeVisible();
-    // However many were read on along the list, one step back is the list.
-    await back(page).click();
-    await expect(lines).toHaveCount(2);
-    await forward(page).click();
-    await expect(detail(older!)).toBeVisible();
-    // Closed by the tab it was opened under or by Escape, it is no step to come back to, unlike going forward to it.
-    for (const close of [() => settingsChanges.click(), () => page.keyboard.press("Escape")]) {
-      await close();
-      await expect(lines).toHaveCount(2);
-      await forward(page).click();
-      await expect(detail(older!)).toBeVisible();
-    }
-    await page.keyboard.press("Escape");
-    await expect(lines).toHaveCount(2);
-    await back(page).click();
-    await expect(run).toBeVisible();
-
-    // Over the list of automations too, and another pane chosen leaves no opened change behind.
-    await page.goto(`${runtime.origin}/?agent=1&face=automations&automation=${automation.id}`);
-    await expect(results).toHaveCount(1);
-    await settingsChanges.click();
-    await lines.first().click();
-    await expect(detail(newer!)).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(lines).toHaveCount(2);
-    await forward(page).click();
-    await expect(detail(newer!)).toBeVisible();
-    await shown.locator('[data-automation-pane="log"]').click();
-    await expect(results).toHaveCount(1);
-    await back(page).click();
-    await expect(detail(newer!)).toHaveCount(0);
-  });
-
-  for (const phone of [false, true]) test(`a change opened by a link gives its list back where it is pressed again${phone ? " on a phone" : ""}`, async ({ page, runtime }) => {
-    if (phone) await page.setViewportSize({ width: 390, height: 844 });
-    const made = await commandPost(page.request, runtime.origin + "/api/commands/automation/new", { data: { under: "P1", name: "Morning review", reason: "Synthetic setup", files: [{ path: "main.ts", source: `
-      export const config = { on: { event: 'schedule', where: { cron: '0 18 * * 5' } }, limits: { perDay: 5 } };
-      /** Summarize the weekly work. */
-      export const run = async () => ({ summary: 'Synthetic result' });` }] } });
-    expect(made.ok(), await made.text()).toBe(true);
-    const lines = page.locator("[data-change-line]:visible"), detail = page.locator("[data-change-detail]:visible");
-    await page.goto(`${runtime.origin}/?agent=1&face=changes`);
-    await expect(lines.first()).toBeVisible();
-    const seq = await lines.first().getAttribute("data-change-line");
-    const linked = async (address: string, press: () => Promise<void>) => {
-      await page.goto(`${runtime.origin}/?agent=1&${address}`);
-      await expect(detail).toHaveCount(1);
-      const steps = await length(page);
-      await press();
-      await expect(detail).toHaveCount(0);
-      await expect(lines.first()).toBeVisible();
-      expect(await length(page)).toBe(steps);
-      // Opened from the list and closed the same way, it is no step to come back to.
-      await lines.first().click();
-      await expect(detail).toHaveCount(1);
-      await press();
-      await expect(detail).toHaveCount(0);
-      await expect(forward(page)).toBeEnabled();
-    };
-    await linked(`face=changes&chSeq=${seq}`, async () => {
-      if (phone) await page.locator("[data-bar-menu-trigger]:visible").click();
-      await page.locator(phone ? '[data-bar-menu] [data-face="changes"]' : '[data-face="changes"]:visible').click();
-    });
-    await linked(`task=T111&view=${encodeURIComponent(`changes:T111?chSeq=${seq}`)}`,
-      () => page.locator('[data-inbox-tab="app-changes"]:visible [role="tab"][aria-selected="true"]').click());
-    await linked(`task=T111&view=${encodeURIComponent(`change-list?chSeq=${seq}`)}`,
-      () => page.locator('[data-inbox-tab="change-list"]:visible [role="tab"][aria-selected="true"]').click());
   });
 });

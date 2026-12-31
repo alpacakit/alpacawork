@@ -2,13 +2,12 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { duration, easing, reducedMotion } from "@/lib/motion";
 import { scheduleFrame } from "@/lib/scroll-hub";
-import { sizeObserver } from "@/lib/surface";
 import { Tabs as TabsPrimitive } from "radix-ui";
 
 /**
  * The one look of a row of tabs: quiet words, the tab shown in ink and bold on a rounded ground. That ground is one
  * mark for the row (TabMarker) which slides from the tab left to the tab chosen, so the eye follows the choice. It is
- * the tint where the tabs say where you are, and neutral where they only filter what is below.
+ * the tint, the one look of what is chosen, whether the tabs say where you are or filter what is below.
  * A tab is drawn 28px high (36 on a phone) and a finger reaches 44, and as wide where the row's gap leaves room. The row never wraps: where it does not fit it
  * scrolls sideways. A box that scrolls sideways clips what stands past it up and down too, so the row keeps the 8px
  * that reach takes above and below its tabs. It never moves up or down, even where a caller gives it less room (the
@@ -39,13 +38,10 @@ export const ITEM_TAB = cn(
 export const ITEM_TAB_CLOSE = "flex flex-none cursor-pointer items-center justify-center rounded-control text-muted transition-hover-reveal hover:bg-hover hover:text-ink active:bg-press";
 
 /**
- * A folder or a kind to narrow what is below to: a tab that lays its own neutral ground (the tint is for where you
- * are), for rows that wrap, where one sliding mark would cross the lines.
+ * A folder or a kind to narrow what is below to: a tab that lays its own ground, for rows that wrap, where one sliding
+ * mark would cross the lines.
  */
-export const FILTER_TAB = cn(TAB, "gap-1 data-active:bg-tab-shown data-active:font-medium data-active:text-ink");
-
-/** A count beside a tab's name, on a chip; on the tab shown it takes the surface's own ground, off the mark's grey. */
-export const TAB_COUNT = "rounded-full bg-hover px-1.5 py-0.5 text-xs tabular-nums group-aria-[current=page]:bg-surface";
+export const FILTER_TAB = cn(TAB, "gap-1 data-active:bg-tint data-active:active:bg-tint-strong data-active:font-medium data-active:text-ink");
 
 /**
  * A tab's name, as wide as its bold self whether it is shown or not, so marking one never moves the tabs beside it:
@@ -62,16 +58,12 @@ export const TabLabel = React.memo(function TabLabel({ children, cut }: { childr
 });
 
 /**
- * The grey ground under the tab shown, the first thing in its row. It finds that tab with `current` and stands under
+ * The tint under the tab shown, the first thing in its row. It finds that tab with `current` and stands under
  * it; when another tab is chosen (a press, a key, or the screen choosing), it slides there from where it is drawn
  * (mid-way, if it was still sliding) and takes its width, over the motion step for a move within its place. Only its
  * transform moves. It is placed at once, not slid, the first time, when a tab's size changes, and under reduced motion.
  */
-export const TabMarker = React.memo(function TabMarker({ current, scope, place }: {
-  current: string; scope?: string;
-  /** These tabs say where you are (a list, a view, a pane), not how what is below is filtered. */
-  place?: boolean;
-}) {
+export const TabMarker = React.memo(function TabMarker({ current, scope }: { current: string; scope?: string }) {
   const marker = React.useRef<HTMLSpanElement>(null);
   const requestPlacement = React.useRef<(() => void) | null>(null);
   const scopeRef = React.useRef(scope);
@@ -138,7 +130,7 @@ export const TabMarker = React.memo(function TabMarker({ current, scope, place }
       if (immediate) apply(next, to, from);
       else cancelWrite = scheduleFrame(writeKey, "write", () => { cancelWrite = null; apply(next, to, from); });
     };
-    const sized = sizeObserver(row, () => place(true));
+    const sized = new ResizeObserver(() => place(true));
     const watch = () => {
       sized.disconnect();
       sized.observe(row);
@@ -169,7 +161,7 @@ export const TabMarker = React.memo(function TabMarker({ current, scope, place }
     scopeRef.current = scope;
     requestPlacement.current?.();
   }, [scope]);
-  return <span ref={marker} hidden aria-hidden data-tab-marker className={cn("pointer-events-none absolute top-0 left-0 origin-left rounded-control", place ? "bg-tint" : "bg-tab-shown")} />;
+  return <span ref={marker} hidden aria-hidden data-tab-marker className="pointer-events-none absolute top-0 left-0 origin-left rounded-control bg-tint" />;
 });
 
 /** shadcn's Tabs (Radix), drawn as the row above. */
@@ -196,7 +188,7 @@ function TabsList({ className, children, ...props }: React.ComponentProps<typeof
       className={cn(TAB_ROW, "border-b border-line", className)}
       {...props}
     >
-      <TabMarker place current='[role="tab"][aria-selected="true"]' />
+      <TabMarker current='[role="tab"][aria-selected="true"]' />
       {children}
     </TabsPrimitive.List>
   );
@@ -235,7 +227,7 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
   onAgain?: () => void; className?: string;
   /** Those that cannot be chosen now (a number with no value): drawn faint, out of reach. */
   disabled?: readonly K[];
-  /** The chosen one is where you are (a list), not a filter. */
+  /** A row of places to go (a list): wider sides, and a ground under the pointer on those not chosen. */
   place?: boolean;
   /** A few ways to show one thing, in a sunk track, each on one line: a longer name is cut and told by its title. */
   track?: boolean;
@@ -251,8 +243,8 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
   // go on to the next, and the chosen one's ground follows (TabMarker places it by its line too). Nothing scrolls sideways.
   return <div role="group" aria-label={label} className={cn("relative flex max-w-full min-w-0 flex-none flex-wrap items-center",
     track ? "frame-control-0.5 gap-0.5 bg-well [--touch-room-x:1px]" : "gap-x-0.5 gap-y-1 [--touch-room-y:--spacing(1)] narrow:gap-y-2 pointer-coarse:gap-y-2 pointer-coarse:[--touch-room-y:--spacing(2)]",
-    iconBand && "frame-box-0.5 flex-nowrap border border-line bg-well [&>[data-tab-marker]]:rounded-inner [&>[data-tab-marker]]:bg-press", iconBand && !hug && "w-full", className)}>
-    {!track && <TabMarker place={place} current='[aria-current="true"]' />}
+    iconBand && "frame-box-0.5 frame-lined flex-nowrap border-line bg-well [&>[data-tab-marker]]:rounded-inner", iconBand && !hug && "w-full", className)}>
+    {!track && <TabMarker current='[aria-current="true"]' />}
     {items.map(([key, name, count]) => <button key={key} type="button" data-seg={key} aria-current={key === value ? "true" : undefined}
       disabled={disabled?.includes(key)} title={singleLine ? name : undefined}
       onClick={() => key !== value ? onChange(key) : onAgain?.()}

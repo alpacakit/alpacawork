@@ -11,7 +11,7 @@ import { useDialogStore } from "../src/state/dialog-store";
 import { TestWorkspace, screenData, tree } from "./fixtures";
 
 beforeAll(() => startI18n());
-afterEach(() => { cleanup(); vi.restoreAllMocks(); useDialogStore.getState().close(); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); useDialogStore.getState().closeSettings(); });
 
 const GB = 1024 ** 3;
 const now = Date.now();
@@ -89,7 +89,8 @@ test("the tab shows this machine, the heaviest Runs with a way to their Task, an
 
   useDialogStore.getState().open("settings", { tab: "host" });
   fireEvent.click(within(heavy).getByText("Task 1", { selector: "[data-host-run] span" }));
-  expect(useDialogStore.getState().dialog).toBeNull();
+  // The Task comes in front; the settings stay behind it as a tab.
+  expect(useDialogStore.getState()).toMatchObject({ settings: { tab: "host" }, settingsShown: false });
 });
 
 test("each GPU shows its use, its VRAM in use and who holds it, and leaves out what the machine cannot read", async () => {
@@ -163,7 +164,7 @@ test("a tight machine is the lowest notice and opens Host status", () => {
   expect(screen.getByText(i18n.t("chrome:notice.hostTight"))).toBeTruthy();
   expect(screen.getByText(`${i18n.t("chrome:notice.hostCpu", { value: "98%" })} · ${i18n.t("chrome:notice.hostMinutes", { count: 12 })}`)).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: i18n.t("chrome:notice.hostOpen") }));
-  expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "host" });
+  expect(useDialogStore.getState().settings).toMatchObject({ kind: "settings", tab: "host" });
   view.unmount();
   const readOnly = screenData(tree({ writable: false }));
   readOnly.info.host = data.info.host;
@@ -179,7 +180,7 @@ test("asking for Host status while settings are open moves there and keeps the o
   expect(screen.getByRole("tab", { name: i18n.t("panels:settings.tabs.ai") }).getAttribute("data-state")).toBe("active");
   act(() => useDialogStore.getState().open("settings", { tab: "host" }));
   expect(screen.getByRole("tab", { name: i18n.t("panels:settings.tabs.host") }).getAttribute("data-state")).toBe("active");
-  expect(document.querySelector('[role="tabpanel"][hidden]'), "the server draft stays mounted while hidden").toBeTruthy();
+  await waitFor(() => expect(document.querySelector('[hidden] > [role="tabpanel"]'), "the server draft stays mounted while hidden").toBeTruthy());
 });
 
 test("unavailable process values are shown as gaps through the real tab", async () => {

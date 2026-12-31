@@ -202,6 +202,8 @@ export type ChecklistVerdictVersionRef = z.output<typeof checklistVerdictVersion
 export const taskChecklistViewSchema = z.strictObject({ summary: checklistSummarySchema, groups: z.array(z.strictObject({
   path: z.string().nullable(), summary: checklistSummarySchema,
   items: z.array(checklistItemSchema.extend({ ngs: revision,
+    /** The Run checking the item now; absent while nobody is. */
+    checking: z.string().optional(),
     events: z.array(eventSchema({ uncounted: z.enum(['excluded', 'earlier']).nullable(), tookMs: revision.optional() })) })),
 })), senders: z.record(z.string(), z.strictObject({ role: taskRunRoleSchema, agent: agentNameSchema,
   modelId: z.string().min(1).nullable(), effort: z.string().min(1).nullable() })),

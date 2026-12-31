@@ -122,7 +122,9 @@
    Figures  the folded In progress heading's number and bars, each time output is counted (features/tree/moving-figures.tsx):
            the digits that changed turn over sweep, ease-out, up as the number rises and down as it falls. Every five
            seconds the bars go one place left over sweep, ease-out; one whose output grew springs up over slow ×1.6,
-           ease-pop, and a past one is lit meanwhile, fading back within tint ×0.7, ease-unfold. Reduced motion: they are simply what they are
+           ease-pop, and a past one is lit meanwhile, fading back within tint ×0.7, ease-unfold. The open heading's
+           total counts from what it said to what it says now over slow (components/ui/rising.tsx). Reduced motion: they are
+           simply what they are
    Frequent things move least: the clock's tick moves nothing; a row's update only tints it.
    Every question answered: once the stamp has gone and the card saying so can be seen, rising as any next card does, a ring of one
    piece per answer fills piece by piece (each base, all within slow ×2), its tick draws in base and it settles with
@@ -365,7 +367,7 @@
 /* A bar running down to nothing: the time a toast has left (toast.css), and `animate-lead`. */
 @keyframes motion-run-out { to { scale: 0 1; } }
 
-/* The guide's swipe and the roles diagram. */
+/* The guide's swipe. */
 @keyframes guide-swipe-card {
   0%, 30% { translate: 0 0; opacity: 1; scale: 1; }
   48% { translate: 34px 0; opacity: 1; }
@@ -403,16 +405,3 @@
   0%, 10%, 18%, 100% { scale: 1; }
   14% { scale: 0.8; }
 }
-@keyframes roles-flow-1 { 0%, 2% { opacity: 0; } 4%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
-@keyframes roles-flow-2 { 0%, 14% { opacity: 0; } 16%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
-@keyframes roles-flow-4 { 0%, 31% { opacity: 0; } 33%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
-@keyframes roles-flow-5 { 0%, 41% { opacity: 0; } 43%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
-@keyframes roles-flow-6 { 0%, 46% { opacity: 0; } 48%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
-@keyframes roles-flow-dot-2 { 0%, 5.5% { opacity: 0; } 6%, 16% { opacity: 1; } 16.5%, 100% { opacity: 0; } }
-@keyframes roles-flow-dot-4 { 0%, 27.5% { opacity: 0; } 28%, 33% { opacity: 1; } 33.5%, 100% { opacity: 0; } }
-@keyframes roles-flow-dot-5 { 0%, 32.5% { opacity: 0; } 33%, 43% { opacity: 1; } 43.5%, 100% { opacity: 0; } }
-@keyframes roles-flow-dot-6 { 0%, 42.5% { opacity: 0; } 43%, 48% { opacity: 1; } 48.5%, 100% { opacity: 0; } }
-@keyframes roles-flow-run-2 { 0%, 6% { translate: 0 0; } 16%, 100% { translate: 0 100%; } }
-@keyframes roles-flow-run-4 { 0%, 28% { translate: 0 0; } 33%, 100% { translate: 100% 0; } }
-@keyframes roles-flow-run-5 { 0%, 33% { translate: 0 100%; } 43%, 100% { translate: 0 0; } }
-@keyframes roles-flow-run-6 { 0%, 43% { translate: 0 0; } 48%, 100% { translate: 100% 0; } }

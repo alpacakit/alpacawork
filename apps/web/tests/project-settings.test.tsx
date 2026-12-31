@@ -1,7 +1,7 @@
 import { problemResponse } from './problem';
 import { queryClient } from '../src/data/query-client';
 import { receiveFullIndex } from '../src/data/resources';
-import { test, expect, vi } from "vitest";
+import { test, expect, vi, onTestFinished } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { adapterCatalog, DEFAULT_LIMITS, DEFAULT_SCHEMA, PROJECT_SCHEMA } from "@alpacawork/contract";
 import type { ControlTaskDTO } from "@alpacawork/contract/control";
@@ -104,12 +104,17 @@ test("the context's fields say what context is for, from the mark beside their h
   serve([refusal(404)]);
   await openProject();
   const section = within(await screen.findByRole("region", { name: "Context" }));
-  // The app's standard list is not announced; a list of the project's own is.
-  expect(document.querySelector("[data-schema-source]")).toBeNull();
+  // The app's standard list is not announced; one of the project's own is, until it is reset.
+  const origin = () => section.queryByText("Overridden")?.closest("[data-setting-origin]");
+  expect(origin()).toBeFalsy();
   fireEvent.click(section.getAllByRole("button", { name: "Down" })[0]!);
-  expect(document.querySelector("[data-schema-source]")?.textContent).toContain("This project's own fields");
+  expect(origin()?.textContent).toContain("Order changed");
+  fireEvent.click(section.getAllByRole("button", { name: "Up" })[1]!);
+  expect(origin()?.textContent).toContain("Same fields");
+  fireEvent.click(section.getByRole("button", { name: 'Reset "Context" to its inherited value' }));
+  expect(origin()).toBeFalsy();
   fireEvent.click(section.getByRole("button", { name: "About context" }));
-  expect(await screen.findByText("The task's owner AI")).toBeTruthy();
+  expect(await screen.findByText("Task owner")).toBeTruthy();
 });
 
 test("initial setup can save a project policy with a blank reason", async () => {
@@ -386,6 +391,7 @@ test("fields are moved and taken out in place, a system field cannot be, and the
 });
 
 test("Settings' Projects stay under the opened project's head until it is read, and it can be closed meanwhile", async () => {
+  onTestFinished(narrowScreen(true).restore);
   let answerView = () => {};
   const read = new Promise<void>(resolve => { answerView = resolve; });
   const reply = serve([refusal(404)]).getMockImplementation()!;
@@ -397,7 +403,7 @@ test("Settings' Projects stay under the opened project's head until it is read, 
   const go = async () => {
     act(() => useDialogStore.getState().open("settings", { tab: "projects" }));
     fireEvent.click(await screen.findByRole("button", { name: /default/ }));
-    await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project" }));
+    await waitFor(() => expect(useDialogStore.getState().settings).toMatchObject({ kind: "project" }));
     const kept = document.querySelector<HTMLElement>("[data-settings-column] [inert]")!;
     expect(kept.querySelector(`[data-project-row]`)).toBeTruthy();
     const names = screen.getAllByRole("heading", { level: 1 });
@@ -406,7 +412,7 @@ test("Settings' Projects stay under the opened project's head until it is read, 
   };
   await go();
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
-  await waitFor(() => expect(useDialogStore.getState().dialog).toBeNull());
+  await waitFor(() => expect(useDialogStore.getState().settings).toBeNull());
   const kept = await go();
   await act(async () => answerView());
   await waitFor(() => expect(kept.isConnected).toBe(false));
@@ -420,7 +426,7 @@ test("the name menu opens the settings of the project in view", async () => {
   render(<TestWorkspace data={screenData(value)}><ProjectMenu /></TestWorkspace>);
   fireEvent.click(document.querySelector("[data-project-trigger]")!);
   fireEvent.click(await screen.findByRole("menuitem", { name: "default settings…" }));
-  await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: PROJECT_TASK }));
+  await waitFor(() => expect(useDialogStore.getState().settings).toMatchObject({ kind: "project", project: PROJECT_TASK }));
 });
 
 test("confirming a location save whose answer was lost keeps the Task's fields that were not sent", async () => {
@@ -582,17 +588,35 @@ test("a project follows the workspace until it decides a setting itself; its cho
   const field = (key: string) => document.querySelector<HTMLSelectElement>(`[data-scoped-setting="${key}"]`)!;
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Behavior" }), { button: 0, ctrlKey: false });
   await waitFor(() => expect(field("automations.edit_approval")).not.toBeNull());
-  expect(field("automations.edit_approval").selectedOptions[0]?.textContent).toBe("Use global (Automatic)");
+  const origin = (key: string) => field(key).closest("[data-slot=setting-row]")!.querySelector("[data-setting-origin]");
+  /** What the line says, without the unseen words that hold its height. */
+  const said = (key: string) => origin(key)?.querySelector(":scope > :not([aria-hidden])")?.textContent;
+  // The control shows the value in effect; a value of the global settings needs no word.
+  expect(field("automations.edit_approval").value).toBe("auto");
+  expect(origin("automations.edit_approval")).toBeNull();
   expect(field("automations.edit_approval").hasAttribute("data-scoped-own")).toBe(false);
   expect(reasonField()).toBeNull();
   fireEvent.change(field("automations.edit_approval"), { target: { value: "manual" } });
   expect(field("automations.edit_approval").hasAttribute("data-scoped-own")).toBe(true);
+  expect(said("automations.edit_approval")).toBe("Overridden Global: AutomaticReset");
+  // The global value can be the project's own too: it then stays when the global one changes.
+  fireEvent.change(field("automations.edit_approval"), { target: { value: "auto" } });
+  expect(said("automations.edit_approval")).toBe("Overridden Same as globalReset");
+  fireEvent.click(screen.getByRole("button", { name: /^Reset "/ }));
+  expect(origin("automations.edit_approval")).toBeNull();
+  fireEvent.change(field("automations.edit_approval"), { target: { value: "manual" } });
   expect(reasonField()).not.toBeNull();
-  // A limit of its own starts from the value it followed; 0 typed is a number of its own, not "follow".
-  fireEvent.change(field("limits.automatic_per_placement"), { target: { value: "own" } });
+  // A limit shows the number it follows. Emptied it follows again, and shows that number once the box is left.
   const limit = document.getElementById("project-limits-automatic_per_placement") as HTMLInputElement;
   expect(limit.value).toBe("20");
+  fireEvent.change(limit, { target: { value: "5" } });
+  expect(said("limits.automatic_per_placement")).toContain("Global: 20 requests");
   fireEvent.change(limit, { target: { value: "" } });
+  expect(limit.value).toBe("");
+  expect(origin("limits.automatic_per_placement")).toBeNull();
+  fireEvent.blur(limit);
+  expect(limit.value).toBe("20");
+  fireEvent.change(limit, { target: { value: "-1" } });
   // From another tab, the save row's hint opens Behavior with the field to fix in focus.
   fireEvent.mouseDown(screen.getByRole("tab", { name: "Notifications" }), { button: 0, ctrlKey: false });
   await waitFor(() => expect(field("push.done")).not.toBeNull());
@@ -612,9 +636,35 @@ test("a project follows the workspace until it decides a setting itself; its cho
   expect(updateCalls(fetcher)).toHaveLength(0);
   await screen.findByText("Saved");
   // Handing a setting back to the workspace sends null, against the revision the save answered.
-  fireEvent.change(field("push.done"), { target: { value: "" } });
+  fireEvent.click(screen.getByRole("button", { name: 'Reset "When a task is done" to its inherited value' }));
+  expect(document.activeElement).toBe(field("push.done"));
+  // What a saved setting goes back to shows at once; until it is saved, the row can take the reset back.
+  expect(said("push.done")).toBe("Resets on saveUndo");
+  fireEvent.click(within(origin("push.done") as HTMLElement).getByRole("button", { name: "Undo" }));
+  expect(said("push.done")).toContain("Overridden");
+  fireEvent.click(screen.getByRole("button", { name: 'Reset "When a task is done" to its inherited value' }));
   fireEvent.click(save());
   await waitFor(() => expect(fetcher.scoped.sets[1]).toEqual({ project: PROJECT_TASK, expectedRevision: 1, values: { "push.done": null } }));
+});
+
+test("a setting overridden elsewhere while its settings are open does not say a reset waits for a save", async () => {
+  const fetcher = serve([written(goal("# Goal\n", SAVED_1))]);
+  useDialogStore.getState().openProject(PROJECT_TASK);
+  const data = screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN)] }));
+  const screenOf = (shown: typeof data) => <TestWorkspace data={shown}><ProjectDialog /><Toaster /></TestWorkspace>;
+  const { rerender } = render(screenOf(data));
+  await waitFor(() => expect(body()?.value).toBe("# Goal"));
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Notifications" }), { button: 0, ctrlKey: false });
+  const row = () => document.querySelector('[data-scoped-setting="push.done"]')?.closest("[data-slot=setting-row]");
+  await waitFor(() => expect(row()).toBeTruthy());
+  fetcher.scoped.reply("/api/commands/scoped-settings/set", { body: JSON.stringify({ project: PROJECT_TASK, expectedRevision: 0, values: { "push.done": true } }) });
+  const reads = () => fetcher.mock.calls.filter(([url]: unknown[]) => String(url).includes("/api/commands/scoped-settings/get")).length;
+  const before = reads();
+  rerender(screenOf({ ...data, info: { ...data.info, scopedSettingsRevisions: { [PROJECT_TASK]: 1 } } }));
+  await waitFor(() => expect(reads()).toBeGreaterThan(before));
+  await act(async () => { await new Promise(done => setTimeout(done)); });
+  expect(row()!.querySelector("[data-setting-origin]")).toBeNull();
+  expect(save().disabled).toBe(true);
 });
 
 test("what is typed in a project's settings and the tab it is on stay when the screen turns narrow and wide again", async () => {
@@ -634,4 +684,113 @@ test("what is typed in a project's settings and the tab it is on stay when the s
       expect(body().value).toBe("# Unsaved");
     }
   } finally { width.restore(); }
+});
+
+test("the parent is chosen among the projects not inside it, shows what it passes on before the save, and is moved in a write of its own", async () => {
+  const web = goal("", SAVED_1, { id: "P7", parentId: PROJECT_TASK, title: "Inside" });
+  const other = goal("", SAVED_1, { id: "P8", parentId: null, title: "Other" });
+  const value = () => tree({ tasks: [dto(), goal("# Goal\n", OPEN), web, other] });
+  const update = serve([written(goal("# Goal\n", LATEST, { title: "Renamed", parentId: "P8" }))]);
+  const base = update.getMockImplementation()!;
+  const moves: unknown[] = [];
+  update.mockImplementation(async (url, init) => {
+    if (!String(url).includes("/api/commands/task/move")) return base(url, init);
+    moves.push(JSON.parse(String(init!.body)));
+    return refusal(409);
+  });
+  const shown = screenData(value());
+  const data = { ...shown, info: { ...shown.info, projects: shown.info.projects.map(each => each.id === "P8" ? { ...each, cwd: "/srv/other" } : each) } };
+  useDialogStore.getState().openProject(PROJECT_TASK);
+  render(<TestWorkspace data={data}><ProjectDialog /><Toaster /></TestWorkspace>);
+  await waitFor(() => expect(body()?.value).toBe("# Goal"));
+  const parent = screen.getByLabelText("Parent project") as HTMLSelectElement;
+  expect([...parent.options].map(({ value }) => value)).toEqual(["none", "P8"]);
+  expect([parent.value, save().disabled]).toEqual(["none", true]);
+
+  fireEvent.change(parent, { target: { value: "P8" } });
+  expect(screen.getByText(/\/srv\/other/)).toBeTruthy();
+  expect(document.querySelector("[data-project-save]")!.textContent).toContain("Parent project");
+  fireEvent.change(parent, { target: { value: "none" } });
+  expect(save().disabled).toBe(true);
+
+  // Refused, nothing after it is written and the choice stays.
+  fireEvent.change(parent, { target: { value: "P8" } });
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Renamed" } });
+  fireEvent.click(save());
+  await waitFor(() => expect(moves).toEqual([{ task: PROJECT_TASK, parent: "P8", expectedTaskHash: OPEN }]));
+  await waitFor(() => expect(document.querySelector("[data-project-save] [role=alert]")).toBeTruthy());
+  expect([parent.value, updateCalls(update).length]).toEqual(["P8", 0]);
+});
+
+const GONE = /can no longer be chosen/;
+const parentRow = () => document.getElementById("project-parent")!.closest("[data-slot=setting-row]")!;
+
+test("a parent archived after it was chosen is said at its field, passes nothing on and holds the save until another is chosen", async () => {
+  const other = goal("", SAVED_1, { id: "P8", parentId: null, title: "Other" }), third = goal("", SAVED_1, { id: "P9", parentId: null, title: "Third" });
+  serve([]);
+  const shown = screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN), other, third] }));
+  const listing = (ids: string[]) => ({ ...shown, info: { ...shown.info, projects: shown.info.projects.filter(({ id }) => ids.includes(id)).map(each => each.id === "P8" ? { ...each, cwd: "/srv/other" } : each) } });
+  const screenOf = (ids: string[]) => <TestWorkspace data={listing([PROJECT_TASK, ...ids])}><ProjectDialog /><Toaster /></TestWorkspace>;
+  useDialogStore.getState().openProject(PROJECT_TASK);
+  const { rerender } = render(screenOf(["P8", "P9"]));
+  await waitFor(() => expect(body()?.value).toBe("# Goal"));
+  const location = () => document.getElementById("project-location")!.closest("[data-slot=setting-row]")!.textContent;
+  const atTop = location();
+  const parent = () => document.getElementById("project-parent") as HTMLSelectElement;
+  fireEvent.change(parent(), { target: { value: "P8" } });
+  expect(location()).toContain("/srv/other");
+  rerender(screenOf(["P9"]));
+  expect([parent().value, parent().getAttribute("aria-invalid"), save().disabled]).toEqual(["P8", "true", true]);
+  expect(parentRow().textContent).toMatch(GONE);
+  expect(location()).toBe(atTop);
+  // From another tab, the save row's hint comes back to the field.
+  fireEvent.mouseDown(screen.getByRole("tab", { name: "Notifications" }), { button: 0, ctrlKey: false });
+  fireEvent.click(document.querySelector("[data-project-fix]")!);
+  await waitFor(() => expect(document.activeElement).toBe(parent()));
+  fireEvent.change(parent(), { target: { value: "P9" } });
+  expect([parent().value, save().disabled]).toEqual(["P9", false]);
+  expect(parentRow().textContent).not.toMatch(GONE);
+});
+
+test("a parent the server refuses as archived is said at its field, and another can be saved", async () => {
+  const other = goal("", SAVED_1, { id: "P8", parentId: null, title: "Other" }), third = goal("", SAVED_1, { id: "P9", parentId: null, title: "Third" });
+  const fetcher = serve([]);
+  const base = fetcher.getMockImplementation()!;
+  const moves: string[] = [];
+  fetcher.mockImplementation(async (url, init) => {
+    if (!String(url).includes("/api/commands/task/move")) return base(url, init);
+    moves.push((JSON.parse(String(init!.body)) as { parent: string }).parent);
+    return moves.length > 1 ? written(goal("# Goal\n", SAVED_1, { parentId: "P9" }))
+      : new Response(JSON.stringify({ error: { code: "invalid_input", message: "P8 is archived", retry: "fix", reason: { kind: "validation_error" },
+        issues: [{ path: "parent", code: "parent_unavailable", message: "P8 is archived" }] } }), { status: 400, headers: { "Content-Type": "application/json" } });
+  });
+  useDialogStore.getState().openProject(PROJECT_TASK);
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN), other, third] }))}><ProjectDialog /><Toaster /></TestWorkspace>);
+  await waitFor(() => expect(body()?.value).toBe("# Goal"));
+  fireEvent.change(document.getElementById("project-parent")!, { target: { value: "P8" } });
+  fireEvent.click(save());
+  await waitFor(() => expect(parentRow().textContent).toMatch(GONE));
+  expect(document.querySelector("[data-project-save] [role=alert]")).toBeNull();
+  fireEvent.change(document.getElementById("project-parent")!, { target: { value: "P9" } });
+  expect(parentRow().textContent).not.toMatch(GONE);
+  fireEvent.click(save());
+  await screen.findByText("Saved");
+  expect(moves).toEqual(["P8", "P9"]);
+});
+
+test("a move and a new name are saved together, the name against the move's hash", async () => {
+  const other = goal("", SAVED_1, { id: "P8", parentId: null, title: "Other" });
+  const fetcher = serve([written(goal("# Goal\n", LATEST, { title: "Renamed", parentId: "P8" }))]);
+  const base = fetcher.getMockImplementation()!;
+  fetcher.mockImplementation(async (url, init) => String(url).includes("/api/commands/task/move")
+    ? written(goal("# Goal\n", SAVED_1, { parentId: "P8" })) : base(url, init));
+  useDialogStore.getState().openProject(PROJECT_TASK);
+  render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("# Goal\n", OPEN), other] }))}><ProjectDialog /><Toaster /></TestWorkspace>);
+  await waitFor(() => expect(body()?.value).toBe("# Goal"));
+  fireEvent.change(screen.getByLabelText("Parent project"), { target: { value: "P8" } });
+  fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Renamed" } });
+  fireEvent.click(save());
+  await screen.findByText("Saved");
+  expect(updateBody(fetcher)).toEqual({ task: PROJECT_TASK, title: "Renamed", expectedTaskHash: SAVED_1 });
+  expect(save().disabled).toBe(true);
 });

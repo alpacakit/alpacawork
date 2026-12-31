@@ -59,6 +59,23 @@ for (const later of ['busy','invalid_input','conflict'] as const) test(`an unres
   });assert.equal(count,2);
 });
 
+const passing = () => new RemoteProblem({ error: { code: 'busy', message: 'still changing', retry: 'later',
+  reason: { kind: 'automation_passing', automation: 'A1', name: 'Slow' } } });
+test('a write an automation is still changing is sent again as it is, without spending its attempts', async () => {
+  const rt=runtime(), request=prepared();let count=0;
+  const result=await writeAttempt(request,'id','http://127.0.0.1:1',rt,async r=>{
+    assert.equal(r,request);if(++count<=3){rt.advance(20_000);throw passing();}
+    if(count===4) throw new Problem(PROBLEM_CODE.unavailable,'unknown');return 'saved';
+  });
+  assert.equal(result,'saved');assert.equal(count,5);
+});
+test('a write an automation never lets go ends within two minutes, with nothing left unknown', async () => {
+  const rt=runtime();
+  await assert.rejects(writeAttempt(prepared(),'id','http://127.0.0.1:1',rt,async()=>{rt.advance(20_000);throw passing();}),(error: any)=>{
+    assert(error instanceof RemoteProblem);assert.equal(error.body.error.code,'busy');return true;
+  });assert.ok(rt.now()>=120_000&&rt.now()<=141_000,String(rt.now()));
+});
+
 test('three pending attempts keep same request, no GET, exact wait schedule and stop unconfirmed', async () => {
   const rt=runtime(), request=prepared();const timeouts:number[]=[];
   await assert.rejects(writeAttempt(request,'id','http://127.0.0.1:1',rt,async(r,timeout)=>{

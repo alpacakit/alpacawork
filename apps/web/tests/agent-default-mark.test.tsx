@@ -25,6 +25,7 @@ test('restoring the default environment keeps manually written model choices', (
   }
   render(<Form />, { wrapper: WithQueries });
   fireEvent.click(screen.getByRole('button', { name: 'Expand claude' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Launch settings' }));
   const restore = screen.getByRole('button', { name: /^Restore the default/ });
   fireEvent.click(restore);
   expect(screen.queryByRole('button', { name: /^Restore the default/ })).toBeNull();

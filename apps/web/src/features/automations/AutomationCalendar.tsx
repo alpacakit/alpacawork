@@ -110,7 +110,7 @@ export function AutomationCalendar({ place, onMove, onClear, listed: { automatio
     // in the month shown though it be of the one beside it. Both are one step of the history.
     onOpen: (id, view, on = day) => navigate(() => { if (on !== day) go(on, period, inMonth(on, month) ? undefined : month); onOpen(id, view); }) };
   return <div ref={root} data-automation-calendar={period} className="@container">
-    <div data-panel-sticky="" className="stick-top z-2 -mx-2 mb-2 border-b border-line bg-surface px-2">
+    <div data-panel-sticky="" className="stick-top in-data-phone-panel:static z-2 -mx-2 mb-2 border-b border-line bg-surface px-2">
       {views}
       {/* What the heading says never moves a button: it has its own room, and where that is short the choices have a line to themselves. */}
       <div className={cn("flex flex-wrap items-center gap-x-1 gap-y-2 pb-2 pointer-coarse:[--touch-shift:--spacing(-1)]", views ? "pt-1" : "pt-2")}>
@@ -214,7 +214,7 @@ function OffTag({ id, within, className }: { id: string; within: Within; classNa
   return within.off.has(id) && <Tag className={cn("-my-px", className)}>{t("mark.off")}</Tag>;
 }
 /** What the look of a run is asked with where there is none. */
-const NO_RUN: Parameters<typeof useResultLook>[0] = { outcome: "quiet", followed: [], run: { state: "done", tasks: [], recoveredAt: null } };
+const NO_RUN: Parameters<typeof useResultLook>[0] = { outcome: "quiet", followed: [], run: { state: "done", tasks: [], recoveredAt: null, phase: null, passed: null } };
 
 const aheadOf = (id: string, within: Within): PlanGround => within.off.has(id) ? "off" : "ahead";
 /** How what stands looks: by the run it is read by, by how many there were where only that is known, or as ahead, once turned on where its automation is off. */

@@ -27,8 +27,9 @@ const folderOptions = (root: string, project: string, under: string, text: strin
 export function useCheckFolder(project: string, under: string, text = '', scope: CheckScopeFilter = 'all', enabled = true) {
   const root = useWorkspaceInfo(info => info.root);
   return useQuery({ ...folderOptions(root, project, under, text, scope), enabled: !!root && enabled,
-    // Keep the last list while new words are read, but never across another scope or folder: rows and counts from
-    // another condition would stand under the new choice. The condition a list was found for travels with it.
+    // Keep the last list while new words are read, but never across another scope or folder: which of those
+    // conditions the list stands for is the panel's to change, once, when the new one can be drawn
+    // (useCatalogDrawable). The condition a list was found for travels with it.
     placeholderData: (previous: CheckListData | undefined, previousQuery) => {
       const key = previousQuery?.queryKey;
       return key && key[1] === root && key[2] === project && key[3] === under && key[5] === scope ? previous : undefined;
@@ -55,12 +56,18 @@ export const pathTree = (path: string | null | undefined) =>
 const over = (read: UseQueryResult) => read.data !== undefined || read.isError || read.fetchStatus === 'paused';
 
 /**
- * Whether the list can be drawn as it opens with `folders` open, at `check`: they and what they hold are all here (or
- * could not be read), so it is drawn open at its place rather than unfolded read by read.
+ * Whether the list for these conditions can be drawn with `folders` and `checks` open, at `check`: what of them is in
+ * sight is all here (or could not be read), so it is drawn whole, open at its place, rather than unfolded read by read.
  */
-export function useCatalogDrawable(project: string, { check = '', folders, scope }: { check?: string; folders: Iterable<string>; scope: CheckScopeFilter }, enabled = true) {
-  const root = useWorkspaceInfo(info => info.root), on = enabled && !!project;
-  const detail = useCatalogCheck(project, check, on && !!check);
-  const reads = useQueries({ queries: (on ? ['', ...folders] : []).map(under => ({ ...folderOptions(root, project, under, '', scope), enabled: !!root })) });
-  return !enabled || !!project && (!check || over(detail)) && reads.every(over);
+export function useCatalogDrawable(project: string, { check = '', folders, checks, scope, text = '' }: {
+  check?: string; folders: ReadonlySet<string>; checks: ReadonlySet<string>; scope: CheckScopeFilter; text?: string;
+}) {
+  const root = useWorkspaceInfo(info => info.root);
+  const detail = useCatalogCheck(project, check, !!check);
+  // A search's matches are one list, whatever folders are open behind it; a folder open inside a closed one is not in sight.
+  const inSight = text ? [] : [...folders].filter(path => pathTree(path).every(each => folders.has(each)));
+  const reads = useQueries({ queries: ['', ...inSight].map(under => ({ ...folderOptions(root, project, under, text, scope), enabled: !!root })) });
+  const opened = new Set(reads.flatMap(read => read.data?.checks ?? []).map(each => each.id).filter(id => checks.has(id)));
+  const details = useQueries({ queries: [...opened].map(id => ({ ...referenceCheckOptions(root, id, project), enabled: !!root })) });
+  return (!check || over(detail)) && reads.every(over) && details.every(over);
 }

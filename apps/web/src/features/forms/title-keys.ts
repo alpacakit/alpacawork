@@ -1,5 +1,6 @@
 import type { KeyboardEvent } from "react";
-import { useWriteDisabled } from "@/data/queries";
+import { useWorkspaceWritable } from "@/data/queries";
+import { canSendWrites, feedOpening } from "@/data/connection";
 import { useWorkspaceStore } from "@/data/workspace-store";
 import { isRunEnded } from "@alpacawork/contract/run";
 import { crewOf, type PeopleIndex } from "@/domain/people";
@@ -47,10 +48,10 @@ function opensResponsible(task: Task, people: PeopleIndex) {
 /**
  * Keys on a card's title: ⇧Enter the full text,
  * R/A/M open reports, responsible assignment and parent editing. A Task's values are its agents' to write (CLI).
- * Reports can be prepared offline; A opens only where the task allows it. The screen makes no Task: the coordinator does.
+ * Reports can be prepared offline, the others while a connection is being opened; A opens only where the task allows it. The screen makes no Task: the coordinator does.
  */
 export function useTitleKeys(task: Task) {
-  const writeDisabled = useWriteDisabled();
+  const writable = useWorkspaceWritable();
   const reportDisabled = useReportOpeningDisabledNow();
   const store = useWorkspaceStore();
   return (event: KeyboardEvent<HTMLElement>) => {
@@ -66,7 +67,7 @@ export function useTitleKeys(task: Task) {
     const form = ({ r: "report", a: "responsible", m: "move" } as const)
       [event.key.toLowerCase() as "r" | "a" | "m"];
     if (!form) return;
-    if (form === 'report' ? reportDisabled(task.id) : writeDisabled) return;
+    if (form === 'report' ? reportDisabled(task.id) : !(canSendWrites() || writable && feedOpening())) return;
     if (form === "responsible" && !opensResponsible(task, store.getState().people)) return;
     event.preventDefault();
     openTaskAction(task, form);

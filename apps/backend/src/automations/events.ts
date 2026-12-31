@@ -10,9 +10,13 @@ import { publicOrigin } from './bundle-run-scope.js';
 import { questionItems } from './question-items.js';
 import { wordsPrefix } from './words-prefix.js';
 
-export type TaskProgramEvent = Extract<ProgramAutomationEvent, { task: unknown }>;
+export type TaskProgramEvent = Exclude<Extract<ProgramAutomationEvent, { task: unknown }>, { value: unknown } | { kind: 'reply' }>;
 /** One event read from the history, with its description before the cut that `event.description` has. */
-export type TaskEvent = { sequence: number; project: string; description: string; event: TaskProgramEvent };
+/** `arriving` marks the end of a Run whose reply is still on its way: its words are not yet the ones that will arrive. */
+export type TaskEvent = { sequence: number; project: string; description: string; event: TaskProgramEvent; arriving?: true };
+
+/** The records `l` that questionsOf reads: those that ask or close a question. */
+export const QUESTION_RECORD_SQL = "(l.kind IN ('asked','answered','question_withdrawn','question_expired') OR json_extract(l.entry,'$.toState')='stopped')";
 
 /** Reads the event through its declared shape, so a program never receives a field its types leave out. */
 function taskEventOf(source: Record<string, unknown>, kind: TaskEventKind, description: string, fields: object): TaskEvent {
@@ -86,7 +90,7 @@ const eventRows = (includeWords: boolean) => `FROM task_log l JOIN tasks t ON t.
 /** The records each event can come from. */
 const eventRecords: Record<Exclude<TaskEventKind, 'run'>, string> = {
   request: "q.purpose='instruction'",
-  question: "l.kind IN ('asked','answered','question_withdrawn','question_expired') OR json_extract(l.entry,'$.toState')='stopped'",
+  question: QUESTION_RECORD_SQL,
   report: "l.kind IN ('reported','review_approved') OR q.purpose='review_send_back'",
   comment: "l.kind='reported'",
   task: "json_extract(l.entry,'$.toState') IS NOT NULL OR l.kind IN ('archived','restored')",
@@ -137,8 +141,7 @@ function questionOf(db: DatabaseSync, entry: TaskLog, source: Record<string, unk
   const asks = entry.kind === 'asked';
   if (!asks && !closesQuestion(entry.kind) && entry.toState !== 'stopped') return undefined;
   const log = asks ? [entry] : db.prepare(`SELECT ${TASK_RECORD_COLUMNS} FROM task_log l ${TASK_RECORD_JOINS}
-    WHERE l.task_id=? AND l.ordinal<=? AND (l.kind IN ('asked','answered','question_withdrawn','question_expired')
-      OR json_extract(l.entry,'$.toState')='stopped') ORDER BY l.ordinal`)
+    WHERE l.task_id=? AND l.ordinal<=? AND ${QUESTION_RECORD_SQL} ORDER BY l.ordinal`)
     .all(String(source.task_id), BigInt(String(source.ordinal))).map(row => taskEvent(row, null));
   return questionsOf(log).find(({ asked, closing }) => (asks ? asked : closing)?.id === entry.id);
 }
@@ -154,6 +157,22 @@ function eventQuestion(db: DatabaseSync, question: Question): AutomationEventQue
       return { ...item, answer: part
         ? { kind: part.kind, choice: part.kind === 'choice' ? item.choices[part.choice - 1]!.name : null } : null };
     }) };
+}
+
+/** A question as the events about it describe it, as it stands now. */
+export function readEventQuestion(db: DatabaseSync, task: string, id: string): AutomationEventQuestion | null {
+  const log = db.prepare(`SELECT ${TASK_RECORD_COLUMNS} FROM task_log l ${TASK_RECORD_JOINS}
+    WHERE l.task_id=(SELECT id FROM tasks WHERE external_id=?) AND ${QUESTION_RECORD_SQL} ORDER BY l.ordinal`).all(task).map(row => taskEvent(row, null));
+  const question = questionsOf(log).find(({ asked }) => asked.id === id);
+  return question ? eventQuestion(db, question) : null;
+}
+
+/** A Task as events describe it, as it stands now. */
+export function readEventTask(db: DatabaseSync, id: string): TaskProgramEvent['task'] | null {
+  const row = db.prepare(`SELECT t.external_id,t.title AS task_title,p.external_id AS project,${taskOrigin} AS task_origin,${parentTask} AS parent,t.base_state,
+    (SELECT json_extract(entry,'$.userRequested') FROM task_log WHERE task_id=t.id AND kind IN ('created','user_request_changed')
+      ORDER BY ordinal DESC LIMIT 1) AS task_requested FROM tasks t JOIN tasks p ON p.id=t.project_task_id WHERE t.external_id=? AND t.kind='task'`).get(id);
+  return row ? { ...taskFacts(row), state: row.base_state, userRequested: row.task_requested === 1 } as TaskProgramEvent['task'] : null;
 }
 
 function decodeEvent(db: DatabaseSync, actors: EventActors, source: Record<string, unknown>, includeWords = true): TaskEvent[] {
@@ -200,7 +219,7 @@ function decodeRunEvent(row: Record<string, unknown>): TaskEvent {
   const title = started && typeof row.instruction_title === 'string' ? row.instruction_title
     : (description.trim().split(/\r?\n/, 1)[0] ?? '').slice(0, 120);
   const { modelId, effort } = launchModelAndEffort(record.launch);
-  return taskEventOf(row, 'run', description, {
+  const event = taskEventOf(row, 'run', description, {
     ref: row.id, at: new Date(String(row.run_at)).toISOString(), title, action: started ? 'started' : row.state,
     by: { kind: 'ai', role, taskId: row.external_id },
     task: { ...taskFacts(row), state: row.run_task_state, userRequested: row.run_requested === 1 },
@@ -208,6 +227,7 @@ function decodeRunEvent(row: Record<string, unknown>): TaskEvent {
       reason: row.state === 'failed' ? record.reason : null,
       startedAt: isoOrNull(record.started_at), endedAt: started ? null : isoOrNull(record.ended_at) },
   });
+  return !started && record.replyPassing ? { ...event, arriving: true } : event;
 }
 
 function readRunEvent(db: DatabaseSync, where: string, ...values: (number | string | null)[]): TaskEvent[] {
@@ -216,7 +236,7 @@ function readRunEvent(db: DatabaseSync, where: string, ...values: (number | stri
   return row ? [decodeRunEvent(row)] : [];
 }
 
-/** The events of one record: at most one of each kind, such as a report and the change of state it made. */
+/** The events of one record: at most one of each kind, such as a report and the change of state it made. Only this read gives one that is `arriving`, for the automations to wait on. */
 export function readTaskEvents(db: DatabaseSync, sequence: number): TaskEvent[] {
   const row = db.prepare(`SELECT ${eventColumns(true)} ${eventRows(true)} WHERE l.event_sequence=? AND ${relevantRecords}`).get(sequence);
   return row ? decodeEvent(db, eventActors(db), row) : readRunEvent(db, 'e.event_sequence=?', sequence);
@@ -224,7 +244,7 @@ export function readTaskEvents(db: DatabaseSync, sequence: number): TaskEvent[] 
 
 export function readTaskEventReference(db: DatabaseSync, project: string | null, ref: string): TaskEvent[] {
   if (/^R[0-9]+\.(running|succeeded|failed|stopped)$/.test(ref))
-    return readRunEvent(db, '(? IS NULL OR p.external_id=?) AND e.id=?', project, project, ref);
+    return readRunEvent(db, '(? IS NULL OR p.external_id=?) AND e.id=?', project, project, ref).filter(({ arriving }) => !arriving);
   const row = db.prepare(`SELECT ${eventColumns(true)} ${eventRows(true)} WHERE (? IS NULL OR p.external_id=?) AND l.id=? AND ${relevantRecords}`)
     .get(project, project, ref);
   return row ? decodeEvent(db, eventActors(db), row) : [];
@@ -244,5 +264,11 @@ export function* recentTaskEvents(db: DatabaseSync, project: string | null, sinc
   const params = { $since: since, $until: until, ...(project === null ? {} : { $project: project }) };
   const rows = db.prepare(`${queries.join(' UNION ALL ')} ORDER BY sort_time DESC,event_sequence DESC`).iterate(params);
   const actors = eventActors(db);
-  for (const row of rows) yield typeof row.run_record === 'string' ? [decodeRunEvent(row)] : decodeEvent(db, actors, row, includeWords);
+  for (const row of rows) {
+    if (typeof row.run_record !== 'string') yield decodeEvent(db, actors, row, includeWords);
+    else {
+      const event = decodeRunEvent(row);
+      if (!event.arriving) yield [event];
+    }
+  }
 }

@@ -1,7 +1,10 @@
-import { changeHistoryKindSchema, type ChangeHistoryKind } from "@alpacawork/contract";
+import type { TFunction } from "i18next";
+import { GLOBAL_POLICY, changeHistoryKindSchema, type ChangeHistoryKind } from "@alpacawork/contract";
 
 export const CHANGE_HISTORY_KINDS = changeHistoryKindSchema.options;
 export const CHANGE_HISTORY_DAY_PRESETS = ["today", "yesterday", "7d", "30d"] as const;
+
+export const isDayPreset = (day: string): day is typeof CHANGE_HISTORY_DAY_PRESETS[number] => (CHANGE_HISTORY_DAY_PRESETS as readonly string[]).includes(day);
 
 /** Whether a day filter asks for a single day, not for a stretch of days or all of them. */
 export const isOneDay = (day: string | undefined): boolean => day !== undefined && day !== "7d" && day !== "30d";
@@ -21,6 +24,15 @@ export type ChangeHistoryPlace = {
   settings?: "groups" | "exclusions";
 };
 
+/** Model targets are serialized keys. Keep those in the address, never in the tab or filter label. */
+export function historyScopeLabel({ kind, target }: ChangeHistoryPlace, t: TFunction<"changes">, title?: string) {
+  if (!target) return null;
+  if (kind === "model-rule") return title || t("kind.model-rule");
+  if (kind === "policy" && target === GLOBAL_POLICY) return t("panels:settings.policy.global");
+  if (kind === "automation-approval" && target === "global") return t("scope.global");
+  return title && title !== target ? `${target} · ${title}` : target;
+}
+
 export const changeHistoryHome: ChangeHistoryPlace = {};
 
 type Values = { get: (key: string) => string | null };
@@ -29,7 +41,7 @@ const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 export function isValidDayKey(value: string | null | undefined): value is string {
   if (!value) return false;
-  if ((CHANGE_HISTORY_DAY_PRESETS as readonly string[]).includes(value)) return true;
+  if (isDayPreset(value)) return true;
   const match = ISO_DAY.exec(value);
   if (!match) return false;
   const year = Number(match[1]);
@@ -101,11 +113,16 @@ export function changeFilterValues(place: ChangeHistoryPlace): [typeof CHANGE_HI
 export const changeHistoryValues = (place: ChangeHistoryPlace | null): [typeof CHANGE_HISTORY_KEYS[number], string][] =>
   place ? [["face", "changes"], ...changeFilterValues(place)] : [];
 
-/** The address of the change history as a tab beside another content (`viewer-target.ts`). */
-export function changeListAddress(place: ChangeHistoryPlace): string {
+/** Whether `place` shows a part of the change history (an item's changes, a day's), which stands in a tab of its own beside all of it. */
+export const isPartOfHistory = ({ target, day }: ChangeHistoryPlace): boolean => !!(target || day);
+
+/** The address of a tab of the changes (`viewer-target.ts`): the change history itself, or the changes something pressed asks for. */
+const tabAddressOf = (kind: "change-history" | "change-list") => (place: ChangeHistoryPlace): string => {
   const query = String(new URLSearchParams(changeFilterValues(place)));
-  return query ? `change-list?${query}` : "change-list";
-}
+  return query ? `${kind}?${query}` : kind;
+};
+export const changeHistoryAddress = tabAddressOf("change-history");
+export const changeListAddress = tabAddressOf("change-list");
 
 /** Whether the change history was entered or left, or is of another item. */
 export function changeScopeMoved(before: ChangeHistoryPlace | null, after: ChangeHistoryPlace | null): boolean {

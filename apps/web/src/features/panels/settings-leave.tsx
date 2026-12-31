@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useLayoutEffect, useRef, useSta
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
-import { guardDialogLeave, type DraftTab } from "@/state/dialog-store";
+import { guardSettingsLeave, type DraftTab } from "@/state/dialog-store";
 import { desktopShell } from "@/lib/desktop-shell";
 import { useHoldReload } from "@/features/update/reload-holds";
 
@@ -51,7 +51,7 @@ export function SettingsDraftNavigation({ kind, children }: { kind: "settings" |
     if (!leaving.some(read => read().dirty)) { move(); return; }
     setNext(held => held ?? { move, leaving });
   }, [next]);
-  useLayoutEffect(() => guardDialogLeave(kind, leave), [kind, leave]);
+  useLayoutEffect(() => guardSettingsLeave(kind, leave), [kind, leave]);
 
   const dismiss = () => setNext(null);
   const discard = () => {

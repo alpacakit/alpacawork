@@ -53,7 +53,7 @@
     "more_many": "Mais {{count}} no histórico",
     "more_other": "Mais {{count}} no histórico",
     "noWindow": "Não definido",
-    "setWindow": "Informe um limite em Limites de contexto, nas configurações do agente, para ver uma porcentagem.",
+    "setWindow": "Informe o “Limite da conversa” do modelo, nas configurações do agente, para ver uma porcentagem.",
     "source": "Laban et al. (2025)",
     "title": "Uso do contexto",
     "tokens_one": "{{tokens}} token",

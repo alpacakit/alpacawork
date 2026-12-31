@@ -54,7 +54,7 @@ function oneLine(text: string, chars: number): string {
   const characters = [...text.replace(/\s+/g, ' ').trim()];
   return characters.length > chars ? `${characters.slice(0, chars).join('')}…` : characters.join('');
 }
-const questionCommand = (taskId: string, questionId: string) =>
+export const questionCommand = (taskId: string, questionId: string) =>
   `alpacawork task get --task ${taskId} --question ${questionId}`;
 
 /** The one drawer of open work, independent of whether a new conversation or a handover needs it. */
@@ -68,6 +68,15 @@ export function openWorkLines(taskId: string, { requests, returns }: Obligations
       ...returns.length ? [waiting] : [], `Request texts, recipients and Runs: ${read}`].join('\n'),
     short: `Open requests: ${requests.length}; returns and notices not yet handled: ${returns.length}. Too large to include; read them with ${read}.`,
   };
+}
+
+const answerHead = (taskId: string, questionId: string) => `- Task ${taskId}: ${NOTICE_WORDS.answer} to question ${questionId}`;
+const answerBody = (taskId: string, questionId: string, text: string) =>
+  `:\n${text}\n  Full text of the question: ${questionCommand(taskId, questionId)}`;
+/** Where an answer's own words are in a prompt that carries it in full, or null when they are not there as written. */
+export function answerBodyAt(prompt: string, taskId: string, questionId: string, text: string): number | null {
+  const at = prompt.indexOf(answerBody(taskId, questionId, text));
+  return at > 0 && prompt.slice(prompt.lastIndexOf('\n', at - 1) + 1).startsWith(answerHead(taskId, questionId)) ? at + 2 : null;
 }
 
 /**
@@ -88,9 +97,8 @@ function forms(line: ReturnLine): { full: string; short: string } {
     case 'answer': {
       if (line.closureReason === 'destination_invalid')
         return one(`- Task ${line.taskId}: question ${line.questionId} expired because a move made its recipient invalid. Read the current ancestors and ask a new question if you still need one — ${questionCommand(line.taskId, line.questionId)}`);
-      const head = `- Task ${line.taskId}: ${words} to question ${line.questionId}${line.written ? ` (${line.written})` : ''}`;
-      const question = `  Full text of the question: ${questionCommand(line.taskId, line.questionId)}`;
-      return { full: [`${head}:`, line.text, question].join('\n'),
+      const head = `${answerHead(line.taskId, line.questionId)}${line.written ? ` (${line.written})` : ''}`;
+      return { full: `${head}${answerBody(line.taskId, line.questionId, line.text)}`,
         short: `${head} — full text: ${questionCommand(line.taskId, line.questionId)}` };
     }
     case 'urgent':

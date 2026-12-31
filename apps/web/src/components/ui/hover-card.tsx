@@ -1,5 +1,4 @@
 import { useEffect, useLayoutEffect, useRef, type PointerEvent, type RefObject } from "react";
-import { useSurfaceDocument } from "@/lib/surface";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
 
 /* Hallmark · component: hover card · genre: modern-minimal · theme: the app's own tokens (bg-surface, lit-line, ink, muted)
@@ -26,29 +25,23 @@ const boxOf = (element: HTMLElement): Box => {
 };
 /** Whether `point` is in `box`, its edge included. */
 const inBox = (box: Box, point: Point) => point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom;
-/** Pointer coordinates and open cards belong to the document that draws them (including a conversation's own window). */
-type PointerState = { cards: HTMLElement[]; from: Point | null; last: Point | null; waiting: (() => void) | null };
-const pointers = new WeakMap<Document, PointerState>();
-function pointerState(at: Document): PointerState {
-  let state = pointers.get(at);
-  if (!state) { state = { cards: [], from: null, last: null, waiting: null }; pointers.set(at, state); }
-  return state;
-}
+/** The open cards, where the pointer left the reference (`from`) and was last, and the card that waits to open. */
+const state: { cards: HTMLElement[]; from: Point | null; last: Point | null; waiting: (() => void) | null } = { cards: [], from: null, last: null, waiting: null };
 const on = (each: HTMLElement, point: Point) => each.style.visibility !== "hidden" && inBox(boxOf(each), point);
 const inside = (point: Point, cards: HTMLElement[]) => cards.some((each) => {
   const box = boxOf(each);
   return each.style.visibility !== "hidden" && point.x > box.left && point.x < box.right && point.y > box.top && point.y < box.bottom;
 });
 /** Where the pointer rested on the reference, kept fixed while it travels to the card. */
-export function pointerOn(point: Point | null, at = document) { pointerState(at).from = point; }
-export function dropWaiting(at = document) { pointerState(at).waiting = null; }
+export function pointerOn(point: Point | null) { state.from = point; }
+export function dropWaiting() { state.waiting = null; }
 
 /**
  * Whether the pointer at `point` is on its way to the open card: it has come toward the card from where it left
  * (`from`), on a ray from there that reaches the card. Moving along a line beside the card, or away, is not.
  */
-export function onTheWay(point: Point, at = document): boolean {
-  const { cards, from } = pointerState(at);
+export function onTheWay(point: Point): boolean {
+  const { cards, from } = state;
   const card = cards.at(-1);
   if (!card?.isConnected || !from || card.style.visibility === "hidden") return false;
   const box = boxOf(card);
@@ -77,20 +70,19 @@ export function onTheWay(point: Point, at = document): boolean {
  */
 function stillOnTheWay(own: Element | null): boolean {
   if (!own) return false;
-  const { cards, last } = pointerState(own.ownerDocument);
+  const { cards, last } = state;
   const at = cards.findIndex((each) => each === own);
   if (!last || at < 0) return false;
-  return cards.slice(at).some((each) => on(each, last!)) || at === cards.length - 1 && onTheWay(last, own.ownerDocument);
+  return cards.slice(at).some((each) => on(each, last!)) || at === cards.length - 1 && onTheWay(last);
 }
 
 /**
  * Another card is asked for by the pointer at `point`. When the pointer is on its way to the open card, the ask waits
  * (the latest one wins) and this returns true; otherwise the caller opens it now.
  */
-export function waitOnTheWay(point: Point, run: () => void, at = document): boolean {
-  const state = pointerState(at);
+export function waitOnTheWay(point: Point, run: () => void): boolean {
   // Asked for from inside a card (a task named in it): that is where the pointer went, not a stop on its way.
-  if (inside(point, state.cards) || !onTheWay(point, at)) { dropWaiting(at); return false; }
+  if (inside(point, state.cards) || !onTheWay(point)) { dropWaiting(); return false; }
   state.waiting = run;
   return true;
 }
@@ -105,14 +97,13 @@ export function useHoverCardInteraction<T extends HTMLElement>({ enabled, shown,
   canOpen?: (anchor: T) => boolean;
   open: (anchor: T) => void; close: () => void;
 }) {
-  const at = useSurfaceDocument();
   const latest = useRef({ canOpen, open, close, shown });
   latest.current = { canOpen, open, close, shown };
   const openedFrom = useRef<T | null>(null);
   const pending = useRef<() => void>(() => {});
   const cancel = () => { pending.current(); pending.current = () => {}; };
   const later = (run: () => void, ms: number) => { cancel(); const timer = setTimeout(run, ms); pending.current = () => clearTimeout(timer); };
-  const shut = () => { cancel(); dropWaiting(at); latest.current.close(); };
+  const shut = () => { cancel(); dropWaiting(); latest.current.close(); };
   const leave = () => {
     if (!latest.current.shown) { cancel(); return; }
     later(() => stillOnTheWay(card.current) ? leave() : shut(), LEAVE_MS);
@@ -130,13 +121,13 @@ export function useHoverCardInteraction<T extends HTMLElement>({ enabled, shown,
     observer.observe(target, { subtree: true, childList: true, characterData: true, attributes: true });
     validate();
     return () => observer.disconnect();
-  }, [shown, at]);
+  }, [shown]);
   useEffect(() => {
     if (!shown) return;
     const moved = (event: Event) => { if (!card.current?.contains(event.target as Node)) shut(); };
-    at.addEventListener('scroll', moved, true);
-    return () => at.removeEventListener('scroll', moved, true);
-  }, [shown, at]);
+    document.addEventListener('scroll', moved, true);
+    return () => document.removeEventListener('scroll', moved, true);
+  }, [shown]);
   return {
     cancel,
     handlers: enabled ? {
@@ -150,10 +141,10 @@ export function useHoverCardInteraction<T extends HTMLElement>({ enabled, shown,
           cancel();
           if (latest.current.canOpen?.(target) === false) return;
           openedFrom.current = target;
-          pointerOn(point, at);
+          pointerOn(point);
           latest.current.open(target);
         };
-        if (!waitOnTheWay(point, show, at)) later(show, REST_MS);
+        if (!waitOnTheWay(point, show)) later(show, REST_MS);
       },
       onPointerLeave: leave,
     } : {},
@@ -166,21 +157,20 @@ export function useHoverCardTarget(own: RefObject<HTMLElement | null>, enabled =
   useLayoutEffect(() => {
     const element = own.current;
     if (!enabled || !element) return;
-    const at = element.ownerDocument, state = pointerState(at);
     const moved = (event: globalThis.PointerEvent) => {
       const point = { x: event.clientX, y: event.clientY };
       state.last = point;
       if (!state.waiting) return;
-      if (state.cards.some(each => each.contains(event.target as Node))) dropWaiting(at);
-      else if (!onTheWay(point, at)) { const run = state.waiting; dropWaiting(at); run(); }
+      if (state.cards.some(each => each.contains(event.target as Node))) dropWaiting();
+      else if (!onTheWay(point)) { const run = state.waiting; dropWaiting(); run(); }
     };
     state.cards = [...state.cards, element];
-    at.addEventListener('pointermove', moved, true);
+    document.addEventListener('pointermove', moved, true);
     return () => {
       const wasTop = state.cards.at(-1) === element;
       state.cards = state.cards.filter(each => each !== element);
-      if (wasTop) { state.from = null; dropWaiting(at); }
-      at.removeEventListener('pointermove', moved, true);
+      if (wasTop) { state.from = null; dropWaiting(); }
+      document.removeEventListener('pointermove', moved, true);
     };
   }, [enabled]);
 }

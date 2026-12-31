@@ -28,6 +28,11 @@ const isRootLaunch = (url: URL) => url.pathname === "/" && !url.search && !url.h
 /** Screen options (agent, strip, …) do not specify a different place in the list. */
 const isListLaunch = (url: URL) => url.pathname === "/" && !url.hash && !RESUME_KEYS.some(key => url.searchParams.has(key));
 
+/** What a URL says of the visit, not of a place to show. */
+const VISIT_KEYS = ["agent", "theme"];
+/** Whether the URL says what to show: anything but the screen as it was left. */
+export const namesPlace = (url: URL) => [...url.searchParams.keys()].some(key => !VISIT_KEYS.includes(key));
+
 /** `url` is where the next restart may land; `awaited`: its task is still being looked up. */
 export function rememberNavigation(root: string, url: URL, awaited: boolean) {
   const params = new URLSearchParams();

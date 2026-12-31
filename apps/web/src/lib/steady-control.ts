@@ -13,7 +13,8 @@ type Pressed = { currentTarget: EventTarget | null; preventDefault(): void };
 /**
  * The one rule for a control that is unusable for a moment (`blocked`: its own guard, unchanged): it looks disabled
  * only once that has lasted (UNUSABLE_SHOWN_AFTER_MS), so the short waits of ordinary use do not blink it. Mounted
- * blocked, it starts disabled: nothing is shown usable that was not.
+ * blocked, it starts disabled: nothing is shown usable that was not. `usableAtFirst` says that what blocks it then is
+ * itself such a short wait, which its owner takes a press through.
  * A press while it is blocked but still looks usable is never run against the guard: it is kept, and pressed again
  * on the same control when the block ends, where every guard of that moment meets it as a press of the person's
  * would. Controls that share one guard (a question's choices) each keep their own press, in the order pressed; one
@@ -23,8 +24,8 @@ type Pressed = { currentTarget: EventTarget | null; preventDefault(): void };
  * what it would act on. What a control's own press makes unusable (sending, accepted) is the caller's to disable at
  * once, beside `disabled`: that is its answer to the press, and takes no second one.
  */
-export function useSteadyControl(blocked: boolean, seen?: () => unknown) {
-  const [dimmed, setDimmed] = useState(blocked);
+export function useSteadyControl(blocked: boolean, seen?: () => unknown, usableAtFirst = false) {
+  const [dimmed, setDimmed] = useState(blocked && !usableAtFirst);
   const kept = useRef<{ control: HTMLElement; seen: unknown }[]>([]);
   /** Until when it keeps looking disabled once usable again; mounted blocked, it owes no such stay. */
   const stays = useRef(0);

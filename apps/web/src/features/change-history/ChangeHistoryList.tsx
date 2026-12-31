@@ -30,9 +30,10 @@ const motionKey = encodeURIComponent;
 
 /**
  * The changes of one read by day, newest first; one that is opened takes the list's place, and closing it gives the list
- * back where it was left. Both are drawn inside the surface that scrolls them (`data-sheet-scroll` or `data-list-scroll`).
+ * back where it was left. Both are drawn inside the surface that scrolls them (`data-sheet-scroll` or `data-list-scroll`);
+ * the way back stands over it, with whoever draws the list.
  */
-export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSeq, onOpen, onOpenView, shownTarget, shownAutomation, narrowed, inTask, taskChoice, steps, oneDay = false, empty }: {
+export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSeq, onOpen, onOpenView, shownTarget, narrowed, inTask, taskChoice, oneDay = false, empty }: {
   listQuery: ReturnType<typeof useChangeHistoryList>;
   /** The read's entries by day. */
   dayGroups: ChangeHistoryDayGroup[];
@@ -43,16 +44,12 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
   onOpenView: (view: string) => void;
   /** The one item whose changes are listed: nothing in it leads to that list again. */
   shownTarget?: string;
-  /** The automation whose window holds the list: nothing in it offers to open that one. */
-  shownAutomation?: string;
   /** What a filter or a scope leaves: every line of it is shown, the small changes and the user's own too. */
   narrowed: boolean;
   /** The task whose changes, and those of the tasks below it, are listed. */
   inTask?: string;
   /** The control that narrows the list to it. */
   taskChoice?: ReactNode;
-  /** The steps to the changes above and below the opened one, on its first line where no bar over the list holds them. */
-  steps?: ReactNode;
   /** The read is narrowed to one day, which is then read to its end. */
   oneDay?: boolean;
   empty: Pick<ComponentProps<typeof Message>, "title" | "description" | "action">;
@@ -102,7 +99,7 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
   const row = (day: ChangeHistoryDayGroup, line: HistoryLine, { partial, own = false, above }: { partial: boolean; own?: boolean; above?: HistoryLine }) => {
     const key = `${day.dayKey}-${line.id}`;
     return <li key={line.id} data-motion-key={motionKey(key)} data-motion-row="" className={LIST_BOX}>
-      <LineRow line={line} above={above} data-change-key={key} own={own} partial={partial} inTask={inTask} inAutomation={shownAutomation} onClick={() => {
+      <LineRow line={line} above={above} data-change-key={key} own={own} partial={partial} inTask={inTask} onClick={() => {
         leftRef.current = { key, top: scroller()?.scrollTop ?? 0 };
         onOpen(line.entry.seq);
       }} />
@@ -150,7 +147,7 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
   return (
     <div ref={rootRef} className="@container/changes pt-2">
       {openSeq !== null && !listQuery.isPending ? <OpenedChange seq={openSeq} lines={lines} entries={listQuery.entries} group={groupId}
-          onOpen={onOpen} onRequestRestore={requestRestore} inTask={inTask} taskChoice={taskChoice} steps={steps} onOpenView={onOpenView} shownTarget={shownTarget} shownAutomation={shownAutomation} />
+          onOpen={onOpen} onRequestRestore={requestRestore} inTask={inTask} taskChoice={taskChoice} onOpenView={onOpenView} shownTarget={shownTarget} />
         : listQuery.isError ? <ReadFailure what={t("list.failed")} error={listQuery.error} retry={() => void listQuery.refetch()} />
         : listQuery.isPending ? <RegionSkeleton shape="rows" />
         : dayGroups.length === 0 ? <div className="py-8"><Message tone="empty" icon="changeHistory" {...empty} /></div>
@@ -160,7 +157,6 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
         anchorEntry={restore?.anchor ?? null}
         onClose={() => setRestore(null)}
         onOpenView={onOpenView}
-        shownAutomation={shownAutomation}
       />
     </div>
   );

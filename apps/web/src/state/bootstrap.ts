@@ -1,4 +1,4 @@
-import { captureDesk, changeDesk, deskSourceSlot, flashDeskChange, showDesk } from "@/features/inbox/desk-tabs";
+import { captureDesk, changeDesk, deskSourceSlot, flashDeskChange, showDesk, showSettingsLeft } from "@/features/inbox/desk-tabs";
 import { readBeside } from "@/features/inbox/beside-tab";
 import { tabFromView, type Slot } from "@/features/inbox/tab-kinds";
 import { readQuery, taskReadState } from '@/data/read-model';
@@ -14,14 +14,18 @@ import { ApiError } from "@/data/client";
 import { readState, resources, shelvedReadDetail } from "@/data/resources";
 import type { TaskDetail, WorkspaceInfo } from "@/data/types";
 import { homeTaskSection, taskAtAddress, withinProject, type TaskIndex } from "@/domain/tasks";
+import { isHandedOver } from "@/domain/handed-over";
+import { useConversation } from "@/features/coordinator/coordinator";
+import { openMessages } from "@/features/coordinator/handed-home";
 import { fileShelves, folderSheet, isFolderPath, isMedia, pathExists, sheetOfFile } from "@/domain/task-files";
 import { faceOf, fileOpeningInReader, isNarrow, keptSummary, leaveSettingsFace, openingPane, readerOn, storedReaderAddress, screenNavigation, subscribeNarrow, TASK_LISTS, useViewStore, type Navigation, type ReaderPane } from "./view-store";
 import { currentEntry, isStep, isTurnSequenceNavigation, stepEntry, writeStep } from "./history-step";
 import { carryReaderPosition, noteReaderPlace, readerHistoryPosition, takeFollowedReference, whileShowingEntry } from "./reader-position";
 import { unfoldLinkedFolder } from "./files-fold";
-import { rememberNavigation, resumeLanding, type Resume } from "./resume";
+import { namesPlace, rememberNavigation, resumeLanding, type Resume } from "./resume";
 import { addressesIn, setUrlValue, urlValue } from "./screen-settings";
 import { useHistoryEvent } from "./history-event";
+import { cameToStep, showApp } from "@/features/course/course-state";
 import { openSettingsAddress, settingsAddress, settingsAt } from "./dialog-store";
 import { attachScreen, navigate, onPersonMove, stepBefore, showScreen, traverse, type DeskIntent, type Write } from "@/lib/history";
 import { AUTOMATIONS_KEYS, automationsValues, OPEN_AUTOMATION_KEYS, openAutomationValues, readAutomations, readOpenAutomation } from "@/features/automations/place";
@@ -29,6 +33,11 @@ import { ANALYSIS_KEYS, analysisValues, readAnalysis } from "@/features/analysis
 import { CHANGE_HISTORY_KEYS, changeHistoryValues, readChangeHistory } from "@/features/change-history/place";
 
 const TASK_LIST_KEY = "tasks";
+/** A place the URL names shows as the screen is arrived at by it, over the page of How to use left open; a reload keeps that page. */
+function arriveAtUrl() {
+  const [arrival] = performance.getEntriesByType?.("navigation") ?? [];
+  if ((arrival as PerformanceNavigationTiming | undefined)?.type === "navigate" && namesPlace(new URL(location.href))) showApp();
+}
 
 /** The same screen showing another URL of it (a link pressed), for the intent applying it to write as its step. */
 let showAt: ((url: URL, whole?: boolean) => void) | null = null;
@@ -103,7 +112,7 @@ function validImage(value: string | null, pane: ReaderPane, path: string | null,
 function usesTaskPane(target: ViewerTarget | null, task: string | null): boolean {
   if (!target || !task) return false;
   if (target.kind === "checklist" || target.kind === "turns" || target.kind === "changes" || target.kind === "automations" || target.kind === "automation-calendar") return target.task === task;
-  return target.kind === "deliverable" || target.kind === "deliverable-diff" || target.kind === "deliverable-html" || target.kind === "automation" || target.kind === "check-catalog" || target.kind === "change-list";
+  return target.kind === "deliverable" || target.kind === "deliverable-diff" || target.kind === "deliverable-html" || target.kind === "automation" || target.kind === "check-catalog" || target.kind === "change-history" || target.kind === "change-list" || target.kind === "automation-list";
 }
 
 /** The phone panel accepts any resource it can place. */
@@ -172,7 +181,9 @@ function listForOpenedTask(id: string | null, home: WorkspaceInfo["home"], index
   if (!id) return;
   const row = home.find(row => row.taskId === id);
   const task = readerTask(queryClient, root, id) ?? index.byId.get(id);
-  const section = homeTaskSection(row?.section, task?.state);
+  // Where the list shows it: work a message is handing over already stands in progress (withHandedOver).
+  const handed = row && isHandedOver(row, index.byId.get(id), openMessages(useConversation.getState().conversation));
+  const section = handed ? "doing" : homeTaskSection(row?.section, task?.state);
   if (section) return section === "review" || section === "doing" ? "inbox" : "other";
 }
 
@@ -212,7 +223,7 @@ export function readNavigation(url: URL, index: TaskIndex, root: string, project
   const faceDesk = !isNarrow() && faceOf({ automations, analysis, changes }) !== "use";
   const pane = shown ? openingPane({ task: shown, ...target,
     pane: target.pane ?? (usesTaskPane(addressedView, shown) ? "task" : undefined),
-  }, !faceDesk && from ? { task: readerOn(from), pane: from.pane } : undefined) : "task";
+  }, from ? { task: readerOn(from), pane: from.pane } : undefined) : "task";
   // The Files tab's path names a folder; a file named there (a link written before files opened in the viewer) opens as
   // a file opens now (fileOpening), and the URL is written so.
   const named = urlValue("path", url);
@@ -275,6 +286,7 @@ export function writeNavigation(url: URL, navigation: Navigation): URL {
 
 /** Reads every project's tasks on demand from the workspace store: a URL may name a task of any project. */
 export function useUrlBootstrap() {
+  useEffect(arriveAtUrl, []);
   const store = useWorkspaceStore();
   const root = useWorkspaceInfo((info) => info.root);
   const projects = useWorkspaceInfo((info) => info.projects);
@@ -360,6 +372,7 @@ export function useUrlBootstrap() {
       useViewStore.setState({ queryEditedBeforeNavigation: false, searchOpen: false });
       applyUrl();
       if (source === "history") flashDeskChange(before, captureDesk(screenNavigation()));
+      cameToStep();
     };
     /**
      * Writes what an intent left the screen showing into the URL, as a step of its own or over the current one
@@ -368,9 +381,11 @@ export function useUrlBootstrap() {
     const change = (run: () => void, write?: Write, deskIntent?: DeskIntent) => {
       const view = useViewStore.getState();
       const before = { project: view.project, selected: view.selected };
-      const beforeScreen = screenNavigation();
+      // A move that leaves the settings hides them before it is given: until it is written, the URL still names them.
+      const beforeScreen = { ...screenNavigation(), settings: settingsAddress(settingsAt(urlValue("settings", new URL(location.href)))) };
       const beforeDesk = captureDesk(beforeScreen);
       run();
+      showSettingsLeft();
       // A link pressed: its own address is what its step is written from (its settings, what else it names).
       const base = linkTarget;
       linkTarget = null;

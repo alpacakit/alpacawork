@@ -1,6 +1,6 @@
 import { automationIdSchema } from "@alpacawork/contract/automation";
 import type { AutomationEventKind } from "@alpacawork/contract/automation-program";
-import { automationPanes, automationViewOf, type AutomationView } from "@/domain/viewer-target";
+import { automationPanes, type AutomationView } from "@/domain/viewer-target";
 export { automationPanes, type AutomationPane, type AutomationView } from "@/domain/viewer-target";
 
 /**
@@ -14,7 +14,7 @@ export const periods = ["day", "week", "month"] as const;
 export type CalendarPeriod = typeof periods[number];
 /** The scope of an automation that belongs to no project. */
 export const GLOBAL_SCOPE = "global";
-export const triggers = ["schedule", "request", "question", "report", "comment", "run", "task", "signal"] as const satisfies readonly AutomationEventKind[];
+export const triggers = ["schedule", "request", "question", "report", "reply", "comment", "run", "task", "signal"] as const satisfies readonly AutomationEventKind[];
 /** Who can be chosen as the one behind it: anyone over every trigger, and whose AI among runs. */
 export const actors = { any: ["user", "coordinator", "ai"], run: ["owner", "member"] } as const;
 const allActors = [...actors.any, ...actors.run] as const;
@@ -67,7 +67,9 @@ export function automationPlace(place: AutomationsPlace): AutomationsPlace {
 
 /** The automations face the URL names, or null on another face. */
 export function readAutomations(url: Values): AutomationsPlace | null {
-  if (url.get("face") !== "automations") return null;
+  return url.get("face") === "automations" ? readPlace(url) : null;
+}
+function readPlace(url: Values): AutomationsPlace {
   const tab = choice(tabs, url.get("automations")) ?? "list";
   return automationPlace({ tab, ...tab === "calendar" && readCalendar(url), scope: url.get("scope") || undefined,
     trigger: choice(triggers, url.get("trigger")), from: choice(states, url.get("from")), to: choice(states, url.get("to")),
@@ -88,8 +90,10 @@ const FILTER_KEYS = ["scope", "trigger", "from", "to", "by", "hook", "condition"
 export const AUTOMATIONS_KEYS = ["face", "automations", ...CALENDAR_KEYS, ...FILTER_KEYS] as const;
 /** The URL's values for a place, in one order. */
 export function automationsValues(place: AutomationsPlace | null): [typeof AUTOMATIONS_KEYS[number], string][] {
-  if (!place) return [];
-  const values: ReturnType<typeof automationsValues> = [["face", "automations"]];
+  return place ? [["face", "automations"], ...placeValues(place)] : [];
+}
+function placeValues(place: AutomationsPlace) {
+  const values: ReturnType<typeof automationsValues> = [];
   if (place.tab !== "list") values.push(["automations", place.tab]);
   if (place.tab === "calendar") for (const key of CALENDAR_KEYS) if (place[key]) values.push([key, place[key]]);
   for (const key of FILTER_KEYS) {
@@ -97,6 +101,18 @@ export function automationsValues(place: AutomationsPlace | null): [typeof AUTOM
     if (value && (key !== "result" || place.tab === "runs")) values.push([key, value]);
   }
   return values;
+}
+
+/** The automations as a tab beside another content: where they stand there, and the words they are searched for. */
+export type AutomationListView = { automations: AutomationsPlace; q?: string };
+/** The address of that tab (`viewer-target.ts`), and what it says. */
+export function automationListAddress({ automations, q }: AutomationListView): string {
+  const query = String(new URLSearchParams([...placeValues(automations), ...q ? [["q", q]] : []]));
+  return query ? `automation-list?${query}` : "automation-list";
+}
+export function readAutomationList(query: string): AutomationListView {
+  const values = new URLSearchParams(query);
+  return { automations: readPlace(values), q: values.get("q") || undefined };
 }
 
 /** Each tab is a place of its own; a filter is not. */
@@ -114,24 +130,18 @@ export const calendarStand = (place: AutomationsPlace | null): string | null =>
 /** The automation open in the reader's window (`automation=A12` and its view), on any face. */
 export type OpenAutomation = { id: string } & AutomationView;
 export const automationResults: AutomationView = { pane: "log" };
-/** Where a result opens: the one run it stands for, or its runs by their times. */
-export const runsView = (newest: number, count: number): AutomationView => count > 1 ? { pane: "log", runs: newest } : { pane: "log", run: newest };
-/** What stands under the page on top: a list of changes under the one opened, a run under its changes, the runs under one run, the results under the runs. */
-export const underPage = ({ pane, runs, run, runChanges, change }: AutomationView): AutomationView => change !== undefined ? automationViewOf({ pane, runs, run, runChanges }) : runChanges ? { pane, ...runs !== undefined && { runs }, run } : run !== undefined && runs !== undefined ? { pane, runs } : { pane };
-export const sameView = (a: AutomationView, b: AutomationView) => a.pane === b.pane && a.runs === b.runs && a.run === b.run && a.runChanges === b.runChanges && a.change === b.change;
-/** Whether going from one view to the other is a step to go back from; going on along a list of changes, or back to it, is not. */
-export const viewStepped = (a: AutomationView, b: AutomationView) => !sameView(a.change !== undefined ? { ...underPage(a), ...b.change !== undefined && { change: b.change } } : a, b);
+export const runView = (run: number): AutomationView => ({ pane: "log", run });
+export const sameView = (a: AutomationView, b: AutomationView) => a.pane === b.pane && a.run === b.run;
 
-export const OPEN_AUTOMATION_KEYS = ["automation", "automationTab", "automationRuns", "automationRun", "automationRunChanges", "automationChange"] as const;
+export const OPEN_AUTOMATION_KEYS = ["automation", "automationTab", "automationRun"] as const;
 /** The automation the URL opens, or null. */
 export function readOpenAutomation(url: Values): OpenAutomation | null {
   const id = url.get("automation");
   if (id === null || !automationIdSchema.safeParse(id).success) return null;
   const pane = choice(automationPanes, url.get("automationTab")) ?? "log";
-  const change = runNumber(url.get("automationChange"));
-  if (pane !== "log") return { id, pane, ...pane === "changes" && change !== undefined && { change } };
-  const runs = runNumber(url.get("automationRuns")), run = runNumber(url.get("automationRun"));
-  return { id, pane, ...runs !== undefined && { runs }, ...run !== undefined && { run, ...url.get("automationRunChanges") === "1" && { runChanges: true, ...change !== undefined && { change } } } };
+  if (pane !== "log") return { id, pane };
+  const run = runNumber(url.get("automationRun"));
+  return { id, pane, ...run !== undefined && { run } };
 }
 function runNumber(value: string | null): number | undefined {
   const number = Number(value);
@@ -141,9 +151,6 @@ export function openAutomationValues(open: OpenAutomation | null): [typeof OPEN_
   if (!open) return [];
   const values: ReturnType<typeof openAutomationValues> = [["automation", open.id]];
   if (open.pane !== "log") values.push(["automationTab", open.pane]);
-  if (open.runs !== undefined) values.push(["automationRuns", String(open.runs)]);
   if (open.run !== undefined) values.push(["automationRun", String(open.run)]);
-  if (open.runChanges) values.push(["automationRunChanges", "1"]);
-  if (open.change !== undefined) values.push(["automationChange", String(open.change)]);
   return values;
 }

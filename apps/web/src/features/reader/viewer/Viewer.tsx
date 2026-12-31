@@ -26,8 +26,8 @@ import { listenSheetGrip } from "@/lib/sheet-press";
 import { sheetDepartureTiming, sheetHand, sheetMotion } from "@/lib/sheet-motion";
 import { duration, easing, reducedMotion } from "@/lib/motion";
 import { giveFocusBackLater, openerChain, rememberOpener } from "@/lib/focus-return";
-import { useSurfaceDocument } from "@/lib/surface";
 import { deviceValue, jsonCodec, useDeviceValue, type DeviceValue } from "@/lib/device-storage";
+import { panelBar } from "@/lib/panel-bar";
 import { cn } from "@/lib/utils";
 import { isNarrow, useViewStore } from "@/state/view-store";
 import { openReaderFile } from "../../inbox/state";
@@ -120,10 +120,9 @@ export function ViewerAt({ task, renderProse, onFollow, address, entry }: UrlVie
 }
 
 function OpenViewer({ kind, label, entry, children }: ComponentProps<typeof ViewerPanel> & { entry: ReturnType<typeof useViewerEntry> }) {
-  const at = useSurfaceDocument();
-  const [opener] = useState(() => openerChain(at.activeElement));
+  const [opener] = useState(() => openerChain(document.activeElement));
   // An opener belongs to the frame, through content and responsive changes. A new surface can take focus first.
-  useLayoutEffect(() => () => giveFocusBackLater(opener, at.defaultView), [at, opener]);
+  useLayoutEffect(() => () => giveFocusBackLater(opener), [opener]);
   return <ViewerPanel kind={kind} label={label}>
     <ViewerEntryId value={entry}>{children}</ViewerEntryId>
   </ViewerPanel>;
@@ -313,7 +312,7 @@ export function DockedViewerSheet({ children, onDismiss, labelledBy }: {
           const focused = document.activeElement;
           if (!surface.hasAttribute("data-open") && focused instanceof HTMLElement && surface.contains(focused)) focused.blur();
           return opener;
-        }, window);
+        });
       };
     }
 
@@ -422,7 +421,7 @@ function ViewerHead({ title, actions, below, nav, takes, desktop, named, under }
       {under}
     </div>;
   }
-  return <div data-viewer-head="" data-panel-bar="" data-fold-surface="" className="flex flex-none flex-col gap-1 border-b border-line bg-surface px-pane py-1">
+  return <div ref={panelBar} data-viewer-head="" data-panel-bar="" data-fold-surface="" className="flex flex-none flex-col gap-1 border-b border-line bg-surface px-pane py-1">
     {named && <div className="min-w-0">{title}</div>}
     {/* What opens under the row hangs from it, so closed it takes no gap of its own. */}
     <div>

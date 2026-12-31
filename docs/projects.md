@@ -16,6 +16,8 @@ Make one project per repository. Press the project name at the top left → "New
 
 Each project has a "Summary", one sentence on what the project is for. The AI reads it to choose the project for a request that does not say which one, and every AI working in the project is given it. While the summary is empty, the AI writes it itself when it next puts a request in the project. You can change it in the project's settings.
 
+To put a project inside another, choose that project under "Parent project" in the project's settings and press "Save". The project then uses the policy and settings of the one it is in. To take it out again, choose "Top level (no parent)".
+
 You can archive a project you no longer use from the bottom of the project's settings.
 
 ## Project policy
@@ -48,16 +50,16 @@ alpacawork runs the official Antigravity CLI in headless mode, which Google allo
 
 To let Antigravity discover the alpacawork skill, add the absolute path to `~/.agents/skills` to the `entries` in `~/.gemini/config/skills.json`. See [Google’s skill discovery example](https://antigravity.google/docs/customization-discovery?tab=cli#share-customizations-across-projects).
 
-Turn on the AIs to use under "Settings for each agent" in "Settings → AI", and press "Save". To split work between AIs, write it in the policy ("Codex for implementation, Claude Code for review").
+Turn on the AIs to use under "Settings → Agents", and press "Save". When "Default for owners and members" under "Settings → Model assignment" already names models, only those are used, so add a model of the new AI there too. To split work between AIs, write it in the policy ("Codex for implementation, Claude Code for review").
 
 Start OpenCode 2 on the server machine and use `/connect` if your provider requires sign-in. OpenCode uses its configured model unless you choose a `provider/model` in alpacawork. Add `#variant` to select a model variant. OpenCode follows its [tool permissions](https://opencode.ai/docs/permissions/) and declines requests for approval during a run.
 
-After connecting OpenCode Go, open Settings → AI. Under **Settings for each agent**, add both model values below to the `model` row for `opencode` and save. Then open Settings → Models, select one in each OpenCode row below, and save.
+After connecting OpenCode Go, open Settings → Agents, open the `opencode` row, add both models below with "Add a model", and save. Then open Settings → Model assignment, add the matching model to each of these, and save.
 
-- **Default AI** — `opencode-go/glm-5.3#high`
-- **Coordinator AI** — `opencode-go/glm-5.3-flash#low`
+- **Default for owners and members** — `opencode-go/glm-5.3#high`
+- **Coordinator** — `opencode-go/glm-5.3-flash#low`
 
-Keep OpenCode below other available agents if you use it as a fallback. An OpenCode Go usage limit ends its run without switching to the next AI. You can add the OpenCode profile and model options in `config.yaml`. Set the order and the model for each role in Settings. [OpenCode Go config example](opencode-go.yaml)
+To use OpenCode only when the other AIs are unavailable, keep it below them. When the OpenCode Go usage limit is reached, the OpenCode run fails and the work is not passed on to the next AI. You can add the OpenCode profile and model options in `config.yaml`. Set the order and the model for each role in Settings. [OpenCode Go config example](opencode-go.yaml)
 
 With pi, you can also create an agent that runs on a local model.
 
@@ -65,9 +67,9 @@ Your current AI plans and settings are used as they are. Usage is billed under t
 
 ## Choose a model
 
-Beside the input box's send button you see the model the coordinator uses (for example `opus(low)`). Press it, then the gear, to open "Coordinator AI" in "Settings → Models", where you choose that AI and the fallback AIs that take over when it stops. On the same screen, choose the priority order of AIs and models for tasks under "Model rules" (including "Default AI"). To use another model for one piece of work, name it in your request or in the policy ("Do this work with opus"). A conversation that moved to a fallback AI because of a usage limit or capacity goes on with that AI. To go back to the primary AI, press "Clear conversation" or change that row in the settings.
+Beside the input box's send button you see the model the coordinator uses (for example `opus(low)`). Press it, then the gear, to open "Coordinator" in "Settings → Model assignment", where you choose that AI and the ones to use next when it is unavailable. On the same screen, choose the models for tasks and their order in "Default for owners and members". To use other models for one kind of work, set them under "Models by kind of work". To use another model for one piece of work, name it in your request or in the policy ("Do this work with opus"). A conversation that moved to the next AI because of a usage limit or capacity goes on with that AI. To go back to the first AI, press "Clear conversation" or change that row in the settings.
 
-Which models and option values are available is configured in "Settings → AI" under "Settings for each agent". For AIs that choose models from a list (Claude Code, Codex, Antigravity, and Grok Build), open the AI's card, turn on the models you want to use and choose their initial values in "Values available when requesting work", then press "Save" (press "Refresh" to fetch the latest list). To write model or option values by hand, press "Edit": a confirmation opens, and confirming ("Duplicate and edit") creates a custom copy you can edit by hand while keeping the original AI updating from the list. For AIs where you enter models freely (GitHub Copilot, pi, OpenCode, and custom AIs), add model names to the `model` row and press "Save".
+Which models and option values are available is configured under "Settings → Agents". For AIs that choose models from a list (Claude Code, Codex, Antigravity, and Grok Build), open the AI's row, turn on the models you want to use in the "Models" list, choose the "Preselected model", then press "Save" (press "Refresh" to fetch the latest list). To write the list by hand, press "Duplicate and edit": a confirmation opens, and pressing "Duplicate and edit" there creates a custom copy you can edit by hand while keeping the original AI updating from the list. For AIs where you enter models freely (GitHub Copilot, pi, OpenCode, and custom AIs), write a model name in "Add a model", press "Add", then press "Save".
 
 ## Pass an API key
 
@@ -76,7 +78,7 @@ Don't write keys in the input box or on the screen; write them in a file yoursel
 1. Check where the file is under "Environment file" at the very bottom of "Settings → General" (usually `~/.config/alpacawork/env`).
 2. Write one per line, like `ANTHROPIC_API_KEY=...`, and make the file unreadable to other users: `chmod 600 ~/.config/alpacawork/env`
 3. Restart alpacawork ([Stop and start](manage.md#stop-and-start)).
-4. Check that the name is in "Additional environment variables" on the AI's card. If it isn't, add it and press "Save".
+4. Check that the name is in "Environment variables to pass" on the AI's card. If it isn't, add it and press "Save".
 
 ## How many run at once
 

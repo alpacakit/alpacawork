@@ -1,9 +1,9 @@
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
-import { useProjects, useWriteDisabled } from "@/data/queries";
-import { SETTINGS_TABS, settingsSurfaceKind, type OpenDialog, type SettingsTab } from "@/state/dialog-store";
+import type { Example } from "@/components/ui/example-list";
+import { useProjects, useWorkspaceWritable } from "@/data/queries";
+import { SETTINGS_TABS, settingsSurfaceKind, type SettingsOpening, type SettingsTab } from "@/state/dialog-store";
 
-type Example = { label: string; words: string };
 type Guidance = { placeholder: string; examples: Example[] };
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
@@ -18,56 +18,60 @@ function shortProjectName(title: string) {
 }
 
 const TAB_EXAMPLE_KEYS = {
-  models: ["settings.ask.ai.fallback"],
-  ai: ["settings.ask.ai.setup", "settings.ask.ai.specialist"],
-  snippets: ["settings.ask.snippets.review", "settings.ask.snippets.preface", "settings.ask.snippets.past"],
-  checks: ["settings.ask.checks.links", "settings.ask.checks.screens", "settings.ask.checks.recent"],
+  general: ["settings.ask.general.parallel", "settings.ask.general.runMinutes", "settings.ask.general.theme"],
+  ai: ["settings.ask.ai.add", "settings.ask.ai.signIn", "settings.ask.ai.models"],
+  models: ["settings.ask.models.coordinator", "settings.ask.models.research", "settings.ask.models.fallback"],
+  // Each skill has its own button on the page.
   skills: [],
-  notifications: ["settings.ask.notifications.actionOnly", "settings.ask.notifications.quiet", "settings.ask.notifications.mobile"],
-  policy: [],
-  projects: [],
-  general: ["settings.ask.general.timeout"],
-  apps: [],
-  host: ["settings.ask.host.load"],
-  update: [],
+  snippets: ["settings.ask.snippets.register", "settings.ask.snippets.sort", "settings.ask.snippets.unused"],
+  checks: ["settings.ask.checks.fixes", "settings.ask.checks.merge", "settings.ask.checks.script"],
+  policy: ["settings.ask.policy.project", "settings.ask.policy.history", "settings.ask.policy.tidy"],
+  projects: ["settings.ask.projects.model", "settings.ask.projects.notify", "settings.ask.projects.folder"],
+  notifications: ["settings.ask.notifications.night", "settings.ask.notifications.load", "settings.ask.notifications.done"],
+  apps: ["settings.ask.apps.connect", "settings.ask.apps.trouble"],
+  host: ["settings.ask.host.slow", "settings.ask.host.lower", "settings.ask.host.running"],
+  update: ["settings.ask.update.news", "settings.ask.update.pause"],
 } as const satisfies Record<SettingsTab, readonly string[]>;
 
-const PROJECT_EXAMPLE_KEYS = ["settings.ask.project.policy", "settings.ask.project.field", "settings.ask.project.summary"] as const;
-const CREATE_EXAMPLE_KEYS = ["settings.ask.create.fromGoal", "settings.ask.create.child"] as const;
+const PROJECT_EXAMPLE_KEYS = ["settings.ask.project.policy", "settings.ask.project.notifications", "settings.ask.project.summary"] as const;
+const CREATE_EXAMPLE_KEYS = ["settings.ask.create.blog", "settings.ask.create.child"] as const;
 
-const labeledExample = (t: TFunction<"panels">, key: string, values?: Record<string, string>): Example => ({
-  label: t(`${key}.label`),
-  words: values ? t(`${key}.words`, values) : t(`${key}.words`),
-});
+/** A request shown whole on its row, and the same words put into the draft. */
+const example = (name: string, words: string): Example => ({ name, label: words, words });
 
-/** The settings' tabs share one always-available placeholder; tabs with quick-insert prompts also list short-labeled examples. */
-export function settingsGuidance(t: TFunction<"panels">, dialog: OpenDialog | null,
+/** The settings' tabs share one placeholder; a page lists requests of its own, if any, short enough to read on its row. */
+export function settingsGuidance(t: TFunction<"panels">, opening: SettingsOpening | null,
   projects: readonly { id: string; title: string }[]): Guidance | null {
-  const face = settingsSurfaceKind(dialog);
+  const face = settingsSurfaceKind(opening);
   if (face === "create") return {
     placeholder: t("settings.ask.create.placeholder"),
-    examples: CREATE_EXAMPLE_KEYS.map(key => labeledExample(t, key)),
+    examples: CREATE_EXAMPLE_KEYS.map(key => example(key, t(key))),
   };
-  if (face === "project" && dialog?.kind === "project") {
-    const project = projects.find(each => each.id === dialog.project);
+  if (face === "project" && opening?.kind === "project") {
+    const project = projects.find(each => each.id === opening.project);
     if (!project) return null;
-    const values = { project: project.title, id: project.id };
     const display = { project: shortProjectName(project.title) };
     return {
       placeholder: t("settings.ask.project.placeholder", display),
-      examples: PROJECT_EXAMPLE_KEYS.map(key => labeledExample(t, key, values)),
+      // The row says "this project"; the words sent name it, as whoever reads them does not see this page.
+      examples: PROJECT_EXAMPLE_KEYS.map(key => ({ name: key, label: t(key, { project: t("settings.ask.thisProject") }),
+        words: t(key, { project: `${project.title} (${project.id})` }) })),
     };
   }
-  if (face !== "settings" || dialog?.kind !== "settings") return null;
-  const tab = dialog.tab ?? SETTINGS_TABS[0];
+  if (face !== "settings" || opening?.kind !== "settings") return null;
+  const tab = opening.tab ?? SETTINGS_TABS[0];
   return {
     placeholder: t("settings.ask.placeholder"),
-    examples: TAB_EXAMPLE_KEYS[tab].map(key => labeledExample(t, key)),
+    examples: TAB_EXAMPLE_KEYS[tab].map(key => example(key, t(key))),
   };
 }
 
-export function useSettingsGuidance(dialog: OpenDialog | null) {
+/**
+ * The examples go into the draft, which is the device's own, so they stand wherever the draft can be written: a
+ * connection being opened again takes nothing away, and nothing under them moves when it is back.
+ */
+export function useSettingsGuidance(opening: SettingsOpening | null) {
   const { t } = useTranslation("panels");
-  const disabled = useWriteDisabled(), projects = useProjects();
-  return disabled ? null : settingsGuidance(t, dialog, projects);
+  const writable = useWorkspaceWritable(), projects = useProjects();
+  return writable ? settingsGuidance(t, opening, projects) : null;
 }

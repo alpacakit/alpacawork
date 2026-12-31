@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { markdownHead } from '@alpacawork/contract/markdown';
 import { promptTime } from '@alpacawork/contract/zoned-time';
-import { currentRequestRun } from '@alpacawork/runs';
+import { currentRequestRun, hasReplySql } from '@alpacawork/runs';
 import type { CoordinatorTurn } from '@alpacawork/contract/coordinator';
 import { visible } from './requests.js';
 
@@ -13,7 +13,7 @@ const unavailable = () => new Problem(PROBLEM_CODE.conflict, 'Reply target is un
 export function replySource(db: DatabaseSync, conversation: string, id: string): ReplySource {
   const row = db.prepare(`SELECT r.result, json_extract(r.record,'$.ended_at') AS ended_at FROM requests q JOIN runs r ON r.id = (${currentRequestRun('q.id')})
     JOIN coordinator_conversations c ON c.id = q.conversation_id
-    WHERE q.id = ? AND c.id = ? AND c.cleared_at IS NULL AND ${visible} AND r.state = 'succeeded' AND r.result_state = 'present'
+    WHERE q.id = ? AND c.id = ? AND c.cleared_at IS NULL AND ${visible} AND ${hasReplySql('r')}
     AND r.result IS NOT NULL AND json_extract(r.record,'$.ended_at') IS NOT NULL`).get(id, conversation);
   if (!row) throw unavailable();
   return { id, answeredAt: String(row.ended_at), text: String(row.result) };

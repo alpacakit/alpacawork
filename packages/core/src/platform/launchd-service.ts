@@ -48,7 +48,9 @@ export function createLaunchdService(command: ServiceCommand = (file, args) => s
   };
   const loadJob = (name: string, path: string) => {
     const current = run('print', target(name));
-    return current.status === 0 || missing(current) && run('bootstrap', domain(), path).status === 0;
+    if (current.status === 0) return true;
+    // launchd keeps a disabled mark per label, even after the plist is removed, and refuses to bootstrap that label.
+    return missing(current) && run('enable', target(name)).status === 0 && run('bootstrap', domain(), path).status === 0;
   };
   const stop: HostAdapter['service']['stop'] = service => {
     // A name has no recoverable native definition: preserve the earlier unsupported stop boundary.
@@ -85,7 +87,7 @@ export function createLaunchdService(command: ServiceCommand = (file, args) => s
   return {
     manager: 'launchd',
     guidance(name, env = process.env, quote = shellQuote) {
-      return { startupNote: 'launchdLogs', inspect: `launchctl print ${target(name)}\nlog show --last 10m --style compact --predicate 'process == "launchd" AND eventMessage CONTAINS "${name}"'`,
+      return { startupNote: 'launchdLogs', inspect: `launchctl print ${target(name)}\nlog show --last 10m --style compact --predicate 'process == "launchd" AND (eventMessage CONTAINS "${name}" OR eventMessage CONTAINS "Bootstrap by launchctl")'`,
         start: `launchctl kickstart ${target(name)}`,
         remove: `launchctl bootout ${quote(target(name))}\nrm -f ${quote(join(posixUser.home(env), 'Library/LaunchAgents', name + '.plist'))}` };
     },

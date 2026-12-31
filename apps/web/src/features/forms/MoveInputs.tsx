@@ -49,8 +49,8 @@ export function parentChoices(task: Task, index: TaskIndex): { id: string; label
 
 /**
  * Change parent: the task keeps its ID, folder and runs; only its
- * logical parent changes, within its project, and from then on its reports go to the new parent. A project Task does
- * not move.
+ * logical parent changes, within its project, and from then on its reports go to the new parent. A project
+ * is moved in its settings.
  * Running work is not stopped. The form holds the version it was opened on:
  * a change made elsewhere is shown (the parent then and now) and a move
  * against it is refused; the person's choice is kept and "Choose again from the latest state"
@@ -105,7 +105,7 @@ function MoveFields({ task }: { task: Task }) {
   return (
     <InputSection data-move-section onDismiss={closeInput}>
       <InlineForm submitLabel={t("moveForm.submit")} error={[notice, (intent.failure && formProblemText(intent.failure)), form.formState.errors.root?.server?.message].filter(Boolean).join(" ") || undefined} pending={intent.status === "pending"}
-        disabled={denied || form.blocked || intent.blocked || unchanged || stale} onSubmit={() => void form.save()} onCancel={closeInput} note={t("moveForm.note")}>
+        blocked={denied} written={() => JSON.stringify(form.getValues())} disabled={form.blocked || intent.blocked || unchanged || stale} onSubmit={() => void form.save()} onCancel={closeInput} note={t("moveForm.note")}>
         <FormField form={form} name="parent" id="move-parent" label={t("moveForm.parent")}>
           {field => <NativeSelect {...field} className="w-full">
             {choices.map((choice) => <option key={choice.id} value={choice.id}>{choice.label}</option>)}

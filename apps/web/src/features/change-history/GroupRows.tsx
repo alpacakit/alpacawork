@@ -4,9 +4,8 @@ import { Button } from "@/components/ui/button";
 import { DisclosureBody, MoreLine } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure, useDimmed } from "@/components/ui/loadable";
-import { RegionSkeleton } from "@/components/ui/skeleton";
 import { NewDot } from "@/components/ui/new-mark";
-import { CardGuide } from "@/features/inbox/CardGuide";
+import { CardGuide, CardWaiting } from "@/features/inbox/CardGuide";
 import { useBesideScope } from "@/features/inbox/use-beside-scope";
 import { DayWords } from "@/features/reader/DayHead";
 import { cn } from "@/lib/utils";
@@ -72,7 +71,7 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
         </Button>
       </span>
     </div>
-    {error && !data ? <ReadFailure error={error} retry={() => void refetch()} /> : !lines ? <RegionSkeleton shape="rows" rows={ROWS + 2} /> : <>
+    {error && !data ? <ReadFailure error={error} retry={() => void refetch()} /> : !lines ? <CardWaiting task={!!taskTree} rows={ROWS + 2} /> : <>
       {rows(lines.slice(0, ROWS))}
       {lines.length > ROWS && <>
         <DisclosureBody open={whole} release>{rows(lines.slice(ROWS))}</DisclosureBody>

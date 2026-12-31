@@ -10,6 +10,7 @@ import { fileKind, fileStreams } from '@alpacawork/contract';
 import { byteBinding } from '@alpacawork/contract/commands';
 import { taskIdSchema } from '@alpacawork/contract';
 import { taskFileInput } from '@alpacawork/contract/inputs';
+import { PAGE_HANDED_KEYS } from '@alpacawork/contract/task-file-route';
 import { reportDiffHead } from '@alpacawork/contract/report-diff';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import { requirePublished, FileJournal, fileDigest, type WriteGrant } from '../control/file-journal.js';
@@ -235,12 +236,12 @@ const FRAME_SCRIPT = `<script>(()=>{try{localStorage}catch(e){const m=new Map();
   let queued=false;
   const schedule=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;measure()});};
   addEventListener("resize",schedule);
-  // The screen's keys for closing a tab and going back or forward (HtmlFrame.tsx takes them), unless an element of the page used them.
+  // The keys HtmlFrame.tsx takes for the screen, unless an element of the page used them. On a Mac, Ctrl edits the text there.
   addEventListener("keydown",(event)=>{
     const {metaKey,ctrlKey,altKey,shiftKey,repeat}=event,key=event.key?.toLowerCase();
-    if(event.defaultPrevented||!(metaKey||ctrlKey)||altKey||shiftKey||!["w","[","]"].includes(key))return;
+    if(event.defaultPrevented||!(metaKey||ctrlKey&&!/Mac|iPhone|iPad/.test(navigator.platform))||altKey||!${JSON.stringify(PAGE_HANDED_KEYS)}.includes((shiftKey?"shift+":"")+key))return;
     event.preventDefault();
-    parent.postMessage({alpacaworkFrame:1,shortcut:{key,metaKey,ctrlKey,repeat}},"*");
+    parent.postMessage({alpacaworkFrame:1,shortcut:{key,metaKey,ctrlKey,shiftKey,repeat}},"*");
   });
   // Interactive CSS can move content without mutating the DOM or resizing the body.
   for(const event of ["load","input","change","focusin","focusout","pointerover","pointerout","pointerdown","pointerup","transitionend","animationend"]){

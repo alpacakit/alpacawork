@@ -3,7 +3,7 @@ import type { AutomationMessageChange } from '@alpacawork/contract/automation';
 import { createHash, randomUUID } from 'node:crypto';
 import type { DatabaseSync, SQLOutputValue } from 'node:sqlite';
 import {
-  AUTOMATION_SDK_CONTRACT_VERSION, automationBundleSchema, automationConfigSchema, automationIncludesAutomated, automationOnEvent, automationTriggers, closestIssues,
+  AUTOMATION_SDK_CONTRACT_VERSION, automationBundleSchema, automationConfigSchema, automationIncludesAutomated, automationOnEvent, automationRunsBefore, automationTriggerKind, automationTriggers, AUTOMATION_VALUE_SECONDS, closestIssues,
   automationProgramDocsSchema, automationSavedPreviewSchema,
   type AutomationApprovalPolicy, type AutomationApprovalSource, type AutomationBundle,
   type AutomationConfig, type AutomationEditApproval, type AutomationEditStatus, type AutomationInheritedApproval,
@@ -152,11 +152,16 @@ export function listBundleAutomations(db: DatabaseSync, project: string | null, 
   return db.prepare(sql + ' ORDER BY number').all(args).map(decodeAutomation);
 }
 
-export function activeBundlePrograms(db: DatabaseSync, root: string, timezone: string) {
+/** One that changes values on their way names `before` in every trigger. */
+const BEFORE_CONFIG_SQL = "coalesce(v.config ->> '$.on.before',v.config ->> '$.on[0].before') IS NOT NULL";
+export const hasBeforePrograms = (db: DatabaseSync): boolean => db.prepare(`SELECT 1 FROM automations a
+  JOIN automation_versions v ON v.automation_id=a.id AND v.digest=a.live_digest WHERE a.enabled=1 AND a.deleted=0 AND ${BEFORE_CONFIG_SQL} LIMIT 1`).get() !== undefined;
+
+export function activeBundlePrograms(db: DatabaseSync, root: string, timezone: string, only?: 'before') {
   return db.prepare(`SELECT a.*,p.external_id AS project,v.config,b.contract_version ${automationFrom}
     JOIN automation_versions v ON v.automation_id=a.id AND v.digest=a.live_digest
     JOIN automation_bundles b ON b.digest=v.digest
-    WHERE a.enabled=1 AND a.deleted=0 ORDER BY a.number`).all().map(row => ({
+    WHERE a.enabled=1 AND a.deleted=0${only ? ` AND ${BEFORE_CONFIG_SQL}` : ''} ORDER BY a.number`).all().map(row => ({
     automation: decodeAutomation(row),
     version: { digest: String(row.live_digest), contractVersion: Number(row.contract_version),
       config: runnableConfig(root, JSON.parse(String(row.config)) as AutomationConfig, timezone) },
@@ -248,7 +253,7 @@ function badgeMatch(db: DatabaseSync, message: string, expected: string | null):
 type MessageSource = { message?: string; scheduleTimezone?: string };
 
 export function scheduleTimezone(root: string, config: AutomationConfig): string | undefined {
-  return automationTriggers(config.on)[0]?.event === 'schedule' ? runnableConfig(root, config).timezone : undefined;
+  return automationOnEvent(config.on).kind === 'schedule' ? runnableConfig(root, config).timezone : undefined;
 }
 
 function recordChange(db: DatabaseSync, automation: BundleAutomation, source: MessageSource & {
@@ -375,15 +380,18 @@ export function bundleMissingDestinations(db: DatabaseSync, root: string, projec
 }
 
 export function bundleWhen(config: AutomationConfig, filter: string | null) {
-  return { on: automationTriggers(config.on).map(({ event, where }) => ({ event, where: where ?? null })), filter };
+  return { on: automationTriggers(config.on).map(trigger => ({
+    event: automationTriggerKind(trigger), before: 'before' in trigger, where: trigger.where ?? null })), filter };
 }
 
 const DEFAULT_TIMEOUT_MINUTES = 10;
 
 /** The limits a saved version runs under, with the defaults of the ones its config leaves out. */
-export function bundleLimits({ limits, timezone }: RunnableConfig): AutomationVersion['facts']['limits'] {
-  return { perDay: limits.perDay, cooldownMinutes: limits.cooldownMinutes ?? 0, waitForPrevious: limits.waitForPrevious ?? true,
-    until: limits.until ?? null, timeoutMinutes: limits.timeoutMinutes ?? DEFAULT_TIMEOUT_MINUTES,
+export function bundleLimits({ on, limits, timezone }: RunnableConfig): AutomationVersion['facts']['limits'] {
+  const before = automationRunsBefore(on);
+  return { perDay: limits.perDay, cooldownMinutes: limits.cooldownMinutes ?? 0, waitForPrevious: limits.waitForPrevious ?? !before,
+    until: limits.until ?? null, valueWithinSeconds: before ? limits.valueWithinSeconds ?? AUTOMATION_VALUE_SECONDS : null,
+    timeoutMinutes: limits.timeoutMinutes ?? DEFAULT_TIMEOUT_MINUTES,
     aiCallsPerDay: limits.aiCallsPerDay ?? 20, tasksPerRun: limits.tasksPerRun ?? 0, timezone };
 }
 
@@ -739,13 +747,15 @@ export const automationLocalDay = (timezone: string, now: Date): string =>
 // are produced at run time, so a settings change has no request text to expose.
 export function automationMessageChanges(db: DatabaseSync, messageIdsJson: string): Map<string, AutomationMessageChange[]> {
   const changes = new Map<string, AutomationMessageChange[]>();
-  const rows = db.prepare(`SELECT c.message_id,a.external_id,s.name,a.deleted,c.kind,c.revision,c.badge_match,
+  const rows = db.prepare(`SELECT c.message_id,a.external_id,s.name,a.deleted,c.kind,c.badge_match,h.seq,
       c.schedule_timezone,CASE WHEN c.schedule_timezone IS NOT NULL THEN (
         SELECT v.config ->> '$.on.where.cron' FROM automation_versions v
         WHERE v.automation_id=c.automation_id AND v.digest=c.digest
       ) END AS cron
     FROM automation_changes c JOIN automations a ON a.id=c.automation_id
     LEFT JOIN automation_state_versions s ON s.id=c.state_version_id AND s.automation_id=c.automation_id
+    LEFT JOIN change_history h ON c.kind<>'hook_created' AND h.kind='automation'
+      AND h.target_id=a.external_id AND h.after_version_id=c.state_version_id
     WHERE c.message_id IN (SELECT value FROM json_each(?)) ORDER BY c.at,a.number,c.revision`).all(messageIdsJson);
   for (const row of rows) {
     const id = String(row.message_id), list = changes.get(id) ?? [];
@@ -754,7 +764,8 @@ export function automationMessageChanges(db: DatabaseSync, messageIdsJson: strin
       ...(typeof row.cron === 'string' && typeof row.schedule_timezone === 'string'
         ? { schedule: { cron: row.cron, timezone: row.schedule_timezone } } : {}),
       kind: (row.kind === 'saved' ? 'edited' : row.kind) as AutomationMessageChange['kind'],
-      revision: Number(row.revision), badgeMatch: row.badge_match as AutomationMessageChange['badgeMatch'] });
+      seq: row.seq === null ? null : Number(row.seq),
+      badgeMatch: row.badge_match as AutomationMessageChange['badgeMatch'] });
     changes.set(id, list);
   }
   return changes;

@@ -36,9 +36,8 @@ export function ChangeReasonDialog({
   const reasonId = useId();
   const [reason, setReason] = useState("");
   const text = changeReasonText(reason);
-  const close = () => { if (!pending) onCancel(); };
   return (
-    <Dialog open onOpenChange={open => { if (!open) close(); }}>
+    <Dialog open sending={pending} onOpenChange={open => { if (!open) onCancel(); }}>
       <DialogContent {...dialogData}>
         <DialogHeading title={title} />
         <DialogBody>
@@ -52,7 +51,7 @@ export function ChangeReasonDialog({
           />
           {error && <FieldError className="mt-type-block">{error}</FieldError>}
           <DialogFooter>
-            <Button variant="outline" disabled={pending} onClick={close}>{cancelLabel ?? t("restore.cancel")}</Button>
+            <Button variant="outline" disabled={pending} onClick={onCancel}>{cancelLabel ?? t("restore.cancel")}</Button>
             <Button {...confirmData} disabled={pending} onClick={() => onConfirm(text)}>
               {confirmLabel}
             </Button>

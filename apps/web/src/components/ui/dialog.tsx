@@ -2,15 +2,13 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { useTranslation } from "react-i18next";
-import { BackButton } from "@/components/ui/back-button";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { giveFocusBack, openerChain, rememberOpener } from "@/lib/focus-return";
-import { useCloseOnPhoneBack } from "@/lib/close-on-back";
+import { useCloseOnPhoneBack, useStayWhileSending } from "@/lib/close-on-back";
 import { useLeaveMotion } from "@/lib/leave-motion";
 import { notify } from "@/lib/notify";
-import { useSurfaceDocument } from "@/lib/surface";
 import { ScrollEdgeBox } from "@/lib/scroll-edge";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { useComposedRefs } from "radix-ui/internal";
@@ -32,26 +30,39 @@ import { keepFocusInSurface, ModalSurface, SurfaceScrim, useIsolatedSurface } fr
  *     </DialogContent>
  *   </Dialog>
  */
-function Dialog({ addressed, ...props }: Omit<React.ComponentProps<typeof DialogPrimitive.Root>, "modal"> & {
+function Dialog({ addressed, sending, onOpenChange, ...props }: Omit<React.ComponentProps<typeof DialogPrimitive.Root>, "modal"> & Sends & {
   /** When the URL controls the dialog, Back already restores its open state. */
   addressed?: boolean;
 }) {
-  useEscapeLayer(!!props.open, ESCAPE_LAYER.dialog, () => props.onOpenChange?.(false));
+  const change = openUnlessSending(sending, onOpenChange), dismiss = () => change(false);
+  useEscapeLayer(!!props.open, ESCAPE_LAYER.dialog, dismiss);
   // Open for a moment only: on a phone Back closes it along with the page's step.
-  useCloseOnPhoneBack(!!props.open && !addressed, () => props.onOpenChange?.(false));
-  return <DialogPrimitive.Root data-slot="dialog" {...props} modal />;
+  useCloseOnPhoneBack(!!props.open && !addressed, dismiss);
+  useStayWhileSending(!!props.open && !!sending);
+  return <DialogPrimitive.Root data-slot="dialog" {...props} onOpenChange={change} modal />;
 }
+
+type Sends = {
+  /**
+   * What was confirmed in it is being sent, or waits for a connection being opened to be: it no longer closes, nor
+   * does Back leave its screen, since either would look like taking that back. Its own Cancel is the caller's to disable meanwhile.
+   */
+  sending?: boolean;
+};
+const openUnlessSending = (sending: boolean | undefined, change: ((open: boolean) => void) | undefined) =>
+  (open: boolean) => { if (open || !sending) change?.(open); };
 
 /**
  * Side drawer for navigation and selection menus (for example the phone bar menu).
  * Modal for assistive technology and focus (`ModalSurface`) with `SurfaceScrim` catching outside presses,
  * without locking `document.body` or toggling `body.style.pointerEvents`.
  */
-function Drawer({ children, ...props }: Omit<React.ComponentProps<typeof DialogPrimitive.Root>, "modal">) {
-  const dismiss = () => props.onOpenChange?.(false);
+function Drawer({ children, sending, onOpenChange, ...props }: Omit<React.ComponentProps<typeof DialogPrimitive.Root>, "modal"> & Sends) {
+  const change = openUnlessSending(sending, onOpenChange), dismiss = () => change(false);
   useEscapeLayer(!!props.open, ESCAPE_LAYER.popup, dismiss);
   useCloseOnPhoneBack(!!props.open, dismiss);
-  return <DialogPrimitive.Root data-slot="drawer" {...props} modal={false}>{children}</DialogPrimitive.Root>;
+  useStayWhileSending(!!props.open && !!sending);
+  return <DialogPrimitive.Root data-slot="drawer" {...props} onOpenChange={change} modal={false}>{children}</DialogPrimitive.Root>;
 }
 
 function DialogPortal({ ...props }: React.ComponentProps<typeof DialogPrimitive.Portal>) {
@@ -128,23 +139,22 @@ function DialogSurface({
   overlay: React.ReactNode;
   scrimModal?: boolean;
 }) {
-  const at = useSurfaceDocument();
   // Read on the first render, before Radix moves the focus into the surface.
-  const [opener] = React.useState(() => openerChain(at.activeElement));
+  const [opener] = React.useState(() => openerChain(document.activeElement));
   const attachRef = React.useCallback((content: HTMLDivElement | null) => {
     rememberOpener(content, opener);
   }, [opener]);
   const leaving = useLeaveMotion(surfaceSlot === "drawer-content" ? "drawer" : "dialog");
   const isolated = useIsolatedSurface(useComposedRefs(ref, attachRef, leaving.ref), onClick);
   // Only which staying toasts are shown is affected by a covering surface, never its position.
-  React.useLayoutEffect(() => notify.cover(at), [at]);
+  React.useLayoutEffect(() => notify.cover(), []);
   // A press inside the surface may put the focus on its box (starting to select its words): that one stays there.
   const pressing = React.useRef(false);
   React.useEffect(() => {
     const release = () => { pressing.current = false; };
-    at.addEventListener("pointerup", release, true); at.addEventListener("pointercancel", release, true);
-    return () => { at.removeEventListener("pointerup", release, true); at.removeEventListener("pointercancel", release, true); };
-  }, [at]);
+    document.addEventListener("pointerup", release, true); document.addEventListener("pointercancel", release, true);
+    return () => { document.removeEventListener("pointerup", release, true); document.removeEventListener("pointercancel", release, true); };
+  }, []);
   const handleOpenAutoFocus = (event: Event) => {
     onOpenAutoFocus?.(event);
     if (event.defaultPrevented || !(event.currentTarget instanceof HTMLElement)) return;
@@ -221,9 +231,8 @@ function DialogContent({
         "pane-dialog fixed inset-x-0 top-(--screen-top) bottom-(--screen-foot) z-(--layer-dialog) m-auto flex h-fit animate-rise max-h-[calc(var(--screen-height)-56px)] w-dialog max-w-[calc(var(--screen-width)-32px)] flex-col overflow-hidden rounded-surface border border-lit-line surface-raised p-0 text-ink outline-none",
         // A large one keeps one height whatever it holds, so moving among its pages or tabs never moves its edges.
         "data-[size=large]:h-[min(50rem,calc(var(--screen-height)-56px))] data-[size=large]:w-dialog-wide narrow:data-[size=large]:h-[calc(var(--screen-height)-28px)]",
-        // The pages one moves among (the large ones, and any opened from another,
-        // with Back) stand at one height from the top, so a head stays where it was whatever the page below holds.
-        "data-[size=large]:mt-7 narrow:data-[size=large]:mt-3.5 has-[[data-dialog-back]]:mt-7 narrow:has-[[data-dialog-back]]:mt-3.5",
+        // It also stands at one height from the top, so its head stays where it was whatever the page below holds.
+        "data-[size=large]:mt-7 narrow:data-[size=large]:mt-3.5",
         "narrow:max-h-[calc(var(--screen-height)-28px)] narrow:max-w-[calc(var(--screen-width)-24px)]",
         className,
       )}
@@ -311,24 +320,15 @@ function DialogDescription({ className, ...props }: React.ComponentProps<typeof 
 
 /**
  * Title, close button and optional description: the whole `.dialog-head` of every dialog.
- * A dialog opened from another (`back`) stands as the reader does: Back at the head's left end and × at its right, on
- * one row above the title, so the title keeps the whole width.
  */
-function DialogHeading({ title, help, description, back }: {
-  title: React.ReactNode; /** An info mark beside the title, saying what the dialog is for. */ help?: React.ReactNode; description?: React.ReactNode; back?: () => void;
+function DialogHeading({ title, help, description }: {
+  title: React.ReactNode; /** An info mark beside the title, saying what the dialog is for. */ help?: React.ReactNode; description?: React.ReactNode;
 }) {
-  const { t } = useTranslation();
   return (
     <DialogHeader>
-      {/* × stays where a dialog without Back has it, so moving between them it does not move. */}
-      {back && <div data-dialog-back-row className="mb-1.5 flex items-center justify-between gap-2">
-        {/* Its chevron, not its face, lines up with the title's left edge. */}
-        <BackButton data-dialog-back label={t("dialog.back")} onClick={back} className="-ml-1.5 narrow:-ml-0.5" />
-        <DialogCloseButton />
-      </div>}
       <div className="flex items-center justify-between gap-2">
         {help ? <div className="flex min-w-0 items-center gap-2"><DialogTitle>{title}</DialogTitle>{help}</div> : <DialogTitle>{title}</DialogTitle>}
-        {!back && <DialogCloseButton />}
+        <DialogCloseButton />
       </div>
       {description ? <DialogDescription>{description}</DialogDescription> : null}
     </DialogHeader>

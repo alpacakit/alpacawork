@@ -212,7 +212,7 @@ function SheetInlineFormHarness({ onCloseTask }: { onCloseTask: () => void }) {
         <div ref={taskFrame}>
           <button ref={anchor} type="button" onClick={() => setSheetOpen(true)}>Change state</button>
           <Popup open={sheetOpen} onOpenChange={setSheetOpen} anchorRef={anchor} label="Change state">
-            <InlineForm submitLabel="Send" error={undefined} pending={false} onSubmit={() => {}} onCancel={() => setSheetOpen(false)}>
+            <InlineForm submitLabel="Send" error={undefined} pending={false} written={() => ""} onSubmit={() => {}} onCancel={() => setSheetOpen(false)}>
               <input aria-label="State title" defaultValue="Done" />
             </InlineForm>
           </Popup>

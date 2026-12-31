@@ -1,12 +1,15 @@
-import { useRef, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
+import { cn } from "@/lib/utils";
 import { Sentences } from "@/components/ui/sentences";
-import { HowItWorksPopup } from "@/features/chrome/HowItWorks";
-import { FIRST_GUIDE } from "@/features/guide/guides";
+import { askApartFromGuides } from "@/features/guide/guide-state";
+import { reviewTab } from "@/features/guide/guide-definition";
+import { FIRST_GUIDE, firstRequest } from "@/features/guide/guides";
 import { NextSteps, useNextSteps } from "@/features/guide/learn";
-import { useGoingGuide, useGuideScreen } from "@/features/guide/use-guide";
+import { useCoordinatorBusy, useGoingGuide, useGuideScreen } from "@/features/guide/use-guide";
 import { useNarrow } from "@/state/view-store";
 
 /**
@@ -15,16 +18,14 @@ import { useNarrow } from "@/state/view-store";
  * the middle of the list's place (by the screen's height alone, so it never moves when the input at the foot grows),
  * clear of that input; in a narrow column it starts near the top, so the picture ends above the input. This is the first screen
  * a new person sees; on a computer the guide's one balloon then points at the input, and elsewhere, where the computer's
- * guide is not shown (useGuideScreen), words under the picture say where it is, with How to use to try the others. A
+ * guide is not shown (useGuideScreen), a button under the picture puts its request in the input, and what was sent is
+ * said to be on its way until its Task is listed. A
  * phone has no column beside the list, so the next steps after a walkthrough that made no Task stand here too.
  */
 export function Welcome() {
   const { t } = useTranslation("tree");
-  const going = !!useGoingGuide(FIRST_GUIDE), shown = useGuideScreen() === "computer";
-  const elsewhere = going && !shown;
+  const going = !!useGoingGuide(FIRST_GUIDE), shown = useGuideScreen() === "computer", sent = useCoordinatorBusy();
   const next = useNextSteps(), narrow = useNarrow();
-  const [how, setHow] = useState(false);
-  const howButton = useRef<HTMLButtonElement>(null);
   // It rises into place in three parts, each a little after the one above, every time it is put on the screen
   // (motion.css, animate-welcome).
   return <section data-welcome className="@container/welcome flex justify-center px-5 pb-6">
@@ -34,38 +35,34 @@ export function Welcome() {
       <div className="animate-welcome [animation-delay:var(--motion-fast)] motion-reduce:[animation-delay:0s]">
         <WorkPicture />
       </div>
-      {elsewhere && <div className="mt-6 flex flex-col items-center gap-3">
-        <p data-guide-elsewhere className="m-0 max-w-md text-center text-sm text-muted"><Sentences words={t("welcome.guideOnComputer")} /></p>
-        {/* The other walkthroughs can be tried here; where the next steps stand below, they list the same ones. */}
-        {!(next && narrow) && <Button ref={howButton} variant="outline" data-welcome-how onClick={() => setHow(true)}>{t("chrome:howItWorks.button")}</Button>}
+      {going && !shown && <div className="mt-6 text-center">
+        {!sent && <Button data-welcome-try onClick={() => askApartFromGuides(firstRequest(t as TFunction), FIRST_GUIDE)}>{t("welcome.try")}</Button>}
+        <p className={cn("m-0 text-sm text-muted", !sent && "mt-3")}><Sentences words={t(sent ? "welcome.sent" : "welcome.tryNote")} /></p>
       </div>}
-      {how && <HowItWorksPopup anchorRef={howButton} align="center" onClose={() => setHow(false)} />}
       {next && narrow && <NextSteps className="mx-auto mt-6" />}
     </div>
   </section>;
 }
 
 /**
- * How work goes, in four small line drawings joined by arrows, each with a few words under it: a request is sent from
- * the input; the coordinator makes it Tasks; the AI on each (its owner) takes it and splits it into child Tasks when it
- * needs to; they are listed, and the person's turn comes under Awaiting review. Side by side in a wide column, one under
- * another in a narrow column (the drawing left of its words). The drawings carry no meaning the words do not, so they are
- * hidden from a screen reader; the words are read in order. Drawn in the screen's colours, their stroke at the icon
- * set's 1.5px.
+ * How work goes, in three small pictures joined by arrows, each with a few words under it: a request is sent from
+ * the input; AIs split the work and do it at once; what needs the person comes under Awaiting review. One example goes
+ * through all three, in the shapes the screen has. Side by side in a wide column, one under
+ * another in a narrow column (the picture left of its words, narrower where the words would break mid-phrase). The words say what the pictures show, so the pictures are
+ * hidden from a screen reader; the words are read in order.
  */
 function WorkPicture() {
   const { t } = useTranslation("tree");
   const parts: { name: string; picture: ReactNode; words: string }[] = [
     { name: "send", picture: <SendPicture />, words: t("welcome.picture.send") },
     { name: "split", picture: <SplitPicture />, words: t("welcome.picture.split") },
-    { name: "own", picture: <OwnPicture />, words: t("welcome.picture.own") },
-    { name: "listed", picture: <ListedPicture />, words: t("welcome.picture.listed", { section: t("home.turn") }) },
+    { name: "listed", picture: <ListedPicture />, words: t("welcome.picture.listed", { section: reviewTab(t) }) },
   ];
   return <ol data-welcome-picture className="m-0 mt-8 flex list-none items-start justify-center gap-2 p-0 @max-[40rem]/welcome:mt-4 @max-[40rem]/welcome:flex-col @max-[40rem]/welcome:items-stretch @max-[40rem]/welcome:gap-1">
     {parts.map((part, at) => <li key={part.name} data-welcome-picture-part={part.name} className="contents">
-      {/* The arrow centres on the pictures beside it: a box as high as they are, in a wide column. */}
-      {at > 0 && <span className={`flex ${PICTURE_HEIGHT} flex-none items-center @max-[40rem]/welcome:h-auto @max-[40rem]/welcome:ml-[3.25rem]`}><Icon name="arrowRight" aria-hidden="true" className="size-4 text-soft @max-[40rem]/welcome:rotate-90" /></span>}
-      <div className="flex max-w-56 flex-1 flex-col items-center gap-2 text-center @max-[40rem]/welcome:max-w-none @max-[40rem]/welcome:flex-row @max-[40rem]/welcome:gap-4 @max-[40rem]/welcome:text-left">
+      {/* The arrow centres on the pictures it joins: a box as high as they are in a wide column, as wide as they are in a narrow one. */}
+      {at > 0 && <span className={`flex ${PICTURE_HEIGHT} flex-none items-center @max-[40rem]/welcome:h-auto @max-[40rem]/welcome:w-38 @max-[40rem]/welcome:justify-center @max-[19rem]/welcome:w-32`}><Icon name="arrowRight" aria-hidden="true" className="size-4 text-soft @max-[40rem]/welcome:rotate-90" /></span>}
+      <div className="flex max-w-56 flex-1 flex-col items-center gap-2 text-center @max-[40rem]/welcome:max-w-none @max-[40rem]/welcome:flex-row @max-[40rem]/welcome:gap-4 @max-[40rem]/welcome:text-left @max-[19rem]/welcome:gap-3">
         {part.picture}
         <span className="text-sm text-ink"><Sentences words={part.words} /></span>
       </div>
@@ -73,62 +70,30 @@ function WorkPicture() {
   </ol>;
 }
 
-const PICTURE_HEIGHT = "h-16";
-const PICTURE = `${PICTURE_HEIGHT} w-[7.5rem] flex-none`;
-function Drawing({ children }: { children: ReactNode }) {
-  return <svg viewBox="0 0 120 64" aria-hidden="true" fill="none" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" className={PICTURE}>
-    {children}
-  </svg>;
+const PICTURE_HEIGHT = "h-24";
+function Picture({ children }: { children: ReactNode }) {
+  return <div aria-hidden="true" className={cn(PICTURE_HEIGHT, "flex w-38 flex-none flex-col justify-center gap-1 text-left text-xs @max-[19rem]/welcome:w-32")}>{children}</div>;
 }
+const ROW = "flex items-center gap-1.5 rounded-control border px-2 py-1";
 
-/** The input: a rounded box with a label at its left end and a line of words. */
+/** The input, a request in it, and its send button. */
 function SendPicture() {
-  return <Drawing>
-    <rect x="6" y="21" width="108" height="22" rx="11" className="fill-surface stroke-muted" />
-    <rect x="13" y="27" width="28" height="10" rx="3" className="fill-ink/12 stroke-none" />
-    <path d="M48 32h36" className="stroke-soft" />
-  </Drawing>;
+  const { t } = useTranslation("tree");
+  return <Picture><span className={cn(ROW, "border-soft bg-surface py-2")}>
+    <span className="min-w-0 flex-1"><Sentences words={t("welcome.picture.request")} /></span><Icon name="plane" className="size-3.5 flex-none text-muted" /></span></Picture>;
 }
 
-/** The coordinator: one circle, its lines going out to three boxes. */
+/** The work it was split into, each part being done by an AI. */
 function SplitPicture() {
-  return <Drawing>
-    <circle cx="24" cy="32" r="11" className="fill-surface stroke-ink" />
-    <path d="M36 28 78 12M36 32h42M36 36l42 16" className="stroke-soft" />
-    <g className="fill-surface stroke-muted">
-      <rect x="80" y="5" width="34" height="14" rx="3" />
-      <rect x="80" y="25" width="34" height="14" rx="3" />
-      <rect x="80" y="45" width="34" height="14" rx="3" />
-    </g>
-  </Drawing>;
+  const { t } = useTranslation("tree");
+  return <Picture>{[t("welcome.picture.research"), t("welcome.picture.write"), t("welcome.picture.design")].map(part =>
+    <span key={part} className={cn(ROW, "border-line bg-surface")}><Icon name="doing" className="size-3.5 flex-none text-working" /><span className="min-w-0"><Sentences words={part} /></span></span>)}</Picture>;
 }
 
-/** The owner: one Task with its AI, its lines going out to two child Tasks, each with an AI of its own. */
-function OwnPicture() {
-  return <Drawing>
-    <path d="M50 32 72 17M50 32l22 15" className="stroke-soft" />
-    <g className="fill-surface stroke-muted">
-      <rect x="6" y="21" width="44" height="22" rx="3" />
-      <rect x="72" y="6" width="42" height="22" rx="3" />
-      <rect x="72" y="36" width="42" height="22" rx="3" />
-    </g>
-    <g className="fill-surface stroke-ink">
-      <circle cx="17" cy="32" r="4" />
-      <circle cx="83" cy="17" r="4" />
-      <circle cx="83" cy="47" r="4" />
-    </g>
-    <path d="M26 32h16M92 17h14M92 47h14" className="stroke-soft" />
-  </Drawing>;
-}
-
-/** The list: three rows, the middle one in the colour of the person's turn. */
+/** Awaiting review, with the result in the colour of the person's turn. */
 function ListedPicture() {
-  return <Drawing>
-    <path d="M22 14h88M22 50h88" className="stroke-soft" />
-    <circle cx="13" cy="14" r="2.5" className="fill-soft stroke-none" />
-    <circle cx="13" cy="50" r="2.5" className="fill-soft stroke-none" />
-    <rect x="6" y="24" width="108" height="16" rx="3" className="fill-turn-wash stroke-turn" />
-    <circle cx="16" cy="32" r="3" className="fill-turn stroke-none" />
-    <path d="M26 32h60" className="stroke-turn" />
-  </Drawing>;
+  const { t } = useTranslation("tree");
+  return <Picture>
+    <span className="text-muted">{reviewTab(t as TFunction)}</span>
+    <span className={cn(ROW, "border-turn bg-turn-wash py-2")}><span className="size-1.5 flex-none rounded-full bg-turn" /><span className="min-w-0"><Sentences words={t("welcome.picture.result")} /></span></span></Picture>;
 }

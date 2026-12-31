@@ -8,10 +8,12 @@ type Press = { button: HTMLElement; task: string; question: string; n: string; a
 type Session = {
   source: symbol; press: Press; frameId: number; waiting: number; view: Shape | null; leaving: HTMLElement | null; leavingFlight: Animation | null;
   leavingFade: { at: number; opacity: number } | null; hiding: boolean; chip: { box: Box; look: Look } | null;
-  leg: Leg | null; start: number; pending: boolean; to: Box | null; answer: string | null;
+  leg: Leg | null; start: number; handed: number; pending: boolean; to: Box | null; answer: string | null;
 };
 /** The compositor draws between these points; at 120 Hz a straight piece of the arc stays within half a pixel. */
 const keyframeGap = 8;
+/** How far ahead (ms) the compositor is given a page's first flight. */
+const lead = 100;
 const moved = (a: Box, b: Box) => (['x', 'y', 'width', 'height'] as const).some(key => Math.abs(a[key] - b[key]) > 0.5);
 
 /** One shape per question across the reader and time notes. Each press changes only its destination and source. */
@@ -19,6 +21,13 @@ class AnswerCues {
   private sessions = new Map<string, Session>();
   private fades = new Map<Animation, symbol>();
   private watching = false;
+  /**
+   * Whether this page has shown a whole flight. The first can stop the screen for half a second while the graphics
+   * process prepares how to draw it (a newly installed app has none of that prepared), and the compositor's clock runs
+   * on: given the whole flight, it would be over before it was seen. So the first is given a little at a time and waits
+   * at the end of what it was given; later ones are given whole, which a busy page cannot stop.
+   */
+  private flown = false;
   private reduced: MediaQueryList | null = null;
   // The chips that carry the hiding mark. The editor may replace a chip, or reuse one for another question, at any
   // time; the marks follow before it is painted.
@@ -85,7 +94,7 @@ class AnswerCues {
     }
     const face = answerFace(press.task, press.question, press.n);
     const session: Session = { source, press, frameId: 0, waiting: 0, view: null, leaving: null, leavingFlight: null, leavingFade: null, hiding: false,
-      chip: face ? { box: boxOf(face), look: lookOf(face) } : null, leg: null, start: 0, pending: false, to: null, answer: null };
+      chip: face ? { box: boxOf(face), look: lookOf(face) } : null, leg: null, start: 0, handed: 1, pending: false, to: null, answer: null };
     this.sessions.set(key, session);
     this.watch();
     if (!reducedMotion()) {
@@ -144,6 +153,12 @@ class AnswerCues {
       session.pending = false;
       for (const animation of [...session.view!.flight, ...(session.leavingFlight ? [session.leavingFlight] : [])]) animation.startTime = session.start;
     }
+    // No frame came before the shape reached the end of what the compositor was given: it goes on from there.
+    if (session.leg && session.handed < endOf(session.leg)) {
+      const waited = Math.max(0, now - session.start - session.handed * session.leg.length);
+      session.start += waited;
+      if (session.leavingFade) session.leavingFade.at += waited;
+    }
     // A destination that moves is joined like a changed answer, from where the shape is and how fast it goes.
     const changes = transition(session.leg?.toward ?? null, toward, session.answer !== null && session.answer !== press.answer);
     const action = changes === 'continue' && session.to && moved(session.to, to) ? 'retarget' : changes;
@@ -172,9 +187,11 @@ class AnswerCues {
     }
     let changed = action !== 'continue';
     if (press.adds && session.answer !== press.answer) { become(session.view!, face!); session.answer = press.answer; changed = true; }
+    const { leg, handed } = session;
+    if (handed < endOf(leg!) && session.start + handed * leg!.length - now < lead / 2) changed = true;
     if (changed) { session.to = to; this.fly(session, now); }
     if (session.leavingFade && now >= session.leavingFade.at + duration('fast')) { session.leaving?.remove(); session.leaving = null; }
-    if (now - session.start >= endOf(session.leg!) * session.leg!.length) { this.finish(key, session); return; }
+    if (now - session.start >= endOf(leg!) * leg!.length) { this.flown = true; this.finish(key, session); return; }
     session.frameId = requestAnimationFrame(time => this.step(key, session, time));
   }
 
@@ -184,9 +201,10 @@ class AnswerCues {
     return clamp(Math.hypot(box.x - to.x, box.y - to.y) / (to.height * 1.5));
   }
 
-  /** Give the compositor the rest of the flight from now: the shape and the chip it replaces, on the same clock. */
+  /** Give the compositor the flight from now, whole or its next piece: the shape and the chip it replaces, on the same clock. */
   private fly(session: Session, now: number) {
-    const leg = session.leg!, end = endOf(leg), at = Math.min(end, (now - session.start) / leg.length);
+    const leg = session.leg!, last = endOf(leg), at = Math.min(last, (now - session.start) / leg.length);
+    const end = session.handed = this.flown ? last : Math.min(last, at + lead / leg.length);
     const span = (end - at) * leg.length, count = Math.max(1, Math.ceil(span / keyframeGap));
     const times = Array.from({ length: count + 1 }, (_, i) => at + (end - at) * i / count);
     const samples = times.map(progress => sampleAt(leg, session.to!, progress));

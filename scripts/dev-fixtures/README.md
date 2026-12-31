@@ -36,7 +36,7 @@ node scripts/dev-fixtures/child-working-scene.ts --dest /tmp/my-child-scene --ho
 node scripts/dev-fixtures/flow-scene.ts --dest /tmp/my-flow-scene --hold-seconds 1800
 
 # Agent model settings with available, unused, newly discovered and missing models, plus custom profiles.
-# This script serves its own copy on a free loopback port. Open its printed URL and choose Settings → AI.
+# This script serves its own copy on a free loopback port. Open its printed URL and choose Settings → Agents.
 # Press Ctrl-C before removing the destination with fixture.ts remove.
 node scripts/dev-fixtures/agent-model-scene.ts /absolute/cache/key /tmp/my-agent-model-scene
 

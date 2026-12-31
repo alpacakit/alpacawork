@@ -1,14 +1,15 @@
-import { GLOBAL_POLICY } from "@alpacawork/contract";
 import { useComposedRefs } from "radix-ui/internal";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { BlockedButton } from "@/components/ui/blocked-button";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
-import { PaneBar } from "@/components/ui/pane-bar";
+import { DetailBar, PaneBar } from "@/components/ui/detail-bar";
 import { GearButton } from "@/components/ui/gear-button";
+import { HeadAction } from "@/components/ui/head-action";
 import { Icon } from "@/components/ui/icon";
 import { SearchInput } from "@/components/ui/search-input";
-import { useProjects, useWriteDisabled } from "@/data/queries";
+import { useProjects } from "@/data/queries";
+import { useSendDisabled } from "@/data/send-wait";
 import { useCachedAutomationList } from "@/features/automations/home-data";
 import { useStickyHeads } from "@/features/reader/sticky-heads";
 import { useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
@@ -26,8 +27,8 @@ import { ChangeSteps } from "./ChangeSteps";
 import { NARROWING, useChangeGroups, useChangeHistoryList, useProjectNames, useReadAllChanges, WHOSE } from "./data";
 import { groupName, historyEntryTitle } from "./format";
 import { groupEntriesByDay, listedForTask } from "./grouping";
-import { closeChange, openChangeHistory } from "./open";
-import { changeHistoryPlace, changeHistoryValues, isOneDay, type ChangeHistoryPlace } from "./place";
+import { openChanges } from "@/features/inbox/state";
+import { changeHistoryPlace, changeHistoryValues, historyScopeLabel, isOneDay, type ChangeHistoryPlace } from "./place";
 import { useDetailEscape } from "./use-detail-escape";
 import { DETAIL_WIDTH, LIST_WIDTH } from "./widths";
 
@@ -36,8 +37,8 @@ const BESIDE_TASK = [...NARROWING, ...WHOSE];
 
 /**
  * The changes by day, newest first, with what narrows them, or in their place the one that was opened. The Change History
- * face draws it whole; a tab beside another content (`beside`) has less width and leads to the face, and beside a task
- * it can show that task's alone.
+ * face draws it whole; a tab beside another content (`beside`) has less width, and beside a task it can
+ * show that task's alone.
  */
 export function ChangeHistoryTimeline({ place, update, onOpenView, current, beside }: {
   /** Whether a key is meant for it. */
@@ -53,6 +54,8 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
     task?: { taskTree?: string; taskProject?: string; version: string | undefined };
     /** The control that chooses whose changes are shown. */
     choice?: ReactNode;
+    /** The change history itself, which the other tabs lead to. */
+    whole?: boolean;
   };
 }) {
   const { t } = useTranslation("changes");
@@ -88,7 +91,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
   const dayGroups = useMemo(() => groupEntriesByDay(listedForTask(entries, taskTree), Date.now(), listedByGroup), [entries, taskTree, listedByGroup]);
   const openChange = useCallback((seq: number) => update({ seq }), [update]);
   const { readAll, isPending: reading } = useReadAllChanges();
-  const writeDisabled = useWriteDisabled() || isAgentView();
+  const writeDisabled = useSendDisabled() || isAgentView();
   const through = listQuery.data?.pages[0]?.through;
   // What changed since the list was read stays unread. A search or a day shows a part of what this would read.
   const nothingToRead = place.q || place.day ? t("list.readAllNarrowed")
@@ -99,7 +102,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
       list: { project: asked.project ?? undefined, taskProject: asked.taskProject, taskTree, group: asked.group, kind: asked.kind, target: asked.target },
       through,
     })}>{t("list.readAll")}</BlockedButton>;
-  const wholeScreen = beside && <GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChangeHistory(changeHistoryPlace(task ? { group: place.group, kind: place.kind, seq: place.seq } : place))} />;
+  const wholeHistory = beside && !beside.whole && <HeadAction><GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChanges(changeHistoryPlace({ group: place.group, kind: place.kind, seq: place.seq }))} /></HeadAction>;
   const ofProject = !!asked.taskProject;
   const isFiltered = Boolean(asked.q || asked.kind || asked.target || asked.day);
   const narrowed = isFiltered || !!taskTree || ofProject;
@@ -118,7 +121,6 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
   // Resolve a readable name for the scoped target banner (preferring loaded history entries, then project/automation catalogs).
   const scopedTargetLabel = useMemo(() => {
     if (!place.target) return null;
-    if (place.kind === "policy" && place.target === GLOBAL_POLICY) return t("panels:settings.policy.global");
     const matchedEntry = entries.find(
       (entry) => entry.target.id === place.target && (!place.kind || entry.target.kind === place.kind),
     );
@@ -132,15 +134,12 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
         ? cachedAutomations?.find((item) => item.id === place.target)?.name
         : undefined;
     const title = (fromEntries ?? fromProject ?? fromAutomation)?.trim();
-    if (title && title !== place.target) {
-      return `${place.target} · ${title}`;
-    }
-    return place.target;
-  }, [place.target, place.kind, entries, projects, cachedAutomations, t]);
+    return historyScopeLabel({ kind: place.kind, target: place.target }, t, title);
+  }, [place.kind, place.target, entries, projects, projectNames, cachedAutomations, t]);
 
   const clearAllFilters = () => update({ q: undefined, kind: undefined, target: undefined, day: undefined });
 
-  const viewFilter = groups && <ChangeViewFilter place={place} update={update} groups={groups} groupsOnly={!!task && inGroup && group !== undefined} settings={!beside} />;
+  const viewFilter = groups && <ChangeViewFilter place={place} update={update} groups={groups} groupsOnly={!!task && inGroup && group !== undefined} settings={!beside || beside.whole} />;
   const dayFilter = <ChangeDayFilter day={place.day} days={dayGroups} onChange={(day) => update({ day })} />;
   // Where the two do not fit on one line they take one each, whole: the search asks for 13rem, and gives way only on a phone.
   const narrowing = <div className="flex max-w-full min-w-0 items-center gap-2">{viewFilter}{dayFilter}</div>;
@@ -149,7 +148,8 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
       label={t("filters.searchLabel")} placeholder={t("filters.searchPlaceholder")} className="w-52 min-w-0 flex-auto" />
     {readAllButton}
   </div>;
-  useDetailEscape(current && !place.settings && place.seq !== undefined, () => closeChange(update));
+  const back = () => navigate(() => update({ seq: undefined }), { write: { closes: "chSeq" } });
+  useDetailEscape(current && !place.settings && place.seq !== undefined, back);
   // One step back still leads to the list, however many were read on from it.
   const step = (seq: number) => navigate(() => update({ seq }), { write: "over" });
   /** The address of the opened change alone, without what stands around it here. */
@@ -165,13 +165,15 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
           frame stands where a row's ground does: --hang outside the words' line. */}
       <PaneBar>
         <div className={cn("mx-auto flex flex-col gap-2", (place.seq ? DETAIL_WIDTH : LIST_WIDTH).band)}>
-          {place.seq ? <div data-change-detail-bar className={cn("flex items-center justify-end", HEAD_MARK_GAP)}>
-            <ChangeSteps dayGroups={dayGroups} narrowed={narrowed} group={asked.group} seq={place.seq} onStep={step} />
-            <Button type="button" variant="quiet" size="icon" data-change-copy-link aria-label={t("reader:files.copyLink")} title={t("reader:files.copyLink")} onClick={copyLink}>
-              <Icon name="copy" className="size-4" />
-            </Button>
-            {wholeScreen}
-          </div> : <>
+          {place.seq ? <DetailBar back={t("title")} onBack={back}>
+            <div className={cn("flex flex-none items-center", HEAD_MARK_GAP)}>
+              <ChangeSteps dayGroups={dayGroups} narrowed={narrowed} group={asked.group} seq={place.seq} onStep={step} />
+              <Button type="button" variant="quiet" size="icon" data-change-copy-link aria-label={t("reader:files.copyLink")} title={t("reader:files.copyLink")} onClick={copyLink}>
+                <Icon name="copy" className="size-4" />
+              </Button>
+              {wholeHistory}
+            </div>
+          </DetailBar> : <>
           {/* Active item scope banner when navigated from Check / Automation / Project Policy */}
           {place.target && scopedTargetLabel && (
             <div
@@ -198,7 +200,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 {beside.choice}{viewFilter}{!task && dayFilter}
               </div>
-              <span className="ms-auto flex flex-none items-center">{wholeScreen}</span>
+              <span className="ms-auto flex flex-none items-center empty:hidden">{wholeHistory}</span>
             </div>
             {finding}
           </> : <div className="flex flex-wrap items-center gap-2">{narrow ? <>{finding}{narrowing}</> : <>{narrowing}{finding}</>}</div>}
@@ -211,7 +213,9 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
         ref={timelineRef}
         data-change-timeline-scroll
         {...(beside ? { "data-sheet-scroll": "" } : { "data-list-scroll": "" })}
-        className={cn("min-h-0 flex-1 overflow-y-auto pb-8 scroll-gutter", !beside && "narrow:scroll-pb-(--list-foot) narrow:pb-(--list-foot)")}
+        className={cn("min-h-0 flex-1 overflow-y-auto pb-8 scroll-gutter",
+          place.seq && "[--detail-cover:var(--coordinator-dock)]",
+          !beside && "narrow:scroll-pb-(--list-foot) narrow:pb-(--list-foot)")}
       >
         <ChangeHistoryList
           listQuery={listQuery}

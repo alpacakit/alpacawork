@@ -97,10 +97,10 @@
   "checkCatalog": {
     "count_other": "{{count}} 项",
     "empty": "还没有。让 AI 登记检查后，会显示在这里。",
-    "noMatch": "没有包含这些文字的检查。",
+    "noMatch": "没有包含这些文字的检查。请换个说法再试。",
     "open": "打开检查列表",
     "scope": "{{project}} 可用的检查",
-    "search": "按文字筛选",
+    "search": "搜索检查",
     "sources": "登记来源任务",
     "title": "检查列表",
     "unread": "无法加载检查",
@@ -111,7 +111,9 @@
     "registration": "登记范围",
     "noFilterMatch": "没有符合这些条件的检查。",
     "scopeParent": "{{project}}（父项目）",
-    "scopeAncestor": "{{project}}（上级项目）"
+    "scopeAncestor": "{{project}}（上级项目）",
+    "ask": "请求修改",
+    "askWords": "请把检查 {{check}}“{{text}}”（{{project}}）改成："
   },
   "delimited": {
     "empty": "此文件为空。",
@@ -333,7 +335,7 @@
     "contextHelpOthersBody": "开始新工作时传入。子任务会将其作为父任务的内容收到。",
     "contextHelpOthersTitle": "成员（协助的 AI）与子任务",
     "contextHelpOwnerBody": "每次发送委托时，都会一并传入当时的内容。",
-    "contextHelpOwnerTitle": "任务的负责人 AI",
+    "contextHelpOwnerTitle": "任务负责人",
     "contextHelpUserNote": "顶层任务的“用户指示”会传给其下所有任务的 AI。",
     "createdAt": "创建于 {{time}}",
     "empty": "还没有正文。",
@@ -567,6 +569,7 @@
         "excluded": "不适用",
         "ng": "未通过",
         "ok": "通过",
+        "checking": "检查中",
         "unchecked": "未检查"
       },
       "timeline": {
@@ -577,6 +580,7 @@
       "turn": {
         "ok": "通过 {{n}}"
       },
+      "checking": "检查中 {{n}}",
       "unchecked": "未检查 {{n}}",
       "unread": "无法加载检查清单",
       "turnView": {
@@ -604,7 +608,8 @@
         "showInHistory": "在历史中查看此回合"
       },
       "taskOnly": "专用",
-      "taskOnlyBadge": "仅用于本任务"
+      "taskOnlyBadge": "仅用于本任务",
+      "back": "检查列表"
     },
     "close": "关闭",
     "columns": {
@@ -884,7 +889,7 @@
     "binary": "不是文本文件，无法打开",
     "browser": "浏览器",
     "cannotOpen": "此文件无法打开",
-    "close": "关闭（Esc）",
+    "close": "关闭",
     "copy": "复制",
     "copyCommand": "复制差异命令",
     "copyText": "复制内容",
@@ -915,7 +920,7 @@
       "unsupported": "此浏览器无法使用语音输入。请通过 HTTPS 打开应用",
       "unsupportedDesktop": "无法使用语音输入。请连接到 HTTPS 地址后使用"
     },
-    "hint": "语音输入（Alt+Shift+M） · 最长 60 秒",
+    "hint": "语音输入 · 最长 60 秒",
     "start": "开始语音输入",
     "stop": "停止语音输入"
   },

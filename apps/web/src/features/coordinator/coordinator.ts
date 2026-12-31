@@ -138,8 +138,8 @@ function sayReadFailure() {
   if (said === readFailureSaid) return;
   readFailureSaid = said;
   if (said !== 'asked') askedByToast = false;
-  if (said === 'asked') notify.pending(i18n.t("ui:coordinatorCard.loading"), { id: READ_FAILURE, ongoing: true, from: "coordinator" });
-  else if (said === 'failed') notify.failure(readFailure, { about: "coordinator read", id: READ_FAILURE, ongoing: true, from: "coordinator",
+  if (said === 'asked') notify.pending(i18n.t("ui:coordinatorCard.loading"), { id: READ_FAILURE, ongoing: true });
+  else if (said === 'failed') notify.failure(readFailure, { about: "coordinator read", id: READ_FAILURE, ongoing: true,
     text: i18n.t("ui:coordinatorCard.loadFailed"), action: { label: i18n.t("translation:retry"), run: () => { askedByToast = true; useConversation.getState().retry(); } } });
   else notify.suspend(READ_FAILURE);
 }
@@ -187,7 +187,7 @@ async function checkAction(action: Action, conversationId: string, id?: string):
   }
   return actionResult(action, conversationId, id, useConversation.getState().conversation);
 }
-function sayActionFailure(action: Action, result: ActionResult, error: unknown, tell = (text: string) => { notify.error(text, { from: 'coordinator' }); }) {
+function sayActionFailure(action: Action, result: ActionResult, error: unknown, tell = (text: string) => { notify.error(text); }) {
   recordFailure(error, `coordinator ${action}`);
   const text = action === 'withdraw'
     ? result === 'pending' ? i18n.t('ui:coordinatorCard.withdrawFailed') : i18n.t('ui:coordinatorCard.withdrawUnknown')
@@ -250,7 +250,7 @@ async function withdraw(root: string, conversation: CoordinatorConversation, mes
       return;
     }
     if (received && received.id !== id) return;
-    if (started) notify.error(i18n.t('ui:coordinatorCard.withdrawStarted'), { id: deliveryNoticeId(root, messageId), from: 'coordinator' });
+    if (started) notify.error(i18n.t('ui:coordinatorCard.withdrawStarted'), { id: deliveryNoticeId(root, messageId) });
     else {
       if (result === 'pending') rejectWithdrawal(root, messageId);
       sayActionFailure('withdraw', result, error, text => deliveryNotice(root, messageId, text, { kind: result === 'pending' ? 'operation' : 'withdrawal-unknown', action: { label: i18n.t('ui:coordinatorCard.withdraw'), run: () => {
@@ -377,7 +377,7 @@ function receive(next: CoordinatorConversation, request: number) {
     : state.opening;
   if (previous?.id === next.id && next.turns.some(turn => turn.deliveryError && !ownsReaderSend(turn.id, { root: useConversation.getState().root, conversationId: next.id }) &&
     previous.turns.find(item => item.id === turn.id)?.deliveryError !== turn.deliveryError))
-    notify.error(i18n.t("ui:coordinatorCard.deliveryRefused"), { from: "coordinator" });
+    notify.error(i18n.t("ui:coordinatorCard.deliveryRefused"));
   // Pressed while it was being read, the input comes up now, as the press asked.
   const wanted = previous === null && useConversation.getState().wanted;
   useConversation.setState({ seen, error: null, opening: taken,

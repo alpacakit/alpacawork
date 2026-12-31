@@ -1,4 +1,3 @@
-import { exclusionText } from "@/domain/model-exclusion";
 import { GLOBAL_POLICY, isCommitRef, modelRuleKeySchema, modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema } from "@alpacawork/contract";
 import type { ChangeGroup, ChangeHistoryKind, HistoryEntry, HistoryMaker, HistoryRestorePlan, HistoryUndoState, HistoryValue, ModelRuleKey } from "@alpacawork/contract";
 import { automationBundleSchema } from "@alpacawork/contract/automation-program";
@@ -11,8 +10,8 @@ import { calendarDayOffset, formatCalendarDate, formatClock } from "@/domain/tim
 import { factsSchema } from "@/features/automations/shape";
 import { limitItems, whenNotes, whenText } from "@/features/automations/words";
 import { buildFilesPatch, type FilesPatchSummary } from "@/features/reader/diff/text-diff";
-import { followsFiles, gitForm, gitRefId, type HistoryLine } from "./grouping";
-import { localDayKey } from "./place";
+import { changesTogether, followsFiles, gitForm, gitRefId, type HistoryLine } from "./grouping";
+import { dayFilterBounds, historyScopeLabel, isDayPreset, localDayKey, type ChangeHistoryPlace } from "./place";
 
 export const KIND_ICON: Record<ChangeHistoryKind, IconName> = {
   check: "checks", automation: "automation", "automation-approval": "lock", policy: "compass", "model-rule": "cube",
@@ -127,6 +126,8 @@ const lineDeeds = (entries: readonly HistoryEntry[]): Deed[] => entries.flatMap(
 export type LineEffect = {
   /** The kind of thing and what became of it, read on from its name ("alpacawork", "Skill updated"). */
   did: string;
+  /** What became of a setting, by itself; not given for Git work. */
+  state?: string;
   /** What else a Git line stands for: its other references, and how many files. */
   beside?: string;
   tone: "added" | "removed" | "changed" | "plain";
@@ -159,10 +160,45 @@ export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "ent
   const makers = deeds.flatMap((deed) => apart || deed.action === action ? [deed.maker] : []), by = makers.find(({ madeBy }) => madeBy) ?? makers[0]!;
   const deed = apart ? "updated" : action;
   return {
-    did: t(`line.what.${deed}`, { thing: thingName(t, entry) }), by,
+    did: t(`line.what.${deed}`, { thing: thingName(t, entry) }), state: deedState(t, deed), by,
     tone: deed === "removed" ? "removed" : deed === "created" ? "added" : "changed",
     from: deed === "created" || deed === "updated" || deed === "removed" ? deed : "changed",
   };
+}
+
+/** Whether a setting is new or was changed, in a word. */
+function deedState(t: TFunction<"changes">, deed: HistoryEntry["action"]): string {
+  switch (deed) {
+    case "created": case "removed": case "restored": case "activated": case "deactivated": return t(`state.${deed}`);
+    default: return t("state.updated");
+  }
+}
+
+/** A value longer than this is read where the change is opened. */
+const VALUE_IN_ROW = 40;
+/** The versions an automation keeps, told where none of its settings changed with them: the one that runs first. */
+const VERSION_FIELDS = ["liveVersion", "savedVersion"] as const satisfies readonly HistoryValue["label"][];
+
+/**
+ * What a line's changes to one automation did, where the list says it: its one setting from what to what, or the names of
+ * several, and that its code changed with them, which a new saved version tells.
+ */
+export function changedWords(t: TFunction<"changes">, { entries }: Pick<HistoryLine, "entries">, language: string): string | null {
+  const together = changesTogether([...entries].reverse().map(({ changes }) => ({ changes: changes ?? [] })));
+  const isVersion = ({ label }: HistoryValue) => (VERSION_FIELDS as readonly string[]).includes(label);
+  const told = together.map((change) => ({ change, sides: (["before", "after"] as const).map((side) =>
+    isVersion(change) ? change[side] && formatVersionNumber(change[side], t) : resolveDiffValue(change, side, t, language)) }))
+    .filter(({ sides: [before, after] }) => before !== after);
+  const settings = told.filter(({ change }) => !isVersion(change));
+  const only = settings[0] ?? VERSION_FIELDS.flatMap((label) => told.find(({ change }) => change.label === label) ?? [])[0];
+  if (!only) return null;
+  const [before, after] = only.sides, short = (value: string | null | undefined) => !value || value.length <= VALUE_IN_ROW && !value.includes("\n");
+  // One that came or went with the automation, or began to run, is said by what became of it.
+  if (isVersion(only.change) && (!before || !after)) return null;
+  const words = settings.length <= 1 && short(before) && short(after) ? [t("line.changed", { field: fieldLabel(t, only.change.label), before: before || "—", after: after || "—" })]
+    : (settings.length ? settings : [only]).map(({ change }) => fieldLabel(t, change.label));
+  if (settings.length && together.some(({ label }) => label === "savedVersion")) words.push(fieldLabel(t, "code"));
+  return words.join(t("join"));
 }
 
 /** What kind of thing an entry is about, as a line's words name it. */
@@ -226,6 +262,15 @@ export function formatDayHeading(dayKey: string, sampleAtMs: number, language: s
   if (dayKey === todayKey) return t("day.todayWithDate", { date: dateText });
   if (dayKey === yesterdayKey) return t("day.yesterdayWithDate", { date: dateText });
   return dateText;
+}
+
+/** What a part of the change history is of, short enough for a tab: the item, else the day. */
+export function historyPartName(t: TFunction<"changes">, language: string, place: ChangeHistoryPlace): string | undefined {
+  const { target, day } = place;
+  if (target) return historyScopeLabel(place, t) ?? undefined;
+  if (!day) return undefined;
+  if (isDayPreset(day)) return t(`filters.dayPreset.${day}`);
+  return formatCalendarDate(dayFilterBounds(day).from!, Date.now(), language);
 }
 
 export function formatVersionNumber(version: string, t: TFunction<"changes">): string {
@@ -296,7 +341,6 @@ function modelSettingsValue(
       item === "stop" ? t("panels:models.fixed") : `${index + 1}. ${agentText(item.agent, item.values)}`,
     ));
     add(t("panels:models.prefer"), order.data.preferTo);
-    add(t("panels:models.exclude"), order.data.exclude.map(exclusionText));
   } else {
     const row = modelRuleRowSchema.safeParse(value);
     if (!row.success) return raw;
@@ -345,6 +389,7 @@ export function resolveDiffValue(
     }
     return versionText;
   }
+  if (change.label === "modelExpiry") return `${formatCalendarDate(Date.parse(value), Date.now(), language)} ${formatClock(value)}`;
   const savedAt = side === "before" ? change.beforeSavedAt : change.afterSavedAt;
   if (savedAt) {
     const at = `${formatCalendarDate(Date.parse(savedAt), Date.now(), language)} ${formatClock(savedAt)}`;

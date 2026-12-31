@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { render } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, within } from '@testing-library/react';
 import { parse, stringify } from 'yaml';
 import { AGENT_ADAPTERS, optionsBase } from '@alpacawork/contract/agent-adapters';
 import type { AgentModelLists } from '@alpacawork/contract';
@@ -13,7 +13,7 @@ import { optionPartText } from '../src/features/panels/agent-options-display';
 import { parseLaunchOptions } from '@alpacawork/contract/launch-options';
 import { withFirstAgent } from '../src/features/panels/agent-settings-order';
 import { withCommand } from '../src/features/panels/agent-status';
-import { agentOffer, beginDraftOptionsEdit, changedAgents, followsDefaultEnv, followsDefaultParam, newAgentDraft, readAgentsDraft,
+import { agentOffer, beginDraftOptionsEdit, changedAgents, editModelList, followModelList, followsDefaultEnv, followsDefaultParam, newAgentDraft, readableOffer, readAgentsDraft,
   resetDraftEnv, resetDraftOptions, unusedParamReason,
   updateDraftOptions, isOptionalDraftParam, validateAgentsDraft, writeAgentsDraft, type AgentsDraft, type DraftResult } from '../src/features/panels/agent-settings-draft';
 
@@ -126,12 +126,89 @@ describe('agent form YAML boundary', () => {
     const saved = value(writeAgentsDraft(draft));
     expect(parse(saved).agents.grok).toEqual({ pricing });
     const agent = value(readAgentsDraft(saved, 'agents')).agents[0]!;
-    const view = render(<AgentModelSettings agent={agent} savedAgent={agent} onChange={() => {}} onEdit={() => {}} />);
+    const view = render(<AgentModelSettings agent={agent} savedAgent={{}} issues={[]} reported={undefined} onChange={() => {}} onEdit={() => {}} />);
     try {
       expect(view.getByRole('switch', { name: `Use ${model}` }).getAttribute('aria-checked')).toBe('true');
       expect(view.queryByText('New', { exact: true })).toBeNull();
       expect(view.queryByText(/newly listed models? (?:was|were) enabled/)).toBeNull();
     } finally { view.unmount(); }
+  });
+
+  it('saves without a pick the hand-kept values no longer offer, and brings it back with the value', () => {
+    const source = stringify({ agents: { claude: { params: { model: ['opus', 'sonnet'], effort: ['high', 'low'] },
+      initialModel: 'opus', models: { opus: { effort: 'high', off: ['low'] } } } } });
+    const draft = value(readAgentsDraft(source, 'agents'));
+    const agent = draft.agents[0]!;
+    const efforts = (values: string) => ({ ...agent, params: agent.params.map(row => row.key === 'effort' ? { ...row, values } : row) });
+    const saved = (edited: typeof agent) => parse(value(serverAgentsYaml({ agents: { ok: true, value: { ...draft, agents: [edited] } } }))).agents.claude;
+    expect(saved(efforts('medium'))).toMatchObject({ params: { effort: ['medium'] }, initialModel: 'opus' });
+    expect(JSON.stringify(saved(efforts('medium')).models ?? {})).not.toMatch(/high|low/);
+    expect(saved(efforts('high, low')).models).toEqual({ opus: { effort: 'high', off: ['low'] } });
+    // A pick a save leaves out is no change either.
+    const before = { ...draft, agents: [{ ...efforts('medium'), models: undefined }] };
+    expect(changedAgents({ ok: true, value: before }, { ok: true, value: { ...draft, agents: [efforts('medium')] } })).toEqual([]);
+  });
+
+  it('drops what a removed model held, and keeps the others’', () => {
+    const agent = value(readAgentsDraft(stringify({ claude: { params: { model: ['opus', 'sonnet'], effort: ['high', 'low'] },
+      without: { sonnet: ['effort'] }, initialModel: 'sonnet', models: { opus: { effort: 'high' }, sonnet: { off: ['low'] } },
+      context: { opus: { window: 1000 }, sonnet: { window: 2000 } } } }))).agents[0]!;
+    const left = editModelList(agent, ['opus']);
+    expect(left.without).toBeUndefined();
+    expect(validateAgentsDraft({ source: '{}', agents: [left] })).toEqual([]);
+    expect(left).toMatchObject({ models: { opus: { effort: 'high' } } });
+    expect(left.context).toEqual({ opus: { window: 1000 } });
+    expect(left.initialModel).toBeUndefined();
+    expect(left.models).not.toHaveProperty('sonnet');
+  });
+
+  it('writes “no model named” first wherever it was added, and lists it as a row that can be taken out', async () => {
+    await startI18n();
+    await i18n.changeLanguage('en');
+    const agent = value(readAgentsDraft('claude: { params: { model: [opus, sonnet], effort: [high] } }')).agents[0]!;
+    const added = editModelList(agent, ['opus', 'sonnet', '-']);
+    expect(validateAgentsDraft({ source: '{}', agents: [added] })).toEqual([]);
+    expect(readableOffer(added)?.model?.candidates).toEqual([null, 'opus', 'sonnet']);
+    const changed = vi.fn();
+    const view = render(<AgentModelSettings agent={added} issues={[]} reported={undefined} onChange={changed} onEdit={() => {}} />);
+    try {
+      fireEvent.click(view.getByRole('button', { name: 'Remove Unspecified from the list' }));
+      expect(document.activeElement).toBe(view.getByRole('button', { name: 'Expand opus' }));
+      expect(readableOffer(changed.mock.lastCall![0])?.model?.candidates).toEqual(['opus', 'sonnet']);
+      changed.mockClear();
+      fireEvent.click(view.getByRole('button', { name: 'Resume automatic updates' }));
+      expect(changed).not.toHaveBeenCalled();
+      fireEvent.click(within(view.getByRole('dialog')).getByRole('button', { name: 'Resume automatic updates' }));
+      expect(changed.mock.lastCall![0]).toEqual(followModelList(added));
+    } finally { view.unmount(); }
+  });
+
+  it('goes back to the followed list with nothing of the hand-kept one left behind', () => {
+    const source = stringify({ agents: { codex: { params: { model: ['current', 'mine'], effort: ['high'], extra: ['one'] },
+      without: { mine: ['effort'] }, initialModel: 'mine', models: { mine: { off: [] } }, env: ['SYNTHETIC_KEY'] } } });
+    const draft = value(readAgentsDraft(source, 'agents', discovered));
+    const followed = value(serverAgentsYaml({ agents: { ok: true, value: { ...draft, agents: [followModelList(draft.agents[0]!)] } } }));
+    expect(parse(followed).agents.codex).toEqual({ env: ['SYNTHETIC_KEY'] });
+    expect(agentOffer(value(readAgentsDraft(followed, 'agents', discovered)).agents[0]!)?.model?.candidates).toEqual(['current']);
+  });
+
+  it('reads what an agent offers once for a draft, and anew for an edited one', () => {
+    const agent = value(readAgentsDraft('claude: { params: { model: [opus, sonnet], effort: [high] } }')).agents[0]!;
+    expect(agentOffer(agent)).toBe(agentOffer(agent));
+    expect(agentOffer(editModelList(agent, ['haiku']))?.model?.candidates).toEqual(['haiku']);
+    expect(agentOffer(agent)?.model?.candidates).toEqual(['opus', 'sonnet']);
+  });
+
+  it('keeps the models readable while another field of the agent is wrong', () => {
+    const agent = value(readAgentsDraft('claude: { params: { model: [opus, sonnet], effort: [high] } }')).agents[0]!;
+    const broken = { ...agent, env: ['CODEX_HOME', 'CODEX_HOME'], options: { base, start: '[', resume: '[' },
+      params: agent.params.map(row => row.key === 'effort' ? { ...row, values: 'high,,high' } : row) };
+    expect(agentOffer(broken)).toBeNull();
+    expect(readableOffer(broken)?.model?.candidates).toEqual(['opus', 'sonnet']);
+    // Options that do not read take only themselves out: the exceptions written for a model still hold.
+    const excepted = readableOffer({ ...broken, without: { sonnet: ['effort'] } });
+    expect(excepted?.models.opus!.some(choice => choice.key === 'effort' && choice.active)).toBe(true);
+    expect(excepted?.models.sonnet!.some(choice => choice.key === 'effort' && choice.active)).toBe(false);
   });
 
   it('offers the replacement executable’s models after saving a command-only edit', () => {

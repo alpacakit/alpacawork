@@ -10,13 +10,13 @@ import { queryClient } from "../src/data/query-client";
 import { WorkspaceContext, createWorkspaceStore } from "../src/data/workspace-store";
 import { formatClock } from "../src/domain/time";
 import { updateTabFilters } from "@/features/change-history/tab-places";
-import { chooseBesideScope } from "@/features/inbox/beside-scope";
+import { chooseBesideScope, chosenScopes } from "@/features/inbox/beside-scope";
 import { BesideScopeSwitch } from "@/features/inbox/BesideScopeSwitch";
 import { ChangesCardBody } from "@/features/change-history/ChangesCard";
 import { TaskChangesTab } from "@/features/change-history/TaskChangesTab";
 import { ChangeHistoryFace } from "../src/features/change-history/ChangeHistoryFace";
 import { ChangeHistoryList } from "../src/features/change-history/ChangeHistoryList";
-import { groupEntriesByDay } from "../src/features/change-history/grouping";
+import { groupEntriesByDay, linesAcrossDays } from "../src/features/change-history/grouping";
 import { ChangeGroupSettings } from "../src/features/change-history/ChangeGroupSettings";
 import { EntryFiles } from "../src/features/change-history/EntryFiles";
 import { GroupRows } from "../src/features/change-history/GroupRows";
@@ -24,6 +24,7 @@ import { ChangeHistoryRowDetail } from "../src/features/change-history/ChangeHis
 import { restoreAttemptKey } from "../src/features/change-history/data";
 import { changeLink } from "@/features/coordinator/open-change";
 import { openChangeHistory } from "../src/features/change-history/open";
+import { ChangeLines } from "../src/features/automations/ChangeLines";
 import { deskModel } from "../src/features/inbox/desk-tabs";
 import { OverviewStrip } from "../src/features/inbox/OverviewStrip";
 import { openInboxChanges } from "../src/features/inbox/state";
@@ -43,12 +44,12 @@ beforeEach(() => {
   sessionStorage.clear();
   history.replaceState(null, "", "/?face=changes");
   useViewStore.setState({ ...useViewStore.getInitialState(), changes: {} });
-  useDialogStore.setState({ dialog: null });
+  useDialogStore.setState(useDialogStore.getInitialState());
   const desk = deskModel("changes");
   desk.store.setState(desk.store.getInitialState(), true);
   desk.preferences.remove();
   usePhoneTabs.setState(usePhoneTabs.getInitialState(), true);
-  chooseBesideScope("changes", undefined);
+  chosenScopes.remove();
 });
 
 afterEach(() => {
@@ -89,7 +90,7 @@ const sampleEntries: HistoryEntry[] = [
     madeBy: null, writers: [],
     minor: false,
     workCopy: null, git: null,
-    files: null, fileNames: [], unread: null, check: null, reason: null,
+    files: null, fileNames: [], changes: null, unread: null, check: null, reason: null,
   },
   {
     seq: 104,
@@ -104,7 +105,7 @@ const sampleEntries: HistoryEntry[] = [
     madeBy: null, writers: [],
     minor: true,
     workCopy: null, git: null,
-    files: null, fileNames: [], unread: null, check: null, reason: null,
+    files: null, fileNames: [], changes: null, unread: null, check: null, reason: null,
   },
   {
     seq: 103,
@@ -119,7 +120,7 @@ const sampleEntries: HistoryEntry[] = [
     madeBy: null, writers: [],
     minor: true,
     workCopy: null, git: null,
-    files: null, fileNames: [], unread: null, check: null, reason: null,
+    files: null, fileNames: [], changes: null, unread: null, check: null, reason: null,
   },
   {
     seq: 102,
@@ -134,7 +135,7 @@ const sampleEntries: HistoryEntry[] = [
     madeBy: null, writers: [],
     minor: false,
     workCopy: null, git: { url: "https://github.com/alpacakit/alpacawork/pull/315", merged: true, titled: true, branch: "feature/change-history", deliverable: { id: "D42", version: 2, part: "diff" } },
-    files: null, fileNames: [], unread: null, check: null, reason: null,
+    files: null, fileNames: [], changes: null, unread: null, check: null, reason: null,
   },
   ...Array.from({ length: 22 }, (_, index): HistoryEntry => ({
     seq: 90 - index,
@@ -156,7 +157,7 @@ const sampleEntries: HistoryEntry[] = [
     madeBy: null, writers: [],
     minor: false,
     workCopy: null, git: null,
-    files: null, fileNames: [], unread: null, check: null, reason: null,
+    files: null, fileNames: [], changes: null, unread: null, check: null, reason: null,
   })),
 ];
 
@@ -191,12 +192,10 @@ function makeWorkspace() {
   );
 }
 
-/** Gives the opened change's place back to the list. */
-const backToList = () => fireEvent.keyDown(document, { key: "Escape" });
-
 /** Opens a change from the list, going back to the list first when another is open. */
 function openChange(seq: number) {
-  if (document.querySelector("[data-change-detail-bar]")) backToList();
+  const back = document.querySelector("[data-detail-back]");
+  if (back) fireEvent.click(back);
   fireEvent.click(document.querySelector(`[data-change-line="${seq}"]`)!);
 }
 
@@ -240,9 +239,11 @@ describe("ChangeHistoryFace screen behavior", () => {
     render(<TestWorkspace data={makeWorkspace()}><OpenTab /></TestWorkspace>);
     const last = () => Object.fromEntries(["kind", "q", "taskTree", "taskProject"].map((key) => [key, asked.at(-1)?.get(key)]));
     const chosen = { kind: "check", q: "phone" };
-    await waitFor(() => expect(last()).toEqual({ ...chosen, taskTree: null, taskProject: null }));
+    await waitFor(() => expect(last()).toEqual({ ...chosen, taskTree: "T1", taskProject: null }));
     fireEvent.click(document.querySelector('[data-seg="project"]')!);
     await waitFor(() => expect(last()).toEqual({ ...chosen, taskTree: null, taskProject: "P100" }));
+    fireEvent.click(document.querySelector('[data-seg="all"]')!);
+    await waitFor(() => expect(last()).toEqual({ ...chosen, taskTree: null, taskProject: null }));
     fireEvent.click(document.querySelector('[data-seg="task"]')!);
     await waitFor(() => expect(last()).toEqual({ ...chosen, taskTree: "T1", taskProject: null }));
     // A card that leads to the rest of its list is not answered by what the tab was narrowed to.
@@ -330,6 +331,31 @@ describe("ChangeHistoryFace screen behavior", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Retry" })).toBeTruthy());
   });
 
+  test("a line opened among the changes of a run leaves the others open, and leads to another change wherever that one is", async () => {
+    const entry = (seq: number): HistoryEntry => ({ ...sampleEntries[0]!, seq, at: nowOffset(0) - seq, target: { kind: "check", id: `K${seq}` } });
+    // More lines than stand at first, so the last ones are folded away.
+    const entries = [1, 2, 3, 4, 5, 6, 7].map(entry);
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const seq = Number(/change-history\/(\d+)/.exec(String(input instanceof Request ? input.url : input))?.[1]);
+      return jsonResponse({ entry: entry(seq), changes: [], undo: "ready", relatedEntries: [entry(seq === 1 ? 7 : 99)] });
+    });
+    render(<TestWorkspace data={makeWorkspace()}><ChangeLines lines={linesAcrossDays(entries)} automation="A1" /></TestWorkspace>);
+    const line = (seq: number) => document.querySelector<HTMLElement>(`[data-change-line="${seq}"][aria-expanded]`);
+    const open = () => [...document.querySelectorAll("[data-change-line][aria-expanded=true]")].map((each) => Number(each.getAttribute("data-change-line")));
+    const related = (seq: number) => waitFor(() => { const row = document.querySelector<HTMLElement>(`[data-change-related-entry="${seq}"]`); expect(row).toBeTruthy(); return row!; });
+
+    expect(line(7)).toBeNull();
+    fireEvent.click(line(2)!);
+    fireEvent.click(line(1)!);
+    expect(open()).toEqual([1, 2]);
+    fireEvent.click(await related(7));
+    expect(open()).toEqual([1, 2, 7]);
+    expect(document.activeElement).toBe(line(7));
+
+    fireEvent.click(await related(99));
+    expect(useViewStore.getState()).toMatchObject({ changes: {}, beside: "change-list?chSeq=99" });
+  });
+
   test("lists 4 kinds, folds today's minor changes, opens one in the list's place, and loads the next server page", async () => {
     const firstPage: HistoryList = { entries: sampleEntries.slice(0, 10), nextBefore: "85:85", through: null };
     const secondPage: HistoryList = { entries: sampleEntries.slice(10), nextBefore: null, through: null };
@@ -375,10 +401,13 @@ describe("ChangeHistoryFace screen behavior", () => {
 
     openChange(104);
     await waitFor(() => {
-      const row = document.querySelector('[data-change-detail="104"] [data-change-diff-row="savedVersion"]');
-      expect(row?.querySelector("del")?.textContent).toContain("Version 2");
-      expect(row?.querySelector("ins")?.textContent).toContain(formatClock("2026-12-18T06:30:00.000Z"));
+      const row = document.querySelector('[data-change-detail="104"] [data-change-saved-version]');
+      expect(row?.textContent).toContain("Version 2");
+      expect(row?.textContent).toContain(formatClock("2026-12-18T06:30:00.000Z"));
     });
+    expect(document.querySelector('[data-change-diff-row="savedVersion"]'), "a version number is no setting").toBeNull();
+    expect(screen.getByRole("button", { name: "About “Saved version”" }), "what a saved version is for stays beside its name").toBeTruthy();
+    expect(document.querySelector("[data-change-state]")?.textContent).toBe("Changed");
 
     // A Git line lists its references, each a way to its page.
     openChange(102);
@@ -393,7 +422,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     await waitFor(() => expect(document.querySelector('[data-change-restore-point="102"]')).toBeTruthy());
 
     // Back in the list, the rest of the changes are one press away.
-    backToList();
+    fireEvent.click(document.querySelector("[data-detail-back]")!);
     fireEvent.click(document.querySelector("[data-change-load-more]")!);
     await waitFor(() => expect(document.querySelectorAll('[data-change-line]')).toHaveLength(26));
     expect(fetcher.mock.calls.some(([call]) => String(call).includes("before=85"))).toBe(true);
@@ -481,11 +510,11 @@ describe("ChangeHistoryFace screen behavior", () => {
     await waitFor(() => expect(document.querySelector('[data-change-opened="90"]')).toBeTruthy());
     expect(area.scrollTop).toBe(0);
     // The change gone on to is the one the list comes back on.
-    backToList();
+    fireEvent.click(document.querySelector("[data-detail-back]")!);
     expect(document.activeElement).toBe(document.querySelector('[data-change-line="90"]'));
     area.scrollTop = 240;
     openChange(102);
-    backToList();
+    fireEvent.click(document.querySelector("[data-detail-back]")!);
     expect(area.scrollTop).toBe(240);
     expect(document.activeElement).toBe(document.querySelector('[data-change-line="102"]'));
   });
@@ -504,7 +533,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(read).toEqual([]);
     openChange(105);
     await waitFor(() => expect(read).toEqual([{ marks: [105] }]));
-    backToList();
+    fireEvent.click(document.querySelector("[data-detail-back]")!);
     fireEvent.click(document.querySelector("[data-change-read-all]")!);
     await waitFor(() => expect(read).toHaveLength(2));
     expect(read[1]).toEqual({ list: {}, through: 110 });
@@ -797,7 +826,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     fireEvent.keyDown(document, { key: "Escape" });
     await waitFor(() => expect(document.querySelector(detailTab)).toBeNull());
     expect(document.querySelector('[data-change-detail="105"]')).toBeTruthy();
-    backToList();
+    fireEvent.click(document.querySelector("[data-detail-back]")!);
     expect(document.querySelector<HTMLInputElement>("[data-change-search]")?.value).toBe("error");
   });
 
@@ -1141,7 +1170,7 @@ describe("ChangeHistoryFace screen behavior", () => {
           madeBy: null, writers: [],
           minor: false,
           workCopy: null, git: null,
-          files: null, fileNames: [], unread: null, check: null, reason: null,
+          files: null, fileNames: [], changes: null, unread: null, check: null, reason: null,
         },
       ];
       const gitWithRawUrl: HistoryDetail = {
@@ -1206,7 +1235,7 @@ describe("ChangeHistoryFace screen behavior", () => {
 
       // Each target opens in the shared bottom docked sheet, and the opened change remains once it is collapsed.
       for (const seq of [105, 104, 101]) {
-        backToList();
+        fireEvent.click(document.querySelector("[data-detail-back]")!);
         await waitFor(() => expect(document.querySelector(`[data-change-line="${seq}"]`)).toBeTruthy());
         openChange(seq);
         await waitFor(() => expect(document.querySelector(`[data-change-open-target="${seq}"]`)).toBeTruthy());
@@ -1242,7 +1271,7 @@ describe("ChangeHistoryFace screen behavior", () => {
           entry: sampleEntries[1]!,
           changes: [
             { label: "savedVersion", before: "2", after: "1" },
-            { label: "limits", before: JSON.stringify({ perDay: 2, aiCallsPerDay: 20, tasksPerRun: 0, timeoutMinutes: 10, waitForPrevious: true, cooldownMinutes: 0, until: null, timezone: "UTC" }), after: JSON.stringify({ perDay: 1, aiCallsPerDay: 20, tasksPerRun: 0, timeoutMinutes: 10, waitForPrevious: true, cooldownMinutes: 0, until: null, timezone: "UTC" }) },
+            { label: "limits", before: JSON.stringify({ perDay: 2, aiCallsPerDay: 20, tasksPerRun: 0, timeoutMinutes: 10, valueWithinSeconds: null, waitForPrevious: true, cooldownMinutes: 0, until: null, timezone: "UTC" }), after: JSON.stringify({ perDay: 1, aiCallsPerDay: 20, tasksPerRun: 0, timeoutMinutes: 10, valueWithinSeconds: null, waitForPrevious: true, cooldownMinutes: 0, until: null, timezone: "UTC" }) },
             { label: "code", before: JSON.stringify([{ path: "main.ts", source: "const hour = 10;\n" }]), after: JSON.stringify([{ path: "main.ts", source: "const hour = 9;\n" }]) },
           ],
           status: "ready",
@@ -1333,12 +1362,12 @@ describe("ChangeHistoryFace screen behavior", () => {
     const at = nowOffset(0, 0);
     const modelKey = { kind: "order" as const, project: "P1", coordinator: false, work: "W4", target: null };
     const customEntries: HistoryEntry[] = [
-      { seq: 201, at, target: { kind: "check", id: "K18" }, project: "P1", title: "Check A", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], unread: null, check: null, reason: null },
-      { seq: 202, at: at - 1000, target: { kind: "policy", id: "P1" }, project: "P1", title: "Project Alpha", action: "restored", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], unread: null, check: null, reason: null },
-      { seq: 203, at: at - 2000, target: { kind: "check", id: "K19" }, project: "P1", title: "Restricted check", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], unread: null, check: null, reason: null },
-      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Release review", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], unread: null, check: null, reason: null },
-      { seq: 205, at: at - 4000, target: { kind: "check", id: "K20" }, project: "P1", title: "Legacy check", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], unread: null, check: null, reason: null },
-      { seq: 206, at: at - 5000, target: { kind: "check", id: "/guides" }, project: "P1", title: "Guides folder", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], unread: null, check: null, reason: null },
+      { seq: 201, at, target: { kind: "check", id: "K18" }, project: "P1", title: "Check A", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], changes: null, unread: null, check: null, reason: null },
+      { seq: 202, at: at - 1000, target: { kind: "policy", id: "P1" }, project: "P1", title: "Project Alpha", action: "restored", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], changes: null, unread: null, check: null, reason: null },
+      { seq: 203, at: at - 2000, target: { kind: "check", id: "K19" }, project: "P1", title: "Restricted check", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], changes: null, unread: null, check: null, reason: null },
+      { seq: 204, at: at - 3000, target: { kind: "model-rule", id: JSON.stringify(modelKey) }, project: "P1", title: "Release review", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], changes: null, unread: null, check: null, reason: null },
+      { seq: 205, at: at - 4000, target: { kind: "check", id: "K20" }, project: "P1", title: "Legacy check", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], changes: null, unread: null, check: null, reason: null },
+      { seq: 206, at: at - 5000, target: { kind: "check", id: "/guides" }, project: "P1", title: "Guides folder", action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], changes: null, unread: null, check: null, reason: null },
     ];
     const customDetails: Record<number, HistoryDetail> = {
       201: {
@@ -1394,7 +1423,7 @@ describe("ChangeHistoryFace screen behavior", () => {
       </TestWorkspace>,
     );
     await waitFor(() => expect(document.querySelector('[data-change-line="201"]')).toBeTruthy());
-    expect(document.querySelector('[data-change-line="204"]')?.textContent).toContain("Model rules updated");
+    expect(document.querySelector('[data-change-line="204"]')?.textContent).toContain("Model assignment updated");
     // Reasons stay out of the timeline rows.
     expect(document.querySelector("[data-change-timeline-scroll]")?.textContent).not.toContain("Keep the old procedure");
 
@@ -1424,10 +1453,10 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(modelDetail.textContent).toContain("Prefer Japanese review");
     // The work row is named, not shown as its internal ID.
     expect(modelDetail.querySelector("[data-change-applies-to]")?.textContent).toBe("Project Alpha › Release review");
-    expect(modelDetail.querySelector('[data-change-diff-row="modelOrder"]')?.textContent).toContain("AI priority order");
+    expect(modelDetail.querySelector('[data-change-diff-row="modelOrder"]')?.textContent).toContain("Models to use");
     expect(modelDetail.querySelector('[data-change-restore-undo="204"]')).toBeNull();
     fireEvent.click(modelDetail.querySelector('[data-change-open-target="204"]')!);
-    expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: "P1", tab: "models" });
+    expect(useDialogStore.getState().settings).toMatchObject({ kind: "project", project: "P1", tab: "models" });
 
     // A folder (target ID starting with /) opens in the check list and says why it is not undone here.
     openChange(206);

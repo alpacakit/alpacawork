@@ -1,11 +1,10 @@
 {
   "agentModels": {
-    "removeNote": "Esta IA dejará de estar disponible al guardar.",
-    "removeRules_one": "Esta IA se omitirá en {{count}} fila de Reglas de modelos.",
-    "removeRules_other": "Esta IA se omitirá en {{count}} filas de Reglas de modelos.",
-    "initial": "Inicial",
-    "initialOption": "{{option}} inicial",
-    "singleChoice": "Solo hay un valor disponible.",
+    "removeFoundNote": "Al guardar se eliminará la configuración de este agente y quedará desactivado.",
+    "removeNote": "Al guardar se eliminará la configuración de este agente, y el agente dejará de estar disponible.",
+    "removeRules_one": "Este agente se omitirá en {{count}} lugar de Asignación de modelos.",
+    "removeRules_other": "Este agente se omitirá en {{count}} lugares de Asignación de modelos.",
+    "initialOption": "{{option}} preseleccionado",
     "keepChoice": "Mantén al menos un valor activado.",
     "automatic": "Sin especificar",
     "use": "Usar {{model}}",
@@ -14,26 +13,36 @@
     "newEnabled_other": "Se activaron {{count}} modelos añadidos a la lista. Desactiva los que no quieras usar.",
     "refresh": "Actualizar",
     "retry": "Reintentar",
-    "edit": "Editar",
-    "initialModel": "Modelo inicial",
+    "initialModel": "Modelo preseleccionado",
     "noModels": "No hay modelos activados",
     "enableModel": "Activa al menos un modelo.",
-    "removed": "El modelo inicial {{old}} ya no está en la lista.",
-    "removedFallback": "El modelo inicial {{old}} ya no está en la lista. En su lugar, se usará {{model}}.",
+    "removed": "El modelo preseleccionado, {{old}}, ya no está en la lista.",
+    "removedFallback": "El modelo preseleccionado, {{old}}, ya no está en la lista. En su lugar, se usará {{model}}.",
     "unused": "Modelos sin usar",
     "refreshing": "Actualizando",
     "stale": "No se pudo actualizar la lista de modelos. Se usa la lista del {{date}}.",
     "unavailable": "No se pudo actualizar la lista de modelos. Se usa la lista integrada.",
-    "bundled": "Lista integrada",
+    "bundled": "Esta lista se actualiza automáticamente.",
     "duplicateTitle": "¿Duplicar {{name}} para editar?",
-    "duplicateNote": "Las listas de modelos, esfuerzo y demás opciones de la copia dejarán de actualizarse automáticamente. {{name}} se conservará y seguirá actualizándose automáticamente.",
-    "duplicateRules_one": "{{count}} fila en Reglas de modelos usa {{name}} y seguirá usando {{name}}.",
-    "duplicateRules_other": "{{count}} filas en Reglas de modelos usan {{name}} y seguirán usando {{name}}.",
+    "duplicateNote": "Las listas de modelos, effort y demás opciones de la copia dejarán de actualizarse automáticamente. {{name}} se conservará y seguirá actualizándose automáticamente.",
+    "duplicateRules_one": "{{count}} lugar de Asignación de modelos usa {{name}} y seguirá usando {{name}}.",
+    "duplicateRules_other": "{{count}} lugares de Asignación de modelos usan {{name}} y seguirán usando {{name}}.",
     "nameRequired": "Introduce un nombre.",
     "duplicateName": "Nombre de la copia",
     "duplicate": "Duplicar y editar",
     "custom": "Personalizado",
-    "rulesUnavailable": "No se pudo comprobar el uso en Reglas de modelos."
+    "rulesUnavailable": "No se pudo comprobar el uso en Asignación de modelos.",
+    "modelName": "Nombre del modelo",
+    "addModel": "Añadir un modelo",
+    "alreadyListed": "Ya está en la lista.",
+    "follow": "Volver a la actualización automática",
+    "offered": "{{option}}: opciones",
+    "title": "Modelos",
+    "removeModel": "Quitar {{model}} de la lista",
+    "manualHint": "Los modelos nuevos no se añaden automáticamente.",
+    "followTitle": "¿Volver a la actualización automática de {{name}}?",
+    "followNote": "Quita la lista de modelos, los «Valores para elegir en cada solicitud», el modelo preseleccionado y lo que elegiste para cada modelo (como las opciones de effort), y usa la lista que se actualiza automáticamente.",
+    "followOptions": "Las opciones de inicio usan una variable propia, así que también vuelven a las predeterminadas."
   },
   "agentSettings": {
     "adapter": "Adaptador",
@@ -41,26 +50,23 @@
     "addAgent": "Añadir agente",
     "addRow": "Añadir fila",
     "aiStack": {
-      "add": "Añadir una IA alternativa",
-      "addFirst": "Añadir la IA principal",
+      "add": "Añadir un modelo",
+      "addFirst": "Añadir un modelo",
       "agentFor": "{{role}}: Agente",
       "agentsTitle": "Agentes",
-      "fallback": "Alternativa {{n}}",
-      "first": "Principal",
       "issue": {
-        "missing": "No hay ningún agente llamado {{agent}}. Elige otro agente o quita esta fila.",
+        "missing": "No hay ningún agente llamado {{agent}}. Elige otro agente o quítalo de la lista.",
         "value": "{{row}} «{{value}}» no es un valor de {{agent}}. Vuelve a elegir."
       },
       "remove": "Quitar {{role}}",
       "repeated": "Igual que {{role}}, así que esta fila nunca se usa.",
-      "excluded": "No se usa porque está en «IA que no se usan».",
-      "showRow": "Ir a la fila",
-      "title": "IA predeterminada",
+      "showRow": "Ir a lo que hay que corregir",
       "valueFor": "{{role}}: {{row}}",
       "agent": "Agente",
       "move": "Reordenar {{role}}",
       "moveHint": "Arrastra o pulsa ↑ o ↓ para reordenar",
-      "moved": "{{agent}} ahora es {{role}}"
+      "moved": "{{agent}} ahora es {{role}}",
+      "place": "N.º {{n}}"
     },
     "authNeeded": "Se requiere autenticación. Inicia sesión en {{adapter}} en el PC del servidor",
     "authNeededCommand": "Se requiere autenticación. En el PC del servidor, ejecuta <code>{{command}}</code>",
@@ -69,37 +75,32 @@
     "automatic": "Automático",
     "cancel": "Cancelar",
     "cannotRun": "Esta ruta no se puede ejecutar",
-    "choices": "Valores disponibles al pedir trabajo",
-    "choicesHint": "Los valores que se ofrecen en las listas de IA y en las solicitudes.",
+    "choices": "Valores para elegir en cada solicitud",
+    "choicesHint": "Por ejemplo, effort.",
     "collapse": "Contraer {{name}}",
     "context": {
-      "from": "{{value}} ({{source}})",
-      "hint": "Tokens con los que el círculo de uso de la conversación, en el detalle de una tarea, llega al 100 %. Si se deja vacío, se usa la cifra que informa la IA o el valor predeterminado.",
+      "hint": "El número de tokens con el que el uso de la conversación marca el 100 %.",
       "noModel": "Sin modelo elegido",
-      "source": {
-        "default": "predeterminado",
-        "reported": "informado por la IA",
-        "setting": "definido aquí"
-      },
-      "title": "Límites de contexto",
+      "title": "Límite de la conversación (tokens)",
       "unset": "Sin definir",
-      "windowOf": "Ventana de contexto de {{model}} (tokens)"
+      "windowOf": "Límite de {{model}} (tokens)",
+      "automatic": "Automático: {{value}}"
     },
     "coordinatorStack": {
-      "title": "IA coordinadora"
+      "title": "Coordinador"
     },
     "defaultsChanged": "Se actualizaron las opciones de inicio predeterminadas de este adaptador",
     "duplicateName": "{{name}} ya existe. Elige otro nombre.",
-    "editAdvanced": "Editar en la configuración avanzada",
+    "editAdvanced": "Editar",
     "edited": "Editado",
     "editedWarning": "Editado: sin soporte",
     "emptyOptional": "Déjalo vacío para omitirlo (valor predeterminado de la CLI)",
     "envHint": "Nombres (separados por comas; los valores vienen del entorno del servidor)",
-    "envHintFile": "Nombres (separados por comas). Define sus valores en {{path}} en el PC del servidor y luego reinicia el servidor",
-    "envNames": "Variables de entorno adicionales",
+    "envHintFile": "Escribe solo los nombres, separados por comas. Define sus valores en {{path}} en el PC del servidor y luego reinicia el servidor.",
+    "envNames": "Variables de entorno que se pasan",
     "envPlaceholder": "p. ej. ANTHROPIC_API_KEY",
     "errors": {
-      "contextModel": "Un límite de contexto nombra un modelo que este agente ya no incluye. Vacía ese campo.",
+      "contextModel": "Un límite de la conversación nombra un modelo que este agente ya no incluye. Vacía ese campo.",
       "dashFirst": "«-» solo puede ir en primer lugar. Muévelo al principio.",
       "duplicateAgent": "{{name}} ya existe. Elige otro nombre.",
       "duplicateEnv": "{{name}} aparece más de una vez. Deja solo una.",
@@ -117,11 +118,11 @@
       "missingBase": "No se pudo obtener la versión de las opciones de inicio predeterminadas, así que las opciones de inicio editadas aún no se pueden guardar.",
       "processEnv": "alpacawork pasa {{name}} por su cuenta, así que no se puede incluir aquí.",
       "requiredValue": "{{name}} es necesario para iniciar. Indica un primer valor que no esté vacío y quita «-».",
-      "unknownVariable": "Una variable no está en ninguna fila de valores disponibles. Revisa el nombre de la clave.",
+      "unknownVariable": "Una variable no figura en «Valores para elegir en cada solicitud». Revisa el nombre de la clave.",
       "unsupportedVariable": "Una variable no se puede pasar con este adaptador o esta conversación. Revisa las opciones de inicio.",
       "withoutDuplicate": "El modelo «{{name}}» tiene una excepción repetida. Las excepciones no se pueden editar aquí. Elige «Descartar cambios» y cierra la configuración. Corrige las entradas duplicadas de without, bajo agents en config.yaml, y vuelve a abrir la configuración.",
-      "withoutModel": "El modelo «{{name}}» tiene una excepción. Devuélvelo a los valores del modelo. Si prefieres corregir el archivo, elige «Descartar cambios» y cierra la configuración. Quita su entrada de without, bajo agents en config.yaml, y vuelve a abrir la configuración. Las excepciones no se pueden editar aquí.",
-      "withoutParam": "La excepción específica del modelo para {{name}} no coincide con las filas ni con las opciones de inicio. Las excepciones no se pueden editar aquí. Elige «Descartar cambios» y cierra la configuración. Corrige without, bajo agents en config.yaml, y vuelve a abrir la configuración.",
+      "withoutModel": "El modelo «{{name}}» tiene una excepción. Vuelve a añadirlo con «Añadir un modelo». Si prefieres corregir el archivo, elige «Descartar cambios» y cierra la configuración. Quita su entrada de without, bajo agents en config.yaml, y vuelve a abrir la configuración. Las excepciones no se pueden editar aquí.",
+      "withoutParam": "La excepción específica del modelo para {{name}} no coincide con los «Valores para elegir en cada solicitud» ni con las opciones de inicio. Las excepciones no se pueden editar aquí. Elige «Descartar cambios» y cierra la configuración. Corrige without, bajo agents en config.yaml, y vuelve a abrir la configuración.",
       "yaml": "No se puede leer agents en config.yaml. Corrige el archivo y luego elige «Cargar lo más reciente»."
     },
     "executable": "Ejecutable",
@@ -143,7 +144,7 @@
     "remove": "Eliminar {{name}}",
     "removeRow": "Eliminar la fila {{key}}",
     "reset": "Restaurar predeterminados",
-    "resetDescription": "Quita las opciones de inicio editadas y usa las predeterminadas de este adaptador. Las filas de valores disponibles y los nombres de las variables de entorno adicionales se conservan.",
+    "resetDescription": "Quita las opciones de inicio editadas y usa las predeterminadas de este adaptador. Los «Valores para elegir en cada solicitud» y los nombres de las variables de entorno que hayas añadido se conservan.",
     "resetTitle": "¿Restaurar las opciones de inicio predeterminadas de {{name}}?",
     "restoreDefault": "Restaurar predeterminado",
     "restoreDefaultFor": "Restaurar el valor predeterminado de {{name}}",
@@ -154,8 +155,8 @@
     "unusedOptions": "No se usa en las opciones de inicio",
     "useAgent": "Activar {{name}}",
     "values": "Valores (separados por comas)",
-    "savedEffect": "Los cambios guardados se usan en las solicitudes posteriores.",
-    "referenceLink": "Documentación oficial de {{adapter}}"
+    "referenceLink": "Documentación oficial de {{adapter}}",
+    "launch": "Configuración de inicio"
   },
   "archive": {
     "confirm": {
@@ -273,7 +274,7 @@
       "cancel": "Cancelar",
       "create": "Crear y añadir",
       "hint": "Instrucciones de redacción",
-      "hintHelp": "Los agentes las leen cuando escriben el campo. El número de caracteres y de elementos se añade automáticamente a partir de los objetivos.",
+      "hintHelp": "Los agentes leen esta indicación al rellenar el campo.",
       "id": "ID del campo",
       "idHint": "Letras minúsculas, dígitos y _, empezando por una letra. No se puede cambiar después.",
       "idInvalid": "Usa letras minúsculas, dígitos y _, empezando por una letra.",
@@ -304,20 +305,21 @@
       "title": "Título",
       "size": "Extensión recomendada"
     },
-    "inheritDefault": "Volver a la lista estándar de la app",
-    "inheritFrom": "Volver a la lista de {{project}}",
-    "inheritsFrom": "Usa los campos de {{project}}. Si los cambias, pasan a ser propios de este proyecto.",
     "kind": {
       "list": "Texto (varios)",
       "schema": "Grupo de campos",
       "schemaList": "Grupo de campos (varios)",
       "text": "Texto"
     },
-    "own": "Campos propios de este proyecto. Los proyectos que contiene también los usan.",
     "remove": "Quitar",
     "system": "Todos los proyectos necesitan este campo, así que no se puede quitar",
     "loadError": "No se pudieron cargar los campos.",
-    "removeKeeps": "Al quitarlo, lo que ya se escribió se conserva y vuelve a mostrarse si añades el campo de nuevo."
+    "removeKeeps": "Al quitarlo, lo que ya se escribió se conserva y vuelve a mostrarse si añades el campo de nuevo.",
+    "added": "Añadidos: {{names}}",
+    "removed": "Quitados: {{names}}",
+    "reordered": "Orden cambiado",
+    "unchanged": "Mismos campos",
+    "standard": "Se usan los campos predeterminados"
   },
   "host": {
     "automationPreview": "Vista previa de automatización",
@@ -337,11 +339,11 @@
     "gpu": "GPU",
     "gpuNumbered": "GPU {{index}}",
     "heavy": "Desglose de carga",
-    "heavyNote": "La CPU es el porcentaje de todos los núcleos.",
+    "heavyNote": "El uso de CPU se calcula sobre todos los núcleos.",
     "line": "línea discontinua: {{value}}",
     "loadError": "No se pudo cargar el estado de este equipo.",
     "memory": "Memoria",
-    "minutesGone": "Los datos minuto a minuto se conservan 7 días.",
+    "minutesGone": "El gráfico de ese momento ya no está disponible.",
     "noDiskChart": "No se registra ningún gráfico del disco.",
     "noEpisodes": "Aún no hay ninguno.",
     "noEpisodesHint": "Los períodos de mucha carga se guardan aquí junto con los agentes en curso en ese momento.",
@@ -359,7 +361,7 @@
     "today": "Hoy",
     "unsupported": "Este equipo ({{platform}}) aún no se puede medir.",
     "unsupportedHint": "Compatible con Linux, macOS y Windows.",
-    "updated": "Se actualiza cada 10 segundos · {{time}}",
+    "updated": "Datos de las {{time}}",
     "vram": "VRAM",
     "whole": "los {{minutes}} min completos",
     "worker": "miembro",
@@ -379,12 +381,12 @@
     "creating": "Creando…",
     "cwd": "Carpeta de trabajo",
     "description": "Agrupa tareas, un objetivo y agentes.",
-    "fieldsNote": "Lo que las IA escriben en cada tarea y pasan a las IA que trabajan en ella. Elige qué campos escriben y en qué orden.",
+    "fieldsNote": "Lo que las IA escriben en cada tarea y pasan a las IA que trabajan en ella. Elige qué campos escriben y en qué orden. Los proyectos que contiene también los usan.",
     "gone": "Este proyecto ya no está en la lista.",
     "inherited": "Políticas y resúmenes heredados (si se contradicen, prevalece la política más cercana a este proyecto)",
-    "locationInherits": "Si se deja vacía, los agentes usan {{path}} del proyecto superior.",
+    "locationInherits": "La carpeta donde los agentes empiezan a trabajar. Si se deja vacía, empiezan en {{path}}, del proyecto superior.",
     "locationNotSaved": "La carpeta de trabajo no se guardó. Los demás campos sí.",
-    "locationRoot": "Si se deja vacía, los agentes usan la carpeta de registros de alpacawork.",
+    "locationRoot": "La carpeta donde los agentes empiezan a trabajar. Si se deja vacía, empiezan en la carpeta de registros de alpacawork.",
     "name": "Nombre",
     "named": "{{title}} {{id}}",
     "namePlaceholder": "p. ej. Reescritura de la app móvil",
@@ -405,12 +407,12 @@
     "settingsTitle": "Configuración del proyecto",
     "summary": "Resumen",
     "summaryEmpty": "Si queda vacío, el coordinador lo escribe con la próxima solicitud",
-    "summaryHint": "Una frase sobre de qué trata este proyecto. La leen los agentes.",
+    "summaryHint": "La IA usa este texto para decidir a qué proyecto pertenece una tarea.",
     "title": "Nuevo proyecto",
     "inheritedError": "No se pudo cargar «{{title}}».",
     "tabs": {
       "basic": "Básico",
-      "models": "Modelos",
+      "models": "Asignación de modelos",
       "notifications": "Notificaciones",
       "behavior": "Comportamiento"
     },
@@ -419,7 +421,8 @@
       "fixHere": "Corrige «{{name}}» para poder guardar"
     },
     "within": "En {{title}}",
-    "parentHint": "Pide al coordinador que lo mueva.",
+    "parentHint": "El proyecto que contiene a este. Su política y sus ajustes también se aplican aquí.",
+    "parentTop": "Primer nivel (sin proyecto superior)",
     "saved": "Se guardó el proyecto"
   },
   "push": {
@@ -456,101 +459,72 @@
   },
   "settings": {
     "ask": {
-      "label": "Ejemplos",
+      "label": "Ejemplos de cambios para pedir a la IA",
       "placeholder": "Consulta la configuración o pide cambios aquí cuando quieras",
+      "thisProject": "este proyecto",
+      "general": {
+        "parallel": "Cambia a 20 el máximo de agentes simultáneos",
+        "runMinutes": "Limita cada ejecución a 60 minutos",
+        "theme": "Cambia el tema a oscuro"
+      },
       "ai": {
-        "setup": {
-          "label": "Consultar combinación de IA",
-          "words": "Hago sobre todo diseño e implementación de código. Sugiere una combinación de IA coordinadora y de tareas entre las disponibles, explica el motivo y cómo afecta el cambio a todos los que usan este servidor."
-        },
-        "fallback": {
-          "label": "IA alternativa",
-          "words": "Por si la IA predeterminada alcanza su límite de uso, sugiere opciones alternativas disponibles y su orden. Aplica el cambio cuando lo confirme."
-        },
-        "specialist": {
-          "label": "Añadir agente dedicado",
-          "words": "Quiero añadir un agente para investigaciones rápidas. Sugiere modelos disponibles, para qué conviene cada uno y cómo afecta al orden actual de las IA."
-        }
+        "add": "Configura Codex para que también pueda usarlo",
+        "signIn": "Comprueba que cada agente tenga la sesión iniciada",
+        "models": "Permíteme elegir los modelos recién publicados"
+      },
+      "models": {
+        "coordinator": "Cambia el modelo del coordinador a Opus",
+        "research": "Usa Sonnet para la investigación",
+        "fallback": "Cambia a Codex al alcanzar el límite de uso"
       },
       "snippets": {
-        "review": {
-          "label": "Plantilla de revisión",
-          "words": "Crea el fragmento `review` para pedir revisiones, con campos para el objetivo y el foco, pidiendo ubicación, impacto y propuesta de corrección. Si ya existe esa clave, muéstrame las diferencias antes de guardar."
-        },
-        "preface": {
-          "label": "Introducción habitual",
-          "words": "Haz que pueda llamar con `pre` la introducción que escribo cada vez"
-        },
-        "past": {
-          "label": "De lo que suelo enviar",
-          "words": "Mira las instrucciones que envío a menudo y propón fragmentos. Registra solo los que yo elija"
-        }
+        "register": "Revisa las solicitudes de las tareas recientes y guarda como fragmentos lo que suelo enviar",
+        "sort": "Organiza los fragmentos por categorías",
+        "unused": "Elimina los fragmentos que no uso"
+      },
+      "checks": {
+        "fixes": "Busca todo lo que a menudo hubo que corregir en tareas anteriores y añádelo a las comprobaciones con un nivel de detalle adecuado",
+        "merge": "Fusiona o elimina las comprobaciones que se solapan",
+        "script": "Crea un script que detecte enlaces rotos y añade una comprobación que lo ejecute"
+      },
+      "policy": {
+        "project": "Revisa el contenido de este proyecto y reúne lo importante en la política: objetivos, reglas, prohibiciones, skills clave, etc.",
+        "history": "Revisa el historial de trabajo y añade a la política lo que suelo pedirte",
+        "tidy": "Ordena lo repetido o contradictorio de la política"
+      },
+      "projects": {
+        "model": "Usa Sonnet para la investigación en «Blog»",
+        "folder": "Cambia la carpeta de trabajo de «Blog» a ~/blog",
+        "notify": "Solo en «Blog», avísame también cuando se complete una tarea"
       },
       "notifications": {
-        "actionOnly": {
-          "label": "Solo si requiere acción",
-          "words": "Configura las notificaciones para avisarme solo cuando una tarea haga una pregunta, quede pendiente de revisión o necesite mi respuesta."
-        },
-        "quiet": {
-          "label": "Silenciar por la noche",
-          "words": "Pausa las notificaciones cada noche de 22:00 a 08:00 en mi hora local y dime qué avisos llegan por la mañana."
-        },
-        "mobile": {
-          "label": "Avisos en el móvil",
-          "words": "Las notificaciones llegan al ordenador pero no al móvil. Revisa los dispositivos registrados y dime paso a paso qué hacer en el móvil."
-        }
+        "night": "Silencia las notificaciones de 22:00 a 8:00",
+        "load": "Deja de avisarme cuando este equipo tenga mucha carga",
+        "done": "Avísame también cuando se complete una tarea"
       },
-      "general": {
-        "timeout": {
-          "label": "Revisar límite de tiempo",
-          "words": "Las investigaciones largas a veces se cortan por tiempo. Revisa las ejecuciones detenidas y el límite actual, y sugiere uno adecuado para trabajo normal e investigaciones largas."
-        }
+      "apps": {
+        "connect": "Configura Tailscale y alpacawork para que pueda abrirlo desde el teléfono",
+        "trouble": "Averigua por qué no se abre en el teléfono"
       },
       "host": {
-        "load": {
-          "label": "Carga y concurrencia",
-          "words": "El equipo va lento cuando corren varias tareas a la vez. Revisa el historial de carga y las ejecuciones de ese horario, y dime si conviene bajar la concurrencia o revisar otra cosa antes."
-        }
+        "slow": "Averigua por qué va lento este equipo",
+        "lower": "Baja a 4 el máximo de agentes simultáneos",
+        "running": "Dime qué agentes están en ejecución"
+      },
+      "update": {
+        "news": "Dime qué ha cambiado en la última versión",
+        "pause": "Pausa el trabajo para poder actualizar"
       },
       "project": {
         "placeholder": "Pide cambios · {{project}}",
-        "policy": {
-          "label": "Borrador de política",
-          "words": "Revisa el objetivo y la política actual de «{{project}}» ({{id}}), pregúntame lo que falte y redacta un borrador sobre cómo trabajar y qué acciones requieren confirmación."
-        },
-        "field": {
-          "label": "Añadir un campo",
-          "words": "Quiero añadir un campo a las tareas de «{{project}}» ({{id}}) solo para cuando haya fecha límite. Revisa los campos actuales y propón nombre, guía y posición."
-        },
-        "summary": {
-          "label": "Mejorar nombre y resumen",
-          "words": "Mira las tareas recientes de «{{project}}» ({{id}}) y propón un nombre y un resumen de una frase para que alguien nuevo entienda enseguida qué se trata aquí."
-        }
+        "policy": "Redacta un borrador de política para {{project}}",
+        "notifications": "En {{project}}, avísame solo de las preguntas",
+        "summary": "Reescribe con claridad el resumen de {{project}}"
       },
       "create": {
         "placeholder": "Describe el proyecto a crear",
-        "fromGoal": {
-          "label": "Crear desde el objetivo",
-          "words": "Quiero un proyecto para planificar, registrar y revisar entrevistas a clientes. Comprueba si se solapa con proyectos existentes y propón nombre, resumen y ubicación."
-        },
-        "child": {
-          "label": "Crear subproyecto",
-          "words": "Crea «Investigación de usuarios» dentro de «Desarrollo de producto», heredando su carpeta de trabajo, y añade las tareas iniciales «Elegir participantes» y «Preparar guion». Pregunta antes si hay varios padres con ese nombre."
-        }
-      },
-      "checks": {
-        "links": {
-          "label": "Enlaces rotos",
-          "words": "Registra «Sin enlaces rotos (todos los enlaces abren y muestran su página)» como comprobación de este proyecto"
-        },
-        "screens": {
-          "label": "Revisar pantallas",
-          "words": "Registra una comprobación: al cambiar una pantalla, nada se descuadra en el ancho de un ordenador ni en el de un teléfono"
-        },
-        "recent": {
-          "label": "De correcciones recientes",
-          "words": "Revisa lo que te pedí corregir en las tareas recientes y propón comprobaciones. Registra solo las que yo elija"
-        }
+        "blog": "Crea un proyecto para gestionar artículos de blog",
+        "child": "Crea «Estudio de usuarios» dentro de «Desarrollo de producto»"
       }
     },
     "desktopConnection": {
@@ -577,7 +551,6 @@
       "manualTitle": "Configurarlo por tu cuenta",
       "notifyBody": "Abre alpacawork desde el icono de la pantalla de inicio, pulsa <ui>{{subscribe}}</ui> en <ui>{{settings}}</ui> → <ui>{{notifications}}</ui> y permite las notificaciones.",
       "notifyTitle": "Activa las notificaciones en el teléfono",
-      "phoneLead": "Abre en tu teléfono el alpacawork que se ejecuta en tu PC, también cuando estés fuera.",
       "phoneTitle": "Usar desde tu teléfono",
       "qrLabel": "Código QR para abrir esta app en tu teléfono",
       "readError": "No se pudo comprobar la URL configurada.",
@@ -595,15 +568,15 @@
       "display": "Visualización",
       "guide": "Guías",
       "data": "Datos",
-      "server": "Este servidor",
+      "other": "Otros",
       "behavior": "Comportamiento",
-      "behaviorNote": "Los cambios se guardan automáticamente y pasan a ser el valor predeterminado de todos los proyectos. Cada proyecto puede cambiarlos en su configuración → Comportamiento."
+      "behaviorNote": "Valores predeterminados para todos los proyectos. Cada proyecto puede cambiarlos en su configuración → Comportamiento."
     },
     "global": {
       "readError": "No se pudo cargar la configuración del proyecto."
     },
     "leave": {
-      "description": "Si sales ahora, perderás los cambios sin guardar.",
+      "description": "Si continúas, perderás los cambios sin guardar de la configuración.",
       "keepEditing": "Seguir editando",
       "title": "¿Descartar los cambios sin guardar?"
     },
@@ -612,9 +585,9 @@
       "awayAfter": "Tiempo de inactividad para ausente",
       "awayAfterHelp": "Las notificaciones solo se envían mientras estás ausente.",
       "guide": "Cómo usarlo",
-      "guideHelp": "Empieza el tutorial o prueba cada función.",
+      "guideHelp": "Lee cómo se usa cada función y pruébala.",
       "guideShow": "Abrir",
-      "howItWorks": "Cómo usarlo en el menú",
+      "howItWorks": "Mostrar «Cómo usarlo» en el menú",
       "howItWorksHelp": "Muestra «Cómo usarlo» en el menú que se abre desde el nombre del proyecto. Solo se aplica a este navegador.",
       "checkHint": "Al comprobar, se guardará el cambio si hace falta.",
       "issue": {
@@ -648,7 +621,6 @@
       "pushHost": "Cuando este equipo tiene mucha carga",
       "pushQuestion": "Cuando una tarea te hace una pregunta",
       "pushReview": "Cuando una tarea queda por revisar",
-      "pushScope": "Las opciones y los horarios de las notificaciones se guardan automáticamente y se aplican a todos los dispositivos registrados.",
       "pushStopped": "Cuando una tarea se detiene",
       "pushTiming": "Cuándo enviarlas",
       "quiet": "Horas de silencio diarias",
@@ -680,12 +652,10 @@
       "saved": "Se guardó la política"
     },
     "scope": {
-      "server": "Los cambios de idioma de la interfaz, zona horaria o tema se guardan automáticamente y se aplican a todos los usuarios de este servidor."
+      "server": "Se aplica a todos los usuarios de este servidor."
     },
     "server": {
       "advanced": "Opciones avanzadas",
-      "advancedNote": "Configuración avanzada del servidor. Los cambios se aplican al guardar.",
-      "aiNote": "Al guardar, los cambios de IA se aplican a todos los usuarios de este servidor.",
       "attachmentHint": "{{min}}–{{max}} · predeterminado {{value}} · se aplica al siguiente archivo adjunto",
       "checkSave": "Comprobar el guardado",
       "commandSecondsUnavailable": "Los límites de tiempo por comando no están disponibles en este servidor",
@@ -717,12 +687,11 @@
         "context_compaction_percent": "Umbral de compactación de conversaciones (%)",
         "context_compaction_tokens": "Umbral de compactación de conversaciones (tokens)",
         "coordinator_attachment_days": "Conservación de archivos del coordinador (días)",
-        "coordinator_command_seconds": "Límite de comando de la IA coordinadora (segundos)",
-        "coordinator_run_minutes": "Límite de ejecución de la IA coordinadora (minutos)",
+        "coordinator_command_seconds": "Límite de comando del coordinador (segundos)",
+        "coordinator_run_minutes": "Límite de ejecución del coordinador (minutos)",
         "depth": "Profundidad máxima de solicitudes",
         "parallel": "Máximo de ejecuciones simultáneas"
       },
-      "limits": "Límites de ejecución",
       "problem": {
         "minimum": "Usa un número entero igual o mayor que {{value}}",
         "range": "Usa un número entero entre {{min}} y {{max}}"
@@ -741,21 +710,20 @@
       "version": "Versión",
       "saved": "Se guardó la configuración de agentes y límites",
       "aiSaved": "Se guardó la configuración de agentes",
-      "advancedSaved": "Se guardó la configuración de límites"
+      "limitGroup": {
+        "requests": "Ejecuciones y solicitudes",
+        "coordinator": "Coordinador",
+        "compaction": "Compactación de conversaciones",
+        "attachments": "Archivos adjuntos"
+      },
+      "limitsSaved": "Se guardó la configuración de límites"
     },
     "skills": {
       "bulk": {
-        "allFailed_one": "No se pudo actualizar 1 skill",
-        "allFailed_many": "No se pudieron actualizar {{count}} skills",
-        "allFailed_other": "No se pudieron actualizar {{count}} skills",
-        "partialFailed": "Actualización incompleta: {{done}} al día, {{failed}} sin actualizar",
-        "retryFailed_one": "Reintentar 1 skill fallida",
-        "retryFailed_many": "Reintentar {{count}} skills fallidas",
-        "retryFailed_other": "Reintentar {{count}} skills fallidas",
-        "updated_one": "Se actualizó 1 skill",
-        "updated_many": "Se actualizaron {{count}} skills",
-        "updated_other": "Se actualizaron {{count}} skills",
-        "updating": "Actualizando skills ({{done}} / {{total}} completadas)"
+        "retryFailed_one": "Reintentar (1)",
+        "retryFailed_many": "Reintentar ({{count}})",
+        "retryFailed_other": "Reintentar ({{count}})",
+        "updating": "Actualizando {{done}} / {{total}}"
       },
       "retry": "Reintentar",
       "updateAll": "Actualizar todo",
@@ -767,6 +735,7 @@
       },
       "upToDate": "Al día",
       "versions": {
+        "bundled": "Versión incluida",
         "checking": "Buscando la última…",
         "incomplete": "Actualización incompleta",
         "installed": "Instalada: {{version}}",
@@ -775,57 +744,62 @@
       },
       "waiting": "En espera",
       "loadError": "No se pudieron cargar las skills recomendadas.",
-      "groups": {
-        "update": "Actualizaciones disponibles",
-        "install": "Sin instalar",
-        "installed": "Instaladas"
+      "sections": {
+        "own": {
+          "title": "Skills de alpacawork"
+        },
+        "thirdParty": {
+          "title": "Skills de terceros"
+        }
       },
       "details": {
         "open": "Mostrar los detalles de {{name}}",
         "close": "Ocultar los detalles de {{name}}",
         "source": "Origen",
         "version": "Versión",
-        "tool": "Herramienta adicional",
-        "update": "Actualización",
         "remove": "Cómo quitarla"
       },
       "press": {
         "install": {
           "label": "Instalar",
           "running": "Instalando",
-          "finished": "Se instaló «{{name}}»",
+          "finished": "Instalación completada: {{names}}",
           "failed": "No se pudo instalar. {{reason}}",
-          "notStarted": "No se pudo iniciar la instalación."
+          "notStarted": "No se pudo iniciar la instalación.",
+          "failedFor": "No se pudo instalar {{names}}"
         },
         "connect": {
           "label": "Volver a conectar",
-          "running": "Conectando",
-          "finished": "«{{name}}» vuelve a estar conectada a Claude Code",
+          "running": "Volviendo a conectar",
+          "finished": "Reconexión a Claude Code completada: {{names}}",
           "failed": "No se pudo volver a conectar a Claude Code. {{reason}}",
-          "notStarted": "No se pudo iniciar la conexión."
+          "notStarted": "No se pudo iniciar la reconexión.",
+          "failedFor": "No se pudo volver a conectar {{names}} a Claude Code"
         },
         "update": {
           "label": "Actualizar",
           "running": "Actualizando",
-          "finished": "Se actualizó «{{name}}»",
+          "finished": "Actualización completada: {{names}}",
           "failed": "No se pudo actualizar. {{reason}}",
-          "notStarted": "No se pudo iniciar la actualización."
+          "notStarted": "No se pudo iniciar la actualización.",
+          "failedFor": "No se pudo actualizar {{names}}"
         },
         "takeOver": {
-          "label": "Incluir en las actualizaciones",
-          "running": "Incluyendo en las actualizaciones",
-          "finished": "«{{name}}» se actualizará con alpacawork",
-          "failed": "No se pudo incluir en las actualizaciones. {{reason}}",
-          "notStarted": "No se pudo empezar a incluirla en las actualizaciones."
+          "label": "Usar la versión incluida",
+          "running": "Sustituyendo",
+          "finished": "Sustitución por la versión incluida completada: {{names}}",
+          "failed": "No se pudo sustituir por la versión incluida. {{reason}}",
+          "notStarted": "No se pudo empezar la sustitución.",
+          "failedFor": "No se pudo sustituir {{names}} por la versión incluida"
         }
       },
       "standing": {
-        "conflict": "Hay otro elemento con el mismo nombre en la carpeta de skills de Claude Code (~/.claude/skills). Muévelo a otro lugar y vuelve a abrir esta pantalla.",
+        "conflict": "Hay otro elemento con el mismo nombre en la carpeta de skills de Claude Code (~/.claude/skills). Muévelo a otro lugar.",
         "unlinked": "No conectada a Claude Code",
         "unread": "No se pudo comprobar la última",
-        "undated": "No consta cuándo se instaló",
+        "undated": "No se sabe si está al día",
         "apart": "No se actualiza con alpacawork",
-        "withApp": "Se actualiza con alpacawork"
+        "differs": "Distinta de la versión incluida"
       },
       "remove": {
         "notAlone": "Una vez instalada, esta skill no se puede quitar por separado.",
@@ -835,10 +809,10 @@
       "replace": {
         "cancel": "Cancelar",
         "takeOver": {
-          "title": "¿Incluir «{{name}}» en las actualizaciones?",
-          "body": "Al actualizar alpacawork, esta skill también se actualizará. Una vez incluida, no se puede quitar por separado.",
+          "title": "¿Sustituir «{{name}}» por la versión incluida?",
+          "body": "Al actualizar alpacawork, esta skill también se actualizará. Una vez sustituida, no se puede quitar por separado.",
           "replaces": "El contenido de <folder>{{folder}}</folder> se sustituye por la versión que viene con alpacawork. Los cambios que hayas hecho ahí se pierden.",
-          "confirm": "Sustituir e incluir"
+          "confirm": "Sustituir"
         },
         "update": {
           "title": "¿Actualizar «{{name}}»?",
@@ -847,8 +821,8 @@
           "confirm": "Sustituir y actualizar"
         }
       },
-      "lead": "Skills recomendadas para usar con alpacawork. Al instalar una, cambia cómo trabaja la IA y lo que puede hacer.",
-      "busy": "Disponible cuando termine la skill en curso"
+      "busy": "Disponible cuando termine la skill en curso",
+      "recheck": "Volver a comprobar"
     },
     "snippets": {
       "add": "Añadir un fragmento",
@@ -863,7 +837,6 @@
       "key": "Clave",
       "keyHint": "Lo que escribes después de {{mark}} en el cuadro de texto. Sin clave, se llama por el comienzo del texto",
       "keyInvalid": "Una clave no lleva espacios ni ;",
-      "lead": "Guarda las instrucciones que usas a menudo y llámalas escribiendo después de {{mark}} en el cuadro de texto.",
       "noMatches": "No hay fragmentos que coincidan",
       "search": "Buscar claves, textos y categorías",
       "searchPlaceholder": "Buscar claves o textos",
@@ -886,7 +859,7 @@
       "saved": "Guardado"
     },
     "tabs": {
-      "ai": "IA",
+      "ai": "Agentes",
       "apps": "Teléfono",
       "fields": "Contexto",
       "general": "General",
@@ -897,7 +870,7 @@
       "skills": "Skills recomendadas",
       "snippets": "Fragmentos",
       "update": "Actualización",
-      "models": "Modelos",
+      "models": "Asignación de modelos",
       "checks": "Comprobaciones"
     },
     "title": "Configuración",
@@ -905,14 +878,13 @@
     "scoped": {
       "on": "Activado",
       "off": "Desactivado",
-      "own": "Definir en este proyecto",
       "automation": "Automatizaciones",
       "runs": "Ejecución de tareas",
       "readFailed": "No se pudo cargar esta configuración",
       "notSaved": "{{problem}} (no se ha guardado)",
       "changedElsewhere": "El valor guardado cambió a «{{value}}» mientras editabas",
       "limit": {
-        "run_minutes": "Límite de tiempo por ejecución de la IA de una tarea (minutos)",
+        "run_minutes": "Límite de tiempo por ejecución del agente de una tarea (minutos)",
         "automatic_per_placement": "Máximo de solicitudes automáticas a un agente en una tarea"
       },
       "hint": {
@@ -942,7 +914,6 @@
       }
     },
     "checks": {
-      "lead": "La IA verifica las condiciones registradas antes de terminar también las próximas tareas.",
       "example": "Ejemplo",
       "condition": "Condición",
       "pass": "Criterio de aprobación",
@@ -951,6 +922,32 @@
       "exampleNote": "Abrí los 12 enlaces y todos mostraron su página.",
       "fromConversations": "Buscar en conversaciones anteriores",
       "try": "Probar"
+    },
+    "leads": {
+      "general": "Configura lo que se aplica a todo alpacawork: el idioma y el tema, los límites de tiempo y de número de agentes en ejecución, el envío de datos de uso y más.",
+      "ai": "Configura los agentes que utiliza alpacawork y sus modelos. Los modelos que actives aquí se pueden asignar a cada tipo de trabajo en <models>{{models}}</models>. También puedes indicar uno directamente en una solicitud.",
+      "models": "Elige el modelo del coordinador y el de cada tipo de trabajo, como la implementación o la investigación. Puedes elegir entre los modelos activados en <ai>{{ai}}</ai>. Para usar otros en un proyecto, abre su configuración desde <projects>{{projects}}</projects>.",
+      "skills": "Instala y actualiza skills que mejoran la forma de trabajar de los agentes o amplían lo que pueden hacer. Los agentes usan las skills instaladas cuando el trabajo lo requiere.",
+      "snippets": "Guarda las instrucciones que usas a menudo. Para insertar una, escribe {{mark}} en el cuadro de texto y sigue escribiendo.",
+      "checks": "Registra las condiciones que los agentes verifican antes de terminar un trabajo. Las comprobaciones se usan en las tareas a las que corresponden, y los agentes corrigen lo que no las cumple antes de informar.",
+      "policy": "Escribe cómo deben trabajar los agentes y qué no deben hacer. Puedes escribir una política común a todos los proyectos y otra para cada proyecto.",
+      "projects": "Elige un proyecto para configurar su nombre, carpeta de trabajo, política, asignación de modelos, notificaciones y más.",
+      "notifications": "Configura las notificaciones en tu PC o teléfono sobre tareas terminadas, preguntas y más. Registra los dispositivos que las reciben y elige qué se notifica y en qué horario. Estas opciones son comunes a todos los dispositivos registrados.",
+      "apps": "Abre desde tu teléfono el alpacawork que se ejecuta en tu PC. Sigue los pasos de abajo para revisar tareas, enviar solicitudes y recibir notificaciones también cuando estés fuera.",
+      "host": "Consulta la carga del PC donde se ejecuta alpacawork y los agentes en curso. Si la carga es alta, reduce «{{parallel}}» en «{{advanced}}», dentro de <general>{{general}}</general>, para que trabajen menos agentes a la vez.",
+      "update": "Actualiza alpacawork y las skills que incluye a una nueva versión. También puedes consultar la versión actual."
+    },
+    "origin": {
+      "own": "Propio",
+      "global": "Global: {{value}}",
+      "globalSame": "Igual que el global",
+      "source": "«{{source}}»: {{value}}",
+      "sourceSame": "Igual que «{{source}}»",
+      "inherited": "Valor de {{project}}",
+      "reset": "Restablecer",
+      "resetNamed": "Restablecer «{{name}}» a su valor heredado",
+      "willReset": "Se restablecerá al guardar",
+      "undo": "Deshacer"
     }
   },
   "telemetry": {
@@ -1019,7 +1016,7 @@
     "hintAsk": "Aún sin elegir. No se envía nada hasta que elijas.",
     "hintOn": "Envía datos de uso como la versión, el sistema operativo y el número aproximado de tareas. Nunca se envían tus conversaciones, los títulos ni el contenido de las tareas, ni tus archivos.",
     "hintReask": "En pausa porque cambió la forma de enviar los datos de uso. Actívalo para enviarlos de la nueva forma.",
-    "historyNote": "Todo lo que este PC enviará y ha enviado. Siempre se guarda aquí una copia primero, y solo se envía esa copia.",
+    "historyNote": "Todo lo que este PC enviará y ha enviado.",
     "historyTitle": "Datos enviados",
     "idLabel": "ID de este PC",
     "label": "Enviar datos de uso para ayudar a mejorar alpacawork",
@@ -1138,10 +1135,9 @@
     "page": {
       "app": "alpacawork (la app)",
       "appSkill": "La skill para usar alpacawork",
-      "handEdits": "Si editaste manualmente alguna de estas skills, la nueva versión reemplaza tus cambios.",
-      "state": "Estado actual",
+      "otherSkills": "Actualiza las demás skills recomendadas en Configuración, en «Skills recomendadas».",
       "targets": "Elementos a actualizar",
-      "targetsNote": "alpacawork y las skills de esta lista se actualizan juntos a la nueva versión. Actualiza las demás skills recomendadas en Configuración, en «Skills recomendadas»."
+      "targetsSummary": "alpacawork y sus skills. Se sobrescriben los cambios manuales en las skills."
     },
     "pauseInstruction": "Voy a actualizar alpacawork a {{version}}. Pon en pausa las tareas con agentes en ejecución e indica a esos agentes que se detengan en un punto seguro. Detén a los agentes que no puedan recibir instrucciones mientras se ejecutan.",
     "reload": "Recargar",
@@ -1171,21 +1167,20 @@
   },
   "models": {
     "global": "Global",
-    "default": "Predeterminado",
-    "defaultHint": "Se usa cuando un trabajo no tiene un orden propio o ninguno de sus candidatos está disponible.",
+    "default": "Predeterminado de responsables y miembros",
+    "defaultHint": "Son los modelos predeterminados de responsables y miembros.",
     "coordinatorHint": "Recibe solicitudes desde el cuadro de texto, atiende consultas y reparte el trabajo.",
-    "works": "Reglas de modelos",
-    "name": "Nombre de la fila",
+    "works": "Modelos por tipo de trabajo",
+    "name": "Nombre del trabajo",
     "editOrder": "Editar «{{name}}»",
-    "add": "Añadir fila",
+    "add": "Añadir trabajo",
     "confirmAdd": "Añadir",
     "description": "Cuándo usarlo",
     "guide": "unos 100 caracteres",
     "folder": "Categoría",
     "checkCategory": "Categoría de comprobaciones",
     "check": "Comprobación",
-    "addTarget": "Usar otra IA para una comprobación",
-    "local": "Personalizado",
+    "addTarget": "Usar otro modelo para una comprobación",
     "inherit": "Como en «{{name}}»",
     "inheritScope": "Como en {{name}}",
     "inheritGlobal": "Como en la configuración global",
@@ -1193,146 +1188,118 @@
     "quotedName": "«{{name}}»",
     "override": "Definir un orden propio",
     "cleared": "Orden propio quitado",
-    "order": "Orden de prioridad de las IA",
-    "fixed": "Sin otras IA",
-    "disabled": "Las IA desactivadas ({{names}}) permanecen en este orden.",
-    "unavailable": "No hay IA disponible",
+    "order": "Modelos que se usan",
+    "fixed": "Si ninguno está disponible, se detiene y te avisa",
+    "disabled": "Los agentes desactivados ({{names}}) permanecen en esta lista.",
+    "unavailable": "No hay ningún modelo disponible",
     "draft": "Sin guardar",
-    "advanced": "Configuración avanzada",
-    "mode": "Duración",
-    "normal": "Sin fecha de fin",
-    "temporary": "Hasta una fecha",
-    "trial": "Prueba",
+    "mode": "Periodo de uso",
+    "normal": "Siempre",
+    "temporary": "Hasta una fecha y hora",
+    "trial": "En prueba",
     "until": "Finaliza",
-    "reviewer": "Revisor de la prueba",
-    "prefer": "Dar prioridad a este orden sobre las siguientes políticas de proyecto",
-    "exclude": "IA que no se usan",
-    "history": "Historial de cambios",
-    "restore": "Volver a esta versión",
+    "reviewer": "Modelo que revisa la prueba",
+    "prefer": "Este ajuste tiene prioridad sobre las políticas de los proyectos que elijas.",
     "restoring": "Se volverá a v{{version}}. Guarda para aplicar el cambio.",
     "restoringEndless": "Se volverá a v{{version}} sin su fecha de fin. Guarda para aplicar el cambio.",
-    "restorePending": "Se aplica al guardar",
-    "restoreBlocked": "Guarda o descarta los cambios para volver a una versión anterior.",
-    "current": "Actual",
-    "user": "Usuario",
-    "approved": "Aprobado",
-    "automatic": "Automático",
-    "separateReasons": "Indicar un motivo por fila",
+    "separateReasons": "Indicar un motivo por trabajo",
     "reason": "Motivo del cambio",
     "retry": "Volver a cargar la configuración",
     "saveBlocked": "No se pudo iniciar el guardado. Comprueba el resultado del guardado anterior o el almacenamiento del navegador e inténtalo de nuevo.",
-    "duplicateName": "Ya hay una fila con este nombre en el mismo nivel. Escribe otro nombre.",
-    "invalidParent": "La fila superior no está disponible. Si se eliminó, restáurala primero.",
-    "changedParent": "Esta versión tenía otra fila superior. Elige una versión con la fila superior actual.",
-    "workUnavailable": "La fila «{{work}}» no está disponible. Restáurala antes de guardar su orden de modelos.",
-    "workInUse": "No se puede eliminar la fila «{{work}}». Cambia o quita los siguientes usos antes de guardar.",
-    "workInUseChildren": "Filas subordinadas: {{names}}",
-    "workInUseChecks": "Órdenes de modelos de comprobaciones: {{names}}",
+    "duplicateName": "Ya hay un trabajo con este nombre en el mismo nivel. Escribe otro nombre.",
+    "invalidParent": "El trabajo del nivel superior no está disponible. Si se eliminó, primero restáuralo desde «Trabajos eliminados», en el menú «…» de «Modelos por tipo de trabajo».",
+    "changedParent": "En esta versión, el trabajo estaba dentro de otro. Elige una versión que esté dentro del mismo trabajo que ahora.",
+    "workUnavailable": "«{{work}}» se ha eliminado. Primero, restáuralo desde «Trabajos eliminados», en el menú «…» de «Modelos por tipo de trabajo».",
+    "workInUse": "No se puede eliminar «{{work}}». Primero cambia o quita los siguientes usos.",
+    "workInUseChildren": "Trabajos dentro: {{names}}",
+    "workInUseChecks": "Modelos de las comprobaciones: {{names}}",
     "workInUseOverrides": "Proyectos con configuración propia: {{names}}",
     "workInUseTasks": "Tareas con una IA asignada: {{names}}",
-    "noLaunchCandidates": "No hay ninguna IA disponible para {{place}}. Revisa el orden de prioridad, «Si ninguna está disponible» y las IA que no se usan (incluido Predeterminado si se usa después).",
+    "unavailableModels": "Incluye modelos que ahora no están disponibles: {{names}}. Haz que estén disponibles en «Agentes», en la configuración, y vuelve a intentarlo.",
+    "noLaunchCandidates": "No hay ningún modelo disponible para {{place}}. Revisa «Modelos que se usan» y «Si ninguno está disponible». Si después se usa el predeterminado, revisa también sus modelos.",
     "issueAt": "No se pudo guardar {{place}}. {{message}}",
     "kept": "Se han conservado los cambios.",
-    "reloadRow": "Descartar solo los cambios de la fila en conflicto y recargarla",
+    "reloadRow": "Descartar solo los cambios del trabajo en conflicto y recargarlo",
     "expiryError": "Elige una fecha y hora futuras.",
-    "reviewerError": "Elige un revisor activado.",
+    "reviewerError": "Elige un modelo activado para la revisión.",
     "rowError": "Añade una opción válida o quita el orden.",
-    "nameError": "Escribe un nombre para la fila.",
+    "nameError": "Escribe un nombre para el trabajo.",
     "formatError": "Comprueba el formato y los valores.",
-    "coordinator": "IA coordinadora",
+    "coordinator": "Coordinador",
     "expired": "El plazo venció. Vuelve a aplicarse la configuración normal.",
     "missingTarget": "Comprueba este elemento en la lista de comprobaciones.",
     "replacing": "Al guardar, se sustituirá la configuración temporal o de prueba activa.",
-    "filter": "Nombre o uso",
-    "noMatch": "No hay filas que coincidan.",
-    "addChild": "Añadir fila dentro",
+    "filter": "Filtrar trabajos",
+    "noMatch": "No hay trabajos que coincidan.",
+    "addChild": "Añadir trabajo dentro",
     "cancel": "Cancelar",
     "fold": "Contraer «{{name}}» ({{children}})",
     "unfold": "Expandir «{{name}}» ({{children}})",
-    "childCount_one": "{{count}} fila dentro",
-    "childCount_other": "{{count}} filas dentro",
-    "childCount_many": "{{count}} filas dentro",
-    "childRows": "Filas dentro",
+    "childCount_one": "{{count}} dentro",
+    "childCount_other": "{{count}} dentro",
+    "childCount_many": "{{count}} dentro",
+    "childRows": "Trabajos dentro",
     "loadError": "No se pudo cargar la configuración de modelos.",
-    "deleted": "Filas eliminadas",
-    "noDeleted": "No hay filas eliminadas.",
-    "deletedLoadError": "No se pudieron cargar las filas eliminadas.",
-    "rowId": "ID de fila {{id}}",
+    "deleted": "Trabajos eliminados",
+    "noDeleted": "No hay trabajos eliminados.",
+    "deletedLoadError": "No se pudieron cargar los trabajos eliminados.",
     "undoDelete": "Deshacer",
     "actions": "Más acciones",
     "deleteNamed": "Eliminar «{{name}}»",
     "clearNamed": "Quitar el orden propio de «{{name}}»",
     "willDelete": "Se eliminará al guardar",
     "willClear": "El orden propio se quitará al guardar",
-    "alsoClears": "Al guardar, también se quitará la configuración propia de las filas eliminadas en {{names}}.",
+    "alsoClears": "Al guardar, también se quitará la configuración propia de los trabajos eliminados en {{names}}.",
     "resetRecommended": "Restaurar los valores recomendados",
     "resetProject": "Usar la configuración global",
     "resetDraft": "Se ha puesto la configuración recomendada. Guarda para aplicar el cambio.",
     "projectResetDraft": "Se ha puesto la configuración global. Guarda para aplicar el cambio.",
     "restoreDraft": "Se restaurará «{{name}}». Guarda para aplicar el cambio.",
     "restoreNamed": "Restaurar «{{name}}»",
-    "restoreWithParent": "Se restaura junto con su fila superior",
+    "restoreWithParent": "Se restaura junto con el trabajo superior",
     "restoreRow": "Restaurar",
     "restoreError": "No se pudo cargar la configuración para restaurar. Inténtalo de nuevo.",
     "batchLimit": "Puedes guardar hasta {{count}} cambios a la vez. Guárdalos en grupos más pequeños.",
     "duplicateAt": "El nombre «{{name}}» ya se usa en {{place}}.",
-    "restoreDuplicateName": "Ya existe una fila con ese nombre. Cambia el nombre de la fila existente antes de guardar para restaurar esta.",
+    "restoreDuplicateName": "Ya existe un trabajo con ese nombre, así que este no se puede restaurar. Primero cambia el nombre del existente.",
     "endsOn": "Hasta el {{date}}",
     "unavailableCandidates": "Candidatos no disponibles: {{count}}",
-    "allocationConflict": "No se pudo guardar porque se añadió otra fila en otro lugar. Vuelve a cargar la configuración e inténtalo de nuevo.",
-    "fallbackModels": "Alternativas: {{models}}",
-    "orderLead": "Se usan de arriba abajo. Si una no está disponible, la sustituye la siguiente.",
-    "after": "Si ninguna está disponible",
-    "afterContinue": "Usar {{names}}",
-    "afterOthers": "Usar las demás IA activadas",
-    "afterStop": "Detener el trabajo y avisarme",
-    "afterNone": "No queda ninguna otra IA, así que el trabajo se detiene y recibes un aviso.",
+    "allocationConflict": "No se pudo guardar porque se añadió otro trabajo en otro lugar. Vuelve a cargar la configuración e inténtalo de nuevo.",
+    "fallbackModels": "Si no está disponible: {{models}}",
+    "orderLead": "Se usa el primer modelo disponible, de arriba abajo.",
+    "after": "Si ninguno está disponible",
+    "afterStop": "Detener y avisarme",
+    "afterNone": "Después tampoco hay ningún otro modelo disponible. Si los de arriba no están disponibles, el trabajo se detiene y recibes un aviso.",
     "definition": "Nombre y uso",
-    "untilHint": "Al finalizar, vuelve la configuración anterior.",
-    "excludeHint": "No se usan aunque estén en el orden de arriba, ni como sustitutas.",
-    "excludeAgent": "Agente que no se usa",
-    "excludeModel": "Modelo que no se usa",
-    "excludeChoose": "Elige un agente",
-    "excludeAllModels": "Todos los modelos",
-    "excludeAgentAll": "{{agent}} (todos los modelos)",
-    "excludeOther": "Modelos distintos de {{names}}",
-    "excludeEffort": "Esfuerzo inferior a {{effort}}",
-    "excludeRemove": "Quitar {{name}} de la lista",
-    "preferred": "Por delante de las políticas",
-    "restoreVersion": "Volver a v{{version}}",
-    "reasonGiven": "Motivo: {{reason}}",
-    "change": {
-      "first": "Primera configuración",
-      "added": "Se añadió {{names}}",
-      "changed": "{{from}} cambió a {{to}}",
-      "setting": "{{setting}} de {{name}} cambió de {{from}} a {{to}}",
-      "removed": "Se quitó {{names}}",
-      "reordered": "Se cambió el orden",
-      "stop": "Si ninguna está disponible, detener el trabajo y avisar",
-      "continue": "Si ninguna está disponible, continuar con otras IA",
-      "excluded": "Se añadió {{names}} a las IA que no se usan",
-      "allowed": "Se quitó {{names}} de las IA que no se usan",
-      "preferred": "Este orden va antes que la política de {{names}}",
-      "yielded": "La política de {{names}} va antes que este orden",
-      "trial": "A prueba hasta {{date}}, con {{reviewer}} como revisor",
-      "until": "En uso hasta {{date}}",
-      "endless": "Se quitó la fecha de fin",
-      "trialEnded": "Terminó la prueba y se quitó la fecha de fin",
-      "same": "Igual que la versión anterior"
-    },
+    "untilHint": "Después, vuelve sola la configuración anterior al periodo.",
     "chooseTarget": "Elige una comprobación o categoría",
-    "excludedCount_one": "{{count}} IA que no se usa",
-    "excludedCount_other": "{{count}} IA que no se usan",
-    "excludedCount_many": "{{count}} IA que no se usan",
-    "versionCount_one": "{{count}} versión",
-    "versionCount_other": "{{count}} versiones",
-    "versionCount_many": "{{count}} versiones",
-    "olderVersions_one": "Mostrar {{count}} versión anterior",
-    "olderVersions_other": "Mostrar {{count}} versiones anteriores",
-    "olderVersions_many": "Mostrar {{count}} versiones anteriores",
-    "lead": "Valores predeterminados para todos los proyectos. Cada proyecto puede cambiarlos en su configuración → Modelos.",
     "projectLead": "Solo los elementos que cambies se aplican a este proyecto y a sus subproyectos. Los cambios de esta pestaña se guardan aparte de las demás pestañas.",
-    "worksHint": "Elige los modelos que usa cada tipo de trabajo.",
-    "saved": "Se guardaron los modelos"
+    "worksHint": "Configura solo los trabajos que necesiten otro modelo. Los demás usan los modelos predeterminados.",
+    "saved": "Se guardaron los modelos",
+    "onlyRow": "Trabajo solo de este proyecto",
+    "onlyTarget": "Asignación solo de este proyecto",
+    "otherwiseDiffers": "{{value}} (hay otros ajustes distintos)",
+    "withFallback": "{{first}}; si no está disponible: {{models}}",
+    "withoutFallback": "{{first}}, sin alternativa definida",
+    "defaultShort": "Predeterminado",
+    "inheritDefault": "Como el predeterminado",
+    "openHistory": "Historial de la asignación de modelos",
+    "preferTitle": "Prioridad sobre las políticas",
+    "orderLeadOnly": "Se usa el primer modelo disponible, de arriba abajo. Si ninguno está disponible, el trabajo se detiene y recibes un aviso.",
+    "afterParents": "Usar {{names}} y después el predeterminado",
+    "afterDefault": "Usar el predeterminado",
+    "afterParentsOnly": "Usar {{names}}",
+    "help": "Acerca de «{{name}}»",
+    "modeHelp": {
+      "use": "Define un periodo para usar los modelos de arriba durante un tiempo. Por ejemplo, probar otro modelo solo esta semana.",
+      "normal": "Los modelos de arriba se siguen usando hasta que los cambies.",
+      "temporary": "Pasada la hora de fin, vuelve sola la configuración anterior al periodo. El trabajo en curso sigue igual; el que se pida después usa la configuración anterior."
+    },
+    "definitionHelp": {
+      "choice": "Antes de repartir trabajo, el coordinador y los responsables leen esto para elegir el tipo que encaja. El trabajo se ejecuta con los modelos de ese tipo.",
+      "otherwise": "Si nada encaja, se usan los modelos predeterminados. Un modelo indicado en la solicitud tiene prioridad.",
+      "write": "En el uso, describe el trabajo de forma concreta. Por ejemplo: buscar la causa de un error o corregir los textos de una pantalla"
+    },
+    "untilBack": "Después, vuelve sola la configuración actual ({{model}} en primer lugar)."
   }
 }

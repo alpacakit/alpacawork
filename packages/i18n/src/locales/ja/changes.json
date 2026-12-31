@@ -1,16 +1,20 @@
 {
   "title": "変更履歴",
+  "titleWhole": "全体の変更履歴",
   "openItemHistory": "この項目の変更履歴",
   "join": "、",
   "scope": {
     "global": "グローバル"
+  },
+  "tabs": {
+    "backToTimeline": "変更履歴へ戻る"
   },
   "kind": {
     "check": "チェック",
     "automation": "自動化",
     "policy": "方針",
     "git": "Git",
-    "model-rule": "モデル表",
+    "model-rule": "モデル割り当て",
     "automation-approval": "自動化の新しい版への切り替え方",
     "skill": "スキル",
     "file": "ファイル"
@@ -42,7 +46,7 @@
     "enabled": "有効状態",
     "trigger": "トリガー",
     "condition": "条件",
-    "run": "処理",
+    "run": "実行内容",
     "limits": "制限",
     "destinations": "送信先",
     "policy": "方針",
@@ -57,15 +61,16 @@
     "code": "コード",
     "savedVersion": "保存版",
     "liveVersion": "稼働版",
-    "modelOrder": "AI の優先順",
-    "modelRow": "モデル表の行",
-    "modelState": "適用期間",
-    "modelExpiry": "有効期限",
-    "modelTrial": "試用をレビューする AI",
+    "modelOrder": "使うモデル",
+    "modelRow": "作業の名前・用途",
+    "modelState": "使う期間",
+    "modelExpiry": "終わる日時",
+    "modelTrial": "試用をレビューするモデル",
     "modelReturnVersion": "復帰先の版",
     "editApproval": "新しい版への切り替え",
     "ai": "AI",
-    "coordinator": "コーディネーターの権限"
+    "coordinator": "コーディネーターの権限",
+    "instructions": "AI への指示"
   },
   "maker": {
     "unknown": "不明",
@@ -135,7 +140,7 @@
   },
   "empty": {
     "title": "まだ変更履歴はありません",
-    "body": "チェック、自動化、方針、モデル表、スキル、追加したファイル、Git の変更がここに時系列で記録されます。",
+    "body": "チェック、自動化、方針、モデル割り当て、スキル、追加したファイル、Git の変更がここに時系列で記録されます。",
     "filteredTitle": "条件に合う変更が見つかりません",
     "filteredBody": "タイトル・番号・タスク名・ブランチ名で探しました。",
     "task": "このタスクに紐づく変更はありません。",
@@ -169,7 +174,8 @@
     "reasonRestricted": "閲覧制限のため変更理由を表示できません",
     "sameOperationTitle": "同じ操作で変更した履歴",
     "appliesTo": "適用先",
-    "openModelSettings": "モデル設定を開く",
+    "openModelSettings": "モデル割り当てを開く",
+    "openAgentSettings": "エージェントの設定を開く",
     "openCheck": "今のチェックを開く",
     "openAutomation": "自動化を開く",
     "openPolicySettings": "方針の設定を開く",
@@ -222,6 +228,7 @@
       "removeTag": "削除",
       "removeCheck": "作成する前に戻すため、このチェックは一覧から削除されます。過去のタスク判定は残ります。",
       "removeAutomation": "作成する前に戻すため、この自動化は削除されます。作成済みのタスクは残ります。",
+      "removeModelRule": "この設定を保存する前に戻すため、ここで決めた内容はなくなります。",
       "clearPolicyTag": "方針を空にする",
       "clearPolicy": "方針の本文を空にします。",
       "recreateTag": "再登録",
@@ -240,7 +247,6 @@
       "changedLater": "後に更新あり"
     },
     "titlePointCount_other": "この時点より後の設定を戻す（{{count}}件）",
-    "pointNone": "この後の設定の変更に、ここから戻せる物はありません",
     "pointInTask": "時点に戻すには、「{{only}}」以外を選んでください",
     "blocked": {
       "changed-later": "この後に新しい変更があるので、これだけは戻せません",
@@ -311,8 +317,7 @@
     "instructionsIn": {
       "home": "すべてのプロジェクトで共通",
       "project": "各プロジェクトの作業フォルダ"
-    },
-    "autosave": "変えるとすぐ保存されます。"
+    }
   },
   "card": {
     "all": "すべて見る",
@@ -321,6 +326,7 @@
     "git_other": "PR・コミット {{count}}件"
   },
   "line": {
+    "changed": "{{field}}: {{before}} → {{after}}",
     "policyOf": "{{name}}の方針",
     "modelOf": "モデル: {{name}}",
     "unread": "未読",
@@ -337,7 +343,7 @@
       "checkFolder": "チェックのフォルダ",
       "automation": "自動化",
       "policy": "方針",
-      "model-rule": "モデル表",
+      "model-rule": "モデル割り当て",
       "automation-approval": "自動化の新しい版への切り替え方",
       "skill": "スキル",
       "file": "ファイル"
@@ -381,9 +387,18 @@
     "savedEmpty": "何も書かれていません",
     "takeSaved": "入力を破棄して、保存されている内容に戻す"
   },
-  "versionHelp": {
+  "fieldHelp": {
     "about": "「{{name}}」の説明",
+    "instructions": "AI に渡す文を、自動化のコードから読み取った物です。${…} には実行のたびに値が入ります。その下に「-」で並ぶのは、そこに入りうる文です。",
     "savedVersion": "最後に保存した版です。稼働版に切り替えるまで、実行には使いません。",
     "liveVersion": "実行に使っている版です。"
+  },
+  "state": {
+    "created": "新規",
+    "updated": "変更",
+    "removed": "削除",
+    "restored": "取り消し",
+    "activated": "有効化",
+    "deactivated": "停止"
   }
 }

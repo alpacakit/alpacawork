@@ -1,4 +1,5 @@
 import type { CardInput, Figure } from "./card";
+import { WORDMARK } from "@/components/ui/wordmark";
 import { CARD_H, CARD_W } from "./card-size";
 
 /**
@@ -15,10 +16,10 @@ const PAD = 64;
 const HEAD_Y = 92, LABEL_Y = 214, HERO_Y = 412, RULE_Y = 470, REST_Y = 552, REST_LABEL_Y = 602;
 /**
  * The sizes: the small words (the head line, the numbers' names), sized and weighted to stay legible when the card is
- * shown at a third of its width, as a timeline shows it, a longer one fitted to its room; the brand's name, a step
- * smaller; the lead's name; the lead number; the numbers under it.
+ * shown at a third of its width, as a timeline shows it, a longer one fitted to its room; the lead's name; the lead
+ * number; the numbers under it; the brand's mark, its name's letters about as tall as the small words'.
  */
-const SMALL = 33, BRAND = 31, LABEL = 38, HERO = 232, REST = 58, BRAND_MARK = 40, BRAND_GAP = 12;
+const SMALL = 33, LABEL = 38, HERO = 232, REST = 58, BRAND_MARK = 44;
 
 /** The colours of one theme, as tokens.css gives them (read on the page), in sRGB. `grass`: the calendar's five levels. */
 export type CardPalette = { bg: string; ink: string; muted: string; line: string; grass: [string, string, string, string, string] };
@@ -27,7 +28,7 @@ export type CardPalette = { bg: string; ink: string; muted: string; line: string
  * its room is narrow. `ink`: where a text's drawn glyphs stand from where it is set: `left`, how far right its first
  * glyph begins (a 232px "1" stands well right of its origin); `ascent` and `descent`, how far above and below the
  * baseline they reach. With them a large text starts on the card's left edge, a unit stands on its number's baseline
- * (a Han character reaches below it), and the mark centres on its name's glyphs rather than on the font's box.
+ * (a Han character reaches below it).
  */
 type Gauge<T> = (text: string, size: number, weight: number) => T;
 export type Ink = { left: number; ascent: number; descent: number };
@@ -66,17 +67,13 @@ function figure(look: CardLook, x: number, y: number, size: number, item: Figure
   return text(edge(look, x, item.value, at, weight), y, at, weight, look.palette.ink, esc(item.value) + unit, tracking(at, track));
 }
 
-/**
- * Whose numbers these are: the mark and the name, ending at `x`, the name on the head line's baseline and the mark
- * centred on the name's drawn glyphs (from its ascenders to its descender), not on the font's box.
- */
+/** Whose numbers these are: the mark and the name as the README shows them, ending at `x`, the name on the head line's baseline. */
 function brand(look: CardLook, x: number, y: number) {
-  const name = "alpacawork", wide = look.measure(name, BRAND, 700), glyphs = look.ink(name, BRAND, 700);
-  const middle = y - (glyphs.ascent - glyphs.descent) / 2;
-  return `<image href="${look.icon}" x="${Math.round(x - wide - BRAND_GAP - BRAND_MARK)}" y="${(middle - BRAND_MARK / 2).toFixed(1)}" width="${BRAND_MARK}" height="${BRAND_MARK}"/>`
-    + text(x, y, BRAND, 700, look.palette.ink, name, `text-anchor="end" letter-spacing="-0.3"`);
+  const { side, right, baseline, d } = WORDMARK, scale = BRAND_MARK / side;
+  return `<g transform="translate(${(x - right * scale).toFixed(1)} ${(y - baseline * scale).toFixed(1)}) scale(${scale})">`
+    + `<image href="${look.icon}" width="${side}" height="${side}"/><path d="${d}" fill="${look.palette.ink}"/></g>`;
 }
-const brandWidth = (look: CardLook) => look.measure("alpacawork", BRAND, 700) + BRAND_GAP + BRAND_MARK;
+const BRAND_WIDTH = WORDMARK.right * BRAND_MARK / WORDMARK.side;
 /** What the numbers are of in ink, then for which days and how many, quieter, on one line. */
 function head(look: CardLook, input: CardInput, room: number) {
   const size = fit(look, `${input.kicker}  ${input.span}  ${input.days}`, SMALL, 600, room);
@@ -110,7 +107,7 @@ const frame = (look: CardLook, body: string) => `<svg xmlns="http://www.w3.org/2
  * third of the card. With none under it, the lead stands in the middle of the room under the head line.
  */
 export function drawCard(input: CardInput, look: CardLook): string {
-  let body = head(look, input, CARD_W - PAD * 2 - brandWidth(look) - 48) + brand(look, CARD_W - PAD, HEAD_Y);
+  let body = head(look, input, CARD_W - PAD * 2 - BRAND_WIDTH - 48) + brand(look, CARD_W - PAD, HEAD_Y);
   const drop = input.rest.length ? 0 : Math.round((CARD_H - REST_LABEL_Y + RULE_Y - HERO_Y) / 2);
   const heroY = HERO_Y + drop;
   // The calendar stands beside the number alone, as tall as its figures, its foot on their line.

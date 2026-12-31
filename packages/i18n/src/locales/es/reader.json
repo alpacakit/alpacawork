@@ -105,10 +105,10 @@
     "count_many": "{{count}} comprobaciones",
     "count_other": "{{count}} comprobaciones",
     "empty": "Aún no hay ninguna. Pide a una IA que registre una comprobación y aparecerá aquí.",
-    "noMatch": "Ninguna comprobación tiene estas palabras.",
+    "noMatch": "Ninguna comprobación tiene estas palabras. Prueba con otras.",
     "open": "Abrir la lista de comprobaciones",
     "scope": "Comprobaciones que puede usar {{project}}",
-    "search": "Filtrar por palabras",
+    "search": "Buscar comprobaciones",
     "sources": "Tareas de origen",
     "title": "Lista de comprobaciones",
     "unread": "No se pudieron cargar las comprobaciones",
@@ -119,7 +119,9 @@
     "registration": "Ámbito de registro",
     "noFilterMatch": "Ninguna comprobación coincide con estos filtros.",
     "scopeParent": "{{project}} (padre)",
-    "scopeAncestor": "{{project}} (superior)"
+    "scopeAncestor": "{{project}} (superior)",
+    "ask": "Pedir un cambio",
+    "askWords": "Cambia la comprobación {{check}} «{{text}}» ({{project}}) así: "
   },
   "delimited": {
     "empty": "Este archivo está vacío.",
@@ -319,8 +321,8 @@
     "diagramLoading": "Preparando el diagrama…"
   },
   "nextQuestion": {
-    "allAnswered": "Ya respondiste todo lo que estaba por revisar",
-    "allAnsweredHeld": "Ya respondiste todo lo que estaba en pausa",
+    "allAnswered": "No queda nada por revisar",
+    "allAnsweredHeld": "No queda nada en pausa",
     "autoSwipe": {
       "hint": "Activado: al responder a una pregunta o a un informe de «$t(tree:home.turn)», la tarjeta se desliza y pasas a la siguiente tarea. Desactivado: al enviar, te quedas en esta tarea con el cuadro de texto abierto.",
       "label": "Avance automático",
@@ -608,6 +610,7 @@
         "excluded": "Excluida",
         "ng": "Fallida",
         "ok": "Aprobada",
+        "checking": "Comprobando",
         "unchecked": "Sin comprobar"
       },
       "timeline": {
@@ -618,6 +621,7 @@
       "turn": {
         "ok": "Aprobadas {{n}}"
       },
+      "checking": "Comprobando {{n}}",
       "unchecked": "Sin comprobar {{n}}",
       "unread": "No se pudo cargar la lista de comprobación",
       "turnView": {
@@ -647,7 +651,8 @@
         "showInHistory": "Ver este turno en el historial"
       },
       "taskOnly": "Solo esta tarea",
-      "taskOnlyBadge": "Solo para esta tarea"
+      "taskOnlyBadge": "Solo para esta tarea",
+      "back": "Todas las comprobaciones"
     },
     "close": "Cerrar",
     "columns": {
@@ -985,7 +990,7 @@
     "binary": "No es un archivo de texto, así que no se puede abrir",
     "browser": "Navegador",
     "cannotOpen": "Este archivo no se puede abrir",
-    "close": "Cerrar (Esc)",
+    "close": "Cerrar",
     "copy": "Copiar",
     "copyCommand": "Copiar comando diff",
     "copyText": "Copiar contenido",
@@ -1016,7 +1021,7 @@
       "unsupported": "La entrada de voz no está disponible en este navegador. Abre la app por HTTPS",
       "unsupportedDesktop": "La entrada de voz no está disponible. Conéctate a una dirección HTTPS para usarla"
     },
-    "hint": "Entrada de voz (Alt+Shift+M) · Hasta 60 segundos",
+    "hint": "Entrada de voz · Hasta 60 segundos",
     "start": "Iniciar entrada de voz",
     "stop": "Detener entrada de voz"
   },

@@ -3,19 +3,18 @@ import { contrast, srgb, tint } from "./mermaid-colors";
 import type { DiagramPalette } from "./mermaid-protocol";
 
 const tokens = ["raised", "hover", "line", "bg", "ink", "muted", "soft", "working", "done", "turn", "new", "stopped", "todo"] as const;
-const palettes = new WeakMap<Document, { signature: string; palette: DiagramPalette }>();
+let kept: { signature: string; palette: DiagramPalette } | undefined;
 
 /** One CSS→sRGB boundary. The stable snapshot also changes when CSS/font values change within a theme. */
-export function diagramPalette(at: Document): DiagramPalette {
-  const theme = appliedTheme(at), style = at.defaultView!.getComputedStyle(at.documentElement);
+export function diagramPalette(): DiagramPalette {
+  const theme = appliedTheme(), style = getComputedStyle(document.documentElement);
   const values = tokens.map(name => style.getPropertyValue(`--${name}`).trim());
   const fontFamily = style.getPropertyValue("--font-sans").trim();
   const signature = JSON.stringify([theme, fontFamily, values]);
-  const kept = palettes.get(at);
   if (kept?.signature === signature) return kept.palette;
   // Some are see-through (a wash, a line); the diagram stands on a card, so they are painted over its ground.
-  const ground = srgb(values[tokens.indexOf("raised")]!, at);
-  const colors = Object.fromEntries(tokens.map((name, i) => [name, srgb(values[i]!, at, ground)])) as Record<typeof tokens[number], string>;
+  const ground = srgb(values[tokens.indexOf("raised")]!);
+  const colors = Object.fromEntries(tokens.map((name, i) => [name, srgb(values[i]!, ground)])) as Record<typeof tokens[number], string>;
   const { raised: card, ink, muted, soft, hover: note } = colors;
   const node = theme === "dark" ? colors.line : colors.hover, cluster = theme === "dark" ? colors.raised : colors.bg;
   const cardContrast = contrast(soft, card);
@@ -26,6 +25,6 @@ export function diagramPalette(at: Document): DiagramPalette {
     nodeBorder: border(node), noteBorder: border(note), clusterBorder: border(cluster),
     series, seriesBorder: series.every(fill => border(fill) === soft) ? soft : muted,
   };
-  palettes.set(at, { signature, palette });
+  kept = { signature, palette };
   return palette;
 }

@@ -1,4 +1,6 @@
 import { useDeliverySurface } from './delivery-notice';
+import { shortcutLabel } from "@/features/chrome/shortcut-label";
+import { tipKey } from "@/features/inbox/ui/tooltip";
 import { ROW_GIVES_WAY, useToolsHere } from './task-action-slot';
 import { CancelUnsent } from './LocalOutcome';
 import { LINE_ACTION } from './delivery-presentation';
@@ -32,9 +34,13 @@ import { COORDINATOR_PILL_FRAME } from "@/components/ui/coordinator-frame";
  * it failed or was stopped), unread until its end has been on screen (`read`: read-boundary).
  * Said by the one way into the folded conversation over the input (LastWordsPill).
  */
-/** `saying`: what it says while running: the work, how the message goes, or the word on the row of the task it answers. `since`: when the message was sent, once at work on it (not while it is sent or taken back). */
-type LastWords = { running: true; said: null; unread: false; saying: string; since?: string; waiting?: never }
-  | { running: false; said: string | null; unread: boolean; waiting?: boolean; saying?: never; since?: never };
+/**
+ * `saying`: what it says while running: the work, how the message goes, or the word on the row of the task it answers.
+ * `since`: when the message was sent, once at work on it (not while it is sent or taken back). `atWork`: it says the
+ * work itself; how the message goes and the row's word are the app's own progress.
+ */
+type LastWords = { running: true; said: null; unread: false; saying: string; since?: string; atWork?: boolean; waiting?: never }
+  | { running: false; said: string | null; unread: boolean; waiting?: boolean; saying?: never; since?: never; atWork?: never };
 type Speaking = { turn: SentTurn; line: DeliveryLine };
 /**
  * The message the folded line speaks for: the latest whose line says more than that it waits; else the latest waiting
@@ -58,7 +64,7 @@ function lastWords(shown: Shown, now: Speaking | undefined, requesting: string |
   if (now) {
     const words = deliveryLineWords(now.line, t) ?? '';
     // A message on its way or at work whose answer is yet to be taken says what the answered task's row says, over its own words.
-    if (now.line.kind === 'working') return { running: true, said: null, unread: false, saying: requesting ?? working, since: now.turn.at };
+    if (now.line.kind === 'working') return { running: true, said: null, unread: false, saying: requesting ?? working, since: now.turn.at, atWork: !requesting };
     // An answer not read yet stays the notice over a message that only waits.
     if (waits(now.line)) return unread ? { running: false, said: answer, unread } : { running: false, said: words, unread: false, waiting: true };
     if (now.line.kind === 'outcome' && now.line.turn.stage !== 'sending') return { running: false, said: words, unread: true };
@@ -135,12 +141,12 @@ function useSaid(): Said {
 }
 function useStanding(): Said {
   const { t } = useTranslation("ui");
-  const { running, said, unread, saying, since, waiting } = useLastWords();
+  const { running, said, unread, saying, since, atWork, waiting } = useLastWords();
   const soon = useSoon();
   const plain = (words: string, className = "text-muted") => ({ words, children: <span className={cn("min-w-0 cap-truncate", className)}>{words}</span> });
   if (soon) return { soon, state: "waiting", mark: `soon ${soon.id}`, drawn: <SoonRing until={soon.due} className="size-3" />,
     words: t("coordinatorCard.soon"), children: <span role="status" className="min-w-0 cap-truncate text-muted">{t("coordinatorCard.soon")}</span> };
-  if (running) return { state: "running", mark: "working", drawn: <i aria-hidden="true" className={cn(POINT, since ? "bg-working" : "bg-accent", "motion-safe:animate-pulse")} />, words: saying, since,
+  if (running) return { state: "running", mark: "working", drawn: <i aria-hidden="true" className={cn(POINT, atWork ? "bg-working" : "bg-accent", "motion-safe:animate-pulse")} />, words: saying, since,
     children: <span className="flex min-w-0 items-center gap-1 text-muted">
       {since ? <PassingLight><span className="min-w-0 cap-truncate">{saying}</span></PassingLight> : <span className="min-w-0 cap-truncate">{saying}</span>}
       {since && " "}{/* The seconds begin while the words may stay the same: they come into their place as words do. */}
@@ -155,8 +161,8 @@ function useStanding(): Said {
 /**
  * The one way into the folded conversation: always over the input's left end while the conversation is folded,
  * the input up or down to its one line (`style` places it), saying what the conversation says last with its mark, one
- * point in one place: pulsing while it runs (in the accent while a message is on its way; in the working colour, a light
- * passing over its words, once at work, PassingLight), a ring
+ * point in one place: pulsing while it runs (in the working colour while it says the work, else in the accent: a message
+ * on its way, or an answered task being requested; a light passes over its words once at work, PassingLight), a ring
  * while it waits, violet on an answer not read yet, and faint on one read or, with nothing said yet, where it opens. A press opens the conversation.
  * Within the grace before a message goes it says so, as the open conversation's line does, and only the word beside it
  * takes the message back: the rest of the pill, the space before that word included, opens the conversation as at any
@@ -177,7 +183,7 @@ export function LastWordsPill({ style }: { style: CSSProperties }) {
   return <div ref={pill} data-coordinator-pill data-coordinator-pill-split={soon && ""} data-coordinator-pill-state={state} style={style}
     className={cn(ROW_GIVES_WAY, "pointer-events-auto", COORDINATOR_PILL_FRAME, "gap-0", PILL, PILL_QUIET)}>
     {/* Its name is what it says (the work, the answer and its dot's "new answer"); what a press does is its title. */}
-    <button type="button" data-coordinator-expand title={t("coordinatorCard.expand")} onClick={() => useConversation.getState().setExpanded(true)}
+    <button type="button" data-coordinator-expand title={t("coordinatorCard.expand")} {...tipKey(shortcutLabel("J"))} onClick={() => useConversation.getState().setExpanded(true)}
       className={cn(PILL_PART, "min-w-0 gap-1.5 ps-4 pe-3 narrow:ps-3")}>
       <Swap name={mark} className={MARK}>{drawn}</Swap>
       <Swap name={words} className="min-w-0">{children}</Swap>

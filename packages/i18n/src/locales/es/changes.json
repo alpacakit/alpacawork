@@ -1,16 +1,20 @@
 {
   "title": "Historial de cambios",
+  "titleWhole": "Historial de cambios completo",
   "openItemHistory": "Historial de cambios de este elemento",
   "join": ", ",
   "scope": {
     "global": "Global"
+  },
+  "tabs": {
+    "backToTimeline": "Volver a los cambios"
   },
   "kind": {
     "check": "Comprobación",
     "automation": "Automatización",
     "policy": "Política",
     "git": "Git",
-    "model-rule": "Reglas de modelos",
+    "model-rule": "Asignación de modelos",
     "automation-approval": "Cambio de las automatizaciones a versiones nuevas",
     "skill": "Skill",
     "file": "Archivo"
@@ -42,7 +46,7 @@
     "enabled": "Activado",
     "trigger": "Disparador",
     "condition": "Condición",
-    "run": "Acción",
+    "run": "Qué hace",
     "limits": "Límites",
     "destinations": "Destinos",
     "policy": "Política",
@@ -57,15 +61,16 @@
     "code": "Código",
     "savedVersion": "Versión guardada",
     "liveVersion": "Versión activa",
-    "modelOrder": "Orden de prioridad de las IA",
-    "modelRow": "Fila de reglas de modelos",
-    "modelState": "Periodo de vigencia",
-    "modelExpiry": "Activa hasta",
-    "modelTrial": "Revisor de la prueba",
+    "modelOrder": "Modelos que se usan",
+    "modelRow": "Nombre y uso del trabajo",
+    "modelState": "Periodo de uso",
+    "modelExpiry": "Finaliza",
+    "modelTrial": "Modelo que revisa la prueba",
     "modelReturnVersion": "Versión de retorno",
     "editApproval": "Cambio a versiones nuevas",
     "ai": "IA",
-    "coordinator": "Acceso como coordinador"
+    "coordinator": "Acceso como coordinador",
+    "instructions": "Instrucciones para la IA"
   },
   "maker": {
     "unknown": "un origen desconocido",
@@ -145,7 +150,7 @@
   },
   "empty": {
     "title": "Aún no hay cambios registrados",
-    "body": "Los cambios en comprobaciones, automatizaciones, políticas, reglas de modelos, skills, los archivos que añadas y referencias de Git aparecerán aquí.",
+    "body": "Los cambios en comprobaciones, automatizaciones, políticas, la asignación de modelos, skills, los archivos que añadas y referencias de Git aparecerán aquí.",
     "filteredTitle": "No hay cambios que coincidan",
     "filteredBody": "Se buscó en títulos, ID, nombres de tareas y ramas.",
     "task": "No hay cambios vinculados a esta tarea.",
@@ -166,20 +171,21 @@
     "systemReasons": {
       "seed_model_recommendations": "La app incluye ajustes recomendados",
       "consecutive_failures": "Sus ejecuciones fallaron varias veces seguidas",
-      "program_contract_changed": "Cambió el contrato de automatización",
+      "program_contract_changed": "Cambió la especificación de ejecución de las automatizaciones",
       "program_disabled": "El programa de automatización solicitó detenerse",
       "ai_unavailable": "La IA no estaba disponible",
       "builtin_install": "Viene incluida en la app",
-      "builtin_update": "Se actualizó el valor predeterminado",
+      "builtin_update": "Una actualización de la app cambió el contenido predeterminado",
       "builtin_language": "Cambió el idioma de la interfaz",
       "builtin_enable": "Está activada de forma predeterminada",
-      "auto_apply_edit": "Está configurado para cambiar automáticamente a las versiones nuevas"
+      "auto_apply_edit": "Está configurada para cambiar automáticamente a las versiones nuevas"
     },
     "reasonEmpty": "No se indicó ningún motivo",
     "reasonRestricted": "Motivo del cambio oculto por restricciones de acceso",
     "sameOperationTitle": "Cambiado en la misma operación",
     "appliesTo": "Se aplica a",
-    "openModelSettings": "Abrir configuración de modelos",
+    "openModelSettings": "Abrir la asignación de modelos",
+    "openAgentSettings": "Abrir la configuración de agentes",
     "openCheck": "Abrir la comprobación actual",
     "openAutomation": "Abrir automatización",
     "openPolicySettings": "Abrir configuración de política",
@@ -241,7 +247,8 @@
       "clearPolicyTag": "Vacía la política",
       "clearPolicy": "Borra el texto de la política.",
       "recreateTag": "Se vuelve a crear",
-      "recreate": "Deshacer este cambio recupera la configuración eliminada."
+      "recreate": "Deshacer este cambio recupera la configuración eliminada.",
+      "removeModelRule": "Se vuelve al estado anterior a guardar este ajuste, así que se quita lo que se definió aquí."
     },
     "selectableCount_one": "{{count}} se puede deshacer",
     "selectableCount_many": "{{count}} se pueden deshacer",
@@ -266,7 +273,6 @@
     "titlePointCount_one": "Deshacer la configuración cambiada después ({{count}})",
     "titlePointCount_many": "Deshacer la configuración cambiada después ({{count}})",
     "titlePointCount_other": "Deshacer la configuración cambiada después ({{count}})",
-    "pointNone": "Ninguno de los cambios de configuración posteriores se puede deshacer desde aquí",
     "pointInTask": "Para volver a este punto, elige otra opción que no sea «{{only}}»",
     "blocked": {
       "changed-later": "Hay un cambio más reciente, por lo que este no se puede deshacer por separado",
@@ -347,8 +353,7 @@
     "instructionsIn": {
       "home": "Comunes a todos los proyectos",
       "project": "Carpeta de trabajo de cada proyecto"
-    },
-    "autosave": "Los cambios se guardan al hacerlos."
+    }
   },
   "card": {
     "all": "Ver todo",
@@ -361,6 +366,7 @@
     "git_other": "{{count}} PR y commits"
   },
   "line": {
+    "changed": "{{field}}: {{before}} → {{after}}",
     "policyOf": "Política de {{name}}",
     "modelOf": "Modelos: {{name}}",
     "unread": "Sin leer",
@@ -377,7 +383,7 @@
       "checkFolder": "carpeta de comprobaciones",
       "automation": "automatización",
       "policy": "política",
-      "model-rule": "reglas de modelos",
+      "model-rule": "asignación de modelos",
       "automation-approval": "cambio de las automatizaciones a versiones nuevas",
       "skill": "skill",
       "file": "archivo"
@@ -423,9 +429,18 @@
     "savedEmpty": "No hay nada escrito",
     "takeSaved": "Descartar lo escrito y usar las reglas guardadas"
   },
-  "versionHelp": {
+  "fieldHelp": {
     "about": "Acerca de «{{name}}»",
+    "instructions": "Lo que se le dice a la IA, leído del código de la automatización. Cada ejecución pone un valor en ${…}. Las líneas de abajo que empiezan por «-» son textos que pueden ir ahí.",
     "savedVersion": "La última versión guardada. No se usa en las ejecuciones hasta que la conviertas en la versión activa.",
     "liveVersion": "La versión que se usa en las ejecuciones."
+  },
+  "state": {
+    "created": "Nuevo",
+    "updated": "Modificado",
+    "removed": "Eliminado",
+    "restored": "Deshecho",
+    "activated": "Activado",
+    "deactivated": "Desactivado"
   }
 }

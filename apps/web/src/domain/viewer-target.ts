@@ -8,6 +8,7 @@ import { fileKind, isAbsolutePath, TASK_ID_PATTERN, type CheckListScope } from "
  * - `changes:<Task ID>[?group=<number>&chSeq=<number>]`: the change history beside a task, or one group of it, on the change
  *   that is open.
  * - `automations:<Task ID>`: the automations beside a task.
+ * - `automation-list[?<filters>]`: the automations themselves, standing as the filters say (`automations/place.ts` reads them).
  * - `automation-calendar:<Task ID>`: the automations' calendar beside a task.
  * - `check-catalog:<Task or Project ID>[/<K#>][?path=<folder>&scope=global|project]`: the registered checks available to the named scope.
  * - `deliverable:<D#>[@<ver>][?mode=whole|change|compare&history=1&part=<label>]`: a deliverable entity version.
@@ -15,7 +16,8 @@ import { fileKind, isAbsolutePath, TASK_ID_PATTERN, type CheckListScope } from "
  * - `deliverable-diff:<D#>@<ver>?kind=pr|commit&part=<label>`: one version’s Git diff.
  * - `automation:<A#>[/runs/<run>][/<run>][?pane=<pane>|changes=1]`: an automation on what its runs came to or another pane; over its
  *   results the runs that share a row with `runs`, one run, and what the tasks that run created changed (`changes`).
- * - `change-list[?<filters>]`: the change history, narrowed as the filters say (`change-history/place.ts` reads them).
+ * - `change-history[?<filters>]`: the change history itself, standing as the filters say (`change-history/place.ts` reads them).
+ * - `change-list[?<filters>]`: the changes something pressed asks for (an item's, a day's), with the same filters.
  */
 export type FileViewerTarget = { kind: "file"; owner: string; path: string; where: "task" | "code"; reads: "diff" | "file" };
 export type DeliverableMode = "whole" | "change" | "compare";
@@ -37,41 +39,33 @@ export type ChecklistViewerTarget = {
 /** What of an automation is shown: what its runs came to (`log`), what it does (`about`), the changes to it (`changes`), its program (`code`), the files it keeps (`files`). */
 export const automationPanes = ["log", "about", "changes", "files", "code"] as const;
 export type AutomationPane = typeof automationPanes[number];
-/**
- * How one automation is opened. Over its results (`log`) stand the runs that share the row of run `runs`, by their
- * times, over them one run (`run`), and over that what the tasks it created changed (`runChanges`). `change`: the one
- * opened in the place of a list of changes, its settings' or a run's.
- */
-export type AutomationView = { pane: AutomationPane; runs?: number; run?: number; runChanges?: true; change?: number };
+/** How one automation is opened: on one of its panes, or, over its results (`log`), on one run (`run`) whole. */
+export type AutomationView = { pane: AutomationPane; run?: number };
 /** The view as a target or a tab carries it among other fields: its results unless a pane is named. */
 export type AutomationViewFields = Partial<AutomationView>;
-export const automationViewOf = ({ pane = "log", runs, run, runChanges, change }: AutomationViewFields): AutomationView =>
-  ({ pane, ...runs !== undefined && { runs }, ...run !== undefined && { run }, ...runChanges && { runChanges }, ...change !== undefined && { change } });
+export const automationViewOf = ({ pane = "log", run }: AutomationViewFields): AutomationView =>
+  ({ pane, ...run !== undefined && { run } });
 export type AutomationViewerTarget = { kind: "automation"; automationId: string } & AutomationViewFields;
 export type CheckCatalogView = { check?: string; path?: string; scope?: CheckListScope };
 type CheckCatalogTarget = { kind: "check-catalog"; task: string } & CheckCatalogView;
 export type TurnsViewerTarget = { kind: "turns"; task: string; turnKey?: string };
 export type AppContentKind = "changes" | "automations" | "automation-calendar";
 export type AppContentViewerTarget = { kind: AppContentKind; task: string; group?: number; seq?: number };
-type ChangeListViewerTarget = { kind: "change-list"; query: string };
-export type ViewerTarget = ChangeListViewerTarget | AppContentViewerTarget | CheckCatalogTarget | FileViewerTarget | ChecklistViewerTarget | DeliverableViewerTarget | DeliverableDiffViewerTarget | DeliverableHtmlViewerTarget | AutomationViewerTarget | TurnsViewerTarget;
+type ListViewerTarget = { kind: "change-history" | "change-list" | "automation-list"; query: string };
+export type ViewerTarget = ListViewerTarget | AppContentViewerTarget | CheckCatalogTarget | FileViewerTarget | ChecklistViewerTarget | DeliverableViewerTarget | DeliverableDiffViewerTarget | DeliverableHtmlViewerTarget | AutomationViewerTarget | TurnsViewerTarget;
 const filePattern = new RegExp('^(' + TASK_ID_PATTERN + ')/(.+)$');
 const checkCatalogPattern = new RegExp('^check-catalog:(' + TASK_ID_PATTERN + ')(?:/(K\\d+))?(?:\\?(\\S+))?$');
 
 export function viewerTarget(value: string): ViewerTarget | null {
-  const changes = /^change-list(?:\?(\S*))?$/.exec(value);
-  if (changes) return { kind: "change-list", query: changes[1] ?? "" };
-  const automation = /^automation:(A[1-9][0-9]{0,8})(?:\/runs\/([1-9]\d*))?(?:\/([1-9]\d*))?(?:\?(\S+))?$/.exec(value);
+  const list = /^(change-history|change-list|automation-list)(?:\?(\S*))?$/.exec(value);
+  if (list) return { kind: list[1] as ListViewerTarget["kind"], query: list[2] ?? "" };
+  const automation = /^automation:(A[1-9][0-9]{0,8})(?:\/([1-9]\d*))?(?:\?(\S+))?$/.exec(value);
   if (automation) {
     const target: AutomationViewerTarget = { kind: "automation", automationId: automation[1]! };
-    const params = new URLSearchParams(automation[4]);
+    const params = new URLSearchParams(automation[3]);
     const pane = automationPanes.find(each => each !== "log" && each === params.get("pane"));
-    const change = params.get("automationChange");
-    if (change && /^[1-9]\d{0,14}$/.test(change) && (pane === "changes" || params.get("changes") === "1")) target.change = Number(change);
     if (pane) return { ...target, pane };
-    if (automation[2]) target.runs = Number(automation[2]);
-    if (automation[3]) target.run = Number(automation[3]);
-    if (target.run !== undefined && params.get("changes") === "1") target.runChanges = true;
+    if (automation[2]) target.run = Number(automation[2]);
     return target;
   }
   const deliverable = /^deliverable:(D[1-9]\d*)(?:@([1-9]\d*))?(?:\?(\S+))?$/.exec(value);
@@ -140,9 +134,9 @@ export function viewerTarget(value: string): ViewerTarget | null {
 export const viewerAddress = (owner: string, path: string) => `${owner}/${path}`;
 
 export function automationAddress(automationId: string, view: AutomationViewFields = {}): string {
-  const { pane, runs, run, runChanges, change } = automationViewOf(view), opened = change === undefined ? "" : `&automationChange=${change}`;
-  if (pane !== "log") return `automation:${automationId}?pane=${pane}${opened}`;
-  return `automation:${automationId}${runs === undefined ? "" : `/runs/${runs}`}${run === undefined ? "" : `/${run}`}${runChanges ? `?changes=1${opened}` : ""}`;
+  const { pane, run } = automationViewOf(view);
+  if (pane !== "log") return `automation:${automationId}?pane=${pane}`;
+  return `automation:${automationId}${run === undefined ? "" : `/${run}`}`;
 }
 
 export function checklistAddress(task: string, item?: string, seq?: number): string {

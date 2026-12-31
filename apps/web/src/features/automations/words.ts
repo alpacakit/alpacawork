@@ -8,8 +8,9 @@ import { formatLogDay } from "@/domain/time";
 import { workTimeWords } from "@/domain/work-time-words";
 import type { Facts, Operation, Run } from "./shape";
 import { outcomeWord } from "./home-data";
+import { knownWords, reasonWords, say } from "./reason-words";
 
-export { outcomeWord };
+export { knownWords, outcomeWord, reasonWords };
 
 /**
  * An automation said in the screen's words, made here from the facts the server took from its `config` and from its
@@ -17,8 +18,6 @@ export { outcomeWord };
  * may use is what will be held to. Only what each function does is the AI's own words (its JSDoc).
  */
 type T = TFunction<"automations">;
-/** The same words by a key made at run time (i18next.config.ts keeps these keys). */
-const say = (t: T, key: string, options?: Record<string, unknown>): string => (t as unknown as (key: string, options?: Record<string, unknown>) => string)(key, options);
 
 export function taskStateText(t: T, value: string): string {
   const state = taskStateSchema.safeParse(value);
@@ -115,7 +114,7 @@ function either(t: T, texts: string[]): string {
 }
 
 /** What one trigger starts on, a sentence for each: the state a task came to, and what else happened to it. */
-function triggerTexts(t: T, { event, where }: Trigger, timezone: string): string[] {
+function triggerTexts(t: T, { event, before, where }: Trigger, timezone: string): string[] {
   if (event === "schedule") return [t("trigger.schedule", { text: scheduleText(t, typeof where.cron === "string" ? where.cron : "", timezone) })];
   if (event === "signal") return [t("trigger.signal")];
   if (!automationEventKindSchema.safeParse(event).success) return [t("trigger.other", { event })];
@@ -128,9 +127,12 @@ function triggerTexts(t: T, { event, where }: Trigger, timezone: string): string
     const to = words(states);
     texts.push(where.from ? t("trigger.stateFromTo", { from: words(listOf(where.from)), to }) : t("trigger.state", { to }));
   }
-  if (others.length > 1) texts.push(t("trigger.many", { items: anyOf(t, others.map(action => happeningText(t, event, action))) }));
+  if (others.length > 1) {
+    const items = anyOf(t, others.map(action => happeningText(t, event, action)));
+    texts.push(before ? t("trigger.manyBefore", { items }) : t("trigger.many", { items }));
+  }
   // An event with one action may leave it out.
-  else if (others.length || !states.length) texts.push(say(t, `trigger.when.${event}.${others[0] ?? (event === "request" ? "sent" : "added")}`));
+  else if (others.length || !states.length) texts.push(say(t, `trigger.${before ? "before" : "when"}.${event}.${others[0] ?? (event === "comment" ? "added" : "sent")}`));
   return texts;
 }
 
@@ -149,6 +151,32 @@ export function whenText(t: T, when: Facts["when"], timezone: string, compact = 
 
 /** What else must hold for its one trigger, a line under the sentence. */
 export const whenNotes = (t: T, when: Facts["when"]): string[] => when.on.length === 1 ? conditionsOf(t, when.on[0]!.where) : [];
+
+/** What turning it on lets it change on its way, whose words they are said with each, and whether an AI may have to write them again. */
+export function changesTexts(t: T, when: Facts["when"], locale: string): string[] {
+  let sendsBack = false;
+  const changed = when.on.filter(({ before }) => before).flatMap(({ event, where }) => {
+    const takes = (values: unknown, value: string) => { const listed = listOf(values as Trigger["where"][string]); return !listed.length || listed.includes(value); };
+    // Only an AI has a role; what automations write is left alone unless it is asked for.
+    const roles = listOf(where.role).length > 0, yours = !roles && takes(where.by, "user"), ais = takes(where.by, "ai") || takes(where.by, "coordinator");
+    const automated = !roles && !!where.includeAutomated && takes(where.by, "automation");
+    const words = (kind: "requests" | "answers" | "sendBacks" | "notes", toYou = true) =>
+      [...yours && toYou ? [t(`band.change.your.${kind}`)] : [], ...ais ? [t(`band.change.ai.${kind}`)] : [],
+        ...automated && (kind === "requests" || kind === "notes") ? [t(`band.change.automations.${kind}`)] : []];
+    switch (event) {
+      case "request": return listOf(where.to).length && !takes(where.to, "coordinator") && !takes(where.to, "owner") ? words("requests", false)
+        : listOf(where.to).length === 1 && takes(where.to, "coordinator") ? yours ? [t("band.change.your.requests")] : [] : words("requests");
+      case "question": sendsBack ||= takes(where.action, "asked");
+        return [...takes(where.action, "asked") ? [t("band.change.ai.questions")] : [], ...takes(where.action, "answered") ? words("answers") : []];
+      case "report": { const reports = takes(where.action, "progress") || takes(where.action, "done"); sendsBack ||= reports;
+        return [...reports ? [t("band.change.ai.reports")] : [], ...takes(where.action, "sent_back") ? words("sendBacks") : []]; }
+      case "comment": sendsBack ||= ais; return words("notes");
+      case "reply": return [...takes(where.role, "coordinator") && takes(where.by, "coordinator") ? [t("band.change.replies")] : [], ...takes(where.role, "member") && takes(where.by, "ai") ? [t("band.change.results")] : []];
+      default: return [];
+    }
+  });
+  return changed.length ? [t("band.changesWords", { items: new Intl.ListFormat(locale).format(new Set(changed)) }), ...sendsBack ? [t("band.changesSendBack")] : []] : [];
+}
 
 /** When the next run starts, in the screen's own time: "tomorrow 9:00". */
 export function nextText(t: T, next: string, now: Date, locale: string): string {
@@ -183,6 +211,8 @@ export function limitItems(t: T, facts: Pick<Facts, "limits">): LimitItem[] {
   items.push({ key: "tasksPerRun", label: t("limits.label.tasksPerRun"),
     value: limits.tasksPerRun > 0 ? t("limits.tasksPerRun", { count: limits.tasksPerRun }) : t("limits.tasksPerRunZero") });
   items.push({ key: "timeoutMinutes", label: t("limits.label.timeout"), value: minutesText(t, limits.timeoutMinutes) });
+  if (limits.valueWithinSeconds !== null)
+    items.push({ key: "valueWithinSeconds", label: t("limits.label.valueWithin"), value: t("limits.valueWithin", { count: limits.valueWithinSeconds }) });
   if (limits.waitForPrevious)
     items.push({ key: "waitForPrevious", label: t("limits.label.overlap"), value: t("limits.waitsForPrevious") });
   if (limits.cooldownMinutes > 0)
@@ -268,26 +298,6 @@ const GENERAL_FAILURES = new Set(["program_failed", "error", "failed"]);
 /** Whether the program itself failed, so its reason is what it wrote rather than words of the screen's. */
 export const programFailed = (run: Pick<Run, "reasonKind"> & { httpStatus?: number | null }) =>
   run.httpStatus == null && !!run.reasonKind && GENERAL_FAILURES.has(run.reasonKind);
-
-/** The screen's words for a server's reason kind: `limit:tasks.create` says the operation whose limit it met. */
-export function reasonWords(t: T, kind: string): string | null {
-  if (kind === "limit:agent.run" || kind === "limit:coordinator.run") return t("runs.reason.limitAsk");
-  if (kind === "limit:tasks.create" || kind === "limit:tasks.createAndRequest" || kind === "limit:tasks.request") return t("runs.reason.limitTasks");
-  if (kind.startsWith("limit:")) return t("runs.reason.limit", { name: kind.slice("limit:".length) });
-  switch (kind) {
-    case "destination_missing": return t("runs.reason.destination_missing");
-    case "timeout": return t("runs.reason.program_timeout");
-    case "unavailable": return t("runs.reason.ai_unavailable");
-    case "skipped": return t("runs.state.skipped");
-    default: return knownWords(t, `runs.reason.${kind}`);
-  }
-}
-
-/** The screen's words for a key made from a server's kind, or null when it has none (a kind newer than the screen). */
-export function knownWords(t: T, key: string): string | null {
-  const words = say(t, key);
-  return words && words !== key && !words.endsWith(key) ? words : null;
-}
 
 function operationAiLabel(value: unknown, facts?: Facts): string | null {
   const aliases = typeof value === "string" ? [value] : Array.isArray(value) ? value.filter((item): item is string => typeof item === "string") : [];
