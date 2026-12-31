@@ -36,9 +36,10 @@ function ProjectLabelCard({ mark, remove }: { mark: ProjectMark; remove: () => v
   </LabelPopover>;
 }
 
-export function TaskLabelView({ id, title, remove }: { id: string; title: string; remove: () => void }) {
+/** `reads`: whether its task is read (useTaskCard). */
+export function TaskLabelView({ id, title, remove, reads }: { id: string; title: string; remove: () => void; reads?: boolean }) {
   const { t } = useTranslation('ui');
-  const card = useTaskCard(id, () => useViewStore.getState().openTask(id, { reader: true }), title);
+  const card = useTaskCard(id, () => useViewStore.getState().openTask(id, { reader: true }), title, reads);
   const mark = useProjectMarks().get(id);
   if (mark) return <span className="inline" data-label="task" data-label-project>
     <ProjectLabelCard mark={mark} remove={remove} />

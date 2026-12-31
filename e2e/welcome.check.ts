@@ -1,6 +1,7 @@
 import { commandPost } from "./command-post.ts";
+import { labelLayer } from "./editor-surface.ts";
 import type { Page } from "@playwright/test";
-import { test, expect, open, openCoordinator } from "./fixtures.ts";
+import { test, expect, open, openCoordinator, writeCoordinator } from "./fixtures.ts";
 import { configureCoordinator } from "./coordinator-fixture.ts";
 import { archiveFixtureProject } from "./fixture-writes.ts";
 import { patchTask } from "./fixture/task-state.ts";
@@ -259,6 +260,29 @@ test("a project of one's own with the practice project's name is not the one tha
   await expect(page.locator('[data-guide-balloon="send"]')).toBeVisible();
   expect([own, practice]).not.toContain(new URL(page.url()).searchParams.get("project"));
   expect(await lifecycle(page, runtime, own)).toBe("active");
+});
+
+// On a phone the folded input is kept off the page with the label of the task last read still drawn in it.
+test("on a phone, a removed project's task last read asks for nothing more", async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  configureCoordinator(runtime.root);
+  const practice = await makePractice(page, runtime);
+  const { task: { id } } = await post(page, runtime, "commands/task/new", { parent: practice, title: "Make a page" });
+  await page.goto(`${runtime.origin}/?project=${practice}&task=${id}`);
+  await writeCoordinator(page);
+  const label = labelLayer(field(page)).locator('[data-label="task"]').filter({ hasText: "Make a page" });
+  await expect(label).toHaveCount(1);
+  await page.keyboard.press("Escape");
+  await expect(field(page)).toHaveCount(0);
+  const refused: string[] = [];
+  page.on("response", response => { if (response.status() >= 400 && response.url().endsWith(`task=${id}`)) refused.push(response.url()); });
+  await page.keyboard.press("Escape");
+  await expect(page).not.toHaveURL(/task=/);
+  archiveFixtureProject(runtime.root, practice);
+  await expect(page.locator("[data-project-trigger]")).not.toContainText("Sample Project");
+  await writeCoordinator(page);
+  await expect(label).toHaveCount(0);
+  expect(refused).toEqual([]);
 });
 
 test("a removal that fails says so once and can be tried again, the tutorial still there to go on with", async ({ page, runtime }) => {

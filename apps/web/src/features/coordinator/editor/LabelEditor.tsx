@@ -26,7 +26,7 @@ import { useCloseOnPhoneBack } from '@/lib/close-on-back';
 import { bringIntoRow, useScrollMore } from '@/lib/scroll-more';
 import { cn } from '@/lib/utils';
 import { formatTask, taskTokens, TASK_TRIGGERS, SKILL_TRIGGERS } from './wire';
-import { parseDocument, draftDocument, type AutomationBadge } from './document';
+import { parseDocument, draftDocument, inlines, type AutomationBadge } from './document';
 import { useDraftStore } from '@/features/forms/draft-store';
 import { draftPlaceholder } from './draft-placeholder';
 import { atomSurface, labelView, type LabelProps } from './atom-surface';
@@ -44,7 +44,7 @@ import { projectInput } from './input-ownership';
 import { documentUpdate, historyStartedOver } from './document-update';
 import { contentPieces, keepCopy, keptAnswer, piecesContent } from './clip';
 import { piecesClip, putClip, readPieces } from '@/lib/clipboard';
-import { afterAtom, changeInputDraft, currentInputDraftDocument, currentInputDraftValues, labelContent, readInputDraftValues, registerCoordinatorField } from './draft';
+import { afterAtom, changeInputDraft, currentInputDraftDocument, currentInputDraftValues, labelContent, readInputDraftValues, registerCoordinatorField, useInputDraftKey, useInputDraftSelector } from './draft';
 import { VOICE_TRANSACTION } from '@/features/reader/VoiceInput';
 import { resolveReference, taskAtAddress } from '@/domain/tasks';
 import { skillsUnverified, type SkillCatalog } from './skills';
@@ -68,8 +68,11 @@ const removeLabel = (editor: LabelProps['editor'], getPos: LabelProps['getPos'])
 /** What a # or / does not start a list after: it is the end of a word, a path or an address. */
 const INSIDE_WORD = /[A-Za-z0-9_./\\:$#@-]/;
 
+/** Kept off the page while the input is folded, the editor can still draw a label the draft has let go: that one asks for nothing. */
 function TaskBadge({ node, editor, getPos }: LabelProps) {
-  return <TaskLabelView id={String(node.attrs.id)} title={String(node.attrs.title)} remove={() => removeLabel(editor, getPos)} />;
+  const id = String(node.attrs.id);
+  const inDraft = useInputDraftSelector(useInputDraftKey(), (_values, doc) => inlines(doc()).some(each => each.type === 'taskLabel' && each.attrs.id === id));
+  return <TaskLabelView reads={inDraft} id={id} title={String(node.attrs.title)} remove={() => removeLabel(editor, getPos)} />;
 }
 function ReplyBadge({ node, editor, getPos }: LabelProps) {
   return <ReplyLabelView id={String(node.attrs.id)} answeredAt={String(node.attrs.answeredAt)} remove={() => removeLabel(editor, getPos)} />;
