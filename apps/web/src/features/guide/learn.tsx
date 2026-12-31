@@ -60,13 +60,13 @@ export function useNextRow(ended?: string) {
 }
 
 /**
- * On from the practice project, once something was set there: what to carry over is asked where there is a project of
- * their own to carry it to; until then, one is made. None before.
+ * On from the practice project: a project of their own is made once a walkthrough is cleared; where there is one, what to
+ * carry over to it is asked once something was set. None before.
  */
 export function useOwnProject(rows: readonly LearnRow[], before: () => void = () => {}): LearnAction | null {
   const t = useTranslation(["chrome", "tree"]).t as TFunction;
   const own = useProjects().some(project => project.title !== SAMPLE_PROJECT_NAME);
-  if (!rows.some(row => row.done && row.level !== "first")) return null;
+  if (!rows.some(row => row.done && (!own || row.level !== "first"))) return null;
   return own ? { label: t("chrome:howItWorks.own"), run: () => { before(); askApartFromGuides(t("tree:guide.ownRequest", { project: SAMPLE_PROJECT_NAME })); } }
     : { label: t("chrome:howItWorks.ownFirst"), run: () => { before(); useDialogStore.getState().openProject(); } };
 }
@@ -90,6 +90,9 @@ export function useNextSteps(): boolean {
   return !hidden && !course && left && !busy && rows.some(row => row.done);
 }
 
+/** Whether a walkthrough is at its last words, whose own button leads then. */
+export const useGuideEnding = () => GUIDES.map(guide => atLastWords(guide, useGuideStage(guide))).some(Boolean);
+
 /** What to try next, in an empty part of the screen: one thing at a time, or taking what was tried to their own work; the rest under How to use. */
 export function NextSteps({ className }: { className?: string }) {
   const { t } = useTranslation(["chrome", "tree"]);
@@ -97,7 +100,7 @@ export function NextSteps({ className }: { className?: string }) {
   if (!next) return null;
   return <section data-next-steps className={cn("flex w-full max-w-130 flex-col gap-3 text-left text-sm", className)}>
     <div className="flex items-center gap-3">
-      <h2 className="m-0 min-w-0 flex-1 text-base font-semibold">{t("howItWorks.next", { level: t(`howItWorks.level.${next.level}`) })}</h2>
+      <h2 className="m-0 min-w-0 flex-1 text-base font-semibold">{t("howItWorks.next")}</h2>
       <Button variant="quiet" data-next-steps-hide className="flex-none" onClick={() => nextStepsHidden.set(true)}>{t("howItWorks.nextHide")}</Button>
     </div>
     <div data-how-to-row={next.key} className="grid grid-cols-[minmax(0,1fr)_5.5rem] items-start gap-x-3 pb-2">

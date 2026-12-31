@@ -7,7 +7,7 @@ import { useConversation } from "@/features/coordinator/coordinator";
 import { requestInDraft } from "@/features/coordinator/editor/draft";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
-import { AT_INPUT, tour, wayToPractice, withDraftKept, type GuideDefinition, type GuideFacts, type GuideStory, type StoryLine } from "./guide-definition";
+import { AT_INPUT, atEnd, tour, wayToPractice, withDraftKept, type GuideDefinition, type GuideFacts, type GuideStory, type StoryLine } from "./guide-definition";
 
 /**
  * Every guide, each one object. To add one: write it here, its words in the locales, and `data-*` on what it points at
@@ -25,9 +25,6 @@ const openTurn = (f: GuideFacts, kind: "question" | "result") => f.open === kind
 const close = (t: TFunction) => t("reader:nextQuestion.close");
 
 const existingWork = (f: GuideFacts) => f.tasks > 0 && !f.stage.cursor && !(f.stage.stage === "started" && f.stage.intro);
-const hasRow = (f: GuideFacts) => f.working + f.questions + f.results > 0;
-/** The only rows there are stand under In progress, folded as the list first holds it. */
-const rowsFolded = (f: GuideFacts) => f.on("doingFolded") && !f.on("workingRow");
 const reportInstead = (f: GuideFacts) => !f.unknownReviews && f.questions === 0 && f.results > 0;
 
 /** What is done in a guide, one line of its text for each step. */
@@ -59,25 +56,20 @@ export const FIRST_GUIDE: GuideDefinition = {
     say: (t, f) => withDraftKept(t, t("tree:guide.say.send"), f.theirs || f.aside) },
   { id: "send-ready", part: "send", clear: ["words", "overInput", "panel"], side: "right", completed: f => f.sent, past: f => existingWork(f) && !f.drafting, repeatWhen: f => f.drafting, when: f => f.drafting,
     say: (t, f) => withDraftKept(t, t("tree:guide.say.sendReady"), f.aside), again: t => t("tree:guide.say.sendReady") },
-  { id: "unfold", part: "doingFolded", side: "bottom", until: "workingRow", past: f => f.reading || f.questions > 0 || f.results > 0,
-    when: f => f.on("doingFolded"), say: t => t("tree:guide.say.unfold") },
-  { id: "open-row", part: "workingRow", side: "bottom", completed: f => f.reading, repeatWhen: f => f.stage.stage === "started" && hasRow(f) && !rowsFolded(f) && !f.reading && !f.busy, when: f => hasRow(f) && !rowsFolded(f),
-    say: t => t("tree:guide.say.openRow") },
-  // Said while the AI is at work, in every turn, until something comes back.
-  { id: "working", part: "workingRow", side: "bottom", completed: f => f.questions > 0 || f.results > 0, repeatWhen: f => f.working > 0 && !rowsFolded(f) && !f.busy && !f.questions && !f.results, when: f => f.working > 0 && !rowsFolded(f) && !f.busy,
+  // Said while the AI is at work, in every turn, until something comes back; beside the list, whose Review tab it names.
+  { id: "working", part: "working", side: "right", completed: f => f.questions > 0 || f.results > 0, repeatWhen: f => f.working > 0 && !f.busy && !f.questions && !f.results, when: f => f.working > 0 && !f.busy,
     say: t => t("tree:guide.say.working", { section: reviewTab(t) }) },
   { id: "question", turn: true, part: "questionRow", side: "bottom", repeatWhen: f => f.questions > 0 && f.open !== "question", completed: f => f.open === "question", past: reportInstead, when: f => f.questions > 0,
     say: t => t("tree:guide.say.question"), again: t => t("tree:guide.again.question") },
-  { id: "answer", turn: true, part: "asked", clear: ["detail", "foot", "overInput"], side: "left", align: "start", repeatWhen: f => openTurn(f, "question") && !f.drafting, past: reportInstead, goal: f => f.drafting, when: f => openTurn(f, "question"),
+  // Said until the answer has gone: choosing one and sending it are one thing to do.
+  { id: "answer", turn: true, part: "asked", clear: ["detail", "foot", "overInput"], side: "left", align: "start", repeatWhen: f => openTurn(f, "question"), past: reportInstead,
+    completed: f => f.busy && !f.drafting && f.open !== "question", when: f => openTurn(f, "question"),
     say: t => t("tree:guide.say.answer"), again: t => t("tree:guide.again.answer") },
-  { id: "send-answer", turn: true, part: "send", clear: ["words", "overInput", "panel"], side: "right",
-    repeatWhen: f => openTurn(f, "question") && f.drafting, past: reportInstead, completed: f => f.busy && !f.drafting && f.open !== "question", when: f => openTurn(f, "question") && f.drafting,
-    say: t => t("tree:guide.say.sendAnswer"), again: t => t("tree:guide.again.sendAnswer") },
   { id: "result", turn: true, part: "resultRow", side: "bottom", repeatWhen: f => f.results > 0 && f.open !== "result", completed: f => f.open === "result", when: f => f.results > 0,
     say: t => t("tree:guide.say.result"), again: t => t("tree:guide.again.result") },
   { id: "accept", turn: true, part: "finish", side: "top", align: "end", repeatWhen: f => openTurn(f, "result") && !f.drafting, when: f => openTurn(f, "result") && !f.drafting,
     say: t => t("tree:guide.say.accept"), again: t => t("tree:guide.again.accept") },
-  { id: "end", closing: true, last: true, anywhere: true, part: "input", ...AT_INPUT, align: "end", when: () => true, say: t => t("tree:guide.say.end") },
+  { ...atEnd("end", { say: t => t("tree:guide.say.end", { course: t("chrome:howItWorks.button") }) }), closing: true },
   ],
 };
 

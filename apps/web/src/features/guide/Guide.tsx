@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
-import { Icon } from "@/components/ui/icon";
 import { Sentences } from "@/components/ui/sentences";
 import { cn } from "@/lib/utils";
 import { useDialogStore } from "@/state/dialog-store";
@@ -26,10 +25,11 @@ import {
 } from "./balloon-frame";
 import { endGuide, going, guideStage, pauseGuide, putAway, resumeGuide, type GoingStage } from "./guide-state";
 import { useNextRow } from "./learn";
-import { achieved, PARTS, partSelector, showHome, stepsLeft, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
+import { PARTS, partSelector, showHome, stepsLeft, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
-import { openCourse, useCourse } from "@/features/course/course-state";
-import { useGuide } from "./use-guide";
+import { useCloseCourse } from "@/features/course/close";
+import { courseState, openCourse, useCourse } from "@/features/course/course-state";
+import { useGuide, useGuideScreen } from "./use-guide";
 
 export { bringInAt, frontPart, placeBalloon, roomUnder, seenPart };
 
@@ -83,9 +83,16 @@ export function GoingBalloon({ guide, stage }: { guide: GuideDefinition; stage: 
   const [confirmExit, setConfirmExit] = useState(false);
   const reading = useCourse()?.reading === true;
   // The exit dialog and a page of How to use put the app aside, so what is on the screen is held as it was meanwhile.
-  const { entry, again, acknowledge, facts, closed } = useGuide(guide, stage, reads, shownStep, confirmExit || reading);
+  const { entry, again, facts, closed } = useGuide(guide, stage, reads, shownStep, confirmExit || reading);
   const dialog = useDialogStore((state) => state.dialog);
   useEffect(() => { if (closed) showHome(); }, [closed]);
+  const last = !!entry?.last, screen = useGuideScreen();
+  // How to use comes up beside the app with the last words, so where to go on is seen before it is gone to; a page of it
+  // opened from there is going on.
+  useLayoutEffect(() => {
+    if (last && screen === "computer" && !courseState.get()) courseState.set({ page: null, reading: false, folded: false });
+  }, [last, screen]);
+  useEffect(() => { if (last && reading) endGuide(guide, entry!, facts); });
   const named = entry?.part ? partSelector(entry.part, facts.made) : null;
   // While settings (or another face) lie over the page, only what they hold is pointed at.
   const part = named && dialog && dialog.kind !== "input" ? `[data-settings-column] :is(${named})` : named;
@@ -124,7 +131,7 @@ export function GoingBalloon({ guide, stage }: { guide: GuideDefinition; stage: 
       <div ref={balloon} data-guide-balloon={entry.id} data-guide-again={again || undefined} data-guide-side={placed?.side}
         className={cn("pointer-events-none fixed z-(--layer-guide) w-max max-w-[min(31rem,calc(100vw-16px))]", !placed && "invisible")}
         style={placed ? { left: placed.x, top: placed.y } : { left: 0, top: 0 }}>
-        <BalloonBody guide={guide} entry={entry} facts={facts} again={again} acknowledge={acknowledge} placed={placed}
+        <BalloonBody guide={guide} entry={entry} facts={facts} again={again} placed={placed}
           onExit={() => setConfirmExit(true)} />
       </div>
     </>}
@@ -132,10 +139,10 @@ export function GoingBalloon({ guide, stage }: { guide: GuideDefinition; stage: 
   </>, document.body);
 }
 
-function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }: { guide: GuideDefinition; entry: GuideStep; facts: GuideFacts; again: boolean; acknowledge: boolean; placed: Placed | null; onExit: () => void }) {
+function BalloonBody({ guide, entry, facts, again, placed, onExit }: { guide: GuideDefinition; entry: GuideStep; facts: GuideFacts; again: boolean; placed: Placed | null; onExit: () => void }) {
   const { t } = useTranslation("tree");
   const say = again && entry.again ? entry.again(t as TFunction) : entry.say(t as TFunction, facts);
-  const next = ((typeof entry.next === "function" ? entry.next(facts) : !!entry.next) || acknowledge) && !again;
+  const next = (typeof entry.next === "function" ? entry.next(facts) : !!entry.next) && !again;
   // The balloon is as wide as its longest line: words broken at a sentence's or a phrase's end (Sentences) leave no
   // empty room at their right.
   const words = useRef<HTMLParagraphElement>(null);
@@ -163,7 +170,10 @@ function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }
   const leads = !!action && (!next || !!action.primary);
   // Read and put away, by "Got it" or by doing what the step offers: the guide goes on.
   const read = () => { putAway(guide, entry.id); };
+  const closeCourse = useCloseCourse();
   const end = () => { endGuide(guide, entry, facts); entry.leave?.(); };
+  // Done learning for now: How to use goes with it, saying where it is opened again.
+  const finish = () => { end(); if (courseState.get()) closeCourse(); };
   // Over with its last words, there is nothing left to put aside: the × ends it as Finish does.
   const exit = entry.last ? t("guide.finishTour") : guide.offer ? t("guide.pause") : t("guide.close");
   return <BalloonSurface placed={placed}>
@@ -178,9 +188,9 @@ function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }
         {entry.swipe && !again && <PhoneSwipePicture />}
       </div>
       <BalloonClose data-guide-close aria-haspopup={entry.last ? undefined : "dialog"} aria-label={exit} title={exit}
-        onClick={event => { if (entry.last) return end(); event.currentTarget.focus({ preventScroll: true }); onExit(); }} />
+        onClick={event => { if (entry.last) return finish(); event.currentTarget.focus({ preventScroll: true }); onExit(); }} />
     </div>
-    {entry.last && <Ending guide={guide} facts={facts} end={end} />}
+    {entry.last && <Ending guide={guide} go={end} finish={finish} />}
     {/* Its buttons side by side at the right, the leading one last; one under the other where they do not fit beside each
         other. */}
     {(next || action) && <div className="mt-1.5 flex flex-wrap items-center justify-end gap-2 pr-1">
@@ -193,19 +203,12 @@ function BalloonBody({ guide, entry, facts, again, acknowledge, placed, onExit }
   </BalloonSurface>;
 }
 
-/** Under a guide's last words: that it is cleared, the next one there is, and the buttons that end this one here or go on to that. */
-function Ending({ guide, facts, end }: { guide: GuideDefinition; facts: GuideFacts; end: () => void }) {
-  const { t } = useTranslation(["tree", "chrome"]);
+/** Under a guide's last words: ending here, or going on to the next one, which How to use beside them shows. */
+function Ending({ guide, go, finish }: { guide: GuideDefinition; go: () => void; finish: () => void }) {
+  const { t } = useTranslation("tree");
   const next = useNextRow(guide.id);
-  const cleared = achieved(guide, facts);
-  return <div data-guide-ending className="mt-1 pr-2 text-sm">
-    {(cleared || next) && <div className="flex flex-col gap-1 border-t border-raised/25 pt-2">
-      {cleared && <span data-guide-cleared className="flex items-center gap-1.5 font-semibold"><Icon name="check" className="size-4" />{t("chrome:howItWorks.done")}</span>}
-      {next && <span className="text-raised/75"><Sentences words={t("guide.nextUp", { level: t(`chrome:howItWorks.level.${next.level}`), title: next.title })} /></span>}
-    </div>}
-    <div className="mt-2 flex flex-wrap items-center justify-end gap-2">
-      <Button variant="outline" data-guide-end className={next ? BALLOON_SECONDARY : BALLOON_PRIMARY} onClick={end}>{t("guide.finishTour")}</Button>
-      {next && <Button variant="primary" data-guide-on className={BALLOON_PRIMARY} onClick={() => { end(); openCourse(next.key); }}>{t("guide.goOn")}</Button>}
-    </div>
+  return <div data-guide-ending className="mt-1.5 flex flex-wrap items-center justify-end gap-2 pr-1">
+    <Button variant="outline" data-guide-end className={next ? BALLOON_SECONDARY : BALLOON_PRIMARY} onClick={finish}>{t("guide.finishTour")}</Button>
+    {next && <Button variant="primary" data-guide-on className={BALLOON_PRIMARY} onClick={() => { go(); openCourse(next.key); }}>{t("guide.goOn")}</Button>}
   </div>;
 }

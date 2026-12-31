@@ -5,8 +5,7 @@
       "accept": "<b>Chegou um relatório.</b> Se estiver bom, conclua a tarefa com este botão.",
       "answer": "A IA continuou o trabalho e tem outra pergunta. Envie sua resposta como antes.",
       "question": "<b>A IA tem uma pergunta para você.</b> Clique nesta linha para abrir.",
-      "result": "<b>A IA enviou um relatório.</b> Clique nesta linha para abrir.",
-      "sendAnswer": "Envie sua resposta com este botão."
+      "result": "<b>A IA enviou um relatório.</b> Clique nesta linha para abrir."
     },
     "close": "Encerrar o tutorial",
     "confirmExitTitle": "Encerrar o tutorial?",
@@ -22,15 +21,12 @@
     "say": {
       "accept": "Se estiver bom, <b>conclua a tarefa com este botão.</b> Se quiser mudar algo, não conclua: é só pedir no campo de mensagem.",
       "answer": "Clique em uma opção e a resposta aparece no campo de mensagem abaixo. Você também pode responder com suas próprias palavras.",
-      "openRow": "Isto é uma <b>tarefa</b>. <b>Clique nesta linha para ver o conteúdo.</b>",
       "phoneNotify": "As notificações estão desativadas neste celular. Ative-as para ser avisado quando chegar uma pergunta ou um relatório.",
       "phoneQuestion": "<b>Deslize para a direita ou use este botão para enviar sua resposta.</b>",
       "phoneResult": "Depois de ver, <b>deslize para a direita ou use este botão para concluir a tarefa.</b>",
       "question": "<b>Sua vez.</b> A IA tem uma pergunta. Clique nesta linha para abrir.",
-      "unfold": "O trabalho que você pediu começou. Clique aqui para ver as tarefas em andamento.",
       "result": "<b>Chegou um relatório.</b> Clique nesta linha para abrir.",
       "send": "<b>Comece pedindo uma coisa.</b> O botão abaixo insere uma solicitação de exemplo no campo de mensagem. Uma IA de verdade trabalha e consome parte do seu limite de uso.",
-      "sendAnswer": "Envie sua resposta com este botão.",
       "sendReady": "Envie com este botão.",
       "working": "A IA está trabalhando. <b>Quando chegar uma pergunta ou um resultado, a tarefa vai para “{{section}}”.</b>",
       "end": "<b>Pedir, responder, receber.</b> Esse é o ciclo completo."
@@ -164,7 +160,6 @@
     "pause": "Pausar",
     "confirmPauseTitle": "Pausar o tutorial?",
     "confirmPauseDescription": "Você pode continuar em “Como usar”.",
-    "nextUp": "Próximo ({{level}}): {{title}}",
     "goOn": "Ver o próximo",
     "statusRequest": "Crie uma tarefa que resuma em uma página HTML a situação atual das tarefas deste projeto (concluídas, aguardando minha revisão e em andamento) e mostre a página no relatório",
     "snippetRequest": "Salve o texto a seguir como um trecho com o nome “Situação”.\n{{request}}",

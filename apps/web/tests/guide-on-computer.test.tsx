@@ -10,6 +10,7 @@ import { inputSetAside } from "../src/features/coordinator/editor/draft";
 import { draftKey, useDraftStore } from "../src/features/forms/draft-store";
 import { useGuideRows } from "../src/features/guide/learn";
 import { FIRST_GUIDE, firstRequest, GUIDES } from "../src/features/guide/guides";
+import { courseState, openCourse } from "../src/features/course/course-state";
 import { Welcome } from "../src/features/tree/Welcome";
 import { useSitting } from "../src/features/reader/next-question";
 import { NARROW_QUERY, useViewStore } from "../src/state/view-store";
@@ -207,6 +208,29 @@ test("a walkthrough's end closes the report Done was pressed on here, and nothin
   await act(() => new Promise(resolve => setTimeout(resolve, 300)));
   expect(open()).toBe(true);
   act(() => { useSitting.setState({ departures: {} }); useViewStore.getState().closeReader(); });
+});
+
+test("the last words bring up How to use beside the app: finishing closes it, going on from it ends the guide", { timeout: 20_000 }, async () => {
+  await import("../src/features/guide/Guide");
+  const guide = GUIDES.find(each => each.id === "snippet")!, stage = guideStage(guide), over = { stage: "done", read: true } as const;
+  const reach = async () => {
+    act(() => { courseState.set(null); stage.set({ stage: "started", at: 1, cursor: "snippet-end", sent: true, read: true, known: [],
+      seen: guide.steps.slice(0, -1).map(step => step.id), made: { snippet: { key: "S1", id: "S1" }, task: { key: "T1", id: "T1" } } }); });
+    render(<TestWorkspace data={practice([taskFixture({ state: "done", projectId: "P100" })])}><GuideHost /></TestWorkspace>);
+    openInput({ doc: JSON.stringify(emptyDocument()), phase: "composing" });
+    await waitFor(() => expect(courseState.get()).toEqual({ page: null, reading: false, folded: false }), { timeout: 3000 });
+    // It is there to be seen first: the guide has not ended by it.
+    expect(stage.get()).toMatchObject({ cursor: "snippet-end" });
+  };
+  await reach();
+  act(() => document.querySelector<HTMLElement>("[data-guide-end]")!.click());
+  expect([stage.get(), courseState.get()]).toEqual([over, null]);
+  cleanup();
+  await reach();
+  act(() => openCourse("checks"));
+  await waitFor(() => expect(stage.get()).toEqual(over));
+  expect(courseState.get()).toMatchObject({ page: "checks", reading: true });
+  act(() => courseState.set(null));
 });
 
 test("only a message about the practice project counts as a guide's request: one about the person's own work does not", { timeout: 20_000 }, async () => {

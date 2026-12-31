@@ -28,39 +28,29 @@ const step = (cursor: string, over: Partial<GuideFacts> = {}, guide: GuideDefini
   advanceGuide(guide, facts({ stage: { ...started, cursor }, ...over }));
 afterEach(() => { cleanup(); act(() => { for (const guide of GUIDES) guideStage(guide).set(null); }); });
 
-test("nothing is said between sending the first request and its row", () => {
+test("nothing is said between sending the first request and its work", () => {
   expect(step("send").entry?.id).toBe("send");
   expect(step("send", { drafting: true }).entry?.id).toBe("send-ready");
   expect(step("send-ready", { sent: true, soon: true }).entry).toBeNull();
   expect(step("send-ready", { sent: true, busy: true }).entry).toBeNull();
-  expect(step("send-ready", { sent: true, tasks: 1, questions: 1 }).entry?.id).toBe("open-row");
+  expect(step("send-ready", { sent: true, tasks: 1, working: 1 }).entry?.id).toBe("working");
+  expect(step("send-ready", { sent: true, tasks: 1, questions: 1 }).entry?.id).toBe("question");
 });
 
-test("opening the task releases the row instruction, even if its row has already moved to Review", () => {
-  const rows = { tasks: 1, questions: 1 };
-  const before = step("open-row", rows);
-  expect(before.entry?.id).toBe("open-row");
-  expect(before.next.stage).toBe("started");
-  if (before.next.stage === "done") throw Error("guide ended before opening the row");
-  const reload = advanceGuide(FIRST_GUIDE, facts({ ...rows, stage: JSON.parse(JSON.stringify(before.next)) }));
-  expect(reload.entry?.id).toBe("open-row");
-  expect(advanceGuide(FIRST_GUIDE, facts({ ...rows, stage: before.next, reading: true, open: "working" })).entry?.id).toBe("question");
+test("one balloon stands while the AI works, whether or not the work is opened, and gives way to what comes back", () => {
+  for (const over of [{}, { reading: true, open: "working" as const }]) {
+    const waiting = step("working", { working: 1, ...over });
+    expect([waiting.entry?.id, waiting.entry?.part]).toEqual(["working", "working"]);
+  }
+  expect(step("working", { questions: 1 }).entry?.id).toBe("question");
+  expect(step("working", { questions: 1, reading: true, open: "question" }).entry?.id).toBe("answer");
+  expect(step("working", { results: 1 }).entry?.id).toBe("result");
 });
 
 test("waiting instructions keep their position and point back to a completed action", () => {
-  // Once a row was opened, what goes on is said whether or not it is open still.
-  const opened = step("open-row", { working: 1, reading: true }).next;
-  if (opened.stage === "done") throw Error("guide ended with the row open");
-  expect(advanceGuide(FIRST_GUIDE, facts({ stage: opened, working: 1, reading: true, open: "working" })).entry?.id).toBe("working");
-  const closed = advanceGuide(FIRST_GUIDE, facts({ stage: opened, working: 1 }));
-  expect([closed.entry?.id, closed.again]).toEqual(["working", false]);
-  expect(advanceGuide(FIRST_GUIDE, facts({ stage: opened, questions: 1, reading: true, open: "question" })).entry?.id).toBe("answer");
-
-  const working = { ...turn, cursor: "question", seen: ["open-row", "working"] };
-  const answered = advanceGuide(FIRST_GUIDE, facts({ stage: working, questions: 1, open: "question" }), "answer").next;
-  if (answered.stage === "done") throw Error("guide ended while answering");
+  const answered = { ...turn, cursor: "result", seen: ["working", "question", "answer"] };
   for (const [change, reminder] of [
-    [{ questions: 1 }, "question"], [{ working: 1 }, "working"],
+    [{ questions: 1 }, "question"], [{ working: 1 }, "working"], [{ questions: 1, reading: true, open: "question" }, "answer"],
   ] as const) {
     const waiting = advanceGuide(FIRST_GUIDE, facts({ stage: answered, ...change }));
     expect([waiting.entry?.id, waiting.again, waiting.next]).toEqual([reminder, true, answered]);
@@ -71,31 +61,12 @@ test("waiting instructions keep their position and point back to a completed act
   expect(advanceGuide(FIRST_GUIDE, facts({ stage: draft })).entry?.id).toBe("send");
 });
 
-test("work under a folded In progress is unfolded first, and again if folded before its row is opened", () => {
-  const stage = { ...started, cursor: "unfold", seen: ["send", "send-ready"] };
-  const at = (from: GoingStage, seen: string[], over: Partial<GuideFacts> = {}) =>
-    advanceGuide(FIRST_GUIDE, facts({ stage: from, sent: true, working: 1, on: part => seen.includes(part), ...over }));
-  const folded = at(stage, ["doingFolded"]);
-  expect(folded.entry?.id).toBe("unfold");
-  const shown = at(folded.next as GoingStage, ["workingRow"]);
-  expect(shown.entry?.id).toBe("open-row");
-  expect(at(shown.next as GoingStage, ["doingFolded"]).entry?.id).toBe("unfold");
-  // A question that comes while it is folded has a row of its own to go on with.
-  expect(at(stage, ["doingFolded", "workingRow"], { working: 0, questions: 1 }).entry?.id).toBe("open-row");
-});
-
-test("a draft entered before the answer is explained cannot preempt its explanation", () => {
-  const choice = { open: "question", questions: 1, drafting: true, reading: true } as const;
-  const before = step("answer", choice);
-  expect([before.entry?.id, before.acknowledge]).toEqual(["answer", true]);
-  const acknowledged = { ...started, cursor: "answer", seen: ["answer"] };
-  expect(advanceGuide(FIRST_GUIDE, facts({ ...choice, stage: acknowledged })).entry?.id).toBe("send-answer");
-  const waitingForTarget = step("answer", { ...choice, drafting: false }).next;
-  if (waitingForTarget.stage === "done") throw Error("guide ended before the answer controls loaded");
-  expect(advanceGuide(FIRST_GUIDE, facts({ ...choice, stage: waitingForTarget })).entry?.id).toBe("answer");
-  const shown = advanceGuide(FIRST_GUIDE, facts({ ...choice, drafting: false, stage: { ...started, cursor: "answer" } }), "answer").next;
-  if (shown.stage === "done") throw Error("guide ended while answering");
-  expect(advanceGuide(FIRST_GUIDE, facts({ ...choice, stage: shown })).entry?.id).toBe("send-answer");
+test("choosing an answer and sending it are one step, over once the answer has gone", () => {
+  const card = { open: "question", questions: 1, reading: true } as const;
+  expect(step("answer", card).entry?.id).toBe("answer");
+  expect(step("answer", { ...card, drafting: true }).entry?.id).toBe("answer");
+  const sent = step("answer", { busy: true }).next;
+  expect(sent).toMatchObject({ cursor: "result", seen: ["answer"] });
 });
 
 test("a report with no question leads to the report steps, and confirmed completion releases all task-only steps", () => {
@@ -103,7 +74,7 @@ test("a report with no question leads to the report steps, and confirmed complet
   expect(step("working", report).entry?.id).toBe("accept");
   expect(step("accept", report).next.stage).not.toBe("done");
   const done = { ...report, doneHere: true, };
-  expect(step("open-row", done).entry?.id).toBe("end");
+  expect(step("working", done).entry?.id).toBe("end");
   // Its last words wait for the person to end it there or go on.
   expect(step("end", done).next.stage).toBe("started");
   expect(advanceGuide(FIRST_GUIDE, facts({ ...done, stage: { ...started, cursor: "end", seen: ["end"] } })).next).toEqual({ stage: "done", read: true });

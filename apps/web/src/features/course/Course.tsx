@@ -8,25 +8,21 @@ import { menuRow } from "@/components/ui/menu-rows";
 import { Sentences } from "@/components/ui/sentences";
 import { Tag } from "@/components/ui/tag";
 import { GUIDE_LEVELS } from "@/features/guide/guide-definition";
-import { lastPutAside, leftPartway, putWalkthroughAside } from "@/features/guide/guide-state";
+import { lastPutAside } from "@/features/guide/guide-state";
 import { nextOf, useGuideRows, useOwnProject, type LearnRow } from "@/features/guide/learn";
 import { StoryPicture } from "@/features/guide/StoryPicture";
-import { howItWorksShown } from "@/features/chrome/how-it-works";
 import { inboxTip } from "@/features/inbox/ui/tooltip";
 import { useDeviceValue } from "@/lib/device-storage";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
-import { giveFocusBackLater } from "@/lib/focus-return";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { openSettings } from "@/state/dialog-store";
-import { closeCourse, courseState, foldCourse, openCourse, showApp, type CourseState } from "./course-state";
+import { CLOSED_TOAST, focusOn, useCloseCourse } from "./close";
+import { courseState, foldCourse, openCourse, showApp, type CourseState } from "./course-state";
 import { COURSE_MEASURES, isStrip, useTight } from "./course-surface";
 import { RolesPage } from "./RolesPage";
 
 const ROLES = "roles";
-const CLOSED_TOAST = "course-closed";
-/** Moves the focus on to the button that takes back what was pressed, once it is there. */
-const focusOn = (selector: string) => giveFocusBackLater(() => [...document.querySelectorAll(selector)]);
 const fold = (folded: boolean) => { foldCourse(folded); focusOn(folded ? "[data-course-unfold]" : "[data-course-fold]"); };
 
 /** Back to the app from the page, the focus on the page's place in the contents unless what comes next takes it. */
@@ -51,28 +47,13 @@ export function Course({ state }: { state: CourseState }) {
   </>;
 }
 
-/**
- * Closes How to use and puts aside the walkthrough tried from it. Says where it is opened from again, and that it goes on
- * there where one is left partway, unless the person keeps it out of the menu, and takes both back.
- */
-function useClose() {
-  const { t } = useTranslation(["chrome", "tree"]);
-  return () => {
-    const before = courseState.get(), goOn = putWalkthroughAside();
-    closeCourse();
-    focusOn("[data-project-trigger]");
-    notify.info(t("course.closed"), { id: CLOSED_TOAST, detail: howItWorksShown.get() ? t(leftPartway() ? "course.closedResume" : "course.closedDetail") : undefined,
-      action: { label: t("tree:guide.reopen"), run: () => { courseState.set(before); goOn?.(); focusOn("[data-course-fold], [data-course-unfold]"); } } });
-  };
-}
-
 function HeadButton({ icon, label, side, ...button }: { icon: IconName; label: string; side?: "right"; onClick: () => void; [data: `data-${string}`]: boolean }) {
   return <Button type="button" variant="quiet" size="icon" className="focus-inset" aria-label={label} {...inboxTip(label, side)} {...button}><Icon name={icon} className="size-4" /></Button>;
 }
 
 /** Folded: its name along the strip under the button that unfolds it, all one press, over the way out. */
 function Strip({ onUnfold }: { onUnfold: () => void }) {
-  const { t } = useTranslation("chrome"), close = useClose();
+  const { t } = useTranslation("chrome"), close = useCloseCourse();
   return <aside data-course-pane data-course-strip aria-label={t("howItWorks.button")} style={COURSE_MEASURES}
     className="surface-list flex w-(--layout-strip-w) flex-none flex-col items-center gap-1 py-[calc((var(--header-h)-var(--control))/2)]">
     <Button type="button" variant="quiet" className="focus-inset h-auto w-(--control) flex-col gap-2 px-0 pt-2 pb-3 font-semibold text-ink" aria-label={t("course.unfold")}
@@ -89,12 +70,12 @@ const markOf = (row: LearnRow) => row.going ? { icon: "doing", tone: "text-worki
   : row.done ? { icon: "done", tone: "text-done" } as const : { icon: "todo", tone: "text-soft" } as const;
 
 function Contents({ rows, at, reading }: { rows: readonly LearnRow[]; at: string; reading: boolean }) {
-  const { t } = useTranslation(["chrome", "tree"]), close = useClose();
-  const own = useOwnProject(rows, showApp);
+  const { t } = useTranslation(["chrome", "tree"]), close = useCloseCourse();
+  const own = useOwnProject(rows, showApp), next = nextOf(rows)?.key;
   // The one read, or the one tried in the app; beside anything else in the app, none is the place the person is at.
   const here = reading || rows.some(row => row.key === at && row.going) ? at : null;
   const item = (key: string, label: string, run: () => void, mark: ReactNode, note?: string) =>
-    <li key={key}><button type="button" data-course-item={key} aria-current={key === here ? "page" : undefined} onClick={run}
+    <li key={key}><button type="button" data-course-item={key} data-course-next={key === next || undefined} aria-current={key === here ? "page" : undefined} onClick={run}
       className={cn(menuRow(key === here), "px-3", reading && key === at && "cursor-default")}>
       <span className="flex h-lh flex-none items-center self-start">{mark}</span>
       <span className="min-w-0 flex-1 text-pretty">{label}</span>

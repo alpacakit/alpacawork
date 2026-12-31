@@ -5,8 +5,7 @@
       "accept": "<b>A report arrived.</b> If you are happy with it, finish the task with this button.",
       "answer": "The AI kept working and has another question. Send your answer as before.",
       "question": "<b>The AI has a question for you.</b> Press this row to open it.",
-      "result": "<b>The AI sent a report.</b> Press this row to open it.",
-      "sendAnswer": "Send your answer with this button."
+      "result": "<b>The AI sent a report.</b> Press this row to open it."
     },
     "close": "End the tutorial",
     "confirmExitTitle": "End the tutorial?",
@@ -22,15 +21,12 @@
     "say": {
       "accept": "If you are happy with it, <b>finish the task with this button.</b> If you want something changed, leave it unfinished and just ask in the input box.",
       "answer": "Choose an option and your answer goes into the input box below. You can also answer in your own words instead.",
-      "openRow": "This is a <b>task</b>. <b>Press this row to see what is in it.</b>",
       "phoneNotify": "Notifications are off on this phone. Turn them on to be notified when a question or a report arrives.",
       "phoneQuestion": "<b>Swipe right, or use this button, to send your answer.</b>",
       "phoneResult": "When you have looked it over, <b>swipe right, or use this button, to finish the task.</b>",
       "question": "<b>Your turn.</b> The AI has a question. Press this row to open it.",
-      "unfold": "The work you asked for has started. Press here to see the tasks in progress.",
       "result": "<b>A report arrived.</b> Press this row to open it.",
       "send": "<b>Start by asking for one thing.</b> The button below puts a sample request in the input box. A real AI does the work, which counts toward your usage limit.",
-      "sendAnswer": "Send your answer with this button.",
       "sendReady": "Send it with this button.",
       "working": "The AI is working on it. <b>When a question or result arrives, the task moves to “{{section}}”.</b>",
       "end": "<b>Ask, answer, receive.</b> That is one full round."
@@ -164,7 +160,6 @@
     "pause": "Pause",
     "confirmPauseTitle": "Pause the tutorial?",
     "confirmPauseDescription": "You can pick it up again from “How to use”.",
-    "nextUp": "Next ({{level}}): {{title}}",
     "goOn": "See the next one",
     "statusRequest": "Create a task that sums up where this project's tasks stand now (done, awaiting my review, in progress) on one HTML page, and show the page in the report",
     "snippetRequest": "Save the following text as a snippet named “Status”.\n{{request}}",

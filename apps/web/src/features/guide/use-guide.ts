@@ -451,5 +451,5 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   const saved = next.stage === "done" ? next : { ...next, ...adding.length && { finished: [...stage.finished ?? [], ...adding] } };
   const from = JSON.stringify(stage), to = JSON.stringify(saved);
   useEffect(() => { if (ready && from !== to) moveGuide(guide, stage, saved); }, [ready, from, to]);
-  return { entry: progress?.entry, again: !!progress?.again, acknowledge: !!progress?.acknowledge, facts, closed };
+  return { entry: progress?.entry, again: !!progress?.again, facts, closed };
 }
