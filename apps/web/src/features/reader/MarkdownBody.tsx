@@ -270,11 +270,21 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
   }
   // Only the body's own lines draw a file as a piece: in a list or a quote it is a link, as a report's writer is told.
   const paragraphs = shown.map(block => block.type === "p" ? ownParagraphSource(block.text.text, scope) : null);
-  // A code block the piece under it stands for (FILE_PARTS' standsFor: the git commands of the diffs under it), by index.
-  const standing = shown.map((block, i) => {
-    const next = paragraphs[i + 1];
-    return block.type === "code" && block.closed && next ? FILE_PARTS[next.kind].standsFor?.(block.text) ?? null : null;
-  });
+  // Code blocks a piece stands for (FILE_PARTS' standsFor: the git commands of the diffs under it), drawn in the piece
+  // instead: the code right above the piece, in a list or a quote too unless that would leave its holder empty.
+  const standing = new Map<MarkdownBlock, string[]>();
+  const standsOver = (i: number): string[] | undefined => {
+    let above = shown[i - 1];
+    while (above?.type === "list" || above?.type === "quote") {
+      const held: MarkdownBlock[] = above.type === "quote" ? above.blocks : above.items.at(-1)!.blocks;
+      above = held.length > 1 ? held.at(-1) : undefined;
+    }
+    if (above?.type !== "code" || !above.closed) return undefined;
+    const lines = FILE_PARTS[paragraphs[i]!.kind].standsFor?.(above.text) ?? undefined;
+    if (lines) standing.set(above, lines);
+    return lines;
+  };
+  const stoodFor = paragraphs.map((own, i) => own ? standsOver(i) : undefined);
   /**
    * The blocks of one place: the body's own, a quote's or a list item's, each kind drawn the same in all of them.
    * `depth`: how many lists hold it. The first block of a quote or an item starts where its holder does.
@@ -301,9 +311,9 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
         const group: EmbedSource[] = [];
         for (let j = i; paragraphs[j]?.kind === own.kind; j++) group.push(paragraphs[j]!.source);
         const after = i + group.length < blocks.length ? flow.frameAfter : undefined;
-        return <Fragment key={i}>{FILE_PARTS[own.kind].ownParagraph!(group, { space: standing[i - 1] ? spaceOf(i - 1) : space, after, standing: standing[i - 1] ?? [] })}</Fragment>;
+        return <Fragment key={i}>{FILE_PARTS[own.kind].ownParagraph!(group, { space: standing.has(blocks[i - 1]!) ? spaceOf(i - 1) : space, after, standing: stoodFor[i] ?? [] })}</Fragment>;
       }
-      if (body && standing[i]) return null;
+      if (standing.has(block)) return null;
       switch (block.type) {
         case "heading": {
           const Heading = block.level < 4 ? "h3" : "h4";
@@ -318,7 +328,8 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
           return <p key={i} className={cn(space, flow.prose)}>{inline(block.text, undefined, undefined, endsBody)}</p>;
         }
         case "quote":
-          return <blockquote key={i} className={cn(space, QUOTE)}>{draw(block.blocks, "quote", depth)}</blockquote>;
+          // A ">" alone holds nothing to draw.
+          return !block.blocks.length ? null : <blockquote key={i} className={cn(space, QUOTE)}>{draw(block.blocks, "quote", depth)}</blockquote>;
         case "list": {
           // A list under an item takes its bullets in the next shape (disc, circle, square) as GitHub draws them.
           const Tag = block.ordered ? "ol" : "ul";

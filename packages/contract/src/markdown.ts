@@ -3,7 +3,7 @@ import { parseBlocks, type Block, type FenceMedium } from "./markdown-blocks.js"
 import { inlineLinks } from "./markdown-links.js";
 
 export * from "./markdown-html.js";
-export { everyBlock, type Block, type FenceMedium, type ListBlock } from "./markdown-blocks.js";
+export { everyBlock, type Block, type FenceMedium } from "./markdown-blocks.js";
 
 /** The Markdown line loop, producing blocks instead of HTML. */
 export const parseMarkdown = (text: string): Block[] => parseBlocks(text, { inline: words => words }).blocks;

@@ -69,6 +69,41 @@ type Reader<T> = {
  * `text` is where the words in it start: a block may be indented up to three spaces past that (CommonMark).
  */
 type Container<T> = { type: "text" | "quote" | "item"; blocks: Block<T>[]; mark: number; text: number };
+/** Containers inside one another past this are words: no writer means them, and each costs a level of recursion to draw. */
+const MAX_DEPTH = 100;
+
+/** A line as it is read from left to right, past the marks of the quotes that hold it. */
+class Line {
+  /** Where the innermost quote's words start. */
+  base = 0;
+  /** The first letter not read yet, counted from there. */
+  column: number;
+  constructor(readonly raw: string) { this.column = this.letter(0); }
+  /** The first letter at or after a place in the line, counted from `base`. */
+  letter(from: number): number {
+    while (this.raw[from] === " " || this.raw[from] === "\t") from++;
+    return from - this.base;
+  }
+  get words(): string { return this.raw.slice(this.base + this.column); }
+  get blank(): boolean { return !this.words.trim(); }
+  /** Steps past a quote's mark, when one stands here. `text`: where the words of what holds the quote start. */
+  enterQuote(text: number): boolean {
+    if (this.column - text > 3 || this.raw[this.base + this.column] !== ">") return false;
+    this.base += this.column + (this.raw[this.base + this.column + 1] === " " ? 2 : 1);
+    this.column = this.letter(this.base);
+    return true;
+  }
+  /** Steps into the open containers the line goes on in; how many they are. */
+  enter(open: readonly Container<unknown>[]): number {
+    let depth = 1;
+    for (; depth < open.length; depth++) {
+      const { type, mark } = open[depth]!;
+      if (type === "quote" ? !this.enterQuote(open[depth - 1]!.text) : this.column <= mark && !this.blank) break;
+    }
+    return depth;
+  }
+  closesFence(indent: number): boolean { return this.words.startsWith("```") && this.column <= indent + 3; }
+}
 /** The block the next line may add to; `code` and `html` are gathered line by line until they end. */
 type Leaf<T> =
   | { type: "p"; text: T }
@@ -88,75 +123,75 @@ export function parseBlocks<T>(text: string, { inline, onLine, onCode }: Reader<
   const open: Container<T>[] = [{ type: "text", blocks, mark: -1, text: 0 }];
   let leaf: Leaf<T> | null = null;
   let offset = 0;
-  /** Reads one line; says whether it belongs to a block (a blank line between blocks does not). */
-  const read = (line: string): boolean => {
-    // Where the innermost quote's words start, and the first letter at or after a place, counted from there.
-    let base = 0;
-    const letter = (from: number) => { while (line[from] === " " || line[from] === "\t") from++; return from - base; };
-    let column = letter(0);
-    const blank = () => !line.slice(base + column).trim();
-    const quoted = (text: number) => {
-      if (column - text > 3 || line[base + column] !== ">") return false;
-      base += column + (line[base + column + 1] === " " ? 2 : 1);
-      column = letter(base);
-      return true;
-    };
-
-    /** The line in HTML: its indent kept, but for its container's own. */
-    const asWritten = () => line.slice(base + Math.min(column, open.at(-1)!.text));
-
-    let depth = 1;
-    for (; depth < open.length; depth++) {
-      const { type, mark } = open[depth]!;
-      if (type === "quote" ? !quoted(open[depth - 1]!.text) : column <= mark && !blank()) break;
+  const lines = text.split(/\r?\n/);
+  /** Whether a block opened on a line comes to its own end before what holds it does. */
+  const endsInside = (index: number, isEnd: (line: Line) => boolean): boolean => {
+    for (let i = index + 1; i < lines.length; i++) {
+      const line = new Line(lines[i]!);
+      if (line.enter(open) < open.length) return false;
+      if (isEnd(line)) return true;
     }
-    // A fence, or HTML that names its end, holds a list's lines to that end even where they lose the item's indent.
-    if (leaf?.type === "code" || leaf?.type === "html") {
-      const left = open.slice(depth);
-      if (left.length === 0 || (leaf.type === "code" || leaf.end !== "blank") && left.every(each => each.type === "item")) {
-        if (leaf.type === "code") {
-          const closed: boolean = line.startsWith("```", base + column) && column <= leaf.indent + 3;
-          const code = line.slice(base).replace(new RegExp(`^ {0,${leaf.indent}}`), "");
-          fences[fences.length - 1] = closed ? { edge: "close" } : { code };
-          if (closed) { leaf.block.closed = true; onCode?.(leaf.block); leaf = null; }
-          else { leaf.block.text += leaf.empty ? code : `\n${code}`; leaf.empty = false; }
-        } else if (leaf.end === "blank" && blank()) leaf = null;
-        else {
-          const words = asWritten();
-          leaf.block.text += `\n${words}`;
-          if (leaf.end !== "blank" && leaf.end.test(words)) leaf = null;
-        }
-        return true;
-      }
+    return false;
+  };
+  /** Reads one line; says whether it belongs to a block (a blank line between blocks does not). */
+  const read = (index: number): boolean => {
+    const line = new Line(lines[index]!);
+    /** The line in HTML: its indent kept, but for its container's own. */
+    const asWritten = () => line.raw.slice(line.base + Math.min(line.column, open.at(-1)!.text));
+
+    const depth = line.enter(open);
+    // A fence written under an item's words holds the lines to its end even where they lose the item's indent.
+    if (leaf?.type === "code" && open.slice(depth).every(each => each.type === "item")) {
+      const closed = line.closesFence(leaf.indent);
+      const code = line.raw.slice(line.base).replace(new RegExp(`^ {0,${leaf.indent}}`), "");
+      fences[index] = closed ? { edge: "close" } : { code };
+      if (closed) { leaf.block.closed = true; onCode?.(leaf.block); leaf = null; }
+      else { leaf.block.text += leaf.empty ? code : `\n${code}`; leaf.empty = false; }
+      return true;
     }
     if (depth < open.length) { open.length = depth; leaf = null; }
+    if (leaf?.type === "html") {
+      if (leaf.end === "blank" && line.blank) { leaf = null; return true; }
+      const words = asWritten();
+      leaf.block.text += `\n${words}`;
+      if (leaf.end !== "blank" && leaf.end.test(words)) leaf = null;
+      return true;
+    }
 
+    // Whether the line's own mark opened the item its words are in.
+    let marked = false;
     for (;;) {
-      if (blank()) { leaf = null; return base > 0; }
-      const holder = open.at(-1)!, near = column - holder.text <= 3;
-      const at = base + column, words = line.slice(at);
+      if (line.blank) { leaf = null; return line.base > 0; }
+      const holder = open.at(-1)!, near = line.column - holder.text <= 3;
+      const at = line.base + line.column, words = line.words;
       const add = (block: Block<T>) => void holder.blocks.push(block);
       // A paragraph line's end is told only by the next line: a "---" or "===" under it makes it a heading (setext).
-      if (leaf?.type === "p" && near && column >= holder.text && /^(=+|-+)[ \t]*$/.test(words)) {
+      if (leaf?.type === "p" && near && line.column >= holder.text && /^(=+|-+)[ \t]*$/.test(words)) {
         holder.blocks[holder.blocks.length - 1] = { type: "heading", level: words[0] === "=" ? 1 : 2, text: leaf.text };
         leaf = null;
         return true;
       }
-      if (near && /^`{3,}[^`]*$/.test(words)) {
+      // In a quote or an item, a fence or HTML that names its end is one only when it ends there: "- <script> is dropped"
+      // is words about a tag, and must not take the text after it. A fence under an item's words may lose its indent.
+      const indent = line.column;
+      if (near && /^`{3,}[^`]*$/.test(words)
+        && (holder.type === "text" || holder.type === "item" && !marked || endsInside(index, next => next.closesFence(indent)))) {
         const block: CodeBlock = { type: "code", text: "", language: words.replace(/^`+/, "").trim().split(/\s/)[0]!.toLowerCase(), closed: false };
         add(block);
-        leaf = { type: "code", block, indent: column, empty: true };
-        fences[fences.length - 1] = { edge: "open" };
+        leaf = { type: "code", block, indent, empty: true };
+        fences[index] = { edge: "open" };
         return true;
       }
       const end = near && htmlBlockEnd(words);
-      if (end) {
+      const ended = end instanceof RegExp && end.test(words.slice(2));
+      if (end && (end === "blank" || ended || holder.type === "text" || endsInside(index, next => end.test(next.words)))) {
         const block = { type: "html" as const, text: asWritten() };
         add(block);
-        leaf = end !== "blank" && end.test(words.slice(2)) ? null : { type: "html", block, end };
+        leaf = ended ? null : { type: "html", block, end };
         return true;
       }
-      if (quoted(holder.text)) {
+      const deep = open.length > MAX_DEPTH;
+      if (!deep && line.enterQuote(holder.text)) {
         const quote: Block<T>[] = [];
         add({ type: "quote", blocks: quote });
         open.push({ type: "quote", blocks: quote, mark: -1, text: 0 });
@@ -164,7 +199,7 @@ export function parseBlocks<T>(text: string, { inline, onLine, onCode }: Reader<
         continue;
       }
       if (near && THEMATIC_BREAK.test(words)) { add({ type: "rule" }); leaf = null; return true; }
-      const item = LIST_ITEM.exec(words);
+      const item = deep ? null : LIST_ITEM.exec(words);
       if (item) {
         // The list just above goes on; a change of kind (bullets, numbers) starts another beside it.
         const ordered = item[2] !== undefined, above = holder.blocks.at(-1);
@@ -173,13 +208,14 @@ export function parseBlocks<T>(text: string, { inline, onLine, onCode }: Reader<
         if (list !== above) add(list);
         const own: Block<T>[] = [];
         list.items.push({ blocks: own });
-        open.push({ type: "item", blocks: own, mark: column, text: column + item[1]!.length });
-        column = letter(at + item[1]!.length);
+        open.push({ type: "item", blocks: own, mark: line.column, text: line.column + item[1]!.length });
+        line.column = line.letter(at + item[1]!.length);
         leaf = null;
-        if (blank()) return true;
+        marked = true;
+        if (line.blank) return true;
         continue;
       }
-      onLine?.(line);
+      onLine?.(line.raw);
       // Pipe tables; a row of dashes only parts the head from the rows.
       if (near && words.startsWith("|")) {
         if (leaf?.type !== "table") { leaf = { type: "table", rows: [] }; add(leaf); }
@@ -206,12 +242,12 @@ export function parseBlocks<T>(text: string, { inline, onLine, onCode }: Reader<
     }
   };
   // Lines end in "\n" or "\r\n" alike (a report written on Windows).
-  for (const line of text.split(/\r?\n/)) {
+  for (const [index, line] of lines.entries()) {
     offset += line.length;
     if (text[offset] === "\r") offset++;
     if (text[offset] === "\n") offset++;
     fences.push(null);
-    if (read(line)) ends[blocks.length - 1] = offset;
+    if (read(index)) ends[blocks.length - 1] = offset;
   }
   return { blocks, ends, fences };
 }

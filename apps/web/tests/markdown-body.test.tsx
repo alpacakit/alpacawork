@@ -1,5 +1,6 @@
 import { afterAll, afterEach, beforeAll, expect, test, vi } from "vitest";
 import { act, render, screen, fireEvent, cleanup, waitFor, within } from "@testing-library/react";
+import { findDiffCommands } from "@alpacawork/contract";
 import { startI18n } from "@alpacawork/i18n";
 import { Toaster } from "../src/components/ui/toaster";
 import { i18n } from "@alpacawork/i18n";
@@ -764,6 +765,43 @@ test("any block in a list's item or a quote is drawn as it is outside, to any de
       cleanup();
     }
   }
+});
+
+test("a tag or a fence an item or a quote opens but never ends takes nothing after it", () => {
+  // What a line's own words draw as is the line's reading: a script's go with it, a comment's or a fence's stay.
+  for (const opener of ["<script> goes", "<style> goes", "<pre> goes", "<textarea> goes", "<!-- begins", "``` begins"]) {
+    for (const [before, after] of [["- ", "- next"], ["1. ", "2. next"], ["- - ", "- next"], ["> ", "\nnext"], ["> - ", "\nnext"], ["- item\n  > ", "- next"]]) {
+      const text = `${before}${opener}\n${after}\n\n## Title\n\nlast words`;
+      const { container } = show(text);
+      expect(container.textContent, text).toContain(/^[<]!|^`/.test(opener) ? opener : "");
+      expect(container.textContent, text).toContain("next");
+      expect([...container.querySelectorAll("h3, [data-markdown-body] > p:last-child")].map(each => each.textContent), text).toEqual(["Title", "last words"]);
+      cleanup();
+    }
+  }
+  // Ended inside, it is the block it is outside; a ">" alone draws nothing; marks past any real depth are words.
+  expect(show("- <!-- note\n  more -->\n  words\n- next").container.textContent).toBe("wordsnext");
+  cleanup();
+  expect(show("words\n\n>\n\nmore").container.querySelector("blockquote")).toBeNull();
+  cleanup();
+  expect(show(">".repeat(5000) + " deep").container.textContent).toContain("> deep");
+});
+
+test("git commands in a list stand in the diff right under it, as those outside a list do", () => {
+  const command = "git diff main...HEAD", diff = "![diff](changes.diff)";
+  const fence = (indent: string) => ["```sh", command, "```"].map(line => indent + line).join("\n");
+  for (const text of [`${fence("")}\n\n${diff}`, `- Changes:\n${fence("  ")}\n\n${diff}`, `- Changes:\n  1. Here:\n${fence("     ")}\n${diff}`]) {
+    const { container } = show(text);
+    expect(container.querySelector("[data-code-block]"), text).toBeNull();
+    cleanup();
+  }
+  // Not right above the diff, or all its item holds: the commands stay where they were written.
+  for (const text of [`- Changes:\n${fence("  ")}\n- next\n\n${diff}`, `- ${fence("  ").trimStart()}\n\n${diff}`]) {
+    expect(show(text).container.querySelector("[data-code-block]")?.textContent, text).toContain(command);
+    cleanup();
+  }
+  const listed = `- Changes:\n${fence("  ")}\n- next\n`;
+  expect(findDiffCommands(listed).map(found => listed.slice(found.after))).toEqual(["- next\n"]);
 });
 
 test("HTML in Markdown draws only its permitted tags and attributes; scripts, handlers and unsafe addresses go", () => {

@@ -106,6 +106,8 @@ export function findDiffCommands(markdown: string): ReportDiffCommand[] {
       if (continued) { append(continued, end); continued = ''; }
       fenced = read.edge === 'open';
       if (fenced) fenceStart = result.length;
+      // A fence's diffs stand right under it, in a list too, not after the whole list.
+      else for (const found of result.slice(fenceStart)) found.after = end;
     } else if (read) {
       if (/\\$/.test(read.code)) continued += read.code.slice(0, -1) + ' ';
       else { append(continued + read.code, end); continued = ''; }
