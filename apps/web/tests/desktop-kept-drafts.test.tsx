@@ -38,6 +38,6 @@ test('words already sent do not come back in the next window', () => {
 
 test('a kept copy that cannot be read leaves the input usable', () => {
   window.alpacaworkDesktop = desktopBridge();
-  localStorage.setItem('alpacawork-input-drafts-kept', JSON.stringify({ version: 0, entries: {} }));
+  localStorage.setItem('alpacawork.desktop-drafts', JSON.stringify({ version: 0, entries: {} }));
   expect(nextWindow()).toEqual({ entries: {}, unavailable: false });
 });

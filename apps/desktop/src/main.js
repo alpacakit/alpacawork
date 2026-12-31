@@ -87,7 +87,7 @@ async function closeSettings() {
 
 function showFailure(reason) {
   const unsupported = reason === 'unsupported';
-  byId('failure-title').textContent = text[unsupported ? 'unsupported' : 'failed'];
+  byId('failure-title').textContent = text[unsupported ? 'unsupported' : reason === 'stopped' ? 'startFailed' : 'failed'];
   byId('failure-hint').textContent = text[
     unsupported ? 'unsupportedHint' : ['disk', 'network', 'stopped'].includes(reason) ? reason : 'other'
   ];

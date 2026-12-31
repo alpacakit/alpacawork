@@ -5,6 +5,7 @@ import { taskIdSchema } from '@alpacawork/contract';
 import { editProjectedInput, projectInput, remapInputOwnership, type InputEdit } from '@/features/coordinator/editor/input-ownership';
 import { composing } from "@/features/coordinator/editor/lifecycle";
 import { desktopShell } from "@/lib/desktop-shell";
+import { deviceValue } from "@/lib/device-storage";
 import { documentSchema } from "@/features/coordinator/editor/document";
 import { useLayoutEffect, useMemo } from "react";
 import { create } from "zustand";
@@ -22,11 +23,6 @@ const entrySchema = z.object({
 }).strict();
 export type DraftEntry = z.infer<typeof entrySchema>;
 const storageKey = "alpacawork-input-drafts-v11";
-/**
- * The desktop app closes its window with the page's session, so there what is being written is also kept here for the
- * next window. The app has one window; browser tabs would each take up, and could each send, the same words.
- */
-const keptKey = "alpacawork-input-drafts-kept";
 const STORED_VERSION = 6;
 /** The inputs a draft is kept for; one of another (an input since removed, such as the body editor) is let go. */
 const INPUTS = ["coordinator", "project"] as const;
@@ -59,18 +55,17 @@ const storageSchema = z.object({ version: z.literal(STORED_VERSION), entries: z.
 });
 export const restoredDraftKeys = new Set<string>();
 const parseStored = (raw: string) => storageSchema.parse(withoutRemovedInputs(JSON.parse(raw))).entries;
-/** What an earlier window of the app left. Drafts another version kept in a form not read here are let go. */
-function readKept(): Record<string, DraftEntry> {
-  if (!desktopShell()) return {};
-  try {
-    const raw = localStorage.getItem(keptKey);
-    return raw ? parseStored(raw) : {};
-  } catch { return {}; }
-}
+const encodeStored = (entries: Record<string, DraftEntry>) => JSON.stringify({ version: STORED_VERSION, entries });
+/**
+ * The desktop app closes its window with the page's session, so there what is being written is also kept here for the
+ * next window. The app has one window; browser tabs would each take up, and could each send, the same words.
+ * Drafts another version kept in a form not read here are let go.
+ */
+const keptDrafts = deviceValue<Record<string, DraftEntry>>("alpacawork.desktop-drafts", { read: parseStored, write: encodeStored }, {});
 export function readDrafts(): { entries: Record<string, DraftEntry>; unavailable: boolean } {
   try {
     const raw = sessionStorage.getItem(storageKey);
-    const entries = raw ? parseStored(raw) : readKept();
+    const entries = raw ? parseStored(raw) : desktopShell() ? { ...keptDrafts.get() } : {};
     for (const key of Object.keys(entries)) restoredDraftKeys.add(key);
     return { entries, unavailable: false };
   } catch { return { entries: {}, unavailable: true }; }
@@ -82,7 +77,7 @@ export const draftStorageUnavailable = () => useDraftStore.setState({ unavailabl
 function persist(entries: Record<string, DraftEntry>): boolean {
   if (useDraftStore.getState().unavailable) return false;
   try {
-    sessionStorage.setItem(storageKey, JSON.stringify({ version: STORED_VERSION, entries }));
+    sessionStorage.setItem(storageKey, encodeStored(entries));
   } catch {
     draftStorageUnavailable();
     return false;
@@ -93,13 +88,11 @@ function persist(entries: Record<string, DraftEntry>): boolean {
 /** Only what the inputs show: a sent message's words and its delivery stay with the session that sent it. */
 function keep(entries: Record<string, DraftEntry>) {
   if (!desktopShell()) return;
-  const kept = Object.fromEntries(Object.entries(entries).flatMap(([key, entry]) => {
+  keptDrafts.set(Object.fromEntries(Object.entries(entries).flatMap(([key, entry]) => {
     if (entry.status !== "editing" || isOutgoing(key)) return [];
     if (draftIdentity(key)[1] !== "coordinator") return [[key, entry]];
     return composing(entry.values) ? [[key, { ...entry, values: projectInput(entries, key)! }]] : [];
-  }));
-  try { localStorage.setItem(keptKey, JSON.stringify({ version: STORED_VERSION, entries: kept })); }
-  catch { /* The session still holds every draft; only the copy for the next window is missing. */ }
+  })));
 }
 export function writeDrafts(entries: Record<string, DraftEntry>, edit?: { input: string; change: InputEdit }): boolean {
   // Keep the in-memory draft either way. The write intent refuses the request if its own snapshot cannot persist.
