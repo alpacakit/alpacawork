@@ -11,8 +11,8 @@
   "clearSearch": "Borrar búsqueda",
   "coordinatorCard": {
     "ai": {
-      "label": "IA coordinadora: {{ai}}.",
-      "none": "No hay ninguna IA coordinadora configurada, por lo que no se puede enviar.",
+      "label": "Coordinador: {{ai}}.",
+      "none": "No hay ningún modelo configurado para el coordinador, por lo que no se puede enviar.",
       "settings": "Abrir la configuración de IA",
       "setUp": "Configurar IA"
     },
@@ -51,7 +51,7 @@
       "waiting": "Aparecerá tras la próxima respuesta"
     },
     "conversationChanged": "La conversación cambió",
-    "coordinatorAiChanged": "No se envió: la IA coordinadora cambió. Revisa las skills y vuelve a enviar.",
+    "coordinatorAiChanged": "No se envió: el modelo del coordinador cambió. Revisa las skills y vuelve a enviar.",
     "copyAnswer": "Copiar respuesta",
     "deliveryRefused": "El agente no pudo recibir el mensaje. Sigue en cola.",
     "done": "Completar tarea",
@@ -95,7 +95,6 @@
     "filesExpired_other": "{{count}} archivos eliminados",
     "fold": "Cerrar la conversación",
     "foldExchange": "Contraer el intercambio ({{time}})",
-    "foldHint": "Cerrar la conversación (Esc)",
     "goToReply": "Ir a la respuesta original",
     "handoff": {
       "changed": "{{task}} actualizada",
@@ -136,9 +135,6 @@
     "notReached": "la comprobación no pudo conectar con el servidor",
     "open": "Abrir coordinador",
     "openExchange": "Expandir el intercambio ({{time}})",
-    "popOut": "Abrir en una ventana aparte",
-    "popOutFailed": "No se pudo abrir una ventana aparte",
-    "popOutHint": "Abrir en una ventana aparte (queda por encima de las demás apps)",
     "posting": "Enviando…",
     "queuedLocally": "En cola",
     "readerConfirmed": "Enviado a «{{tasks}}».",
@@ -176,8 +172,8 @@
         "context": "el uso superó el límite fijado",
         "contextPercent": "el uso superó el {{percent}}%",
         "contextTokens": "el uso superó los {{tokens}} tokens",
-        "fallback": "se pasó a la IA de respaldo",
-        "recovered": "se volvió a la IA principal",
+        "fallback": "se pasó a la siguiente IA",
+        "recovered": "se volvió a la primera IA",
         "unresumable": "no se pudo continuar la conversación anterior"
       },
       "unknown": "No se pudo confirmar si se reinició el coordinador."
@@ -199,13 +195,13 @@
     "sentDuringWork": "Enviado durante el trabajo",
     "serverRefused": "el servidor lo rechazó",
     "settingResult": {
-      "ai": "Configuración de IA modificada",
+      "ai": "Configuración de agentes modificada",
       "behavior": "Configuración de comportamiento modificada",
       "exclusions": "Configuración del historial de cambios modificada",
       "general": "Configuración general modificada",
       "notifications": "Configuración de notificaciones modificada",
       "snippets": "Fragmentos actualizados",
-      "models": "Configuración de modelos modificada",
+      "models": "Asignación de modelos modificada",
       "approval": "Se modificó la opción «{{setting}}»"
     },
     "sheetHint": "Arrastra para cambiar el tamaño\nDesliza hacia arriba para pantalla completa, hacia abajo para cerrar",
@@ -247,7 +243,6 @@
     "waitingCount_many": "{{count}} en espera",
     "waitingCount_other": "{{count}} en espera",
     "waitingMessages": "Mensajes pendientes de envío",
-    "window": "Coordinador — alpacawork",
     "withdraw": "Cancelar",
     "withdrawFailed": "No se pudo cancelar el mensaje.",
     "withdrawing": "Cancelando…",
@@ -596,7 +591,8 @@
         "task": "Tarea"
       },
       "wholeApp": "Toda la app",
-      "opened": "Pestañas abiertas"
+      "opened": "Pestañas abiertas",
+      "others": "Otras pestañas"
     },
     "page": {
       "stats": "Estadísticas",
@@ -633,14 +629,16 @@
         "done": "Previa"
       },
       "moved": "{{name}} pasó a la posición {{place}}",
-      "choose": "Añadir o quitar secciones",
+      "choose": "Elegir y ordenar secciones",
+      "move": "Mover {{name}}",
+      "resetOrder": "Volver al orden original",
       "open": "Abrir {{name}}",
       "setUp": "Configurar",
       "guide": {
         "policyGlobal": "No hay nada configurado.\nLas instrucciones configuradas llegan a todos los agentes.",
         "policyProject": "No hay nada configurado.\nLas instrucciones configuradas llegan a todos los agentes de este proyecto.",
         "automations": "Trabajo de la IA que empieza solo.\nAñade uno para iniciarlo a una hora fija o ante un evento.",
-        "checklist": "Comprobaciones de los resultados.\nRegistra una y la IA la verificará antes de terminar.",
+        "checklist": "Comprobaciones de los entregables.\nRegistra una y la IA la verificará antes de terminar.",
         "projectContext": "Resumen del proyecto.\nEscríbelo y lo recibirán las IA que trabajan aquí.",
         "context": "Objetivo y contexto de la tarea.\nLa IA los escribe mientras trabaja.",
         "artifacts": "Pantallas y documentos que crea la IA.\nAparecen aquí cuando están listos.",
@@ -651,7 +649,6 @@
         "builtinGroup": "Cambios en la configuración que guía a la IA.\nLos de hoy aparecen aquí.",
         "group": "Cambios en lo que abarca este grupo.\nLos de hoy aparecen aquí."
       },
-      "orderHint": "Arrastra una sección por su título para cambiar el orden.",
       "contextOf": "Objetivo y antecedentes"
     },
     "side": "Resumen",

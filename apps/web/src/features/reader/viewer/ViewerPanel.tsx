@@ -5,6 +5,7 @@ import { Icon } from "@/components/ui/icon";
 import { useOpeningState } from "@/components/ui/opened-place";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { closeView } from "@/state/history-step";
+import { tipKey } from "@/features/inbox/ui/tooltip";
 
 /** The desktop viewer's frame, shared by everything read in it. The reader sets its available width. */
 export function ViewerPanel({ kind, label, children }: {
@@ -27,6 +28,6 @@ export function ViewerPanel({ kind, label, children }: {
 export function ViewerDesktopClose() {
   const { t } = useTranslation("reader");
   const label = t("viewer.close");
-  return <Button variant="quiet" size="icon" data-viewer-close="" aria-label={label} title={label}
+  return <Button variant="quiet" size="icon" data-viewer-close="" aria-label={label} title={label} {...tipKey("Esc")}
     onClick={closeView}><Icon name="close" /></Button>;
 }

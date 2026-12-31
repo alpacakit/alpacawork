@@ -1,22 +1,22 @@
 import { useEffect, useRef, useState } from "react";
-import { useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import { SCOPED_PUSH_KEYS, scopedSettingDefaults, type ScopedSettingChanges, type ScopedSettingKey, type ScopedSettingValue,
+import { SCOPED_PUSH_KEYS, scopedSettingDefaults, type ScopedSettingKey, type ScopedSettingValue,
   type ScopedSettingsResult } from "@alpacawork/contract";
 import { ChangeReasonDialog } from "@/components/settings/ChangeReasonDialog";
+import { SETTING_FIELD } from "@/components/settings/SettingControl";
+import { SettingOrigin, useAboveWords } from "@/components/settings/SettingOrigin";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { SettingReadFailure } from "@/components/settings/SettingReadFailure";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { SettingSection } from "@/components/settings/SettingSection";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, toolbarField } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { useWriteDisabled } from "@/data/queries";
-import { SCOPED_LIMIT_KEYS, readScopedLimit, useSaveScopedSettings, useScopedSettings, type ScopedLimitKey } from "@/data/scoped-settings";
+import { SCOPED_LIMIT_KEYS, readScopedLimit, replacedValue, useChosenOver, useSaveWorkspaceSettings, useScopedSettings, useWorkspaceValue, type ChosenOver, type ScopedLimitKey } from "@/data/scoped-settings";
+import { useSendDisabled } from "@/data/send-wait";
 import type { WorkspaceInfo } from "@/data/types";
-import { followLabel } from "@/features/automations/approval-data";
 import { problemText } from "@/features/forms/problem-text";
 import { cn } from "@/lib/utils";
 import type { ScopedDraft } from "./settings-draft";
@@ -41,16 +41,10 @@ export function useScopedSettingName() {
     : t(`panels:settings.scoped.limit.${limitName(key as ScopedLimitKey)}`);
 }
 
-/**
- * How a field shows whose value it holds. The project's own: the field's ground and rule lean to the working blue.
- * Taken from the scope above: a quiet field. The rule keeps its width either way.
- */
-const OWN = "border-own-line bg-own-ground font-medium hover:border-own-line-lit";
-const FOLLOW = "border-line bg-transparent text-soft hover:text-muted";
 /** A limit that cannot be saved as typed. */
-const REFUSED = "aria-invalid:bg-error/7";
+const REFUSED = "aria-invalid:bg-error-wash";
 
-/** A value as the first choice names it ("Same as all projects (On)"). */
+/** A value as words name it ("30 min"). */
 function useShownValue() {
   const { t } = useTranslation(["panels", "automations"]);
   return (key: ScopedSettingKey, value: ScopedSettingValue) => {
@@ -60,66 +54,75 @@ function useShownValue() {
     return value === 0 ? t("panels:settings.scoped.shown.unlimited") : t("panels:settings.scoped.shown.run_minutes", { value });
   };
 }
-/** What applies when the project decides nothing: the scope above's value and whose it is. */
-function useFollowChoice(resolved: Resolved, projects: Projects) {
-  const { t } = useTranslation("automations");
-  const shown = useShownValue();
-  return (key: ScopedSettingKey) => {
-    const above = resolved[key]?.inherited;
-    return followLabel(t, above?.source ?? null, projects, shown(key, above?.value ?? scopedSettingDefaults[key]));
-  };
+/** `saved`: what the draft is saved over, so a row says a reset waits for a save exactly when there is one to make. */
+type ProjectRows = { resolved: Resolved; projects: Projects; draft: ScopedDraft; saved: ScopedDraft; onChange: (next: ScopedDraft) => void };
+
+/**
+ * One setting of a project, read and written the same way whatever its control. `value` is the one in effect as the
+ * control takes it. `write` keeps a value as the project's own, also one equal to the value above; null follows the scope above.
+ */
+function useProjectSetting(settingKey: ScopedSettingKey, { resolved, projects, draft, saved: savedDraft, onChange }: ProjectRows) {
+  const name = useScopedSettingName()(settingKey), shown = useShownValue(), aboveWords = useAboveWords();
+  const id = scopedFieldId(settingKey), own = draft[settingKey], setting = resolved[settingKey];
+  const above = setting?.inherited?.value ?? scopedSettingDefaults[settingKey];
+  const source = setting?.inherited?.source;
+  const project = source && source.kind !== "global" ? projects.find(({ id }) => id === source.project)?.title ?? source.project : null;
+  const saved = savedDraft[settingKey];
+  const write = (next: ScopedDraft[ScopedSettingKey]) => onChange({ ...draft, [settingKey]: next });
+  const words = (same: boolean) => aboveWords(project, shown(settingKey, above), same), over = [words(false), words(true)];
+  const line = { id: `${id}-origin`, focusId: id };
+  const origin = own !== null ? <SettingOrigin {...line} kind="own" name={name} above={words(String(own) === String(above))} over={over} onReset={() => write(null)} />
+    : saved !== null ? <SettingOrigin {...line} kind="reset" undoKey={id} over={over} onUndo={() => write(saved)} />
+    : project !== null ? <SettingOrigin id={line.id} kind="inherited" project={project} over={over} /> : null;
+  return { id, name, own, value: String(own ?? above), write, origin, described: origin ? line.id : undefined };
 }
 
-type ProjectRows = { resolved: Resolved; projects: Projects; draft: ScopedDraft; onChange: (next: ScopedDraft) => void };
-
-/** One setting of a project as a single select: what the scope above decides, then the values it can decide itself. */
-function ScopedChoiceRow({ settingKey, hint, choices, resolved, projects, draft, onChange }: ProjectRows & {
+/** One setting of a project as a select of its values, on the one in effect. */
+function ScopedChoiceRow({ settingKey, hint, choices, ...rows }: ProjectRows & {
   settingKey: Exclude<ScopedSettingKey, ScopedLimitKey>; hint?: string; choices: readonly (readonly [string, string])[];
 }) {
-  const name = useScopedSettingName(), follow = useFollowChoice(resolved, projects);
-  const id = scopedFieldId(settingKey), own = draft[settingKey];
-  return <SettingRow id={id} label={name(settingKey)} hint={hint} layout="field">
-    <NativeSelect id={id} variant="field" data-scoped-setting={settingKey} data-scoped-own={own !== null || undefined}
-      className={cn("w-full", own === null ? FOLLOW : OWN)} value={own === null ? "" : String(own)}
-      onChange={(event) => {
-        const picked = event.target.value;
-        onChange({ ...draft, [settingKey]: picked === "" ? null : typeof scopedSettingDefaults[settingKey] === "boolean" ? picked === "true" : picked });
-      }}>
-      <option value="">{follow(settingKey)}</option>
-      {choices.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+  const { id, name, own, value, write, origin, described } = useProjectSetting(settingKey, rows);
+  return <SettingRow id={id} label={name} hint={hint} origin={origin} layout="drop">
+    {/* A select always matches :read-only, which dims a field's text; the value reads as strongly as the limits' numbers. */}
+    <NativeSelect id={id} variant="field" className={cn(SETTING_FIELD, "read-only:text-ink")} aria-describedby={described}
+      data-scoped-setting={settingKey} data-scoped-own={own !== null || undefined} value={value}
+      onChange={({ target }) => write(typeof scopedSettingDefaults[settingKey] === "boolean" ? target.value === "true" : target.value as ScopedDraft[typeof settingKey])}>
+      {choices.map(([choice, label]) => <option key={choice} value={choice}>{label}</option>)}
     </NativeSelect>
   </SettingRow>;
 }
 
-/**
- * A limit of a project: the scope above's, or a number of its own, typed beside the choice. The box stands only for
- * a number of its own, so 0 typed here is never read as "not decided". The choice gives its room to the number
- * once the project decides: on one line where the row is wide, above the number where it is narrow.
- */
-function ScopedLimitRow({ settingKey, resolved, projects, draft, onChange }: ProjectRows & { settingKey: ScopedLimitKey }) {
+/** A limit of a project: a box with its unit in it, on the number in effect. Left empty, it follows the scope above. */
+function ScopedLimitRow({ settingKey, ...rows }: ProjectRows & { settingKey: ScopedLimitKey }) {
   const { t } = useTranslation("panels");
-  const name = useScopedSettingName(), follow = useFollowChoice(resolved, projects);
-  const id = scopedFieldId(settingKey), mode = `${id}-mode`, typed = draft[settingKey], key = limitName(settingKey);
-  const unreadable = typed !== null && readScopedLimit(settingKey, typed) === null;
-  return <SettingRow id={mode} label={name(settingKey)} hint={t(`settings.scoped.hint.${key}`)} layout="drop"
+  const { id, name, own, value, write, origin, described } = useProjectSetting(settingKey, rows);
+  // Emptied to type another number: the one above comes into the box only once it is left.
+  const [emptied, setEmptied] = useState(false);
+  const box = useRef<HTMLInputElement>(null);
+  const key = limitName(settingKey), minutes = settingKey === "limits.run_minutes";
+  const unreadable = own !== null && readScopedLimit(settingKey, String(own)) === null;
+  return <SettingRow id={id} label={name} hint={t(`settings.scoped.hint.${key}`)} origin={origin} layout="drop"
     error={unreadable ? t(`settings.scoped.problem.${key}`) : undefined}>
-    <div className="flex min-w-0 items-center justify-end gap-2 @max-[32rem]/setting-list:flex-wrap @max-[32rem]/setting-list:justify-start">
-      <NativeSelect id={mode} variant="field" data-scoped-setting={settingKey} data-scoped-own={typed !== null || undefined}
-        className={cn("w-auto min-w-0", typed === null ? ["flex-auto", FOLLOW] : ["flex-initial @max-[32rem]/setting-list:basis-full", OWN])}
-        value={typed === null ? "" : "own"}
-        onChange={(event) => onChange({ ...draft,
-          [settingKey]: event.target.value === "" ? null : String(resolved[settingKey]?.inherited?.value ?? scopedSettingDefaults[settingKey]) })}>
-        <option value="">{follow(settingKey)}</option>
-        <option value="own">{t("settings.scoped.own")}</option>
-      </NativeSelect>
-      {typed !== null && <>
-        <Input id={id} type="number" min={0} step={settingKey === "limits.run_minutes" ? "any" : 1}
-          inputMode={settingKey === "limits.run_minutes" ? "decimal" : "numeric"} aria-label={name(settingKey)} aria-invalid={unreadable}
-          className={cn("w-24 flex-none text-right tabular-nums", unreadable ? REFUSED : OWN)} value={typed}
-          onChange={(event) => onChange({ ...draft, [settingKey]: event.target.value })} />
-        <span className="flex-none text-sm text-soft">{settingKey === "limits.run_minutes" ? t("settings.scoped.unit.run_minutes")
-          : t("settings.scoped.unit.automatic_per_placement", { count: Number(typed) })}</span>
-      </>}
+    {/* A press anywhere in the box starts on the whole number, so what is typed replaces it. */}
+    <div className={cn(toolbarField, SETTING_FIELD, "flex cursor-text items-center gap-2 px-3", unreadable && "border-warn bg-error-wash")}
+      onMouseDown={(event) => {
+        const input = box.current!;
+        if (document.activeElement === input && event.target === input) return;
+        event.preventDefault();
+        input.focus();
+      }}>
+      <Input ref={box} id={id} type="number" min={0} step={minutes ? "any" : 1} inputMode={minutes ? "decimal" : "numeric"}
+        aria-invalid={unreadable} aria-describedby={described} data-scoped-setting={settingKey} data-scoped-own={own !== null || undefined}
+        className="min-h-0 flex-1 border-0 bg-transparent p-0 text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" value={emptied ? "" : value}
+        onChange={({ target }) => {
+          // Text that is no number reads as empty too; it stays to be put right.
+          const empty = target.value === "" && !target.validity.badInput;
+          setEmptied(empty);
+          write(empty ? null : target.value);
+        }}
+        onFocus={({ target }) => target.select()} onBlur={() => setEmptied(false)} />
+      <span aria-hidden className="pointer-events-none flex-none text-sm text-soft">{minutes ? t("settings.scoped.unit.run_minutes")
+        : t("settings.scoped.unit.automatic_per_placement", { count: Number(value) })}</span>
     </div>
   </SettingRow>;
 }
@@ -156,26 +159,13 @@ export function ProjectBehaviorRows({ toFix, onFixShown, ...props }: ProjectRows
 }
 
 /**
- * The workspace's own values, each saved as it is changed, against the revision last read. One save runs at a time:
- * the rows wait for it, so the next is sent with the revision it answered. No line comes under a row while it is saved:
- * it would move everything below.
+ * The workspace's own values, each saved as it is changed. What is on its way is the saves' own (useSaveWorkspaceSettings):
+ * a control shows it and stays usable. No line comes under a row while it is saved: it would move everything below.
  */
 function useWorkspaceScoped() {
   const query = useScopedSettings(null);
-  const send = useSaveScopedSettings();
-  const denied = useWriteDisabled();
-  const save = useMutation({
-    mutationFn: ({ values, reason }: { values: ScopedSettingChanges; reason?: string }) =>
-      send({ project: null, expectedRevision: query.data!.revision, values, reason }, crypto.randomUUID()),
-    // Refused for a change made elsewhere: what is shown is read again.
-    onError: () => void query.refetch(),
-  });
-  /** The value in effect, or the one being saved while its save runs. */
-  const shown = <Key extends ScopedSettingKey>(key: Key) => {
-    const sending = save.isPending ? save.variables.values[key] : undefined;
-    return (sending ?? query.data?.settings[key]?.effective ?? scopedSettingDefaults[key]) as (typeof scopedSettingDefaults)[Key];
-  };
-  return { query, save, shown, denied, locked: denied || save.isPending || !query.data };
+  const denied = useSendDisabled();
+  return { query, shown: useWorkspaceValue(query.data), denied };
 }
 type WorkspaceScoped = ReturnType<typeof useWorkspaceScoped>;
 
@@ -189,13 +179,13 @@ function ScopedReadState({ scoped, rows }: { scoped: WorkspaceScoped; rows: numb
 /** Settings' Notifications: what every project's tasks tell the person of, unless the project decides otherwise. */
 export function WorkspacePushRows() {
   const { t } = useTranslation("panels");
-  const scoped = useWorkspaceScoped();
+  const scoped = useWorkspaceScoped(), save = useSaveWorkspaceSettings(scoped.query.data);
   if (!scoped.query.data) return <ScopedReadState scoped={scoped} rows={SCOPED_PUSH_KEYS.length} />;
   return <>{SCOPED_PUSH_KEYS.map((key) => {
     const id = `setting-${key.replace(".", "-")}`, label = t(PUSH_LABEL[key]);
     return <SettingRow key={key} id={id} label={label}>
-      <Switch id={id} aria-label={label} checked={scoped.shown(key)} disabled={scoped.locked}
-        onCheckedChange={(value) => scoped.save.mutate({ values: { [key]: value } })} />
+      <Switch id={id} aria-label={label} checked={scoped.shown(key)} disabled={scoped.denied}
+        onCheckedChange={(value) => save.mutate({ values: { [key]: value } })} />
     </SettingRow>;
   })}</>;
 }
@@ -216,74 +206,73 @@ export function WorkspaceBehaviorRows() {
 /** Whether a new version of an automation waits for the person, for every project; a change asks for its reason. */
 function WorkspaceApprovalRow({ scoped }: { scoped: WorkspaceScoped }) {
   const { t } = useTranslation(["panels", "automations"]);
-  const { save } = scoped;
-  const [pending, setPending] = useState<"manual" | "auto" | null>(null);
-  const current = scoped.query.data?.settings[APPROVAL]?.effective ?? scopedSettingDefaults[APPROVAL];
+  const save = useSaveWorkspaceSettings(scoped.query.data);
+  const [change, setChange] = useState<{ from: "manual" | "auto"; to: "manual" | "auto" } | null>(null);
+  const current = scoped.shown(APPROVAL);
   const label = t("automations:approval.globalLabel");
   return <SettingRow id="setting-automation-edit-approval" label={label} hint={t("automations:approval.globalHint")}>
-    <span data-global-automation-approval={current}>
-      <Switch id="setting-automation-edit-approval" aria-label={label} checked={current === "manual"} disabled={scoped.locked}
+    <span data-global-automation-approval={scoped.query.data?.settings[APPROVAL]?.effective}>
+      <Switch id="setting-automation-edit-approval" aria-label={label} checked={current === "manual"} disabled={scoped.denied}
         onCheckedChange={(on) => {
           const next = on ? "manual" : "auto";
           if (next === current) return;
           save.reset();
-          setPending(next);
+          setChange({ from: current, to: next });
         }} />
     </span>
-    {pending && <ChangeReasonDialog
+    {change && <ChangeReasonDialog
       title={t("automations:approval.globalDialogTitle")}
-      description={<p className="m-0 text-sm text-muted">{t(`automations:approval.${current}`)} → {t(`automations:approval.${pending}`)}</p>}
+      description={<p className="m-0 text-sm text-muted">{t(`automations:approval.${change.from}`)} → {t(`automations:approval.${change.to}`)}</p>}
       confirmLabel={t("automations:approval.dialogConfirm")} cancelLabel={t("automations:cancel")}
       pending={save.isPending} error={save.isError ? problemText(save.error) : undefined}
-      dialogData={{ "data-global-automation-approval-confirm": pending }}
+      dialogData={{ "data-global-automation-approval-confirm": change.to }}
       confirmData={{ "data-global-automation-approval-confirm-yes": "" }}
-      onCancel={() => { save.reset(); setPending(null); }}
-      onConfirm={(reason) => save.mutate({ values: { [APPROVAL]: pending }, reason }, { onSuccess: () => setPending(null) })} />}
+      onCancel={() => { save.reset(); setChange(null); }}
+      onConfirm={(reason) => save.mutate({ values: { [APPROVAL]: change.to }, reason }, { onSuccess: () => setChange(null) })} />}
   </SettingRow>;
 }
 
 /**
- * A limit for every project. The box shows the saved value until it is typed in; what is typed stays until it is
- * saved, also when the save is refused, and the row says why it is not saved. What is typed replaces the value it was
- * typed over (`over`): once that value is changed elsewhere nothing is sent until the person reads the new one.
+ * A limit for every project. The box shows the value saved, or on its way, until it is typed in; what is typed stays
+ * until it is sent, and comes back when its save is refused, the row saying why it is not saved. What is typed replaces
+ * the value it was typed over (`over`): once that value is changed elsewhere nothing is sent until the person reads the
+ * new one.
  */
 function WorkspaceLimitRow({ settingKey, scoped }: { settingKey: ScopedLimitKey; scoped: WorkspaceScoped }) {
   const { t } = useTranslation("panels");
-  const name = useScopedSettingName(), shown = useShownValue();
-  const { save } = scoped;
-  const saved = scoped.query.data?.settings[settingKey]?.effective ?? scopedSettingDefaults[settingKey];
+  const name = useScopedSettingName(), say = useShownValue();
+  const save = useSaveWorkspaceSettings(scoped.query.data);
+  const current = scoped.shown(settingKey), chosenOver = useChosenOver(scoped.query.data);
   const key = limitName(settingKey), id = `setting-${key.replaceAll("_", "-")}`;
   const box = useRef<HTMLInputElement>(null);
-  const [edit, setEdit] = useState<{ text: string; over: number } | null>(null);
+  const [edit, setEdit] = useState<{ text: string; over: ChosenOver } | null>(null);
   const [unreadable, setUnreadable] = useState(false);
-  const mine = save.variables !== undefined && settingKey in save.variables.values;
-  // Its own save answers the new value before the edit ends: that is no change made elsewhere.
-  const moved = edit !== null && edit.over !== saved && !save.isPending;
+  const moved = edit !== null && replacedValue(settingKey, edit.over) !== current;
   const commit = () => {
-    if (edit === null || moved || save.isPending) return;
+    if (edit === null || moved) return;
     const value = readScopedLimit(settingKey, edit.text);
     setUnreadable(value === null);
     if (value === null) return;
-    if (value === saved) setEdit(null);
-    else save.mutate({ values: { [settingKey]: value } }, { onSuccess: () => setEdit(null) });
+    setEdit(null);
+    if (value === current) return;
+    save.mutate({ values: { [settingKey]: value } }, { onError: () => setEdit(later => later ?? edit) });
   };
   const readLatest = () => { setEdit(null); setUnreadable(false); box.current?.focus(); };
-  const problem = moved ? t("settings.scoped.changedElsewhere", { value: shown(settingKey, saved) })
-    : unreadable ? t(`settings.scoped.problem.${key}`) : edit !== null && mine && save.isError ? problemText(save.error) : null;
+  const problem = moved ? t("settings.scoped.changedElsewhere", { value: say(settingKey, current) })
+    : unreadable ? t(`settings.scoped.problem.${key}`) : edit !== null && save.isError ? problemText(save.error) : null;
   return <SettingRow id={id} label={name(settingKey)}
     hint={t(`settings.scoped.workspaceHint.${key}`, { value: scopedSettingDefaults[settingKey] })}
     error={problem ? <>
       {t("settings.scoped.notSaved", { problem })}
       {moved && <Button variant="ref" className="ms-2 text-error decoration-current" onClick={readLatest}>{t("settings.server.reload")}</Button>}
     </> : undefined}>
-    {/* Read-only, not disabled, while a save runs: the box keeps the focus Enter was pressed in. */}
     <Input ref={box} id={id} type="number" min={0} step={settingKey === "limits.run_minutes" ? "any" : 1}
       inputMode={settingKey === "limits.run_minutes" ? "decimal" : "numeric"} aria-invalid={problem !== null}
-      disabled={scoped.denied} readOnly={save.isPending}
-      className={cn("w-24 text-right tabular-nums", REFUSED)} value={edit?.text ?? String(saved)} data-workspace-limit={settingKey}
+      disabled={scoped.denied}
+      className={cn("w-24 text-right tabular-nums", REFUSED)} value={edit?.text ?? String(current)} data-workspace-limit={settingKey}
       onChange={(event) => {
         const text = event.target.value;
-        setEdit((was) => ({ text, over: was?.over ?? saved }));
+        setEdit((was) => ({ text, over: was?.over ?? chosenOver(settingKey) }));
         if (readScopedLimit(settingKey, text) !== null) setUnreadable(false);
       }}
       onBlur={commit} onKeyDown={(event) => { if (event.key === "Enter") commit(); }} />

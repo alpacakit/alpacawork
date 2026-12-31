@@ -2,7 +2,7 @@ import { useCallback, useMemo, useRef } from "react";
 import { PendingRegion } from "@/components/ui/loadable";
 import { BesideScopeSwitch } from "@/features/inbox/BesideScopeSwitch";
 import { useBesideScope } from "@/features/inbox/use-beside-scope";
-import { openInboxView, openViewBeside } from "@/features/inbox/state";
+import { openAsTab } from "@/features/inbox/state";
 import { ChangeHistoryTimeline } from "./ChangeHistoryTimeline";
 import { useChangeGroups, useTaskChangeVersion } from "./data";
 import { changeHistoryPlace, type ChangeHistoryPlace } from "./place";
@@ -50,16 +50,16 @@ export function TaskGroupTab({ task, group: asked, seq, onMove, current }: Tab &
   </div>;
 }
 
-/** The change history opened beside another content, on what was pressed there: its filters stand in the tab's address. */
-export function ChangeListTab({ place, onChange, current }: { place: ChangeHistoryPlace; onChange: (place: ChangeHistoryPlace) => void; current: boolean }) {
+/** The change history itself (`whole`) as a tab, or the changes something pressed asks for: its filters stand in the tab's address. */
+export function ChangeListTab({ whole, place, onChange, current }: { whole: boolean; place: ChangeHistoryPlace; onChange: (place: ChangeHistoryPlace) => void; current: boolean }) {
   const at = useRef({ place, onChange });
   at.current = { place, onChange };
   const update = useCallback((patch: Partial<ChangeHistoryPlace>) => {
     const { place, onChange } = at.current;
     onChange(changeHistoryPlace({ ...place, ...patch }));
   }, []);
-  return <div data-app-content="change-list" className="flex min-h-0 flex-1 flex-col">
-    <ChangeHistoryTimeline beside={{}} current={current} place={place} update={update} onOpenView={openViewBeside} />
+  return <div data-app-content={whole ? "change-history" : "change-list"} className="flex min-h-0 flex-1 flex-col">
+    <ChangeHistoryTimeline beside={{ whole }} current={current} place={place} update={update} onOpenView={openAsTab} />
   </div>;
 }
 
@@ -68,7 +68,6 @@ function TabTimeline({ task, content, current, place, update }: {
 }) {
   const { taskTree, project: taskProject } = useBesideScope(task, content);
   const version = useTaskChangeVersion(task);
-  const open = useCallback((view: string) => openInboxView(task, view), [task]);
   return <ChangeHistoryTimeline beside={{ task: { taskTree, taskProject, version }, choice: <BesideScopeSwitch task={task} content={content} /> }}
-    current={current} place={place} update={update} onOpenView={open} />;
+    current={current} place={place} update={update} onOpenView={openAsTab} />;
 }

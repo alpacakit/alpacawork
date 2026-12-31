@@ -8,7 +8,10 @@ export type FileFormat = {
 };
 
 const text = 'text/plain; charset=utf-8';
-/** The only extension inventory for managed files. Active markup stays inert text. */
+/**
+ * The only extension inventory for managed files. HTML is answered as text. An SVG is answered as the picture it is: an
+ * `<img>` runs none of its scripts and loads nothing it names, and the response's sandbox does the same in a tab.
+ */
 export const FILE_FORMATS: readonly FileFormat[] = [
   { id: 'png', extensions: ['png'], kind: 'image', contentType: 'image/png' },
   { id: 'apng', extensions: ['apng'], kind: 'image', contentType: 'image/apng' },
@@ -18,6 +21,7 @@ export const FILE_FORMATS: readonly FileFormat[] = [
   { id: 'avif', extensions: ['avif'], kind: 'image', contentType: 'image/avif' },
   { id: 'bmp', extensions: ['bmp'], kind: 'image', contentType: 'image/bmp' },
   { id: 'ico', extensions: ['ico'], kind: 'image', contentType: 'image/x-icon' },
+  { id: 'svg', extensions: ['svg'], kind: 'image', contentType: 'image/svg+xml' },
   { id: 'webm', extensions: ['webm'], kind: 'video', contentType: 'video/webm' },
   { id: 'mp4', extensions: ['mp4', 'm4v'], kind: 'video', contentType: 'video/mp4' },
   { id: 'mov', extensions: ['mov'], kind: 'video', contentType: 'video/quicktime' },
@@ -34,7 +38,7 @@ export const FILE_FORMATS: readonly FileFormat[] = [
   { id: 'csv', extensions: ['csv'], kind: null, contentType: 'text/csv; charset=utf-8' },
   { id: 'tsv', extensions: ['tsv'], kind: null, contentType: 'text/tab-separated-values; charset=utf-8' },
   { id: 'text', extensions: ('txt md markdown mdx log ts tsx mts cts js jsx mjs cjs jsonl ndjson yaml yml toml ini conf ' +
-    'htm xhtml xml svg css scss less py rb go rs java c cc cpp h hpp sh bash sql').split(' '), kind: null, contentType: text },
+    'htm xhtml xml css scss less py rb go rs java c cc cpp h hpp sh bash sql').split(' '), kind: null, contentType: text },
 ];
 
 const byExtension = new Map(FILE_FORMATS.flatMap(format => format.extensions.map(extension => [extension, format] as const)));

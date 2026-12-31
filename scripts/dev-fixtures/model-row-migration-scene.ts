@@ -67,9 +67,12 @@ export function createModelRowMigrationScene(root: string) {
     db.prepare('INSERT INTO agents(id,created_at) VALUES (?,?)').run('inert', at);
     db.prepare(`INSERT INTO placements(id,task_id,agent_id,profile_key,responsible,revision,started_at,ended_at,model_pick)
       VALUES ('placement','T3','inert','claude',1,1,?,?,?)`).run(at, at, JSON.stringify(placement));
+    const excluded = [['work', Number(winning)], ['placement', null], ['root', Number(defaultOrder)], ['unavailable', null]]
+      .map(([source, version], rank) => ({ agent: 'claude', source: 'work', rank, reason: `Set aside by ${source}`,
+        excludedBy: { source, version, index: source === 'unavailable' ? null : 0 } }));
     const request = {
       project: 'P2', key, workVersion: Number(winning), rootVersion: Number(defaultOrder), policyVersions: [Number(policy)],
-      candidates: [], excluded: [], selected: null, summary: 'Synthetic model receipt',
+      candidates: [], excluded, selected: null, summary: 'Synthetic model receipt',
       inputs: { request: input, requestSelected: null, userNamed: false, automation: false,
         placement: { prefix: null, profile: null, userNamed: false, input } },
     };

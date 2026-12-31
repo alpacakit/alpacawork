@@ -36,7 +36,7 @@ Aparecen en las filas de “Requiere atención”. Qué hacer está en [Solució
 | Recepción sin confirmar | No se puede comprobar si llegó a la IA. Mira el avance en “Historial” |
 | Rechazada | No se aceptó la solicitud para continuar |
 | Sin perfil de inicio | Ese agente de IA no está en la configuración o no está activado |
-| No se puede iniciar | No se puede poner en marcha la IA a cargo |
+| No se puede iniciar | No se puede poner en marcha la IA responsable de la tarea |
 | No se puede reanudar | No se puede continuar la conversación anterior. Indica “Continúa en una conversación nueva” |
 | Límite de profundidad, Límite de solicitudes | Se alcanzó el máximo de niveles de subtareas o de solicitudes en una ejecución |
 | Tiempo agotado | Se superó el tiempo máximo de una ejecución |
@@ -53,8 +53,15 @@ Aparecen en las filas de “Requiere atención”. Qué hacer está en [Solució
 | `#` en el cuadro de texto | Elegir una tarea o un proyecto y adjuntarlo |
 | `;` en el cuadro de texto | Insertar un fragmento |
 | Tab después de insertar un fragmento | Seleccionar su siguiente parte `{{…}}` por rellenar (Mayús+Tab vuelve atrás) |
+| ⌘/Ctrl+J | Abrir o cerrar la conversación con el coordinador |
+| ⌘/Ctrl+Shift+J | Dar a la conversación la altura máxima o devolverle la que tenía |
 | ⌘/Ctrl+K | Buscar |
 | ⌘/Ctrl+, | Abrir la configuración |
+| ⌘/Ctrl+W | Cerrar la pestaña que está delante. En un navegador se cierra la pestaña del propio navegador; usa la app de escritorio |
+| ⌘/Ctrl+D | Mover la pestaña que está delante a la columna derecha o devolverla a la central |
+| ⌘/Ctrl+Shift+D | Dividir la columna y poner debajo la pestaña que está delante, o deshacer la división |
+| ⌘/Ctrl+Shift+[ y ⌘/Ctrl+Shift+] | Mostrar la pestaña anterior o la siguiente. En un navegador pueden cambiar las pestañas del propio navegador; usa la app de escritorio |
+| ⌘/Ctrl+[ y ⌘/Ctrl+] | Ir atrás y avanzar, como `<` y `>` arriba a la izquierda |
 | Esc | Salir del cuadro de texto, cerrar la tarea abierta |
 | H | Poner en pausa la tarea abierta |
 

@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next';
 import { CopyButton } from '@/components/ui/copy-button';
-import { Icon } from '@/components/ui/icon';
 import { ProjectTile } from '@/components/ui/project-tile';
 import { UseMark } from '@/components/ui/use-mark';
 import { useProjectMarks, type ProjectMark } from '@/data/project-marks';
@@ -83,8 +82,7 @@ export function AnswerLabelView({
     data-answer-task={task} data-answer-question={question} data-answer-n={n} data-answer-answer={answer}>
     <LabelFace kind="answer" contentEditable={false} title={`${task} ${answer}`}>
       <AnswerLabelText n={n} name={name} />
-      <button type="button" aria-label={t('input.skipAnswer')} onMouseDown={e => e.preventDefault()} onClick={remove}
-        className="grid size-[18px] shrink-0 place-items-center rounded-full text-muted hover:bg-hover"><Icon name="close" className="size-3" /></button>
+      <LabelRemove name={t('input.skipAnswer')} remove={remove} />
     </LabelFace>
   </span>;
 }

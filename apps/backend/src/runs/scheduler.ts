@@ -1,3 +1,4 @@
+import { passRequestWords } from '../automations/request-pass.js';
 import { touch } from '@alpacawork/db';
 import { backendEntry } from '../app-paths.js';
 import { releaseAdmission } from '../release/journal.js';
@@ -250,6 +251,8 @@ export function decide(tx: RunTransaction, context: SettleContext): SettleSummar
       if (reason) result.skipped.push({ run: run.id, reason });
       continue;
     }
+    // Its words go through the automations that change them first; the pass wakes this decision when it ends.
+    if (!passRequestWords(store.connection, store.root, run)) continue;
     const releaseLock = holdLaunchRelease(context, managerScript);
     if (releaseLock === null) continue;
     let fd: number;

@@ -6,7 +6,8 @@ import { resultIcon } from "./turn-words";
 
 /** Diameter of a wait dot. */
 const WAIT_DOT = 2;
-/** What bars and pinches take their colour from. */
+/** What bars and pinches take their colour from: the graph's own blue, finished work too, so that the line of work is
+ * followed by one colour. */
 export const WORKING_INK = { color: "var(--flow-working)" } as const;
 /** How a row's mark ends: the colour and glyph of its result, or of work that ended with none. */
 export type FlowMark = Exclude<ResultKind, "held"> | "failed";

@@ -37,7 +37,7 @@ export function FaceSwitch({ className, onChose }: { className?: string; onChose
   // On a phone the faces sit closer, so they stay whole beside the name in a longer language too.
   const item = cn(TAB, "focus-inset aria-[current=true]:font-semibold aria-[current=true]:text-ink narrow:px-1.5");
   return <div role="group" aria-label={t("face.label")} className={cn("relative flex max-w-full min-w-0 flex-none items-center gap-0.5 overflow-x-auto [scrollbar-width:none]", className)}>
-    <TabMarker place current='[aria-current="true"]' />
+    <TabMarker current='[aria-current="true"]' />
     <button type="button" data-face="use" aria-current={face === "use" ? "true" : undefined} onClick={() => press("use")}
       className={item}><TabLabel>{t("face.use")}</TabLabel></button>
     <button type="button" data-face="analysis" aria-current={face === "analysis" ? "true" : undefined} {...preloadOnIntent(analysisViewSurface)} onClick={() => press("analysis")}

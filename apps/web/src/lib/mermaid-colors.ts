@@ -1,12 +1,10 @@
 /** Shared colour math; CSS is resolved by the browser, never by Mermaid/khroma. */
-const contexts = new WeakMap<Document, CanvasRenderingContext2D>();
-export function srgb(color: string, at: Document, ground?: string): string {
-  if (!at.defaultView!.CSS.supports("color", color)) throw new Error(`Invalid diagram colour: ${color}`);
-  let context = contexts.get(at);
+let context: CanvasRenderingContext2D | null = null;
+export function srgb(color: string, ground?: string): string {
+  if (!CSS.supports("color", color)) throw new Error(`Invalid diagram colour: ${color}`);
   if (!context) {
-    context = at.createElement("canvas").getContext("2d", { willReadFrequently: true })!;
+    context = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
     if (!context) throw new Error("Diagram colours require a canvas colour context");
-    contexts.set(at, context);
   }
   context.clearRect(0, 0, 1, 1);
   if (ground) { context.fillStyle = ground; context.fillRect(0, 0, 1, 1); }

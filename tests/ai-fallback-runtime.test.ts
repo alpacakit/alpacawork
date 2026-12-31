@@ -979,8 +979,8 @@ for (const fixed of [false, true]) {
     if (fixed) workOrder.push('stop');
     const versions = h.store.write(() => rules.set([
       { ...stamp, key: modelRootKey(), content: { prefix: [{ agent: 'codex', values: { effort: 'low' } }, 'stop'],
-        exclude: [], preferTo: [] } },
-      { ...stamp, key: workKey, content: { prefix: workOrder, exclude: [], preferTo: [] } },
+        preferTo: [] } },
+      { ...stamp, key: workKey, content: { prefix: workOrder, preferTo: [] } },
     ], { caller: { kind: 'human' } })).rows;
 
     const person = { kind: 'human' } as const;

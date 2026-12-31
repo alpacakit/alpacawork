@@ -31,8 +31,8 @@ const version = {
   digest, contractVersion: 3, savedAt: at, savedBy: null,
   files: [{ path: 'main.ts', bytes: 10 }],
   facts: {
-    when: { on: [{ event: 'signal', where: {} }], filter: null },
-    limits: { perDay: 10, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10,
+    when: { on: [{ event: 'signal', before: false, where: {} }], filter: null },
+    limits: { perDay: 10, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, valueWithinSeconds: 30,
       aiCallsPerDay: 20, tasksPerRun: 0, timezone: 'UTC' },
     ai: [], outside: [], directNetwork: false, coordinator: false,
   },
@@ -76,7 +76,7 @@ const run = {
   number: 1, version: 2, digest, activationRevision: 1,
   event: { ref: 'r1', manual: false, kind: 'signal', action: null },
   startedBy: null, mode: 'live', state: 'done', phase: null, at, lastAt: at, startedAt: at, phaseStartedAt: at, runStartedAt: at,
-  triggerTask: null, recoveredAt: null,
+  triggerTask: null, recoveredAt: null, passed: null,
   finishedAt: at, count: 1, reasonKind: null, reason: null, condition: { run: true, reason: 'Accepted' },
   summary: 'Done', report: null, notify: false, delivery: null, error: null, operations: [], output: [],
 } as const;
@@ -129,7 +129,7 @@ const responses: Record<AutomationOperation, unknown> = {
   get: command('get').output.parse({ automation: view }),
   signal: automationSignalResultSchema.parse(signal),
   runList: command('runList').output.parse({ runs: [summary], nextCursor: null }),
-  runGet: command('runGet').output.parse({ run, event: null, tasks: summary.tasks }),
+  runGet: command('runGet').output.parse({ run, event: null, tasks: summary.tasks, newer: 2, older: null }),
   runStop: command('runStop').output.parse({ automation: { id: 'A1', project }, run }),
   coordinatorGetContext: command('coordinatorGetContext').output.parse({
     memo: { text: 'Focus on T1', updatedAt: at },

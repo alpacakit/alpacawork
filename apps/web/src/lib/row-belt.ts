@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type RefObject } from "react";
-import { canAnimate, listPace, pictureOf, reducedMotion } from "./motion";
+import { canAnimate, listPace, MADE_ROOM, pictureOf, reducedMotion } from "./motion";
 import { isDisclosureMoving } from "@/components/ui/fold-motion";
 
 /**
@@ -24,8 +24,6 @@ export function keptRows(before: readonly string[], now: readonly string[]): Set
 
 /** The time a belt moves over. The box around it moves its height over the same (`swapStep`). */
 export const BELT_STEP = "sweep";
-/** How far into the move the rows that leave have made nearly all of the room. */
-const MADE_ROOM = 0.6;
 
 const down = (px: number) => `translateY(${px}px)`;
 type Drawn = { row: HTMLElement; height: number };

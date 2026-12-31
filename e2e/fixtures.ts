@@ -4,7 +4,7 @@ import { captureFailure, withRuntimeEvidence } from './failure-evidence.ts';
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse, stringify } from "yaml";
-import { test as base, expect, request as apiRequest, type Locator, type Page, type TestInfo } from "@playwright/test";
+import { test as base, expect, request as apiRequest, type Browser, type Locator, type Page, type TestInfo } from "@playwright/test";
 import { readRuntime, start, type Runtime } from "./server.ts";
 import { SAMPLE_PROJECT } from "./fixture/sample.ts";
 import { writeFixtureConfig } from "./fixture-writes.ts";
@@ -86,6 +86,14 @@ export function readOnlyTest(prepare: (root: string) => void) {
     }, { scope: "worker" }],
     runtime: async ({ preparedRuntime }, use) => { await use(preparedRuntime); },
   });
+}
+
+/** How many elements the page works the styles of out again for `change`, summed over every time it does. */
+export async function restyledBy(browser: Browser, page: Page, change: () => Promise<void>) {
+  await browser.startTracing(page, { categories: ['devtools.timeline'] });
+  await change();
+  const events: { name: string; args?: { elementCount?: number } }[] = JSON.parse((await browser.stopTracing()).toString()).traceEvents;
+  return events.filter(event => event.name === "UpdateLayoutTree").reduce((sum, event) => sum + (event.args?.elementCount ?? 0), 0);
 }
 
 /** Let React's frame work commit, then wait for the actual CSS/Web Animations to finish. */
@@ -176,10 +184,16 @@ export async function pressFileRow(page: Page, runtime: Runtime, task: string, p
   await row.click();
 }
 
-/** A phone's panel shows the item last opened in its row; the task's others are behind its +N. */
+/** A phone's panel shows the item last opened in its row; every opened item is in the menu beside it. */
 export async function openOtherOnPhone(page: Page, kind: string, name?: string | RegExp) {
   await page.locator("[data-viewer-dock-sheet][data-open] [data-phone-more]").tap();
   await page.locator(`[data-phone-other-tab="${kind}"]`).filter({ hasText: name }).tap();
+}
+
+/** Closes the opened item of a kind from that menu. */
+export async function closeOnPhone(page: Page, kind: string) {
+  await page.locator("[data-viewer-dock-sheet][data-open] [data-phone-more]").tap();
+  await page.locator(`[data-phone-other-tab="${kind}"] ~ [data-phone-close-tab]`).first().tap();
 }
 
 /** The Overview stands open as a column, for a check that is not about how it is opened. */

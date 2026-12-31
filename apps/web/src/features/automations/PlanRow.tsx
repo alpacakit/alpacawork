@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 /** The ground of what stands on the calendar and the lifecycle: filled where it ran, an outline where it is ahead, a broken one where it is only ahead once turned on. */
 export type PlanGround = "ran" | "ahead" | "off" | "working" | "failed";
-const GROUND: Record<PlanGround, string> = { ran: "bg-well", ahead: "border-line", off: "border-dashed border-line", working: "bg-working/13", failed: "bg-error-wash" };
+const GROUND: Record<PlanGround, string> = { ran: "bg-well", ahead: "border-line", off: "border-dashed border-line", working: "bg-working-wash", failed: "bg-error-wash" };
 // A pointer lays the same veil over every ground, so that each one answers it.
 const VEIL = "hover:bg-[linear-gradient(var(--hover),var(--hover))] active:bg-[linear-gradient(var(--press),var(--press))]";
 /** The box of one entry, `open` while what it opens is on screen. */

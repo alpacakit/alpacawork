@@ -20,7 +20,7 @@ export type RequestFacts = { id: string; taskId: string; purpose: RequestPurpose
   deliveryState: DeliveryState };
 /** A Run as these rules read it: the Run that carried a Request, and the Run that called it. */
 export type RunFacts = Pick<ReadRunRecord, 'id' | 'task' | 'role' | 'requestId' | 'caller' | 'state' | 'reason' | 'into' |
-  'stop_requested' | 'ended_at' | 'attempt' | 'supersededBy'>;
+  'stop_requested' | 'ended_at' | 'attempt' | 'supersededBy' | 'replyPassing'>;
 /** One log entry that can close a child Request, pre-parsed for `closureOf`. */
 export type Closing = { readonly id: string; readonly at: number; readonly outcome: 'moved' | 'succeeded' | 'stopped' | 'failed' };
 /** A Task as these rules read it; `responsible` is whether an active responsible placement holds it now. */
@@ -174,10 +174,13 @@ export const endedOwnWork = (state: ReadRunRecord['state']): state is 'succeeded
 /** A Run that ended by itself in success: a stop asked of it makes its end a stop, whatever state it reached. */
 export const ranToSuccess = (run: Pick<RunFacts, 'state' | 'stop_requested'>) => run.state === 'succeeded' && !run.stop_requested;
 
-/** A worker's Run closes its Request when it ends; one that found its conversation busy waits for a person. */
+/**
+ * A worker's Run closes its Request when it ends and its reply has arrived; one that found its conversation busy waits
+ * for a person.
+ */
 function workerClosure(run: RunFacts): ReturnClosure | null {
   if (run.state === 'needs_review') return run.reason === 'conversation_busy' ? 'needs_review' : null;
-  if (!endedOwnWork(run.state)) return null;
+  if (!endedOwnWork(run.state) || run.replyPassing) return null;
   if (run.state === 'failed') return 'failed';
   return ranToSuccess(run) ? 'succeeded' : 'stopped';
 }

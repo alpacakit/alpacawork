@@ -6,6 +6,7 @@ import { i18n } from '@alpacawork/i18n';
 import { notify } from '@/lib/notify';
 import { useTranslation } from "react-i18next";
 import { useWriteDisabled } from "@/data/queries";
+import { useSteadySend } from '@/data/send-wait';
 import { draftKey, useDraftStore } from "@/features/forms/draft-store";
 import { recordFailure } from '@/lib/notify';
 import { useConversation } from "./coordinator";
@@ -25,7 +26,7 @@ export function CancelUnsent({ turn, className, children }: { turn: LocalTurn; c
       if (cancelUnsent(root, turn.id) !== 'cancelled') return;
       takeBack(root, turn.id, conversationId ? draftKey(root, 'coordinator', conversationId) : null);
       focusCoordinator();
-    } catch (error) { notify.failure(error, { about: 'cancel unsent message', from: 'coordinator' }); }
+    } catch (error) { notify.failure(error, { about: 'cancel unsent message' }); }
   };
   return <button type="button" data-coordinator-cancel-unsent className={className} onClick={cancel}>{children}</button>;
 }
@@ -33,7 +34,7 @@ export function CancelUnsent({ turn, className, children }: { turn: LocalTurn; c
 /** Each action follows the outbox's fixed request and last intent, independent of where the row is drawn. */
 export function LocalOutcome({ turn, cancellation = 'inline' }: { turn: LocalTurn; cancellation?: 'inline' | 'external' }) {
   const { t } = useTranslation("ui");
-  const disabled = useWriteDisabled();
+  const steady = useSteadySend(useWriteDisabled(), () => turn.stage);
   const root = useConversation(state => state.root);
   const conversationId = useConversation(state => state.conversation?.id);
   const destination = conversationId ? draftKey(root, 'coordinator', conversationId) : null;
@@ -47,11 +48,12 @@ export function LocalOutcome({ turn, cancellation = 'inline' }: { turn: LocalTur
     try { await useConversation.getState().messageAction('withdraw', turn.id); }
     catch (error) { recordFailure(error, 'coordinator withdraw'); }
   };
-  if (turn.stage === "sending") return <span role="status" data-coordinator-posting className="inline-flex min-h-lh items-center gap-1.5 text-muted"><WorkMark /><span className="cap-box">{text}</span></span>;
-  const withdrawButton = inlineCancellation && <button type="button" data-coordinator-withdraw disabled={turn.stage === 'unknown' && disabled} className={LINE_ACTION} onClick={() => void withdraw()}>{t('coordinatorCard.withdraw')}</button>;
+  if (turn.stage === "sending") return <span role="status" data-coordinator-posting className="inline-flex min-h-lh items-center gap-1.5 text-muted"><WorkMark className="text-accent" /><span className="cap-box">{text}</span></span>;
+  const withdrawButton = inlineCancellation && <button type="button" data-coordinator-withdraw disabled={turn.stage === 'unknown' && steady.disabled} className={LINE_ACTION}
+    onClick={turn.stage === 'unknown' ? steady.press(() => void withdraw()) : () => void withdraw()}>{t('coordinatorCard.withdraw')}</button>;
   if (turn.stage === 'queued') return <WaitingStatus>{text}{withdrawButton}</WaitingStatus>;
   if (turn.stage === 'unknown') return <div role="alert" className="text-warn">{text}
-    {turn.last !== 'withdraw' && !turn.blocked && <button type="button" data-coordinator-resend disabled={disabled} className={LINE_ACTION} onClick={() => void useOutbox.getState().resend?.(turn.id)}>{t("coordinatorCard.resend")}</button>}
+    {turn.last !== 'withdraw' && !turn.blocked && <button type="button" data-coordinator-resend disabled={steady.disabled} className={LINE_ACTION} onClick={steady.press(() => void useOutbox.getState().resend?.(turn.id))}>{t("coordinatorCard.resend")}</button>}
     {withdrawButton}</div>;
   const takeBackButton = <button type="button" data-coordinator-take-back disabled={!back} title={back ? undefined : t("coordinatorCard.takeBackHint")} className={LINE_ACTION}
     onClick={() => { if (takeBack(root, turn.id, destination)) focusCoordinator(); }}>{t("coordinatorCard.takeBack")}</button>;

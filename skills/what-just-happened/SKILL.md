@@ -59,7 +59,7 @@ On the user's Mac, only read: they are using it. Do not pause or resume the reco
 ## 2. Find the moment
 
 - Compare the stills with the words of the instruction. If they do not match, look between the time they began and the time they sent it: they may have gone back to the screen while writing. Then go back 5 minutes at a time from the beginning. Save each stretch into its own folder.
-- Match the two sources by time. `did` gives the time of each operation. The two clocks can differ a little, and stills are seconds apart, so look at the ones on both sides.
+- Match the two sources by time: a still's `at.iso` is UTC, and `timeline.mjs` names its time zone in the first column. `did` gives the time of each operation. The two clocks can differ a little, and stills are seconds apart, so look at the ones on both sides.
 - Several screens can be open. `page` tells them apart: choose the one whose operations match the stills. A narrow one (`width` about 400) is a phone, which has no recording.
 - Write down what the user did, what they saw and when. State what you could not see instead of filling it in.
 

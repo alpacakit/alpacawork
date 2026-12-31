@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { UNUSABLE_SHOWN_AFTER_MS, UNUSABLE_SHOWN_FOR_MS, useSteadyControl } from '@/lib/steady-control';
 
@@ -70,4 +70,12 @@ test('controls sharing one guard each keep their own press, the last of each, in
   fireEvent.click(a!); fireEvent.click(b!); fireEvent.click(a!);
   view.rerender(<Choices blocked={false} seen="v2" />);
   expect(ran).toEqual(['a', 'b', 'a']);
+});
+
+test('first shown blocked it looks disabled, unless what blocks it is a short wait itself', () => {
+  expect(renderHook(() => useSteadyControl(true)).result.current.disabled).toBe(true);
+  const waiting = renderHook(() => useSteadyControl(true, undefined, true));
+  expect(waiting.result.current.disabled).toBe(false);
+  wait(UNUSABLE_SHOWN_AFTER_MS);
+  expect(waiting.result.current.disabled).toBe(true);
 });

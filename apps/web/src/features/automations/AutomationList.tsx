@@ -6,6 +6,7 @@ import { FilterButton } from "@/components/ui/filter-button";
 import { FilterMenu } from "@/components/ui/filter-menu";
 import { GearButton } from "@/components/ui/gear-button";
 import { Icon } from "@/components/ui/icon";
+import { ROW_COVER } from "@/components/ui/list-row";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TONE, taskLook, useTaskLook } from "@/components/ui/tone";
@@ -14,7 +15,7 @@ import { useWorkspaceSelector } from "@/data/workspace-store";
 import { offRow } from "@/domain/automations";
 import { tokenText } from "@/domain/tokens";
 import { useReadAutomation } from "@/features/inbox/automation-tab";
-import { openAutomationBeside, openAutomationCalendar } from "@/features/inbox/state";
+import { openAutomationBeside, openAutomationCalendar, openAutomations } from "@/features/inbox/state";
 import { inboxTip } from "@/features/inbox/ui/tooltip";
 import { SectionHead } from "@/features/tree/SectionHead";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
@@ -23,12 +24,11 @@ import { useListMotion } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { automationAttention } from "./attention";
-import { ROW_COVER } from "./AutomationMark";
+import { AutomationColumnExamples } from "./AutomationsEmpty";
 import { useMadeTaskLook, useUpcoming } from "./data";
 import type { AutomationFacts } from "./filters";
 import { automationsFaceSurface, automationWindowSurface } from "./lazy";
 import { GROUP_MARK, toggleAutomationGroup, useAutomationGroups, takesCalls } from "./list";
-import { openAutomations } from "./open";
 import type { ListedAutomation } from "./shape";
 import { shownMarks, type RecentMark } from "./results";
 import { NO_TASK } from "./RunResults";
@@ -104,7 +104,10 @@ export function AutomationList({ groups, failed, retry }: Pick<ReturnType<typeof
   if (!groups) return failed ? <ReadFailure size="pane" className="px-pane" what={t("list.failed")} error={failed} retry={retry} />
     : <RegionSkeleton shape="rows" />;
   return <section ref={list} data-inbox-section="automations" className="relative">
-    {!groups.length && <p className="m-0 px-pane py-3 text-xs text-soft">{t("list.none")}</p>}
+    {!groups.length && <div className="px-pane">
+      <p className="m-0 py-3 text-xs text-soft">{t("list.none")}</p>
+      <AutomationColumnExamples />
+    </div>}
     <div className="flex flex-col gap-6">
       {groups.map(({ group, rows, open }) => <section key={group} data-automation-group={group}>
         <SectionHead id={group} variant="quiet" name={t(`group.${group}`)} mark={GROUP_MARK[group]} count={rows.length} open={open} onToggle={() => toggleAutomationGroup(group, open)} />
@@ -174,7 +177,7 @@ function RecentMarks({ by, marks }: { by: Recent["by"]; marks: readonly RecentMa
 }
 
 function Mark({ mark, age }: { mark: RecentMark; age: number }) {
-  if (mark === "active") return <Icon name="pending" aria-hidden="true" className="size-3 text-working motion-safe:animate-spin-slow" strokeWidth={3} />;
+  if (mark === "active") return <Icon name="underway" aria-hidden="true" className="size-3 text-working" strokeWidth={3} />;
   if (mark === "failed" || mark === "recovered")
     return <Icon name="close" aria-hidden="true" className={cn("size-2.5", mark === "failed" ? "text-error" : "text-soft")} strokeWidth={4} />;
   return <span aria-hidden="true" style={{ opacity: 1 - age * .1 }}

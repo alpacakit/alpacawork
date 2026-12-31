@@ -48,7 +48,7 @@ function readableAuthorFill(image: Element, palette: DiagramPalette) {
     const shape = [...node.querySelectorAll<SVGElement>("rect,polygon,path,circle,ellipse")]
       .find(shape => shape.style.fill && document.defaultView!.CSS.supports("color", shape.style.fill));
     if (!shape) continue;
-    const fill = srgb(shape.style.fill, document, palette.card);
+    const fill = srgb(shape.style.fill, palette.card);
     const color = contrast(fill, palette.ink) >= contrast(fill, palette.card) ? palette.ink : palette.card;
     for (const text of node.querySelectorAll<SVGTextElement>("text")) {
       let explicit = false;

@@ -1,5 +1,6 @@
 {
   "title": "Historial de cambios",
+  "titleWhole": "Historial de cambios completo",
   "openItemHistory": "Historial de cambios de este elemento",
   "join": ", ",
   "scope": {
@@ -13,7 +14,7 @@
     "automation": "Automatización",
     "policy": "Política",
     "git": "Git",
-    "model-rule": "Reglas de modelos",
+    "model-rule": "Asignación de modelos",
     "automation-approval": "Cambio de las automatizaciones a versiones nuevas",
     "skill": "Skill",
     "file": "Archivo"
@@ -31,10 +32,7 @@
     "uncommitted": "Sin commit"
   },
   "gitStatus": {
-    "merged": "Fusionado",
-    "open": "Abierto",
-    "closed": "Cerrado",
-    "unknown": "Estado desconocido"
+    "merged": "Fusionado"
   },
   "field": {
     "title": "Título",
@@ -55,7 +53,6 @@
     "summary": "Resumen",
     "cwd": "Carpeta de trabajo",
     "fields": "Campos del contexto",
-    "status": "Estado",
     "branch": "Rama",
     "files": "Archivos",
     "version": "Versión",
@@ -64,11 +61,11 @@
     "code": "Código",
     "savedVersion": "Versión guardada",
     "liveVersion": "Versión activa",
-    "modelOrder": "Orden de prioridad de las IA",
-    "modelRow": "Fila de reglas de modelos",
-    "modelState": "Periodo de vigencia",
-    "modelExpiry": "Activa hasta",
-    "modelTrial": "Revisor de la prueba",
+    "modelOrder": "Modelos que se usan",
+    "modelRow": "Nombre y uso del trabajo",
+    "modelState": "Periodo de uso",
+    "modelExpiry": "Finaliza",
+    "modelTrial": "Modelo que revisa la prueba",
     "modelReturnVersion": "Versión de retorno",
     "editApproval": "Cambio a versiones nuevas",
     "ai": "IA",
@@ -140,7 +137,6 @@
     "failed": "No se pudo cargar el historial de cambios",
     "loadMore": "Cambios anteriores",
     "loadingMore": "Cargando…",
-    "back": "Todos los cambios",
     "readAll": "Marcar todo como leído",
     "readAllNarrowed": "No disponible mientras una búsqueda o una fecha filtra la lista",
     "readAllNone": "No hay nada sin leer",
@@ -154,7 +150,7 @@
   },
   "empty": {
     "title": "Aún no hay cambios registrados",
-    "body": "Los cambios en comprobaciones, automatizaciones, políticas, reglas de modelos, skills, los archivos que añadas y referencias de Git aparecerán aquí.",
+    "body": "Los cambios en comprobaciones, automatizaciones, políticas, la asignación de modelos, skills, los archivos que añadas y referencias de Git aparecerán aquí.",
     "filteredTitle": "No hay cambios que coincidan",
     "filteredBody": "Se buscó en títulos, ID, nombres de tareas y ramas.",
     "task": "No hay cambios vinculados a esta tarea.",
@@ -175,28 +171,27 @@
     "systemReasons": {
       "seed_model_recommendations": "La app incluye ajustes recomendados",
       "consecutive_failures": "Sus ejecuciones fallaron varias veces seguidas",
-      "program_contract_changed": "Cambió el contrato de automatización",
+      "program_contract_changed": "Cambió la especificación de ejecución de las automatizaciones",
       "program_disabled": "El programa de automatización solicitó detenerse",
       "ai_unavailable": "La IA no estaba disponible",
       "builtin_install": "Viene incluida en la app",
-      "builtin_update": "Se actualizó el valor predeterminado",
+      "builtin_update": "Una actualización de la app cambió el contenido predeterminado",
       "builtin_language": "Cambió el idioma de la interfaz",
       "builtin_enable": "Está activada de forma predeterminada",
-      "auto_apply_edit": "Está configurado para cambiar automáticamente a las versiones nuevas"
+      "auto_apply_edit": "Está configurada para cambiar automáticamente a las versiones nuevas"
     },
     "reasonEmpty": "No se indicó ningún motivo",
     "reasonRestricted": "Motivo del cambio oculto por restricciones de acceso",
     "sameOperationTitle": "Cambiado en la misma operación",
     "appliesTo": "Se aplica a",
-    "openModelSettings": "Abrir configuración de modelos",
+    "openModelSettings": "Abrir la asignación de modelos",
+    "openAgentSettings": "Abrir la configuración de agentes",
     "openCheck": "Abrir la comprobación actual",
     "openAutomation": "Abrir automatización",
     "openPolicySettings": "Abrir configuración de política",
     "openProjectSettings": "Abrir configuración del proyecto",
     "openDeliverable": "Abrir entregable",
     "openGeneralSettings": "Abrir configuración general",
-    "openOnGitHub": "Abrir en GitHub",
-    "openOnHost": "Abrir en {{host}}",
     "gitRefs": "PR y commits de esta tarea",
     "day": "Todo el día",
     "updates": "Cambios",
@@ -252,7 +247,8 @@
       "clearPolicyTag": "Vacía la política",
       "clearPolicy": "Borra el texto de la política.",
       "recreateTag": "Se vuelve a crear",
-      "recreate": "Deshacer este cambio recupera la configuración eliminada."
+      "recreate": "Deshacer este cambio recupera la configuración eliminada.",
+      "removeModelRule": "Se vuelve al estado anterior a guardar este ajuste, así que se quita lo que se definió aquí."
     },
     "selectableCount_one": "{{count}} se puede deshacer",
     "selectableCount_many": "{{count}} se pueden deshacer",
@@ -357,8 +353,7 @@
     "instructionsIn": {
       "home": "Comunes a todos los proyectos",
       "project": "Carpeta de trabajo de cada proyecto"
-    },
-    "autosave": "Los cambios se guardan al hacerlos."
+    }
   },
   "card": {
     "all": "Ver todo",
@@ -371,6 +366,7 @@
     "git_other": "{{count}} PR y commits"
   },
   "line": {
+    "changed": "{{field}}: {{before}} → {{after}}",
     "policyOf": "Política de {{name}}",
     "modelOf": "Modelos: {{name}}",
     "unread": "Sin leer",
@@ -387,7 +383,7 @@
       "checkFolder": "carpeta de comprobaciones",
       "automation": "automatización",
       "policy": "política",
-      "model-rule": "reglas de modelos",
+      "model-rule": "asignación de modelos",
       "automation-approval": "cambio de las automatizaciones a versiones nuevas",
       "skill": "skill",
       "file": "archivo"

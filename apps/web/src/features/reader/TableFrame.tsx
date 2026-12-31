@@ -16,8 +16,10 @@ export const CELL_FLOOR = "before:invisible before:block before:h-0 before:w-max
 /**
  * A table's own frame: it scrolls sideways when the table outruns it, and marks the sides where more lies beyond
  * (`data-more`, drawn by `scroll-more-x`), measured again as it scrolls and as it or the table changes size.
+ * It says it never scrolls down (`overflow-y-hidden`): left at the `auto` that scrolling sideways brings, it would pass
+ * for the column its pictures scroll in.
  */
 export function TableFrame({ className, children }: { className?: string; children: ReactNode }) {
   const [frame, setFrame] = useState<HTMLDivElement | null>(null);
-  return <div ref={setFrame} data-table-frame="" data-more={useScrollMore(frame)} className={cn("max-w-full overflow-x-auto pb-px scroll-more-x", className)}>{children}</div>;
+  return <div ref={setFrame} data-table-frame="" data-more={useScrollMore(frame)} className={cn("max-w-full overflow-x-auto overflow-y-hidden pb-px scroll-more-x", className)}>{children}</div>;
 }

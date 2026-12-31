@@ -122,45 +122,55 @@ test('removing a visible row preserves the disabled profile’s position among t
     { id: 'generated', agent: 'agy', values: { model: 'gemini-4-hydrogen' }, automatic: true as const },
   ];
   const active = activeStackRows(before, agents).filter(row => row.id !== 'first');
-  expect(pinStackOrder(active, before, agents).map(row => row.id)).toEqual(['second', 'disabled']);
+  expect(pinStackOrder(active, before, agents).map(row => row.id)).toEqual(['second', 'disabled', 'generated']);
 });
 
-test('changing the agent in a generated row leaves the original agent with a distinct row', () => {
+test('changing the agent in a generated row makes the rows shown the whole order', () => {
   const agents = [newAgentDraft('claude', 'claude', 'claude'), newAgentDraft('codex', 'codex', 'codex')];
   const before = syncAiStacks({ aiStack: [], coordinatorAiStack: [] }, agents);
   const edited = before.aiStack.map(row => row.agent === 'claude' ? { ...row, agent: 'codex', values: {} } : row);
   const after = syncAiStacks({ ...before, aiStack: pinStackOrder(edited, before.aiStack, agents) }, agents);
-  expect(after.aiStack.map(row => row.agent)).toEqual(['codex', 'claude']);
+  expect(after.aiStack.map(row => row.agent)).toEqual(['codex', 'codex']);
   expect(new Set(after.aiStack.map(row => row.id)).size).toBe(2);
 });
 
-test('both settings lists follow enabled agents and keep their automatic rows out of the saved file', async () => {
+test('both settings lists follow the enabled agents while the default names none, and keep their automatic rows out of the saved file', async () => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-stack-unsaved-')));
   roots.push(root);
   initializeControlFixture(root);
   writeFixtureAgentConfig(join(root, 'config.yaml'), { agents: { claude: {}, codex: {}, agy: { enabled: false }, grok: {} } },
-    { tasks: [{ agent: 'codex', values: { model: 'gpt-6.3-astra', effort: 'high' } }], coordinator: [] });
+    { tasks: [], coordinator: [] });
   const read = await readServerSettings(root);
   const draft = serverDraft(read);
   if (!draft.agents.ok) throw new Error('unreadable agents');
-  expect(draft.aiStack.map(row => row.agent)).toEqual(['codex', 'claude', 'grok']);
-  expect(draft.coordinatorAiStack.map(row => row.agent)).toEqual(['codex', 'claude', 'grok']);
-  expect(draft.aiStack[0]?.values.model).toBe('gpt-6.3-astra');
+  expect(draft.aiStack.map(row => row.agent)).toEqual(['claude', 'codex', 'grok']);
+  expect(draft.coordinatorAiStack.map(row => row.agent)).toEqual(['claude', 'codex', 'grok']);
   expect(draft.coordinatorAiStack[0]?.values.effort).toBe('low');
 
   const agents = draft.agents.value.agents.map(agent => agent.name === 'agy' ? { ...agent, enabled: true } : agent);
   const switched = syncAiStacks(draft, agents);
-  expect(switched.aiStack.map(row => row.agent)).toEqual(['codex', 'claude', 'agy', 'grok']);
-  expect(switched.coordinatorAiStack.map(row => row.agent)).toEqual(['codex', 'claude', 'agy', 'grok']);
+  expect(switched.aiStack.map(row => row.agent)).toEqual(['claude', 'codex', 'agy', 'grok']);
+  expect(switched.coordinatorAiStack.map(row => row.agent)).toEqual(['claude', 'codex', 'agy', 'grok']);
   expect(switched.aiStack[2]?.values).toEqual({ model: 'gemini-4-hydrogen', effort: 'medium' });
   expect(switched.coordinatorAiStack[2]?.values).toEqual({ model: 'gemini-4-hydrogen', effort: 'low' });
-  expect(sent({ ...draft, ...switched })).toEqual({ aiStack: read.aiStack, coordinatorAiStack: [] });
+  expect(sent({ ...draft, ...switched })).toEqual({ aiStack: [], coordinatorAiStack: [] });
   expect(parse(configYaml(draft))).toEqual({ limits: read.limits });
   expect(rootChanges(read, { ...draft, ...switched })).toEqual([]);
 
   const saved = await saveAsRead(root);
-  expect(saved.aiStack).toEqual(read.aiStack);
+  expect(saved.aiStack).toEqual([]);
   expect(saved.coordinatorAiStack).toEqual([]);
+});
+
+test('a default that names an agent is not filled in with the other enabled agents', async () => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-stack-named-')));
+  roots.push(root);
+  initializeControlFixture(root);
+  writeFixtureAgentConfig(join(root, 'config.yaml'), { agents: { claude: {}, codex: {}, grok: {} } },
+    { tasks: [{ agent: 'codex', values: { model: 'gpt-6.3-astra', effort: 'high' } }], coordinator: [] });
+  const draft = serverDraft(await readServerSettings(root));
+  expect(draft.aiStack.map(row => [row.agent, row.values.model])).toEqual([['codex', 'gpt-6.3-astra']]);
+  expect(draft.coordinatorAiStack).toEqual([]);
 });
 
 /** An agent's card with its launch options edited as the advanced settings do: `edit` rewrites start and resume. */

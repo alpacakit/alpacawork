@@ -110,12 +110,6 @@ test('the app’s own line breaks, leading and trailing too, are kept; another p
   expect(() => readPieces(dataOf('/deploy', '<div>'.repeat(1800) + '<span data-alpacawork="skill">/deploy</span>' + '</div>'.repeat(1800)))).not.toThrow();
 });
 
-test('in the coordinator’s own window (about:blank) a task of this app is still this app’s', () => {
-  const blank = document.implementation.createHTMLDocument('');
-  const clip = piecesClip([{ kind: 'task', address: 'T1', label: 'T1 x' }]);
-  expect(readPieces(dataOf(clip.plain, clip.html!), blank)).toEqual([{ kind: 'task', address: 'T1', label: 'T1 x' }]);
-});
-
 test('a copy refused after a later one is not written again over it, nor said', async () => {
   class Item { constructor(readonly types: Record<string, Blob>) {} }
   vi.stubGlobal('ClipboardItem', Item);

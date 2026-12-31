@@ -21,6 +21,8 @@ const paths = {
   tag: <><path d="M3.5 4.5v6.3a1.5 1.5 0 0 0 .44 1.06l8.2 8.2a1.5 1.5 0 0 0 2.12 0l6.3-6.3a1.5 1.5 0 0 0 0-2.12l-8.2-8.2A1.5 1.5 0 0 0 11.3 3H5a1.5 1.5 0 0 0-1.5 1.5z" /><circle cx="8" cy="8" r="1.3" fill="currentColor" stroke="none" /></>,
   microphone: <><rect x="9" y="3" width="6" height="12" rx="3" /><path d="M6 11v1a6 6 0 0 0 12 0v-1M12 18v3M9 21h6" /></>,
   todo: <circle cx="12" cy="12" r="8" />,
+  /* Work under way (a check being checked, an automation's run): to do's circle, half filled. It stands still and is no ring cut open, so it is never read as a load that has stuck (that is `pending`, which turns). */
+  underway: <><circle cx="12" cy="12" r="8" /><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor" stroke="none" /></>,
   doing: (
     <>
       <circle cx="12" cy="13" r="7" />
@@ -65,7 +67,7 @@ const paths = {
   chat: <path d="M5.5 5h13a2 2 0 0 1 2 2v7.5a2 2 0 0 1-2 2H11l-4.5 3.5v-3.5h-1a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z" />,
   /* The same bubble with something not yet read: its corner opens round a point in the not-yet-read colour, so the
      point belongs to the glyph, keeps its stroke's weight and box, and the bubble is not redrawn when it is read. */
-  chatNew: <><path d="M13 5H5.5a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h1V20l4.5-3.5h7.5a2 2 0 0 0 2-2V12" /><circle cx="19.5" cy="5.5" r="4" className="fill-changed stroke-none" /></>,
+  chatNew: <><path d="M13 5H5.5a2 2 0 0 0-2 2v7.5a2 2 0 0 0 2 2h1V20l4.5-3.5h7.5a2 2 0 0 0 2-2V12" /><circle cx="19.5" cy="5.5" r="4" className="fill-new stroke-none" /></>,
   reply: <path d="m9 5-6 6 6 6M3 11h10a7 7 0 0 1 7 7" />,
   /* Into the input (the empty list's examples): the return key's arrow. */
   enter: <path d="M19.5 4.5v8.25H6M10.5 8.25 6 12.75l4.5 4.5" />,
@@ -227,7 +229,7 @@ const paths = {
       <path d="M12 11v5M12 8v.25" />
     </>
   ),
-  /* A check under way (lib/notify.ts pending): a ring three quarters drawn, turned by animate-spin. */
+  /* Being loaded or sent (lib/notify.ts pending): a ring three quarters drawn, turned by animate-spin. */
   pending: <path d="M12 4a8 8 0 1 1-8 8" />,
   request: <path d="M7 17 17 7M9 7h8v8" />,
   report: <rect x="6" y="6" width="12" height="12" rx="1.5" />,
@@ -239,6 +241,8 @@ const paths = {
   arrowRight: <path d="M5 12h13M13 7l5 5-5 5" />,
   /* Up to the folder above (FolderInput), and down to the latest (ToLatest, an update to fetch). */
   arrowUp: <path d="M12 19V6M7 11l5-5 5 5" />,
+  /* Back to the value a setting had before it was overridden. */
+  undo: <path d="M4.5 9.5h10a5.25 5.25 0 0 1 0 10.5H9M9 5 4.5 9.5 9 14" />,
   arrowDown: <path d="M12 5v13M7 13l5 5 5-5" />,
   /* A History row's place on its rail: one plain dot for every record, its colour whose turn it is after it (TimelineMark). */
   changes: <><circle cx="7" cy="5.5" r="2" /><circle cx="17" cy="15.5" r="2" /><path d="M7 7.5v12M7 10c0 3.5 3 5.5 8 5.5" /></>,
@@ -282,13 +286,6 @@ const paths = {
   flag: <><path d="M6.5 20.5v-16" /><path d="M6.5 4.5h12l-3 4.25 3 4.25h-12z" fill="currentColor" /></>,
   /* Change state: a state's ring with its point. */
   state: <><circle cx="12" cy="12" r="8" /><circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none" /></>,
-  /* The coordinator's own window (picture-in-picture): out of the screen into it, and back. */
-  popOut: (
-    <>
-      <rect x="3.5" y="5" width="17" height="14" rx="1.5" />
-      <rect x="12" y="11.5" width="6" height="5" rx="0.75" fill="currentColor" stroke="none" />
-    </>
-  ),
 } satisfies Record<string, ReactNode>;
 
 export type IconName = keyof typeof paths;

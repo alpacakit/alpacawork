@@ -345,7 +345,7 @@ export function recordGitReference(db: DatabaseSync, input: {
   ref: string;
   action: 'referenced' | 'committed' | 'created' | 'merged';
   source: GitSource;
-  /** A commit's subject. */
+  /** A commit's subject, or a pull request's title. */
   title?: string;
   remote?: string | null;
   /** The commit this one amended. */
@@ -371,7 +371,7 @@ export function recordGitReference(db: DatabaseSync, input: {
   }
   insertHistoryEntry(db, {
     at: input.at, kind: 'git', targetId: ref, project: input.project,
-    title: input.type === 'commit' ? input.title || commitTitle(ref) : pullRequestReference(ref).title,
+    title: input.title || (input.type === 'commit' ? commitTitle(ref) : pullRequestReference(ref).title),
     action, actor: input.actor, task: input.task, gitSource: source,
   });
 }

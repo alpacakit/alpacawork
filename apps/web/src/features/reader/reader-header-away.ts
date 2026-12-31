@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useRef, type CSSProperties, type RefObject } from "react";
 import { SCROLL_AWAY_END_ROOM, watchLayerHeight, watchScrollAway } from "@/lib/scroll-away";
-import { flipStickyHeads, setStickyHeadInset } from "./sticky-heads";
+import { setStickyHeadInset } from "./sticky-heads";
 
 export type ReadingFoot = {
   setHidden: (hidden: boolean) => void;
@@ -20,7 +20,10 @@ let firstRoom: number | null = null;
 export const openingHeaderRoom = (): CSSProperties | undefined =>
   firstRoom === null ? undefined : { [ROOM]: `${firstRoom}px` } as CSSProperties;
 
-/** The header overlays its reading area on a phone: measure its room, then move only the header, never the text. */
+/**
+ * The header overlays its reading area on a phone: measure its room, then move only the header and
+ * the headings stuck to it (chrome-bound), never the text.
+ */
 export function useReaderHeaderAway(header: RefObject<HTMLDivElement | null>, content: RefObject<HTMLDivElement | null>, enabled: boolean, place: string, placing: RefObject<string | null>) {
   const foot = useContext(ReadingFootContext);
   const tracking = useRef<ReturnType<typeof watchScrollAway> | null>(null);
@@ -42,9 +45,8 @@ export function useReaderHeaderAway(header: RefObject<HTMLDivElement | null>, co
       foot?.setHidden(hidden);
     };
     const setHidden = (hidden: boolean) => {
-      const value = hidden ? "hidden" : "shown";
-      if (layer.dataset.readerHeader === value) return;
-      flipStickyHeads(area, hidden, () => writeState(hidden));
+      if (layer.dataset.readerHeader === (hidden ? "hidden" : "shown")) return;
+      writeState(hidden);
       setStickyHeadInset(area, hidden ? 0 : height);
     };
     writeState(false);

@@ -311,7 +311,7 @@ test('device queued cancellation remains available offline and sends no HTTP', a
   try {
     act(() => { useConnection.setState({ offline: true }); });
     const buttons = screen.getAllByRole<HTMLButtonElement>('button', { name: '取り消す' }), local = buttons[buttons.length - 1]!;
-    expect(buttons[0]!.disabled).toBe(true);
+    await waitFor(() => expect(buttons[0]!.disabled).toBe(true), { timeout: 2000 });
     expect(local.disabled).toBe(false); fireEvent.click(local);
     expect(useDraftStore.getState().entries[outgoingKey(root, id)]).toBeUndefined();
     expect(useDraftStore.getState().entries[outgoingKey(root, head)]).toBeTruthy();
@@ -479,7 +479,7 @@ test('outbox uses the supplied input destination instead of reading coordinator 
 test('a pre-send cancellation cannot later issue a server withdrawal for that request', async () => {
   const id = setup(); window.__ALPACAWORK_WRITE_GRACE_MS__ = 5000;
   freeze(root, fixed(), useDraftStore.getState().entries[key]!.values, { from: key });
-  offerOutgoingUndo(root, id, document);
+  offerOutgoingUndo(root, id);
   const fetch = fetcher(() => reply(conv()), () => reply(conv()), () => reply(conv([], [id])));
   expect(useUndoOffers.getState().offers.find(offer => offer.id === id)).toBeUndefined();
   expect(cancelUnsent(root, id)).toBe('cancelled');
@@ -491,7 +491,7 @@ test('after dispatch only server withdrawal can cancel the request', async () =>
   const id = setup(); window.__ALPACAWORK_WRITE_GRACE_MS__ = 5000;
   const now = Date.now(); vi.spyOn(Date, 'now').mockReturnValue(now);
   freeze(root, fixed(), useDraftStore.getState().entries[key]!.values, { from: key });
-  offerOutgoingUndo(root, id, document);
+  offerOutgoingUndo(root, id);
   expect(useUndoOffers.getState().offers.find(offer => offer.id === id)).toBeUndefined();
   vi.mocked(Date.now).mockReturnValue(now + 5000);
   const attempt = begin(root, id)!; attempt.check(); attempt.finish();

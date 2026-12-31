@@ -11,8 +11,8 @@
   "clearSearch": "検索を消す",
   "coordinatorCard": {
     "ai": {
-      "label": "コーディネーター AI: {{ai}}。",
-      "none": "コーディネーター AI が未設定のため送信できません。",
+      "label": "コーディネーター: {{ai}}。",
+      "none": "コーディネーターのモデルが未設定のため送信できません。",
       "settings": "AI の設定を開く",
       "setUp": "AI を設定"
     },
@@ -51,7 +51,7 @@
       "waiting": "次の応答で表示されます"
     },
     "conversationChanged": "会話が切り替わりました",
-    "coordinatorAiChanged": "コーディネーター AI が変更されたため、送信を中止しました。スキルを確認して再送信してください。",
+    "coordinatorAiChanged": "コーディネーターのモデルが変更されたため、送信を中止しました。スキルを確認して再送信してください。",
     "copyAnswer": "返答をコピー",
     "deliveryRefused": "エージェントが受け取れなかったため、列で待っています。",
     "done": "タスクを完了",
@@ -89,7 +89,6 @@
     "filesExpired_other": "ファイル {{count}}件は削除済み",
     "fold": "会話を閉じる",
     "foldExchange": "{{time}} のやり取りを折りたたむ",
-    "foldHint": "会話を閉じる（Esc）",
     "goToReply": "元の返答へ",
     "handoff": {
       "changed": "{{task}} を更新しました",
@@ -123,9 +122,6 @@
     "notReached": "確認の通信ができませんでした",
     "open": "コーディネーターを開く",
     "openExchange": "{{time}} のやり取りを開く",
-    "popOut": "別ウィンドウで開く",
-    "popOutFailed": "別ウィンドウを開けませんでした",
-    "popOutHint": "別ウィンドウで開く（ほかのアプリの手前に表示）",
     "posting": "送信中…",
     "queuedLocally": "順番待ち",
     "readerConfirmed": "「{{tasks}}」に送りました。",
@@ -161,8 +157,8 @@
         "context": "使用量が目安を超えたため",
         "contextPercent": "使用量が{{percent}}%を超えたため",
         "contextTokens": "使用量が{{tokens}}トークンを超えたため",
-        "fallback": "予備の AI に移ったため",
-        "recovered": "メインの AI に戻ったため",
+        "fallback": "次の AI に移ったため",
+        "recovered": "1番目の AI に戻ったため",
         "unresumable": "前の会話を続けられなかったため"
       },
       "unknown": "リセット結果を確認できません。"
@@ -182,13 +178,13 @@
     "sentDuringWork": "作業中に送りました",
     "serverRefused": "受け付けられませんでした",
     "settingResult": {
-      "ai": "AI の設定を変更しました",
+      "ai": "エージェントの設定を変更しました",
       "behavior": "動作設定を変更しました",
       "exclusions": "変更履歴の設定を変更しました",
       "general": "一般設定を変更しました",
       "notifications": "通知設定を変更しました",
       "snippets": "スニペットを更新しました",
-      "models": "モデルの設定を変更しました",
+      "models": "モデル割り当てを変更しました",
       "approval": "「{{setting}}」の設定を変更しました"
     },
     "sheetHint": "ドラッグで高さを変更\n上にスワイプで全画面・下で閉じる",
@@ -228,7 +224,6 @@
     "viewImage": "{{name}} を拡大表示",
     "waitingCount_other": "待ち {{count}}",
     "waitingMessages": "送信待ちのメッセージ",
-    "window": "コーディネーター — alpacawork",
     "withdraw": "取り消す",
     "withdrawFailed": "取り消せませんでした。",
     "withdrawing": "取り消し中…",
@@ -561,7 +556,8 @@
         "task": "タスク"
       },
       "wholeApp": "アプリ全体",
-      "opened": "開いているタブ"
+      "opened": "開いているタブ",
+      "others": "ほかのタブ"
     },
     "page": {
       "stats": "統計",
@@ -598,7 +594,9 @@
         "done": "前提"
       },
       "moved": "{{name}}を{{place}}番目に移動しました",
-      "choose": "表示項目の追加・削除",
+      "choose": "表示する項目と順番",
+      "move": "{{name}}の順番を動かす",
+      "resetOrder": "はじめの順番に戻す",
       "open": "{{name}}を開く",
       "setUp": "設定する",
       "guide": {
@@ -616,7 +614,6 @@
         "builtinGroup": "AI の動き方を決める設定の変更です。\n今日変わると、ここに並びます。",
         "group": "このグループに選んだ物の変更です。\n今日変わると、ここに並びます。"
       },
-      "orderHint": "枠の見出しをつかんで動かすと、順番を変えられます。",
       "contextOf": "目的と経緯"
     },
     "side": "概要",

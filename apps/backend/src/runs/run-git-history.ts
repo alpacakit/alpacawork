@@ -63,7 +63,8 @@ export function recordRunGitHistory(db: DatabaseSync, batch: readonly RunGitHist
         ref: observation.ref,
         action: observation.action,
         source: { runId: id, branch: observation.action === 'committed' ? observation.branch : null },
-        ...(observation.action === 'committed' && { title: observation.title, remote: observation.remote, replaces: observation.replaces }),
+        title: observation.title,
+        ...(observation.action === 'committed' && { remote: observation.remote, replaces: observation.replaces }),
         ...(observation.action === 'merged' && { mergeSha: observation.sha }),
       });
     }

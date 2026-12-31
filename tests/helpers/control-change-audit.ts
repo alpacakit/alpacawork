@@ -42,6 +42,8 @@ const keyOf: Record<string, (row: Row, db: DatabaseSync) => ChangeKey | ChangeKe
   automation_secrets: (r, db) => automationKey(db, r.automation_id!),
   automation_changes: (r, db) => automationKey(db, r.automation_id!),
   automation_runs: (r, db) => automationRunKey(db, r.automation_id!, r.number!),
+  automation_passes: r => ({ kind: 'automation_pass', id: String(r.id) }),
+  automation_pass_steps: r => ({ kind: 'automation_pass', id: String(r.pass_id) }),
   automation_results: (r, db) => automationKey(db, r.automation_id!),
   automation_run_data: (r, db) => automationRunKey(db, r.automation_id!, r.run_number!),
   automation_signal_items: (r, db) => automationRunKey(db, r.automation_id!, r.run_number!),
@@ -59,6 +61,9 @@ const keyOf: Record<string, (row: Row, db: DatabaseSync) => ChangeKey | ChangeKe
   run_events: r => ({ kind: 'run', id: `R${r.run_id}` }),
   coordinator_changes: r => ({ kind: 'request', id: String(r.request_id) }),
   coordinator_resets: r => ({ kind: 'conversation', id: String(r.conversation_id) }),
+  // What says that a check is under way.
+  checklist_starts: (r, db) => ({ kind: 'checklist', id: String(db.prepare('SELECT external_id FROM tasks WHERE id=?').get(r.task_id!)!.external_id) }),
+  checklist_reviews: (r, db) => ({ kind: 'checklist', id: String(db.prepare('SELECT task_id FROM requests WHERE id=?').get(r.request_id!)!.task_id) }),
   field_defs: r => ({ kind: 'field_def', id: String(r.id) }),
 };
 const identify = (key: ChangeKey) => JSON.stringify([key.kind, key.id]);

@@ -1,6 +1,7 @@
 import { managerLockDescriptor, managerStdio } from './manager-lock.js';
-import { execFileSync, spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
+import { execFile, execFileSync, spawn, type ChildProcess, type SpawnOptions } from 'node:child_process';
 import { fstatSync } from 'node:fs';
+import { promisify } from 'node:util';
 import { hasCode } from '../errors.js';
 import type { RunProcess, HostAdapter, ProcessGroup, SpawnedGroup } from './types.js';
 
@@ -17,15 +18,18 @@ function ps(args: string[]): string {
 }
 const startIdentity = (value: string): string => value.trim().replace(/\s+/g, ' ');
 
-/** One POSIX process snapshot for group liveness and test-owned cleanup. Fail closed on unreadable rows. */
-export function processRows() {
-  return execFileSync('/bin/ps', ['-axo', 'pid=,pgid=,stat=,command='], { encoding: 'utf8', timeout: 5000 }).split('\n')
-    .filter(line => line.trim()).map(line => {
-      const match = line.match(/^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/);
-      if (!match) throw new Error('Invalid POSIX process row');
-      return { pid: Number(match[1]), pgid: Number(match[2]), state: match[3]!, command: match[4]! };
-    });
-}
+const SNAPSHOT = ['-axo', 'pid=,pgid=,stat=,command='];
+/** Fail closed on unreadable rows. */
+const snapshotRows = (output: string) => output.split('\n').filter(line => line.trim()).map(line => {
+  const match = line.match(/^\s*(\d+)\s+(\d+)\s+(\S+)\s+(.*)$/);
+  if (!match) throw new Error('Invalid POSIX process row');
+  return { pid: Number(match[1]), pgid: Number(match[2]), state: match[3]!, command: match[4]! };
+});
+/** One POSIX process snapshot for a refused signal and test-owned cleanup. */
+export const processRows = () => snapshotRows(execFileSync('/bin/ps', SNAPSHOT, { encoding: 'utf8', timeout: 5000 }));
+/** The same snapshot for watching a group: ps reads every process of the host, and a server goes on answering meanwhile. */
+const readProcessRows = async () => snapshotRows((await promisify(execFile)('/bin/ps', SNAPSHOT,
+  { encoding: 'utf8', timeout: 5000, maxBuffer: Infinity })).stdout);
 
 /** Keep ancestry and identity in the same snapshot; a PID reused outside this tree is never adopted. */
 export function processDescendants<T extends { pid: number; parent: number }>(rows: T[], root: number): T[] {
@@ -87,7 +91,7 @@ function sameGroup(group: ProcessGroup, started: HostAdapter['run']['started']):
 // captured ProcessGroup for observation and shutdown so its witnessed process incarnations carry over.
 const nestedTrees = new WeakMap<ProcessGroup, Map<number, RunProcess>>();
 
-function nestedMembers(run: HostAdapter['run'], group: ProcessGroup): RunProcess[] | null {
+export function nestedMembers(run: HostAdapter['run'], group: ProcessGroup): RunProcess[] | null {
   const known = nestedTrees.get(group);
   if (!known) return null;
   if (group.started !== null && run.started(group.pid) === group.started)
@@ -134,9 +138,9 @@ export const posixRun: HostAdapter['run'] = {
   async receiveManagerLock() {
     if (!fstatSync(managerLockDescriptor).isFile()) throw new Error('Manager lock fd 3 is missing');
   },
-  groupProcesses(group) {
+  async groupProcesses(group) {
     return nestedMembers(this, group)?.map(process => process.pid) ??
-      processRows().filter(p => p.pgid === group.pid && isLiveProcess(p)).map(p => p.pid);
+      (await readProcessRows()).filter(p => p.pgid === group.pid && isLiveProcess(p)).map(p => p.pid);
   },
   signalCommand(row, signal) {
     if (this.started(row.pid) !== row.started) return 'stale';

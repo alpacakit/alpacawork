@@ -15,7 +15,7 @@ import { useOverdueCount } from "@/features/people/labels";
 import { ListScroll } from "@/features/shell/ListScroll";
 import { drawnTaskIds, useListNavigationSource } from "@/features/tree/list-navigation";
 import {
-  openListedTask,
+  stepToListedTask,
   PageTail,
   sectionName,
   sectionTops,
@@ -30,6 +30,7 @@ import { type Listed, waitingKey } from "@/features/tree/waiting";
 import { HeadingAgents, HeadingTokenSpeed } from "@/features/tree/token-speed";
 import { useWidthBucket } from "@/lib/element-width";
 import { useListMotion } from "@/lib/motion";
+import { scrollFoldBack } from "@/lib/reading-scroll";
 import { cn } from "@/lib/utils";
 import { type TaskList, useNarrow, useViewStore } from "@/state/view-store";
 import { NextSteps, useNextSteps } from "@/features/guide/learn";
@@ -100,7 +101,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
     if (openSections.doing) nodes.push(...openSections["doing/rest"] ? bySection.doing : bySection.doing.slice(0, FIRST_DOING));
     if (mode === "automations") {
       const drawn = new Set(automations.groups?.flatMap(({ open, rows }) => open ? rows.map(({ automation }) => automation.id) : []));
-      return { ids: [...drawnTaskIds({ nodes }), ...drawn], open: (id: string) => { if (drawn.has(id)) openAutomationBeside(id); else openListedTask(id); } };
+      return { ids: [...drawnTaskIds({ nodes }), ...drawn], open: (id: string) => { if (drawn.has(id)) openAutomationBeside(id); else stepToListedTask(id); } };
     }
     if (mode === "other") {
       for (const section of visibleOthers) if (openSections[section]) nodes.push(...bySection[section]);
@@ -108,7 +109,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
       // A folded row's tasks too: going on to one of them opens it, so none that waits is passed over.
       for (const day of reviewDays) nodes.push(...day.rows.flat());
     }
-    return { ids: drawnTaskIds({ nodes }), open: openListedTask };
+    return { ids: drawnTaskIds({ nodes }), open: stepToListedTask };
   }, [mode, visibleOthers, openSections, bySection, reviewDays, automations.groups]);
   useListNavigationSource(navigation);
 
@@ -203,7 +204,7 @@ function DoingSection({
   const shown = held.current;
   return (
     <DisclosureBody open={rows.length > 0} release>
-      <section data-inbox-section="doing" className="pb-3">
+      <section data-inbox-section="doing" className="pb-2">
         <div data-inbox-doing-card data-fold-surface="" data-open={open || undefined}>
           <div
             data-section="doing"
@@ -246,16 +247,8 @@ function DoingSection({
   );
 }
 
-/** Folding what starts above the list's clear edge ends there, so the pressed control stays in sight, also below the phone's bar as it returns. */
-function scrollBack(fold: HTMLElement) {
-  const scroll = fold.closest("[data-inbox-list-scroll]");
-  if (!scroll) return 0;
-  const start = fold.getBoundingClientRect().top;
-  const hidden = scroll.getBoundingClientRect().top + (parseFloat(getComputedStyle(scroll).scrollPaddingBlockStart) || 0) - start;
-  if (hidden <= 1) return 0;
-  scroll.scrollTop -= hidden;
-  return fold.getBoundingClientRect().top - start;
-}
+/** Also below the phone's bar as it returns. */
+const scrollBack = (fold: HTMLElement) => scrollFoldBack(fold, fold.closest("[data-inbox-list-scroll]"));
 
 /** The In progress rows, the first ones and the rest, moving as one list. */
 function DoingRows({ rows, restOpen, onToggleRest }: {

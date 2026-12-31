@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { createPortal } from 'react-dom';
 import { create } from 'zustand';
@@ -9,16 +9,15 @@ import { BackButton } from '@/components/ui/back-button';
 import { Button } from '@/components/ui/button';
 import { SettingsActions, useDraftStatus } from '@/components/settings/SettingsActions';
 import { Field, FieldError } from '@/components/ui/field';
-import { Icon } from '@/components/ui/icon';
 import { Input } from '@/components/ui/input';
 import { Loadable, ReadFailure, useReadFailure } from '@/components/ui/loadable';
 import { Message } from '@/components/ui/message';
+import { SearchInput } from '@/components/ui/search-input';
 import { RegionSkeleton } from '@/components/ui/skeleton';
 import { Textarea } from '@/components/ui/textarea';
 import { SettingLinkRow } from '@/components/settings/SettingLinkRow';
 import { SettingList } from '@/components/settings/SettingList';
 import { AddButton } from '@/components/settings/AddButton';
-import { SettingGroupLabel } from '@/components/settings/SettingGroupLabel';
 import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
 import { SettingSection } from '@/components/settings/SettingSection';
 import { ApiError, errorText } from '@/data/client';
@@ -28,8 +27,9 @@ import { categoriesOf, inUseOrder, restoredSnippet } from '@/domain/snippets';
 import { useHoldReload } from '@/features/update/reload-holds';
 import { useSettingsDraft, useSettingsLeave } from '@/features/panels/settings-leave';
 import { notify, offerBack } from '@/lib/notify';
+import { useSteadySend } from '@/data/send-wait';
 import { cn } from '@/lib/utils';
-import { SNIPPET_COLUMNS, SnippetFace, useSnippetExample } from './SnippetFace';
+import { SnippetFace, useSnippetExample } from './SnippetFace';
 
 type Words = { key: string; text: string; category: string };
 /** `before` is the snippet as it was read (null: a new one), `opened` what its page began with. */
@@ -80,10 +80,8 @@ function SnippetList({ list }: { list: Snippet[] }) {
   const row = (each: Snippet, open = () => openPage(each)) => <SnippetRow key={each.id} snippet={each} open={open} shown={marks.shown} />;
   return <div ref={root}>
     <div className="mb-6 flex items-center gap-2">
-      {list.length > 0 && <div className="relative min-w-0 flex-1">
-        <Icon name="search" aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-soft" />
-        <Input aria-label={t('settings.snippets.search')} placeholder={t('settings.snippets.searchPlaceholder')} className="pl-8" value={query} onChange={event => useDraft.setState({ query: event.target.value })} />
-      </div>}
+      {list.length > 0 && <SearchInput value={query} onSearch={words => useDraft.setState({ query: words })}
+        label={t('settings.snippets.search')} placeholder={t('settings.snippets.searchPlaceholder')} className="min-w-0 flex-1" />}
       <AddButton data-add-snippet className="ms-auto" aria-label={t('settings.snippets.add')} onClick={() => openPage(null)}>
         {t('settings.snippets.addShort')}</AddButton>
     </div>
@@ -91,24 +89,23 @@ function SnippetList({ list }: { list: Snippet[] }) {
       <Rows>{row(example, () => openPage(null, wordsOf(example)))}</Rows>
     </SettingSection>}
     {list.length > 0 && !found.length && <Message tone="empty" icon="search" title={t('settings.snippets.noMatches')} />}
-    {groups.length > 0 && <Rows>
-      {groups.map(({ category, own }) => <Fragment key={category ?? ''}>
-        {/* Without any category there is nothing to head. */}
-        {categories.length > 0 && <SettingGroupLabel as="li" className="col-span-full">{category ?? t('settings.snippets.uncategorized')}</SettingGroupLabel>}
-        {own.map(each => row(each))}
-      </Fragment>)}
-    </Rows>}
+    {/* Without any category there is nothing to head. */}
+    {groups.map(({ category, own }, at) => categories.length === 0 ? <Rows key="">{own.map(each => row(each))}</Rows>
+      : <SettingSection key={category ?? ''} id={`snippet-category-${at}`} title={category ?? t('settings.snippets.uncategorized')} spaced>
+        <Rows>{own.map(each => row(each))}</Rows>
+      </SettingSection>)}
   </div>;
 }
-/** The snippets as one list, the keys and texts of its rows in columns. */
+/** One category's snippets. */
 function Rows({ children }: { children: ReactNode }) {
-  return <SettingList as="ul" className={cn("grid gap-x-3", SNIPPET_COLUMNS)}>{children}</SettingList>;
+  return <SettingList as="ul">{children}</SettingList>;
 }
+/** The text stands under its key at every width, as a setting's hint does under its name. */
 function SnippetRow({ snippet, open, shown }: { snippet: Snippet; open: () => void; shown: (id: string) => void }) {
-  return <li className="col-span-full grid grid-cols-subgrid">
+  return <li>
     <SettingLinkRow data-snippet={snippet.id} onClick={open} end={snippet.auto && <AiAddedMark />}
-      className="col-span-full grid grid-cols-subgrid focus:[--row-ground:var(--hover)]">
-      <SnippetFace snippet={snippet} shown={shown} />
+      className="focus:[--row-ground:var(--hover)]">
+      <span className="flex min-w-0 flex-1 flex-col"><SnippetFace snippet={snippet} shown={shown} wraps /></span>
     </SettingLinkRow>
   </li>;
 }
@@ -126,6 +123,7 @@ function SnippetPage({ draft, list, actions }: { draft: Draft; list: Snippet[]; 
   const categories = categoriesOf(list), category = now.category.trim() || null, busy = save.isPending || remove.isPending;
   const form = useRef<HTMLFormElement>(null);
   const formId = useId();
+  const steady = useSteadySend(denied, () => now);
   const leave = useSettingsLeave()!.leave;
   useSettingsDraft({ dirty, busy, tabs: ['snippets'], discard: () => write(null) });
   useEffect(() => { form.current?.closest('[data-slot="settings-body"]')?.scrollTo(0, 0); }, []);
@@ -193,10 +191,10 @@ function SnippetPage({ draft, list, actions }: { draft: Draft; list: Snippet[]; 
       <SettingsActions status={status({ saving: save.isPending, silent: problem?.at === 'form' || !before && !dirty, changed: changed.map(part => t(`settings.snippets.${part}`)) })}
         issues={problem?.at === 'form' && <FieldError className="w-full">{problem.text}</FieldError>}>
         <Button type="button" variant="outline" disabled={!dirty || busy} onClick={() => { setProblem(null); write({ ...draft, now: opened }); }}>{t('settings.discard')}</Button>
-        <Button type="submit" form={formId} disabled={busy || denied || !dirty && !!before}>{t('settings.server.save')}</Button>
+        <Button type="submit" form={formId} disabled={busy || steady.disabled || !dirty && !!before} onClick={steady.press()}>{t('settings.server.save')}</Button>
       </SettingsActions>
     </div>, actions)}
-    {before && <Button type="button" variant="outline" data-delete-snippet className="mt-8 text-error" disabled={busy || denied}
-      onClick={() => erase(before)}>{t('settings.snippets.delete')}</Button>}
+    {before && <Button type="button" variant="outline" data-delete-snippet className="mt-8 text-error" disabled={busy || steady.disabled}
+      onClick={steady.press(() => erase(before))}>{t('settings.snippets.delete')}</Button>}
   </form>;
 }

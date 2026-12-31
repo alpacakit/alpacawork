@@ -277,7 +277,7 @@ const DeskSlot = memo(function DeskSlot({
   // The slot names the pane everything opened in it lays out on: the right column's, or the one read in.
   return <section data-desk-slot={at} data-inbox-center-pane className={cn(deskColumnClass, "overflow-hidden", columnOf(at) === "right" ? "pane-side" : "pane-read")} aria-label={label}>
     <div ref={bar} data-inbox-tabbar role="tablist" aria-label={label} className="relative flex flex-none select-none" {...tabBar}>
-      <TabMarker place scope={desk} current={SHOWN_ITEM_TAB} />
+      <TabMarker scope={desk} current={SHOWN_ITEM_TAB} />
       <OpenItemTabs task={desk} {...words} entries={stableEntries} selected={active.id}
         historyHasNew={historyHasNew} activate={activate} close={close} />
       <TuckedTabs entries={stableEntries.filter(entry => tucked.includes(entry.id))} describe={describe} activate={activate} />

@@ -22,14 +22,16 @@ function useAgentRuleUsage(root: string | undefined, agent: string) {
   return { count, rules };
 }
 
-export function RemoveCustomAgentDialog({ name, root, onCancel, onRemove }: {
-  name: string; root?: string; onCancel: () => void; onRemove: () => void;
+/** `found`: the agent is on this PC too, so its row stays on the list, switched off. */
+export function RemoveAgentDialog({ name, found, root, onCancel, onRemove, onCloseAutoFocus }: {
+  name: string; found: boolean; root?: string; onCancel: () => void; onRemove: () => void;
+  onCloseAutoFocus: (event: Event) => void;
 }) {
   const { t } = useTranslation('panels');
   const { count, rules } = useAgentRuleUsage(root, name);
   return <Dialog open onOpenChange={open => { if (!open) onCancel(); }}>
-    <DialogContent>
-      <DialogHeading title={t('agentSettings.remove', { name })} description={t('agentModels.removeNote')} />
+    <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
+      <DialogHeading title={t('agentSettings.remove', { name })} description={t(found ? 'agentModels.removeFoundNote' : 'agentModels.removeNote')} />
       <DialogBody>
         <div className="flex flex-col gap-3">
           {count > 0 && <p className="text-sm text-muted">{t('agentModels.removeRules', { count })}</p>}

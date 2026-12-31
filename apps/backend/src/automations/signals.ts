@@ -148,7 +148,7 @@ export function acceptSignal(db: DatabaseSync, root: string, automation: BundleA
     throw new Problem(PROBLEM_CODE.conflict, 'Only an enabled signal automation accepts signals');
   const version = bundleVersion(db, automation.uuid, automation.live);
   const [trigger] = automationTriggers(version.config.on);
-  if (trigger?.event !== 'signal')
+  if (!trigger || !('event' in trigger) || trigger.event !== 'signal')
     throw new Problem(PROBLEM_CODE.conflict, 'Only an enabled signal automation accepts signals');
   const kind = trigger.event, event = automationEvents[kind];
   assertSignalReceiptCapacity(db, automation);

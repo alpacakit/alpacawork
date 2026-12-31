@@ -1,12 +1,13 @@
 import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { z } from "zod";
-import { deliverablePartPath, deliverableStoredPart } from "@alpacawork/contract";
+import { deliverableStoredPart } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { NativeSelect } from "@/components/ui/native-select";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Icon } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
+import { CHANGE_FILL, CHANGE_INK } from "@/components/ui/tone";
 import { decodeText } from "@/domain/text-bytes";
 import { textClip } from "@/lib/clipboard";
 import { useWidthBucket } from "@/lib/element-width";
@@ -23,6 +24,7 @@ import {
 import { CodeBlock } from "./CodeBlock";
 import { useDeliverableBytes } from "./deliverable-data";
 import {
+  deliverablePartSource,
   classifyDeliverablePart,
   fitsDeliverableSplit,
   isTextComparableKind,
@@ -76,13 +78,11 @@ export function deliverableTypeBadge(path: string | null | undefined): string {
 }
 
 /** A picture or inline diff fills the width it is given up to this height, fitting one screen while keeping text readable. */
-const PICTURE_CAP = "max-h-[min(70vh,32rem)]";
+const PICTURE_CAP = "[--picture-h:min(70vh,32rem)]";
 
 const PART_MARK_CLASS: Record<PairMark, string> = {
-  changed: "bg-accent",
-  added: "bg-done",
-  same: "ring-[1.5px] ring-inset ring-(--done)",
-  removed: "bg-(--sent-back)",
+  ...CHANGE_FILL,
+  same: "ring-[1.5px] ring-inset ring-muted",
 };
 
 /** The small dot that carries a comparison part's status in the item list, headings and tags. */
@@ -96,13 +96,12 @@ function PairTagView({ tag }: { tag: PairTag }) {
     return <span className="text-micro whitespace-nowrap text-muted">{t("deliverable.sameAs", { n: tag.version })}</span>;
   }
   const mark = tag.kind === "added" ? "added" : tag.kind === "changedSince" ? "changed" : "removed";
-  const tone = tag.kind === "added" ? "text-done" : tag.kind === "changedSince" ? "text-accent" : "text-(--sent-back)";
   const text = tag.kind === "added"
     ? t("deliverable.added", { n: tag.version })
     : tag.kind === "changedSince"
       ? t("deliverable.changedSince", { n: tag.version })
       : t("deliverable.removed", { n: tag.version });
-  return <span className={cn("inline-flex items-center gap-1.5 text-micro whitespace-nowrap", tone)}><PartMark mark={mark} />{text}</span>;
+  return <span className={cn("inline-flex items-center gap-1.5 text-micro whitespace-nowrap", CHANGE_INK[mark])}><PartMark mark={mark} />{text}</span>;
 }
 
 function AbsentBox({ content, onShowBeside }: {
@@ -144,7 +143,7 @@ function SamePartGrid({ id, version, parts, onOpenWholePart }: {
     <div data-same-parts="" className="flex flex-wrap content-start gap-x-3 gap-y-4">
       {parts.map(part => {
         const kind = classifyDeliverablePart(part);
-        const url = deliverablePartPath(id, version, part.label);
+        const url = deliverablePartSource(id, version, part);
         return (
           <figure key={part.label} data-same-part={part.label} className="m-0 flex w-[196px] max-w-full flex-col gap-1 narrow:w-[150px]">
             <button
@@ -306,7 +305,7 @@ export function DeliverablePartView({
   const { t } = useTranslation("reader");
   const name = part.path ?? part.label;
   const kind = classifyDeliverablePart(part);
-  const url = deliverablePartPath(id, kind === "image" ? part.bound_version ?? version : version, part.label);
+  const url = deliverablePartSource(id, kind === "image" ? part.bound_version ?? version : version, part);
   const usesFileLines = full && rendersAsLineRows(part, !!showSource, !!textHighlight);
   const needsBytes = kind === "markdown" || kind === "delimited" || kind === "json" || kind === "diff" || kind === "text" || (kind === "html" && showSource);
   const bytes = useDeliverableBytes(url, needsBytes);
@@ -353,7 +352,7 @@ export function DeliverablePartView({
         crop={imageCrop}
         onOpen={onOpenMedia}
         triggerProps={mediaTriggerProps}
-        maxHeightClass={PICTURE_CAP}
+        heightClass={PICTURE_CAP}
       />
     );
   }
@@ -366,7 +365,7 @@ export function DeliverablePartView({
       <ExpandableTaskVideo
         src={url}
         label={videoAlt}
-        className={cn("block max-w-full rounded-box border border-line object-contain", PICTURE_CAP)}
+        className={cn("block max-h-(--picture-h) max-w-full object-contain", PICTURE_CAP)}
         onExpand={onOpenMedia}
         triggerProps={mediaTriggerProps}
       />

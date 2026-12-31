@@ -53,6 +53,7 @@ export function useReadStore<T>(selector: (state: ReturnType<typeof store.getSta
   return useSyncExternalStore(store.subscribe, () => selector(store.getState()));
 }
 useReadStore.getState = store.getState;
+useReadStore.subscribe = store.subscribe;
 useReadStore.setState = store.setState;
 useReadStore.getInitialState = store.getInitialState;
 

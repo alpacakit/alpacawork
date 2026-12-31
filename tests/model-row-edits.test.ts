@@ -9,7 +9,7 @@ import { recommendedModelRows } from '@alpacawork/backend/test-dist/control/reco
 
 const row = (work: string, project: string | null = null) => ({ kind: 'row', work, project }) as const;
 const definition = (name: string, parent: string | null = null) => ({ name, parent, deleted: false, description: '' });
-const order = { prefix: [{ agent: 'claude', values: { model: 'opus' } }], exclude: [], preferTo: [] };
+const order = { prefix: [{ agent: 'claude', values: { model: 'opus' } }], preferTo: [] };
 const time = '2026-12-21T10:00:00Z';
 let id = 0;
 const version = (key: ModelRuleKey, content: ModelRuleVersion['content'], fields: Partial<ModelRuleVersion> = {}): ModelRuleVersion =>

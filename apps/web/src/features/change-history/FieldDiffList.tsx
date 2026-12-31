@@ -10,6 +10,7 @@ import { DiffLineCounts } from "@/features/reader/diff/DiffParts";
 import { TextDiff } from "@/features/reader/diff/TextDiff";
 import { readDiff } from "@/features/reader/diff/diff-files";
 import { buildTextDiff } from "@/features/reader/diff/text-diff";
+import { CHANGE_INK } from "@/components/ui/tone";
 import { cn } from "@/lib/utils";
 import { buildCodeDiff, fieldLabel, resolveDiffValue } from "./format";
 import { DIFF_FILE_HEAD } from "@/components/ui/diff-look";
@@ -245,7 +246,7 @@ function FieldDiffRow({
               data-change-diff-stats=""
               className={cn(
                 "inline-flex shrink-0 items-center rounded-mark border bg-surface px-1.5 text-xs font-medium",
-                model.side === "add" ? "border-diff-add-line text-done" : "border-diff-del-line text-error",
+                model.side === "add" ? cn("border-diff-add-line", CHANGE_INK.added) : cn("border-diff-del-line", CHANGE_INK.removed),
               )}
             >
               {model.side === "add" ? t("reader:diff.added") : t("reader:diff.removed")}

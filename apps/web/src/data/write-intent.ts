@@ -189,7 +189,7 @@ export function submitWriteIntent<Payload, Result>(key: string, build: (operatio
   if (record.status === 'waiting') {
     result = new Promise<Result>((resolve, reject) => {
       cancellations.set(record.operationId, () => reject(new ApiError('Operation cancelled before sending', 'cancelled', 'fix')));
-      holdSendGrace({ id: record.operationId, until: record.due!, document,
+      holdSendGrace({ id: record.operationId, until: record.due!,
         cancel: () => cancelWaitingWrite(key), start: keepalive => {
           const held = useWriteIntentStore.getState().entries[key];
           if (held?.operationId !== record.operationId || held.status !== 'waiting') return;
@@ -197,7 +197,7 @@ export function submitWriteIntent<Payload, Result>(key: string, build: (operatio
           if (!replace(key, pending)) { reject(admissionError('Cannot save delivery start')); return; }
           cancellations.delete(record.operationId);
           void deliver(key, pending, send, undefined, keepalive).then(resolve, reject);
-        } }, { id: record.operationId, at: Date.parse(record.at), until: record.due!, from: document, ...undoOfferCopy(facts) });
+        } }, { id: record.operationId, at: Date.parse(record.at), until: record.due!, ...undoOfferCopy(facts) });
     });
     // Admission has its own result channel; a control may close before anyone awaits delivery.
     void result.catch(() => {});

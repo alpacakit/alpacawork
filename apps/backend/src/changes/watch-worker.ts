@@ -5,6 +5,7 @@ import { readWatchedState, unresolvedReferences, type ChangeBatch } from '../con
 import { publishedProjectLocations } from '../control/project-settings.js';
 import { readControl } from '../control/task-store.js';
 import { ChangeWatcher } from './watcher.js';
+import type { PressedWrite } from './writers.js';
 
 const { root, home } = workerData as { root: string; home: string };
 lendControlConnections(root);
@@ -22,7 +23,8 @@ const watcher = new ChangeWatcher({
   save: (batch: ChangeBatch) => new Promise(done => { settled = done; port.postMessage({ batch }); }),
 });
 
-port.on('message', (message: { saved?: boolean; sweep?: true }) => {
+port.on('message', (message: { saved?: boolean; sweep?: true; pressed?: PressedWrite }) => {
+  if (message.pressed) watcher.pressed(message.pressed);
   if (message.saved !== undefined) { settled?.(message.saved); settled = undefined; }
   if (message.sweep) void watcher.sweep().finally(() => port.postMessage({ swept: true }));
 });

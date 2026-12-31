@@ -147,7 +147,8 @@ const REMOTE = ['remote', 'get-url', 'origin'] as const;
 export const remoteOf = (dir: string): Promise<string | null> => git(dir, REMOTE).then(address => hostedAt(address.toString('utf8')), () => null);
 export const remoteNow = (dir: string): string | null => hostedAt(gitNow(dir, REMOTE) ?? '');
 
-export type PullRequestMerge = { number: string; url: string; sha: string; at: number };
+/** `title` is what GitHub wrote before the number; a merge commit's subject has none. */
+export type PullRequestMerge = { number: string; url: string; sha: string; at: number; title?: string };
 /** A merge is a commit GitHub itself made on a branch of the remote: anyone may write a pull request's number in a subject. */
 const mergeLog = (since: number) =>
   ['log', '--remotes=origin', '--committer=<noreply@github.com>', `--since=${new Date(since).toISOString()}`, '--format=%H %ct %s'];
@@ -156,10 +157,10 @@ function mergesIn(log: string, remote: string | null): PullRequestMerge[] {
   const repository = githubRepository(remote), merges = new Map<string, PullRequestMerge>();
   if (repository) for (const line of log.split('\n')) {
     const [, sha, seconds, subject = ''] = /^([a-f0-9]+) (\d+) (.*)$/.exec(line) ?? [];
-    const number = (/\(#([1-9]\d*)\)$/.exec(subject) ?? /^Merge pull request #([1-9]\d*) /.exec(subject))?.[1];
+    const [, title, squashed] = /^(.*?) ?\(#([1-9]\d*)\)$/.exec(subject) ?? [], number = squashed ?? /^Merge pull request #([1-9]\d*) /.exec(subject)?.[1];
     if (!number) continue;
     const at = Number(seconds) * 1000, held = merges.get(number);
-    if (!held || at < held.at) merges.set(number, { number, url: `https://github.com/${repository}/pull/${number}`, sha: sha!, at });
+    if (!held || at < held.at) merges.set(number, { number, url: `https://github.com/${repository}/pull/${number}`, sha: sha!, at, ...(title && { title }) });
   }
   return [...merges.values()];
 }

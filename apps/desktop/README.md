@@ -51,12 +51,9 @@ On startup, the desktop app checks three conditions in order and opens the first
    - If the server cannot be reached, the app stays on the **Connecting to alpacawork** waiting screen, shows the server address, and retries automatically. Click **Change connection** to switch servers.
 2. **No remote server address is saved, and alpacawork is installed for your user**: The app checks for the installation record (`$XDG_CONFIG_HOME/alpacawork/installation.json`, default `~/.config/alpacawork/installation.json`) and probes the local server recorded inside it.
    - If the local server is running, the app opens the local alpacawork UI.
-   - If the local server is stopped, the app stays on the **Starting alpacawork** waiting screen until the server starts:
-     - If you installed alpacawork from a terminal (`alpacawork` is on your shell `PATH`), run `alpacawork start`.
-     - If the desktop app installed alpacawork (`$XDG_DATA_HOME/alpacawork/desktop-node/` exists, default `~/.local/share/alpacawork/desktop-node/`), `alpacawork` is not on your shell `PATH`. Start the server with its full path, replacing `<node folder>` with the `node-v…` folder in the `nodeExecutable` path of `installation.json`:
-       ```sh
-       "${XDG_DATA_HOME:-$HOME/.local/share}/alpacawork/desktop-node/<node folder>/bin/alpacawork" start
-       ```
+   - If the local server is stopped, the app shows the **Starting alpacawork** waiting screen. After 10 seconds without a server, it shows **alpacawork couldn't start** with **Try again**, for example because an earlier setup failed partway:
+     - If the desktop app installed alpacawork, **Try again** continues setup from where it stopped and starts the server.
+     - If you installed alpacawork from a terminal, the app leaves your installation untouched and asks you to run `alpacawork start`.
    - Once the local server starts, the desktop app opens the UI automatically.
 3. **No remote server address is saved, and alpacawork is not installed for your user**: The app opens the **Welcome to alpacawork** window with two choices:
    - **Run AI on this PC** — Before selecting **Run AI on this PC**, read [Before clicking "Run AI on this PC"](#before-clicking-run-ai-on-this-pc).
@@ -73,16 +70,16 @@ On startup, the desktop app checks three conditions in order and opens the first
   - On the **Set up alpacawork** waiting screen, click **Start setup**.
 - To reload the current window (or retry immediately on the waiting screen), press `Ctrl+R` on Linux or `Cmd+R` on Mac, or choose **View → Reload**.
 - To find text in the connected alpacawork UI, press `Ctrl+F` on Linux or `Cmd+F` on Mac, or choose **Edit → Find**. `Enter` and `Shift+Enter` move to the next and previous match, and `Esc` closes the search.
-- To open or close Chromium's developer tools for the focused window, use the same shortcuts as Chrome or the **View** menu:
+- To open or close Chromium's developer tools for the focused window, use a shortcut or the **View** menu:
   - **Developer Tools**: `Ctrl+Shift+I` on Linux or `Cmd+Option+I` on Mac. `F12` also works.
-  - **JavaScript Console** (opens the tools on the Console panel): `Ctrl+Shift+J` on Linux or `Cmd+Option+J` on Mac.
+  - **JavaScript Console** (opens the tools on the Console panel): `Ctrl+Alt+J` on Linux or `Cmd+Option+J` on Mac. `Ctrl+Shift+J` makes the conversation taller.
 
 ### Before clicking "Run AI on this PC"
 
 What clicking **Run AI on this PC** does depends on whether `$XDG_CONFIG_HOME/alpacawork/installation.json` (default `~/.config/alpacawork/installation.json`) exists:
 
 - **If `installation.json` exists and the local server is running**: Nothing is installed. The app clears any saved remote server address and opens your local alpacawork UI.
-- **If `installation.json` exists and the local server is stopped**: Nothing new is installed. If the desktop app installed alpacawork, the app starts that server and opens the UI. If you installed alpacawork from a terminal, the app leaves your installation untouched, clears any saved remote server address, and shows the **Starting alpacawork** waiting screen.
+- **If `installation.json` exists and the local server is stopped**: Nothing new is installed. If the desktop app installed alpacawork, the app starts that server and opens the UI. If you installed alpacawork from a terminal, the app leaves your installation untouched, clears any saved remote server address, and asks you to run `alpacawork start`.
 - **If `installation.json` does not exist** (because alpacawork is not installed for your user, or because a temporary `XDG_CONFIG_HOME` hides `installation.json`):
   - On any platform other than Linux x64 or Apple silicon Mac, nothing is installed and the window shows **Can’t run AI on this PC**.
   - On Linux x64 or Apple silicon Mac, the app runs [`installers/unix.sh`](installers/unix.sh), even when launched from source. Setup requires internet access and at least 512 MB of free disk space, and writes outside the desktop app's own folder:
@@ -96,14 +93,14 @@ What clicking **Run AI on this PC** does depends on whether `$XDG_CONFIG_HOME/al
 
 What to expect if the installer runs:
 
-- While setup runs, the window shows **Getting things ready** and moves through **Downloading**, **Installing alpacawork**, and **Setting up alpacawork**. Setup takes a few minutes and opens the UI when finished.
+- While setup runs, the window shows **Getting this PC ready** and checks off **Downloading required files**, **Installing alpacawork**, and **Configuring and starting** as each finishes. Steps an earlier run completed are already checked. Setup can take a few minutes and opens the UI when finished.
 - Clicking **Cancel** stops setup immediately and returns to **Welcome to alpacawork**. Already downloaded or installed files stay on disk, and clicking **Run AI on this PC** again resumes from where setup stopped.
 - If setup fails, the window shows **Setup couldn't finish**. Clicking **View log** opens `install.log` inside the `alpacawork-desktop` folder (see [Where the app stores files](#where-the-app-stores-files)).
 
 Important limitations:
 
-- **Real installation is not verified**: Running a real install through **Run AI on this PC** has not been verified on Linux x64 or Apple silicon Mac.
-- **No verified removal procedure**: There is no verified way to remove what **Run AI on this PC** installs. When `installation.json` is absent, click **Run AI on this PC** only in a disposable environment such as a virtual machine or a test user account.
+- **What is verified**: A real install through **Run AI on this PC** has been verified on an Apple silicon Mac. On Linux x64, the installer has been verified only with a stand-in for `systemctl`, not from the app with a real systemd user service.
+- **Removal**: To remove what **Run AI on this PC** installs, the app and its settings, follow [Uninstall](../../docs/manage.md#uninstall). Its commands have been verified on Linux x64, also with a stand-in for `systemctl`; they are not verified on a Mac.
 - To check installer behavior without changing your PC, run the unit tests in [Run the unit tests](#run-the-unit-tests). [`tests/installer.test.js`](tests/installer.test.js) tests [`installers/unix.sh`](installers/unix.sh) in a temporary directory with fake commands.
 
 ## Run the unit tests
@@ -219,7 +216,7 @@ Extract and run the `.deb` without installing it using `dpkg-deb` (included on D
 
 ### Apple silicon Mac (`.zip`)
 
-Opening the built Mac package has not been verified on a real Mac yet. In this section, `<version>` is the `version` field in `apps/desktop/package.json`.
+In this section, `<version>` is the `version` field in `apps/desktop/package.json`.
 
 1. Unzip the GitHub artifact `alpacawork-desktop-mac-arm64.zip`:
    ```sh
@@ -229,8 +226,8 @@ Opening the built Mac package has not been verified on a real Mac yet. In this s
    ```sh
    unzip alpacawork-<version>-mac-arm64.zip
    ```
-3. Open `alpacawork.app` by double-clicking `alpacawork.app` in Finder or by running `open alpacawork.app`. macOS blocks the first launch because the test package uses an ad-hoc signature. An ad-hoc signature is a local signature without an Apple Developer ID or notarization.
-4. Open **System Settings → Privacy & Security**, click **Open Anyway**, and confirm opening `alpacawork.app`.
+3. Open `alpacawork.app` by double-clicking `alpacawork.app` in Finder or by running `open alpacawork.app`. A package from a release or from a run started by hand is signed with an Apple Developer ID and notarized. A package from a pull request or a local build has only an ad-hoc signature, a local signature without an Apple Developer ID or notarization, so macOS blocks its first launch if it was downloaded.
+4. If macOS blocks the launch, open **System Settings → Privacy & Security**, click **Open Anyway**, and confirm opening `alpacawork.app`.
 5. The desktop app opens and follows [What opens on startup](#what-opens-on-startup).
 
 ## Where the app stores files
@@ -242,6 +239,6 @@ During normal use (without running the installer from **Run AI on this PC**), th
 | `installation.json` | `$XDG_CONFIG_HOME/alpacawork/installation.json` (default `~/.config/alpacawork/installation.json`) | `$XDG_CONFIG_HOME/alpacawork/installation.json` (default `~/.config/alpacawork/installation.json`) | Read only |
 | `alpacawork-desktop` folder | `$XDG_CONFIG_HOME/alpacawork-desktop` (default `~/.config/alpacawork-desktop`) | `~/Library/Application Support/alpacawork-desktop` | Read and write |
 
-The `alpacawork-desktop` folder stores the saved remote server URL (`server-url`), the installer log (`install.log`), and Chromium browser data for the opened UI. Deleting the `alpacawork-desktop` folder resets the desktop app without affecting your alpacawork installation.
+The `alpacawork-desktop` folder stores the saved remote server URL (`server-url`), the installer log (`install.log`), and Chromium browser data for the opened UI, including text you have not sent yet. The folder stays when you delete the app, so a reinstalled app connects to the saved URL. Deleting the `alpacawork-desktop` folder resets the desktop app without affecting your alpacawork installation.
 
 Additional files created only when you click **Run AI on this PC** without an existing `installation.json` are listed in [Before clicking "Run AI on this PC"](#before-clicking-run-ai-on-this-pc).

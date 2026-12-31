@@ -69,7 +69,7 @@ function ProjectForm({ project, projects, busy, failed, onBack, onFinish }: {
         {/* Like the other steps' lists, the first row has no room above it: the step's heading keeps that. */}
         <div className="row-lines [&>:first-child]:pt-0">
           <ProjectNameRow stacked preview={hasDraft ? undefined : project.title} />
-          <ProjectLocationRow stacked project={project} projects={projects} preview={hasDraft ? undefined : project.cwd ?? ""}
+          <ProjectLocationRow project={project} projects={projects} preview={hasDraft ? undefined : project.cwd ?? ""}
             rootHint={path => t("project.cwdHint", { path })} />
         </div>
         <div className="mt-8" />

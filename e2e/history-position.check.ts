@@ -299,7 +299,7 @@ for (const supplements of [245]) test.describe(`F6 recovery with ${supplements} 
       });
       let next!: string;
       try {
-        await reloadWithoutReadCheckpoint(page); await expect(page.locator('[data-read-failure]')).toBeVisible();
+        await reloadWithoutReadCheckpoint(page); await expect(page.locator('[data-report-feed] [data-read-failure]')).toBeVisible();
         const point = await reachRetry(page);
         await page.mouse.click(point.x, point.y); await waiting;
         const note = page.locator('[data-report-key="log:T9001:navigation-target"]');

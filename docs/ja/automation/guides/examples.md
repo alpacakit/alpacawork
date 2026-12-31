@@ -268,3 +268,56 @@ export const run: RunHandler<typeof config> = async (_event, aw) => {
   return { summary: `Asked ${task.id} again (${runId}) for ${stuck.length} task(s).` };
 };
 ```
+
+## 見本 5: 依頼に今の状況を足して渡す
+
+コーディネーターへの言葉に、確認待ちのタスクの一覧を足して渡す例です。コーディネーターとのチャットに掛けるので、`--under` を付けずに全プロジェクト向けとして登録します。[`before`](../reference/triggers.md#渡る前の値before) の `run` は、返した値がそのまま渡ります。
+
+```ts
+import type { Config, RunHandler } from 'alpacawork';
+
+export const config = {
+  on: { before: 'request', where: { to: 'coordinator', contains: '確認待ち' } },
+  limits: { perDay: 200 },
+} satisfies Config;
+
+/** 「確認待ち」と書いた言葉に、いま確認待ちのタスクの一覧を足します。 */
+export const run: RunHandler<typeof config> = async (event, aw) => {
+  const { tasks } = await aw.tasks.list({ state: 'waiting', limit: 50 });
+  if (tasks.length === 0) return event.value; // 変えずに渡す
+  const list = tasks.map(({ id, title }) => `- ${id} ${title}`).join('\n');
+  return `${event.value}\n\n## いま確認待ちのタスク\n${list}`;
+};
+```
+
+## 見本 6: 作業者の長い結果を短くして責任者に渡す
+
+AI に書き直させる例です。AI の返事を待つ間、責任者の作業も待ちます。`condition` で長い結果だけに絞り、`valueWithinSeconds` で待つ時間を決めます。間に合わなければ、元の結果がそのまま渡ります。
+
+```ts
+import type { ConditionHandler, Config, RunHandler } from 'alpacawork';
+
+export const config = {
+  on: { before: 'reply', where: { role: 'member' } },
+  limits: { perDay: 100, aiCallsPerDay: 100, valueWithinSeconds: 120 },
+  uses: { ai: { writer: { agent: 'claude', model: 'haiku', effort: 'low' } } },
+} satisfies Config;
+
+/** 6,000 文字を超える結果だけを短くします。 */
+export const condition: ConditionHandler<typeof config> = event => ({
+  run: event.value.length > 6000,
+  reason: `${event.value.length} 文字`,
+});
+
+/** 作業者の長い結果を、数字と未解決の点を残して短くします。 */
+export const run: RunHandler<typeof config> = async (event, aw) => {
+  const { reply } = await aw.agent.run({
+    ai: 'writer',
+    purpose: '結果を短くする',
+    prompt: 'Shorten the report in data.report to about 2,000 characters in its own language. ' +
+      'Keep every number, file path, failure and open question. Answer with the report only.',
+    data: { report: event.value },
+  });
+  return reply;
+};
+```

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { chmod, mkdtemp, mkdir, writeFile, rm, symlink, rename } from 'node:fs/promises';
+import { chmod, copyFile, mkdtemp, mkdir, writeFile, rm, symlink, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -61,6 +61,17 @@ test('initialization publishes file versions and reads preserve file classificat
   assert.equal(list(first).find(file => file.name === 'work/bytes.bin')?.size, 3);
   assert(worker.healthy);
   assert(observations.some(value => value.keys.some(key => key.kind === 'files' && key.id === 'T1')));
+});
+
+test('a read tells the size of each picture it can, and lists the others all the same', async t => {
+  const { root, start } = await fixture(t);
+  await copyFile(new URL('../e2e/fixture/wide-report.png', import.meta.url), join(root, 'tasks', 'T1', 'work', 'wide.png'));
+  await writeFile(join(root, 'tasks', 'T1', 'broken.png'), 'not a picture');
+  await writeFile(join(root, 'tasks', 'T1', 'note.md'), 'notes');
+  const worker = start();
+  await worker.initialized;
+  const files = taskProjectedFilesSchema.shape.files.parse(list(await worker.readFiles('T1')));
+  assert.deepEqual(files.map(file => [file.name, file.pixels]), [['broken.png', undefined], ['note.md', undefined], ['work/wide.png', [1000, 100]]]);
 });
 
 class FixtureWorker extends EventEmitter {

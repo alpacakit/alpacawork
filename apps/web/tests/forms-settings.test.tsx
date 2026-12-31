@@ -100,10 +100,7 @@ const renderServer = (data = serverWorkspace(), tab: "general" | "ai" = "ai") =>
 const openServer = async (tab: "general" | "ai" = "ai") => {
   const view = renderServer(undefined, tab);
   await waitFor(() => expect(queryClient.getQueryState(configKey)?.fetchStatus).toBe("idle"));
-  if (tab === "general") {
-    openAdvanced();
-    return view;
-  }
+  if (tab === "general") return view;
   await waitFor(() => expect(document.getElementById("server-agents")).toBeTruthy());
   // The agents' cards open closed; the tests edit claude's values where there is a claude.
   const expand = screen.queryByRole("button", { name: "Expand claude" });
@@ -113,13 +110,18 @@ const openServer = async (tab: "general" | "ai" = "ai") => {
 
 const parallel = () => screen.getByLabelText("Max concurrent runs") as HTMLInputElement;
 
-/** General's Advanced options, where the limits stand. */
-const limitsFold = () => document.getElementById("server-advanced")!.querySelector<HTMLButtonElement>(":scope > button")!;
-const limitsOpen = () => limitsFold().getAttribute("aria-expanded") === "true";
 /** The tab shown: a save row's messages stand in both tabs that show the draft. */
 const shown = () => within(screen.getByRole("region", { name: "Settings" }));
 
-const agentsField = () => screen.getByRole("textbox", { name: "Available values for model" }) as HTMLTextAreaElement;
+/** claude's hand-kept models, and one added as a person would. */
+const listedModels = () => Array.from(document.querySelectorAll<HTMLElement>('[data-agent-name="claude"] [data-model]'), row => row.dataset.model);
+const addModel = (name: string) => {
+  const field = screen.getByRole("textbox", { name: "Add a model" });
+  fireEvent.change(field, { target: { value: name } });
+  fireEvent.keyDown(field, { key: "Enter" });
+};
+const openLaunch = () => fireEvent.click(screen.getByRole("button", { name: "Launch settings" }));
+const effortField = () => screen.getByRole("textbox", { name: "Available values for effort" }) as HTMLTextAreaElement;
 
 test("a model with no required value stays editable while the initial model uses a launchable choice", async () => {
   const agentsText = `agents:
@@ -135,13 +137,13 @@ test("a model with no required value stays editable while the initial model uses
   serverFetch([], [{ ...serverSettings(), agentsText, agents: checkAgentsText(agentsText).agents!, aiStack: [], coordinatorAiStack: [] }]);
   await openServer();
   fireEvent.click(screen.getByRole("button", { name: "Expand pi" }));
-  const initial = screen.getByRole<HTMLSelectElement>("combobox", { name: "Initial model" });
+  const initial = screen.getByRole<HTMLSelectElement>("combobox", { name: "Preselected model" });
   expect(initial.value).toBe("beta");
   expect(Array.from(initial.options, option => option.value)).toEqual(["beta"]);
   fireEvent.click(screen.getByRole("button", { name: "Expand alpha" }));
   const row = screen.getByRole("button", { name: "Collapse alpha" });
-  const restore = await within(row.closest<HTMLElement>("[data-model]")!).findByRole("button", { name: "high" });
-  expect(restore.getAttribute("aria-pressed")).toBe("false");
+  const restore = await within(row.closest<HTMLElement>("[data-model]")!).findByRole("checkbox", { name: "high" });
+  expect(restore).toHaveProperty("checked", false);
   fireEvent.click(restore);
   expect(Array.from(initial.options, option => option.value)).toEqual(["alpha", "beta"]);
   expect(initial.value).toBe("alpha");
@@ -163,7 +165,6 @@ test.each([
   queryClient.setQueryData(configKey, settings(OPEN));
   const fetcher = serverFetch([refusal(409)], [pending]);
   renderServer(undefined, "general");
-  openAdvanced();
   expect(savable()).toBe(false);
   expect(parallel().value).toBe(String(DEFAULT_LIMITS.parallel));
   parallel().focus();
@@ -185,19 +186,17 @@ test.each([
 test("a server save sends edited agent values with comments and limits, and the next save uses the returned hash", async () => {
   const fetcher = serverFetch([answer(serverSettings(SAVED_1)), answer(serverSettings(SAVED_2))]);
   await openServer();
-  expect(agentsField().value).toBe("opus, sonnet");
+  expect(listedModels()).toEqual(["opus", "sonnet"]);
   expect(savable()).toBe(false);
-  fireEvent.change(agentsField(), { target: { value: 'temporary-model' } });
+  addModel("temporary-model");
+  expect(listedModels()).toEqual(["opus", "sonnet", "temporary-model"]);
   fireEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
-  expect(agentsField().value).toBe('opus, sonnet');
+  expect(listedModels()).toEqual(["opus", "sonnet"]);
   expect(savable()).toBe(false);
-  const typed = "opus, sonnet, new-model";
   showTab("General");
-  expect(limitsOpen()).toBe(false);
-  openAdvanced();
   fireEvent.change(parallel(), { target: { value: "4" } });
-  showTab("AI");
-  fireEvent.change(agentsField(), { target: { value: typed } });
+  showTab("Agents");
+  addModel("new-model");
   act(() => useDialogStore.getState().close());
   const confirmation = await screen.findByRole("dialog", { name: "Discard unsaved changes?" });
   fireEvent.click(within(confirmation).getByRole("button", { name: "Keep editing" }));
@@ -216,29 +215,32 @@ test("a server save sends edited agent values with comments and limits, and the 
   fireEvent.change(parallel(), { target: { value: "5" } });
   await waitFor(() => expect(savable()).toBe(true));
   fireEvent.click(save());
-  await waitFor(() => expect(successToasts()).toEqual([i18n.t("panels:settings.server.advancedSaved")]));
+  await waitFor(() => expect(successToasts()).toEqual([i18n.t("panels:settings.server.limitsSaved")]));
   expect(saveBody(fetcher, 1).expectedConfigHash).toBe(SAVED_1);
 });
 
 test("invalid agent values in a collapsed card block saving, open and focus the row, and can be corrected there", async () => {
   const fetcher = serverFetch([answer(serverSettings(SAVED_1))]);
   await openServer();
-  fireEvent.change(agentsField(), { target: { value: 'opus,,sonnet' } });
+  openLaunch();
+  fireEvent.change(effortField(), { target: { value: 'high,,low' } });
+  openLaunch();
   fireEvent.click(screen.getByRole('button', { name: 'Collapse claude' }));
   fireEvent.click(save());
-  await waitFor(() => expect(document.activeElement).toBe(agentsField()));
-  expect(agentsField().getAttribute('aria-invalid')).toBe('true');
+  await waitFor(() => expect(document.activeElement).toBe(effortField()));
+  expect(effortField().getAttribute('aria-invalid')).toBe('true');
   expect(saveCalls(fetcher)).toHaveLength(0);
-  fireEvent.change(agentsField(), { target: { value: 'sonnet, opus' } });
-  await waitFor(() => expect(agentsField().getAttribute('aria-invalid')).toBe('false'));
+  fireEvent.change(effortField(), { target: { value: 'low, high' } });
+  await waitFor(() => expect(effortField().getAttribute('aria-invalid')).toBe('false'));
   fireEvent.click(save());
   await waitFor(() => expect(saveCalls(fetcher)).toHaveLength(1));
-  expect(parse(saveBody(fetcher).agents).agents.claude.params.model).toEqual(['sonnet', 'opus']);
+  expect(parse(saveBody(fetcher).agents).agents.claude.params.effort).toEqual(['low', 'high']);
 });
 
 test("a relative command serve refuses is shown under that agent's command field, not as a config.yaml error", async () => {
   const fetcher = serverFetch([configRefusal("agents:\n  claude:\n    command: codex\n")]);
   await openServer();
+  openLaunch();
   const card = document.querySelector<HTMLElement>('[data-agent-name="claude"]')!;
   const executable = within(card).getByRole('textbox', { name: i18n.t('agentSettings.executable', { ns: 'panels' }) }) as HTMLTextAreaElement;
   fireEvent.change(executable, { target: { value: 'codex' } });
@@ -249,16 +251,16 @@ test("a relative command serve refuses is shown under that agent's command field
   expect(saveCalls(fetcher)).toHaveLength(1);
 });
 
-test("an agent value refused on a save from General, before the AI tab was ever shown, takes the eye to it there", async () => {
+test("an agent value refused on a save from General, before the Agents tab was ever shown, takes the eye to it there", async () => {
   // A value the screen itself finds wrong, already in the file: saving anything refuses it.
   const fetcher = serverFetch([], [{ ...serverSettings(), agentsText: "agents:\n  claude:\n    adapter: codex\n" }]);
   useDialogStore.getState().open("settings", { tab: "general" });
   render(<TestWorkspace data={serverWorkspace()}><SettingsDialog /><Toaster /></TestWorkspace>);
   await waitFor(() => expect(queryClient.getQueryState(configKey)?.fetchStatus).toBe("idle"));
-  await waitFor(() => expect(document.getElementById("server-limits")).toBeTruthy());
+  await waitFor(() => expect(screen.queryByLabelText("Max concurrent runs")).toBeTruthy());
   fireEvent.change(parallel(), { target: { value: "3" } });
   fireEvent.click(save());
-  await waitFor(() => expect(screen.getByRole("tab", { name: "AI", selected: true })).toBeTruthy());
+  await waitFor(() => expect(screen.getByRole("tab", { name: "Agents", selected: true })).toBeTruthy());
   await waitFor(() => expect(document.activeElement?.closest('[data-agent-name="claude"]')).toBeTruthy());
   expect(saveCalls(fetcher)).toHaveLength(0);
 });
@@ -267,7 +269,7 @@ test("a broken YAML read and a limit below its minimum block saving without drop
   const fetcher = serverFetch([answer(serverSettings())], [{ ...serverSettings(), agentsText: 'agents:\n  codex: *missing\n' }]);
   await openServer("general");
   fireEvent.change(parallel(), { target: { value: '0' } });
-  showTab("AI");
+  showTab("Agents");
   fireEvent.click(save());
   expect(await screen.findByText('Use a whole number of at least 1')).toBeTruthy();
   expect(screen.getByText('Cannot read agents in config.yaml. Fix the file, then choose "Load the latest".')).toBeTruthy();
@@ -279,7 +281,7 @@ test("a server 409 keeps the draft blocked until loading the latest succeeds", a
   const fetcher = serverFetch([refusal(409), answer(serverSettings(SAVED_1))], reads);
   await openServer("general");
   fireEvent.change(parallel(), { target: { value: "3" } });
-  showTab("AI");
+  showTab("Agents");
   fireEvent.click(save());
   await shown().findByText(/Another change conflicts with this one/);
   expect(savable()).toBe(false);
@@ -288,7 +290,7 @@ test("a server 409 keeps the draft blocked until loading the latest succeeds", a
   fireEvent.click(reload);
   const footer = document.querySelector<HTMLElement>("[data-settings-foot]")!;
   await waitFor(() => expect(footer.querySelector("[data-read-failure]")).toBeTruthy());
-  expect(within(shown().getByRole("tabpanel", { name: "AI" })).queryByRole("button", { name: "Retry" })).toBeNull();
+  expect(within(shown().getByRole("tabpanel", { name: "Agents" })).queryByRole("button", { name: "Retry" })).toBeNull();
   expect(within(footer).getAllByRole("button", { name: "Load the latest" })).toEqual([reload]);
   expect(parallel().value).toBe("3");
   expect(savable()).toBe(false);
@@ -309,7 +311,6 @@ test("loading server settings again leaves changes typed while the read was pend
   serverFetch([refusal(409)], [serverSettings(), pending, latest]);
   await openServer();
   showTab("General");
-  openAdvanced();
   fireEvent.change(parallel(), { target: { value: "3" } });
   fireEvent.click(save());
   const reread = await shown().findByRole("button", { name: "Load the latest" }) as HTMLButtonElement;
@@ -359,7 +360,7 @@ test("a failed initial read can be retried while a prior save still needs confir
     // A page reload retains the save attempt, but starts without a settings response.
     queryClient.removeQueries({ queryKey: configKey });
   } });
-  const panel = shown().getByRole("tabpanel", { name: "AI" });
+  const panel = shown().getByRole("tabpanel", { name: "Agents" });
   const retry = await within(panel).findByRole("button", { name: "Retry" });
 
   reads[0] = answer(serverSettings(LATEST));
@@ -403,43 +404,56 @@ test('attachment limit: default, invalid 501 and save 80 MiB', async () => {
   await openServer("general");
   const field = document.getElementById('limit-attachment_mib') as HTMLInputElement;
   expect(field.value).toBe('50');
-  // Saved from the AI tab, the refused limit is shown where it stands: General, its fold open, the field focused.
+  expect(screen.getByRole('group', { name: 'Attachments' }).contains(field)).toBe(true);
+  // Saved from the Agents tab, the refused limit is shown where it stands: General, the field focused.
   fireEvent.change(field, { target: { value: '501' } });
-  fireEvent.click(limitsFold());
-  showTab('AI');
+  showTab('Agents');
   fireEvent.click(save());
   await screen.findByText('Use a whole number from 1 to 500');
   expect(screen.getByRole('tab', { name: 'General', selected: true })).toBeTruthy();
-  expect(limitsOpen()).toBe(true);
   await waitFor(() => expect(document.activeElement).toBe(field));
   expect(saveCalls(fetcher)).toHaveLength(0);
   fireEvent.change(field, { target: { value: '80' } }); fireEvent.click(save());
   await waitFor(() => expect(saveCalls(fetcher)).toHaveLength(1));
   expect(parse(saveBody(fetcher).config).limits.attachment_mib).toBe(80);
-  await waitFor(() => expect(document.querySelector('[data-settings-foot] [role=status]')?.textContent).toBe('Saved'));
+  // Saved, General has nothing left to say in its foot.
+  await waitFor(() => expect(document.querySelector('[data-settings-foot]')).toBeNull());
+  expect(successToasts()).toEqual([i18n.t("panels:settings.server.limitsSaved")]);
 });
 
 /** The foot of the tab shown, and a tab chosen as a person would. */
 const shownFoot = () => within(document.querySelector<HTMLElement>("[data-settings-foot]")!);
 const showTab = (name: string) => fireEvent.mouseDown(screen.getByRole('tab', { name }), { button: 0, ctrlKey: false });
-const openAdvanced = () => { if (!limitsOpen()) fireEvent.click(limitsFold()); };
+
+test("a tab named in an introduction opens like the tab itself, asking first when a draft would be lost", async () => {
+  serverFetch([]);
+  await openServer();
+  fireEvent.click(screen.getByRole("button", { name: "Model assignment" }));
+  expect(screen.getByRole("tab", { name: "Model assignment", selected: true })).toBeTruthy();
+  fireEvent.click(await screen.findByRole("button", { name: "Agents" }));
+  expect(screen.getByRole("tab", { name: "Agents", selected: true })).toBeTruthy();
+  showTab("General");
+  fireEvent.change(parallel(), { target: { value: "3" } });
+  showTab("Agents");
+  fireEvent.click(screen.getByRole("button", { name: "Model assignment" }));
+  expect(await screen.findByRole("dialog", { name: "Discard unsaved changes?" })).toBeTruthy();
+});
 
 test('while a save is out, departure waits for the answer and the next save sends the returned hash', async () => {
   let answerFirst!: (response: Response) => void;
   const fetcher = serverFetch([new Promise<Response>(resolve => { answerFirst = resolve; }), answer(serverSettings(SAVED_2))]);
   await openServer();
-  fireEvent.change(agentsField(), { target: { value: 'opus, sonnet, new-model' } });
+  addModel("new-model");
   fireEvent.click(save());
   await waitFor(() => expect(saveCalls(fetcher)).toHaveLength(1));
   showTab('General');
-  openAdvanced();
   expect(parallel().matches(':disabled')).toBe(true);
   showTab('Notifications');
   expect(screen.getByRole('tab', { name: 'General', selected: true })).toBeTruthy();
   expect(screen.queryByRole('dialog', { name: 'Discard unsaved changes?' })).toBeNull();
   expect((shownFoot().getByRole('button', { name: 'Discard changes' }) as HTMLButtonElement).disabled).toBe(true);
   answerFirst(answer(serverSettings(SAVED_1)));
-  await waitFor(() => expect(shownFoot().getByRole('status').textContent).toBe('Saved'));
+  await waitFor(() => expect(document.querySelector('[data-settings-foot]')).toBeNull());
   expect(parallel().matches(':disabled')).toBe(false);
   fireEvent.change(parallel(), { target: { value: '3' } });
   await waitFor(() => expect(savable()).toBe(true));

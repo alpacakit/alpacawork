@@ -6,9 +6,11 @@ import { BlockedButton } from "@/components/ui/blocked-button";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { DetailBar, PaneBar } from "@/components/ui/detail-bar";
 import { GearButton } from "@/components/ui/gear-button";
+import { HeadAction } from "@/components/ui/head-action";
 import { Icon } from "@/components/ui/icon";
 import { SearchInput } from "@/components/ui/search-input";
-import { useProjects, useWriteDisabled } from "@/data/queries";
+import { useProjects } from "@/data/queries";
+import { useSendDisabled } from "@/data/send-wait";
 import { useCachedAutomationList } from "@/features/automations/home-data";
 import { useStickyHeads } from "@/features/reader/sticky-heads";
 import { useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
@@ -26,7 +28,7 @@ import { ChangeSteps } from "./ChangeSteps";
 import { NARROWING, useChangeGroups, useChangeHistoryList, useProjectNames, useReadAllChanges, WHOSE } from "./data";
 import { groupName, historyEntryTitle } from "./format";
 import { groupEntriesByDay, listedForTask } from "./grouping";
-import { openChangeHistory } from "./open";
+import { openChanges } from "@/features/inbox/state";
 import { changeHistoryPlace, changeHistoryValues, isOneDay, type ChangeHistoryPlace } from "./place";
 import { useDetailEscape } from "./use-detail-escape";
 import { DETAIL_WIDTH, LIST_WIDTH } from "./widths";
@@ -36,8 +38,8 @@ const BESIDE_TASK = [...NARROWING, ...WHOSE];
 
 /**
  * The changes by day, newest first, with what narrows them, or in their place the one that was opened. The Change History
- * face draws it whole; a tab beside another content (`beside`) has less width and leads to the face, and beside a task
- * it can show that task's alone.
+ * face draws it whole; a tab beside another content (`beside`) has less width, and beside a task it can
+ * show that task's alone.
  */
 export function ChangeHistoryTimeline({ place, update, onOpenView, current, beside }: {
   /** Whether a key is meant for it. */
@@ -53,6 +55,8 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
     task?: { taskTree?: string; taskProject?: string; version: string | undefined };
     /** The control that chooses whose changes are shown. */
     choice?: ReactNode;
+    /** The change history itself, which the other tabs lead to. */
+    whole?: boolean;
   };
 }) {
   const { t } = useTranslation("changes");
@@ -88,7 +92,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
   const dayGroups = useMemo(() => groupEntriesByDay(listedForTask(entries, taskTree), Date.now(), listedByGroup), [entries, taskTree, listedByGroup]);
   const openChange = useCallback((seq: number) => update({ seq }), [update]);
   const { readAll, isPending: reading } = useReadAllChanges();
-  const writeDisabled = useWriteDisabled() || isAgentView();
+  const writeDisabled = useSendDisabled() || isAgentView();
   const through = listQuery.data?.pages[0]?.through;
   // What changed since the list was read stays unread. A search or a day shows a part of what this would read.
   const nothingToRead = place.q || place.day ? t("list.readAllNarrowed")
@@ -99,7 +103,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
       list: { project: asked.project ?? undefined, taskProject: asked.taskProject, taskTree, group: asked.group, kind: asked.kind, target: asked.target },
       through,
     })}>{t("list.readAll")}</BlockedButton>;
-  const wholeScreen = beside && <GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChangeHistory(changeHistoryPlace(task ? { group: place.group, kind: place.kind, seq: place.seq } : place))} />;
+  const wholeHistory = beside && !beside.whole && <HeadAction><GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChanges(changeHistoryPlace({ group: place.group, kind: place.kind, seq: place.seq }))} /></HeadAction>;
   const ofProject = !!asked.taskProject;
   const isFiltered = Boolean(asked.q || asked.kind || asked.target || asked.day);
   const narrowed = isFiltered || !!taskTree || ofProject;
@@ -140,7 +144,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
 
   const clearAllFilters = () => update({ q: undefined, kind: undefined, target: undefined, day: undefined });
 
-  const viewFilter = groups && <ChangeViewFilter place={place} update={update} groups={groups} groupsOnly={!!task && inGroup && group !== undefined} settings={!beside} />;
+  const viewFilter = groups && <ChangeViewFilter place={place} update={update} groups={groups} groupsOnly={!!task && inGroup && group !== undefined} settings={!beside || beside.whole} />;
   const dayFilter = <ChangeDayFilter day={place.day} days={dayGroups} onChange={(day) => update({ day })} />;
   // Where the two do not fit on one line they take one each, whole: the search asks for 13rem, and gives way only on a phone.
   const narrowing = <div className="flex max-w-full min-w-0 items-center gap-2">{viewFilter}{dayFilter}</div>;
@@ -166,13 +170,13 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
           frame stands where a row's ground does: --hang outside the words' line. */}
       <PaneBar>
         <div className={cn("mx-auto flex flex-col gap-2", (place.seq ? DETAIL_WIDTH : LIST_WIDTH).band)}>
-          {place.seq ? <DetailBar back={t("list.back")} onBack={back}>
+          {place.seq ? <DetailBar back={t("title")} onBack={back}>
             <div className={cn("flex flex-none items-center", HEAD_MARK_GAP)}>
               <ChangeSteps dayGroups={dayGroups} narrowed={narrowed} group={asked.group} seq={place.seq} onStep={step} />
               <Button type="button" variant="quiet" size="icon" data-change-copy-link aria-label={t("reader:files.copyLink")} title={t("reader:files.copyLink")} onClick={copyLink}>
                 <Icon name="copy" className="size-4" />
               </Button>
-              {wholeScreen}
+              {wholeHistory}
             </div>
           </DetailBar> : <>
           {/* Active item scope banner when navigated from Check / Automation / Project Policy */}
@@ -201,7 +205,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
               <div className="flex min-w-0 flex-wrap items-center gap-2">
                 {beside.choice}{viewFilter}{!task && dayFilter}
               </div>
-              <span className="ms-auto flex flex-none items-center">{wholeScreen}</span>
+              <span className="ms-auto flex flex-none items-center empty:hidden">{wholeHistory}</span>
             </div>
             {finding}
           </> : <div className="flex flex-wrap items-center gap-2">{narrow ? <>{finding}{narrowing}</> : <>{narrowing}{finding}</>}</div>}

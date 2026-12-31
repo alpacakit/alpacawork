@@ -78,7 +78,7 @@ export function PresencePopup({ anchorRef, align = 'end', present, onClose }: {
   anchorRef: React.RefObject<HTMLElement | null>; align?: 'start' | 'end'; present: () => Promise<void>; onClose: () => void;
 }) {
   const { t } = useTranslation('chrome');
-  const { presence, title, busy, pauses, mute, resume, here, away } = usePresenceControls({ anchorRef, present, onClose });
+  const { presence, title, busy, pauses, mute, resume, here, away } = usePresenceControls({ present, onClose });
   const item = (id: string, label: string, action: () => void, icon = false, intent?: ReturnType<typeof preloadOnIntent>) =>
     <button key={id} type="button" role="menuitem" disabled={busy} data-presence-item={id}
       {...intent} onClick={action} className={cn(menuRow(false), CUT_ON_HOVER)}>
@@ -118,8 +118,8 @@ export function PresencePopup({ anchorRef, align = 'end', present, onClose }: {
   </Popup>;
 }
 
-function usePresenceControls({ anchorRef, present, onClose }: {
-  anchorRef: React.RefObject<HTMLElement | null>; present: () => Promise<void>; onClose: () => void;
+function usePresenceControls({ present, onClose }: {
+  present: () => Promise<void>; onClose: () => void;
 }) {
   const now = Date.now();
   const { t, i18n } = useTranslation('chrome');
@@ -131,7 +131,7 @@ function usePresenceControls({ anchorRef, present, onClose }: {
     setBusy(true);
     try { await action(); onClose(); }
     // The menu stays open to try again; what failed is said as the app says any, not in the menu.
-    catch (error) { notify.failure(error, { about: 'presence', ...(error instanceof ApiError && error.code === 'restore_changed' ? {} : { text: t('presence.saveFailed') }), from: anchorRef.current }); }
+    catch (error) { notify.failure(error, { about: 'presence', ...(error instanceof ApiError && error.code === 'restore_changed' ? {} : { text: t('presence.saveFailed') }) }); }
     finally { setBusy(false); }
   };
   const mute = (choice: PauseChoice) => run(() => postPresence('/pause', { duration: choice }, true));

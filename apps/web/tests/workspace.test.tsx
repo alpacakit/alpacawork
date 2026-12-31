@@ -7,13 +7,15 @@ import { setConversationState } from './conversation-fixture';
 import { startRequiredReadSession } from '../src/data/resources';
 import { timeoutClock } from "./timing";
 import { readFileSync } from "node:fs";
-import { Profiler } from "react";
+import { Profiler,type ReactNode } from "react";
 import { join } from "node:path";
 import { beforeAll,beforeEach,afterEach,afterAll,test,expect,vi } from "vitest";
 import { render,screen,fireEvent,cleanup,waitFor,act } from "@testing-library/react";
 import { notifyManager,QueryClientProvider } from "@tanstack/react-query";
 import { startI18n,i18n } from "@alpacawork/i18n";
 import { Workspace } from "../src/data/Workspace";
+import { useServerReadFacts } from "../src/data/use-read-facts";
+import { useFrameSelector,useWorkspaceSelector } from "../src/data/workspace-store";
 import { queryClient } from "../src/data/query-client";
 import { applyConnection,useConnection } from "../src/data/connection";
 import { useReadStore } from "../src/state/read-store";
@@ -67,7 +69,25 @@ afterAll(() => {
   notifyManager.setScheduler(callback => setTimeout(callback, 0));
   vi.doUnmock("@microsoft/fetch-event-source"); vi.resetModules();
 });
+/** Parts that read the workspace are drawn once there is one. */
+const IfWorkspace = ({ children }: { children: ReactNode }) => useFrameSelector((data) => !!data) && children;
 const mount = () => render(<QueryClientProvider client={queryClient}><Workspace><Workbench /></Workspace><Toaster /></QueryClientProvider>);
+
+test("one update is drawn once: no part draws the index ahead of the workspace made from it", async () => {
+  serveSettings();
+  const drawn: [number, number][] = [];
+  function Both() {
+    const index = useServerReadFacts(), rev = useWorkspaceSelector(({ info }) => info.rev);
+    if (index) drawn.push([index.rev, rev]);
+    return null;
+  }
+  render(<QueryClientProvider client={queryClient}><Workspace><IfWorkspace><Both /></IfWorkspace></Workspace></QueryClientProvider>);
+  await feed();
+  await waitFor(() => expect(drawn.length).toBeGreaterThan(0));
+  drawn.length = 0;
+  await send(listing(), "a:2");
+  expect(drawn).toEqual([[2, 2]]);
+});
 
 test("saving personal settings does not commit the whole workspace", async () => {
   serveSettings();
@@ -92,7 +112,7 @@ const serveSettings = () => {
   const values = defaultSettings();
   return vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
     const path = String(url);
-    // The AI tab reads this PC's config.yaml: its limits and agents.
+    // The Agents tab reads this PC's config.yaml: its limits and agents.
     if (path === "/api/commands/config/get") return new Response(snapshotJson({ hash: "c".repeat(64), limits: { ...DEFAULT_LIMITS }, agentsText: "agents: {}\n" }));
     const target = new URL(path, "http://screen");
     if (target.pathname === "/api/task/view") {

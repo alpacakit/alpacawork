@@ -10,6 +10,7 @@ import { ControlStore, type ChangeLog } from '@alpacawork/db';
 import { changeGroupsSchema, exclusionRule, historyFilesSchema, historyListSchema, type ChangeGroup, type HistoryEntry } from '@alpacawork/contract';
 import { startChangeWatch } from '@alpacawork/backend/test-dist/changes/job.js';
 import { ChangeWatcher } from '@alpacawork/backend/test-dist/changes/watcher.js';
+import type { PressedWrite } from '@alpacawork/backend/test-dist/changes/writers.js';
 import { exclusionTest } from '@alpacawork/backend/test-dist/changes/exclusion-rules.js';
 import { addExclusion, readExclusions, setExclusions } from '@alpacawork/backend/test-dist/control/change-exclusions.js';
 import { createGroup, deleteGroup, readGroupDefinitions } from '@alpacawork/backend/test-dist/control/change-groups.js';
@@ -61,6 +62,7 @@ function watched(t: TestContext, projects: (at: ReturnType<typeof folders>) => {
     store.read(db => listChangeHistory(db, id === undefined ? {} : { group: id },
       held => groupPlaces(held, { home: at.home, projects: projects(at).map(({ path }) => path) }).map(({ path }) => path))).entries;
   return { ...at, store, group, rows, look: () => watcher.sweep(),
+    press: (write: PressedWrite) => watcher.pressed(write),
     addGroup: (paths: string[]) => store.write(db => createGroup(db, { name: 'More', paths })),
     read: ({ unread }: { unread?: number | null }) => store.write(db => readChanges(db, { marks: [unread!] }, () => [])),
     removeGroup: (id: number) => store.write(db => deleteGroup(db, id)),
@@ -95,6 +97,26 @@ test('a file outside Git has one row a day, which goes when the file holds again
   write(skill, 'one\n');
   await look();
   assert.deepEqual(rows(), []);
+});
+
+test('a skill the server writes for a person who pressed is theirs, not an update of alpacawork', async t => {
+  const { look, rows, write, home, press } = watched(t);
+  const skills = join(home, '.agents/skills'), makers = () => Object.fromEntries(rows().map(({ title, actor }) => [title, actor]));
+  for (const name of ['pressed', 'beside', '.alpacawork']) mkdirSync(join(skills, name), { recursive: true });
+  for (const name of ['pressed', 'beside']) write(`home/.agents/skills/${name}/SKILL.md`, 'one\n');
+  await look();
+  const held = { id: randomUUID(), path: join(skills, 'pressed'), from: Date.now() };
+  press({ ...held, to: null });
+  write('home/.agents/skills/pressed/SKILL.md', 'two\n');
+  write('home/.agents/skills/beside/SKILL.md', 'two\n');
+  await look();
+  assert.deepEqual(makers(), { pressed: 'human', beside: null }, 'found while the server still writes');
+  // The record of alpacawork's own skills is written as one of them is placed by a press, too.
+  write('home/.agents/skills/.alpacawork/installed.json', '{}');
+  write('home/.agents/skills/pressed/SKILL.md', 'three\n');
+  press({ ...held, to: Date.now() });
+  await look();
+  assert.equal(makers().pressed, 'human', 'found once it is over');
 });
 
 test('the instruction files of a project are in the history, in a repository and outside one', async t => {
@@ -334,14 +356,14 @@ test('a pull request an agent opened reads as merged once a fetch brings its mer
       ref: 'https://github.com/acme/app/pull/12', source: { runId: 1, branch: null } });
   });
   const { seq } = rows().find(({ action }) => action === 'created')!;
-  const status = () => store.read(db => readChangeHistory(db, root, seq, () => true)).git?.status;
+  const merged = () => store.read(db => readChangeHistory(db, root, seq, () => true)).entry.git?.merged;
   await look();
-  assert.equal(status(), 'open');
+  assert.equal(merged(), false);
   // What a fetch leaves: a commit GitHub made, on the remote's branch.
   git(copy, '-c', 'user.name=GitHub', '-c', 'user.email=noreply@github.com', 'commit', '-q', '--allow-empty', '-m', 'Add search (#12)');
   git(repo, 'update-ref', 'refs/remotes/origin/main', 'work');
   await look();
-  assert.equal(status(), 'merged');
+  assert.equal(merged(), true);
 });
 
 test('the rules leave files out as a .gitignore does, wherever a link to them leads', t => {

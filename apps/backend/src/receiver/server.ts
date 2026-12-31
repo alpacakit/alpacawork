@@ -6,6 +6,10 @@ import { owner as deliverableOwner } from '../control/deliverable-reads.js';
 import { attachmentLimit } from '../agents-settings.js';
 import { commandUpload, deliverableFileResponse, deliverableGitDiff } from './deliverable-transport.js';
 import { launchModelAndEffort } from '@alpacawork/contract/agent-adapters';
+import { PassEngine } from '../automations/pass-engine.js';
+import { replyLanding, replyProblem } from '../automations/reply-pass.js';
+import { passRecordWords, recordWordsProblem, sentBackEnough } from '../automations/record-pass.js';
+import { assertWrittenByUser, requestWordsProblem } from '../automations/request-pass.js';
 import { BundleEngine } from '../automations/bundle-engine.js';
 import { CommittedRefusal } from '../control/task-transition.js';
 import { settleRecoveredFolderWrites } from '../automations/bundle-runs.js';
@@ -197,7 +201,7 @@ function receiptTasks(root: string, db: DatabaseSync, body: unknown): string[] {
       ...[...cancelled, ...stop_requested].flatMap(run => runs.get(run)?.task ?? [])];
   } finally { runs.close(); }
 }
-/** Recorded words are optional; authorization never reads or verifies their content. */
+/** Recorded words are optional, and not verified, but words an automation put in the user's are not the user's. */
 function authorizeWriteAct(
   db: DatabaseSync,
   caller: Caller,
@@ -210,6 +214,8 @@ function authorizeWriteAct(
     quote,
     ...(options?.message !== undefined ? { message: options.message } : {}),
   });
+  if (quote !== null && caller.kind === 'coordinator' && caller.source === 'screen')
+    assertWrittenByUser(db, deliveredMessages(db, caller.runId), options!.message, act.task, quote);
   if (decision.readOnly) {
     throw new Problem(PROBLEM_CODE.forbidden, 'This operation requires write permission', undefined,
       { reason: { kind: 'write_permission_required' } });
@@ -449,9 +455,15 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const lifecycle = new ServeLifecycle(root, generation, async () => { await orderedTail; await projection?.drain(); }, () => stopDelivery.gate(), async () => {
     readAbort.abort(new Problem(PROBLEM_CODE.unavailable, 'Serve is quiescing', undefined, { reason: { kind: 'serve_quiescing' } }));
     projection?.pause();
-    automationEngine?.close();
-    await context.bundleRuntime?.close();
+    await closeAutomations();
   });
+  /** The values on their way stop with the runtime that carries them, and go on when the server starts again. */
+  async function closeAutomations() {
+    automationEngine?.close();
+    const passes = passEngine?.close();
+    await context.bundleRuntime?.close();
+    await passes;
+  }
   /** One read of the control database, on its own connection. */
   function readControl<T>(work: (db: DatabaseSync) => T): T {
     const control = new ControlStore(root, { busyTimeoutMs: 1000 }, true);
@@ -491,8 +503,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
     finally { control.close(); }
   });
   context.firstRun = firstRun;
-  const firstRunSkills = new FirstRunSkills({ locale: () => uiLocaleOrDefault(personSettings.values().language) });
+  const firstRunSkills = new FirstRunSkills({ locale: () => uiLocaleOrDefault(personSettings.values().language),
+    writing: path => changeWatch?.pressed(path) });
   context.skills = firstRunSkills;
+  void firstRunSkills.adopt();
   /** The screens subscribed to the index. */
   const streams = new Set<Subscriber>();
   const arrival = new AsyncLocalStorage<{ floor: ChangeSeq }>();
@@ -557,10 +571,11 @@ export async function startServer(root: string, port: number, options: ServerOpt
   const releaseExecutionDemand = changes.log.subscribe(() => {
     const range = changes.log.read('projection');
     let updateRunsChanged = range.kind === 'overflow';
-    if (range.kind === 'overflow') { executionPrompt = true; coordinatorDirty = true; automationPushDirty = true; }
+    if (range.kind === 'overflow') { passEngine?.kick(); executionPrompt = true; coordinatorDirty = true; automationPushDirty = true; }
     else for (const batch of range.batches) if (batch.seq > lastDemand) {
       for (const key of batch.keys) {
         if (key.kind === 'automation' || key.kind === 'automation_run') automationPushDirty = true;
+        if (key.kind === 'automation_pass') { passEngine?.kick(); executionPrompt = true; coordinatorDirty = true; }
         if (['request', 'run', 'attempt', 'start_grant', 'stop_epoch'].includes(key.kind)) {
           executionPrompt = true;
           if (key.kind !== 'request') updateRunsChanged = true;
@@ -732,7 +747,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     updates?.changed();
   };
   let hostNotice: HostNotice | null = null;
-  let automationEngine: BundleEngine | undefined;
+  let automationEngine: BundleEngine | undefined, passEngine: PassEngine | undefined;
   /**
    * Running Runs and their agent processes, read from their own connection so a sample never joins a settle transaction.
    * A coordinator Run has no Task and so no title: whoever shows it names it in the reader's language.
@@ -841,7 +856,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
     const { receipt, file } = readOperationSlot(db, id);
     return !!receipt || file;
   });
-  api.use('/api/*', clientContract());
+  /** Operation IDs belong to the program attempt that supplied them. */
+  const receiptIdOf = (caller: Caller, opId: string) => caller.kind === 'program'
+    ? createHash('sha256').update(JSON.stringify([caller.attemptId, opId])).digest('hex') : opId;
+  api.use('/api/*', clientContract(root));
   api.use('/api/*', async (c, next) => {
     const url = new URL(c.req.url);
     const cli = c.req.header('x-alpacawork-client') === 'cli';
@@ -1097,14 +1115,15 @@ export async function startServer(root: string, port: number, options: ServerOpt
           return authorizeWriteCommand(db, caller, implementation, values, { root, db, caller, cwd });
         });
         // Self-journaled commands compare their prepared input with their own receipt.
-        if (implementation.journaled || !operationRecorded(opId)) {
+        if (implementation.journaled || !operationRecorded(receiptIdOf(caller, opId))) {
           try {
             prepared = await lifecycle.run(async () => {
               if (caller.kind === 'coordinator' && caller.source === 'screen' && typeof values.sourceRequest === 'string') {
                 await refreshInputEvidence(caller.runId, { sourceRequest: values.sourceRequest });
                 readControl(db => screenRunning(db, caller));
               }
-              return implementation.prepareWrite!(root, values, { ...context, actor, cwd, uploads: multipart?.uploads, caller: () => caller });
+              return implementation.prepareWrite!(root, values, { ...context, actor, cwd, uploads: multipart?.uploads, caller: () => caller,
+                opId: receiptIdOf(caller, opId), cliTransport: c.req.header('x-alpacawork-client') === 'cli' });
             });
           } catch (error) { preparationFault = { error }; }
         }
@@ -1184,9 +1203,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
                   { root, db, caller: current, cwd }, { withQuote: true, message });
                 return { current, actor: decision.actor };
               };
-              // Operation IDs belong to the program attempt that supplied them.
-              const receiptId = caller.kind === 'program'
-                ? createHash('sha256').update(JSON.stringify([caller.attemptId, opId])).digest('hex') : opId;
+              const receiptId = receiptIdOf(caller, opId);
               let authorized: ReturnType<typeof authorizeWrite> | undefined;
               const afterCommit: (() => void)[] = [];
               // Signal authority follows the current caller and task even when a request replays a saved receipt.
@@ -1235,8 +1252,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
           throw error;
         }
       };
-      if (runs || lifecycleEntry || implementation?.journaled && spec?.id.startsWith('automation/')) return lifecycle.run(execute);
-      return writes || !spec && route.method === 'POST' || implementation?.inputEvidence ? orderedWrite(execute) : execute();
+      try {
+        if (runs || lifecycleEntry || implementation?.journaled && spec?.id.startsWith('automation/')) return await lifecycle.run(execute);
+        return await (writes || !spec && route.method === 'POST' || implementation?.inputEvidence ? orderedWrite(execute) : execute());
+      } finally { await prepared?.releasePassed?.(); }
     });
   }
   commandRoutes.forEach(route => {
@@ -1516,7 +1535,14 @@ export async function startServer(root: string, port: number, options: ServerOpt
       timing: options.automationTiming,
       changed: attachmentChanged,
       saveSettings: choices => context.saveSettings!(choices, null),
+      passWords: words => passRecordWords(root, passEngine, words),
     });
+    const requestProblem = requestWordsProblem(root), recordProblem = recordWordsProblem(root);
+    passEngine = new PassEngine(root, context.bundleRuntime, ordered, { sentBackEnough, landing: replyLanding(root),
+      problem: (db, pass, value) => (pass.event.kind === 'reply' ? replyProblem
+        : typeof value === 'string' ? requestProblem : recordProblem)(db, pass, value) });
+    context.passEngine = passEngine;
+    passEngine.start();
     context.bundleRuntime.start();
     automationEngine = new BundleEngine(root, work => orderedWrite(() => {
       lifecycle.admit();
@@ -1566,8 +1592,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       clearInterval(timer);
       clearInterval(modelRefreshTimer);
       await Promise.all([releaseModelLists(root), releaseVercelPricing(root)]);
-      automationEngine?.close();
-      await context.bundleRuntime?.close();
+      await closeAutomations();
       recordLoopDelay(); loopDelay?.disable();
       releaseExecutionDemand();
       await readThread?.stop();

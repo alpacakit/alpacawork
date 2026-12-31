@@ -3,15 +3,16 @@ import { moveMenuFocus } from "@/components/ui/menu-move";
 import { menuRow } from "@/components/ui/menu-rows";
 import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
+import { closeTabShortcut, MenuKey, shortcutLabel } from "@/features/chrome/shortcut-label";
 import { useMemo, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent } from "react";
 import { useTranslation } from "react-i18next";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
-import { columnOf, opposite, planSplit, tabsAt, topOf, visibleSlots, type DeskArrangement, type Entry, type TaskTabs } from "./desk-layout";
+import { columnOf, shownAt, tabsAt, targetBeside, targetInRows, type DeskArrangement, type Entry, type TaskTabs } from "./desk-layout";
 import { closeDeskTab, closeDeskTabsBeside, deskModel, focusDeskTab, moveDeskTab, resetDeskLayout } from "./desk-tabs";
 import { kinds } from "./tab-kinds";
 import { startDeskDrag, type Caption } from "./desk-tab-drag";
 
-type MenuAction = { label: string; icon?: IconName; run: () => void; disabled?: boolean };
+type MenuAction = { label: string; icon?: IconName; key?: string; run: () => void; disabled?: boolean };
 /** The tab the menu is about, and what it offers as it opens: the rows stay as they are while the menu goes. */
 type Menu = { entry: Entry; tab: HTMLElement; groups: MenuAction[][] };
 const tabButton = (target: EventTarget | null) => target instanceof Element ? target.closest<HTMLButtonElement>('[data-desk-tab] [role="tab"]') : null;
@@ -56,24 +57,25 @@ export function useDeskTabControls(task: string | null, entries: Entry[], layout
   }
 
   function actionsFor(task: string, entry: Entry): MenuAction[][] {
-    const column = columnOf(entry.at);
-    const other = opposite(column);
-    const target = entries.find((tab) => columnOf(tab.at) === other)?.at ?? topOf(other);
-    const beside = tabsAt(layout, tabs, entry.at);
+    const beside = targetBeside(layout, tabs, entry), inRows = targetInRows(layout, tabs, entry);
+    // Opening the menu brings its pane to the front, so the keys act on the tab shown there.
+    const front = shownAt(layout, tabs, entry.at)?.id === entry.id;
+    const fixed = !!kinds[entry.ref.kind].fixed;
+    const neighbors = tabsAt(layout, tabs, entry.at);
     const closable = (among: Entry[]) => among.filter((tab) => tab.id !== entry.id && !kinds[tab.ref.kind].fixed);
-    const others = closable(beside);
-    const after = closable(beside.slice(beside.findIndex((tab) => tab.id === entry.id)));
+    const others = closable(neighbors);
+    const after = closable(neighbors.slice(neighbors.findIndex((tab) => tab.id === entry.id)));
     const place: MenuAction[] = [];
     // A window with room for one column has no other to move to.
     if (!deskModel(task).store.getState().oneColumn) place.push(
-      { label: t(other === "right" ? "inbox.tabs.moveRight" : "inbox.tabs.moveCenter"), icon: "columns", run: () => moveDeskTab(task, entry.id, { at: target }) });
-    place.push(visibleSlots(layout, tabs).filter(at => columnOf(at) === column).length === 2
-      ? { label: t("inbox.tabs.mergeSplit"), icon: "rows", run: () => moveDeskTab(task, entry.id, { column, merge: true }) }
-      : { label: t("inbox.tabs.dropDown"), icon: "rows", disabled: !planSplit(layout, tabs, entry.id, { column, split: "bottom" }),
-        run: () => moveDeskTab(task, entry.id, { column, split: "bottom" }) });
+      { label: t(columnOf(beside.at) === "right" ? "inbox.tabs.moveRight" : "inbox.tabs.moveCenter"), icon: "columns",
+        key: front ? shortcutLabel("D") : undefined, run: () => moveDeskTab(task, entry.id, beside) });
+    place.push({ label: t(inRows && "merge" in inRows ? "inbox.tabs.mergeSplit" : "inbox.tabs.dropDown"), icon: "rows",
+      key: front ? shortcutLabel("D", true) : undefined, disabled: !inRows, run: () => { if (inRows) moveDeskTab(task, entry.id, inRows); } });
     place.push({ label: t("inbox.tabs.resetLayout"), icon: "reload", run: () => resetDeskLayout(entry.id) });
     return [place, [
-      { label: t("inbox.tabs.closeTab"), icon: "close", disabled: !!kinds[entry.ref.kind].fixed, run: () => closeDeskTab(task, entry) },
+      { label: t("inbox.tabs.closeTab"), icon: "close", key: !fixed && front ? closeTabShortcut() : undefined,
+        disabled: fixed, run: () => closeDeskTab(task, entry) },
       { label: t("inbox.tabs.closeOthers"), disabled: !others.length, run: () => closeDeskTabsBeside(task, entry, others) },
       { label: t("inbox.tabs.closeAfter"), disabled: !after.length, run: () => closeDeskTabsBeside(task, entry, after) },
     ]];
@@ -115,10 +117,11 @@ export function useDeskTabControls(task: string | null, entries: Entry[], layout
         if (menu && document.activeElement === document.body) focusDeskTab(menu.entry.id);
       }}>
       {menu?.groups.map((items, index) => <div key={index} role="group" className={cn(index > 0 && "mt-1 border-t border-line pt-1")}>
-        {items.map(({ label, icon, disabled, run }) => <button key={label} type="button" role="menuitem" disabled={disabled} className={menuRow(false)}
+        {items.map(({ label, icon, key, disabled, run }) => <button key={label} type="button" role="menuitem" disabled={disabled} className={menuRow(false)}
           onClick={() => { setMenuOpen(false); run(); }}>
           {icon ? <Icon name={icon} className="size-4 text-muted" /> : <span className="size-4 flex-none" />}
-          <span className="whitespace-nowrap">{label}</span>
+          <span className="flex-1 whitespace-nowrap">{label}</span>
+          {key && <MenuKey>{key}</MenuKey>}
         </button>)}
       </div>)}
     </PopoverContent>

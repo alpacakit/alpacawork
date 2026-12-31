@@ -35,9 +35,20 @@ const GIT_FORMS = ["uncommitted", "pull", "commit"] as const;
 export const gitForm = (entry: Pick<HistoryEntry, "target" | "action">): typeof GIT_FORMS[number] =>
   entry.action === "uncommitted" ? "uncommitted" : isCommitRef(entry.target.id) ? "commit" : "pull";
 
+/** What a reference is called apart from its title: a pull request by its number, a commit by its short SHA. */
+export function gitRefId({ target, title }: Pick<HistoryEntry, "target" | "title">): string {
+  if (isCommitRef(target.id)) return target.id.slice(0, 7);
+  const number = /\/pull\/(\d+)$/.exec(target.id)?.[1];
+  return number ? `PR #${number}` : title;
+}
+
 /** Whether an entry follows files: its one row is rewritten as they change. */
 export const followsFiles = (entry: Pick<HistoryEntry, "target" | "action">) =>
   entry.action === "uncommitted" || (FILE_CHANGE_KINDS as readonly ChangeHistoryKind[]).includes(entry.target.kind);
+
+/** Whether a thing is the one whose own changes are listed, which says no more what it is. */
+export const isShownThing = ({ kind, id }: HistoryEntry["target"], { shownTarget, shownAutomation }: { shownTarget?: string; shownAutomation?: string }) =>
+  id === shownTarget || kind === "automation" && id === shownAutomation;
 
 /** Whether the reader has yet to open something of the line. */
 export const isUnread = (line: Pick<HistoryLine, "entries">) => line.entries.some((entry) => entry.unread !== null);
@@ -65,7 +76,12 @@ export function historyLines(entries: readonly HistoryEntry[], byTarget = false)
     const newest = members[0]!;
     const line = { id, at: newest.at, entries: members, seqs: new Set(members.map((entry) => entry.seq)) };
     if (newest.target.kind !== "git") return { ...line, entry: newest, refs: [] };
-    const named = [...new Map([...members].reverse().map((entry) => [entry.target.id, entry])).values()]
+    // Not every record of a reference comes from a deliverable: the newest that does leads to it for them all.
+    const deliverables = new Map([...members].reverse().flatMap(({ target, git }) => git?.deliverable ? [[target.id, git.deliverable]] : []));
+    // Nor does every record say what was done: the newest that does stands for a reference, over one that only names it again.
+    const told = [...members].reverse().sort((a, b) => Number(b.action === "referenced") - Number(a.action === "referenced"));
+    const named = [...new Map(told.map((entry) => [entry.target.id, entry])).values()]
+      .map((entry) => ({ ...entry, git: entry.git && { ...entry.git, deliverable: deliverables.get(entry.target.id) ?? null } }))
       .sort((a, b) => GIT_FORMS.indexOf(gitForm(a)) - GIT_FORMS.indexOf(gitForm(b)) || b.at - a.at || b.seq - a.seq);
     return { ...line, entry: named[0]!, refs: named };
   });

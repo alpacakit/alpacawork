@@ -83,7 +83,7 @@ export function OverviewStrip({ task, widgets, fresh, peek, busy, onOpen }: {
 }
 
 const TONE = {
-  ng: "text-(--sent-back)", turn: "text-turn", working: "text-working", unread: "text-accent", done: "text-done",
+  ng: "text-(--sent-back)", turn: "text-turn", working: "text-working", unread: "text-new", done: "text-done",
 } as const satisfies Record<NonNullable<Figure["tone"]>, string>;
 
 /** A button that carries a figure: the icon over it, from the top of a taller cell. */

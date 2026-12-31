@@ -6,8 +6,8 @@ import { ApiError } from "@/data/client";
 
 /**
  * The one owner of the screen's toasts: what an operation came to, or a failure the person did not see happen.
- * A caller says what happened (the kind and the words) and where it was done; this module alone decides how long each
- * stands, which one gives way when too many come, what replaces what, and which window shows it. components/ui/toaster
+ * A caller says what happened (the kind and the words); this module alone decides how long each
+ * stands, which one gives way when too many come, and what replaces what. components/ui/toaster
  * only draws what is here. What lasts (the connection, a read-only workspace, a draft that cannot be stored) is said by
  * the places that show that state (OfflineMark, WorkspaceNotice, the input's own line), not here.
  *
@@ -20,7 +20,7 @@ import { ApiError } from "@/data/client";
  * to do or to find out (error: redo it, check it; pending: wait for its result) stays until × or its owner ends it;
  * what is only to be read (success, info, a way back such as Undo while it is offered) goes by itself, after the
  * time it takes to read (see lifeOf), and shows the time it has left as a line at its foot that stops while it is
- * pointed at, focused or its window hidden.
+ * pointed at, focused or the page hidden.
  *
  * A kept toast remains visible over dialogs and during holds. Its owner manages the ongoing event, such as
  * a time-limited undo offer or a personal setting awaiting confirmation. An optional line runs on the owner's clock.
@@ -35,11 +35,6 @@ export type ToastOptions = {
   /** A second, smaller line: what to change, a refusal's own reason. */
   detail?: ReactNode;
   action?: ToastAction;
-  /**
-   * Where the press was: the toast is shown in that window (the coordinator's own window, or the app's). A name is a
-   * part that can move between windows (`coordinator`): the window it is drawn in now.
-   */
-  from?: Document | Window | Element | string | null;
   /** Keep an ongoing event visible across dialogs and holds until dismissed or settled. */
   kept?: boolean;
   /** The time its owner's way back has left, drawn as its line: from `at` to `until` (epoch ms). */
@@ -52,7 +47,7 @@ export type Toast = {
    * Stays until hidden, replaced or ended (its kind says so, or its owner keeps it); otherwise it goes once its life
    * has run.
    */
-  stays: boolean; kept: boolean; line?: ToastLine; ongoing: boolean; at: Document;
+  stays: boolean; kept: boolean; line?: ToastLine; ongoing: boolean;
   /**
    * `order`: where it stands, kept when it is replaced. `came`: when what it says came, new with each new event in its
    * slot, kept only while its owner republishes the same ongoing event.
@@ -78,7 +73,7 @@ const staysOf = (kind: ToastKind) => kind === "error" || kind === "pending";
 const LEAST = { success: 4000, info: 6000 } as const;
 const WAY_BACK = 8000, LOOK = 1000, PER_CHAR = 100, MOST = 15_000;
 /**
- * Shown at once in one window, besides what stays: what stays (a way back) is always shown, and at least one of the
+ * Shown at once, besides what stays: what stays (a way back) is always shown, and at least one of the
  * rest besides it, so news never hides behind it.
  */
 export const SHOWN = 3;
@@ -86,49 +81,41 @@ export const SHOWN = 3;
 /** `life`: all it stands; `left`: what it has left; `since`: when it last began to run (null: not running). */
 type Clock = { life: number; left: number; since: number | null };
 const clocks = new Map<string, Clock>();
-const attached = new Map<Document, { count: number; name?: string }>();
 let order = 0, drawn = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
 /**
- * `held`: the windows whose toasts are pointed at or have the focus (components/ui/toaster.tsx says which), with the
- * toasts shown there when the hold began. `covered`: the windows a dialog is open in (components/ui/dialog.tsx says
- * so), counted, with the newest toast's order when the first of them opened. `time`: each clock as last drawn.
+ * `held`: the toasts are pointed at or have the focus (components/ui/toaster.tsx says so): the ones shown when the
+ * hold began. `covered`: a dialog is open (components/ui/dialog.tsx says so): how many, with the newest toast's order
+ * when the first of them opened. `time`: each clock as last drawn.
  */
-type State = { toasts: Toast[]; held: ReadonlyMap<Document, ReadonlySet<string>>;
-  covered: ReadonlyMap<Document, { count: number; order: number }>; time: ReadonlyMap<string, ToastTime>;
+type State = { toasts: Toast[]; held: ReadonlySet<string> | null;
+  covered: { count: number; order: number } | null; time: ReadonlyMap<string, ToastTime>;
   /** Hidden ongoing event IDs only, released when their owner ends the event; never persisted. */
   hidden: ReadonlySet<string> };
-export const useToasts = create<State>(() => ({ toasts: [], held: new Map(), covered: new Map(), time: new Map(), hidden: new Set() }));
+export const useToasts = create<State>(() => ({ toasts: [], held: null, covered: null, time: new Map(), hidden: new Set() }));
 
 /** `chars`: the characters its words are drawn in (components/ui/toaster reads them), 0 before they are drawn. */
 function lifeOf(toast: Toast, chars: number) {
   if (toast.stays) return Infinity;
   return Math.max(LEAST[toast.kind as keyof typeof LEAST], toast.action ? WAY_BACK : 0, Math.min(MOST, LOOK + chars * PER_CHAR));
 }
-/** A window this module draws in; any other (closed, or never drawn in) is the app's own. */
-export function surfaceOf(from: ToastOptions["from"]): Document {
-  if (typeof from === "string") return [...attached].find(([, surface]) => surface.name === from)?.[0] ?? document;
-  const at = !from ? document : "document" in from ? from.document : "ownerDocument" in from && from.ownerDocument ? from.ownerDocument : from as Document;
-  return attached.has(at) ? at : document;
-}
 /**
- * The one rule for what a window shows, in the order they came. Every toast that has not been hidden and stays is
- * shown, except that while a dialog or the image viewer covers the window, what stayed from before it opened waits for
+ * The one rule for what is shown, in the order they came. Every toast that has not been hidden and stays is
+ * shown, except that while a dialog or the image viewer is open, what stayed from before it opened waits for
  * it to close, kept, so the page's leftovers never stand over a dialog's fields; what comes while it is open (a new
  * event, even in an old slot or in the same words) is about what is done there, and is shown over it. Of the rest, the
- * newest first, as many as leave SHOWN in all, and never fewer than one. While the window is held nothing moves: what
+ * newest first, as many as leave SHOWN in all, and never fewer than one. While they are held nothing moves: what
  * was shown when the hold began is shown still (what it says may be replaced in place), nothing is taken away, and
  * nothing else comes in until it is let go, whatever it is and wherever it stood (a toast coming in would move the one
  * under the pointer, and a press meant for it would land on another). What its owner keeps is shown however it stands:
  * while held, it comes in under the rest, so nothing there moves.
- * The clocks run only for what is shown, and what would go by itself and is not shown goes once the window is not
+ * The clocks run only for what is shown, and what would go by itself and is not shown goes once they are not
  * held (see tick).
  */
-export function shownOf(state: State, at: Document): Toast[] {
-  const covered = state.covered.get(at)?.order;
-  const here = state.toasts.filter(toast => toast.at === at && (toast.kept || !(covered !== undefined && toast.stays && toast.came <= covered)));
-  const held = state.held.get(at);
+export function shownOf(state: State): Toast[] {
+  const { held } = state, covered = state.covered?.order;
+  const here = state.toasts.filter(toast => toast.kept || !(covered !== undefined && toast.stays && toast.came <= covered));
   if (held) return here.filter(toast => held.has(toast.id) || toast.kept);
   const staying = here.filter(toast => toast.stays);
   const rest = here.filter(toast => !toast.stays).sort((a, b) => b.order - a.order)
@@ -142,7 +129,7 @@ export function shownOf(state: State, at: Document): Toast[] {
 function tick() {
   clearTimeout(timer);
   const now = performance.now(), state = useToasts.getState();
-  const shown = new Set([...new Set(state.toasts.map(toast => toast.at))].flatMap(at => shownOf(state, at)).map(toast => toast.id));
+  const shown = new Set(shownOf(state).map(toast => toast.id));
   const going: string[] = [];
   const time = new Map<string, ToastTime>();
   let next = Infinity;
@@ -156,8 +143,8 @@ function tick() {
     const clock = clocks.get(toast.id);
     if (!clock || clock.life === Infinity) continue;
     if (clock.since !== null) { clock.left -= now - clock.since; clock.since = null; }
-    if (clock.left <= 0 || !shown.has(toast.id) && !state.held.has(toast.at)) { going.push(toast.id); continue; }
-    const running = shown.has(toast.id) && !state.held.has(toast.at) && !toast.at.hidden;
+    if (clock.left <= 0 || !shown.has(toast.id) && !state.held) { going.push(toast.id); continue; }
+    const running = shown.has(toast.id) && !state.held && !document.hidden;
     if (running) { clock.since = now; next = Math.min(next, clock.left); }
     const was = state.time.get(toast.id);
     const same = was && was.life === clock.life && was.running === running && (running || was.left === clock.left);
@@ -175,7 +162,7 @@ function remove(ids: string[]) {
   if (!ids.length) return;
   for (const id of ids) clocks.delete(id);
   useToasts.setState(state => ({ toasts: state.toasts.filter(toast => !ids.includes(toast.id)),
-    held: new Map([...state.held].map(([at, shown]) => [at, new Set([...shown].filter(id => !ids.includes(id)))])) }));
+    held: state.held && new Set([...state.held].filter(id => !ids.includes(id))) }));
   tick();
 }
 
@@ -198,15 +185,15 @@ function show(kind: ToastKind, text: ReactNode, options: ToastOptions = {}) {
   const came = was?.ongoing && ongoing ? was.came : ++order;
   const kept = !!options.kept, line = options.line;
   const toast: Toast = { id, kind, text, detail: options.detail, action: options.action, stays: kept || staysOf(kind), kept, line,
-    ongoing, at: surfaceOf(options.from), order: was?.order ?? came, came };
+    ongoing, order: was?.order ?? came, came };
   const life = lifeOf(toast, 0);
   clocks.set(id, { life, left: life, since: null });
   // Replaced, its clock begins again: what was drawn of the one before is not this one's, unless it is the same owner's
   // time going on.
   const time = new Map(state.time);
   if (!(line && was?.line?.at === line.at && was.line.until === line.until)) time.delete(id);
-  // Drawn newest first: what is kept and comes while the window is held goes under the rest, so nothing there moves.
-  const under = !was && kept && state.held.has(toast.at);
+  // Drawn newest first: what is kept and comes while they are held goes under the rest, so nothing there moves.
+  const under = !was && kept && !!state.held;
   useToasts.setState(state => ({ time,
     toasts: was ? state.toasts.map(other => other.id === id ? toast : other) : under ? [toast, ...state.toasts] : [...state.toasts, toast] }));
   tick();
@@ -292,48 +279,34 @@ export const notify = {
   },
   /** The owner has ended this event. Both its card and any hidden mark are released. */
   dismiss(id: string) { release(id); remove([id]); },
-  /** Pointed at, focused or pressed: that window's clocks stop (and go on from where they were), and nothing goes. */
-  hold(at: Document, on: boolean) {
-    const state = useToasts.getState(), { held } = state;
-    if (on === held.has(at)) return;
-    const next = new Map(held);
-    if (on) next.set(at, new Set(shownOf(state, at).map(toast => toast.id))); else next.delete(at);
-    useToasts.setState({ held: next });
+  /** Pointed at, focused or pressed: the clocks stop (and go on from where they were), and nothing goes. */
+  hold(on: boolean) {
+    const state = useToasts.getState();
+    if (on === !!state.held) return;
+    useToasts.setState({ held: on ? new Set(shownOf(state).map(toast => toast.id)) : null });
     tick();
   },
   /**
-   * A dialog or the image viewer opens over a window (until the returned function): what stayed from before waits for
+   * A dialog or the image viewer opens (until the returned function): what stayed from before waits for
    * it to close (shownOf); what goes by itself, and what comes while it is open, stands over it, at its top (styles.css).
    */
-  cover(at: Document) {
+  cover() {
     const change = (by: number) => {
-      const covered = new Map(useToasts.getState().covered), was = covered.get(at), count = (was?.count ?? 0) + by;
-      if (count > 0) covered.set(at, { count, order: was?.order ?? order }); else covered.delete(at);
-      useToasts.setState({ covered });
+      const was = useToasts.getState().covered, count = (was?.count ?? 0) + by;
+      useToasts.setState({ covered: count > 0 ? { count, order: was?.order ?? order } : null });
       tick();
     };
     change(1);
     return () => change(-1);
   },
-  /**
-   * A window starts drawing toasts (the app's at start, the coordinator's own while it is open). When it goes, what
-   * must not be missed moves to the app's window; the rest goes with it.
-   */
-  attach(at: Document, name?: string) {
-    attached.set(at, { count: (attached.get(at)?.count ?? 0) + 1, name });
+  /** The toaster starts drawing (until the returned function): the clocks stop while the page is hidden. */
+  attach() {
     const visibility = () => tick();
-    at.addEventListener("visibilitychange", visibility);
+    document.addEventListener("visibilitychange", visibility);
     tick();
     return () => {
-      at.removeEventListener("visibilitychange", visibility);
-      const count = (attached.get(at)?.count ?? 1) - 1;
-      if (count) { attached.set(at, { count, name }); return; }
-      attached.delete(at);
-      if (useToasts.getState().held.has(at)) notify.hold(at, false);
-      if (at === document) return;
-      remove(useToasts.getState().toasts.filter(toast => toast.at === at && !toast.stays).map(toast => toast.id));
-      useToasts.setState(state => ({ toasts: state.toasts.map(toast => toast.at === at ? { ...toast, at: document } : toast) }));
-      tick();
+      document.removeEventListener("visibilitychange", visibility);
+      notify.hold(false);
     };
   },
 };

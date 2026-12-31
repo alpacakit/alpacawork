@@ -55,8 +55,7 @@ export function keepFocusInside(event: Pick<KeyboardEvent, "key" | "shiftKey" | 
   if (!sheet) return;
   // Tab has already selected keyboard input. Restore the foot before collecting controls that can take focus.
   if (workbench.dataset.footAway === "hidden") revealFoot?.();
-  const { element: slot, page } = useTaskActionSlot.getState();
-  const actions = slot && page === workbench.ownerDocument ? slot : null;
+  const actions = useTaskActionSlot.getState().element;
   const composer = workbench.querySelector('[data-coordinator-card]');
   const groups = [sheet, actions, composer].flatMap(root => {
     const controls = root ? usableIn(root) : [];

@@ -1,18 +1,18 @@
 /* A phone's width: every phone rule in these files is this variant. The screen's script reads the same width (NARROW_QUERY,
- * state/view-store.ts). The coordinator's own window (picture-in-picture) is as narrow on a computer, and keeps a computer's sizes. */
-@custom-variant narrow {
-  @media (max-width: 700px) {
-    &:not(:where([data-surface="pip"] *)) {
-      @slot;
-    }
-  }
-}
+ * state/view-store.ts). */
+@custom-variant narrow (@media (max-width: 700px));
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 /* While the keyboard is in use (input-mode.ts writes data-input): for a focus a part shows in its own way, not the ring. */
 @custom-variant keys (&:where(:root[data-input="keyboard"] *));
-/* A video's row too narrow to hold a seek one can drag beside its buttons (a phone, a narrow column): the seek has a line
-   of its own. Asked of the row itself in a body, and in the viewer of the slide it stands in, never of the screen. */
+/* A video too narrow for all its controls at their full size, and one too low for a picture over them. Asked of the video's
+   own frame, never of the screen. */
 @custom-variant tightrow (@container media-row (width < 440px));
+/* No room for the time of an hour's recording beside the buttons, which are larger for a finger but one fewer. */
+@custom-variant minirow {
+  @media (pointer: coarse) { @container media-row (width < 236px) { @slot; } }
+  @media not (pointer: coarse) { @container media-row (width < 252px) { @slot; } }
+}
+@custom-variant shortrow (@container media-row (height < 220px));
 /* A phone held sideways: height is what is short, and there is room beside a picture. */
 @custom-variant low {
   @media (max-height: 500px) and (orientation: landscape) {

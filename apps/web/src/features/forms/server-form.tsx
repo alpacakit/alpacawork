@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type MouseEventHandler, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Controller, useForm, useFormState, type ControllerRenderProps, type DefaultValues, type FieldErrors,
@@ -156,12 +156,12 @@ export function FormError<T extends FieldValues>({ form, onReread, rereadLabel, 
   </FieldError>;
 }
 
-export function SubmitButton<T extends FieldValues>({ form, label, pendingLabel, disabled, onClick }: {
-  form: ServerForm<T>; label: string; pendingLabel?: string; disabled?: boolean; onClick?: () => void;
+export function SubmitButton<T extends FieldValues>({ form, label, pendingLabel, disabled, onClick, type = onClick ? "button" : "submit" }: {
+  form: ServerForm<T>; label: string; pendingLabel?: string; disabled?: boolean; onClick?: MouseEventHandler<HTMLButtonElement>; type?: "button" | "submit";
 }) {
   const { t } = useTranslation("forms");
   const { isSubmitting } = useFormState({ control: form.control });
-  return <Button type={onClick ? "button" : "submit"} onClick={onClick} disabled={disabled || isSubmitting || form.blocked}>
+  return <Button type={type} onClick={onClick} disabled={disabled || isSubmitting || form.blocked}>
     {isSubmitting ? pendingLabel ?? t("draft.saving") : label}
   </Button>;
 }

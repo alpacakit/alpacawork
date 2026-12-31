@@ -1,7 +1,9 @@
 import type { ReactNode } from 'react';
 import { Label } from '@/components/ui/label';
 import { FieldError, FieldHint } from '@/components/ui/field';
+import { CapCentred } from '@/components/ui/text-mark';
 import { cn } from '@/lib/utils';
+import { SettingOriginRoom } from './SettingOrigin';
 
 /** The height a row of a settings list keeps, whatever it holds. */
 export const SETTING_ROW_SIZE = 'min-h-13 py-2 narrow:min-h-14';
@@ -36,22 +38,26 @@ const LAYOUT = {
 export type SettingRowLayout = keyof typeof LAYOUT;
 
 /**
- * One setting: its name, an optional hint, a status (saving…), the control, and an error under them. The list the row stands in
+ * One setting: its name, an info mark right after it (`help`), an optional hint, whose value it holds (`origin`, a SettingOrigin; null keeps its line's room, so no row moves when it comes), a status (saving…), the control, and an error under them. The list the row stands in
  * draws the lines between rows and says how much room the row keeps at its sides (SettingList).
  */
-export function SettingRow({ id, label, hint, status, error, className, group, layout = 'control', children }: {
-  id: string; label: ReactNode; hint?: ReactNode; status?: string; error?: ReactNode; className?: string; group?: boolean;
+export function SettingRow({ id, label, help, hint, origin, status, error, className, group, layout = 'control', children }: {
+  id: string; label: ReactNode; help?: ReactNode; hint?: ReactNode; origin?: ReactNode; status?: string; error?: ReactNode; className?: string; group?: boolean;
   layout?: SettingRowLayout; children?: ReactNode;
 }) {
   const { row, words, body } = LAYOUT[layout];
+  const name = group ? <span id={`${id}-label`} className="block text-base font-normal [word-break:auto-phrase] narrow:min-w-0">{label}</span>
+    : <Label id={`${id}-label`} htmlFor={id} className="block font-normal [word-break:auto-phrase] narrow:min-w-0">{label}</Label>;
   return <div data-slot="setting-row" className={cn(SETTING_ROW_SIZE, 'row-inset grid content-center gap-x-6 narrow:gap-x-4', row, className)}>
     <div className={cn('min-w-0', words)}>
-      {group ? <span id={`${id}-label`} className="block text-base font-normal [word-break:auto-phrase] narrow:min-w-0">{label}</span>
-        : <Label id={`${id}-label`} htmlFor={id} className="block font-normal [word-break:auto-phrase] narrow:min-w-0">{label}</Label>}
-      {(hint || status) && <div>
+      {origin === null && <SettingOriginRoom />}
+      {help ? <div className="flex min-w-0 items-baseline gap-2">{name}<CapCentred>{help}</CapCentred></div> : name}
+      {(hint || origin || status) && <div>
         {hint && <FieldHint id={`${id}-hint`} className="mt-type-close">{hint}</FieldHint>}
+        {origin}
         {status && <FieldHint role="status" className="mt-type-close">{status}</FieldHint>}
       </div>}
+      {origin === null && <SettingOriginRoom />}
     </div>
     {body ? <div className={body}>{children}</div> : children}
     {/* On a line of its own under both, so the control being typed in stays where it is when an error comes or goes. */}

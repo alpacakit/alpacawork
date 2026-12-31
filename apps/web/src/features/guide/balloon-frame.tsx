@@ -348,7 +348,8 @@ export const samePlaced = (a: Placed | null | undefined, b: Placed | null) => a 
 /**
  * While the balloon (at `balloon`, or none) stands over a box that scrolls, that box gets room at its end as tall as
  * the balloon reaches into it (`data-guide-room`, parts.css), so what the balloon covers can be scrolled out from under
- * it. Returns the box that has the room now.
+ * it. Measured where the balloon is placed, not where it still is: a box it is moving clear of would grow under it, push
+ * it further, and grow again. Returns the box that has the room now.
  */
 export function keepRoom(before: HTMLElement | null, balloon: DOMRect | null): HTMLElement | null {
   const under = balloon && typeof document.elementsFromPoint === "function"
@@ -367,8 +368,12 @@ export function keepRoom(before: HTMLElement | null, balloon: DOMRect | null): H
 export const roomUnder = (box: Pick<DOMRect, "top" | "bottom">, balloon: Pick<DOMRect, "top" | "bottom">) =>
   balloon.bottom > box.top && balloon.top < box.bottom ? Math.round(box.bottom - balloon.top) : 0;
 
+/** What the person does on the page that may move it. */
+const ACTS = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+
 /**
- * Tracks a target element matching `selector`, scrolls it into view once if outside its scroll pane,
+ * Tracks a target element matching `selector`, scrolls it into view if outside its scroll pane (again when
+ * what arrives later pushes it out, until the person moves the page),
  * places the balloon clear of `clear` selectors, reserves scroll room under the balloon, and keeps following
  * layout, scroll, resize, and animations until unmounted or paused.
  */
@@ -406,24 +411,24 @@ export function useBalloonPlacement({
     // Not looked at yet for this step: its first look is always kept, so a step whose part is not on the screen never
     // stands where the step before it stood.
     let last: Placed | null | undefined;
-    // A part not wholly in its pane is brought into view once, when its step begins and the part is there; after that
-    // the person scrolls.
+    // A part not wholly in its pane is brought into view, also as what arrives later pushes it out (a report landing
+    // over it), until the person does something on the page themselves, or it cannot be brought in.
     let settled = false;
+    const settle = () => { settled = true; };
     // The box the balloon stands over and scrolls (keepRoom).
     let roomed: HTMLElement | null = null;
     let over = false;
     const update = () => {
       if (over || latest.current.isPaused?.()) return;
       // While a popup or a dialog lies over the page no balloon stands over it, whatever its step points at.
-      const covered = windowOver(document);
+      const covered = windowOver();
       let target = covered ? null : shownPart(selector);
       const away = settled || covered ? null : outOfPane(selector);
       // A part still being carried (a sheet sliding in) is neither pointed at nor scrolled to until it has arrived.
       const carried = away ?? target;
       const moves = carried ? movesOf(carried) : [];
       if (moves.length) { void Promise.allSettled(moves.map(each => each.finished)).then(update); return; }
-      if (away) { bringIn(away); target = shownPart(selector); }
-      settled ||= !!away || !!target;
+      if (away) { bringIn(away); target = shownPart(selector); settled = outOfPane(selector) === away; }
       const own = balloonRef.current?.getBoundingClientRect();
       // Each part stood clear of is the one holding the part pointed at, else those of its kind seen beside it.
       const clearBoxes = target ? (latest.current.clear ?? []).flatMap(item => {
@@ -439,7 +444,7 @@ export function useBalloonPlacement({
         setPlacement(next && { ...next, step: stepId });
       }
       latest.current.onMeasured?.(next, next ? stepId : null);
-      roomed = keepRoom(roomed, next && own ? own : null);
+      roomed = keepRoom(roomed, next && own ? new DOMRect(next.x, next.y, own.width, own.height) : null);
     };
     update();
     // A part comes and goes with the data, and moves with layout and motion no event reports, so it is looked at again
@@ -447,12 +452,14 @@ export function useBalloonPlacement({
     const timer = setInterval(update, 250);
     addEventListener("resize", update);
     addEventListener("scroll", update, true);
+    for (const act of ACTS) addEventListener(act, settle, { capture: true, passive: true });
     document.addEventListener("visibilitychange", update);
     return () => {
       over = true;
       clearInterval(timer);
       removeEventListener("resize", update);
       removeEventListener("scroll", update, true);
+      for (const act of ACTS) removeEventListener(act, settle, true);
       document.removeEventListener("visibilitychange", update);
       keepRoom(roomed, null);
     };

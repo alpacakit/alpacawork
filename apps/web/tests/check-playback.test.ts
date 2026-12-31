@@ -4,14 +4,14 @@ import { nextStep, useCheckPlayback, type CheckRow } from "../src/features/reade
 import { keptRows } from "../src/lib/row-belt";
 
 const rows = (list: string): CheckRow[] => list.split(" ").map((each) => {
-  const [key, verdict] = each.split(":");
-  return { key: key!, verdict: verdict! };
+  const [key, said] = each.split(":"), [verdict, checking] = said!.split("+");
+  return { key: key!, verdict: verdict!, ...(checking && { checking: "R1" }) };
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); document.documentElement.removeAttribute("style"); });
 const play = (shown: CheckRow[], latest: CheckRow[]) => {
   const seen: string[] = [];
   for (let step = nextStep(shown, latest); step; step = nextStep(step.rows, latest)) {
-    seen.push(step.rows.map(({ key, verdict }) => `${key}:${verdict}`).join(" "));
+    seen.push(step.rows.map(({ key, verdict, checking }) => `${key}:${verdict}${checking ? "+now" : ""}`).join(" "));
     if (seen.length > 10) throw new Error("never settles");
   }
   return seen;
@@ -27,6 +27,13 @@ test("many verdicts change at once, and still before the order", () => {
   expect(play(rows("A:ng B:ng C:ng D:ng E:unchecked"), rows("E:unchecked A:ok B:ok C:ok D:ok"))).toEqual([
     "A:ok B:ok C:ok D:ok E:unchecked", "E:unchecked A:ok B:ok C:ok D:ok",
   ]);
+});
+
+test("checks begun on or left say so together, after the results and before the order, and light no row", () => {
+  expect(play(rows("A:ng+now B:unchecked C:unchecked D:unchecked+now"), rows("B:unchecked+now C:unchecked+now D:unchecked A:ok"))).toEqual([
+    "A:ok B:unchecked C:unchecked D:unchecked+now", "A:ok B:unchecked+now C:unchecked+now D:unchecked", "B:unchecked+now C:unchecked+now D:unchecked A:ok",
+  ]);
+  expect(nextStep(rows("A:ng B:ok"), rows("A:ng+now B:ok"))!.turned).toEqual([]);
 });
 
 test("a list of other checks is shown as it is", () => {

@@ -1,11 +1,10 @@
 {
   "agentModels": {
-    "removeNote": "This AI will be unavailable after you save.",
-    "removeRules_one": "This AI will be skipped in {{count}} row in Model rules.",
-    "removeRules_other": "This AI will be skipped in {{count}} rows in Model rules.",
-    "initial": "Initial",
-    "initialOption": "Initial {{option}}",
-    "singleChoice": "Only one value is available.",
+    "removeFoundNote": "Saving deletes this agent's settings and turns it off.",
+    "removeNote": "Saving deletes this agent's settings, and it will be unavailable.",
+    "removeRules_one": "This agent will be skipped in {{count}} place in Model assignment.",
+    "removeRules_other": "This agent will be skipped in {{count}} places in Model assignment.",
+    "initialOption": "Preselected {{option}}",
     "keepChoice": "Keep at least one value enabled.",
     "automatic": "Unspecified",
     "use": "Use {{model}}",
@@ -14,26 +13,36 @@
     "newEnabled_other": "{{count}} newly listed models were enabled. Disable any you do not want to use.",
     "refresh": "Refresh",
     "retry": "Retry",
-    "edit": "Edit",
-    "initialModel": "Initial model",
+    "initialModel": "Preselected model",
     "noModels": "No enabled models",
     "enableModel": "Enable at least one model.",
-    "removed": "The initial model {{old}} is no longer in the list.",
-    "removedFallback": "The initial model {{old}} is no longer in the list. {{model}} will be used instead.",
+    "removed": "The preselected model, {{old}}, is no longer in the list.",
+    "removedFallback": "The preselected model, {{old}}, is no longer in the list. {{model}} will be used instead.",
     "unused": "Unused models",
     "refreshing": "Refreshing",
     "stale": "Could not update the model list. Using the list from {{date}}.",
     "unavailable": "Could not update the model list. Using the built-in list.",
-    "bundled": "Built-in list",
+    "bundled": "This list updates automatically.",
     "duplicateTitle": "Duplicate {{name}} to edit?",
     "duplicateNote": "The duplicate's list of models, effort, and other options will no longer update automatically. {{name}} will stay as it is and continue to update automatically.",
-    "duplicateRules_one": "{{count}} row in Model rules uses {{name}} and will keep using it.",
-    "duplicateRules_other": "{{count}} rows in Model rules use {{name}} and will keep using it.",
+    "duplicateRules_one": "{{count}} place in Model assignment uses {{name}} and will keep using it.",
+    "duplicateRules_other": "{{count}} places in Model assignment use {{name}} and will keep using it.",
     "nameRequired": "Enter a name.",
     "duplicateName": "Name of the duplicate",
     "duplicate": "Duplicate and edit",
     "custom": "Custom",
-    "rulesUnavailable": "Could not check usage in Model rules."
+    "rulesUnavailable": "Could not check usage in Model assignment.",
+    "modelName": "Model name",
+    "addModel": "Add a model",
+    "alreadyListed": "Already in the list.",
+    "follow": "Resume automatic updates",
+    "offered": "{{option}} choices",
+    "title": "Models",
+    "removeModel": "Remove {{model}} from the list",
+    "manualHint": "New models are not added automatically.",
+    "followTitle": "Resume automatic updates for {{name}}?",
+    "followNote": "Remove the model list, the \"Values to pick per request\", the preselected model, and your picks for each model (such as effort choices), and use the automatically updated list.",
+    "followOptions": "The launch options use a variable of your own, so they return to the defaults too."
   },
   "agentSettings": {
     "adapter": "Adapter",
@@ -41,26 +50,23 @@
     "addAgent": "Add agent",
     "addRow": "Add row",
     "aiStack": {
-      "add": "Add a fallback AI",
-      "addFirst": "Add the primary AI",
+      "add": "Add a model",
+      "addFirst": "Add a model",
       "agentFor": "{{role}}: Agent",
       "agentsTitle": "Agents",
-      "fallback": "Fallback {{n}}",
-      "first": "Primary",
       "issue": {
-        "missing": "There is no agent named {{agent}}. Choose another agent or remove this row.",
+        "missing": "There is no agent named {{agent}}. Choose another agent or remove it from the list.",
         "value": "{{row}} \"{{value}}\" is not a value of {{agent}}. Choose again."
       },
       "remove": "Remove {{role}}",
       "repeated": "Same as {{role}}, so this row is never used.",
-      "excluded": "Not used, because it is in \"AIs not to use\".",
-      "showRow": "Go to the row",
-      "title": "Default AI",
+      "showRow": "Go to what needs fixing",
       "valueFor": "{{role}}: {{row}}",
       "agent": "Agent",
       "move": "Reorder {{role}}",
       "moveHint": "Drag, or press ↑ or ↓, to reorder",
-      "moved": "{{agent}} is now {{role}}"
+      "moved": "{{agent}} is now {{role}}",
+      "place": "No. {{n}}"
     },
     "authNeeded": "Authentication required. Sign in to {{adapter}} on the server's PC",
     "authNeededCommand": "Authentication required. On the server's PC, run <code>{{command}}</code>",
@@ -69,37 +75,32 @@
     "automatic": "Automatic",
     "cancel": "Cancel",
     "cannotRun": "This path is not executable",
-    "choices": "Values available when requesting work",
-    "choicesHint": "The values offered in the AI lists and in requests.",
+    "choices": "Values to pick per request",
+    "choicesHint": "For example, effort.",
     "collapse": "Collapse {{name}}",
     "context": {
-      "from": "{{value}} ({{source}})",
-      "hint": "Tokens at which the conversation usage ring in task details reads 100%. If left empty, the limit reported by the AI or the default is used.",
+      "hint": "The number of tokens shown as 100% of conversation usage.",
       "noModel": "No model chosen",
-      "source": {
-        "default": "default",
-        "reported": "reported by the AI",
-        "setting": "set here"
-      },
-      "title": "Context limits",
+      "title": "Conversation limit (tokens)",
       "unset": "Not set",
-      "windowOf": "Context window of {{model}} (tokens)"
+      "windowOf": "Limit of {{model}} (tokens)",
+      "automatic": "Automatic: {{value}}"
     },
     "coordinatorStack": {
-      "title": "Coordinator AI"
+      "title": "Coordinator"
     },
     "defaultsChanged": "This adapter's default launch options have been updated",
     "duplicateName": "{{name}} already exists. Choose another name.",
-    "editAdvanced": "Edit in advanced settings",
+    "editAdvanced": "Edit",
     "edited": "Edited",
     "editedWarning": "Edited: not supported",
     "emptyOptional": "Leave empty to omit (CLI default)",
     "envHint": "Names (comma-separated; values come from the server environment)",
-    "envHintFile": "Names (comma-separated). Set their values in {{path}} on the server's PC, then restart the server",
-    "envNames": "Additional environment variables",
+    "envHintFile": "Write only the names, separated by commas. Set their values in {{path}} on the server's PC, then restart the server.",
+    "envNames": "Environment variables to pass",
     "envPlaceholder": "e.g. ANTHROPIC_API_KEY",
     "errors": {
-      "contextModel": "A context limit names a model this agent no longer lists. Clear that field.",
+      "contextModel": "A conversation limit names a model this agent no longer lists. Clear that field.",
       "dashFirst": "\"-\" can only go first. Move it to the start.",
       "duplicateAgent": "{{name}} already exists. Choose another name.",
       "duplicateEnv": "{{name}} appears more than once. Keep one copy.",
@@ -117,11 +118,11 @@
       "missingBase": "Could not get the version of the default launch options, so edited launch options cannot be saved yet.",
       "processEnv": "alpacawork passes {{name}} itself, so it cannot be listed here.",
       "requiredValue": "{{name}} is required to launch. Provide a nonempty first value and remove \"-\".",
-      "unknownVariable": "A variable is not in any row of available values. Check the key name.",
+      "unknownVariable": "A variable is not listed under \"Values to pick per request\". Check the key name.",
       "unsupportedVariable": "A variable cannot be passed for this adapter or conversation. Check the launch options.",
       "withoutDuplicate": "Model \"{{name}}\" has a repeated exception. Exceptions cannot be edited here. Choose \"Discard changes\" and close settings. Fix the duplicate entries in without under agents in config.yaml, then reopen settings.",
-      "withoutModel": "Model \"{{name}}\" has an exception. Restore it to the model values. To fix the file instead, choose \"Discard changes\" and close settings. Remove its entry from without under agents in config.yaml, then reopen settings. Exceptions cannot be edited here.",
-      "withoutParam": "The model-specific exception for {{name}} does not match the rows and launch options. Exceptions cannot be edited here. Choose \"Discard changes\" and close settings. Fix without under agents in config.yaml, then reopen settings.",
+      "withoutModel": "Model \"{{name}}\" has an exception. Add it back with \"Add a model\". To fix the file instead, choose \"Discard changes\" and close settings. Remove its entry from without under agents in config.yaml, then reopen settings. Exceptions cannot be edited here.",
+      "withoutParam": "The model-specific exception for {{name}} does not match the \"Values to pick per request\" and launch options. Exceptions cannot be edited here. Choose \"Discard changes\" and close settings. Fix without under agents in config.yaml, then reopen settings.",
       "yaml": "Cannot read agents in config.yaml. Fix the file, then choose \"Load the latest\"."
     },
     "executable": "Executable",
@@ -143,7 +144,7 @@
     "remove": "Delete {{name}}",
     "removeRow": "Delete the {{key}} row",
     "reset": "Restore defaults",
-    "resetDescription": "Remove the edited launch options and use this adapter's defaults. Available value rows and additional environment variable names will remain.",
+    "resetDescription": "Remove the edited launch options and use this adapter's defaults. The \"Values to pick per request\" and the environment variable names you added remain.",
     "resetTitle": "Restore default launch options for {{name}}?",
     "restoreDefault": "Restore default",
     "restoreDefaultFor": "Restore the default for {{name}}",
@@ -154,8 +155,8 @@
     "unusedOptions": "Not used in launch options",
     "useAgent": "Enable {{name}}",
     "values": "Values (comma-separated)",
-    "savedEffect": "Saved changes apply to requests made after this.",
-    "referenceLink": "{{adapter}} official docs"
+    "referenceLink": "{{adapter}} official docs",
+    "launch": "Launch settings"
   },
   "archive": {
     "confirm": {
@@ -272,7 +273,7 @@
       "cancel": "Cancel",
       "create": "Create and add",
       "hint": "Writing instructions",
-      "hintHelp": "Agents read this when they write the field. Character and item counts are added automatically from the targets.",
+      "hintHelp": "Agents read this when they write the field.",
       "id": "Field ID",
       "idHint": "Lowercase letters, digits and _, starting with a letter. It cannot be changed later.",
       "idInvalid": "Use lowercase letters, digits and _, starting with a letter.",
@@ -300,20 +301,21 @@
       "title": "Heading",
       "size": "Target size"
     },
-    "inheritDefault": "Go back to the app's standard list",
-    "inheritFrom": "Go back to the list of {{project}}",
-    "inheritsFrom": "Uses the fields of {{project}}. Changing them makes them this project's own.",
     "kind": {
       "list": "Text (multiple)",
       "schema": "Field group",
       "schemaList": "Field group (multiple)",
       "text": "Text"
     },
-    "own": "This project's own fields. Projects inside it use them too.",
     "remove": "Remove",
     "system": "Every project needs this field, so it cannot be removed",
     "loadError": "Could not load the fields.",
-    "removeKeeps": "What was written stays, and shows again if you add the field back."
+    "removeKeeps": "What was written stays, and shows again if you add the field back.",
+    "added": "Added: {{names}}",
+    "removed": "Removed: {{names}}",
+    "reordered": "Order changed",
+    "unchanged": "Same fields",
+    "standard": "Using the default fields"
   },
   "host": {
     "automationPreview": "Automation preview",
@@ -333,11 +335,11 @@
     "gpu": "GPU",
     "gpuNumbered": "GPU {{index}}",
     "heavy": "Load breakdown",
-    "heavyNote": "CPU is a share of all cores.",
+    "heavyNote": "CPU usage is measured across all cores.",
     "line": "dashed: {{value}}",
     "loadError": "Could not load this PC's status.",
     "memory": "Memory",
-    "minutesGone": "Minute-by-minute records are kept for 7 days.",
+    "minutesGone": "The chart for this time is no longer available.",
     "noDiskChart": "No chart is recorded for the disk.",
     "noEpisodes": "None yet.",
     "noEpisodesHint": "Heavy-load periods are kept here with the agents working at the time.",
@@ -355,7 +357,7 @@
     "today": "Today",
     "unsupported": "This PC ({{platform}}) cannot be measured yet.",
     "unsupportedHint": "Supported on Linux, macOS and Windows.",
-    "updated": "Updates every 10 seconds · {{time}}",
+    "updated": "As of {{time}}",
     "vram": "VRAM",
     "whole": "all {{minutes}} min",
     "worker": "member",
@@ -374,13 +376,13 @@
     "creating": "Creating…",
     "cwd": "Working folder",
     "description": "Groups tasks, a goal and agents.",
-    "fieldsNote": "What AIs write in each task and pass to the AIs that work on it. Choose which fields they write, and in what order.",
+    "fieldsNote": "What AIs write in each task and pass to the AIs that work on it. Choose which fields they write, and in what order. Projects inside this one use them too.",
     "gone": "This project is no longer listed.",
     "inherited": "Policies and summaries from above (where they conflict, the one nearest this project wins)",
     "inheritedError": "Could not load \"{{title}}\".",
-    "locationInherits": "If left empty, agents use {{path}} from the parent project.",
+    "locationInherits": "The folder agents start work in. If left empty, they start in {{path}} from the project above.",
     "locationNotSaved": "The working folder was not saved. The other fields were.",
-    "locationRoot": "If left empty, agents use alpacawork's own records folder.",
+    "locationRoot": "The folder agents start work in. If left empty, they start in alpacawork's own records folder.",
     "name": "Name",
     "namePlaceholder": "e.g. Mobile app rewrite",
     "named": "{{title}} {{id}}",
@@ -404,16 +406,16 @@
     "settingsTitle": "Project settings",
     "summary": "Summary",
     "summaryEmpty": "Left empty, the coordinator writes it with the next request",
-    "summaryHint": "One sentence on what this project is for. Agents read it.",
+    "summaryHint": "AI uses this text to decide which project a task belongs to.",
     "tabs": {
       "basic": "Basics",
-      "models": "Models",
+      "models": "Model assignment",
       "notifications": "Notifications",
       "behavior": "Behavior"
     },
     "title": "New project",
     "within": "In {{title}}",
-    "parentHint": "Ask the coordinator to move it.",
+    "parentHint": "The project this one is in. Its policy and settings apply here too.",
     "saved": "Project saved"
   },
   "push": {
@@ -450,101 +452,72 @@
   },
   "settings": {
     "ask": {
-      "label": "Examples",
+      "label": "Examples of changes to ask AI for",
       "placeholder": "Ask about or change any setting here anytime",
+      "thisProject": "this project",
+      "general": {
+        "parallel": "Change the max concurrent agents to 20",
+        "runMinutes": "Limit each run to 60 minutes",
+        "theme": "Switch the theme to dark"
+      },
       "ai": {
-        "setup": {
-          "label": "Recommend AI setup",
-          "words": "I mostly do design discussions and code implementation. Suggest a Coordinator AI and Task execution AI combination from what is available, explain why, and tell me how switching affects everyone on this server."
-        },
-        "fallback": {
-          "label": "Add fallback AI",
-          "words": "In case the Default AI hits its usage limit, suggest available fallback candidates and their order. Apply the change after I confirm."
-        },
-        "specialist": {
-          "label": "Add specialist agent",
-          "words": "I want to add an agent for quick research tasks. Recommend options from the available models, explain what each fits best, and how it affects existing AI priority."
-        }
+        "add": "Set up Codex so I can use it too",
+        "signIn": "Check that each agent is signed in",
+        "models": "Let me choose the newly released models"
+      },
+      "models": {
+        "coordinator": "Change the coordinator's model to Opus",
+        "research": "Use Sonnet for research",
+        "fallback": "Switch to Codex when a usage limit is reached"
       },
       "snippets": {
-        "review": {
-          "label": "Save review snippet",
-          "words": "Create a `review` snippet for review requests with placeholders for the target and focus areas, asking for location, impact, and a suggested fix. If that key already exists, show me the diff before saving."
-        },
-        "preface": {
-          "label": "Usual preface",
-          "words": "Let me call up the preface I write every time with `pre`"
-        },
-        "past": {
-          "label": "From what I send",
-          "words": "Look at the instructions I send often and propose snippets. Register only the ones I choose"
-        }
+        "register": "Look through recent task requests and save what I often send as snippets",
+        "sort": "Sort the snippets into categories",
+        "unused": "Delete the snippets I don't use"
+      },
+      "checks": {
+        "fixes": "Find everything that often needed fixing in past tasks and add checks for it at a sensible level of detail",
+        "merge": "Merge or delete checks that overlap",
+        "script": "Write a script that finds broken links and add a check that runs it"
+      },
+      "policy": {
+        "project": "Look through this project and add what matters to its policy: goals, rules, what not to do, key skills and so on",
+        "history": "Look through the work history and add what I keep asking for to the policy",
+        "tidy": "Tidy up overlaps and conflicts in the policy"
+      },
+      "projects": {
+        "model": "Use Sonnet for research in \"Blog\"",
+        "folder": "Change the working folder of \"Blog\" to ~/blog",
+        "notify": "For \"Blog\" only, also notify me when a task is done"
       },
       "notifications": {
-        "actionOnly": {
-          "label": "Action-needed only",
-          "words": "Update my notification rules so I am only notified when a task asks a question, waits for review, or needs my reply."
-        },
-        "quiet": {
-          "label": "Quiet hours at night",
-          "words": "Pause notifications every night from 22:00 to 08:00 in my local time, and tell me what gets delivered in the morning."
-        },
-        "mobile": {
-          "label": "Phone notifications",
-          "words": "Notifications arrive on my computer but not on my phone. Check my registered devices and walk me through the steps needed on my phone."
-        }
+        "night": "Stop notifications from 22:00 to 8:00",
+        "load": "Stop notifying me when this PC is under heavy load",
+        "done": "Also notify me when a task is done"
       },
-      "general": {
-        "timeout": {
-          "label": "Review run time limit",
-          "words": "Longer research runs sometimes time out. Check recently stopped runs and the current time limit, then suggest a limit that fits both routine work and deep research."
-        }
+      "apps": {
+        "connect": "Set up Tailscale and alpacawork so I can open it from my phone",
+        "trouble": "Find out why my phone can't open alpacawork"
       },
       "host": {
-        "load": {
-          "label": "Load & concurrency",
-          "words": "My computer slows down when several tasks run at once. Check the load history and runs during those times, and tell me whether to lower concurrency or investigate something else first."
-        }
+        "slow": "Find out why this PC is slow",
+        "lower": "Lower the max concurrent agents to 4",
+        "running": "Tell me which agents are running"
+      },
+      "update": {
+        "news": "Tell me what changed in the latest version",
+        "pause": "Pause the work so I can update"
       },
       "project": {
         "placeholder": "Ask to change · {{project}}",
-        "policy": {
-          "label": "Draft policy",
-          "words": "Review the goal and existing policy of \"{{project}}\" ({{id}}), ask me about anything missing, and draft a policy covering how work should proceed and which actions need confirmation."
-        },
-        "field": {
-          "label": "Add a task field",
-          "words": "I want to add a field for tasks in \"{{project}}\" ({{id}}) that is only filled when there is a deadline. Check existing fields and propose a name, writing guide, and placement."
-        },
-        "summary": {
-          "label": "Refine name & summary",
-          "words": "Look at recent tasks in \"{{project}}\" ({{id}}) and suggest a clearer name and one-sentence summary so someone new immediately understands what belongs here."
-        }
+        "policy": "Draft a policy for {{project}}",
+        "notifications": "For {{project}}, notify me only of questions",
+        "summary": "Rewrite the summary of {{project}} so it is clear"
       },
       "create": {
         "placeholder": "Describe the project to create",
-        "fromGoal": {
-          "label": "Create from goal",
-          "words": "I want a project to organize customer interview planning, notes, and reviews. Check for overlap with existing projects and suggest a name, summary, and parent."
-        },
-        "child": {
-          "label": "Add sub-project",
-          "words": "Create a \"User Research\" project under \"Product Development\", inherit its working folder, and add initial tasks \"Pick participants\" and \"Draft interview guide\". Ask first if multiple parents share that name."
-        }
-      },
-      "checks": {
-        "links": {
-          "label": "Broken links",
-          "words": "Register “No broken links (every link opens and shows its page)” as a check of this project"
-        },
-        "screens": {
-          "label": "Screen check",
-          "words": "Register a check that, when a screen changes, nothing breaks at computer and phone widths"
-        },
-        "recent": {
-          "label": "From recent fixes",
-          "words": "Look at what I had fixed in recent tasks and propose checks. Register only the ones I choose"
-        }
+        "blog": "Create a project for managing blog posts",
+        "child": "Create \"User research\" under \"Product development\""
       }
     },
     "desktopConnection": {
@@ -571,7 +544,6 @@
       "manualTitle": "Set it up yourself",
       "notifyBody": "Open alpacawork from the Home Screen icon, press <ui>{{subscribe}}</ui> in <ui>{{settings}}</ui> → <ui>{{notifications}}</ui>, and allow notifications.",
       "notifyTitle": "Turn on notifications on your phone",
-      "phoneLead": "Open the alpacawork running on your PC from your phone, even when you are out.",
       "phoneTitle": "Use from your phone",
       "qrLabel": "QR code to open this app on your phone",
       "readError": "Could not check the configured URL.",
@@ -589,9 +561,9 @@
       "display": "Display",
       "guide": "Guides",
       "data": "Data",
-      "server": "This server",
+      "other": "Other",
       "behavior": "Behavior",
-      "behaviorNote": "Changes are saved automatically and become the default for all projects. Each project can change them under its settings → Behavior."
+      "behaviorNote": "Defaults for all projects. Each project can change them under its settings → Behavior."
     },
     "global": {
       "readError": "Could not load project settings."
@@ -606,9 +578,9 @@
       "awayAfter": "Idle time before away",
       "awayAfterHelp": "Notifications are sent only while you are away.",
       "guide": "How to use",
-      "guideHelp": "Start the tutorial or try each feature.",
+      "guideHelp": "Read how each feature works and try it.",
       "guideShow": "Open",
-      "howItWorks": "How to use in the menu",
+      "howItWorks": "Show How to use in the menu",
       "howItWorksHelp": "Shows \"How to use\" in the menu that opens from the project name. Applies to this browser only.",
       "checkHint": "Checking saves the change if needed.",
       "issue": {
@@ -642,7 +614,6 @@
       "pushHost": "When this PC is under heavy load",
       "pushQuestion": "When a task asks you a question",
       "pushReview": "When a task is awaiting review",
-      "pushScope": "Notification choices and hours are saved automatically and apply to all registered devices.",
       "pushStopped": "When a task is stopped",
       "pushTiming": "When to send",
       "quiet": "Daily quiet hours",
@@ -674,12 +645,10 @@
       "saved": "Policy saved"
     },
     "scope": {
-      "server": "Changes to the display language, time zone, or theme are saved automatically and apply to everyone on this server."
+      "server": "These apply to everyone on this server."
     },
     "server": {
       "advanced": "Advanced options",
-      "advancedNote": "Server settings. Changes take effect when you save.",
-      "aiNote": "AI changes apply to everyone on this server when you save.",
       "attachmentHint": "{{min}}–{{max}} · default {{value}} · applies to the next attachment",
       "checkSave": "Check save result",
       "commandSecondsUnavailable": "Per-command time limits are unavailable on this server",
@@ -711,12 +680,11 @@
         "context_compaction_percent": "Conversation compaction threshold (%)",
         "context_compaction_tokens": "Conversation compaction threshold (tokens)",
         "coordinator_attachment_days": "Coordinator file retention (days)",
-        "coordinator_command_seconds": "Coordinator AI command limit (seconds)",
-        "coordinator_run_minutes": "Coordinator AI run limit (minutes)",
+        "coordinator_command_seconds": "Coordinator command limit (seconds)",
+        "coordinator_run_minutes": "Coordinator run limit (minutes)",
         "depth": "Max request depth",
         "parallel": "Max concurrent runs"
       },
-      "limits": "Run limits",
       "problem": {
         "minimum": "Use a whole number of at least {{value}}",
         "range": "Use a whole number from {{min}} to {{max}}"
@@ -735,18 +703,19 @@
       "version": "Version",
       "saved": "Agent and limit settings saved",
       "aiSaved": "Agent settings saved",
-      "advancedSaved": "Limit settings saved"
+      "limitGroup": {
+        "requests": "Runs and requests",
+        "coordinator": "Coordinator",
+        "compaction": "Conversation compaction",
+        "attachments": "Attachments"
+      },
+      "limitsSaved": "Limit settings saved"
     },
     "skills": {
       "bulk": {
-        "allFailed_one": "Could not update 1 skill",
-        "allFailed_other": "Could not update {{count}} skills",
-        "partialFailed": "Updated {{done}}, {{failed}} failed",
         "retryFailed_one": "Retry 1 failed skill",
         "retryFailed_other": "Retry {{count}} failed skills",
-        "updated_one": "Updated 1 skill",
-        "updated_other": "Updated {{count}} skills",
-        "updating": "Updating skills ({{done}} / {{total}} done)"
+        "updating": "Updating {{done}} / {{total}}"
       },
       "retry": "Retry",
       "updateAll": "Update all",
@@ -758,6 +727,7 @@
       },
       "upToDate": "Up to date",
       "versions": {
+        "bundled": "Bundled version",
         "checking": "Checking for the latest…",
         "incomplete": "Update incomplete",
         "installed": "Installed: {{version}}",
@@ -766,57 +736,62 @@
       },
       "waiting": "Waiting",
       "loadError": "Could not load the recommended skills.",
-      "groups": {
-        "update": "Updates available",
-        "install": "Not installed",
-        "installed": "Installed"
+      "sections": {
+        "own": {
+          "title": "alpacawork skills"
+        },
+        "thirdParty": {
+          "title": "Third-party skills"
+        }
       },
       "details": {
         "open": "Show details of {{name}}",
         "close": "Hide details of {{name}}",
         "source": "Source",
         "version": "Version",
-        "tool": "Added tool",
-        "update": "Updates",
         "remove": "Removal"
       },
       "press": {
         "install": {
           "label": "Install",
           "running": "Installing",
-          "finished": "Installed “{{name}}”",
+          "finished": "Installed {{names}}",
           "failed": "Could not install. {{reason}}",
-          "notStarted": "Could not start the installation."
+          "notStarted": "Could not start the installation.",
+          "failedFor": "Could not install {{names}}"
         },
         "connect": {
           "label": "Reconnect",
           "running": "Reconnecting",
-          "finished": "Reconnected “{{name}}” to Claude Code",
+          "finished": "Reconnected {{names}} to Claude Code",
           "failed": "Could not reconnect to Claude Code. {{reason}}",
-          "notStarted": "Could not start reconnecting."
+          "notStarted": "Could not start reconnecting.",
+          "failedFor": "Could not reconnect {{names}} to Claude Code"
         },
         "update": {
           "label": "Update",
           "running": "Updating",
-          "finished": "Updated “{{name}}”",
+          "finished": "Updated {{names}}",
           "failed": "Could not update. {{reason}}",
-          "notStarted": "Could not start the update."
+          "notStarted": "Could not start the update.",
+          "failedFor": "Could not update {{names}}"
         },
         "takeOver": {
-          "label": "Include in updates",
-          "running": "Including in updates",
-          "finished": "“{{name}}” now updates with alpacawork",
-          "failed": "Could not include it in updates. {{reason}}",
-          "notStarted": "Could not start including it in updates."
+          "label": "Replace with bundled version",
+          "running": "Replacing",
+          "finished": "Replaced {{names}} with the bundled version",
+          "failed": "Could not replace it with the bundled version. {{reason}}",
+          "notStarted": "Could not start replacing it.",
+          "failedFor": "Could not replace {{names}} with the bundled version"
         }
       },
       "standing": {
-        "conflict": "Another item with the same name is in the Claude Code skills folder (~/.claude/skills). Move it elsewhere, then open this screen again.",
+        "conflict": "Another item with the same name is in the Claude Code skills folder (~/.claude/skills). Move it elsewhere.",
         "unlinked": "Not connected to Claude Code",
         "unread": "Could not check for the latest",
-        "undated": "No record of when it was installed",
+        "undated": "Cannot tell if it is up to date",
         "apart": "Not updated with alpacawork",
-        "withApp": "Updated with alpacawork"
+        "differs": "Not the same as the bundled version"
       },
       "remove": {
         "notAlone": "Once installed, this skill cannot be removed on its own.",
@@ -826,10 +801,10 @@
       "replace": {
         "cancel": "Cancel",
         "takeOver": {
-          "title": "Include “{{name}}” in updates?",
-          "body": "Updating alpacawork will then update this skill too. Once included, it cannot be removed on its own.",
+          "title": "Replace “{{name}}” with the bundled version?",
+          "body": "Updating alpacawork will then update this skill too. Once replaced, it cannot be removed on its own.",
           "replaces": "The contents of <folder>{{folder}}</folder> are replaced with the version that comes with alpacawork. Any edits you made there are lost.",
-          "confirm": "Replace and include"
+          "confirm": "Replace"
         },
         "update": {
           "title": "Update “{{name}}”?",
@@ -838,8 +813,8 @@
           "confirm": "Replace and update"
         }
       },
-      "lead": "Skills recommended for use with alpacawork. Installing one changes how the AI works and what it can do.",
-      "busy": "Available once the skill in progress is done"
+      "busy": "Available once the skill in progress is done",
+      "recheck": "Check again"
     },
     "snippets": {
       "add": "Add a snippet",
@@ -854,7 +829,6 @@
       "key": "Key",
       "keyHint": "What you type after {{mark}} in the input box. Without a key, type the start of the text instead",
       "keyInvalid": "Keys cannot contain spaces or ;",
-      "lead": "Register instructions you often use and call them up by typing after {{mark}} in the input.",
       "noMatches": "No matching snippets",
       "search": "Search keys, text and categories",
       "searchPlaceholder": "Search keys or text",
@@ -876,7 +850,7 @@
       "saved": "Saved"
     },
     "tabs": {
-      "ai": "AI",
+      "ai": "Agents",
       "apps": "Phone",
       "fields": "Context",
       "general": "General",
@@ -887,7 +861,7 @@
       "skills": "Recommended skills",
       "snippets": "Snippets",
       "update": "Update",
-      "models": "Models",
+      "models": "Model assignment",
       "checks": "Checks"
     },
     "title": "Settings",
@@ -895,14 +869,13 @@
     "scoped": {
       "on": "On",
       "off": "Off",
-      "own": "Set for this project",
       "automation": "Automations",
       "runs": "Task runs",
       "readFailed": "Could not load these settings",
       "notSaved": "{{problem}} (not saved)",
       "changedElsewhere": "The saved value changed to \"{{value}}\" while you were editing",
       "limit": {
-        "run_minutes": "Time limit per run of a task's AI (minutes)",
+        "run_minutes": "Time limit per run of a task's agent (minutes)",
         "automatic_per_placement": "Max automatic requests to one agent on a task"
       },
       "hint": {
@@ -930,7 +903,6 @@
       }
     },
     "checks": {
-      "lead": "AI verifies registered conditions before finishing later tasks too.",
       "example": "Example",
       "condition": "Condition",
       "pass": "OK when",
@@ -939,6 +911,32 @@
       "exampleNote": "Opened all 12 links; every one showed its page.",
       "fromConversations": "Find in past conversations",
       "try": "Try"
+    },
+    "leads": {
+      "general": "Set up what applies to all of alpacawork: the display language and theme, limits on how long and how many agents run, usage reporting, and more.",
+      "ai": "Set up the agents alpacawork calls on, and their models. Assign the models you turn on here to each kind of work under <models>{{models}}</models>. You can also name one directly in a request.",
+      "models": "Choose the model for the coordinator and for each kind of work, such as implementation or research. You can choose from the models turned on under <ai>{{ai}}</ai>. To use different ones in a project, open its settings from <projects>{{projects}}</projects>.",
+      "skills": "Install and update skills that improve how agents work or add to what they can do. Agents use the installed skills when the work calls for them.",
+      "snippets": "Register instructions you often use. To call one up, type {{mark}} in the input box and keep typing.",
+      "checks": "Register the conditions agents verify before they finish work. Checks are used in the tasks they fit, and agents fix what does not meet them before they report.",
+      "policy": "Write how agents should work and what they must not do. You can write one policy for all projects and a separate one for each project.",
+      "projects": "Choose a project to set its name, working folder, policy, model assignment, notifications, and more.",
+      "notifications": "Set up notifications on your PC or phone for finished tasks, questions, and more. Register the devices that receive them, then choose what to be notified about and when. These choices are shared by all registered devices.",
+      "apps": "Open the alpacawork running on your PC from your phone. Follow the steps below to check tasks, make requests, and get notifications when you are out.",
+      "host": "See the load on the PC running alpacawork and the agents active on it. When the load is high, lower “{{parallel}}” in “{{advanced}}” under <general>{{general}}</general> to run fewer agents at once.",
+      "update": "Update alpacawork and the skills that come with it to a new version. You can also check the version you have."
+    },
+    "origin": {
+      "own": "Overridden",
+      "global": "Global: {{value}}",
+      "globalSame": "Same as global",
+      "source": "\"{{source}}\": {{value}}",
+      "sourceSame": "Same as \"{{source}}\"",
+      "inherited": "Value from {{project}}",
+      "reset": "Reset",
+      "resetNamed": "Reset \"{{name}}\" to its inherited value",
+      "willReset": "Resets on save",
+      "undo": "Undo"
     }
   },
   "telemetry": {
@@ -1007,7 +1005,7 @@
     "hintAsk": "Not selected yet. Nothing is sent until you choose.",
     "hintOn": "Sends usage data such as the version, OS, and approximate task counts. Your conversations, task titles and contents, and files are never sent.",
     "hintReask": "Paused because the way usage data is sent changed. Turn this on to send it the new way.",
-    "historyNote": "Everything this PC will send and has sent. A copy is always saved here first, and only that copy is sent.",
+    "historyNote": "Everything this PC will send and has sent.",
     "historyTitle": "Sent data",
     "idLabel": "This PC's ID",
     "label": "Send usage data to help improve alpacawork",
@@ -1153,21 +1151,20 @@
   },
   "models": {
     "global": "Global",
-    "default": "Default",
-    "defaultHint": "Used when work has no order of its own, or none of its candidates are available.",
+    "default": "Default for owners and members",
+    "defaultHint": "Chosen as the default models for owners and members.",
     "coordinatorHint": "Takes requests from the input box, talks them over with you, and hands out the work.",
-    "works": "Model rules",
-    "name": "Row name",
+    "works": "Models by kind of work",
+    "name": "Name of the work",
     "editOrder": "Edit \"{{name}}\"",
-    "add": "Add row",
+    "add": "Add work",
     "confirmAdd": "Add",
     "description": "When to use this",
     "guide": "about 100 characters",
     "folder": "Category",
     "checkCategory": "Check category",
     "check": "Check",
-    "addTarget": "Use a different AI for a check",
-    "local": "Overridden",
+    "addTarget": "Use a different model for a check",
     "inherit": "Same as \"{{name}}\"",
     "inheritScope": "Same as {{name}}",
     "inheritGlobal": "Same as global settings",
@@ -1175,142 +1172,117 @@
     "quotedName": "\"{{name}}\"",
     "override": "Set custom order",
     "cleared": "Custom order cleared",
-    "order": "AI priority order",
-    "fixed": "No other AIs",
-    "disabled": "Disabled AIs ({{names}}) stay in this order.",
-    "unavailable": "No AI available",
+    "order": "Models to use",
+    "fixed": "Stops and notifies you if none is available",
+    "disabled": "Disabled agents ({{names}}) stay in this list.",
+    "unavailable": "No model available",
     "draft": "Unsaved",
-    "advanced": "More settings",
-    "mode": "Duration",
-    "normal": "No end date",
-    "temporary": "Until a set time",
-    "trial": "Trial",
+    "mode": "How long to use it",
+    "normal": "No end",
+    "temporary": "Until a date and time",
+    "trial": "On trial",
     "until": "Ends",
-    "reviewer": "Trial reviewer",
-    "prefer": "Give this order priority over these project policies",
-    "exclude": "AIs not to use",
-    "history": "Change history",
-    "restore": "Go back to this version",
+    "reviewer": "Model reviewing the trial",
+    "prefer": "This setting takes priority over the policies of the projects you choose.",
     "restoring": "Going back to v{{version}}. Save to apply.",
     "restoringEndless": "Going back to v{{version}} without its end date. Save to apply.",
-    "restorePending": "Applies on save",
-    "restoreBlocked": "Save or discard your changes to go back to an earlier version.",
-    "current": "Current",
-    "user": "User",
-    "approved": "Approved",
-    "automatic": "Automatic",
-    "separateReasons": "Enter a reason for each row",
+    "separateReasons": "Enter a reason for each kind of work",
     "reason": "Change reason",
     "retry": "Reload settings",
     "saveBlocked": "Could not start saving. Check any previous save or browser storage, then try again.",
-    "duplicateName": "Another row at this level already uses this name. Enter a different name.",
-    "invalidParent": "The parent row is unavailable. If it was deleted, restore it first.",
-    "changedParent": "This version had a different parent row. Choose a version with the current parent.",
-    "workUnavailable": "Row \"{{work}}\" is unavailable. Restore the row before saving its model order.",
-    "workInUse": "Cannot delete row \"{{work}}\". Change or remove the following uses before saving.",
-    "workInUseChildren": "Child rows: {{names}}",
-    "workInUseChecks": "Check model orders: {{names}}",
+    "duplicateName": "Other work at this level already uses this name. Enter a different name.",
+    "invalidParent": "The work above this one is unavailable. If it was deleted, first restore it from \"Deleted work\" in the \"…\" menu of \"Models by kind of work\".",
+    "changedParent": "In this version the work was under different work. Choose a version under the same work as now.",
+    "workUnavailable": "\"{{work}}\" has been deleted. First restore it from \"Deleted work\" in the \"…\" menu of \"Models by kind of work\".",
+    "workInUse": "Cannot delete \"{{work}}\". First change or remove the following uses.",
+    "workInUseChildren": "Work inside it: {{names}}",
+    "workInUseChecks": "Models for checks: {{names}}",
     "workInUseOverrides": "Projects with overrides: {{names}}",
     "workInUseTasks": "Tasks with an assigned AI: {{names}}",
-    "noLaunchCandidates": "No available AI can run for {{place}}. Review the AI priority order, \"When none is available\" and the AIs not to use (including Default when it is used next).",
+    "unavailableModels": "This includes models that are unavailable now: {{names}}. Make them available under Agents in the settings, then try again.",
+    "noLaunchCandidates": "No model can run for {{place}}. Review \"Models to use\" and \"When none of them is available\". If the default is used next, check its models too.",
     "issueAt": "Could not save {{place}}. {{message}}",
     "kept": "Your changes have been kept.",
-    "reloadRow": "Discard and reload only the conflicting row",
+    "reloadRow": "Discard and reload only the work in conflict",
     "expiryError": "Choose a future date and time.",
-    "reviewerError": "Choose an enabled reviewer.",
+    "reviewerError": "Choose an enabled model for the review.",
     "rowError": "Add a valid choice or clear the order.",
-    "nameError": "Enter a name for the row.",
+    "nameError": "Enter a name for the work.",
     "formatError": "Check the format and values.",
-    "coordinator": "Coordinator AI",
+    "coordinator": "Coordinator",
     "expired": "Expired. The standard settings apply again.",
     "missingTarget": "Check this target in the list of checks.",
     "replacing": "Saving replaces the active temporary or trial settings.",
-    "filter": "Name or purpose",
-    "noMatch": "No matching rows.",
-    "addChild": "Add row inside",
+    "filter": "Filter work",
+    "noMatch": "No matching work.",
+    "addChild": "Add work inside",
     "cancel": "Cancel",
     "fold": "Collapse \"{{name}}\" ({{children}})",
     "unfold": "Expand \"{{name}}\" ({{children}})",
-    "childCount_one": "{{count}} row inside",
-    "childCount_other": "{{count}} rows inside",
-    "childRows": "Rows inside",
+    "childCount_one": "{{count}} inside",
+    "childCount_other": "{{count}} inside",
+    "childRows": "Work inside",
     "loadError": "Could not load the model settings.",
-    "deleted": "Deleted rows",
-    "noDeleted": "No deleted rows.",
-    "deletedLoadError": "Could not load deleted rows.",
-    "rowId": "Row ID {{id}}",
+    "deleted": "Deleted work",
+    "noDeleted": "No deleted work.",
+    "deletedLoadError": "Could not load deleted work.",
     "undoDelete": "Undo",
     "actions": "More actions",
     "deleteNamed": "Delete \"{{name}}\"",
     "clearNamed": "Clear custom order for \"{{name}}\"",
     "willDelete": "Deletes on save",
     "willClear": "Clears the custom order on save",
-    "alsoClears": "Saving also clears the project overrides for deleted rows in {{names}}.",
+    "alsoClears": "Saving also clears the project settings for the deleted work in {{names}}.",
     "resetRecommended": "Restore recommended defaults",
     "resetProject": "Match global settings",
     "resetDraft": "Set to the recommended defaults. Save to apply.",
     "projectResetDraft": "Set to match global settings. Save to apply.",
     "restoreDraft": "\"{{name}}\" will be restored. Save to apply.",
     "restoreNamed": "Restore \"{{name}}\"",
-    "restoreWithParent": "Restores with its parent row",
+    "restoreWithParent": "Restores with the work above it",
     "restoreRow": "Restore",
     "restoreError": "Could not load the settings to restore. Try again.",
     "batchLimit": "You can save up to {{count}} changes at once. Save the changes in smaller groups.",
     "duplicateAt": "The name \"{{name}}\" is already used in {{place}}.",
-    "restoreDuplicateName": "A row with this name already exists. Rename the existing row before saving to restore this one.",
+    "restoreDuplicateName": "Work with this name already exists, so this one cannot be restored. Rename the existing one first.",
     "endsOn": "Until {{date}}",
     "unavailableCandidates": "Unavailable candidates: {{count}}",
-    "allocationConflict": "Could not save because another row was added elsewhere. Reload the settings and try saving again.",
-    "fallbackModels": "Fallbacks: {{models}}",
-    "orderLead": "Used from the top. When one is unavailable, the next takes over.",
-    "after": "When none is available",
-    "afterContinue": "Continue with {{names}}",
-    "afterOthers": "Use the other enabled AIs",
-    "afterStop": "Stop the work and notify me",
-    "afterNone": "No other AI is left, so the work stops and you are notified.",
+    "allocationConflict": "Could not save because other work was added elsewhere. Reload the settings and try saving again.",
+    "fallbackModels": "If unavailable: {{models}}",
+    "orderLead": "The first available model from the top is used.",
+    "after": "When none of them is available",
+    "afterStop": "Stop and notify me",
+    "afterNone": "No other model is available after these either. If the models above are unavailable, the work stops and you are notified.",
     "definition": "Name and purpose",
-    "untilHint": "The previous settings return when it ends.",
-    "excludeHint": "Not used even when in the order above, nor among the AIs that take over.",
-    "excludeAgent": "Agent not to use",
-    "excludeModel": "Model not to use",
-    "excludeChoose": "Choose an agent",
-    "excludeAllModels": "All models",
-    "excludeAgentAll": "{{agent}} (all models)",
-    "excludeOther": "Models other than {{names}}",
-    "excludeEffort": "Effort below {{effort}}",
-    "excludeRemove": "Remove {{name}} from the list",
-    "preferred": "Ahead of project policies",
-    "restoreVersion": "Go back to v{{version}}",
-    "reasonGiven": "Reason: {{reason}}",
-    "change": {
-      "first": "First set",
-      "added": "Added {{names}}",
-      "changed": "Changed {{from}} to {{to}}",
-      "setting": "Changed {{setting}} of {{name}} from {{from}} to {{to}}",
-      "removed": "Removed {{names}}",
-      "reordered": "Changed the order",
-      "stop": "When none is available, stop the work and notify",
-      "continue": "When none is available, continue with other AIs",
-      "excluded": "Added {{names}} to the AIs not to use",
-      "allowed": "Took {{names}} out of the AIs not to use",
-      "preferred": "This order comes before the policy of {{names}}",
-      "yielded": "The policy of {{names}} comes before this order",
-      "trial": "On trial until {{date}}, reviewed by {{reviewer}}",
-      "until": "Used until {{date}}",
-      "endless": "Removed the end date",
-      "trialEnded": "Ended the trial and removed the end date",
-      "same": "Same as the version before"
-    },
+    "untilHint": "After that, the setting from before the period returns by itself.",
     "chooseTarget": "Choose a check or category",
-    "excludedCount_one": "{{count}} AI not used",
-    "excludedCount_other": "{{count}} AIs not used",
-    "versionCount_one": "{{count}} version",
-    "versionCount_other": "{{count}} versions",
-    "olderVersions_one": "Show {{count}} older version",
-    "olderVersions_other": "Show {{count}} older versions",
-    "lead": "Defaults for all projects. Each project can change them under its settings → Models.",
     "projectLead": "Only the items you change apply to this project and its subprojects. Changes on this tab are saved separately from the other tabs.",
-    "worksHint": "Choose the models each kind of work uses.",
-    "saved": "Models saved"
+    "worksHint": "Set only the work that needs a different model. Work you do not set here uses the default models.",
+    "saved": "Models saved",
+    "onlyRow": "Work only in this project",
+    "onlyTarget": "Assignment only in this project",
+    "otherwiseDiffers": "{{value}} (other settings differ)",
+    "withFallback": "{{first}}, if unavailable: {{models}}",
+    "withoutFallback": "{{first}}, no fallback set",
+    "defaultShort": "Default",
+    "inheritDefault": "Same as the default",
+    "openHistory": "Model assignment history",
+    "preferTitle": "Priority over policies",
+    "orderLeadOnly": "The first available model from the top is used. If none is available, the work stops and you are notified.",
+    "afterParents": "Use {{names}}, then the default",
+    "afterDefault": "Use the default",
+    "afterParentsOnly": "Use {{names}}",
+    "help": "About \"{{name}}\"",
+    "modeHelp": {
+      "use": "Set a period to use the models above for a while. For example, try another model just this week.",
+      "normal": "The models above stay in use until you change them.",
+      "temporary": "After the end time, the setting from before the period returns by itself. Work already under way continues as it is; work requested after that uses the earlier setting."
+    },
+    "definitionHelp": {
+      "choice": "Before handing out work, the coordinator and owners read this to choose the kind of work that fits. The work then runs on the models set for it.",
+      "otherwise": "If nothing fits, the default models are used. A model named in the request takes priority.",
+      "write": "In the purpose, describe the work concretely. For example: find the cause of a bug, or fix the wording on a screen"
+    },
+    "untilBack": "After that, the current setting ({{model}} first) returns by itself."
   }
 }

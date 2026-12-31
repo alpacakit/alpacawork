@@ -24,7 +24,7 @@ export function ParkedReturn({ folded = false }: { folded?: boolean }) {
   if (!kept || !here) return null;
   const take = () => {
     // Words being written stay where they are; the original stays kept until the input is empty.
-    if (restoreReaderDraft(root, conversationId!, taskId!) === 'blocked') notify.info(t('coordinatorCard.takeBackHint'), { from: 'coordinator' });
+    if (restoreReaderDraft(root, conversationId!, taskId!) === 'blocked') notify.info(t('coordinatorCard.takeBackHint'));
     else focusCoordinator();
   };
   return <button type="button" data-coordinator-take-back-parked className={cn(folded ? quietTool : conversationTool, 'pointer-events-auto max-w-full')} onClick={take}>

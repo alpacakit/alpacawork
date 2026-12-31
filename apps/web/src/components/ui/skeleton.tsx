@@ -56,7 +56,7 @@ function InboxListFace() {
   return (
     <div data-inbox-list-skeleton className="flex min-h-0 flex-1 flex-col">
       <div ref={measureScrollGutter} data-inbox-list-scroll className="min-h-0 flex-1 overflow-hidden">
-        <section data-inbox-section="doing" className="mb-4">
+        <section data-inbox-section="doing" className="mb-2">
           <div data-inbox-doing-card>
             <div data-inbox-doing-head className="flex items-center justify-between gap-3 px-[calc(var(--pane-inset)-1px)]">
               <div className="flex items-center gap-1">
@@ -173,7 +173,7 @@ const QuietRow = ({ row }: { row: number }) => <HistoryRow><div className="mt-1 
 
 /** A turn's work, folded: its head over the one line of its box (WorkRow). */
 const WorkRow = () => <HistoryRow words={false}>
-  <div className="mt-2.25 flex h-10 items-center rounded-control bg-well px-4 narrow:px-3"><Bar className="h-3 w-16" /><Bar className="ml-auto size-3" /></div>
+  <div className="mt-2.25 flex h-10 items-center rounded-box bg-well px-4 narrow:px-3"><Bar className="h-3 w-16" /><Bar className="ml-auto size-3" /></div>
 </HistoryRow>;
 
 /**
@@ -274,12 +274,12 @@ const SHAPES = {
     </div>
   </div>,
   // Automations: group headings and names alongside the schedule.
-  automations: () => <div className="relative min-h-75 flex-1 basis-0 overflow-hidden narrow:min-h-67.5">
-    <div className="flex h-7.5 border-b border-line narrow:hidden"><div className="w-90 border-r border-line max-[900px]:w-82.5" /></div>
+  automations: () => <div className="@container/calendar relative min-h-75 flex-1 basis-0 overflow-hidden narrow:min-h-67.5">
+    <div className="flex h-7.5 border-b border-line narrow:hidden"><div className="w-90 border-r border-line @max-[900px]/calendar:w-82.5" /></div>
     {[2, 5, 3].map((count, group) => <div key={group}>
       <GroupHead first={group === 0} />
       {Array.from({ length: count }, (_, at) => <div key={at} className="flex">
-        <div className="w-90 flex-none border-r border-line max-[900px]:w-82.5 narrow:w-full narrow:border-r-0"><ListRow row={group + at} /></div>
+        <div className="w-90 flex-none border-r border-line @max-[900px]/calendar:w-82.5 narrow:w-full narrow:border-r-0"><ListRow row={group + at} /></div>
         <div className="flex flex-1 items-center justify-end border-b border-line pr-12 narrow:hidden"><Bar className={cn("h-0.5", length(group * 2 + at + 1))} /></div>
       </div>)}
     </div>)}
@@ -342,15 +342,12 @@ const SHAPES = {
     </div>
     <div data-phone-nav>
       <div className="flex min-h-(--header-h) items-center gap-2">
-        <div className="flex h-8 items-center gap-1 px-2">
-          <Bar className="size-4 flex-none rounded-mark" />
-          <Bar className="h-3.5 w-8" />
+        <div className="flex h-9 items-center gap-5 rounded-control bg-well px-3">
+          <Bar className="h-3.5 w-7" />
+          <Bar className="h-3.5 w-7" />
+          <Bar className="h-3.5 w-10" />
         </div>
-        <div className="flex h-8 items-center gap-1 px-2">
-          <Bar className="size-4 flex-none rounded-mark" />
-          <Bar className="h-3.5 w-8" />
-        </div>
-        <Bar className="ms-auto h-3 w-16" />
+        <Bar className="mx-2 size-4 rounded-mark" />
       </div>
     </div>
     <div className="flex-none border-b border-line px-3 pb-1">
@@ -396,6 +393,8 @@ const SHAPES = {
     {[0, 1].map(row => <Fragment key={row}><dt><Bar className="h-lh w-16" /></dt><dd><Bar className="h-lh w-48 max-w-full" /></dd></Fragment>)}
   </SummaryGrid>,
   rows: (rows = 2) => <div className="flex flex-col">{Array.from({ length: rows }, (_, row) => <ListRow key={row} row={row} />)}</div>,
+  // One line of words, as a card says that it has nothing (CardGuide).
+  cardLine: () => <div data-card-words className="flex h-lh items-center text-sm"><Bar className="h-3.5 w-3/5" /></div>,
   // A Run's steps in their box: a line each, its mark then what it ran (RunSteps' StepList).
   runSteps: () => <div className="space-y-2 rounded-control border border-line bg-well px-2.5 py-2.5">
     {[0, 1, 2].map(row => <div key={row} className="flex items-center gap-1.5"><Bar className="size-2.5 flex-none rounded-full" /><Bar className={cn("h-3", length(row + 1))} /></div>)}

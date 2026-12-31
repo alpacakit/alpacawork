@@ -52,16 +52,73 @@ alpacawork は PC にログインすると自動で起動します。自分で�
 
 ## アンインストールする
 
-ターミナルで起動した Claude Code や Codex に「alpacawork をアンインストールして」と頼むか、ターミナルで次の2つを順に実行します。AI が作業している間はできません。
+alpacawork を消す PC で、上から順に行います。
 
-```sh
-alpacawork uninstall
-npm uninstall -g alpacawork
-```
+- デスクトップアプリを使っていなければ、手順 3 と 4 は要りません。
+- アプリを別の PC への接続だけに使っていたなら、手順 3 と 4 だけを行います。
 
-1つ目が終わってから2つ目を実行します。逆にすると、1つ目をやり直せなくなります。
+1. タスクの一覧の「作業中」に何も無いことを確かめます。あれば、終わるのを待つか、[中止](guide.md#保留中止) します。AI が作業している間は、手順 2 の `alpacawork uninstall` が何も消さずに止まります。
 
-データの置き場（`~/alpacawork`）は残ります。要らなければ自分で消します。設定と API キーのファイル、alpacawork に同梱のスキルは消えます。セットアップや設定で入れたほかのスキルは残ります（[agent-browser と agent-desktop の消し方](browser-and-desktop.md#消す)）。
+2. alpacawork 本体を消します。
+
+   - `alpacawork uninstall` を実行したら、「alpacawork をこの PC から外しました」と出るまで次のコマンドには進みません。先に進むと、`alpacawork uninstall` をやり直せなくなることがあります。
+   - セットアップで別のデータの置き場を選んだ場合は、`alpacawork uninstall` が表示する場所を控えます。手順 5 で使います。
+
+   手順は入れ方で分かれます。
+
+   - デスクトップアプリの「この PC で AI を動かす」で入れた場合:
+
+     1. アプリを終了します。
+     2. ターミナルで次を実行します。消すものが表示されたら、Enter を押します。
+
+        ```sh
+        export PATH="$(ls -d ~/.local/share/alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
+        alpacawork uninstall
+        ```
+
+     3. 「alpacawork をこの PC から外しました」と出たら、次を実行して、アプリが一緒に入れた Node.js を消します。案内される `npm uninstall -g alpacawork` は要りません。
+
+        ```sh
+        rm -r ~/.local/share/alpacawork/desktop-node
+        ```
+
+   - Claude Code や Codex、ターミナルから入れた場合:
+
+     1. ターミナルで次を実行します。消すものが表示されたら、Enter を押します。
+
+        ```sh
+        alpacawork uninstall
+        ```
+
+     2. 「alpacawork をこの PC から外しました」と出たら、次を実行します。
+
+        ```sh
+        npm uninstall -g alpacawork
+        ```
+
+     ターミナルで起動した Claude Code や Codex に「alpacawork をアンインストールして」と頼んでも消せます。
+
+3. デスクトップアプリを消します。先にアプリを終了します。
+
+   - Mac: 「アプリケーション」フォルダの `alpacawork.app` をゴミ箱に入れます。
+   - Linux: `sudo apt remove alpacawork-desktop` を実行します。
+
+4. デスクトップアプリの設定を消します。
+
+   - Mac: `rm -r ~/Library/Application\ Support/alpacawork-desktop` を実行します。
+   - Linux: `rm -r ~/.config/alpacawork-desktop` を実行します。
+
+   アプリの接続先と、まだ送っていない書きかけの文が入っています。残すと、アプリを入れ直したときに前と同じ接続先につながります。
+
+5. データが要らないときや、まっさらな状態から入れ直したいときは、データの置き場を消します。タスク、やり取り、AI が作ったファイルが入っています。残すと、入れ直したときに前のタスクが出ます。セットアップで別の場所を選んだ場合は、`~/alpacawork` をその場所に置き換えます。消すと元に戻せません。
+
+   ```sh
+   rm -rf ~/alpacawork
+   ```
+
+6. セットアップや設定で「ブラウザ操作を AI に任せる」か「PC のアプリ操作を AI に任せる」を入れていて、それも要らないなら、[消し方](browser-and-desktop.md#消す) に沿って消します。alpacawork の外の AI エージェントも使えるため、一緒には消えません。`npm` が見つからないと出た行は、飛ばしてかまいません。
+
+手順 2 では、設定と API キーのファイルと、セットアップや設定で入れたほかのスキルも消えます。
 
 ## データの置き場と外へ送られるもの
 

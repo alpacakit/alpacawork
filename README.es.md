@@ -38,10 +38,10 @@
 
 alpacawork reúne a varias IA para sacar adelante el trabajo. Es una herramienta de orquestación de IA basada en tareas. Te permite coordinar Claude Code y Codex, con las cuentas que ya usas, desde un único cuadro de chat.
 
-Solo tienes que pedirle el trabajo a la IA que atiende el chat, la coordinadora. Esta comprueba cómo va y transmite las instrucciones a las IA que se encargan de hacerlo. Así puedes delegar tanto la división de tareas como las instrucciones detalladas.
+Solo tienes que pedirle el trabajo a la IA que atiende el chat, la coordinadora. Esta comprueba cómo va y transmite las instrucciones a las IA responsables de las tareas. Así puedes delegar tanto la división de tareas como las instrucciones detalladas.
 
 <p align="center">
-  <img src="docs/images/demo-dark-es.gif" alt="Un diagrama junto a la aplicación muestra cómo una solicitud se convierte en tres propuestas que Claude y Codex preparan en paralelo. Los cambios se piden en el mismo chat. Si una IA alcanza su límite, otra retoma el trabajo a partir del registro. Una conversación larga se compacta o se reinicia. Eliges una opción para responder y revisas el resultado en el móvil antes de deslizar a la derecha para terminar." width="800">
+  <img src="docs/images/demo-dark-es.gif" alt="Un diagrama junto a la aplicación muestra cómo una solicitud se convierte en tres propuestas que Claude y Codex preparan en paralelo. Los cambios se piden en el mismo chat y llegan a la IA responsable de la tarea. Si una IA alcanza su límite, otra retoma el trabajo a partir del registro. Una conversación larga se compacta automáticamente y, si sigue creciendo, el trabajo continúa en una nueva. Eliges una opción para responder y revisas el resultado en el móvil antes de deslizar a la derecha para terminar." width="800">
 </p>
 
 ### Pide
@@ -65,6 +65,8 @@ Solo tienes que pedirle el trabajo a la IA que atiende el chat, la coordinadora.
 
 ## Instalar
 
+Para instalar la app de escritorio, ve a [App de escritorio](#app-de-escritorio).
+
 Pega el siguiente texto en Claude Code o Codex, en tu PC. La IA instala alpacawork y te indica la URL de la pantalla de configuración inicial, que normalmente también se abre en tu navegador.
 
 ```text
@@ -80,6 +82,28 @@ alpacawork setup
 ```
 
 Funciona en macOS (Apple silicon), Linux (x64) y Windows (WSL2). Después de instalarlo, sigue [Primeros pasos](docs/es/getting-started.md) para hacer tu primera solicitud.
+
+### App de escritorio
+
+La app de escritorio abre alpacawork en su propia ventana. Si alpacawork aún no está en este PC, la app lo instala por ti. También puede conectarse al alpacawork de otro PC.
+
+1. Para ejecutar la IA en este PC, ten antes listo para usar en él un agente de IA, como Claude Code o Codex.
+2. Abre [Releases](https://github.com/alpacakit/alpacawork/releases) y descarga el archivo para tu PC desde **Assets** de la versión más reciente. La app está incluida a partir de la versión 0.2.0. La app para Windows aún no se ha probado.
+   - Mac (Apple silicon): `alpacawork-<versión>-mac-arm64.zip`
+   - Ubuntu o Debian (x64): `alpacawork-<versión>-linux-amd64.deb`
+3. Instala la app y ábrela.
+   - Mac: descomprime el archivo, mueve `alpacawork.app` a la carpeta Aplicaciones y ábrela.
+   - Ubuntu o Debian: ejecuta esto en una terminal y abre alpacawork desde la lista de aplicaciones.
+
+     ```sh
+     sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-*-linux-amd64.deb
+     ```
+
+4. Elige en qué PC se ejecuta la IA.
+   - En este PC: elige **Ejecutar la IA en este PC**. Cuando se abra la pantalla de configuración inicial, continúa desde [Elegir el proyecto](docs/es/getting-started.md#3-elegir-el-proyecto) en la guía de primeros pasos.
+   - En otro PC: sigue [Ejecutar la IA en otro PC](docs/es/server.md) para preparar ese PC y conectarte a él.
+
+Para quitar alpacawork, la app o su configuración, consulta [Desinstalar](docs/es/manage.md#desinstalar).
 
 ### Abrir la pantalla
 

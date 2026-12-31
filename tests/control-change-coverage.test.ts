@@ -5,7 +5,13 @@ import { bundleCommands } from '@alpacawork/backend/test-dist/automations/bundle
 import { BundleEngine } from '@alpacawork/backend/test-dist/automations/bundle-engine.js';
 import { bundleRunsPage, closeRehearsalBundleRuns, enqueueBundleRun, pruneBundleHistory, settleBundleRun, settleFolderWrite } from '@alpacawork/backend/test-dist/automations/bundle-runs.js';
 import { BundleRuntime, stopBundleRun } from '@alpacawork/backend/test-dist/automations/bundle-runtime.js';
+import { passOf, startPass, type PassWay } from '@alpacawork/backend/test-dist/automations/passes.js';
+import { PassEngine } from '@alpacawork/backend/test-dist/automations/pass-engine.js';
+import { passRecordWords, recordWordsProblem, sentBackEnough } from '@alpacawork/backend/test-dist/automations/record-pass.js';
+import { replyLanding, startReplyPass } from '@alpacawork/backend/test-dist/automations/reply-pass.js';
+import { passRequestWords } from '@alpacawork/backend/test-dist/automations/request-pass.js';
 import { createPersonSettings } from '@alpacawork/backend/test-dist/receiver/person-state.js';
+import { readEventTask } from '@alpacawork/backend/test-dist/automations/events.js';
 import { acceptSignal } from '@alpacawork/backend/test-dist/automations/signals.js';
 import { setTimeout as pause } from 'node:timers/promises';
 import { coordinatorRunFor } from './helpers/coordinator-run.ts';
@@ -30,6 +36,7 @@ import { writeTaskValues } from './helpers/task-values.ts';
 import { writeDeliverable } from '@alpacawork/backend/test-dist/control/deliverables.js';
 import { linkDeliverable, recordVerdictVersions } from '@alpacawork/backend/test-dist/control/deliverable-checks.js';
 import { runNumber } from '@alpacawork/contract/run';
+import { recordChecklistReview, startChecks } from '@alpacawork/backend/test-dist/control/checklist-commands.js';
 import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { ReturnLifecycle } from '@alpacawork/backend/test-dist/control/return-lifecycle.js';
@@ -237,8 +244,12 @@ export async function run(event, context) {
         VALUES (?,?,'put',?,'automations/A1/pending.md','fp','prepared')`)
         .run(randomUUID(), pendingFolderOp, automation.projectUuid);
       settleFolderWrite(db, pendingFolderOp, 'folder.put', 'conflict');
+      const goingOn = enqueueBundleRun(db, root, automation, automation.latest, syntheticEvent(), 'live', date(), null, null, { kind: 'user' });
+      db.prepare("UPDATE automation_runs SET state='running',phase='run',attempt='{}' WHERE automation_id=? AND number=?").run(automation.uuid, goingOn.number);
+      settleBundleRun(db, root, automation, goingOn.number, date(), { state: 'done', summary: 'Its work goes on' }, true);
       closeRehearsalBundleRuns(db, date());
-      const run = bundleRunsPage(db, { automation, scope: null, limit: 1 }).runs[0];
+      const [ended, run] = bundleRunsPage(db, { automation, scope: null, limit: 2 }).runs;
+      assert.deepEqual([ended?.state, ended?.phase, ended?.reasonKind], ['done', null, 'background_interrupted']);
       assert.equal(run?.state, 'skipped');
       assert.equal(run?.version, queued.version + 1);
     }));
@@ -314,6 +325,12 @@ export async function run(event, context) {
     expectedPlacementRevision: owner.revision }, human, human), ['wait_cycle', 'return', 'delivery', 'resolution']);
   await step('reserve live input', () => planInputs(runs));
   const caller = { kind: 'run', runId, placementId: owner.id, taskId: first.id, role: 'owner', responsible: true } as const;
+  await step('begin a check', () => startChecks(root, first.id, ['C1'], caller));
+  await step('add a check to review', () => write(db => appendChecklistEvent(db,
+    String(db.prepare('SELECT id FROM tasks WHERE external_id=?').get(first.id)!.id), { kind: 'added', item: 2,
+      at: '2026-11-16T00:00:00Z', run: null, because: null,
+      detail: { text: 'Reviewed check', pass: 'It holds', how: 'review', path: null, source: { kind: 'none' } } })));
+  await step('name it in the request', () => write(db => recordChecklistReview(db, runs.get(runId)!.requestId, first.id, ['C2'])));
   const mutate = (input: Parameters<typeof writeDeliverable>[3]) => writeDeliverable(control, human, randomUUID(), input);
   const { body: { id: deliverable } } = await step('publish a version', () => mutate({ kind: 'add',
     target: { task: first.id, name: 'Preview' }, parts: [{ kind: 'url', role: 'whole', label: 'site', ref: 'https://example.test' }] }));
@@ -344,7 +361,7 @@ export async function run(event, context) {
     title: 'Stop synthetic work', opId: randomUUID(), expectedTaskHash: (await tasks.get(first.id)).hash }, human, human),
   ['wait_cycle', 'return', 'delivery', 'resolution']);
   await step('finish Run', () => runs.write(tx => {
-    recordEnd(runs.connection, tx, tx.runtimeGet(runId)!, {
+    recordEnd(runs.connection, root, tx, tx.runtimeGet(runId)!, {
       outcome: { state: 'cancelled', reason: 'stopped' }, finalResult: { state: 'missing', text: null },
       usageEvidence: { observations: [], issues: ['no_observations'] },
       session: null, measuredUsage: null, exit: null, compaction: null,
@@ -357,12 +374,80 @@ export async function run(event, context) {
   await step('admit an older coordinator message', () => coordinator.ask({
     conversationId: conversation.id, id: archivedMessage, text: 'Earlier exchange', attachments: [],
   }));
-  await step('finish the older exchange', () => runs.write(tx => {
-    const run = tx.coordinatorHead(conversation.id)!;
-    const at = new Date().toISOString();
-    tx.update({ ...run, state: 'running', started_at: at });
-    tx.finish({ ...run, state: 'succeeded', started_at: at, ended_at: at }, { state: 'present', text: 'Earlier reply' });
-  }));
+  const wordsRuntime = new BundleRuntime(root, 'http://127.0.0.1:1', ordered, { saveSettings: choices => createPersonSettings(root).save(choices, null) });
+  const passes = new PassEngine(root, wordsRuntime, ordered, { problem: (db, pass, value) => typeof value === 'string' ? null : recordWordsProblem(root)(db, pass, value),
+    sentBackEnough, landing: replyLanding(root) });
+  after(() => Promise.all([passes.close(), wordsRuntime.close()]));
+  const changers = [];
+  for (const name of ['First', 'Second']) {
+    const { automation } = await step(`save an automation that changes words: ${name}`, () => bundleCommands['automation/new'].run(root, { name, files: [{ path: 'main.ts', source: `
+export const config = { on: [{ before: 'comment' }, { before: 'request' }, { before: 'reply' }], limits: { perDay: 100 } };
+/** Changes synthetic words. */
+export async function run(event, aw) {
+  if (typeof event.value === 'string') return event.value + ' (${name})';
+  if (event.value.title === 'Back') return aw.reject('Write more');
+  if (event.value.title === 'Slow') await new Promise(resolve => setTimeout(resolve, 20_000));
+  if (event.value.title === 'Later') { console.log('Goes on'); setTimeout(() => {}, 300); }
+  return { ...event.value, title: event.value.title + ' (${name})' };
+}
+` }], reason: 'Synthetic setup' }, context()));
+    await step(`enable it: ${name}`, () => lifecycleAt(automation.id, { kind: 'enabled' }));
+    changers.push(automation.id);
+  }
+  const passed = async (ref: string, way: PassWay = 'record') => {
+    for (let attempt = 0; attempt < 400; attempt++) {
+      passes.kick();
+      const pass = control.read(db => passOf(db, way, ref));
+      if (pass && pass.state !== 'passing') return pass;
+      await pause(25);
+    }
+    return assert.fail(`${ref} did not pass`);
+  };
+  const ended = async () => {
+    for (let attempt = 0; attempt < 400; attempt++) {
+      if (!control.read(db => db.prepare('SELECT 1 FROM automation_runs WHERE phase IS NOT NULL').get())) return;
+      await pause(25);
+    }
+    assert.fail('A run did not end');
+  };
+  const setOut = (ref: string) => write(db => startPass(db, root, { kind: 'comment', action: 'added', ref, at: date().toISOString(), manual: false, by: { kind: 'user' }, value: { title: 'Left', description: '' },
+    task: readEventTask(db, first.id)! }));
+  const left = randomUUID();
+  await step('let words go on that a stopped server left on their way', async () => {
+    setOut(left);
+    passes.start();
+    assert.deepEqual((await passed(left)).value, { title: 'Left', description: '' });
+  });
+  const note = async (id: string, title: string, holdMs?: number) => {
+    const held = await passRecordWords(root, passes, { id, actor, writer: runId, task: first.id, title, description: 'Synthetic', said: { kind: 'comment' } }, holdMs);
+    held.release();
+    return held;
+  };
+  await step('change the words of a record while work goes on', async () => {
+    assert.equal((await note(randomUUID(), 'Later')).passed?.title, 'Later (First) (Second)');
+    await ended();
+  });
+  await step('take over the words of a command that could not record them', () => note(randomUUID(), 'Later'));
+  await step('send words back', () => assert.rejects(note(randomUUID(), 'Back'), /Write more/));
+  await step('pass words on as they were written', async () => {
+    const slow = randomUUID();
+    await assert.rejects(note(slow, 'Slow', 50), /is still changing this/);
+    assert.equal(passes.passAsWritten(control.read(db => passOf(db, 'record', slow)!.id)), true);
+    await ended();
+  });
+  await step('finish the older exchange and let its reply arrive changed', async () => {
+    const run = runs.write(tx => {
+      const run = tx.coordinatorHead(conversation.id)!;
+      const at = new Date().toISOString();
+      tx.update({ ...run, state: 'running', started_at: at });
+      const done = { ...run, state: 'succeeded', started_at: at, ended_at: at } as const;
+      assert.equal(startReplyPass(runs.connection, root, done, 'Earlier reply', at), true);
+      tx.finish({ ...done, replyPassing: true }, { state: 'present', text: 'Earlier reply' });
+      return run;
+    });
+    await passed(run.id, 'reply');
+    assert.equal(runs.connection.prepare('SELECT result FROM runs WHERE id=?').get(runNumber(run.id))!.result, 'Earlier reply (First) (Second)');
+  });
   const folder = join(root, '.alpacawork', 'coordinator', conversation.id, 'attachments', archivedMessage);
   mkdirSync(folder, { recursive: true });
   writeFileSync(join(folder, 'note.txt'), 'Synthetic attachment');
@@ -371,6 +456,22 @@ export async function run(event, context) {
   await step('coordinator message', () => coordinator.ask({ id: messageId, conversationId: conversation.id,
     text: 'Inspect the synthetic task', attachments: [] }));
   const messageRun = coordinatorRunFor(runs, messageId);
+  for (const [name, run] of [['the user’s message', messageRun], ['a request to an owner', runs.runtimeGet(runId)!]] as const)
+    await step(`change the words of ${name}`, async () => {
+      assert.equal(write(db => passRequestWords(db, root, run)), false);
+      await passed(run.requestId!, 'delivery');
+      assert.equal(write(db => passRequestWords(db, root, run)), true);
+      assert.match(String(runs.connection.prepare('SELECT prompt FROM runs WHERE id=?').get(runNumber(run.id))!.prompt), /\(First\) \(Second\)/);
+    });
+  await step('leave out automations that no longer take the words', async () => {
+    const id = randomUUID();
+    setOut(id);
+    for (const each of changers) await lifecycleAt(each, { kind: 'disabled' });
+    await passed(id);
+    await passes.close();
+    await wordsRuntime.close();
+  });
+  await step('prune the words that passed long ago', () => write(db => pruneBundleHistory(db, new Date(Date.now() + 100 * 86_400_000))));
   await step('link committed changes to the message that made them', () => {
     const actor = { kind: 'main', provider: 'screen', conversationId: conversation.id, message: messageId };
     const opId = randomUUID();

@@ -1,12 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite';
-import { automationEventDisplay, automationEventInputSchema, automationOnDeclares, automationOnEvent, automationSignalDataDisplay,
-  automationSignalDisplay, automationSignalTitleKeys, automationTriggerMatches, automationTriggers,
-  type ProgramAutomationEvent, type ProgramAutomationOn, type ProgramTrigger, type TaskEventKind } from '@alpacawork/contract/automation-program';
+import { automationEventDisplay, automationEventInputSchema, automationEventTaskId, automationOnDeclares, automationOnEvent, automationSignalDataDisplay,
+  automationSignalDisplay, automationSignalTitleKeys, automationTriggerKind, automationTriggerMatches, automationTriggers,
+  type ProgramAutomationEvent, type ProgramAutomationOn, type ProgramBeforeEvent, type ProgramTrigger, type TaskEventKind } from '@alpacawork/contract/automation-program';
 import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { matchTaskSkills, tasksWithSkillsAt } from '../analysis/run-skills.js';
 import { readTallyScope } from '../analysis/tally-scope.js';
 import { recentTaskEvents, readTaskEventReference, type TaskEvent, type TaskProgramEvent } from './events.js';
+import { arrivedReply } from './reply-pass.js';
 import { nextAutomationTimes } from './schedule.js';
+import { recentValues } from './value-events.js';
 import { readBundleEvent } from './bundle-runs.js';
 import { bundleRunScope, bundleTaskProject } from './bundle-run-scope.js';
 import type { BundleAutomation, RunnableConfig } from './bundle-store.js';
@@ -15,11 +17,14 @@ type EventConfig = Pick<RunnableConfig, 'on' | 'timezone'>;
 const WEEK_MS = 7 * 86_400_000;
 const SKILL_EVIDENCE_WAIT_MS = 60_000;
 
+/** The trigger as far as it can be told before the words it may look for have arrived. */
+const withoutWords = (trigger: ProgramTrigger): ProgramTrigger =>
+  trigger.where && 'contains' in trigger.where ? { ...trigger, where: { ...trigger.where, contains: undefined } } as ProgramTrigger : trigger;
 const skillsOf = ({ where }: ProgramTrigger) => where && 'skills' in where ? where.skills : undefined;
 
 /**
  * The event of one record that starts the automation: the first trigger in the order written that takes one of them.
- * A trigger whose skill evidence may still arrive holds the ones after it. One that can no longer be confirmed is
+ * A reply still on its way, or a trigger whose skill evidence may still arrive, holds the ones after it. One that can no longer be confirmed is
  * reported only when no other trigger takes the record.
  */
 export function bundleRecordMatch(db: DatabaseSync, on: ProgramAutomationOn, events: readonly TaskEvent[], tallySince: number | null, now: Date):
@@ -27,6 +32,10 @@ export function bundleRecordMatch(db: DatabaseSync, on: ProgramAutomationOn, eve
   let unconfirmed: TaskProgramEvent | undefined;
   for (const trigger of automationTriggers(on)) for (const source of events) {
     const { event } = source, skills = skillsOf(trigger);
+    if (source.arriving) {
+      if (automationTriggerMatches(withoutWords(trigger), event)) return { match: 'pending' };
+      continue;
+    }
     if (!automationTriggerMatches(trigger, event, source)) continue;
     if (!skills) return { match: 'match', event };
     const deadline = Date.parse(event.at) + SKILL_EVIDENCE_WAIT_MS;
@@ -49,8 +58,9 @@ export function bundleEventChoice(db: DatabaseSync, root: string, config: EventC
     const parsed = parseInput(automationEventInputSchema, choice.syntheticEvent);
     if (!automationOnDeclares(on, parsed)) throw new Problem(PROBLEM_CODE.invalidInput, 'Use an event and action declared in config', undefined,
       { reason: { kind: 'automation_event_kind_mismatch' } });
-    if ('task' in parsed) {
-      const owner = bundleTaskProject(db, parsed.task.id);
+    const taskId = automationEventTaskId(parsed);
+    if (taskId !== null) {
+      const owner = bundleTaskProject(db, taskId);
       if (!owner || (project !== null && owner.id !== project)) throw new Problem(PROBLEM_CODE.notFound, 'The event task does not exist in this project', undefined,
         { reason: { kind: 'automation_event_task_missing' } });
     }
@@ -64,7 +74,7 @@ export function bundleEventChoice(db: DatabaseSync, root: string, config: EventC
 
 export function bundleScheduleTimes(config: EventConfig, after: Date, count = 1, before?: Date) {
   const [trigger] = automationTriggers(config.on);
-  if (trigger?.event !== 'schedule') throw new Error('A schedule reader requires a cron expression');
+  if (!trigger || !('event' in trigger) || trigger.event !== 'schedule') throw new Error('A schedule reader requires a cron expression');
   return nextAutomationTimes(trigger.where.cron, config.timezone, after, count, before);
 }
 
@@ -112,7 +122,7 @@ function* candidateEvents(db: DatabaseSync, root: string, config: EventConfig, p
     case 'task': {
       const tallySince = readTallyScope(root);
       const records = ref === undefined ? recentTaskEvents(db, project, since, now.toISOString(), display ? {
-        kinds: triggers.map(trigger => trigger.event as TaskEventKind),
+        kinds: triggers.map(trigger => automationTriggerKind(trigger) as TaskEventKind),
         matchWords: triggers.some(({ where }) => where && 'contains' in where && where.contains !== undefined),
       } : undefined) : [readTaskEventReference(db, project, ref)];
       if (display) {
@@ -123,6 +133,14 @@ function* candidateEvents(db: DatabaseSync, root: string, config: EventConfig, p
         if (events.some(({ event }) => event.at < since)) continue;
         const found = bundleRecordMatch(db, on, events, tallySince, now);
         if (found.match === 'match') yield { ...found.event, manual: true };
+      }
+      break;
+    }
+    case 'words': {
+      for (const { event, arrived } of recentValues(db, project, new Set(triggers.map(trigger => automationTriggerKind(trigger) as ProgramBeforeEvent['kind'])),
+        since, now.toISOString(), ref)) {
+        const offered = row.source === 'reply' && event.kind === 'reply' ? arrivedReply({ ...event, value: arrived }) : event;
+        if (triggers.some(trigger => automationTriggerMatches(trigger, offered, { description: arrived }))) yield { ...offered, manual: true };
       }
       break;
     }
@@ -215,11 +233,12 @@ export function bundleTrialCandidates(db: DatabaseSync, root: string, config: Ev
   switch (automationOnEvent(config.on).candidates) {
     case 'next': return { candidates: [], example: null };
     case 'retained': return signalTrialCandidates(db, automation, project, now);
-    case 'task': {
+    case 'task': case 'words': {
       const events = collectCandidates(candidateEvents(db, root, config, project, automation, now, undefined, true));
       const candidates = events.map(event => ({ ref: event.ref, at: event.at, kind: event.kind, hasMore: false, ...automationEventDisplay(event) }));
-      // The candidates leave out long words, so the example reads its record again.
-      const event = events[0] && readTaskEventReference(db, project, events[0].ref).find(({ event }) => event.kind === events[0]!.kind)?.event;
+      // A record's candidate leaves out long words, so the example reads it again.
+      const event = automationOnEvent(config.on).candidates === 'words' ? events[0]
+        : events[0] && readTaskEventReference(db, project, events[0].ref).find(({ event }) => event.kind === events[0]!.kind)?.event;
       if (!event) return { candidates, example: null };
       const { kind: _kind, at: _at, ref: _ref, manual: _manual, ...example } = event;
       return { candidates, example };

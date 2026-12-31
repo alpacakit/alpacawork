@@ -93,7 +93,7 @@ test('an implicit profile follows the latest work version and earlier requests k
   const key = rules.commandKey(selector);
   const change = (model: string, previous?: { latestVersion: number; activeVersion: number | null }) =>
     store.write(db => new ModelRules(db, parseAgentsSettings(config)).set([{
-      key, content: { prefix: [{ agent: 'choice', values: { model } }, 'stop'], exclude: [], preferTo: [] },
+      key, content: { prefix: [{ agent: 'choice', values: { model } }, 'stop'], preferTo: [] },
       expectedVersion: previous?.latestVersion ?? 0, expectedActiveVersion: previous?.activeVersion ?? null,
       reason: 'Change implementation model',
     }], { caller: human }).rows[0]!);

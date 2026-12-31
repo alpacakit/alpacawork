@@ -6,7 +6,7 @@ export const WRITE_GRACE_MS = 3000;
 declare global { interface Window { __ALPACAWORK_WRITE_GRACE_MS__?: number } }
 export const writeGraceMs = () => typeof window === 'undefined' ? 0 : window.__ALPACAWORK_WRITE_GRACE_MS__ ?? WRITE_GRACE_MS;
 export type CancelResult = 'cancelled' | 'already_dispatched' | 'gone';
-type Grace = { id: string; until: number; document: Document; start: (keepalive: boolean, leaving: boolean) => void; cancel: () => CancelResult };
+type Grace = { id: string; until: number; start: (keepalive: boolean, leaving: boolean) => void; cancel: () => CancelResult };
 const waiting = new Map<string, Grace>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 /** A deadline changes delivery eligibility even when no React input or saved request changes. */
@@ -31,21 +31,21 @@ function expire() {
   schedule();
 }
 /** One lifecycle rule for both senders. Hidden time never holds a request on the device. */
-export function flushSendGrace(document: Document, keepalive = false, leaving = false) {
-  for (const grace of [...waiting.values()]) if (grace.document === document) release(grace, keepalive, leaving);
+export function flushSendGrace(keepalive = false, leaving = false) {
+  for (const grace of [...waiting.values()]) release(grace, keepalive, leaving);
   useSendGrace.setState(state => ({ revision: state.revision + 1 }));
   schedule();
 }
-const attached = new WeakSet<Document>();
-function attach(document: Document) {
-  if (attached.has(document)) return;
-  attached.add(document);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) flushSendGrace(document, true); });
-  document.defaultView?.addEventListener('pagehide', () => flushSendGrace(document, true, true));
+let attached = false;
+function attach() {
+  if (attached) return;
+  attached = true;
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flushSendGrace(true); });
+  window.addEventListener('pagehide', () => flushSendGrace(true, true));
 }
 /** Resuming registers a clock but never creates a new offer. Only a local successful press supplies `offer`. */
 export function holdSendGrace(grace: Grace, offer?: Omit<UndoOffer, 'undo'>) {
-  attach(grace.document);
+  attach();
   waiting.set(grace.id, grace);
   if (offer) offerUndo({ ...offer, undo: async () => {
     // What can be taken back is what is still waiting here, the same fact that keeps its offer (and its button) up:
@@ -58,5 +58,5 @@ export function holdSendGrace(grace: Grace, offer?: Omit<UndoOffer, 'undo'>) {
     return result;
   } });
   schedule();
-  if (grace.document.hidden) flushSendGrace(grace.document, true);
+  if (document.hidden) flushSendGrace(true);
 }

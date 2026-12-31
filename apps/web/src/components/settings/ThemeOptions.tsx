@@ -33,14 +33,14 @@ export function ThemeOptions({ value, disabled, onPick, labelledBy, describedBy,
 
 /** A page in miniature, in the theme's own ground, panel and text; the system theme shows light and dark side by side. */
 function ThemePicture({ theme }: { theme: string }) {
-  const page = (dark: boolean) => <span className={cn("flex flex-1 items-end p-1.5", dark ? "bg-[#07090c]" : "bg-[#ebeff7]")}>
-    <span className={cn("flex h-3/4 w-full flex-col gap-1 rounded-t-control p-1.5", dark ? "bg-[oklch(24.5%_0.007_260)]" : "bg-[oklch(100%_0_0)]")}>
-      <span className={cn("block h-1 w-3/5 rounded-full", dark ? "bg-[oklch(95%_0.005_260)]" : "bg-[oklch(18%_0.015_265)]")} />
-      <span className={cn("block h-1 w-4/5 rounded-full", dark ? "bg-[oklch(50%_0.006_260)]" : "bg-[oklch(80%_0.006_260)]")} />
+  const page = (colours: "theme-light" | "theme-dark") => <span className={cn(colours, "flex flex-1 items-end bg-bg p-1.5")}>
+    <span className="flex h-3/4 w-full flex-col gap-1 rounded-t-control bg-raised p-1.5">
+      <span className="block h-1 w-3/5 rounded-full bg-ink" />
+      <span className="block h-1 w-4/5 rounded-full bg-lit-line" />
     </span>
   </span>;
   return <span aria-hidden className="flex h-14 overflow-hidden rounded-control border-hairline border-line">
-    {theme !== "dark" && page(false)}{theme !== "light" && page(true)}
+    {theme !== "dark" && page("theme-light")}{theme !== "light" && page("theme-dark")}
   </span>;
 }
 

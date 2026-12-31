@@ -15,7 +15,7 @@ test("a conversation's ring reads its share of the window, open without one and 
 
 test("a typed window keeps its digits, an emptied field falls back, and a model no longer listed stays to be cleared", async () => {
   const { contextModelKeys, editContext } = await import("../src/features/panels/AgentSettingsContext");
-  const draft = (values: string, context?: Record<string, { window?: number }>) => ({ id: "a", name: "codex", params: [{ id: "p", key: "model", values }], context });
+  const draft = (values: string, context?: Record<string, { window?: number }>) => ({ id: "a", name: "codex", params: [{ id: "a-param-model", key: "model", values }], context });
   expect(contextModelKeys(draft("gpt-6.2-sol, gpt-6.1-terra") as never)).toEqual(["gpt-6.2-sol", "gpt-6.1-terra"]);
   expect(contextModelKeys(draft("") as never)).toEqual(["-"]);
   // A Run that may choose no model has its own row, last.

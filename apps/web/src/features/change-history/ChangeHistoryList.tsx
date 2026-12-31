@@ -3,6 +3,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type Component
 import { useTranslation } from "react-i18next";
 import { DisclosureBody, DisclosureRow, MoreLine } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
+import { LIST_BOX } from "@/components/ui/list-row";
 import { ReadFailure, useDimmed } from "@/components/ui/loadable";
 import { Message } from "@/components/ui/message";
 import { NewsList } from "@/components/ui/news-list";
@@ -32,7 +33,7 @@ const motionKey = encodeURIComponent;
  * back where it was left. Both are drawn inside the surface that scrolls them (`data-sheet-scroll` or `data-list-scroll`);
  * the way back stands over it, with whoever draws the list.
  */
-export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSeq, onOpen, onOpenView, shownTarget, shownAutomation, narrowed, inTask, taskChoice, oneDay = false, empty }: {
+export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSeq, onOpen, onOpenView, shownTarget, narrowed, inTask, taskChoice, oneDay = false, empty }: {
   listQuery: ReturnType<typeof useChangeHistoryList>;
   /** The read's entries by day. */
   dayGroups: ChangeHistoryDayGroup[];
@@ -43,8 +44,6 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
   onOpenView: (view: string) => void;
   /** The one item whose changes are listed: nothing in it leads to that list again. */
   shownTarget?: string;
-  /** The automation whose window holds the list: nothing in it offers to open that one. */
-  shownAutomation?: string;
   /** What a filter or a scope leaves: every line of it is shown, the small changes and the user's own too. */
   narrowed: boolean;
   /** The task whose changes, and those of the tasks below it, are listed. */
@@ -99,8 +98,8 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
   /** One row by itself, not in a list of one, so that a row coming in above does not draw it anew. */
   const row = (day: ChangeHistoryDayGroup, line: HistoryLine, { partial, own = false, above }: { partial: boolean; own?: boolean; above?: HistoryLine }) => {
     const key = `${day.dayKey}-${line.id}`;
-    return <li key={line.id} data-motion-key={motionKey(key)} data-motion-row="">
-      <LineRow line={line} above={above} data-change-key={key} own={own} partial={partial} inTask={inTask} inAutomation={shownAutomation} onClick={() => {
+    return <li key={line.id} data-motion-key={motionKey(key)} data-motion-row="" className={LIST_BOX}>
+      <LineRow line={line} above={above} data-change-key={key} own={own} partial={partial} inTask={inTask} onClick={() => {
         leftRef.current = { key, top: scroller()?.scrollTop ?? 0 };
         onOpen(line.entry.seq);
       }} />
@@ -109,15 +108,15 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
   const rows = (day: ChangeHistoryDayGroup, lines: readonly HistoryLine[], as: { partial: boolean; own?: boolean }) => lines.map((line, index) => row(day, line, { ...as, above: lines[index - 1] }));
   const foldRow = (key: string, { icon, label, lines, children, row = true }: { icon?: IconName; label: string; lines: readonly HistoryLine[]; children: ReactNode; row?: boolean }) => {
     const open = pressed[key] ?? narrowed, unread = open ? 0 : lines.filter(isUnread).length;
-    return <li key={key} data-change-fold={key} data-motion-key={motionKey(key)} data-motion-row={row ? "" : undefined}>
+    return <li key={key} data-change-fold={key} data-motion-key={motionKey(key)} data-motion-row={row ? "" : undefined} className={LIST_BOX}>
       <DisclosureRow open={open} onClick={() => setPressed((prev) => ({ ...prev, [key]: !open }))}
-        className="hang min-h-9 text-xs text-muted hover:bg-hover active:bg-press narrow:min-h-11">
+        className="hang row-lit min-h-9 text-xs text-muted active:[--row-ground:var(--press)] narrow:min-h-11">
         {/* Its words stand on the line of the titles around it. */}
-        <span aria-hidden="true" className="flex size-3.5 flex-none text-soft">{icon && <Icon name={icon} className="size-3.5" />}</span>
+        <span aria-hidden="true" className="lead text-soft">{icon && <Icon name={icon} className="size-3.5" />}</span>
         <span data-unread={unread > 0 || undefined} className={cn("min-w-0 truncate", unread > 0 && readInk(true))}>{label}</span>
-        {unread > 0 && <span data-change-fold-unread className="flex-none font-medium text-accent tabular-nums">{t("day.unread", { count: unread })}</span>}
+        {unread > 0 && <span data-change-fold-unread className="flex-none font-medium text-new tabular-nums">{t("day.unread", { count: unread })}</span>}
       </DisclosureRow>
-      <DisclosureBody open={open} release><ul className={ROWS}>{children}</ul></DisclosureBody>
+      <DisclosureBody open={open} release><ul className={cn(ROWS, "border-t border-line")}>{children}</ul></DisclosureBody>
     </li>;
   };
 
@@ -127,7 +126,7 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
       const { dayKey, lines, ownLines } = day, all = [...lines, ...ownLines], unread = all.filter(isUnread).length, more = isDayBoundaryTruncated(dayGroups, dayKey, !!hasNextPage);
       return <section key={dayKey} data-day={dayKey} data-change-day={dayKey} aria-label={formatDayHeading(dayKey, day.sampleAt, i18n.language, t)}>
         <DayHead at={day.sampleAt} today={today} motionKey={motionKey(`day:${dayKey}`)}>
-          {unread > 0 && <span data-change-day-unread className="ms-auto font-medium text-accent">{t(more ? "day.unreadMore" : "day.unread", { count: unread })}</span>}
+          {unread > 0 && <span data-change-day-unread className="ms-auto font-medium text-new">{t(more ? "day.unreadMore" : "day.unread", { count: unread })}</span>}
           <span data-change-day-count className={cn("font-normal text-soft", unread > 0 ? "ms-1" : "ms-auto")}>{t(more ? "day.countMore" : "day.count", { count: all.length })}</span>
         </DayHead>
         <ul className={cn(ROWS, "isolate mt-1")}>
@@ -148,7 +147,7 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
   return (
     <div ref={rootRef} className="@container/changes pt-2">
       {openSeq !== null && !listQuery.isPending ? <OpenedChange seq={openSeq} lines={lines} entries={listQuery.entries} group={groupId}
-          onOpen={onOpen} onRequestRestore={requestRestore} inTask={inTask} taskChoice={taskChoice} onOpenView={onOpenView} shownTarget={shownTarget} shownAutomation={shownAutomation} />
+          onOpen={onOpen} onRequestRestore={requestRestore} inTask={inTask} taskChoice={taskChoice} onOpenView={onOpenView} shownTarget={shownTarget} />
         : listQuery.isError ? <ReadFailure what={t("list.failed")} error={listQuery.error} retry={() => void listQuery.refetch()} />
         : listQuery.isPending ? <RegionSkeleton shape="rows" />
         : dayGroups.length === 0 ? <div className="py-8"><Message tone="empty" icon="changeHistory" {...empty} /></div>
@@ -158,7 +157,6 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
         anchorEntry={restore?.anchor ?? null}
         onClose={() => setRestore(null)}
         onOpenView={onOpenView}
-        shownAutomation={shownAutomation}
       />
     </div>
   );

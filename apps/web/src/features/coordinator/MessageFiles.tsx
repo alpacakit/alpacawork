@@ -34,7 +34,7 @@ export const answerBodyFiles = (turn: Pick<CoordinatorTurn, "id" | "answerFiles"
 });
 export type OpenMessageImages = ReturnType<typeof useImageViewer>["open"];
 
-/** Thumbnails use the reader's viewer, including in the coordinator's own window. */
+/** Thumbnails use the reader's viewer. */
 export function MessageFiles({ turn, open, all = false }: {
   turn: Files; open: OpenMessageImages; all?: boolean;
 }) {

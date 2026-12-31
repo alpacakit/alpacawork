@@ -11,11 +11,13 @@ import type { useChangeHistoryList } from "../src/features/change-history/data";
 import { ChangeTimes } from "../src/features/change-history/EntryFiles";
 import { Makers } from "../src/features/change-history/LineRow";
 import { viewerTarget } from "../src/domain/viewer-target";
-import { chooseBesideScope } from "../src/features/inbox/beside-scope";
+import { chooseBesideScope, chosenScopes } from "../src/features/inbox/beside-scope";
 import { kinds } from "../src/features/inbox/tab-kinds";
 import {
   buildCodeDiff,
+  changedWords,
   lineEffect,
+  makerOf,
   historyEntryName,
   resolveDiffValue,
   restoreItemEffect,
@@ -54,8 +56,8 @@ function makeEntry(overrides: Partial<HistoryEntry> & { seq: number; at: number 
     minor: false,
     unread: null,
     check: null,
-    workCopy: null,
-    files: null, fileNames: [], reason: null,
+    workCopy: null, git: null,
+    files: null, fileNames: [], changes: null, reason: null,
     ...overrides,
   };
 }
@@ -111,7 +113,7 @@ test("a line says who or what did it, and leaves out the task or automation whos
   expect(said([byTask, byAutomation, makeEntry({ seq: 3, at, actor: "human" }), makeEntry({ seq: 4, at, actor: null }), makeEntry({ seq: 5, at, actor: "system", reason: { source: "system", text: "builtin_update" } }), makeEntry({ seq: 6, at, actor: "deploy" })]))
     .toEqual(["Check updated · Updated by · T1Tidy up", "Check updated · Updated by · Nightly review", "Check updated · Updated by · you", "Check updated · Updated by · an unknown source", "Check updated · Reason · An app update changed the default", "Check updated · Reason · An app update changed the default"]);
   expect(said([byTask], { inTask: "T1" })).toEqual(["Check updated"]);
-  expect(said([byAutomation], { shownAutomation: "A1" })).toEqual(["Check updated · Updated by · T1Tidy up"]);
+  expect(makerOf(byAutomation, { inAutomation: "A1" }), "beside the automation's own page, the task").toEqual({ by: "task", id: "T1", title: "Tidy up" });
   // Whoever is named did what the line says; the others are counted beside it, and an automation among them shows.
   const other = { actor: "run", task: "T2", taskTitle: "Sweep" }, sweep = { ...other, madeBy }, file = { kind: "file" as const, id: "/a/AGENTS.md" };
   const told = (made: Partial<HistoryEntry>[], props?: Parameters<typeof renderList>[1], when = at) =>
@@ -135,6 +137,24 @@ test("a line says who or what did it, and leaves out the task or automation whos
   const human = { target: file, actor: "human", task: null, taskTitle: null };
   expect(told([{ ...human, writers: [writer({ actor: "human" })] }])).toBeUndefined();
   expect(told([{ ...human, writers: [writer(tidy), writer({ actor: "human" })] }])).toBe("File updated · Updated by · you · +1 more");
+});
+
+test("a line of an automation's own changes says what became what, and the versions only where no setting changed", () => {
+  const t = i18n.getFixedT("en", "changes"), sides = (label: "name" | "limits" | "savedVersion" | "liveVersion", before: string | null, after: string | null) => ({ label, before, after });
+  const said = (...times: NonNullable<HistoryEntry["changes"]>[]) =>
+    changedWords(t, { entries: times.map((changes, i) => makeEntry({ seq: 9 - i, at: 9 - i, target: { kind: "automation", id: "A1" }, changes })) }, "en");
+  expect(said([sides("name", "Old", "New")])).toBe("Name: Old → New");
+  // A setting saved with a new version came with a change to the code, which is said beside it.
+  expect(said([sides("name", "Old", "New"), sides("savedVersion", "1", "2")])).toBe("Name: Old → New, Code");
+  expect(said([sides("name", "Old", "New"), sides("limits", null, "{}"), sides("savedVersion", "1", "2")])).toMatch(/^Name, .*, Code$/);
+  expect(said([sides("name", "Old", "New"), sides("savedVersion", "2", "1")], [sides("savedVersion", "1", "2")]), "put back since").toBe("Name: Old → New");
+  // Several times on one line, newest first, tell what they came to together.
+  expect(said([sides("name", "Mid", "New")], [sides("name", "Old", "Mid")])).toBe("Name: Old → New");
+  expect(said([sides("name", "Old", "New"), sides("limits", null, "{}")])).toMatch(/^Name, /);
+  expect(said([sides("name", "Old", "N".repeat(41))])).toBe("Name");
+  expect(said([sides("savedVersion", "1", "2")])).toMatch(/1.* → .*2/);
+  expect(said([sides("liveVersion", null, "1")])).toBeNull();
+  expect(said([])).toBeNull();
 });
 
 test("a task that made several lines in a row is named in full on the first alone", () => {
@@ -304,6 +324,13 @@ describe("change history grouping, folding, and pagination", () => {
     expect([...lines[0]!.seqs].sort()).toEqual([2, 5, 7, 9]);
   });
 
+  test("a reference leads to the deliverable any record of it that day came from", () => {
+    const pull = (seq: number, deliverable: { id: string; version: number; part: string } | null) => makeEntry({ seq, at: seq * 1000, task: "T1",
+      target: { kind: "git", id: "https://github.com/example/app/pull/12" }, git: { url: null, merged: false, titled: true, branch: null, deliverable } });
+    const from = { id: "D1", version: 2, part: "pr" };
+    expect(historyLines([pull(3, null), pull(2, from), pull(1, { ...from, version: 1 })])[0]!.refs.map(({ seq, git }) => [seq, git?.deliverable])).toEqual([[3, from]]);
+  });
+
   test("detects restore conflicts from code or HTTP 409", () => {
     expect(isRestoreConflict(new ApiError("Changed", "conflict", "reread"))).toBe(true);
     expect(isRestoreConflict(new ApiError("HTTP 409", "http_error", "check", { status: 409 }))).toBe(true);
@@ -357,6 +384,7 @@ describe("change history formatting, Git labels, code diffs, and restore effects
     expect(said(undefined, pull(12, "merged"), pull(11, "merged"))[1]).toBe("PR 2件のマージ");
     expect(said(undefined, pull(12, "created"), pull(11, "merged")).slice(1), "each came to something else").toEqual(["PR #12の作成", "ほか PR #11"]);
     expect(said(undefined, commit("abc1234"), commit("def5678", "referenced"))[1]).toBe("コミット 2件の追加");
+    expect(said(undefined, pull(12, "referenced"), pull(12, "created"))[1], "named again after it was made").toBe("PR #12の作成");
     expect(said("T1", pull(12, "created"), pull(11, "merged")), "named by one, it tells of that one").toEqual(["PR #12", "PRの作成", "ほか PR #11"]);
     expect(said("T1", commit("abc1234"))).toEqual(["コミット abc1234", "コミットの追加", "2ファイル"]);
   });
@@ -371,7 +399,7 @@ describe("change history formatting, Git labels, code diffs, and restore effects
     // Model and effort read as values, unset settings are left out, any other setting keeps its name.
     const order = JSON.stringify({ prefix: [{ agent: "codex", values: { model: "review", effort: "high", fast: null, tier: "a" } }, "stop"] });
     expect(resolveDiffValue({ label: "modelOrder", before: null, after: order }, "after", t, "ja"))
-      .toBe("1. codex · review · high · tier=a\nほかの AI は使わない");
+      .toBe("1. codex · review · high · tier=a\nどれも使えないときは、止めて知らせる");
   });
 
   test("builds multi-file unified patches while preserving newlines and classifies restore effects", () => {
@@ -453,11 +481,12 @@ test("a tab's address holds the change open in it, which goes on to the next tas
   const change = { kind: "app-changes", seq: 41 } as const, inGroup = { kind: "app-group", group: 2, seq: 41 } as const;
   expect(reread(kinds["app-changes"].address("T1", change).view)).toEqual(change);
   expect(reread(kinds["app-group"].address("T1", inGroup).view)).toEqual(inGroup);
-  expect(kinds["app-changes"].carries!(change, null)).toEqual({ seq: 41 });
-  expect(kinds["app-changes"].carries!(change, "P1")).toEqual({ seq: undefined });
+  expect(kinds["app-changes"].carries!(change), "the task's until one is chosen").toEqual({ seq: undefined });
+  chooseBesideScope("changes", "all");
+  expect(kinds["app-changes"].carries!(change)).toEqual({ seq: 41 });
   for (const scope of ["task", "project"] as const) {
     chooseBesideScope("changes", scope);
-    expect(kinds["app-changes"].carries!(change, null)).toEqual({ seq: undefined });
+    expect(kinds["app-changes"].carries!(change)).toEqual({ seq: undefined });
   }
-  chooseBesideScope("changes", undefined);
+  chosenScopes.remove();
 });

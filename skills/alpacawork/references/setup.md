@@ -103,7 +103,7 @@ Everything else in this file is yours to do. Give the user one of these only whe
 
 ## Uninstall
 
-- Uninstall only when the user has asked for it. Run `alpacawork uninstall --yes`, then `npm uninstall -g alpacawork`. The first command prints what it removes and what it keeps. The data folder is not removed, so tell the user where it is. Uninstall is refused while a Run is running, and from an agent that alpacawork itself started. The detailed rules for what is removed are in `alpacawork uninstall -h`.
+- Uninstall only when the user has asked for it. Run `alpacawork uninstall --yes`, then `npm uninstall -g alpacawork`. When the desktop app installed alpacawork (`~/.local/share/alpacawork/desktop-node` exists), or the user also wants the desktop app or its settings removed, follow ["Uninstall" in the guide](https://raw.githubusercontent.com/alpacakit/alpacawork/main/docs/manage.md) instead. `alpacawork uninstall` prints what it removes and what it keeps. The data folder is not removed, so tell the user where it is. Uninstall is refused while a Run is running, and from an agent that alpacawork itself started. The detailed rules for what is removed are in `alpacawork uninstall -h`.
 
 ## Update
 

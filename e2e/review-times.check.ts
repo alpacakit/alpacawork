@@ -2,7 +2,7 @@
  * A row in Awaiting review waits on the reader, so it says neither when its work is expected to report (the flag and
  * its time, "?", "over", or the time on a computer's strip) nor how long it has been in its state, whether its Run has
  * ended or still goes. It keeps only the work time that a working row says, at its right end, whether its Run has
- * ended or still goes. A task at work beside them keeps its expected report and work time before and after its
+ * ended or still goes, in the working colour only while it goes. A task at work beside them keeps its expected report and work time before and after its
  * estimate has passed; no row says how old its last output is. A row in Idle waits on others' work, so it says no
  * expected report either.
  */
@@ -31,7 +31,9 @@ async function says(page: Page, scene: Times, over: boolean) {
     const time = row(page, id).locator('[data-row-status]');
     await expect(time).toHaveAttribute('data-row-status', 'running');
     await expect(time).toHaveAccessibleName(/^Total agent working time: /);
-    await expect(time).toHaveClass(/\btext-working\b/);
+    // In the working colour only while its Run still goes.
+    if (id === scene.askedRunning) await expect(time).toHaveClass(/\btext-working\b/);
+    else await expect(time).not.toHaveClass(/\btext-working\b/);
   }
   await expect(row(page, scene.working).locator('[data-row-status]')).toHaveAttribute('data-row-status', 'running');
   // Even two hours after its last output, a running row keeps its time without an output-age note.

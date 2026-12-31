@@ -202,16 +202,31 @@ test("the overview accordion says which checks are unread, on the folds over the
     initialVisibleTurns={1} unread={id => id === "C1"} onSelectItem={() => {}} />));
   const bold = () => [...container.querySelectorAll("[data-turn-check-row]")].filter(row => row.querySelector(".font-semibold.text-ink")).map(row => row.getAttribute("data-turn-check-row"));
   const toggle = (key: string) => container.querySelector<HTMLButtonElement>(`[data-turn-accordion-toggle="${key}"]`)!;
-  expect(toggle("T2").querySelector(".bg-accent")).not.toBeNull();
+  expect(toggle("T2").querySelector(".bg-new")).not.toBeNull();
   fireEvent.click(toggle("T2"));
-  expect(toggle("T2").querySelector(".bg-accent")).toBeNull();
+  expect(toggle("T2").querySelector(".bg-new")).toBeNull();
   expect(bold()).toEqual(["C1"]);
   // The older turn holds C1's first failure, which is not the news.
   fireEvent.click(getByRole("button", { name: /turnView\.olderTurns\s*1$/ }));
-  expect(toggle("T1").querySelector(".bg-accent")).toBeNull();
+  expect(toggle("T1").querySelector(".bg-new")).toBeNull();
   fireEvent.click(toggle("T1"));
   expect(container.querySelectorAll('[data-turn-check-row="C1"]')).toHaveLength(2);
   expect(bold()).toEqual(["C1"]);
+});
+
+test("a check being checked shows its mark and is counted as such, and an NG looked at again is one of them whose row still says NG", () => {
+  const checking = (each: Item): Item => ({ ...each, checking: "R7" });
+  const list = checklist([
+    item("C1", "Waits", [added(t(10))]),
+    checking(item("C2", "Begun", [added(t(10))])),
+    checking(item("C3", "Failed, looked at again", [added(t(10)), sent("ng", t(20))])),
+  ]);
+  const { container, getByRole } = render(wrap(<ChecklistOf.Provider value={list}><WorkingTurnChecks turnKey={turnKey} turnNumber={3} from={t(0)} onSelectItem={() => {}} /></ChecklistOf.Provider>));
+  const rows = [...container.querySelectorAll<HTMLElement>("[data-turn-check-row]")];
+  expect(rows.map(row => [row.dataset.turnCheckRow, row.querySelector<HTMLElement>("[data-check-mark]")!.dataset.checkMark])).toEqual([["C3", "checking"], ["C2", "checking"], ["C1", "unchecked"]]);
+  expect(rows[0]!.textContent).toContain("turns.checklist.status.ng");
+  expect(rows[1]!.textContent).not.toContain("turns.checklist.status.ng");
+  getByRole("button", { name: /workingLabel 3.*checklist\.checking 2.*unchecked 1/ });
 });
 
 test("working checks toggle cleanly on both computer and phone without out-of-band preview rows", async () => {
