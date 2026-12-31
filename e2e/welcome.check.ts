@@ -197,6 +197,21 @@ test("the welcome's button starts the tutorial, whose exit can take the practice
   await expect(page.locator("[data-welcome-projects]")).toBeVisible();
   await learn.click();
   await expect(balloon).toBeVisible();
+  const another = new URL(page.url()).searchParams.get("project")!;
+  expect(another).not.toBe(practice);
+
+  // While its AI is still stopping that is said, and a tutorial started meanwhile waits for a project of its own.
+  let stopping = true;
+  await page.route("**/api/commands/run/list?*", route => stopping ? route.fulfill({ json: { runs: [{ id: "R1" }] } }) : route.continue());
+  await balloon.locator("[data-guide-close]").click();
+  await page.locator("[data-guide-clear]").click();
+  await expect(page.locator("[data-toast]").filter({ hasText: "Removing Sample Project" })).toBeVisible();
+  await learn.click();
+  stopping = false;
+  await expect(balloon).toBeVisible();
+  await expect.poll(() => new URL(page.url()).searchParams.get("project")).not.toBe(another);
+  expect(await lifecycle(page, runtime, another)).toBe("archived");
+  expect(await lifecycle(page, runtime, new URL(page.url()).searchParams.get("project")!)).toBe("active");
 });
 
 test("making a project of one's own takes an unused practice project away", async ({ page, runtime }) => {

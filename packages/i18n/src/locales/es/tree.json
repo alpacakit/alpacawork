@@ -124,6 +124,7 @@
     "clear": {
       "description": "También se quitarán las tareas de prueba. Puedes restaurarlo desde los ajustes. Cuando vuelvas a probar un tutorial, se creará uno nuevo.",
       "go": "Quitar",
+      "going": "Quitando Sample Project…",
       "gone": "Se quitó Sample Project",
       "keep": "Conservar",
       "pauseDescription": "Si lo conservas, puedes continuar el tutorial desde «Cómo usarlo». Si quitas Sample Project, la próxima vez empezará desde el principio.",

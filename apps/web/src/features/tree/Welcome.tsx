@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Sentences } from "@/components/ui/sentences";
+import { cn } from "@/lib/utils";
 import { askApartFromGuides, startGuide } from "@/features/guide/guide-state";
 import { reviewTab } from "@/features/guide/guide-definition";
 import { FIRST_GUIDE, firstRequest } from "@/features/guide/guides";
@@ -35,7 +36,7 @@ export function Welcome() {
   // It rises into place in three parts, each a little after the one above, every time it is put on the screen
   // (motion.css, animate-welcome).
   return <section data-welcome className="@container/welcome flex justify-center px-5 pb-6">
-    <div className="w-[min(100%,52rem)] pt-[clamp(24px,calc(40dvh-190px),160px)] text-ink @max-[40rem]/welcome:pt-[clamp(8px,calc(100dvh-836px),96px)]">
+    <div className={cn("w-[min(100%,52rem)] text-ink", narrow ? "pt-[clamp(8px,calc(100dvh-836px),96px)]" : "pt-[clamp(24px,calc(40dvh-190px),160px)]")}>
       <h2 className="m-0 animate-welcome text-center font-welcome text-display font-black"><Sentences words={t("welcome.title")} /></h2>
       <p className="mx-auto mt-3 mb-0 max-w-md animate-welcome text-center font-welcome text-md font-bold text-muted [animation-delay:calc(var(--motion-fast)/2)] motion-reduce:[animation-delay:0s]"><Sentences words={t("welcome.lead")} /></p>
       <div className="animate-welcome [animation-delay:var(--motion-fast)] motion-reduce:[animation-delay:0s]">
@@ -87,7 +88,7 @@ function WorkPicture() {
     { name: "split", picture: <SplitPicture />, words: t("welcome.picture.split") },
     { name: "listed", picture: <ListedPicture />, words: t("welcome.picture.listed", { section: reviewTab(t) }) },
   ];
-  return <ol data-welcome-picture className="m-0 mt-8 flex list-none items-start justify-center gap-2 p-0 @max-[40rem]/welcome:mt-4 @max-[40rem]/welcome:flex-col @max-[40rem]/welcome:items-stretch @max-[40rem]/welcome:gap-1">
+  return <ol data-welcome-picture className="mx-auto mt-8 mb-0 flex list-none items-start justify-center gap-2 p-0 @max-[40rem]/welcome:mt-4 @max-[40rem]/welcome:w-fit @max-[40rem]/welcome:flex-col @max-[40rem]/welcome:items-stretch @max-[40rem]/welcome:gap-1">
     {parts.map((part, at) => <li key={part.name} data-welcome-picture-part={part.name} className="contents">
       {/* The arrow centres on the pictures beside it: a box as high as they are, in a wide column. */}
       {at > 0 && <span className={`flex ${PICTURE_HEIGHT} flex-none items-center @max-[40rem]/welcome:h-auto @max-[40rem]/welcome:ml-[3.25rem]`}><Icon name="arrowRight" aria-hidden="true" className="size-4 text-soft @max-[40rem]/welcome:rotate-90" /></span>}

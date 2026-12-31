@@ -124,6 +124,7 @@
     "clear": {
       "description": "As tarefas de teste também serão removidas. Você pode restaurá-lo nas configurações. Quando testar um tutorial de novo, outro será criado.",
       "go": "Remover",
+      "going": "Removendo o Sample Project…",
       "gone": "O Sample Project foi removido",
       "keep": "Manter",
       "pauseDescription": "Se mantiver, você pode continuar o tutorial em “Como usar”. Se remover o Sample Project, a próxima vez começa do início.",

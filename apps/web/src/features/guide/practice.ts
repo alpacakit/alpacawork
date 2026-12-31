@@ -22,6 +22,11 @@ function showPractice(): boolean {
   return !!there;
 }
 
+/** The practice project on its way out (clear-practice.ts): until it is gone it is not gone back to. */
+let leaving: Promise<void> | null = null;
+export const isLeaving = () => leaving !== null;
+export const leaves = (gone: Promise<void>) => { leaving = gone.finally(() => { leaving = null; }); };
+
 /** The practice project being made, for every press until it is there. */
 let making: Promise<string> | null = null;
 /**
@@ -29,6 +34,7 @@ let making: Promise<string> | null = null;
  * could not be done.
  */
 export function inPractice(then?: () => void) {
+  if (leaving) { void leaving.then(() => inPractice(then)); return; }
   if (showPractice()) { then?.(); return; }
   const failed = (error: unknown) => { making = null; notify.failure(error, { about: "practice project", id: "practice-project" }); };
   (making ??= make()).then(id => navigateWhen(() => currentProjects().some(each => each.id === id), () => { making = null; show(id); then?.(); }), failed);

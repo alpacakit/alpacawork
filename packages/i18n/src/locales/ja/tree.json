@@ -124,6 +124,7 @@
     "clear": {
       "description": "試しに作ったタスクも一緒に消えます。設定から元に戻せます。「使い方」をまた試すときは、自動で用意します。",
       "go": "消す",
+      "going": "Sample Project を消しています…",
       "gone": "Sample Project を消しました",
       "keep": "残す",
       "pauseDescription": "残しておくと、「使い方」からいつでも再開できます。Sample Project を消すと、次は最初からになります。",

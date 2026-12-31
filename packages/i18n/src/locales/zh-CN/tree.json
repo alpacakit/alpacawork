@@ -124,6 +124,7 @@
     "clear": {
       "description": "试做的任务也会一并移除。可以在设置中恢复。下次再试教程时，会自动准备新的。",
       "go": "移除",
+      "going": "正在移除 Sample Project…",
       "gone": "已移除 Sample Project",
       "keep": "保留",
       "pauseDescription": "保留的话，可以从“使用方法”继续。移除 Sample Project 后，下次将从头开始。",
