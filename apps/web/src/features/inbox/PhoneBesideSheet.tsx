@@ -7,14 +7,14 @@ import { useViewStore } from "@/state/view-store";
 import { BesidePane } from "./BesidePane";
 import { besideTab } from "./beside-tab";
 import { PanelBody, PhoneDockedTabSheet, useTitledTab } from "./PhoneItemPanels";
-import { activatePhoneTab, closePhoneTab, usePhoneTabReading, usePhoneTabs } from "./phone-tabs";
+import { closePhoneTab, pressPhoneTab, usePhoneTabReading, usePhoneTabs } from "./phone-tabs";
 import { useOpenTaskCore } from "./side-shared";
 import type { FaceDeskKind, InboxTab } from "./tab-kinds";
 import { PresentedItemTab, usePresentedTab, useTabPresentation } from "./TaskTabs";
 
 /** A phone's sheet over a face: what belongs to no task (`besideTab`), as a computer opens it beside the face's own tab. */
 export function PhoneBesideSheet({ face }: { face: FaceDeskKind }) {
-  const { t } = useTranslation(["ui", "changes"]);
+  const { t } = useTranslation("ui");
   const address = useViewStore(state => state.beside);
   const kept = usePhoneTabs(state => state.tasks[face]);
   const active = useMemo(() => besideTab(address), [address]);
@@ -29,10 +29,9 @@ export function PhoneBesideSheet({ face }: { face: FaceDeskKind }) {
     tabs={kept?.tabs ?? (active ? [active] : [])}
     activeTab={active}
     tabListLabel={t("inbox.tabs.label")}
-    dismissLabel={face === "changes" ? t("changes:tabs.backToTimeline") : undefined}
     renderTitle={(id, tab) => <SheetTitle id={id} tab={titled ?? tab} describe={describe} />}
     onDismiss={closeBeside}
-    onSelect={tab => activatePhoneTab(face, tab.id)}
+    onSelect={tab => pressPhoneTab(face, tab, tab.id === active?.id)}
     onClose={tab => closePhoneTab(face, tab.id)}
     renderTab={(tab, { active, tabProps, onPick, onClose }) => <PresentedItemTab
       key={tab.id} refOfTab={tab} describe={describe}

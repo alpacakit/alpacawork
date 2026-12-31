@@ -654,8 +654,7 @@
         "showInHistory": "Ver este turno no histórico"
       },
       "taskOnly": "Só esta tarefa",
-      "taskOnlyBadge": "Só para esta tarefa",
-      "back": "Todas as verificações"
+      "taskOnlyBadge": "Só para esta tarefa"
     },
     "close": "Fechar",
     "columns": {

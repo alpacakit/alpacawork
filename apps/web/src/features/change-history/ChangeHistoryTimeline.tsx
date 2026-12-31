@@ -2,11 +2,12 @@ import { useComposedRefs } from "radix-ui/internal";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { BlockedButton } from "@/components/ui/blocked-button";
-import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
-import { DetailBar, PaneBar } from "@/components/ui/detail-bar";
+import { Button } from "@/components/ui/button";
 import { GearButton } from "@/components/ui/gear-button";
 import { HeadAction } from "@/components/ui/head-action";
+import { HeadLined } from "@/components/ui/head-line";
 import { Icon } from "@/components/ui/icon";
+import { PaneBar } from "@/components/ui/pane-bar";
 import { SearchInput } from "@/components/ui/search-input";
 import { useProjects } from "@/data/queries";
 import { useSendDisabled } from "@/data/send-wait";
@@ -20,6 +21,7 @@ import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import { screenLink } from "@/state/screen-settings";
 import { useNarrow, useViewStore } from "@/state/view-store";
+import { closeChange } from "./open";
 import { ChangeGroupSettings } from "./ChangeGroupSettings";
 import { ChangeDayFilter, ChangeViewFilter } from "./ChangeFilters";
 import { ChangeHistoryList } from "./ChangeHistoryList";
@@ -102,7 +104,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
       list: { project: asked.project ?? undefined, taskProject: asked.taskProject, taskTree, group: asked.group, kind: asked.kind, target: asked.target },
       through,
     })}>{t("list.readAll")}</BlockedButton>;
-  const wholeHistory = beside && !beside.whole && <HeadAction><GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChanges(changeHistoryPlace({ group: place.group, kind: place.kind, seq: place.seq }))} /></HeadAction>;
+  const wholeHistory = beside && !beside.whole && <GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChanges(changeHistoryPlace({ group: place.group, kind: place.kind, seq: place.seq }))} />;
   const ofProject = !!asked.taskProject;
   const isFiltered = Boolean(asked.q || asked.kind || asked.target || asked.day);
   const narrowed = isFiltered || !!taskTree || ofProject;
@@ -148,8 +150,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
       label={t("filters.searchLabel")} placeholder={t("filters.searchPlaceholder")} className="w-52 min-w-0 flex-auto" />
     {readAllButton}
   </div>;
-  const back = () => navigate(() => update({ seq: undefined }), { write: { closes: "chSeq" } });
-  useDetailEscape(current && !place.settings && place.seq !== undefined, back);
+  useDetailEscape(current && !place.settings && place.seq !== undefined, () => closeChange(update));
   // One step back still leads to the list, however many were read on from it.
   const step = (seq: number) => navigate(() => update({ seq }), { write: "over" });
   /** The address of the opened change alone, without what stands around it here. */
@@ -163,17 +164,8 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
         }), { write: { closes: "chSettings" } })} />}
       {/* Filters. The bar and the list share one centred column and scrollbar gutter, so their edges line up. A field's
           frame stands where a row's ground does: --hang outside the words' line. */}
-      <PaneBar>
-        <div className={cn("mx-auto flex flex-col gap-2", (place.seq ? DETAIL_WIDTH : LIST_WIDTH).band)}>
-          {place.seq ? <DetailBar back={t("title")} onBack={back}>
-            <div className={cn("flex flex-none items-center", HEAD_MARK_GAP)}>
-              <ChangeSteps dayGroups={dayGroups} narrowed={narrowed} group={asked.group} seq={place.seq} onStep={step} />
-              <Button type="button" variant="quiet" size="icon" data-change-copy-link aria-label={t("reader:files.copyLink")} title={t("reader:files.copyLink")} onClick={copyLink}>
-                <Icon name="copy" className="size-4" />
-              </Button>
-              {wholeHistory}
-            </div>
-          </DetailBar> : <>
+      {!place.seq && <PaneBar>
+        <div className={cn("mx-auto flex flex-col gap-2", LIST_WIDTH.band)}>
           {/* Active item scope banner when navigated from Check / Automation / Project Policy */}
           {place.target && scopedTargetLabel && (
             <div
@@ -201,15 +193,21 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
               <div className="flex min-h-(--control) min-w-0 flex-wrap items-center gap-2">
                 {beside.choice}{viewFilter}{!task && dayFilter}
               </div>
-              <span className="ms-auto flex flex-none items-center empty:hidden">{wholeHistory}</span>
+              {wholeHistory && <span className="ms-auto flex flex-none items-center empty:hidden"><HeadAction>{wholeHistory}</HeadAction></span>}
             </div>
             {finding}
           </> : <div className="flex flex-wrap items-center gap-2">{narrow ? <>{finding}{narrowing}</> : <>{narrowing}{finding}</>}</div>}
-          </>}
         </div>
-      </PaneBar>
+      </PaneBar>}
 
-      {/* Scrollable timeline list */}
+      {/* Scrollable timeline list, or the opened change */}
+      <HeadLined column={DETAIL_WIDTH.column} marks={place.seq && <>
+        <ChangeSteps dayGroups={dayGroups} narrowed={narrowed} group={asked.group} seq={place.seq} onStep={step} />
+        <Button type="button" variant="quiet" size="icon" data-change-copy-link aria-label={t("reader:files.copyLink")} title={t("reader:files.copyLink")} onClick={copyLink}>
+          <Icon name="copy" className="size-4" />
+        </Button>
+        {wholeHistory}
+      </>}>
       <div
         ref={timelineRef}
         data-change-timeline-scroll
@@ -236,6 +234,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
             : taskTree ? { title: t("empty.task") } : ofProject ? { title: t("empty.project") } : { title: t("empty.title"), description: t("empty.body") }}
         />
       </div>
+      </HeadLined>
     </>
   );
 }

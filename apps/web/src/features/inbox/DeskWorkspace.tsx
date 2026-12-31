@@ -13,7 +13,7 @@ import { DeskColumn } from "./DeskColumn";
 import { TuckedTabs } from "./TuckedTabs";
 import { useDeskTabControls } from "./DeskTabControls";
 import { drawnDesk, emptyTabs, shownAt, tabsAt, visibleSlots, columnOf, slots, type DeskArrangement, type Entry, type TaskTabs } from "./desk-layout";
-import { activateDeskTab, closeDeskTab, deskModel, restoreDeskMaximize, toggleDeskMaximize, useAddressedDeskTab } from "./desk-tabs";
+import { closeDeskTab, deskModel, pressDeskTab, restoreDeskMaximize, toggleDeskMaximize, useAddressedDeskTab } from "./desk-tabs";
 import { isFaceDesk, isFixedKind, type Column, type Slot } from "./tab-kinds";
 import { usePageFlag } from "./inbox-page";
 import { inboxTip } from "./ui/tooltip";
@@ -271,7 +271,7 @@ const DeskSlot = memo(function DeskSlot({
 }) {
   const { t } = useTranslation("ui");
   const stableEntries = useShallow((next: Entry[]) => next)(entries);
-  const activate = useCallback((entry: Entry) => activateDeskTab(desk, entry), [desk]);
+  const activate = useCallback((entry: Entry) => pressDeskTab(desk, entry, entry.id === active.id), [desk, active.id]);
   const close = useCallback((entry: Entry) => closeDeskTab(desk, entry), [desk]);
   const bar = useRef<HTMLDivElement>(null);
   const tucked = useDeskTabFit(bar, desk);

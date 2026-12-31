@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { deliverablePartPath, type TaskChecklistTimeline, type TaskChecklistView } from "@alpacawork/contract";
-import { Button } from "@/components/ui/button";
+import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { Words } from "@/components/ui/words";
 import { Icon } from "@/components/ui/icon";
 import { NewsList } from "@/components/ui/news-list";
@@ -67,6 +67,14 @@ function StatusRow({ look, result }: { look: CheckLook; result?: { words: string
   );
 }
 
+/** The head's bar: the same height whether the check is read, waited for or failed, so its gear stands still. */
+export function CheckHead({ showTitle, children }: { showTitle: boolean; children: ReactNode }) {
+  return <header ref={panelBar} data-check-header="" data-panel-bar="" className={cn("flex-none border-b border-line bg-surface px-pane", showTitle ? "py-2" : "py-1.5")}>
+    {/* The history button stays beside the title and the title wraps. On a phone the title takes its width first. */}
+    <div className={cn("flex items-center gap-x-2 gap-y-1 narrow:flex-wrap", showTitle && "min-h-9")}>{children}</div>
+  </header>;
+}
+
 /**
  * Center-tab check detail stage:
  * - Owns check-level chrome: status, verdict history rail/drawer, OK/NG verdict note, pass criteria,
@@ -80,12 +88,15 @@ export function CheckStage({
   projectId,
   presentation = "pane",
   showTitle = presentation !== "panel",
+  gear,
 }: {
   target: ChecklistViewerTarget & { item: string };
   checklist: CheckStageChecklist;
   projectId?: string;
   presentation?: "pane" | "panel";
   showTitle?: boolean;
+  /** On to the checks to reuse, at the head's end. */
+  gear?: ReactNode;
 }) {
   const { t, i18n } = useTranslation("reader");
   const narrow = useNarrow();
@@ -159,8 +170,9 @@ export function CheckStage({
 
   if (failure) {
     return (
-      <div className="flex min-h-0 flex-1 flex-col bg-surface p-4">
-        <ReadFailure error={failure.error} what={failure.what} retry={failure.retry} size="region" />
+      <div className="flex min-h-0 flex-1 flex-col bg-surface">
+        {gear && <CheckHead showTitle={showTitle}><span className="ms-auto flex">{gear}</span></CheckHead>}
+        <div className="p-4"><ReadFailure error={failure.error} what={failure.what} retry={failure.retry} size="region" /></div>
       </div>
     );
   }
@@ -180,7 +192,7 @@ export function CheckStage({
   const inPanel = presentation === "panel";
   const useHistoryRail = !narrow && !inPanel && fitsRail;
   const wide = !!activeSubject;
-  const showHeader = !!historyRead.data && (showTitle || hasHistory);
+  const showHeader = !!gear || !!historyRead.data && (showTitle || hasHistory);
   const displayStatus = isPastVerdict ? shownStatus ?? status : status;
   /** Said above its last result, which stands until the new one comes. A past result says nothing of now. */
   const checkingNow = !isPastVerdict && lookOf(status, checking) === "checking";
@@ -188,40 +200,32 @@ export function CheckStage({
   return (
     <div ref={stage} data-check-stage={`${target.task}/${target.item}`} className="flex min-h-0 flex-1 flex-col bg-surface text-ink">
       {/* Header stays full pane width (reading-column.ts) so the history toggle never shifts horizontally.
-          When the surrounding sheet already shows this check's title, omit the header unless history is available. */}
+          When the surrounding sheet already shows this check's title, omit the header unless it has marks to hold. */}
       {showHeader && (
-        <header
-          ref={panelBar}
-          data-check-header=""
-          data-panel-bar=""
-          className={cn(
-            "flex-none border-b border-line bg-surface px-pane",
-            showTitle ? "py-2" : "py-1.5",
+        <CheckHead showTitle={showTitle}>
+          {showTitle && historyRead.data && (
+            <h2 className="m-0 min-w-0 text-base font-semibold text-ink text-balance wrap-anywhere narrow:text-sm">
+              {title}
+            </h2>
           )}
-        >
-          {/* The history button stays beside the title and the title wraps. On a phone the title takes its width first. */}
-          <div className={cn("flex items-center gap-x-2 gap-y-1 narrow:flex-wrap", showTitle && "min-h-9")}>
-            {showTitle && (
-              <h2 className="m-0 min-w-0 text-base font-semibold text-ink text-balance wrap-anywhere narrow:text-sm">
-                {title}
-              </h2>
-            )}
 
+          {(hasHistory || gear) && <span className={cn("ms-auto flex shrink-0 items-center", HEAD_MARK_GAP)}>
             {hasHistory && (
               <Button
                 variant="quiet"
                 data-check-history-toggle=""
                 aria-expanded={historyOpen}
                 onClick={() => setHistoryOpen(prev => !prev)}
-                className={cn("touch-target-y ms-auto shrink-0", OPEN_TINT)}
+                className={cn("touch-target-y", OPEN_TINT)}
               >
                 <Icon name="history" className="size-3.5" />
                 {t("entries.history")}
                 <Words className="tabular-nums text-muted">{verdicts.length}</Words>
               </Button>
             )}
-          </div>
-        </header>
+            {gear}
+          </span>}
+        </CheckHead>
       )}
 
       {/* A narrow stage keeps history and detail in the same scrollport. */}

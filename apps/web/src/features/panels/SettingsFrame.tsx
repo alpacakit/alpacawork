@@ -1,8 +1,7 @@
-import { createContext, useContext, useLayoutEffect, useRef, useState, useSyncExternalStore, type ComponentProps, type ReactNode, type RefObject } from "react";
+import { createContext, useContext, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
-import { BackButton } from "@/components/ui/back-button";
 import { SheetScrollRoom } from "@/components/ui/bottom-sheet";
 import { OpenedPlace, useOpeningState } from "@/components/ui/opened-place";
 import { HEAD_ROW } from "@/components/ui/reading";
@@ -17,8 +16,8 @@ import { focusOpeningForm, useOpeningFocus } from "@/lib/opening-focus";
 import { ScrollEdgeBox } from "@/lib/scroll-edge";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
-import { PROJECT_TABS, SETTINGS_TABS, SETTINGS_TITLE, settingsAddress, settingsAt, useDialogStore, type DraftTab, type SettingsOpening, type SettingsSurface } from "@/state/dialog-store";
-import { backInSettings, settingsBehind, subscribeStep } from "@/state/history-step";
+import { PROJECT_TABS, SETTINGS_TABS, SETTINGS_TITLE, settingsAddress, useDialogStore, type DraftTab, type SettingsOpening, type SettingsSurface } from "@/state/dialog-store";
+import { backInSettings, settingsBehind } from "@/state/history-step";
 import { useNarrow } from "@/state/view-store";
 import { SettingsExamples } from "./SettingsExamples";
 import { useSettingsGuidance } from "./settings-guidance";
@@ -112,31 +111,26 @@ function useFace(root: RefObject<HTMLElement | null>, front: boolean, sheet: boo
 }
 
 /**
- * The face's head: the way back and `children`, the tabs. A phone's sheet, which has no tab of the desk to say so, also
- * has its name and its close there, in the row that moves it.
+ * The face's head: `children`, the tabs. A phone's sheet, which has no tab of the desk to say so, also has its name and
+ * its close there, in the row that moves it.
  * It stands over the place the pages are kept in, so it is the opened page's from the press on, and its close and tabs work
  * while the page before is still on screen under it.
  */
 export function SettingsBar({ children }: { children?: ReactNode }) {
   const { t } = useTranslation();
   const close = useDialogStore(state => state.closeSettings);
-  const behind = settingsAt(useSyncExternalStore(subscribeStep, settingsBehind));
   const { label, head } = useContext(Surface);
   const left = useOpeningState() === "left";
   const sheet = useSheetControl();
-  const backButton = behind && <BackButton data-dialog-back onClick={backInSettings}
-    label={behind.kind === "settings" ? t("panels:settings.title") : t("dialog.back")} />;
   if (!head || left) return null;
   if (sheet) return createPortal(<header className="flex-none border-b border-line">
-    <div {...sheet.grip} className={cn("flex min-w-0 items-center pe-2", behind ? "ps-3" : "ps-5", HEAD_ROW)}>
-      {backButton}
+    <div {...sheet.grip} className={cn("flex min-w-0 items-center ps-5 pe-2", HEAD_ROW)}>
       <h1 dir="auto" className="m-0 min-w-0 flex-1 cap-truncate text-md font-semibold text-ink">{label}</h1>
       <FrameButton icon="close" label={t("translation:dialog.close")} onPress={() => close()} />
     </div>
     {children && <div className="flex px-3">{children}</div>}
   </header>, head);
-  return (behind || children) && createPortal(<header className="flex min-w-0 flex-none items-center gap-2 border-b border-line px-3">
-    {backButton}
+  return children && createPortal(<header className="flex min-w-0 flex-none items-center gap-2 border-b border-line px-3">
     {children}
   </header>, head);
 }

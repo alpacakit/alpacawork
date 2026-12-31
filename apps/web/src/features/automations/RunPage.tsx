@@ -3,6 +3,7 @@ import { totalTokenCounters } from "@alpacawork/contract";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody, DisclosureRow } from "@/components/ui/disclosure";
+import { HeadLine } from "@/components/ui/head-line";
 import { Icon } from "@/components/ui/icon";
 import { LIST_GROUND, LIST_ROW, ROW_COVER } from "@/components/ui/list-row";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -55,12 +56,22 @@ function Folded({ name, note, open, onOpen, children, ...marks }: { name: string
   </section>;
 }
 
-/** What stands over one run: when it ran and what came of it, then its title. The bar over it says which run it is. */
-function PageHead({ automation, title, children }: { automation: Automation; title: string; children: ReactNode }) {
-  return <div data-head-title data-run-page-head className={cn("mb-4 border-b border-line pt-3 pb-3", COLUMN.title)}>
-    <p className="m-0 mb-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted tabular-nums">{children}</p>
-    <ReaderTitle id={automation.id} title={title} />
-  </div>;
+type PageProps = { automation: Automation; number: number; show: (view: AutomationView) => void; /** Whether it says its own number. */ numbered: boolean; onResults: () => void };
+
+/** The line over one run: whose it is, which leads to all its results, and which run, then what is known of it. */
+function RunLine({ automation, number, numbered, onResults, children }: PageProps & { children?: ReactNode }) {
+  const { t } = useTranslation("automations");
+  return <HeadLine className="pt-3 pb-1.5"><p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted tabular-nums">
+    {/* A long name is cut before anything after it goes to the next line. */}
+    <Button variant="ref" data-run-automation className="min-w-0 max-w-max flex-[1_1_--spacing(16)]" title={automation.name} onClick={onResults}><span dir="auto" className="block truncate">{automation.name}</span></Button>
+    {numbered && <span data-run-number className="font-semibold text-ink">{t("runs.number", { number })}</span>}
+    {children}
+  </p></HeadLine>;
+}
+
+/** In place of a run that cannot be shown: its line, so there is still a way to all the results, over what to say. */
+function NoRun({ children, ...props }: PageProps & { children: ReactNode }) {
+  return <div className={COLUMN.body}><RunLine {...props} />{children}</div>;
 }
 
 /** "12/27 (Sun)" */
@@ -239,13 +250,12 @@ function RunTimes({ runs, open, onOpen }: { runs: Result["runs"]; open: number; 
 
 const WAITING = <div className={COLUMN.body}><RegionSkeleton shape="text" /></div>;
 
-type PageProps = { automation: Automation; number: number; show: (view: AutomationView) => void };
-
 /**
  * One run whole, on one page: what came of it and what it waits for, what it changed and made, and its report. How it
  * went, and the runs that came to the same, are folded under them. `row`: the row the run stands in.
  */
-function RunPage({ automation, row, number, show }: PageProps & { row: Result }) {
+function RunPage({ row, ...props }: PageProps & { row: Result }) {
+  const { automation, number, show } = props;
   const { t } = useTranslation("automations");
   const day = useDayWords(), stop = useRunStop();
   const read = useRunDetail(automation.id, number), detail = read.data;
@@ -258,7 +268,7 @@ function RunPage({ automation, row, number, show }: PageProps & { row: Result })
   useEffect(() => at === undefined ? undefined : noteOpenedRun(automation.id, number, at), [automation.id, number, at]);
   const own: Result = { ...row, run: run ?? row.run, ...!(newest && row.runs.length === 1) && { received: null }, ...!newest && { followed: [], reported: null, usualMs: null } };
   const look = useResultLook(own);
-  if (!run) return read.error ? <div className={COLUMN.body}><ReadFailure size="pane" what={t("runs.detailFailed")} error={read.error} retry={() => read.refetch()} /></div> : WAITING;
+  if (!run) return read.error ? <NoRun {...props}><ReadFailure size="pane" what={t("runs.detailFailed")} error={read.error} retry={() => read.refetch()} /></NoRun> : WAITING;
   // With nothing else to read, how it went is what there is.
   const title = resultTitle(t, own), bare = !!detail && detail.received === undefined && !detail.report && !detail.tasks.length, { triggerTask, tasks } = run;
   const report = detail?.report && <section data-run-report=""><SectionHead first={!tasks.length} className="mb-3">{t("runs.ownReport")}</SectionHead><div className="text-base"><RunReport text={detail.report} onFollow={followTask} /></div></section>;
@@ -271,15 +281,18 @@ function RunPage({ automation, row, number, show }: PageProps & { row: Result })
     </Folded>
   </>;
   return <div data-run-page={number}>
-    <PageHead automation={automation} title={title}>
-      <time dateTime={run.at}>{day(Date.parse(run.at))} {formatClock(run.at)}</time>
-      <span data-automation-trial={run.kind === "trial" || undefined}>{t(run.kind === "trial" ? "runs.trialRun" : run.event.manual ? "runs.manual" : `filter.trigger.${run.event.kind}`)}</span>
-      {triggerTask && <Button variant="ref" data-run-from onClick={() => followTask(triggerTask)}>{t("runs.from", { task: triggerTask })}</Button>}
-      <StateWords result={own} />
-      {run.folded && <span>{t(run.event.kind === "signal" && !run.event.manual ? "runs.received" : "list.runs", { count: run.folded + 1 })}</span>}
-      {run.phase && run.phase !== "stopping" && <Button variant="outline" size="small" data-automation-run-stop disabled={stop.isPending}
-        onClick={() => stop.mutate({ automation: automation.id, run })}>{t("runs.stop")}</Button>}
-    </PageHead>
+    <div data-head-title data-run-page-head className={cn("mb-4 border-b border-line pb-3", COLUMN.title)}>
+      <RunLine {...props}>
+        <time dateTime={run.at}>{day(Date.parse(run.at))} {formatClock(run.at)}</time>
+        <span data-automation-trial={run.kind === "trial" || undefined}>{t(run.kind === "trial" ? "runs.trialRun" : run.event.manual ? "runs.manual" : `filter.trigger.${run.event.kind}`)}</span>
+        {triggerTask && <Button variant="ref" data-run-from onClick={() => followTask(triggerTask)}>{t("runs.from", { task: triggerTask })}</Button>}
+        <StateWords result={own} />
+        {run.folded && <span>{t(run.event.kind === "signal" && !run.event.manual ? "runs.received" : "list.runs", { count: run.folded + 1 })}</span>}
+        {run.phase && run.phase !== "stopping" && <Button variant="outline" size="small" data-automation-run-stop disabled={stop.isPending}
+          onClick={() => stop.mutate({ automation: automation.id, run })}>{t("runs.stop")}</Button>}
+      </RunLine>
+      <ReaderTitle id={automation.id} title={title} />
+    </div>
     <div className={COLUMN.body}>
       <RunNote automation={automation} run={run} onSettings={() => show({ pane: "about" })} />
       <TurnBand tasks={tasks} />
@@ -290,13 +303,14 @@ function RunPage({ automation, row, number, show }: PageProps & { row: Result })
 }
 
 /** The page of one run, over the results. */
-export function RunPages({ automation, number, show }: PageProps) {
+export function RunPages(props: PageProps) {
+  const { automation, number } = props;
   const { t } = useTranslation("automations");
   const { data: row, error, refetch } = useRunRow(automation.id, number);
-  if (row) return <RunPage key={number} automation={automation} row={row} number={number} show={show} />;
+  if (row) return <RunPage key={number} {...props} row={row} />;
   if (row === undefined && !error) return WAITING;
-  return <div className={COLUMN.body}>
+  return <NoRun {...props}>
     {error ? <ReadFailure size="pane" what={t("runs.detailFailed")} error={error} retry={() => refetch()} />
       : <Message data-run-missing tone="empty" size="region" title={t("runTab.runMissing")} />}
-  </div>;
+  </NoRun>;
 }

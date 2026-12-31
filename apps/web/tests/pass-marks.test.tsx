@@ -148,7 +148,7 @@ test.each(["failed", "skipped", "stopped"] as const)("a run that was %s says the
     const one = run(7, { state });
     seedResults(data, { automation: "A2" }, [result(one)], "A2");
     seedRunWhole(data, runWhole(one));
-    render(<TestWorkspace data={data}><RunPages number={7} show={() => {}}
+    render(<TestWorkspace data={data}><RunPages number={7} show={() => {}} numbered={false} onResults={() => {}}
       automation={automation({ latest: version({ facts: { ...version().facts, when: when([{ before }]) } }) })} /></TestWorkspace>);
     expect(document.querySelector('[data-run-page="7"]')).not.toBeNull();
   };
