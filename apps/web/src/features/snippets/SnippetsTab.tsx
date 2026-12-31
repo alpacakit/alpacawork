@@ -4,6 +4,7 @@ import { createPortal } from 'react-dom';
 import { create } from 'zustand';
 import { SNIPPET_LIMITS, SNIPPET_MARK, searchSnippets, snippetKeySchema, snippetLine, snippetSchema, withoutMark, type Snippet } from '@alpacawork/contract';
 import { AiAddedMark, AiAddedNote } from '@/components/ui/ai-added-mark';
+import { Words } from '@/components/ui/words';
 import { useOpeningState } from '@/components/ui/opened-place';
 import { BackButton } from '@/components/ui/back-button';
 import { Button } from '@/components/ui/button';
@@ -180,7 +181,7 @@ function SnippetPage({ draft, list, actions }: { draft: Draft; list: Snippet[]; 
       <Field label={t('settings.snippets.category')} htmlFor="snippet-category" optional>
         {categories.length > 0 && <div className="flex flex-wrap gap-1.5" role="group" aria-label={t('settings.snippets.category')}>
           {categories.map(name => <Button key={name} type="button" variant="outline" size="small" dir="auto" aria-pressed={category === name}
-            onClick={() => change({ category: category === name ? '' : name })} className="max-w-full min-w-0"><span className="block truncate">{name}</span></Button>)}
+            onClick={() => change({ category: category === name ? '' : name })} className="max-w-full min-w-0"><Words cut>{name}</Words></Button>)}
         </div>}
         <Input id="snippet-category" className="max-w-72 narrow:max-w-none" maxLength={SNIPPET_LIMITS.category} placeholder={categories.length ? t('settings.snippets.categoryPlaceholder') : undefined}
           value={now.category} onChange={event => change({ category: event.target.value })} />

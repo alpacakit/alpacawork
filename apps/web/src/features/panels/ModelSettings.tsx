@@ -33,6 +33,7 @@ import {
 } from '@/data/queries';
 import { intentKey, useCheckShownHere, useWriteIntent } from '@/data/write-intent';
 import { Button } from '@/components/ui/button';
+import { Words } from '@/components/ui/words';
 import { useOpeningState } from '@/components/ui/opened-place';
 import { DisclosureBody, DisclosureChevron, TreeDisclosureChevron } from '@/components/ui/disclosure';
 import { Icon } from '@/components/ui/icon';
@@ -966,7 +967,7 @@ export function ModelSettings({ project, actions, focus, request }: {
         </div>
         <section aria-labelledby={worksHeading} className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-type-close">
-            <h2 id={worksHeading} className={cn('m-0 min-w-0 flex-1 [word-break:auto-phrase]', SETTING_HEADING)}>{t('models.works')}</h2>
+            <h2 id={worksHeading} className={cn('m-0 min-w-0 flex-1 [word-break:auto-phrase]', SETTING_HEADING)}><Words className="block">{t('models.works')}</Words></h2>
             <SearchInput value={filter} onSearch={setFilter} label={t('models.filter')}
               className="@max-xl/model-table:order-last @max-xl/model-table:w-full @xl/model-table:w-56" />
             <div className="flex items-center gap-2">

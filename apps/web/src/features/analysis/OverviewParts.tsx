@@ -211,7 +211,7 @@ export function BarList({ items }: { items: { key: string; label: ReactNode; val
 
 /** What leaves this tab for another one, or for another screen: a button that names where it goes. */
 export const LinkButton = ({ onClick, children }: { onClick: () => void; children: ReactNode }) =>
-  <Button type="button" variant="outline" size="small" onClick={onClick} className="mt-2 max-w-full py-1.5 text-start whitespace-normal">{children}</Button>;
+  <Button type="button" variant="outline" size="small" onClick={onClick} className="mt-2 max-w-full text-start whitespace-normal">{children}</Button>;
 
 export function SectionSkeleton({ shape = "analysisSection" }: { shape?: "analysisSection" | "analysisRow" | "analysisOverview" | "analysisList" | "analysisRows" }) {
   const [began] = useState(() => performance.now());

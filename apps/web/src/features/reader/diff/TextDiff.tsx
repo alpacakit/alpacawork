@@ -114,11 +114,9 @@ export function TextDiff({
             className="-ms-2 mt-1 text-xs text-ink"
           >
             <DisclosureChevron open={!folded} />
-            <span>
-              {folded
+            {folded
                 ? t("diff.showMoreLines", { count: remaining })
                 : t("diff.collapseLines")}
-            </span>
           </Button>
         )}
       </div>

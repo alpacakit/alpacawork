@@ -1,6 +1,7 @@
 import { Fragment, memo, useCallback, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { TurnSeat, TurnWork } from "@alpacawork/contract";
 import { AgentMark } from "@/components/ui/agent-mark";
+import { Words } from "@/components/ui/words";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -181,12 +182,12 @@ export const TurnFlow = memo(function TurnFlow({ work: told, records, projection
   const order = orders && <Button variant="quiet" size="note" data-flow-order onClick={() => { hold(); setShowAllFor(null); onOldFirstChange(!oldFirst); }}
     aria-label={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")} title={t(oldFirst ? "turns.order.toNew" : "turns.order.toOld")}
     className={cn(HEAD_PRESS, hasSeatList && activeSeat && FOLDED_ORDER, oldFirst && "bg-tint font-semibold text-ink hover:bg-tint active:bg-tint-strong")}>
-    <span className={hasSeatList && activeSeat ? "@max-[430px]:hidden" : undefined}>{t(oldFirst ? "turns.order.old" : "turns.order.new")}</span><Icon name="swap" className="size-3.5 flex-none rotate-90" />
+    <Words className={hasSeatList && activeSeat ? "@max-[430px]:hidden" : undefined}>{t(oldFirst ? "turns.order.old" : "turns.order.new")}</Words><Icon name="swap" className="size-3.5 flex-none rotate-90" />
   </Button>;
   const jobsToggle = showJobsToggle && <Button variant="quiet" size="note" data-flow-jobs-toggle aria-pressed={jobsOnly} onClick={toggleJobs}
     className={cn(HEAD_PRESS, "min-w-10 flex-initial aria-pressed:font-semibold")}>
     {jobsOnly && <Icon name="check" className="size-3 flex-none" />}
-    <span className="min-w-0 truncate">{t("turns.filter.jobs")}</span>
+    <Words cut>{t("turns.filter.jobs")}</Words>
   </Button>;
   const pill = activeSeat && <ActiveSeatPill seat={activeSeat} shown={rows.length} total={allRows.length} onClear={clearSeat} />;
   return <div ref={root} data-turn-flow className="turn-lines @container px-card pl-(--hang) pb-3 [--hang:--spacing(4)] narrow:[--hang:--spacing(3)]" style={{
@@ -335,7 +336,7 @@ function FlowFilter({ seatFilter, jobsOnly, jobsFilter, choices, marks, seatLabe
       <PopoverTrigger asChild>
         <Button variant="quiet" size="note" data-flow-filter aria-label={t("turns.filter.label")}
           className={cn(HEAD_PRESS, "min-w-0 max-w-full flex-initial data-[state=open]:bg-hover data-[state=open]:text-ink", active && "font-semibold text-ink")}>
-          <span className="truncate">{selected}</span>
+          <Words cut>{selected}</Words>
           <Icon name="down" className="size-3 flex-none text-muted" />
         </Button>
       </PopoverTrigger>

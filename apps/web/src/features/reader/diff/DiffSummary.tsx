@@ -2,6 +2,7 @@ import { useQueries } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { parseReportDiff } from "@alpacawork/contract/report-diff";
 import { Button } from "@/components/ui/button";
+import { Words } from "@/components/ui/words";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Icon } from "@/components/ui/icon";
 import { RegionSkeleton } from "@/components/ui/skeleton";
@@ -106,7 +107,7 @@ export function DiffSummaryCard({ sources, commands, className }: { sources: Dif
           aria-expanded={isShown}
           className={cn("shrink-0 after:absolute after:inset-0 after:content-[''] active:bg-press narrow:min-h-11", isShown ? "ps-2 pe-3" : "ps-3 pe-2")}
           onClick={() => isShown ? closeView() : openView(each.source.owner, each.source.path)}>
-          {isShown ? <><Icon name="close" className="size-4" />{t("diffCard.close")}</> : <>{t("diffCard.open")}<Icon name="right" className="size-4" /></>}</Button>}
+          {isShown ? <><Icon name="close" className="size-4" /><Words>{t("diffCard.close")}</Words></> : <><Words>{t("diffCard.open")}</Words><Icon name="right" className="size-4" /></>}</Button>}
       </div>;
     })}
   </section>;

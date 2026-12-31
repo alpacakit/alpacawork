@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, 
 import { useTranslation } from "react-i18next";
 import { deliverableFrame, deliverablePartPath } from "@alpacawork/contract";
 import { CHECK_ID, CHECK_REASON, CHECK_TITLE } from "@/components/ui/check-look";
+import { Words } from "@/components/ui/words";
 import { useListMotion } from "@/lib/motion";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -487,7 +488,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
       className="touch-target-y"
       onClick={() => changeView({ version: undefined, mode: undefined, against: undefined })}
     >
-      <span className="cap-box">{t("deliverable.latest", { n: data.latest })}</span>
+      {t("deliverable.latest", { n: data.latest })}
     </Button>
   ) : null;
 
@@ -510,8 +511,8 @@ export function DeliverableStage(props: DeliverableStageProps) {
       className={cn(STAGE_TOGGLE, "shrink-0")}
     >
       <Icon name="history" className="size-3.5" />
-      <span className="cap-box">{t("deliverable.history")}</span>
-      <span className="cap-box tabular-nums text-muted">{data.latest}</span>
+      {t("deliverable.history")}
+      <Words className="tabular-nums text-muted">{data.latest!}</Words>
     </Button>
   ) : null;
 
@@ -526,7 +527,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
       className={cn(STAGE_TOGGLE, "shrink-0")}
     >
       <Icon name="info" className="size-4" />
-      <span className={compactPane ? "sr-only" : "cap-box"}>{t("deliverable.info")}</span>
+      {compactPane ? <span className="sr-only">{t("deliverable.info")}</span> : t("deliverable.info")}
     </Button>
   ) : null;
 

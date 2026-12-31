@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AutomationResultChoice } from "@alpacawork/contract/automation-program";
 import { Button } from "@/components/ui/button";
+import { Words } from "@/components/ui/words";
 import { Icon } from "@/components/ui/icon";
 import { MenuTick, menuRow } from "@/components/ui/menu-rows";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -29,8 +30,8 @@ export function ResultChoice({ automation, brief }: { automation: Pick<Automatio
     <PopoverTrigger asChild>
       <Button type="button" variant="quiet" size="note" aria-haspopup="menu" data-automation-result-choice={choice} disabled={writeDisabled || save.isPending}
         aria-label={`${t("results.choice.button")} ${name}`} title={`${t("results.choice.label")}: ${name}`} className="min-w-0 pe-1">
-        {!brief && <span className="flex-none">{t("results.choice.button")}</span>}
-        <span className="truncate">{name}</span>
+        {!brief && <Words className="flex-none">{t("results.choice.button")}</Words>}
+        <Words cut>{name}</Words>
         <Icon name="down" aria-hidden className="size-3 flex-none" />
       </Button>
     </PopoverTrigger>

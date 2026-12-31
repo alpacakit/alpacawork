@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { AgentMark } from "@/components/ui/agent-mark";
+import { Words } from "@/components/ui/words";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { isLimitSpent, isLimitWindowCurrent, type AgentLimits, type LimitWindow } from "@alpacawork/contract/agent-limits";
@@ -181,7 +182,7 @@ export function LimitsMenu({ stoppedForm, maxRings, onPopupHandle }: {
       {/* Words end flush with their box, while a mark or a ring has air inside its own: a button ending in the time keeps
           a wider right edge, so the time does not sit against it. */}
       {visibleBar.map(limit => <BarAgent key={limit.agent.adapter} limit={limit} />)}
-      {stoppedLabel && <span data-limits-stopped className="shrink-0 whitespace-nowrap text-sm text-error">{stoppedLabel}</span>}
+      {stoppedLabel && <Words data-limits-stopped className="shrink-0 whitespace-nowrap text-sm text-error">{stoppedLabel}</Words>}
     </Button>
     {/* The gear's box is wider than its mark, so it is pulled out to end the mark where the percents under it end (a
         phone's sheet closes with × beside it, and keeps it in). */}

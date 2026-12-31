@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { Words } from "@/components/ui/words";
 import { Icon, shareIcon, type IconName } from "@/components/ui/icon";
 import { menuRow } from "@/components/ui/menu-rows";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -80,7 +81,7 @@ function AnalysisBody({ place, mode }: Props) {
             {/* The arrows stay under the pointer as it comes and goes: before the days its room is kept, and where the days have a line of their own it is a sign beside the arrows. */}
             <Button type="button" variant="quiet" aria-label={t("period.now")} title={t("period.now")} disabled={!now} onClick={() => { if (now) showSpan(now); }}
               className={cn("@max-pane-lg/analysis:px-2 @max-pane-sm/analysis:order-last", !now && "@min-pane-sm/analysis:invisible")}>
-              <span className="@max-pane-lg/analysis:hidden">{t("period.now")}</span><Icon name="latest" className="hidden size-3.5 @max-pane-lg/analysis:block" />
+              <Words className="@max-pane-lg/analysis:hidden">{t("period.now")}</Words><Icon name="latest" className="hidden size-3.5 @max-pane-lg/analysis:block" />
             </Button>
             <b className="px-2 text-end font-semibold @max-pane-sm/analysis:flex-1 @max-pane-sm/analysis:text-start @max-pane-sm/analysis:whitespace-normal @min-pane-lg/analysis:min-w-[13em]">
               {/* Weekdays are said only where there is room for them. */}

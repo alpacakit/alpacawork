@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, type BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
 import { AddAgentGuideLines } from './AgentSettingsExecutable';
 import { AgentMark } from '@/components/ui/agent-mark';
+import { Words } from '@/components/ui/words';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -76,7 +77,7 @@ export function AddAgentControl({ onAdd, nextId, names, environmentFile }: {
         {/* Each kind by its logo and the service's name; the chosen one keeps its logo's inks on the tint. */}
         {BUILTIN_ADAPTER_IDS.map(id => <Button type="button" variant="outline" key={id} aria-pressed={id === adapter} onClick={() => choose(id)}
           className="w-full justify-start aria-pressed:font-semibold">
-          <AgentMark name={id} kind={id} /><span className="cap-truncate min-w-0">{AGENT_NAMES[id].short}</span></Button>)}
+          <AgentMark name={id} kind={id} /><Words cut>{AGENT_NAMES[id].short}</Words></Button>)}
       </div>
       <AddAgentGuideLines adapter={adapter} environmentFile={environmentFile} /></div>
       <div><label htmlFor={id} className="mb-1 block text-sm text-muted">{t('agentSettings.name')}</label><div className="flex items-center gap-2">

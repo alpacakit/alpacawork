@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { Words } from "@/components/ui/words";
 import { FilterMenu } from "@/components/ui/filter-menu";
 import { Icon } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
@@ -149,10 +150,10 @@ function OffFilter({ of, current, onChange }: { of: readonly AutomationFacts[]; 
 
 /** The stretch of days shown, by its day, its two ends or its month: said as days are said over every list of runs. */
 function Heading({ frame: { period, day, month, days, today } }: { frame: Frame }) {
-  const { t, i18n } = useTranslation("automations"), date = (each: string) => formatCalendarDate(dayTime(each), dayTime(today), i18n.language);
-  if (period === "day") return <span className="cap-box han-room"><DayWords at={dayTime(day)} today={dayTime(today)} /></span>;
-  return <span className="cap-box han-room font-semibold">{period === "week" ? t("runs.range", { from: date(days[0]!), to: date(days.at(-1)!) })
-    : new Intl.DateTimeFormat(i18n.language, { year: "numeric", month: "long" }).format(dayTime(`${month}-01`))}</span>;
+  const { t, i18n } = useTranslation("automations"), name = useDayName(), date = (each: string) => formatCalendarDate(dayTime(each), dayTime(today), i18n.language);
+  if (period === "day") return <Words said={name(day)}><DayWords at={dayTime(day)} today={dayTime(today)} /></Words>;
+  return <Words className="font-semibold">{period === "week" ? t("runs.range", { from: date(days[0]!), to: date(days.at(-1)!) })
+    : new Intl.DateTimeFormat(i18n.language, { year: "numeric", month: "long" }).format(dayTime(`${month}-01`))}</Words>;
 }
 /** A day by its date and weekday. */
 const useDayName = () => {

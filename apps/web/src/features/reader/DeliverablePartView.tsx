@@ -660,7 +660,7 @@ export function DeliverablePartCompare({
               onClick={() => onCompareWholeChange?.(!showWhole)}
               className={STAGE_TOGGLE}
             >
-              <span>{t("deliverable.compareWhole")}</span>
+              {t("deliverable.compareWhole")}
             </Button>
           )}
         </div>

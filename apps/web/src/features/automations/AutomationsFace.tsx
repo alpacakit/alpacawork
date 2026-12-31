@@ -2,6 +2,7 @@ import { Fragment, useEffect, useLayoutEffect, useId, useMemo, useRef, useState,
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import { LIST_ROW, ROW_COVER } from "@/components/ui/list-row";
+import { Words } from "@/components/ui/words";
 import { useWorkspaceWritable } from "@/data/queries";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
@@ -196,7 +197,7 @@ function NoAutomations() {
     <Button asChild variant="quiet" className="no-underline">
       <a href={automationDocUrl(AUTOMATION_DOCS_ENTRY)} target="_blank" rel="noreferrer" data-automation-docs-entry>
         <Icon name="file" className="size-3.5 flex-none" />
-        <span>{docsLabel}</span>
+        <Words>{docsLabel}</Words>
       </a>
     </Button>
   </>} />;

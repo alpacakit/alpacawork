@@ -1,6 +1,7 @@
 import { useCallback, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { Words } from "@/components/ui/words";
 import { FilterButton } from "@/components/ui/filter-button";
 import { Input } from "@/components/ui/input";
 import { MenuTick, menuRow } from "@/components/ui/menu-rows";
@@ -184,13 +185,13 @@ export const isNarrowed = (names: readonly Chosen[], filters: CompareFilters) =>
 /** Where a tab has nothing to show: why, and longer days to press. Under conditions (`filtered`) it is those that leave nothing, and what clears them stands beside them. */
 export function NoRecord({ filtered, span, children }: { filtered?: boolean; span: Span;
   /** What there is none of, where it is not every record. */
-  children?: ReactNode;
+  children?: string;
 }) {
   const { t } = useTranslation("analysis");
   const days = "period" in span ? analysisPeriodDays[span.period] : daysBetween(span.from, span.to);
   const longer = filtered || days === null ? [] : PERIODS.filter(period => (analysisPeriodDays[period] ?? Infinity) > days);
   return <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1">
-    <p className="me-1 text-sm text-muted">{filtered ? t("empty.filtered") : children ?? t("empty.period")}</p>
+    <p className="me-1 text-sm text-muted"><Words className="block">{filtered ? t("empty.filtered") : children ?? t("empty.period")}</Words></p>
     {longer.map(period => <Button key={period} type="button" variant="outline" size="small" onClick={() => showFace({ span: { period } })}>{t("empty.see", { period: t(`period.${period}`) })}</Button>)}
   </div>;
 }

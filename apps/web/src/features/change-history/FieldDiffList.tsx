@@ -188,9 +188,7 @@ function FieldDiffRow({
       className="-me-2 shrink-0 text-xs text-ink [--touch-room-y:--spacing(2)]"
     >
       <DisclosureChevron open={isShowingFull} />
-      <span>
-        {isShowingFull ? t("reader:diff.showChangesOnly") : t("reader:diff.showFull")}
-      </span>
+      {isShowingFull ? t("reader:diff.showChangesOnly") : t("reader:diff.showFull")}
     </Button>
   ) : null;
 

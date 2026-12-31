@@ -184,12 +184,23 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* Room over words boxed to their capitals (`cap-box`, `cap-truncate`) in a language written in Han characters and kana.
-   Those stand taller than the capitals and a little under the baseline: a box .76em high over the baseline has the
-   same middle as their square (.88em over the baseline, .12em under it), so a mark beside the words centres on them. */
+/* Room over words boxed to their capitals (`cap-box`, `cap-truncate`) that are written in Han characters and kana
+   (`isHan`, words.tsx). Those stand taller than the capitals and a little under the baseline: a box .76em high over the
+   baseline has the same middle as their square (.88em over the baseline, .12em under it), so a mark beside the words
+   centres on them. */
 @utility han-room {
-  &:lang(ja), &:lang(zh) {
-    padding-block-start: calc(0.76em - 1cap);
+  padding-block-start: calc(0.76em - 1cap);
+}
+/* The room Words gives back round its boxed words, the same over and under the letters' middle: the box is as high as
+   the words' lines. `line-room-han` has `han-room`'s share over the capitals. */
+@utility line-room {
+  @supports (text-box: trim-both cap alphabetic) {
+    padding-block: calc((1lh - 1cap) / 2);
+  }
+}
+@utility line-room-han {
+  @supports (text-box: trim-both cap alphabetic) {
+    padding-block: calc((1lh + 0.76em) / 2 - 1cap) calc((1lh - 0.76em) / 2);
   }
 }
 /* A strut as high as the capitals of the words round it, over their baseline (TextMark, CapStrut). Its one character
