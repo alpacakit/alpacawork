@@ -1,3 +1,4 @@
+import type { AutomationPassMark } from "@alpacawork/contract/automation";
 import type { ChangeResult } from "@alpacawork/contract/change-results";
 import type { HistoryEntry } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
@@ -13,6 +14,7 @@ import { api } from "../src/data/resources";
 import { ChangeLines as AnalysisChangeLines } from "../src/features/analysis/ChangeParts";
 import { AnalysisLiveProvider } from "../src/features/analysis/data";
 import { ChangeLines } from "../src/features/automations/ChangeLines";
+import { PassMarks } from "../src/features/automations/PassMarks";
 import { HandedInput } from "../src/features/automations/RunInput";
 import { GitRef } from "../src/features/change-history/GitRefs";
 import { linesAcrossDays } from "../src/features/change-history/grouping";
@@ -45,6 +47,8 @@ function heldReads() {
 test.each<[string, ReactElement, unknown]>([
   ["a change in the analysis", <AnalysisLiveProvider><AnalysisChangeLines changes={[setting]} zone="UTC" /></AnalysisLiveProvider>, { editChanges: [], otherChanges: [], cursor: null }],
   ["what a signal handed over", <HandedInput task="T1" />, { data: { said: "hello" } }],
+  ["what an automation changed in words", <PassMarks passes={[{ id: "00000000-0000-4000-8000-000000000001", kind: "request", record: null, title: null, passing: false, changed: true, at,
+    steps: [{ automation: { id: "A1", name: "One" }, run: null, outcome: "changed", reasonKind: null }] }] as unknown as AutomationPassMark[]} />, { written: "log in", arrived: "sign in" }],
   ["a commit whose files are kept", <GitRef entry={entry(3, "git", "commit:abc", { git: { url: null, merged: false, titled: true, deliverable: null }, files: 1 })} asLine group={undefined} onOpenView={() => {}} />,
     { files: [], more: 0, excluded: 0, times: [], unread: null }],
 ])("%s unfolds once, when it is read or could not be, and stays open while it is asked again", async (_, line, value) => {
