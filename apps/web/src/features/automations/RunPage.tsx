@@ -272,7 +272,8 @@ function RunPage({ automation, row, number, show, marked, onResults }: PageProps
   </>;
   return <div data-run-page={number}>
     <PageHead automation={automation} title={title} marked={marked}>
-      <Button variant="ref" data-run-automation className="max-w-full" title={automation.name} onClick={onResults}><span dir="auto" className="block truncate">{automation.name}</span></Button>
+      {/* A long name is cut before anything after it goes to the next line. */}
+      <Button variant="ref" data-run-automation className="min-w-0 max-w-max flex-[1_1_--spacing(16)]" title={automation.name} onClick={onResults}><span dir="auto" className="block truncate">{automation.name}</span></Button>
       {/* A tab is named by the number already. */}
       {!marked && <span data-run-number className="font-semibold text-ink">{t("runs.number", { number })}</span>}
       <time dateTime={run.at}>{day(Date.parse(run.at))} {formatClock(run.at)}</time>
