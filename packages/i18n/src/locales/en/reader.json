@@ -305,8 +305,8 @@
     "diagramLoading": "Preparing diagram…"
   },
   "nextQuestion": {
-    "allAnswered": "You have answered everything awaiting review",
-    "allAnsweredHeld": "You have answered everything on hold",
+    "allAnswered": "Nothing left awaiting review",
+    "allAnsweredHeld": "Nothing left on hold",
     "autoSwipe": {
       "hint": "On: when you reply to a question or report under \"$t(tree:home.turn)\", the card swipes away and you move to the next task. Off: sending keeps you on this task, with the input box still open.",
       "label": "Auto-swipe",
