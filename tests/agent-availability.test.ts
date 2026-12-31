@@ -109,7 +109,7 @@ async function until(condition: () => boolean, what: string) {
     await new Promise(resolve => setTimeout(resolve, 20));
   }
 }
-test('one kept process starts every check, never the asking process; when it is lost the check fails and the next one works', async t => {
+test('one kept process starts every check, never the asking process; when it is lost or stuck the check fails, nothing is left and the next one works', async t => {
   const f = fixture(t);
   let started = reportingAgents(f, false);
   for (let i = 0; i < 2; i++) assert.equal((await inspectAgent('claude', undefined, f.environment)).version, 'synthetic 1');
@@ -117,24 +117,38 @@ test('one kept process starts every check, never the asking process; when it is 
   assert.deepEqual(others, []);
   assert.notEqual(starter, process.pid);
 
-  started = reportingAgents(f, true);
-  const lost = inspectAgent('claude', undefined, f.environment);
-  await until(() => started().length > 0, 'the check did not start');
-  process.kill(starter!);
-  assert.equal((await lost).status, 'unknown');
-  for (const [pid] of started()) if (!gone(pid)) process.kill(pid);
+  for (const [signal, timeoutMs] of [['SIGKILL', 60_000], ['SIGSTOP', 500]] as const) {
+    started = reportingAgents(f, true);
+    const checking = inspectAgent('claude', undefined, f.environment, false, timeoutMs);
+    await until(() => started().length > 0, 'the check did not start');
+    const lost = started()[0]![1];
+    process.kill(lost, signal);
+    assert.equal((await checking).status, 'unknown');
+    await until(() => started().flat().every(gone), `a process was left after ${signal}`);
 
-  started = reportingAgents(f, false);
-  assert.equal((await inspectAgent('claude', undefined, f.environment)).version, 'synthetic 1');
-  assert.notEqual(started()[0]![1], starter);
+    started = reportingAgents(f, false);
+    assert.equal((await inspectAgent('claude', undefined, f.environment)).version, 'synthetic 1');
+    assert.notEqual(started()[0]![1], lost);
+  }
 });
 test('the starting process and what it started end with the process that asked', async t => {
   const f = fixture(t), started = reportingAgents(f, true);
   const module = new URL('../apps/backend/test-dist/agents/availability.js', import.meta.url).href;
-  const asking = spawn(process.execPath, ['--input-type=module', '-e',
-    `const {inspectAgent}=await import(${JSON.stringify(module)});await inspectAgent('claude',undefined,${JSON.stringify(f.environment)},false,60000);`], { stdio: 'ignore' });
-  t.after(() => asking.kill('SIGKILL'));
+  const ask = (before: string, timeoutMs: number) => {
+    writeFileSync(join(f.root, 'started.jsonl'), '');
+    const asking = spawn(process.execPath, ['--input-type=module', '-e',
+      `${before}const {inspectAgent}=await import(${JSON.stringify(module)});await inspectAgent('claude',undefined,${JSON.stringify(f.environment)},false,${timeoutMs});`], { stdio: 'ignore', detached: true });
+    t.after(() => asking.kill('SIGKILL'));
+    return asking;
+  };
+  const killed = ask('', 60_000);
   await until(() => started().length > 0, 'the check did not start');
-  asking.kill('SIGKILL');
+  killed.kill('SIGKILL');
   await until(() => started().flat().every(gone), 'a process outlived the one that asked');
+
+  // A terminal's Ctrl-C reaches the whole process group; one that goes on after it still ends its check at the deadline.
+  const interrupted = ask("process.on('SIGINT',()=>{});", 1500);
+  await until(() => started().length > 0, 'the check did not start');
+  process.kill(-interrupted.pid!, 'SIGINT');
+  await until(() => interrupted.exitCode === 0 && started().flat().every(gone), 'a process outlived the deadline after Ctrl-C');
 });
