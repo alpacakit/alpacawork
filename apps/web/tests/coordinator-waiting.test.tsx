@@ -313,3 +313,25 @@ test('an earlier cancelled recovery row precedes later server waiting words, eve
   const ids = [...document.querySelectorAll('[data-coordinator-thread] [data-coordinator-message]')].map(row => row.getAttribute('data-coordinator-message'));
   expect(ids.filter(id => id !== 'work')).toEqual([first, second]);
 });
+
+test('sending again the failed message the opening folded at keeps the earlier messages folded', () => {
+  const said = (id: string, extra: Partial<CoordinatorTurn> = {}) => turn({ id, ask: `Message ${id}`, status: 'succeeded', answer: `Answer ${id}`, answeredAt: new Date().toISOString(), seen: true, ...extra });
+  const failed = said('failed', { status: 'failed', answer: null, error: 'exit' }), old = [said('one'), said('two')];
+  const shownRows = () => [...document.querySelectorAll('[data-coordinator-message]')].map(row => row.getAttribute('data-coordinator-message'));
+  const entrance = () => document.querySelector('[data-earlier=folded]')?.textContent;
+  setConversationState({ root: '/fixture', expanded: true, conversation: conversation([...old, failed]) });
+  useConversation.setState({ opening: { id: 1, from: 'failed', latest: 'failed', replies: [], short: [], waitFor: 0, settled: true } });
+  render(<Surface />);
+  const folded = entrance();
+  expect(folded).toContain('2');
+  expect(shownRows()).toEqual(['failed']);
+  for (const status of ['queued', 'running', 'succeeded'] as const) {
+    act(() => setConversationState({ conversation: conversation([...old, { ...failed, sentAgain: true }, said('again', status === 'succeeded' ? {} : { status, answer: null, answeredAt: null })], status !== 'succeeded') }));
+    expect(shownRows()).toEqual(['again']);
+    expect(entrance()).toBe(folded);
+  }
+  // Waiting its turn, it stands under the entrance too, which has no other row to stand before.
+  act(() => setConversationState({ conversation: conversation([...old, { ...failed, sentAgain: true }, said('again', { status: 'queued', waiting: true, answer: null, answeredAt: null })], true) }));
+  expect(shownRows()).toEqual(['again']);
+  expect(entrance()).toBe(folded);
+});

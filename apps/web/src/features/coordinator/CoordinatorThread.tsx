@@ -484,8 +484,14 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
   }, [joinedTo, handed]);
   // The store's opening (coordinator.ts owns when it is taken); drawn outside one, as an opening of what is here would be.
   const opened = taken ?? opening(work);
-  // Read facts never change where the history folds.
-  const start = Math.max(0, work.findIndex(turn => turn.id === opened.from));
+  // Read facts never change where the history folds, nor does its message leaving the thread (a failed one sent again):
+  // it folds before the first row at or after that message in serve's order.
+  const start = useMemo(() => {
+    const from = turns.findIndex(turn => turn.id === opened.from);
+    if (from < 0) return 0;
+    const since = new Set(turns.slice(from).map(turn => turn.id)), first = work.findIndex(turn => since.has(turn.id));
+    return first < 0 ? work.length : first;
+  }, [turns, work, opened.from]);
   const thread = useRef<HTMLOListElement>(null);
   const drawn = useRef(false);
   useEffect(() => { if (empty || work.length || shown.tail.length) drawn.current = true; }, [empty, work.length, shown.tail.length]);
@@ -536,7 +542,8 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
   const resetLines = (id: string | null) => resets.get(id)?.map(reset => <ResetLine key={reset.id} reset={reset} />) ?? [];
   // Folded, the history is counted as it opens: the turns of the snapshot before the fold and those before
   // it that the screen keeps (earlier.reach).
-  const count = Math.max(0, shown.thread.findIndex(turn => turn.id === opened.from)) + earlier.reach;
+  const before = start < work.length ? shown.thread.findIndex(turn => turn.id === work[start]!.id) : shown.thread.length;
+  const count = Math.max(0, before) + earlier.reach;
   const entrance = count > 0 && !earlierOpen && <EarlierRow key="earlier" count={count} beyond={earlier.beyond} reveal={() => toggle(EARLIER, true)} />;
   // A reset with no message yet stands before the first one that has not started, where it stays once that one does:
   // one serve has taken and not started yet, or else what is still on its way, or the end.
@@ -551,7 +558,7 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
     ...at >= start || earlierOpen ? resetLines(row.turn.id) : [],
     <Fragment key={row.kind === 'local' && row.turn.stage === "refused" ? `refused:${row.turn.id}` : row.turn.id}>{drawRow(row, at)}</Fragment>,
   ]);
-  if (!all.length) rows.push(entrance);
+  if (start === all.length) rows.push(entrance);
   if (nextAt === all.length) rows.push(...resetLines(null));
   function drawRow(row: { kind: 'server'; turn: CoordinatorTurn } | (typeof shown.tail)[number], at: number) {
     if (row.kind === 'local')
