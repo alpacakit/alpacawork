@@ -5,8 +5,9 @@ import { touch } from '@alpacawork/db';
 import { checkFieldsReader } from '../control/check-catalog-state.js';
 
 /**
- * Whether a change of each kind is linked from the coordinator's reply that made it. An automation's is told
- * by the answer of the command that made it, and skills, files and Git are recorded as they are found.
+ * Whether a change of each kind is linked here to the coordinator's reply that made it. An automation's reaches the
+ * reply from its own change records (`automationMessageChanges`), and the rows of skills, files and Git follow what is
+ * found in the files and repositories.
  */
 const LINKED_FROM_REPLY: Record<ChangeHistoryKind, boolean> = {
   check: true, policy: true, 'model-rule': true, 'automation-approval': true,
