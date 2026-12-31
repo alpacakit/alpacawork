@@ -76,7 +76,7 @@ Depois de enviar, o início da resposta da IA da recepção (o coordenador) apar
 
 <img src="../images/input-reply.png" alt="O campo de mensagem e, acima dele, o início da resposta da IA que é seu ponto de contato" width="560">
 
-Uma solicitação que você confia como trabalho aparece pouco depois como tarefa, em uma linha de “Em andamento” na lista. Uma solicitação que se resolve só com uma resposta não vira tarefa. Se, no exemplo do repositório, a resposta trouxer sugestões, envie pelo campo de mensagem a sugestão que quer seguir, como “Siga com a 1”, e ela vira uma tarefa. Se você enviar primeiro a solicitação do repositório, o botão “Learn how to use it” some; para experimentar depois, mostre o tutorial de novo (no fim de “5. Revisar quando for a sua vez”).
+Uma solicitação que você confia como trabalho aparece pouco depois como tarefa, em uma linha de “Em andamento” na lista. Uma solicitação que se resolve só com uma resposta não vira tarefa. Se, no exemplo do repositório, a resposta trouxer sugestões, envie pelo campo de mensagem a sugestão que quer seguir, como “Siga com a 1”, e ela vira uma tarefa. Se você enviar primeiro a solicitação do repositório, o botão “Aprender a usar” some; para experimentar depois, mostre o tutorial de novo (no fim de “5. Revisar quando for a sua vez”).
 
 Enquanto a IA trabalha na tarefa, você não precisa ficar olhando a tela.
 

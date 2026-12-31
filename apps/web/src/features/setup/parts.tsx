@@ -4,13 +4,22 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
 import { Tag } from "@/components/ui/tag";
+import { watchLayerHeight } from "@/lib/scroll-away";
 import { cn } from "@/lib/utils";
+
+/** What the keyboard reaches is scrolled clear of the buttons standing over the foot of the page. */
+function roomOverButtons(buttons: HTMLElement | null) {
+  if (!buttons) return;
+  const page = document.documentElement;
+  const stop = watchLayerHeight(buttons, height => { page.style.scrollPaddingBottom = `${height}px`; });
+  return () => { stop(); page.style.scrollPaddingBottom = ""; };
+}
 
 /** The buttons under a step's settings: Back on the left, then the other way on, then the step's own. They stay at the
  * foot of the screen while the settings above them are longer than it. A phone gives the step's own a row, over the others. */
 export function StepButtons({ back, other, children, notice }: { back?: { onClick: () => void; disabled?: boolean }; other?: ReactNode; children: ReactNode; notice?: ReactNode }) {
   const { t } = useTranslation("setup");
-  return <div data-setup-buttons className="sticky bottom-0 -mb-pane mt-6 border-t border-line rounded-b-surface surface-raised pt-5 pb-[max(--theme(--spacing-pane),var(--screen-foot))] narrow:pt-3">
+  return <div ref={roomOverButtons} data-setup-buttons className="sticky bottom-0 -mb-pane mt-6 border-t border-line rounded-b-surface surface-raised pt-5 pb-[max(--theme(--spacing-pane),var(--screen-foot))] narrow:pt-3">
     {notice}
     {/* A phone reads it bottom up (the step's own button first), from the order a computer shows. */}
     <div className="flex items-center gap-3 narrow:flex-wrap-reverse narrow:gap-y-2">

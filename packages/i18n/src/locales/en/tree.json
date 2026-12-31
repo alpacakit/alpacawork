@@ -122,17 +122,17 @@
     "ownRequest": "From the settings I tried in {{project}} (snippets, policies, checks, models, automations), I want to choose the ones to use in other projects too.\nShow me what each one says, one at a time, and ask which project to put it in.\nAdd only the ones I choose, and do not turn on any automation yet.",
     "closeLook": "Close and go on",
     "clear": {
-      "description": "The tasks you tried go with it. You can restore it under Settings > Projects. A new one is made when you next try a tutorial.",
+      "description": "The tasks you tried go with it. You can restore it under Settings > Projects. A new one is made when you next try things out.",
       "failed": "Could not remove Sample Project",
       "go": "Remove",
       "going": "Removing Sample Project…",
       "gone": "Sample Project was removed",
       "keep": "Keep",
-      "pauseDescription": "If you pause, you can pick the tutorial up again from “How to use”. If you remove Sample Project, its running tasks stop and the tutorial starts from the beginning next time.",
+      "pauseDescription": "If you pause, you can pick the tutorial up again from “How to use”. If you remove Sample Project, its unfinished tasks stop and the tutorial starts from the beginning next time.",
       "restoreFailed": "Could not restore Sample Project",
       "stop": "Remove and end",
       "title": "Remove Sample Project?",
-      "unused": "You had not used it. A new one is made when you try a tutorial."
+      "unused": "You had not used it. A new one is made when you try things out."
     }
   },
   "home": {

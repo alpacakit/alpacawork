@@ -1,5 +1,9 @@
 import { commandPost } from "./command-post.ts";
+import { randomUUID } from "node:crypto";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Page } from "@playwright/test";
+import { applyFirstRun, initialFirstRun } from "@alpacawork/contract";
 import { test, expect, open, openCoordinator } from "./fixtures.ts";
 import { configureCoordinator } from "./coordinator-fixture.ts";
 import { archiveFixtureProject } from "./fixture-writes.ts";
@@ -18,6 +22,13 @@ async function post(page: Page, runtime: Runtime, path: string, data: object): P
   const response = await commandPost(page.request, `${runtime.origin}/api/${path}`, { data });
   expect(response.ok(), await response.text()).toBe(true);
   return response.json();
+}
+/** Starts the tutorial from How to use, whichever project is in view. */
+async function tryFromHowToUse(page: Page, name = "Try") {
+  await page.locator("[data-project-trigger]").click();
+  await page.locator("[data-bar-menu-how-it-works]").click();
+  await page.locator('[data-course-item="computer"]').click();
+  await page.locator("[data-course-page]").getByRole("button", { name, exact: true }).click();
 }
 const field = (page: Page) => page.locator("[data-one-input]");
 
@@ -56,10 +67,7 @@ test("the first tutorial, started while another project is in view, asks in the 
   const { task: own } = await post(page, runtime, "commands/task/new", { kind: "project", color: "#39659b", parent: "none", title: "My own work" });
   const { task: practice } = await post(page, runtime, "commands/task/new", { kind: "project", color: "#39659b", parent: "none", title: "Sample Project" });
   await page.goto(`${runtime.origin}/?project=${own.id}`);
-  await page.locator("[data-project-trigger]").click();
-  await page.locator("[data-bar-menu-how-it-works]").click();
-  await page.locator('[data-course-item="computer"]').click();
-  await page.locator("[data-course-page]").getByRole("button", { name: "Try", exact: true }).click();
+  await tryFromHowToUse(page);
   await expect(page.locator('[data-guide-balloon="send"]')).toBeVisible();
   expect(new URL(page.url()).searchParams.get("project")).toBe(practice.id);
   // Words written while back in their own project are not its request: it asks again on return, and sets them aside for its own.
@@ -129,6 +137,8 @@ async function startInPractice(page: Page, runtime: Runtime): Promise<string> {
   configureCoordinator(runtime.root);
   const { task: practice } = await post(page, runtime, "commands/task/new", { kind: "project", color: "#39659b", parent: "none", title: "Sample Project" });
   archiveFixtureProject(runtime.root, "P1");
+  writeFileSync(join(runtime.root, ".alpacawork/first-run.json"), JSON.stringify({ version: 1, revision: randomUUID(),
+    value: applyFirstRun(initialFirstRun(practice.id), { kind: "finish" }, new Date().toISOString()) }));
   await page.setViewportSize({ width: 1440, height: 900 });
   return practice.id;
 }
@@ -208,7 +218,7 @@ test("the welcome's button starts the tutorial, whose exit can take the practice
   await balloon.locator("[data-guide-close]").click();
   await page.locator("[data-guide-clear]").click();
   await expect(page.locator("[data-toast]").filter({ hasText: "Removing Sample Project" })).toBeVisible();
-  await learn.click();
+  await tryFromHowToUse(page, "Continue");
   stopping = false;
   await expect(balloon).toBeVisible();
   await expect.poll(() => new URL(page.url()).searchParams.get("project")).not.toBe(another);
@@ -244,6 +254,12 @@ test("a project of one's own with the practice project's name is not the one tha
   const own = await makeProject(page, "Sample Project");
   await expect.poll(() => lifecycle(page, runtime, practice)).toBe("archived");
   expect(await lifecycle(page, runtime, own)).toBe("active");
+  // Nor is it taken for the practice project once that one is gone: a tutorial begins in a project of its own.
+  await page.goto(runtime.origin);
+  await tryFromHowToUse(page);
+  await expect(page.locator('[data-guide-balloon="send"]')).toBeVisible();
+  expect([own, practice]).not.toContain(new URL(page.url()).searchParams.get("project"));
+  expect(await lifecycle(page, runtime, own)).toBe("active");
 });
 
 test("a removal that fails says so once and can be tried again, the tutorial still there to go on with", async ({ page, runtime }) => {
@@ -273,4 +289,78 @@ test("making a project of one's own takes an unused practice project away", asyn
   expect(await lifecycle(page, runtime, practice)).toBe("archived");
   expect(new URL(page.url()).searchParams.get("project")).not.toBe(practice);
   await expect(page.locator("[data-welcome-note]")).toBeVisible();
+});
+
+const REMOVED = "Sample Project was removed", NOT_REMOVED = "Could not remove Sample Project";
+const toast = (page: Page, words: string) => page.locator("[data-toast]").filter({ hasText: words });
+
+test("the retry of a removal nobody asked for leaves a practice project a tutorial has begun in since", async ({ page, runtime }) => {
+  const practice = await startInPractice(page, runtime);
+  await page.goto(`${runtime.origin}/?project=${practice}`);
+  await page.route("**/api/commands/run/list?*", route => route.fulfill({ status: 500, json: { error: { code: "internal", message: "no", retry: "fix" } } }));
+  await makeProject(page, "My own work");
+  await expect(toast(page, NOT_REMOVED)).toBeVisible();
+  await page.unroute("**/api/commands/run/list?*");
+  await tryFromHowToUse(page);
+  await expect(page.locator('[data-guide-balloon="send"]')).toBeVisible();
+  await toast(page, NOT_REMOVED).getByRole("button", { name: "Retry" }).click();
+  await expect(toast(page, NOT_REMOVED)).toHaveCount(0);
+  await expect(toast(page, REMOVED)).toHaveCount(0);
+  expect(await lifecycle(page, runtime, practice)).toBe("active");
+});
+
+test("a removal whose answer was lost is said once it is checked, and put back, the tutorial goes on in it", async ({ page, runtime }) => {
+  const practice = await startInPractice(page, runtime);
+  await page.goto(`${runtime.origin}/?project=${practice}`);
+  await page.locator("[data-welcome-learn]").click();
+  await page.route("**/api/commands/task/archive", route => route.abort());
+  await page.locator("[data-guide-balloon] [data-guide-close]").click();
+  await page.locator("[data-guide-clear]").click();
+  const check = page.locator("[data-toast]").getByRole("button", { name: "Check", exact: true });
+  await expect(check).toBeVisible();
+  await page.unroute("**/api/commands/task/archive");
+  await check.click();
+  await expect(toast(page, REMOVED)).toBeVisible();
+  expect(await lifecycle(page, runtime, practice)).toBe("archived");
+  await toast(page, REMOVED).getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => lifecycle(page, runtime, practice)).toBe("active");
+  await page.goto(`${runtime.origin}/?project=${practice}`);
+  await page.locator("[data-welcome-learn]").click();
+  await expect(page.locator("[data-guide-balloon]")).toBeVisible();
+  expect(new URL(page.url()).searchParams.get("project")).toBe(practice);
+});
+
+test("beside How to use, a person new to it still finds the way to a project of their own, once", async ({ page, runtime }) => {
+  const practice = await startInPractice(page, runtime);
+  await page.goto(`${runtime.origin}/?project=${practice}`);
+  await page.locator("[data-project-trigger]").click();
+  await page.locator("[data-bar-menu-how-it-works]").click();
+  await expect(page.locator("[data-course-contents]")).toBeVisible();
+  await expect(page.locator("[data-welcome-learn]")).toHaveCount(0);
+  await expect(page.locator("[data-welcome-own]")).toBeVisible();
+  // Also once the tutorial begun from there took the practice project with it.
+  await page.locator('[data-course-item="computer"]').click();
+  await page.locator("[data-course-page]").getByRole("button", { name: "Try", exact: true }).click();
+  await page.locator("[data-guide-balloon] [data-guide-close]").click();
+  await page.locator("[data-guide-clear]").click();
+  await expect(toast(page, REMOVED)).toBeVisible();
+  await expect(page.locator("[data-course-contents]")).toBeVisible();
+  await expect(page.locator("[data-welcome-own]")).toBeVisible();
+});
+
+test("a practice project put back after it went by itself stays from then on", async ({ page, runtime }) => {
+  const practice = await startInPractice(page, runtime);
+  await page.goto(`${runtime.origin}/?project=${practice}`);
+  await makeProject(page, "My own work");
+  await toast(page, REMOVED).getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => lifecycle(page, runtime, practice)).toBe("active");
+  await page.goto(`${runtime.origin}/?project=${practice}`);
+  await page.locator("[data-project-trigger]").click();
+  await page.locator("[data-project-new]").click();
+  await page.locator("#project-new-name").fill("Another of mine");
+  await page.locator("#project-new-name").press("Enter");
+  await expect.poll(() => new URL(page.url()).searchParams.get("project")).not.toBe(practice);
+  await expect(page.locator("[data-welcome-note]")).toBeVisible();
+  await expect(toast(page, REMOVED)).toHaveCount(0);
+  expect(await lifecycle(page, runtime, practice)).toBe("active");
 });

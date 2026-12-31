@@ -7,7 +7,8 @@ import { advanceGuide, partSelector, finishedHere, guideScreen, startsGuide, sti
 import { going, guideStage, moveGuide, pauseGuide, endGuide, putAway, resumeGuide, startGuide, type GoingStage } from "../src/features/guide/guide-state";
 import { FIRST_GUIDE, GUIDES } from "../src/features/guide/guides";
 import { useGuideRows, useNextSteps } from "../src/features/guide/learn";
-import { awaiting, coordinatorFacts, doneSince, foundDraft, handedOnSince, pushOff, standingSince, useMade } from "../src/features/guide/use-guide";
+import { coordinatorFacts } from "../src/features/guide/coordinator-turns";
+import { awaiting, doneSince, foundDraft, handedOnSince, pushOff, standingSince, useMade } from "../src/features/guide/use-guide";
 import { attachmentsValue } from "../src/domain/attachments";
 import { draftDocument, emptyDocument, serialize, taskLabel, taskReferencesIn } from "../src/features/coordinator/editor/document";
 import { afterSend, edited, givenBack, guideAsked, observed, offered, replaced, restored } from "../src/features/coordinator/editor/lifecycle";

@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { askApartFromGuides, startGuide } from "@/features/guide/guide-state";
 import { reviewTab } from "@/features/guide/guide-definition";
 import { FIRST_GUIDE, firstRequest } from "@/features/guide/guides";
-import { NextSteps, useNextSteps } from "@/features/guide/learn";
+import { NextSteps, useGuideRows, useNextSteps, useOwnProject } from "@/features/guide/learn";
 import { openCourse, useCourse } from "@/features/course/course-state";
 import { useCoordinatorBusy, useGoingGuide, useGuideScreen, useGuideStage } from "@/features/guide/use-guide";
 import { useHasOwnProject, usePracticeProject } from "@/features/guide/practice";
@@ -61,19 +61,20 @@ function WelcomeActions() {
   const projects = useProjects(), practice = usePracticeProject(), inView = useViewStore(state => state.project);
   const own = useHasOwnProject(), trying = !own || inView !== null && inView === practice;
   const learned = !!useGuideStage(FIRST_GUIDE)?.read, course = useCourse();
-  // How to use, open beside it, has the same ways on.
-  const beside = walked && !!course;
-  if (walked && going || beside && projects.length) return null;
+  // How to use, open beside it, has the walkthrough, and their own project once a walkthrough is cleared.
+  const beside = walked && !!course, ownThere = !!useOwnProject(useGuideRows()) && beside;
+  const offersOwn = !own && !ownThere, none = !projects.length;
+  if (walked && going || beside && !offersOwn && !none) return null;
   if (!walked && busy) return <Note words={t("welcome.sent")} />;
   if (!trying) return <Note words={t("welcome.ask")} />;
   return <div className="mt-8 text-center @max-[40rem]/welcome:mt-5">
-    {!beside && <><div className="flex flex-wrap justify-center gap-3">
-      {walked ? <Button size="touch" variant={learned && !own ? "outline" : "primary"} data-welcome-learn className="px-6" onClick={() => learned ? openCourse() : startGuide(FIRST_GUIDE.id)}>{t("welcome.learn")}</Button>
-        : <Button size="touch" data-welcome-try className="px-6" onClick={() => askApartFromGuides(firstRequest(t as TFunction), FIRST_GUIDE)}>{t("welcome.try")}</Button>}
-      {!own && <Button size="touch" variant={walked && learned ? "primary" : "outline"} data-welcome-own className={cn(walked && learned && "order-first")} onClick={() => useDialogStore.getState().openProject()}>{t("welcome.own")}</Button>}
-    </div>
-    {(!walked || practice) && <p className="mt-3 mb-0 text-sm text-muted"><Sentences words={t(walked ? "welcome.practice" : "welcome.tryNote")} /></p>}</>}
-    {!projects.length && <Button variant="quiet" size="small" data-welcome-projects className="mt-3" onClick={() => openSettings("projects")}>{t("panels:archive.empty.open")}</Button>}
+    {(!beside || offersOwn) && <div className="flex flex-wrap justify-center gap-3">
+      {!beside && (walked ? <Button size="touch" variant={learned && !own ? "outline" : "primary"} data-welcome-learn className="px-6" onClick={() => learned ? openCourse() : startGuide(FIRST_GUIDE.id)}>{t("welcome.learn")}</Button>
+        : <Button size="touch" data-welcome-try className="px-6" onClick={() => askApartFromGuides(firstRequest(t as TFunction), FIRST_GUIDE)}>{t("welcome.try")}</Button>)}
+      {offersOwn && <Button size="touch" variant={walked && learned ? "primary" : "outline"} data-welcome-own className={cn(walked && learned && "order-first")} onClick={() => useDialogStore.getState().openProject()}>{t("welcome.own")}</Button>}
+    </div>}
+    {!beside && (!walked || practice) && <p className="mt-3 mb-0 text-sm text-muted"><Sentences words={t(walked ? "welcome.practice" : "welcome.tryNote")} /></p>}
+    {none && <Button variant="quiet" size="small" data-welcome-projects className="mt-3" onClick={() => openSettings("projects")}>{t("panels:archive.empty.open")}</Button>}
   </div>;
 }
 const Note = ({ words }: { words: string }) => <p data-welcome-note className="mt-8 mb-0 text-center text-sm text-muted @max-[40rem]/welcome:mt-5"><Sentences words={words} /></p>;

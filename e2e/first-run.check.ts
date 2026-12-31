@@ -190,3 +190,34 @@ test("on a phone, no agent's row changes its height once the check answers", asy
   await expect(rows.first()).toHaveAttribute("data-setup-agent-status", "signedOut");
   expect(await heights()).toEqual(checking);
 });
+
+test("what the keyboard reaches in a step longer than the screen is never under its buttons", async ({ page, runtime }) => {
+  await enroll(page, runtime);
+  await page.goto(runtime.origin);
+  const setup = page.locator("[data-setup-screen]");
+  await setup.locator("[data-setup-language]").selectOption("ja");
+  await setup.locator("[data-setup-next]").click();
+  await setup.locator('[data-setup-agent="grok"] [role=switch]').click();
+  await setup.locator("[data-setup-next]").click();
+  await expect(setup.locator("[data-setup-install]")).toBeVisible();
+  for (const size of [{ width: 360, height: 740 }, { width: 1280, height: 800 }]) {
+    await page.setViewportSize(size);
+    await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); scrollTo(0, 0); });
+    await setup.locator("[data-setup-skill] input").first().focus();
+    const hidden: string[] = [];
+    let reached = 0;
+    for (;; reached++) {
+      const at = await page.evaluate(() => {
+        const buttons = document.querySelector("[data-setup-buttons]")!, focused = document.activeElement!;
+        if (buttons.contains(focused) || focused === document.body) return null;
+        const over = focused.getBoundingClientRect().bottom - buttons.getBoundingClientRect().top;
+        return { over, name: focused.outerHTML.slice(0, 90) };
+      });
+      if (!at) break;
+      if (at.over > 0) hidden.push(`${size.width}: ${at.name} (${at.over})`);
+      await page.keyboard.press("Tab");
+    }
+    expect(reached).toBeGreaterThan(4);
+    expect(hidden).toEqual([]);
+  }
+});

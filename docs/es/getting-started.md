@@ -76,7 +76,7 @@ Al enviarla, el comienzo de la respuesta de la IA de recepción (el coordinador)
 
 <img src="../images/input-reply.png" alt="El cuadro de texto y, encima, el comienzo de la respuesta de la IA que es tu punto de contacto" width="560">
 
-Una solicitud que encargas como trabajo aparece al poco rato como tarea, en una fila de “En curso” en la lista. Una solicitud que se resuelve solo con una respuesta no se convierte en tarea. Si en el ejemplo del repositorio la respuesta trae propuestas, envía en el cuadro de texto la que quieras, por ejemplo “Haz la 1”, y se convierte en una tarea. Si envías primero la solicitud del repositorio, el botón “Learn how to use it” desaparece; para probarlo más tarde, vuelve a mostrar el tutorial (al final de “5. Revisar cuando es tu turno”).
+Una solicitud que encargas como trabajo aparece al poco rato como tarea, en una fila de “En curso” en la lista. Una solicitud que se resuelve solo con una respuesta no se convierte en tarea. Si en el ejemplo del repositorio la respuesta trae propuestas, envía en el cuadro de texto la que quieras, por ejemplo “Haz la 1”, y se convierte en una tarea. Si envías primero la solicitud del repositorio, el botón “Aprender a usarlo” desaparece; para probarlo más tarde, vuelve a mostrar el tutorial (al final de “5. Revisar cuando es tu turno”).
 
 Mientras la IA trabaja en la tarea, no hace falta que mires la pantalla.
 
