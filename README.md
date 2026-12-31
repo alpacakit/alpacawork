@@ -98,6 +98,8 @@ Ask the AI in that chat, called the coordinator. It checks how the work is going
 
 ## Install
 
+To install the desktop app instead, go to [Desktop app](#desktop-app).
+
 Paste the following text into Claude Code or Codex on your PC. The AI installs alpacawork and tells you the URL of the setup screen, which usually opens in your browser too.
 
 ```text
@@ -113,6 +115,28 @@ alpacawork setup
 ```
 
 It runs on macOS (Apple silicon), Linux (x64) and Windows (WSL2). After installing, follow [Getting started](https://github.com/alpacakit/alpacawork/blob/main/docs/getting-started.md) to make your first request.
+
+### Desktop app
+
+The desktop app opens alpacawork in its own window. If alpacawork is not on this PC yet, the app installs it for you. It can also connect to alpacawork on another PC.
+
+1. To run the AI on this PC, first have an AI agent such as Claude Code or Codex ready to use on it.
+2. Open [Releases](https://github.com/alpacakit/alpacawork/releases) and download the file for your PC from the newest version's **Assets**. The app is included in version 0.2.0 and later. The app for Windows has not been tested yet.
+   - Mac (Apple silicon): `alpacawork-<version>-mac-arm64.zip`
+   - Ubuntu or Debian (x64): `alpacawork-<version>-linux-amd64.deb`
+3. Install and open it.
+   - Mac: unzip it, move `alpacawork.app` to the Applications folder, and open it.
+   - Ubuntu or Debian: run this in a terminal, then open alpacawork from the app list.
+
+     ```sh
+     sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-*-linux-amd64.deb
+     ```
+
+4. Choose which PC runs the AI.
+   - This PC: choose **Run AI on this PC**. When the setup screen opens, continue from [Choose a project](https://github.com/alpacakit/alpacawork/blob/main/docs/getting-started.md#3-choose-a-project) in Getting started.
+   - Another PC: follow [Run the AI on another PC](https://github.com/alpacakit/alpacawork/blob/main/docs/server.md) to prepare that PC and connect to it.
+
+To remove alpacawork, the app or its settings, see [Uninstall](https://github.com/alpacakit/alpacawork/blob/main/docs/manage.md#uninstall).
 
 ### Open the screen
 

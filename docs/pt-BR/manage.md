@@ -52,16 +52,73 @@ Sem usar a tela, execute `alpacawork deploy npm:alpacawork`. Só `npm install -g
 
 ## Desinstalar
 
-Peça ao Claude Code ou ao Codex aberto no terminal “Desinstale o alpacawork”, ou execute no terminal os dois comandos abaixo, nesta ordem. Não é possível enquanto uma IA está trabalhando.
+Siga estes passos em ordem no PC de onde quer remover o alpacawork.
 
-```sh
-alpacawork uninstall
-npm uninstall -g alpacawork
-```
+- Se nunca usou o app de desktop, pule os passos 3 e 4.
+- Se usou o app só para se conectar a outro PC, faça apenas os passos 3 e 4.
 
-Execute o segundo depois que o primeiro terminar. Na ordem inversa, não dá mais para refazer o primeiro.
+1. Confira se não há nada em “Em andamento” na lista de tarefas. Se houver, espere terminar ou [pare a tarefa](guide.md#adiar-e-parar). Enquanto uma IA está trabalhando, o `alpacawork uninstall` do passo 2 para sem remover nada.
 
-A pasta de dados (`~/alpacawork`) fica. Se não precisar dela, apague-a você mesmo. Os arquivos de configuração e de chaves de API e as skills que vêm com o alpacawork são removidos. As outras skills instaladas na configuração ou em Configurações ficam ([como remover o agent-browser e o agent-desktop](browser-and-desktop.md#remover)).
+2. Remova o alpacawork.
+
+   - Depois de `alpacawork uninstall`, não passe para o próximo comando antes de aparecer “O alpacawork foi removido deste PC”. Se passar, talvez não consiga executar `alpacawork uninstall` de novo.
+   - Se você escolheu outra pasta de dados na configuração, anote o local que o `alpacawork uninstall` mostra. Você vai usá-lo no passo 5.
+
+   Os passos dependem de como você o instalou.
+
+   - Com **Rodar a IA neste PC** no app de desktop:
+
+     1. Feche o app.
+     2. Execute isto no terminal. Quando aparecer a lista do que será removido, pressione Enter.
+
+        ```sh
+        export PATH="$(ls -d ~/.local/share/alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
+        alpacawork uninstall
+        ```
+
+     3. Quando aparecer “O alpacawork foi removido deste PC”, execute isto para apagar o Node.js que o app instalou. O `npm uninstall -g alpacawork` sugerido não é necessário.
+
+        ```sh
+        rm -r ~/.local/share/alpacawork/desktop-node
+        ```
+
+   - Pelo Claude Code, pelo Codex ou pelo terminal:
+
+     1. Execute isto no terminal. Quando aparecer a lista do que será removido, pressione Enter.
+
+        ```sh
+        alpacawork uninstall
+        ```
+
+     2. Quando aparecer “O alpacawork foi removido deste PC”, execute isto.
+
+        ```sh
+        npm uninstall -g alpacawork
+        ```
+
+     Você também pode pedir “Desinstale o alpacawork” ao Claude Code ou ao Codex aberto no terminal.
+
+3. Remova o app de desktop. Feche-o antes.
+
+   - Mac: mova para o Lixo o `alpacawork.app`, que fica na pasta Aplicativos.
+   - Linux: execute `sudo apt remove alpacawork-desktop`.
+
+4. Apague as configurações do app de desktop.
+
+   - Mac: execute `rm -r ~/Library/Application\ Support/alpacawork-desktop`.
+   - Linux: execute `rm -r ~/.config/alpacawork-desktop`.
+
+   Elas guardam o endereço a que o app se conecta e o texto que você ainda não enviou. Se ficarem, o app se conecta ao mesmo endereço quando for instalado de novo.
+
+5. Se não precisar dos dados ou quiser começar do zero quando instalar o alpacawork de novo, apague a pasta de dados. Ela guarda as tarefas, as conversas e os arquivos feitos pela IA. Se ela ficar, as tarefas anteriores aparecem quando você instalar de novo. Se você escolheu outra pasta na configuração, coloque o local dela no lugar de `~/alpacawork`. A exclusão não pode ser desfeita.
+
+   ```sh
+   rm -rf ~/alpacawork
+   ```
+
+6. Se você marcou “Deixar a IA operar o navegador” ou “Deixar a IA operar apps do PC” na configuração inicial ou em Configurações e também não precisa deles, remova-os como descrito em [Remover](browser-and-desktop.md#remover). Eles ficam porque agentes de IA fora do alpacawork também podem usá-los. Se uma linha falhar porque o `npm` não foi encontrado, pule-a.
+
+O passo 2 também remove os arquivos de configuração e de chaves de API e todas as outras skills instaladas na configuração inicial ou em Configurações.
 
 ## Onde ficam os dados e o que é enviado para fora
 

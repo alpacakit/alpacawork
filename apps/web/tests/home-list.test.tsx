@@ -74,6 +74,10 @@ test("each row is in the section the server lists it in, in its order, with the 
 
   expect(container.querySelector('[data-row="T3"]')).toBeNull();
   expect(container.querySelector('[data-inbox-mode-bar] [data-seg="inbox"]')?.textContent).toMatch(/\D4$/);
+  // The list's tabs say where you are, so the one shown stands on the tint: the row lays no ground of its own over it.
+  const marker = container.querySelector('[data-inbox-mode-bar] [data-tab-marker]')!;
+  expect(marker.classList.contains("bg-tint")).toBe(true);
+  expect(marker.parentElement!.className).not.toMatch(/data-tab-marker\]\]:bg-/);
   cleanup();
   const other = render(<TestWorkspace data={data}><HomeTaskList mode="other" widthTier="wide" /></TestWorkspace>).container;
   expect(rowsIn(other, "todo")).toEqual(["T5", "T4"]);

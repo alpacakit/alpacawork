@@ -663,7 +663,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       {(!!menu.categories?.length || byFinger && manage && !menu.query) && <div className="mt-1 flex flex-none items-center border-t border-line pt-1">
         {!!menu.categories?.length && <div role="group" aria-label={t('input.snippetCategories')} {...chipRowProps} className={cn(chipRowProps.className, 'min-w-0 flex-1')}>
           {[null, ...menu.categories].map(name => <button key={name ?? ''} type="button" dir="auto" aria-pressed={menu.category === name} onClick={() => narrowTo(menu, name)}
-            className="max-w-[12em] flex-none truncate rounded-control border border-line px-2 py-1 aria-pressed:border-muted aria-pressed:bg-tab-shown pointer-coarse:min-h-10">{name ?? t('input.snippetsAll')}</button>)}
+            className="max-w-[12em] flex-none truncate rounded-control border border-line px-2 py-1 aria-pressed:border-muted aria-pressed:bg-tint aria-pressed:active:bg-tint-strong pointer-coarse:min-h-10">{name ?? t('input.snippetsAll')}</button>)}
         </div>}
         {byFinger && manage}
       </div>}
