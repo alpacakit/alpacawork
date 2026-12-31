@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync, readFileSync, symlinkSync, lstatSync } from 'node:fs';
+import { chmodSync, mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync, readFileSync, symlinkSync, lstatSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -41,6 +41,17 @@ test('unknown and duplicate skill names start no processes and preserve the setu
   assert.deepEqual(calls, []);
   assert.deepEqual(new InstalledSkillsStore(f.root).read()!.receipt.skills.map(item => item.name), ['alpacawork']);
   assert.deepEqual(skillInstallCommand('agent-browser'), ['--yes', 'skills@1.8.1', 'add', 'https://github.com/vercel-labs/agent-browser.git', '--global', '--agent', 'codex', '--skill', 'agent-browser', '--yes', '--json']);
+});
+
+test('each folder a press writes is told around the write alone, also when it fails', async t => {
+  const f = await fixture(t), told: string[] = [];
+  const service = new FirstRunSkills({ ...f, run: async command => { told.push(command); if (command === 'npx') throw new FirstRunCommandFailure('exit'); return ''; },
+    writing: path => { told.push(`begin ${path}`); return () => told.push(`end ${path}`); } });
+  t.after(() => service.close());
+  service.install({ press: 'install', names: ['alpacawork-betterquality', 'agent-browser'] });
+  await settled(service);
+  const [bundled, fetched] = ['alpacawork-betterquality', 'agent-browser'].map(name => join(f.root, name));
+  assert.deepEqual(told, [`begin ${bundled}`, `end ${bundled}`, 'npm', `begin ${fetched}`, 'npx', `end ${fetched}`]);
 });
 
 test('selected bundled and repository skills share the update lock; private skills stay outside the managed receipt', async t => {
@@ -256,10 +267,72 @@ test('files placed by hand stay out of the app\'s updates until they are taken o
   service.install({ press: 'takeOver', names: [name] });
   assert.equal((await settled(service)).job!.items[0]!.state, 'done');
   assert.deepEqual([(await read()).claudeLink, (await read()).updatesWithApp, readFileSync(file, 'utf8')], ['ok', true, name]);
+  // It is the latest only while its files are the ones alpacawork carries: edited, it says so, and can be replaced again.
+  assert.equal((await read()).asBundled, true);
+  writeFileSync(file, 'edited again');
+  assert.deepEqual([(await read()).updatesWithApp, (await read()).asBundled], [true, false]);
+  service.install({ press: 'takeOver', names: [name] });
+  assert.equal((await settled(service)).job!.items[0]!.state, 'done');
+  assert.deepEqual([(await read()).asBundled, readFileSync(file, 'utf8')], [true, name]);
   assert.throws(() => service.install({ press: 'takeOver', names: ['agent-browser'] }), { status: 400 });
   // A damaged installation record leaves the list readable.
   writeFileSync(join(f.root, '.alpacawork/installed.json'), '{');
   assert.equal((await read()).updatesWithApp, false);
+});
+
+test('files placed by hand that are the ones of this release join its updates without a press; anything else is left alone', async t => {
+  const f = await fixture(t), name = 'alpacawork-betterquality', folder = join(f.root, name);
+  const service = () => { const made = new FirstRunSkills({ ...f, run: async () => { throw new Error('No process is needed'); } }); t.after(() => made.close()); return made; };
+  const joined = async () => (await service().status()).skills.find(skill => skill.name === name)!.updatesWithApp;
+  mkdirSync(folder); writeFileSync(join(folder, 'SKILL.md'), name); writeFileSync(join(folder, 'notes.md'), 'mine');
+  assert.equal(await joined(), false, 'a file of the person is a difference');
+  assert.equal(readFileSync(join(folder, 'notes.md'), 'utf8'), 'mine');
+  // A working copy linked in is not turned into a copy.
+  rmSync(folder, { recursive: true }); symlinkSync(join(f.release, 'skills', name), folder, 'dir');
+  assert.equal(await joined(), false);
+  assert.ok(lstatSync(folder).isSymbolicLink());
+  rmSync(folder); mkdirSync(folder); writeFileSync(join(folder, 'SKILL.md'), name);
+  // A writer that holds the folders does not hold the list up.
+  let release!: () => void, locked!: () => void;
+  const held = new Promise<void>(resolve => { locked = resolve; });
+  const holder = new InstalledSkillsStore(f.root).session(async () => { locked(); await new Promise<void>(resolve => { release = resolve; }); });
+  await held;
+  try { assert.equal(await joined(), false); } finally { release(); await holder; }
+  assert.deepEqual(await Promise.all([joined(), joined()]), [true, true]);
+  assert.deepEqual(new InstalledSkillsStore(f.root).read()!.receipt.skills.map(skill => skill.name), ['alpacawork', name]);
+});
+
+test('joining the updates by itself writes the record alone, and a folder it cannot read holds no other skill up', { skip: process.platform === 'win32' }, async t => {
+  const f = await fixture(t), [name, closed] = ['alpacawork-betterquality', 'alpacawork-betterreport'], locked: string[] = [];
+  for (const [skill, mode] of [[name, 0o500], [closed, 0o000]] as const) for (const at of [join(f.release, 'skills', skill), join(f.root, skill)]) {
+    mkdirSync(join(at, 'references'), { recursive: true }); writeFileSync(join(at, 'SKILL.md'), skill); writeFileSync(join(at, 'references/more.md'), 'more');
+    if (at.startsWith(f.root)) { chmodSync(join(at, 'references'), mode); locked.push(join(at, 'references')); }
+  }
+  const files = ['SKILL.md', 'references/more.md'].map(file => join(f.root, name, file)), stamps = () => files.map(file => { const { ino, mtimeMs, mode } = lstatSync(file); return { ino, mtimeMs, mode }; });
+  const before = stamps(), service = new FirstRunSkills({ ...f, run: async () => { throw new Error('No process is needed'); } });
+  t.after(() => service.close());
+  // Opened again before the folders are removed, whatever is found.
+  const { skills } = await service.status().finally(() => { for (const path of locked) chmodSync(path, 0o700); });
+  assert.deepEqual([name, closed].map(each => skills.find(skill => skill.name === each)!.updatesWithApp), [true, false]);
+  assert.deepEqual(stamps(), before);
+  assert.equal(new InstalledSkillsStore(f.root).read()!.receipt.state, 'complete');
+});
+
+test('a job is under way from its first answer, and a skill whose files it replaces stays installed', async t => {
+  const f = await fixture(t), file = join(f.root, 'agent-browser/SKILL.md');
+  mkdirSync(join(f.root, 'agent-browser')); writeFileSync(file, 'old');
+  let emptied!: () => void, go!: () => void;
+  const empty = new Promise<void>(resolve => { emptied = resolve; }), proceed = new Promise<void>(resolve => { go = resolve; });
+  const service = new FirstRunSkills({ ...f, run: async command => {
+    if (command === 'npx') { rmSync(join(f.root, 'agent-browser'), { recursive: true }); emptied(); await proceed; mkdirSync(join(f.root, 'agent-browser')); writeFileSync(file, 'new'); }
+    return '';
+  } });
+  t.after(() => service.close());
+  const { job } = service.install({ press: 'update', names: ['agent-browser', 'agent-desktop'] });
+  assert.deepEqual(job.items.map(item => item.state), ['installing', 'waiting']);
+  await empty;
+  try { assert.equal((await service.status()).skills.find(skill => skill.name === 'agent-browser')!.installed, true); } finally { go(); }
+  await settled(service);
 });
 
 test('installing or reconnecting a GitHub skill keeps the files already there; a failed first install leaves none', async t => {
@@ -292,4 +365,24 @@ test('installing or reconnecting a GitHub skill keeps the files already there; a
   service.install({ press: 'install', names: [...names] });
   assert.deepEqual((await settled(service)).job!.items.map(item => item.state === 'failed' && item.reason), ['folder_in_use', 'folder_in_use']);
   assert.deepEqual(notes.map(note => readFileSync(note, 'utf8')), ['mine', 'mine']);
+});
+
+test('a failure stays with its skill through a job on another, until a press on it ends well', async t => {
+  const f = await fixture(t), failing = new Set(['agent-browser']);
+  const service = new FirstRunSkills({ ...f, run: async (command, args) => {
+    const name = args[args.indexOf('--skill') + 1]!;
+    if (command !== 'npx') return '';
+    if (failing.has(name)) throw new FirstRunCommandFailure('exit');
+    mkdirSync(join(f.root, name), { recursive: true }); writeFileSync(join(f.root, name, 'SKILL.md'), name);
+    return '';
+  } });
+  t.after(() => service.close());
+  const failed = async () => (await settled(service)).skills.find(skill => skill.name === 'agent-browser')!.failed;
+  service.install({ press: 'install', names: ['agent-browser'] });
+  assert.deepEqual(await failed(), { press: 'install', reason: 'npm' });
+  service.install({ press: 'install', names: ['agent-desktop'] });
+  assert.deepEqual(await failed(), { press: 'install', reason: 'npm' });
+  failing.clear();
+  service.install({ press: 'install', names: ['agent-browser'] });
+  assert.equal(await failed(), null);
 });

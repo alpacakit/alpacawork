@@ -10,10 +10,12 @@ import { inputUnsettled } from '@alpacawork/contract/run-protocol';
 import { COORDINATOR_RECENT_TURNS, COORDINATOR_HISTORY_PAGE, coordinatorMessageDigest, coordinatorMessageSchema, type CoordinatorConversation as ConversationView,
   type CoordinatorError, type CoordinatorMessageStatus, type CoordinatorResult, type CoordinatorTurn,
   type CoordinatorTurnsPage } from '@alpacawork/contract/coordinator';
-import { currentRequestRun, isEnded, laneAhead, type RunStore } from '@alpacawork/runs';
+import { currentRequestRun, isEnded, laneAhead, replyArrivedSql, type RunStore } from '@alpacawork/runs';
 import { blockedInvocations, queuedInputReservations } from '../runs/execution-control.js';
 import { failureAvailability, readRunFailure, runErrorCause } from '../runs/error-cause.js';
 import { readRunActivity } from '../runs/activity.js';
+import { messagePassMarks } from '../automations/pass-marks.js';
+import { replyPassing } from '../automations/passes.js';
 import { deliveredMessages, messageCarrier, resultsOf } from './messages.js';
 import { replyView } from './reply.js';
 import { activeCoordinatorRuns, visible } from './requests.js';
@@ -72,7 +74,8 @@ function drawnTurn(request: Record<string, unknown>, run: CoordinatorRunRecord, 
       : handover.refused ? 'refused' : 'closed';
     return { ...turn, status: 'queued', ...run.joinRequested ? { joinRequested: true as const } : {}, ...deliveryError ? { deliveryError } : {} };
   }
-  if (run.state === 'running') return { ...turn, status: 'running' };
+  // A reply still on its way through the automations is not the answer yet.
+  if (run.state === 'running' || run.replyPassing) return { ...turn, status: 'running' };
   if (run.state === 'joined') return { ...turn, status: 'joined', ...into(run.into) };
   if (run.state === 'succeeded') return { ...turn, status: 'succeeded', answer: result?.text ?? null, answeredAt: run.ended_at,
     ...run.answerFiles ? { answerFiles: run.answerFiles } : {} };
@@ -177,6 +180,7 @@ function draw(db: DatabaseSync, store: RunStore, conversation: string, requests:
     WHERE external_id IN (SELECT value FROM json_each(?))`).all(JSON.stringify(badges)).map(row => [String(row.external_id), String(row.name)]) : []);
   const badgeRunAt = db.prepare(`SELECT r.at FROM automations a JOIN automation_runs r ON r.automation_id=a.id
     WHERE a.external_id=? AND r.number=?`);
+  const marks = messagePassMarks(db, last.map(({ request, run }) => ({ request: String(request.id), run: run.id })));
   return last.map(trial => {
     const { request, run, row } = trial, receipt = receipts.get(run.requestId) ?? null, ended = settled(trial);
     const handover = inputs.get(run.id);
@@ -194,7 +198,8 @@ function draw(db: DatabaseSync, store: RunStore, conversation: string, requests:
     const workedBy = readable(turn) && isEnded(run) && endedRunTookSteps(store.root, run.id) ? run.id : undefined;
     const automationName = turn.automation === undefined ? undefined : automationNames.get(turn.automation);
     const automationRunAt = turn.automationRun === undefined ? undefined : badgeRunAt.get(turn.automation!, turn.automationRun)?.at;
-    return { ...turn, ...(!ended && receipt?.writes.length ? { written: receipt.writes } : {}), ...(automationName === undefined ? {} : { automationName }),
+    const passes = marks.get(String(request.id)) ?? [];
+    return { ...turn, ...(passes.length ? { passes } : {}), ...(!ended && receipt?.writes.length ? { written: receipt.writes } : {}), ...(automationName === undefined ? {} : { automationName }),
       ...(automationRunAt === undefined ? {} : { automationRunAt: String(automationRunAt) }),
       ...(attempts.length < 2 && !run.availability ? {} : { attempts: attempts.map(({ run: trial }) => ({
         agent: trial.agent, values: trial.launch.values,
@@ -208,9 +213,11 @@ function draw(db: DatabaseSync, store: RunStore, conversation: string, requests:
 }
 
 export function coordinatorBusy(db: DatabaseSync, store: RunStore, id: string): boolean {
-  const active = activeCoordinatorRuns(db, id);
-  const { lane, blocked, reservations } = coordinatorLane(db, store, id, active);
-  return !!laneAhead(lane, { role: 'coordinator', conversationId: id }, blocked, reservations);
+  return busyWith(db, id, coordinatorLane(db, store, id, activeCoordinatorRuns(db, id)));
+}
+/** At work on a message, or its reply has yet to reach the user. */
+function busyWith(db: DatabaseSync, id: string, { lane, blocked, reservations }: ReturnType<typeof coordinatorLane>): boolean {
+  return replyPassing(db, id) || !!laneAhead(lane, { role: 'coordinator', conversationId: id }, blocked, reservations);
 }
 
 export function view(db: DatabaseSync, store: RunStore, conversation: Conversation, seen: ReadonlySet<string>,
@@ -232,7 +239,7 @@ export function view(db: DatabaseSync, store: RunStore, conversation: Conversati
   const pending = pendingCoordinatorReset(db, id);
   if (pending) resets.push(pending);
   const lane = coordinatorLane(db, store, id, active);
-  return { id, busy: !!laneAhead(lane.lane, { role: 'coordinator', conversationId: id }, lane.blocked, lane.reservations),
+  return { id, busy: busyWith(db, id, lane),
     turns: draw(db, store, id, requests, request => seen.has(request.id), active, lane), earlier, resets };
 }
 
@@ -267,7 +274,7 @@ export function admittedMessageDigest(db: DatabaseSync, conversation: string, id
 export function messageStatus(db: DatabaseSync, conversation: string, id: string): CoordinatorMessageStatus {
   const row = db.prepare(`SELECT q.delivery_state,q.coordinator_turn_no,r.state,
     EXISTS (SELECT 1 FROM run_inputs i WHERE i.instruction_run_no=r.id AND i.initial=0
-      AND i.state IN ('reserved','attempted','uncertain')) AS sending
+      AND i.state IN ('reserved','attempted','uncertain')) AS sending,NOT ${replyArrivedSql('r')} AS passing
     FROM requests q LEFT JOIN runs r ON r.id=(${currentRequestRun('q.id')}) WHERE q.id=? AND q.conversation_id=?`).get(id, conversation);
   if (!row) return { id, status: 'missing' };
   if (row.delivery_state === DELIVERY_STATE.aborted) return { id, status: 'withdrawn' };
@@ -275,7 +282,7 @@ export function messageStatus(db: DatabaseSync, conversation: string, id: string
   const inputDigest = admittedMessageDigest(db, conversation, id);
   switch (row.state) {
     case 'queued': return { id, status: row.sending ? 'sending' : 'queued', inputDigest };
-    case 'running': case 'joined': case 'succeeded': return { id, status: row.state, inputDigest };
+    case 'running': case 'joined': case 'succeeded': return { id, status: row.passing ? 'running' : row.state, inputDigest };
     default: return { id, status: 'failed', inputDigest };
   }
 }
@@ -287,5 +294,5 @@ export function recentReadableIds(db: DatabaseSync, conversation: string): strin
 export function completedAnswer(db: DatabaseSync, conversation: string, id: string): boolean {
   return !!db.prepare(`SELECT 1 FROM requests q JOIN runs r ON r.id=(${currentRequestRun('q.id')})
     WHERE q.id=? AND q.conversation_id=? AND ${visible} AND r.state IN ('succeeded','failed','cancelled')
-    AND json_extract(r.record,'$.ended_at') IS NOT NULL`).get(id, conversation);
+    AND json_extract(r.record,'$.ended_at') IS NOT NULL AND ${replyArrivedSql('r')}`).get(id, conversation);
 }

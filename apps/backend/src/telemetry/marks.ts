@@ -1,6 +1,6 @@
 /** What only the running server sees: screen events, server writes, times and activity. Deltas stay in memory until a monitor pass. */
 import { join } from 'node:path';
-import { telemetryEventKey, timeBucketIndex, utcDay, TELEMETRY_NONE, TELEMETRY_TIME_BUCKETS, type TelemetryAttributeValues, type TelemetryOp,
+import { telemetryEventKey, telemetryOpSchema, timeBucketIndex, utcDay, TELEMETRY_NONE, TELEMETRY_TIME_BUCKETS, type TelemetryAttributeValues, type TelemetryOp,
   type TelemetryTime } from '@alpacawork/contract/telemetry';
 import { readJson, writeJson, jsonFiles } from './files.js';
 /** An event's attributes left out are `-`: the server sets only the way it came (`via`). */
@@ -41,9 +41,11 @@ export class TelemetryMarks {
     const stored = this.read(day, since), delta = this.pending.get(day);
     return delta?.since === since ? merged(stored, delta) : stored;
   }
+  /** A day's saved marks; counts under a name this version does not have are left out, as no report can carry them. */
   read(day: string, since: string): DayMarks {
     const marks = readJson(join(this.state, 'marks', `${day}.json`)) as DayMarks | null;
-    return marks?.since === since && marks.events && marks.times ? marks : emptyMarks(since);
+    if (marks?.since !== since || !marks.events || !marks.times) return emptyMarks(since);
+    return { ...marks, events: Object.fromEntries(Object.entries(marks.events).filter(([key]) => telemetryOpSchema.safeParse(key.split(' ')[0]).success)) };
   }
   /** Each day's marks file; marks of an earlier format (a week's) are left out. */
   files(): string[] { return jsonFiles(join(this.state, 'marks')).filter(path => /\/\d{4}-\d{2}-\d{2}\.json$/u.test(path)); }

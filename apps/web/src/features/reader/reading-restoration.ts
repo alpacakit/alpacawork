@@ -211,7 +211,7 @@ export function useReaderRestoration(content: RefObject<HTMLDivElement | null>, 
       writeReadingScroll(area, place.scroll);
       const reference = place.referenceId === undefined ? undefined
         : target?.querySelectorAll<HTMLElement>(`[data-task-reference="${CSS.escape(place.referenceId)}"]`)[place.occurrence ?? 0];
-      if (!marked && reference) { tint(reference, "turn", true); marked = true; }
+      if (!marked && reference) { tint(reference); marked = true; }
       // Disclosure folds still change where that pixel falls. Their settled callback also retries restore.
       const unfolding = isDisclosureMoving(area);
       if (!marked || unfolding) return;

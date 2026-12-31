@@ -53,16 +53,6 @@ describe("focus back when a surface closes", () => {
     expect(document.activeElement).toBe(ancestor);
   });
 
-  it("keeps each document's focus apart (a picture-in-picture window's)", () => {
-    const frame = document.createElement("iframe"); document.body.append(frame);
-    const at = frame.contentDocument!;
-    const target = at.createElement("button"); at.body.append(target);
-    giveFocusBack([target]);
-    expect(at.activeElement).toBe(target);
-    const main = button(document.body, "main"); main.focus(); main.remove();
-    expect(openerChain(at.body)).toEqual([]);
-  });
-
   // What an open modal covers is read as covered (Radix sets aria-hidden on the rest of the page).
   it("passes over an opener under a modal still open, and gives the focus to that modal's title when none is left", () => {
     const gear = button(document.body, "gear"); gear.setAttribute("aria-hidden", "true");

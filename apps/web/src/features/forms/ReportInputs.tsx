@@ -76,7 +76,7 @@ function ReportFields({ task, id, answerCard }: { task: Task; id: string; answer
   const client = useQueryClient(), current = taskReportTarget(task, people);
   const [opening, setOpening] = useState(() => captureReportOpening(client, current));
   const report = useTaskReportTarget(opening, answerCard);
-  const ready = report.selectable;
+  const settled = report.settled;
   useCheckShownHere(report.key, report.status === 'unconfirmed');
   const restored = retainedInput(useWriteIntentStore.getState().entries[report.key])?.draft;
   const choices = current.facts.choices;
@@ -93,7 +93,7 @@ function ReportFields({ task, id, answerCard }: { task: Task; id: string; answer
   });
   return (
     <InlineForm submitLabel={t("reportForm.submit")} error={form.formState.errors.root?.server?.message}
-      pending={form.formState.isSubmitting} disabled={!ready || !choices.length}
+      pending={form.formState.isSubmitting} disabled={!settled || !choices.length} blocked={report.unreachable} written={() => JSON.stringify(form.getValues())}
       note={report.unproven ? t('writeFailure.unproven') : report.status === 'unconfirmed' ? <Button type="button" variant="outline" onClick={() => { const saved = afterSave(closeInput); void report.check().then(saved, () => {}); }}>{t('reader:recovery.check')}</Button> : undefined}
       onSubmit={() => void form.save()} onCancel={closeInput}>
       <div className="flex flex-col gap-2">
@@ -101,7 +101,7 @@ function ReportFields({ task, id, answerCard }: { task: Task; id: string; answer
         <StateChoices task={task} choices={choices} value={field.value} onChange={choice => {
           setOpening(captureReportOpening(client, current)); form.clearErrors("choice");
           field.onChange(choice);
-        }} disabled={!ready} />
+        }} disabled={!settled} />
         {fieldState.error?.message && <FieldError>{fieldState.error.message}</FieldError>}
       </>} />
       <FormField form={form} name="description" label={t("reportForm.memo")} id={`${id}-description`}

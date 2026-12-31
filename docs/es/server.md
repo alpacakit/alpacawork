@@ -15,7 +15,7 @@ Lee la siguiente guía, instala alpacawork en este PC y déjalo listo para conec
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
 
-Para instalarlo por tu cuenta, instala Node.js 24.16 o posterior, ejecuta `npm install -g alpacawork` y `alpacawork setup`, y luego sigue la sección “Connect” de la [guía de configuración](../../skills/alpacawork/references/setup.md#connect) para preparar la conexión desde otros dispositivos.
+Para instalarlo por tu cuenta, instala Node.js 24.24 o posterior, ejecuta `npm install -g alpacawork` y `alpacawork setup`, y luego sigue la sección “Connect” de la [guía de configuración](../../skills/alpacawork/references/setup.md#connect) para preparar la conexión desde otros dispositivos.
 
 ## 3. Conectar desde la app
 

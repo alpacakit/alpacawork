@@ -1,5 +1,6 @@
 {
   "title": "Histórico de alterações",
+  "titleWhole": "Histórico de alterações completo",
   "openItemHistory": "Histórico de alterações deste item",
   "join": ", ",
   "scope": {
@@ -13,7 +14,7 @@
     "automation": "Automação",
     "policy": "Política",
     "git": "Git",
-    "model-rule": "Regras de modelos",
+    "model-rule": "Atribuição de modelos",
     "automation-approval": "Troca das automações para novas versões",
     "skill": "Skill",
     "file": "Arquivo"
@@ -31,10 +32,7 @@
     "uncommitted": "Sem commit"
   },
   "gitStatus": {
-    "merged": "Mesclado",
-    "open": "Aberto",
-    "closed": "Fechado",
-    "unknown": "Status desconhecido"
+    "merged": "Mesclado"
   },
   "field": {
     "title": "Título",
@@ -55,7 +53,6 @@
     "summary": "Resumo",
     "cwd": "Pasta de trabalho",
     "fields": "Campos do contexto",
-    "status": "Status",
     "branch": "Branch",
     "files": "Arquivos",
     "version": "Versão",
@@ -64,11 +61,11 @@
     "code": "Código",
     "savedVersion": "Versão salva",
     "liveVersion": "Versão ativa",
-    "modelOrder": "Ordem de prioridade das IAs",
-    "modelRow": "Linha das regras de modelos",
-    "modelState": "Período de vigência",
-    "modelExpiry": "Ativa até",
-    "modelTrial": "Revisor do teste",
+    "modelOrder": "Modelos usados",
+    "modelRow": "Nome e uso do trabalho",
+    "modelState": "Período de uso",
+    "modelExpiry": "Termina",
+    "modelTrial": "Modelo que revisa o teste",
     "modelReturnVersion": "Versão de retorno",
     "editApproval": "Troca para novas versões",
     "ai": "IA",
@@ -139,7 +136,6 @@
     "failed": "Não foi possível carregar o histórico de alterações",
     "loadMore": "Alterações anteriores",
     "loadingMore": "Carregando…",
-    "back": "Todas as alterações",
     "readAll": "Marcar tudo como lido",
     "readAllNarrowed": "Indisponível enquanto uma busca ou data filtra a lista",
     "readAllNone": "Não há nada não lido",
@@ -153,7 +149,7 @@
   },
   "empty": {
     "title": "Nenhuma alteração registrada ainda",
-    "body": "Alterações em verificações, automações, políticas, regras de modelos, skills, nos arquivos que você adicionar e em referências do Git aparecerão aqui.",
+    "body": "Alterações em verificações, automações, políticas, atribuição de modelos, skills, nos arquivos que você adicionar e em referências do Git aparecerão aqui.",
     "filteredTitle": "Nenhuma alteração correspondente",
     "filteredBody": "A busca olhou títulos, IDs, nomes de tarefas e de branches.",
     "task": "Nenhuma alteração vinculada a esta tarefa.",
@@ -174,28 +170,27 @@
     "systemReasons": {
       "seed_model_recommendations": "O app inclui configurações recomendadas",
       "consecutive_failures": "As execuções falharam várias vezes seguidas",
-      "program_contract_changed": "O contrato da automação mudou",
+      "program_contract_changed": "A especificação de execução das automações mudou",
       "program_disabled": "O programa de automação pediu para parar",
       "ai_unavailable": "A IA estava indisponível",
       "builtin_install": "Vem incluída no app",
-      "builtin_update": "Uma atualização mudou o padrão",
+      "builtin_update": "Uma atualização do app mudou o conteúdo padrão",
       "builtin_language": "O idioma de exibição mudou",
       "builtin_enable": "Vem ativada por padrão",
-      "auto_apply_edit": "Está configurado para trocar automaticamente para novas versões"
+      "auto_apply_edit": "Está configurada para trocar automaticamente para novas versões"
     },
     "reasonEmpty": "Nenhum motivo foi informado",
     "reasonRestricted": "Motivo da alteração oculto por restrições de acesso",
     "sameOperationTitle": "Alterado na mesma operação",
     "appliesTo": "Aplica-se a",
-    "openModelSettings": "Abrir configurações de modelos",
+    "openModelSettings": "Abrir a atribuição de modelos",
+    "openAgentSettings": "Abrir as configurações de agentes",
     "openCheck": "Abrir a verificação atual",
     "openAutomation": "Abrir automação",
     "openPolicySettings": "Abrir configurações de política",
     "openProjectSettings": "Abrir configurações do projeto",
     "openDeliverable": "Abrir entregável",
     "openGeneralSettings": "Abrir configurações gerais",
-    "openOnGitHub": "Abrir no GitHub",
-    "openOnHost": "Abrir em {{host}}",
     "gitRefs": "PRs e commits desta tarefa",
     "day": "Dia inteiro",
     "updates": "Alterações",
@@ -251,7 +246,8 @@
       "clearPolicyTag": "Limpa a política",
       "clearPolicy": "Limpa o texto da política.",
       "recreateTag": "Recria item",
-      "recreate": "Desfazer esta alteração traz de volta a configuração removida."
+      "recreate": "Desfazer esta alteração traz de volta a configuração removida.",
+      "removeModelRule": "Isto volta ao estado anterior ao salvamento desta configuração, então o que foi definido aqui é removido."
     },
     "selectableCount_one": "{{count}} pode ser desfeita",
     "selectableCount_many": "{{count}} podem ser desfeitas",
@@ -311,8 +307,7 @@
       "merged": "Mesclagem de {{thing}}",
       "referenced": "Referência a {{thing}}",
       "committed": "Adição de {{thing}}",
-      "uncommitted": "Alterações sem commit",
-      "changing": "Alterando, sem commit"
+      "uncommitted": "Alterações sem commit"
     }
   },
   "live": {
@@ -358,8 +353,7 @@
     "instructionsIn": {
       "home": "Comuns a todos os projetos",
       "project": "Pasta de trabalho de cada projeto"
-    },
-    "autosave": "As alterações são salvas na hora."
+    }
   },
   "card": {
     "all": "Ver tudo",
@@ -372,6 +366,7 @@
     "git_other": "{{count}} PRs e commits"
   },
   "line": {
+    "changed": "{{field}}: {{before}} → {{after}}",
     "policyOf": "Política de {{name}}",
     "modelOf": "Modelos: {{name}}",
     "unread": "Não lido",
@@ -388,7 +383,7 @@
       "checkFolder": "pasta de verificações",
       "automation": "automação",
       "policy": "política",
-      "model-rule": "regras de modelos",
+      "model-rule": "atribuição de modelos",
       "automation-approval": "troca das automações para novas versões",
       "skill": "skill",
       "file": "arquivo"
@@ -399,8 +394,7 @@
       "removed": "Remoção de {{thing}}",
       "restored": "Alteração desfeita em {{thing}}",
       "activated": "Ativação de {{thing}}",
-      "deactivated": "Desativação de {{thing}}",
-      "changing": "Atualizando {{thing}}"
+      "deactivated": "Desativação de {{thing}}"
     },
     "times_one": "{{count}} alteração",
     "times_many": "{{count}} alterações",

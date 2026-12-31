@@ -1,4 +1,5 @@
 import { useCheckShownHere } from "@/data/write-intent";
+import { useSteadySend } from "@/data/send-wait";
 import { useRef, type ReactNode, type Ref } from "react";
 import { useFormState, type FieldValues } from "react-hook-form";
 import { useTranslation } from "react-i18next";
@@ -38,13 +39,14 @@ export function FormContents<T extends FieldValues>({
   useCheckShownHere(checking, !!checkRequired);
   const close = useDialogStore((state) => state.close);
   const writeDisabled = useWriteDisabled();
+  const steady = useSteadySend(writeDisabled, () => JSON.stringify(form.getValues()));
   const { isSubmitting } = useFormState({ control: form.control });
   return <form ref={formRef} onSubmit={event => { event.preventDefault(); if (!writeDisabled && !disabled) void form.save(); }}>
     {children && <fieldset disabled={isSubmitting || fieldsDisabled} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">{children}</fieldset>}
     <FormError form={form} onReread={onReread} checkRequired={checkRequired} checkMessage={checkMessage} rereadLabel={rereadLabel} />
     <DialogFooter>
       <Button type="button" variant="outline" onClick={() => close()}>{t("formDialog.cancel")}</Button>
-      <SubmitButton form={form} label={submitLabel} pendingLabel={pendingLabel} disabled={disabled || writeDisabled} />
+      <SubmitButton form={form} label={submitLabel} pendingLabel={pendingLabel} type="submit" disabled={disabled || steady.disabled} onClick={steady.press()} />
     </DialogFooter>
   </form>;
 }

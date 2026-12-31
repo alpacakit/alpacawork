@@ -28,7 +28,7 @@
     --layout-col-id: 3em;
     --layout-col-rate: 1.625rem;
     --layout-col-bars: 48px;
-    --layout-list-top: --spacing(3);
+    --layout-list-top: --spacing(2);
     /* The list's box reaches the column's end edge; the scroller gives that room back inside. */
     margin-inline-end: calc(-1 * var(--list-line));
   }
@@ -141,16 +141,10 @@
   }
   /* While its rows are drawn, folding included, the head and its ground stay in view over them. */
   [data-inbox-doing-card]:has([data-inbox-doing-body]) :is([data-inbox-doing-head], [data-surface-lining] > [data-fold-stuck]) {
-    position: sticky;
+    --stick-top: var(--bar-h, 0px);
     /* The scroller's own top room counts in the sticky line; the 1px covers the card's border. */
-    top: calc(var(--bar-h, 0px) - var(--layout-list-top) - 1px);
-    /* `top`, which lays out on the way, rather than transform: only a stuck heading moves with the phone's bar, a
-       transform would move it at rest too, and CSS cannot tell that it is stuck. */
-    transition: top var(--motion-base) var(--ease-out);
-  }
-  [data-inbox="sheet"][data-bar-away="hidden"] [data-inbox-doing-card]:has([data-inbox-doing-body]) :is([data-inbox-doing-head], [data-surface-lining] > [data-fold-stuck]) {
-    top: calc(var(--screen-top, 0px) - var(--layout-list-top) - 1px);
-    transition-timing-function: var(--ease-in-out);
+    --stick-gap: calc(-1 * var(--layout-list-top) - 1px);
+    @apply stick-bar;
   }
   /* Paint hover and press on the full header row while the interactive speed help stays outside the toggle button. */
   @media (hover: hover) {

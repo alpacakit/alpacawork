@@ -1,4 +1,5 @@
 import { isDatedRead } from '@/data/read-model';
+import { useSteadySend } from "@/data/send-wait";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useInfiniteQuery } from "@tanstack/react-query";
@@ -37,7 +38,7 @@ export function ShelvedRow() {
   const rows = page.data?.pages.flatMap((part) => part.rows) ?? [];
   const sentinel = useRef<HTMLLIElement>(null);
   usePageSentinel(sentinel, page);
-  const writeDisabled = useWriteDisabled(options.queryKey);
+  const steady = useSteadySend(useWriteDisabled(options.queryKey));
   const restore = useRestore();
   // Restored, and still on this page until the list is read again.
   const restored = restore.isSuccess ? restore.variables.expectedTaskHash : null;
@@ -52,8 +53,8 @@ export function ShelvedRow() {
           <li key={task.id} className="flex items-center gap-2 py-1" data-dated={dated || undefined}>
             {task.color && <ProjectTile name={task.title} color={task.color} size={16} label={t("shelved.project")} />}
             <span className="min-w-0 flex-1 overflow-hidden text-ellipsis whitespace-nowrap text-muted" title={task.title}>{task.title}</span>
-            <Button variant="outline" size="small" disabled={writeDisabled || dated || restore.isPending || restored === task.hash}
-              onClick={() => restore.mutate({ id: task.id, expectedTaskHash: task.hash, basis: basisForRead(options.queryKey) })}>{t("shelved.restore")}</Button>
+            <Button variant="outline" size="small" disabled={steady.disabled || dated || restore.isPending || restored === task.hash}
+              onClick={steady.press(() => restore.mutate({ id: task.id, expectedTaskHash: task.hash, basis: basisForRead(options.queryKey) }))}>{t("shelved.restore")}</Button>
           </li>
         ))}
         <li ref={sentinel} className="list-none text-xs" data-shelved-tail>

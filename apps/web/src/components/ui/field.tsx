@@ -66,7 +66,7 @@ function FieldSet({
 
 function FieldHint({ className, ...props }: React.ComponentProps<"p">) {
   // Japanese wraps between phrases, not inside a word.
-  return <p data-slot="field-hint" className={cn("text-sm text-muted [word-break:auto-phrase]", className)} {...props} />;
+  return <p data-slot="field-hint" className={cn("text-sm text-pretty text-muted [word-break:auto-phrase]", className)} {...props} />;
 }
 
 /** A form's error: shown under the form, announced when it changes. A block, so it may hold a list. */

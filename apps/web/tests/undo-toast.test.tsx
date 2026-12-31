@@ -3,14 +3,13 @@ import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { Toaster } from "../src/components/ui/toaster";
 import { notify, useToasts } from "../src/lib/notify";
-import { SurfaceDocument } from "../src/lib/surface";
 import { endUndoOffer, offerUndo, useUndoOffers, type UndoOffer } from "../src/data/undo-offers";
 import { frameOf, SAID_FOR, watchUndoOffers } from "../src/features/undo/undo-toast";
 
-/** One undo frame a window, drawn from the offers; it shows, and never ends, what the delivery owner holds. */
+/** One undo frame, drawn from the offers; it shows, and never ends, what the delivery owner holds. */
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("ja"); });
-const empty = () => ({ toasts: [], held: new Map(), covered: new Map(), time: new Map(), hidden: new Set<string>() });
-// The page starts the frames for its life (main.tsx); each case does the same, and stops them after.
+const empty = () => ({ toasts: [], held: null, covered: null, time: new Map(), hidden: new Set<string>() });
+// The page starts the frame for its life (main.tsx); each case does the same, and stops it after.
 let stop: () => void;
 beforeEach(() => { vi.useFakeTimers({ now: 1_000_000 }); useToasts.setState(empty()); useUndoOffers.setState({ offers: [] }); stop = watchUndoOffers(); });
 afterEach(() => {
@@ -27,7 +26,7 @@ function offer(text: string, more: Partial<UndoOffer> = {}): UndoOffer {
   return { id: `op-${++next}`, text, mark: "success", at, until: at + 5000, undo: vi.fn(async () => "cancelled" as const), ...more };
 }
 /** Each card's words, its second line, and whether it has the way back, drawn newest first. */
-const cards = (at: Document = document) => [...at.querySelectorAll<HTMLElement>("[data-toast]")].map(card =>
+const cards = () => [...document.querySelectorAll<HTMLElement>("[data-toast]")].map(card =>
   [card.querySelector("[data-toast-text]")!.textContent, card.querySelector("[data-toast-text] + p")?.textContent ?? "", !!card.querySelector("[data-toast-action]")]);
 const list = () => document.querySelector<HTMLElement>("[data-toaster] ol")!;
 const press = async () => { await act(async () => { fireEvent.click(screen.getByRole("button", { name: "取り消す" })); }); };
@@ -179,26 +178,10 @@ test("closing (×, Escape, a swipe) only puts the frame away: nothing is taken b
 
 test("a dialog over the window does not hold the frame back", () => {
   render(<Toaster />);
-  const uncover = notify.cover(document);
+  const uncover = notify.cover();
   act(() => { offerUndo(offer("T416 を保留にしました")); });
   expect(cards()).toEqual([["T416 を保留にしました", "", true]]);
   act(uncover);
-});
-
-test("each window draws the frame of the offers pressed in it", () => {
-  const own = document.implementation.createHTMLDocument("pip");
-  render(<Toaster />);
-  const pip = render(<SurfaceDocument value={own}><Toaster name="coordinator" /></SurfaceDocument>, { container: own.body });
-  act(() => {
-    offerUndo(offer("T416 を保留にしました"));
-    offerUndo(offer("送信しました", { mark: "info", from: "coordinator" }));
-    offerUndo(offer("もう一つ送信しました", { mark: "info", from: own.body }));
-  });
-  expect(cards()).toEqual([["T416 を保留にしました", "", true]]);
-  expect(cards(own)).toEqual([["もう一つ送信しました", "ほかに取り消せる操作 1件", true]]);
-  // When that window goes, its offers join the app's frame.
-  pip.unmount();
-  expect(cards()).toEqual([["もう一つ送信しました", "ほかに取り消せる操作 2件", true]]);
 });
 
 test("a frame that comes while another toast is held comes in at once, under it, so nothing under the pointer moves", () => {
@@ -209,7 +192,7 @@ test("a frame that comes while another toast is held comes in at once, under it,
   expect(cards()).toEqual([["確かめてください", "", false], ["T416 を保留にしました", "", true]]);
 });
 
-test("stopped, the frames go, and nothing more is drawn", () => {
+test("stopped, the frame goes, and nothing more is drawn", () => {
   render(<Toaster />);
   act(() => { offerUndo(offer("T416 を保留にしました")); });
   expect(useToasts.getState().toasts.map(toast => toast.kept)).toEqual([true]);

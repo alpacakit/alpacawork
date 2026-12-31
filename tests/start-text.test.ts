@@ -89,7 +89,7 @@ async function workspace(t: TestContext) {
 type Workspace = Awaited<ReturnType<typeof workspace>>;
 /** A responsible's first request to `taskId`, as of `source`; `more` changes any of it. */
 const launch = async (w: Workspace, taskId: string, more: Partial<StartTextInput> = {}) => startText({
-  source: await w.source(), taskId, responsible: true, mode: 'new', at: '2026-10-19T00:00:00Z', body: 'Do the work',
+  source: await w.source(), taskId, responsible: true, mode: 'new', at: '2026-10-19T00:00:00Z', timeZone: 'UTC', body: 'Do the work',
   since: null, carried: [], ...more });
 /** The section headings of a start text, in order. */
 const headings = (prompt: string) => [...prompt.matchAll(/^## (.+)$/gm)].map(match => match[1]);
@@ -230,7 +230,7 @@ test('a child that entered error with no report, or stopped by a person, is a ch
   task.meta.log.push({ id: 'LENDR1', kind: 'linked', at, title: null, description: null, actor: { kind: 'human' },
     fromState: 'doing', toState: 'error', causeAt: at, runId: 'R1' });
   task.meta.baseState = 'error';
-  const prompt = startText({ source, taskId: parent, responsible: true, mode: 'continue', at, body: 'Next', since,
+  const prompt = startText({ source, taskId: parent, responsible: true, mode: 'continue', at, timeZone: 'UTC', body: 'Next', since,
     carried: [] });
   assert.ok(prompt.includes(section(CHANGES, [`- Child task ${child} "Silent child": state error`])), prompt);
 });

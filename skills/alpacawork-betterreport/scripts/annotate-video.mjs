@@ -105,6 +105,8 @@ async function openBrowser(path) {
     "--no-first-run", "--no-default-browser-check", "--mute-audio",
     "--autoplay-policy=no-user-gesture-required",
     "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows",
+    // Without it, Chrome on macOS links its own program file as it starts, and the user is told an app tried to modify apps.
+    "--disable-features=MacAppCodeSignClone",
     "about:blank",
   ], { stdio: ["ignore", "ignore", "pipe", "pipe", "pipe"] });
   // A browser that fails to start closes the pipes; that is reported once, below.

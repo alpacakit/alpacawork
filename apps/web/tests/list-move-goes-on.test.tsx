@@ -6,8 +6,9 @@ import { forgetReading, keepReading } from "../src/lib/keep-reading";
 import { useRowDrag } from "../src/lib/row-drag";
 import { flushScroll } from "../src/lib/scroll-hub";
 
-/** A gone row's picture is left behind when the stubbed fade never ends: take it away with the test. */
+/** A test's list, and the picture of a gone row whose stubbed fade never ends, go with the test: the next one lays out what stands in the page. */
 afterEach(() => {
+  cleanup();
   vi.restoreAllMocks(); vi.unstubAllGlobals();
   for (const layer of document.querySelectorAll("[data-motion-gone]")) layer.remove();
 });
@@ -63,6 +64,20 @@ test("a row on its way keeps its one move when another change leaves where it la
   rerender(<List rows={["b", "d", "e"]} />);
   expect(moves.find(({ key }) => key === "b")).toMatchObject({ from: "translateY(30px)", startTime: 2000 });
   expect(moves.find(({ key }) => key === "d")).toMatchObject({ from: "translateY(45px)", startTime: null });
+});
+
+test("a change ends what it set going inside the rows it moves, but not a heading leaving with the phone's header", () => {
+  const { moves, at } = stubMotion();
+  const { rerender } = render(<List rows={["a", "b", "c"]} />);
+  const ended: string[] = [];
+  const started = (transitionProperty: string) => ({ transitionProperty, playState: "running", pending: true, startTime: null, finish: () => ended.push(transitionProperty),
+    effect: { target: null, getKeyframes: () => [], getTiming: () => ({}), getComputedTiming: () => ({ endTime: 200, localTime: 0, progress: 0 }) } });
+  const inside = [started("--chrome-away"), started("height")] as unknown as Animation[];
+  vi.spyOn(Element.prototype, "getAnimations").mockImplementation(function (this: Element) { return this.getAttribute("data-motion-key") === "b" ? inside : []; });
+  at(2000);
+  rerender(<List rows={["b", "c"]} />);
+  expect(moves.map(({ key }) => key)).toContain("b");
+  expect(new Set(ended)).toEqual(new Set(["height"]));
 });
 
 test("a change right after a height the list moved itself has arrived still moves the rows", () => {

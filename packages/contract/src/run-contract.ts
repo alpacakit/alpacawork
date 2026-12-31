@@ -385,6 +385,8 @@ const taskRunObject = z.object({
   newConversation: newConversationSchema.optional(),
   /** The compactions of its conversation while it ran, oldest first. */
   compactions: z.array(runCompactionSchema).max(RUN_COMPACTION_LIMIT).optional(),
+  /** Its final reply is still going through the automations that change it, so nobody is given it yet. */
+  replyPassing: z.literal(true).optional(),
   created_at: z.iso.datetime({ offset: true }),
   started_at: z.iso.datetime({ offset: true }).nullable(),
   ended_at: z.iso.datetime({ offset: true }).nullable(),
@@ -392,7 +394,7 @@ const taskRunObject = z.object({
 }).strict();
 /** What every Run record keeps, whoever it answers. */
 function checkRunRecord(record: Pick<z.infer<typeof taskRunObject>, 'state' | 'reason' | 'ended_at' | 'into' | 'started_at'>
-  & Partial<Pick<z.infer<typeof taskRunObject>, 'supersededBy' | 'availability' | 'attempt' | 'firstRunId'>>,
+  & Partial<Pick<z.infer<typeof taskRunObject>, 'supersededBy' | 'availability' | 'attempt' | 'firstRunId' | 'replyPassing'>>,
   ctx: z.RefinementCtx): void {
   const reasons: readonly (string | null)[] = RUN_STATE_REASONS[record.state];
   if (!reasons.includes(record.reason)) ctx.addIssue({ code: 'custom', path: ['reason'], message: 'Reason does not match state' });
@@ -404,6 +406,8 @@ function checkRunRecord(record: Pick<z.infer<typeof taskRunObject>, 'state' | 'r
     ctx.addIssue({ code: 'custom', path: ['attempt'], message: 'A retry must name its request’s first Run' });
   if (record.supersededBy !== undefined && record.state !== 'failed')
     ctx.addIssue({ code: 'custom', path: ['supersededBy'], message: 'Only a failed run can be superseded' });
+  if (record.replyPassing !== undefined && record.state !== 'succeeded')
+    ctx.addIssue({ code: 'custom', path: ['replyPassing'], message: 'Only a reply can be on its way' });
   if (record.state === 'queued' && record.started_at !== null)
     ctx.addIssue({ code: 'custom', path: ['started_at'], message: 'Queued run cannot have a start time' });
 }
@@ -433,7 +437,7 @@ export type CoordinatorRunRecord = z.infer<typeof coordinatorRunRecordSchema>;
  * call deadline rather than Task parallel limits or `limits.run_minutes`.
  */
 export const automationRunRecordSchema = taskRunObject.omit({
-  attempt: true, firstRunId: true, supersededBy: true, context: true, newConversation: true, compactions: true,
+  attempt: true, firstRunId: true, supersededBy: true, context: true, newConversation: true, compactions: true, replyPassing: true,
 }).extend({
   task: z.null(), placementId: z.null(), requestId: z.null(), role: z.literal(RUN_ROLE.automation),
   resumes: z.null(), caller: z.null(), into: z.null(), automation: automationRunMetaSchema,

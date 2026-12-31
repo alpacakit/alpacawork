@@ -4,10 +4,10 @@ import { LONG_PRESS_MS, SLOP_PX } from "@/lib/long-press";
 import { useConversation } from "./coordinator";
 import { INPUT_OWN, OVER_FOOT } from "./foot";
 
-/** Where words are selected in a node's document (nothing when none are): its ends, not its words, which recur. */
+/** Where words are selected (nothing when none are): its ends, not its words, which recur. */
 type Selected = Pick<Selection, "anchorNode" | "anchorOffset" | "focusNode" | "focusOffset"> | null;
 function selected(target: EventTarget | null): Selected {
-  const selection = target instanceof Node ? (target.ownerDocument ?? document).getSelection() : null;
+  const selection = target instanceof Node ? document.getSelection() : null;
   return selection && !selection.isCollapsed ? { anchorNode: selection.anchorNode, anchorOffset: selection.anchorOffset,
     focusNode: selection.focusNode, focusOffset: selection.focusOffset } : null;
 }
@@ -39,10 +39,10 @@ const sameSelection = (one: Selected, other: Selected) => !!one && !!other && on
  * itself. Either way the focus goes to the player, as the browser gives it for the mouse, and the tap is a tap away
  * from there.
  * What opens over the coordinator and closes the same way (the conversation's queue, ThreadQueue) passes its own Esc
- * `layer` (a surface over that one keeps the press) and the document it is drawn in (`at`, its own window too).
+ * `layer` (a surface over that one keeps the press).
  */
 export function useFoldOnPressAway(on: boolean, within: (node: Node) => boolean, away: (turned: boolean) => void,
-  { layer = ESCAPE_LAYER.coordinator, at = document, spends }: { layer?: number; at?: Document; spends?: (target: Element) => boolean } = {}) {
+  { layer = ESCAPE_LAYER.coordinator, spends }: { layer?: number; spends?: (target: Element) => boolean } = {}) {
   const latest = useRef({ within, away, spends });
   latest.current = { within, away, spends };
   useEffect(() => {
@@ -51,7 +51,7 @@ export function useFoldOnPressAway(on: boolean, within: (node: Node) => boolean,
     // A tap waiting for its own handlers to run, watched until then for turning to the input; called, it is let go.
     let pending: (() => void) | undefined;
     const isAway = (target: EventTarget | null) => target instanceof Element && !latest.current.within(target)
-      && !target.closest(`${OVER_FOOT}, ${INPUT_OWN}, [data-toaster]`) && !escapeLayerOver(layer, target.ownerDocument);
+      && !target.closest(`${OVER_FOOT}, ${INPUT_OWN}, [data-toaster]`) && !escapeLayerOver(layer);
     let press: { id: number; x: number; y: number; at: number; away: boolean; up: boolean; selected: Selected; kept: HTMLElement | null } | null = null;
     // Kept apart from the press, which stops being a tap before the browser stops making a click of it.
     let spent = false;
@@ -81,7 +81,7 @@ export function useFoldOnPressAway(on: boolean, within: (node: Node) => boolean,
       if (tappedAway) away();
     };
     const operated = (event: Event) => {
-      const player = event.target, writing = at.activeElement;
+      const player = event.target, writing = document.activeElement;
       if (!(player instanceof HTMLMediaElement) || !player.controls || !navigator.userActivation?.isActive
         || !(writing instanceof HTMLElement) || !(writing.isContentEditable || writing.matches("input, textarea"))) return;
       press = null;
@@ -113,10 +113,10 @@ export function useFoldOnPressAway(on: boolean, within: (node: Node) => boolean,
     };
     const listeners = [["pointerdown", down], ["pointermove", move], ["pointerup", up], ["pointercancel", lost], ["click", click],
       ["play", operated], ["volumechange", operated]] as const;
-    for (const [type, listener] of listeners) at.addEventListener(type, listener as EventListener, { capture: true, passive: type !== "click" });
+    for (const [type, listener] of listeners) document.addEventListener(type, listener as EventListener, { capture: true, passive: type !== "click" });
     return () => {
       pending?.();
-      for (const [type, listener] of listeners) at.removeEventListener(type, listener as EventListener, { capture: true });
+      for (const [type, listener] of listeners) document.removeEventListener(type, listener as EventListener, { capture: true });
     };
-  }, [on, layer, at]);
+  }, [on, layer]);
 }

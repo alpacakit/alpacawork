@@ -85,7 +85,7 @@ test('tasks.create, tasks.request, per-request data, and AI omission/fallback/st
   assert.ok(settings.ok);
   const saved = env.flow.store(store => store.write(() => new ModelRules(store.connection, settings.config).set([{
     key: { kind: 'order', project: env.flow.project, coordinator: false, work: null, target: null },
-    content: { prefix: [{ agent: 'codex', values: { model: 'gpt-6.2-sol', effort: 'low' } }], exclude: [], preferTo: [] },
+    content: { prefix: [{ agent: 'codex', values: { model: 'gpt-6.2-sol', effort: 'low' } }], preferTo: [] },
     expectedVersion: 0, expectedActiveVersion: null, reason: 'Set an automation project order',
   }], { caller: { kind: 'human' } }).rows[0]!));
   const preview = env.openPreview(automation, config);

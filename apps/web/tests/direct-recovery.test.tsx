@@ -9,7 +9,7 @@ import { rememberWriteIdentity } from '../src/data/write-identity';
 import { headOf, TestWorkspace, screenData, tree } from './fixtures';
 
 beforeAll(() => startI18n());
-afterEach(() => { notify.hold(document, false); useToasts.setState({ hidden: new Set() }); cleanup(); vi.restoreAllMocks(); for (const toast of useToasts.getState().toasts) notify.dismiss(toast.id); });
+afterEach(() => { notify.hold(false); useToasts.setState({ hidden: new Set() }); cleanup(); vi.restoreAllMocks(); for (const toast of useToasts.getState().toasts) notify.dismiss(toast.id); });
 const shown = (id: string) => useToasts.getState().toasts.find(toast => toast.id === id);
 const key = intentKey('/fixture', 'project/new', 'foo');
 const unknown: WriteIntent = { status: 'unconfirmed', operationId: 'fixed', transport: 'receipt',
@@ -216,11 +216,11 @@ test.each(['body', 'report', 'settings'] as const)('a held %s notification says 
   renderHook(useDirectWriteRecovery, { wrapper: ({ children }) => <TestWorkspace>{children}</TestWorkspace> });
   const id = `${kind === 'report' ? 'reader-operation' : 'write-intent'}:fixed`, was = shown(id)!;
   expect(was.action).toBeTruthy();
-  act(() => notify.hold(document, true));
+  act(() => notify.hold(true));
   const fetcher = vi.spyOn(globalThis, 'fetch');
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw Error('synthetic full storage'); });
   await act(async () => { was.action!.run(); });
-  expect(useToasts.getState().held.get(document)?.has(id)).toBe(true);
+  expect(useToasts.getState().held?.has(id)).toBe(true);
   expect(shown(id)).toMatchObject({ kind: 'error', detail: i18n.t('forms:draft.storageUnavailable'), order: was.order, came: was.came });
   expect(shown(id)?.action).toBeUndefined();
   expect(fetcher).not.toHaveBeenCalled();
@@ -230,5 +230,5 @@ test.each(['body', 'report', 'settings'] as const)('a held %s notification says 
   const send = vi.fn();
   await expect(checkWriteIntent(fixedKey, send)).rejects.toMatchObject({ code: 'unavailable', retry: 'check' });
   expect(send).not.toHaveBeenCalled(); expect(useWriteIntentStore.getState().entries[fixedKey]).toBe(entry);
-  act(() => notify.hold(document, false));
+  act(() => notify.hold(false));
 });

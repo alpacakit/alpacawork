@@ -8,8 +8,8 @@ import { SETTING_ROW_SIZE } from './SettingRow';
 const END = 'press-end flex-none [--edge-icon:--spacing(3)] [--edge-press:var(--control)]';
 
 /**
- * A row that opens what it holds under it: its name, then at the right end what it holds in short (`summary`, while
- * closed), its switch (`control`) and the chevron. The whole row is pressed to open; the chevron is the keyboard's way.
+ * A row that opens what it holds under it: its name, then at the right end what it holds in short (`summary`, which is
+ * unseen while open and keeps its place, so opening moves nothing), its switch (`control`) and the chevron. The whole row is pressed to open; the chevron is the keyboard's way.
  * `note`: a line under the name, one block with it. `drop`: in a narrow list the control stands under the words, full
  * width (as SettingRow's `drop`), and the chevron stays beside them. Without `toggle` it is a row that does not open.
  */
@@ -28,7 +28,7 @@ export function SettingOpenRow({ children, summary, control, note, drop = false,
       {note}
     </div>
     <div className={cn('flex items-center gap-2', drop && '@max-[32rem]/setting-list:contents')}>
-      {!toggle?.open && summary ? <span className="text-end text-sm text-muted">{summary}</span> : null}
+      {summary ? <span className={cn('text-end text-sm text-muted', toggle?.open && 'invisible')}>{summary}</span> : null}
       {drop ? <div className="@max-[32rem]/setting-list:order-last @max-[32rem]/setting-list:col-span-full @max-[32rem]/setting-list:mt-2 @max-[32rem]/setting-list:grid">{control}</div> : control}
       {/* The row lights as a whole under the pointer, so the chevron lays no ground of its own over it. The press hangs
           past the row's end itself, so the chevron's own line-end margin is taken off. */}

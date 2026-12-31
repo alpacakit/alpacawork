@@ -7,7 +7,7 @@ export const TURN_HEADER_END = `flex items-center justify-end ${TURN_END_WIDTH}`
 export function TurnHeaderLine({ children, end }: { children: ReactNode; end?: ReactNode }) {
   return (
     <span className="flex w-full min-w-0 items-center gap-2">
-      <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">{children}</span>
+      <span data-line-info className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">{children}</span>
       {end && <span className="flex flex-none items-center gap-2">{end}</span>}
     </span>
   );

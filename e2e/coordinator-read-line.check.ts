@@ -13,19 +13,7 @@ const LONG = ['This is a long answer.', ...Array.from({ length: 40 }, (_, at) =>
 type Turn = { id: string; status: string; answeredAt: string | null; seen: boolean };
 const turnsOf = async (page: Page, runtime: Runtime) => (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation.turns as Turn[];
 const answers = async (page: Page, runtime: Runtime) => (await turnsOf(page, runtime)).map(turn => turn.answeredAt).filter((at): at is string => !!at);
-/** Read through what is drawn: from its top (an opening on the dot starts below what else is unread) to its end. */
-const readToEnd = async (page: Page) => {
-  const box = await scroller(page).boundingBox();
-  if (!box) throw Error('Conversation scroller is not visible');
-  await toTop(page);
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  for (let attempt = 0; attempt < 100; attempt++) {
-    await page.mouse.wheel(0, 200);
-    if (await scroller(page).evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight < 2)) return;
-  }
-  throw Error('Conversation did not reach its end');
-};
-const scroller = (page: Page) => page.locator('[data-coordinator-panel] [data-card-scroll], [data-coordinator-own-window] [data-card-scroll]').first();
+const scroller = (page: Page) => page.locator('[data-coordinator-panel] [data-card-scroll]').first();
 const toTop = (page: Page) => scroller(page).evaluate(element => element.scrollTo({ top: 0 }));
 const earlier = (page: Page) => page.locator('[data-earlier]');
 const clickInSight = async (page: Page, button: Locator) => {
@@ -187,18 +175,6 @@ test('a reply that comes while the conversation is open stays unread until the n
   expect(posted).toBe(count); // Notification -> GET must not create a write cycle.
 });
 
-test('a separate conversation window reads through its own input and document', async ({ page, runtime }) => {
-  await seed(page, runtime, 2, [2]); await readUpTo(page, runtime, 1); await openCoordinator(page);
-  const opened = page.context().waitForEvent('page');
-  await page.getByRole('button', { name: 'Open in a separate window' }).click();
-  const own = await opened;
-  await expect(own.locator('[data-coordinator-own-window]')).toBeVisible();
-  await readToEnd(own);
-  await expect.poll(async () => (await turnsOf(page, runtime)).every(turn => turn.seen)).toBe(true);
-  await own.close();
-  await expect(page.locator('[data-coordinator-panel]')).toBeVisible();
-});
-
 const endGap = (page: Page) => scroller(page).evaluate(element => element.scrollHeight - element.scrollTop - element.clientHeight);
 
 test('the input growing under a reply read to its end keeps the end in sight', async ({ page, runtime }) => {
@@ -215,6 +191,37 @@ test('the input growing under a reply read to its end keeps the end in sight', a
   for (let line = 0; line < 5; line++) await page.keyboard.press('Shift+Enter');
   await expect.poll(room).toBeLessThan(before - 40);
   await expect.poll(() => endGap(page)).toBeLessThan(2);
+});
+
+// A pane made taller than what is left under the words is held at its end by the browser, and drawn there with the pane:
+// the words stand where they will from the first frame, rather than gliding there once the pane has grown.
+test('maximizing the pane read short of the end puts its words in place at once', async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await seed(page, runtime, 2, [2]);
+  await openCoordinator(page); await settleMotion(page);
+  const edge = page.locator('[data-inbox-chat-edge]');
+  await edge.focus();
+  for (let step = 0; step < 8; step++) await edge.press('ArrowDown');
+  const box = (await scroller(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 20_000);
+  await expect.poll(() => endGap(page)).toBeLessThan(2);
+  await page.mouse.wheel(0, -100);
+  await expect.poll(() => endGap(page)).toBeGreaterThan(90);
+  await still(page);
+  await scroller(page).evaluate(area => {
+    const said = [...area.querySelectorAll('[data-coordinator-said]')].at(-1)!, frames: { room: number; top: number }[] = (window as any).frames = [];
+    const read = () => { frames.push({ room: area.clientHeight, top: said.getBoundingClientRect().top }); requestAnimationFrame(read); };
+    read();
+  });
+  const room = await scroller(page).evaluate(area => area.clientHeight);
+  await page.locator('[data-coordinator-panel] [data-coordinator-maximize]').click();
+  await expect.poll(() => scroller(page).evaluate(area => area.clientHeight)).toBeGreaterThan(room + 100);
+  await still(page);
+  const frames = await page.evaluate(() => (window as any).frames as { room: number; top: number }[]);
+  const last = frames.at(-1)!, tall = frames.filter(frame => frame.room === last.room);
+  expect(frames[0]!.top - last.top).toBeGreaterThan(50);
+  expect(Math.max(...tall.map(frame => Math.abs(frame.top - last.top)))).toBeLessThan(2);
 });
 
 test('folding the latest exchange at the end starts from where it stands rather than swapping in one frame', async ({ page, runtime }) => {
@@ -243,6 +250,160 @@ test('folding the latest exchange at the end starts from where it stands rather 
   await expect.poll(() => endGap(page)).toBeLessThan(2);
   await settleMotion(page);
   await expect(scroller(page)).not.toHaveAttribute('data-went-away');
+});
+
+/** How far the last reply's first words, at work or answered, stand under the panel's head. */
+const replyStart = (page: Page, reply: string) => scroller(page).evaluate((area, reply) => {
+  const head = area.querySelector<HTMLElement>('[data-coordinator-panel-head]')?.offsetHeight ?? 0;
+  return Math.round([...area.querySelectorAll(reply)].at(-1)!.getBoundingClientRect().top - area.getBoundingClientRect().top - head);
+}, reply);
+/** Words given to a message at work one at a time, and the answer that ends it (a long one, unless given). */
+function sayFrom(page: Page, runtime: Runtime, name: string) {
+  const folder = join(runtime.root, name); mkdirSync(folder);
+  const put = (file: string, text: string) => { writeFileSync(join(folder, 'next'), text); renameSync(join(folder, 'next'), join(folder, file)); };
+  return { message: `say:${folder}`, say: (n: number, text: string) => put(String(n), text), answer: async (rest = `\n\n${LONG}`) => {
+    put('answer', `${name} answered.${rest}`); put('done', '');
+    await expect(scroller(page).locator('[data-ask-answer]').last()).toContainText(`${name} answered.`);
+    await still(page);
+  } };
+}
+
+/** Nothing moves the reading any more; a message at work keeps its own mark turning. */
+const still = (page: Page) => settleMotion(page, scroller(page), true);
+/** The person's own move to the end, from where what comes is followed. */
+const goToEnd = async (page: Page) => {
+  const box = (await scroller(page).boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 20_000);
+  await expect.poll(() => endGap(page)).toBeLessThan(2);
+};
+
+/** Words at work that fill the panel, their start under its head, with the end still in sight. */
+async function fillPanel(page: Page, work: ReturnType<typeof sayFrom>) {
+  let lines = 0;
+  await expect(async () => {
+    work.say(++lines, Array.from({ length: lines }, (_, at) => `- ${at + 1}: read`).join('\n'));
+    await expect(scroller(page).locator('[data-working-words] li')).toHaveCount(lines);
+    await still(page);
+    expect(await replyStart(page, '[data-working-words]')).toBe(8);
+  }).toPass({ intervals: [0] });
+  expect(await endGap(page)).toBeLessThan(48);
+}
+
+test('a long answer is read from its start as the line of its work over it leaves', async ({ page, runtime }) => {
+  await seed(page, runtime, 2, [2]);
+  await openCoordinator(page); await settleMotion(page);
+  const work = sayFrom(page, runtime, 'filling-words');
+  await send(page, runtime, work.message);
+  await expect(scroller(page).locator('[data-coordinator-turn=running]')).toHaveCount(1);
+  await goToEnd(page);
+  await fillPanel(page, work);
+  await work.answer();
+  await expect.poll(() => replyStart(page, '[data-ask-answer]')).toBe(8);
+});
+
+// What waits under it may reach over the whole panel, so that at the end the message at work is out of sight above.
+for (const [waiting, messages, lines] of [['another message', 1, 0], ['three messages', 3, 0], ['a message longer than the panel', 1, 60]] as const)
+  test(`a long answer is read from its start with ${waiting} waiting under it`, async ({ page, runtime }) => {
+    await seed(page, runtime, 2, [2]);
+    await openCoordinator(page); await settleMotion(page);
+    const first = sayFrom(page, runtime, 'first'), under = Array.from({ length: messages }, (_, at) => sayFrom(page, runtime, `under-${at}`));
+    await send(page, runtime, first.message);
+    await expect(scroller(page).locator('[data-coordinator-turn=running]')).toHaveCount(1);
+    for (const [at, each] of under.entries()) {
+      await send(page, runtime, [each.message, ...Array.from({ length: lines }, (_, line) => `Line ${line + 1}`)].join('\n'));
+      await expect(scroller(page).locator('[data-coordinator-waiting]')).toHaveCount(at + 1);
+    }
+    await goToEnd(page);
+    await first.answer();
+    await expect.poll(() => replyStart(page, '[data-ask-answer]')).toBe(8);
+    for (const each of under) await each.answer();
+  });
+
+test('a short answer after long working words is shown to its end', async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1684, height: 900 });
+  await seed(page, runtime, 2, [2]);
+  await openCoordinator(page); await settleMotion(page);
+  const work = sayFrom(page, runtime, 'long-words');
+  await send(page, runtime, work.message);
+  await expect(scroller(page).locator('[data-coordinator-turn=running]')).toHaveCount(1);
+  await goToEnd(page);
+  await fillPanel(page, work);
+  await work.answer('');
+  expect(await endGap(page)).toBeLessThan(2);
+});
+
+test('working words read on to their end stay where they are read as they become the answer', async ({ page, runtime }) => {
+  await seed(page, runtime, 2, [2]);
+  await openCoordinator(page); await settleMotion(page);
+  const work = sayFrom(page, runtime, 'read-on');
+  await send(page, runtime, work.message);
+  work.say(1, `read-on answered.\n\n${LONG}`);
+  await expect(scroller(page).locator('[data-working-words]')).toHaveCount(1);
+  await still(page);
+  await goToEnd(page);
+  await still(page);
+  const before = await replyStart(page, '[data-working-words]');
+  expect(before).toBeLessThan(-40);
+  await work.answer();
+  expect(await replyStart(page, '[data-ask-answer]')).toBe(before);
+});
+
+test('another answer than the working words read on to their end is read from its start', async ({ page, runtime }) => {
+  await seed(page, runtime, 2, [2]);
+  await openCoordinator(page); await settleMotion(page);
+  const work = sayFrom(page, runtime, 'other-words');
+  await send(page, runtime, work.message);
+  work.say(1, LONG);
+  await expect(scroller(page).locator('[data-working-words]')).toHaveCount(1);
+  await still(page);
+  await goToEnd(page);
+  // Past their start, however much of them the pane shows.
+  expect(await replyStart(page, '[data-working-words]')).toBeLessThan(0);
+  await work.answer();
+  await expect.poll(() => replyStart(page, '[data-ask-answer]')).toBe(8);
+});
+
+test('a long answer is read from its start after the input grew under the working words', async ({ page, runtime }) => {
+  await seed(page, runtime, 2, [2]);
+  await openCoordinator(page); await settleMotion(page);
+  const work = sayFrom(page, runtime, 'grown-input');
+  await send(page, runtime, work.message);
+  await expect(scroller(page).locator('[data-coordinator-turn=running]')).toHaveCount(1);
+  await goToEnd(page);
+  await fillPanel(page, work);
+  // The next message being written makes the panel lower, which takes the start of the words out of sight.
+  await page.locator('[data-one-input]').fill(Array.from({ length: 8 }, (_, at) => `Line ${at + 1}`).join('\n'));
+  await expect.poll(() => replyStart(page, '[data-working-words]')).toBeLessThan(0);
+  await still(page);
+  await work.answer();
+  await expect.poll(() => replyStart(page, '[data-ask-answer]')).toBe(8);
+});
+
+test('an answer that comes over working words moves the thread one way only', async ({ page, runtime }) => {
+  await seed(page, runtime, 2, [2]);
+  await openCoordinator(page); await settleMotion(page);
+  const work = sayFrom(page, runtime, 'one-way');
+  await send(page, runtime, work.message);
+  await expect(scroller(page).locator('[data-coordinator-turn=running]')).toHaveCount(1);
+  await goToEnd(page);
+  work.say(1, '- 1: read');
+  await expect(scroller(page).locator('[data-working-words] li')).toHaveCount(1);
+  await still(page);
+  // On a slow computer each frame covers more of the way, and one drawn from a wrong place shows.
+  await (await page.context().newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 });
+  await scroller(page).evaluate(area => {
+    const said = [...area.querySelectorAll('[data-coordinator-said]')].at(-1)!, tops: number[] = (window as any).tops = [];
+    const read = () => { tops.push(said.getBoundingClientRect().top); requestAnimationFrame(read); };
+    read();
+  });
+  await work.answer();
+  await expect.poll(() => replyStart(page, '[data-ask-answer]')).toBe(8);
+  const tops = await page.evaluate(() => (window as any).tops as number[]);
+  expect(tops[0]! - tops.at(-1)!).toBeGreaterThan(40);
+  let least = Infinity, back = 0;
+  for (const top of tops) { least = Math.min(least, top); back = Math.max(back, top - least); }
+  expect(back).toBeLessThan(2);
 });
 
 test('working words that shrink at the end let the words above down from where they stood', async ({ page, runtime }) => {
@@ -334,8 +495,8 @@ test.describe('explicit sends and incoming answers share the reading position', 
     await expect(scroller(page).locator('[data-coordinator-turn]').filter({ hasText: 'OWN-LATEST' }).locator('[data-ask-answer]')).toHaveCount(1);
     await page.waitForTimeout(300);
     expect(Math.abs(await scroller(page).evaluate(element => element.scrollTop) - reading)).toBeLessThan(2);
-    // Latest readers follow the reply in place of its running placeholder, as far as what they asked at the top: the
-    // reply comes into sight from its start, under what it answers.
+    // Latest readers follow the reply in place of its running placeholder: a short one is in sight whole, under what
+    // it answers.
     await scroller(page).evaluate(element => { element.scrollTop = element.scrollHeight; });
     const gate = join(runtime.root, 'position-answer-now');
     await send(page, runtime, `wait:${gate}`);

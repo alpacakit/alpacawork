@@ -32,6 +32,7 @@ import { ControlTaskStore } from '@alpacawork/backend/test-dist/control/task-sto
 import { noOutputs, noProduced } from '@alpacawork/backend/test-dist/runs/step-evidence.js';
 import { TALLY_VERSION } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
 import { patchTask } from '../e2e/fixture/task-state.ts';
+import './helpers/utc.ts';
 import { inertFixtureLaunch } from './helpers/agent-stub.ts';
 import { readWorkspaceProjection } from './helpers/workspace-projection.ts';
 import { startServer } from '@alpacawork/backend/test-dist/receiver/server.js';

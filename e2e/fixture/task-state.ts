@@ -108,6 +108,13 @@ export function seedQuestion(root: string, id: string,
   return question;
 }
 
+/** Seeds the Task's responsible reporting that the work goes on: a report that keeps the state and waits for no one. */
+export function seedProgress(root: string, id: string, { title, description, at = new Date().toISOString() }: Said & { title: string }): void {
+  const task = seedFacts(root, id);
+  patchTask(root, id, { logs: [{ id: randomUUID(), kind: 'reported', at, title, description: description ?? null,
+    actor: { kind: 'placement', placementId: task.responsible }, fromState: task.state, toState: task.state }] });
+}
+
 /**
  * Seeds the Task waiting for the user's review, in place of a person writing waiting/review: its responsible's Run
  * finishes and reports done, which on the user's request is a review of that Run. Only the user's request waits for a

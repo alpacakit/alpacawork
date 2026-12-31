@@ -125,7 +125,7 @@ export type ChartLine = { name: string; color?: string; values: (number | null)[
 export type LineGroup = { scale: LineScale; top?: number; lines: ChartLine[] };
 
 export const colors = {
-  good: "bg-done", choice: "bg-answered", change: "bg-reworked", stopped: "bg-stopped-part",
+  good: "bg-done", choice: "bg-answered", change: "bg-reworked", stopped: "bg-stopped-part", failed: "bg-error",
   /** One amount; the two or three fixed parts of one whole; the time that waits for you. */
   total: "bg-series-1", part1: "bg-step-1", part2: "bg-step-3", part3: "bg-step-5", you: "bg-turn", unknown: "bg-series-other",
 } as const;

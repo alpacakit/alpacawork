@@ -47,6 +47,7 @@ if (typeof window !== "undefined") {
   };
   beforeEach(() => captures.clear());
   HTMLElement.prototype.scrollTo = () => {};
+  HTMLElement.prototype.scrollBy = () => {};
   HTMLElement.prototype.scrollIntoView = () => {};
   // jsdom has no Web Animations API; motion itself is checked in browser e2e. An animation ends at once (the
   // answered card's flight awaits its end).
@@ -59,8 +60,15 @@ if (typeof window !== "undefined") {
     return animation as unknown as Animation;
   };
   Element.prototype.getAnimations = () => [];
-  // jsdom has no DOMMatrix either: all that is read of one is how far a transform moves sideways.
-  globalThis.DOMMatrix ??= class { m41: number; constructor(transform: string) { this.m41 = Number(/translateX\((-?[\d.]+)px\)/.exec(transform)?.[1] ?? 0); } } as unknown as typeof DOMMatrix;
+  // jsdom has no DOMMatrix either: all that is read of one is how far a transform moves sideways and down.
+  globalThis.DOMMatrix ??= class {
+    m41: number;
+    m42: number;
+    constructor(transform: string) {
+      const by = (axis: string) => Number(new RegExp(`translate${axis}\\((-?[\\d.]+)px\\)`).exec(transform)?.[1] ?? 0);
+      this.m41 = by("X"); this.m42 = by("Y");
+    }
+  } as unknown as typeof DOMMatrix;
   // The motion steps and curves and the window's margin are styles.css's, which jsdom does not load: the
   // page's root gets them as the browser would (the first declaration of each, not the reduced-motion one).
   for (const [, name, value] of stylesheet.matchAll(/(--(?:motion|ease)-[a-z-]+|--spacing-window):\s*([^;]+);/g))

@@ -4,7 +4,7 @@ import { releaseTagUrl, updateOperationSchema, updateReviewSchema, updateStatusS
 import { WEB_BUILD_HEADER, WEB_BUILD_META } from "@alpacawork/contract/control";
 import { i18n } from "@alpacawork/i18n";
 import { ApiError, createApi } from "@/data/client";
-import { workspaceWriteBasis } from "@/data/connection";
+import { waitToSend, waitUntil, workspaceWriteBasis } from "@/data/connection";
 import { queryClient } from "@/data/query-client";
 import { useFrameSelector } from "@/data/workspace-store";
 import { captureReadBoundary, readIndex, sameReadSession } from "@/data/read-model";
@@ -70,13 +70,13 @@ export function useUpdateStatusRead() {
 
 /**
  * The skills an update to the candidate offered replaces, by name, as its confirmation says them (the release decides
- * them from what it installed); null while none is offered or not read yet.
+ * them from what it installed); null while none is offered, undefined while they are read.
  */
-export function useUpdateTargets(candidateId: string | null): string[] | null {
+export function useUpdateTargets(candidateId: string | null): string[] | null | undefined {
   const root = useFrameSelector((data) => data?.info.root ?? null);
   const review = useQuery({ queryKey: ["update-review", root, candidateId] as const, enabled: !!candidateId,
     queryFn: () => readReview(candidateId!), staleTime: 60_000 });
-  return review.data?.kind === "ready" ? review.data.skills : null;
+  return review.isLoading ? undefined : review.data?.kind === "ready" ? review.data.skills : null;
 }
 
 export function useUpdateStatus(): UpdateStatus | undefined {
@@ -209,9 +209,9 @@ const stillAt = (place: Place) => (readIndex(queryClient)?.root ?? "") === place
 /** What one confirmation starts: this version, from its review, overwriting the skills it names on this machine. */
 export type Confirmation = { at: Place; version: string; runs: number; requiresNoRuns: boolean;
   skills: string[]; request: Resume };
-/** What this screen has under way: the confirmation open, and a press whose answer has not come. */
-type Local = { confirm: Confirmation | null; sending: boolean; reloadRequired: boolean };
-export const useUpdateLocal = create<Local>(() => ({ confirm: null, sending: false, reloadRequired: false }));
+/** What this screen has under way: the confirmation open, a press whose answer has not come, and automatic updates as chosen and not saved yet. */
+type Local = { confirm: Confirmation | null; sending: boolean; automatic: boolean | null; reloadRequired: boolean };
+export const useUpdateLocal = create<Local>(() => ({ confirm: null, sending: false, automatic: null, reloadRequired: false }));
 
 /** The one sentence a refused press says (each a literal key, so the translations are kept by their extraction). */
 const startFailed = () => i18n.t("panels:update.failed");
@@ -264,8 +264,34 @@ async function begin(candidateId: string, shown: Shown, at = placeHere()) {
 const readUpdatedStatus = (path: "automatic" | "check", body: object, deadlineMs?: number) =>
   api.request(`update/${path}`, updateStatusSchema, undefined, body, crypto.randomUUID(), workspaceWriteBasis(), false, deadlineMs);
 
-export function setAutomaticUpdate(enabled: boolean) {
-  return send(() => readUpdatedStatus("automatic", { enabled }), "update automatic", () => i18n.t("panels:update.automaticFailed"));
+/**
+ * Automatic updates on or off. The choice is shown from the press on and saved once it can be: after a connection being
+ * opened, and after another press's answer. One made meanwhile takes its place, or follows the one on its way.
+ */
+export async function setAutomaticUpdate(enabled: boolean) {
+  const chosen = () => useUpdateLocal.getState().automatic;
+  const waits = chosen() !== null;
+  useUpdateLocal.setState({ automatic: enabled });
+  if (waits) return;
+  const at = placeHere();
+  // A reload would drop the choice still waiting.
+  useReloadHolds.getState().hold("automatic-update", true);
+  try {
+    let sent: boolean | null = null;
+    while (chosen() !== sent) {
+      await waitToSend();
+      while (useUpdateLocal.getState().sending) await waitUntil(() => !useUpdateLocal.getState().sending, useUpdateLocal.subscribe);
+      await send(async () => {
+        if (!stillAt(at)) throw moved();
+        sent = chosen();
+        return readUpdatedStatus("automatic", { enabled: sent! });
+      }, "update automatic", () => i18n.t("panels:update.automaticFailed"));
+      if (!stillAt(at)) return;
+    }
+  } finally {
+    useUpdateLocal.setState({ automatic: null });
+    useReloadHolds.getState().hold("automatic-update", false);
+  }
 }
 
 export function checkForUpdate() {

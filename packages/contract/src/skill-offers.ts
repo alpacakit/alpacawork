@@ -34,21 +34,6 @@ export const REPOSITORY_SKILL_OFFERS = SKILL_OFFERS.filter((offer): offer is Rep
 export const repositorySkillNameSchema = z.enum(REPOSITORY_SKILL_OFFERS.map(offer => offer.name));
 export const skillNameSchema = z.enum(SKILL_OFFERS.map(skill => skill.name));
 export const skillVersionDateSchema = z.iso.datetime({ offset: true }).nullable();
-export const skillStatusSchema = z.object({
-  name: skillNameSchema, installed: z.boolean(), available: z.enum(['yes', 'no', 'unknown']),
-  claudeLink: z.enum(['ok', 'missing', 'conflict', 'none']),
-  /** Committer date of the repository version installed on this machine. */
-  installedAt: skillVersionDateSchema,
-  /** The installation record lists it, so an update of alpacawork replaces its files. False for one placed by hand or fetched from GitHub. */
-  updatesWithApp: z.boolean(),
-}).strict();
-export type SkillStatus = z.infer<typeof skillStatusSchema>;
-export const skillFailureReasonSchema = z.enum(['unreachable', 'link_conflict', 'folder_in_use', 'npm', 'timeout', 'other']);
-export const skillJobItemSchema = z.discriminatedUnion('state', [
-  z.object({ name: skillNameSchema, state: z.enum(['waiting', 'installing', 'done']) }).strict(),
-  z.object({ name: skillNameSchema, state: z.literal('failed'), reason: skillFailureReasonSchema, detail: z.string().max(4000).optional() }).strict(),
-]);
-const uniqueNames = <T extends { name: SkillName }>(items: T[]) => new Set(items.map(item => item.name)).size === items.length;
 /**
  * What a person pressed: put it on this PC, link it to Claude Code, bring one fetched from GitHub up to date, or replace
  * bundled files placed by hand and record them, so updates of alpacawork reach them from then on. Only the last two
@@ -56,6 +41,25 @@ const uniqueNames = <T extends { name: SkillName }>(items: T[]) => new Set(items
  */
 export const skillPressSchema = z.enum(['install', 'connect', 'update', 'takeOver']);
 export type SkillPress = z.infer<typeof skillPressSchema>;
+export const skillFailureReasonSchema = z.enum(['unreachable', 'link_conflict', 'folder_in_use', 'npm', 'timeout', 'other']);
+export const skillStatusSchema = z.object({
+  name: skillNameSchema, installed: z.boolean(), available: z.enum(['yes', 'no', 'unknown']),
+  claudeLink: z.enum(['ok', 'missing', 'conflict', 'none']),
+  /** Committer date of the repository version installed on this machine. */
+  installedAt: skillVersionDateSchema,
+  /** The installation record lists it, so an update of alpacawork replaces its files. False for one placed by hand or fetched from GitHub. */
+  updatesWithApp: z.boolean(),
+  /** Its files are the ones the running alpacawork carries. False for one fetched from GitHub. */
+  asBundled: z.boolean(),
+  /** How the last press on it went wrong, until one on it ends well: a press on another skill does not settle it. */
+  failed: z.object({ press: skillPressSchema, reason: skillFailureReasonSchema, detail: z.string().max(4000).optional() }).strict().nullable(),
+}).strict();
+export type SkillStatus = z.infer<typeof skillStatusSchema>;
+export const skillJobItemSchema = z.discriminatedUnion('state', [
+  z.object({ name: skillNameSchema, state: z.enum(['waiting', 'installing', 'done']) }).strict(),
+  z.object({ name: skillNameSchema, state: z.literal('failed'), reason: skillFailureReasonSchema, detail: z.string().max(4000).optional() }).strict(),
+]);
+const uniqueNames = <T extends { name: SkillName }>(items: T[]) => new Set(items.map(item => item.name)).size === items.length;
 export const skillJobSchema = z.object({
   id: z.string().min(1), press: skillPressSchema, items: z.array(skillJobItemSchema).min(1).max(SKILL_OFFERS.length).refine(uniqueNames), finished: z.boolean(),
 }).strict().refine(job => job.finished === job.items.every(item => item.state === 'done' || item.state === 'failed'));

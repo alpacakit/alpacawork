@@ -14,15 +14,15 @@ test("directory deltas retain unchanged rows and remove deleted rows without agg
   expect(zero.automations).toBe(automations);
   expect([zero.cursor, zero.aiLimit]).toEqual(["zero", aiLimit]);
   const { next: _next, attention: _attention, latest, ...row } = automations[0]!;
-  const version = { ...latest, when: { ...latest.when, on: latest.when.on.map(({ event }) => ({ event, where: {} })) } };
+  const version = { ...latest, when: { ...latest.when, on: latest.when.on.map(({ event, before }) => ({ event, before, where: {} })) } };
   const changed = toList({ automations: [{ ...row, latest: version, live: version, nextAt: null, attention: [], name: "Changed" }], aiLimit: null,
     removed: ["A2"], cursor: "next" }, zero);
   expect(changed.automations.map(({ id, name }) => [id, name])).toEqual([["A1", "Changed"], ["A3", "Morning"]]);
 });
 
 test("a version the coordinator saved says so, with the person's words it was asked in", () => {
-  const facts = { when: { on: [{ event: "signal", where: null }], filter: null },
-    limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 0, timezone: "UTC" }, ai: [], outside: [], directNetwork: false, coordinator: false } as AutomationVersion["facts"];
+  const facts = { when: { on: [{ event: "signal", before: false, where: null }], filter: null },
+    limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, valueWithinSeconds: null, aiCallsPerDay: 20, tasksPerRun: 0, timezone: "UTC" }, ai: [], outside: [], directNetwork: false, coordinator: false } as AutomationVersion["facts"];
   const version = (savedBy: unknown) => toVersion({ digest: "sha256:" + "a".repeat(64), contractVersion: 1, savedAt: "2026-11-27T00:00:00.000Z", savedBy, files: [],
     facts, docs: { run: { summary: "s", body: "", params: [], returns: null, throws: [] }, condition: null }, parts: [], outsideEffects: [], sourceRequest: null, missingDestinations: [],
     preview: null });
@@ -44,8 +44,8 @@ test("what a person writes for a signal goes to the server as one signal holding
 });
 
 test("an AI row is said as a short judgement or as whom a task goes to only when the server read it used one way alone", () => {
-  const facts = { when: { on: [{ event: "signal", where: null }], filter: null },
-    limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 1, timezone: "UTC" }, outside: [], directNetwork: false, coordinator: false,
+  const facts = { when: { on: [{ event: "signal", before: false, where: null }], filter: null },
+    limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, valueWithinSeconds: null, aiCallsPerDay: 20, tasksPerRun: 1, timezone: "UTC" }, outside: [], directNetwork: false, coordinator: false,
     ai: [{ name: "judge", agent: "claude", model: "haiku", effort: "low", purpose: null, uses: ["condition.agent.run"], costHint: null },
       { name: "summarizer", agent: "claude", model: "haiku", effort: "low", purpose: null, uses: ["run.agent.run"], costHint: null },
       { name: "coord", agent: "claude", model: "opus", effort: "high", purpose: null, uses: ["coordinator.run"], costHint: null },
@@ -77,8 +77,8 @@ test("aiPills labels each call by its purpose or a default label for the call, n
     name: string | null; agent: string; model: string; effort: string; purpose: string | null;
     use?: "agent" | "coordinator" | "task"; stage?: "condition" | "run" | "both";
   }[]) => ({
-    when: { on: [{ event: "signal" as const, where: {} }], filter: null },
-    limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 1, timezone: "UTC" },
+    when: { on: [{ event: "signal" as const, before: false, where: {} }], filter: null },
+    limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, valueWithinSeconds: null, aiCallsPerDay: 20, tasksPerRun: 1, timezone: "UTC" },
     outside: [], directNetwork: false,
     ai: ai.map(row => ({ ...row, costHint: null })),
   });
@@ -120,8 +120,8 @@ test("aiPills says the current owner or default model for tasks.request with omi
     digest: "sha256:" + "a".repeat(64), contractVersion: 4, savedAt: "2026-11-27T00:00:00.000Z", savedBy: { kind: "human" },
     files: [], parts: [], outsideEffects: [], sourceRequest: null, missingDestinations: [],
     facts: {
-      when: { on: [{ event: "signal", where: null }], filter: null },
-      limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 1, timezone: "UTC" },
+      when: { on: [{ event: "signal", before: false, where: null }], filter: null },
+      limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, valueWithinSeconds: null, aiCallsPerDay: 20, tasksPerRun: 1, timezone: "UTC" },
       ai: [row(null, ["tasks.request"]), row("Follow up", ["tasks.request"]), row(null, ["tasks.createAndRequest"])],
       outside: [], directNetwork: false, coordinator: false,
     },
@@ -142,8 +142,8 @@ test("the AI daily limit keeps the configured value whether AI runs in condition
   const t = i18n.getFixedT("en", "automations");
   const { limitItems } = await import("../src/features/automations/words");
   const facts = (ai: { name: string; agent: string; model: string; effort: string; purpose: null; use?: "agent" | "task"; stage?: "condition" | "run" | "both"; costHint: null }[]) => ({
-    when: { on: [{ event: "signal" as const, where: {} }], filter: null },
-    limits: { perDay: 10, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 12, tasksPerRun: 0, timezone: "UTC" },
+    when: { on: [{ event: "signal" as const, before: false, where: {} }], filter: null },
+    limits: { perDay: 10, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, valueWithinSeconds: null, aiCallsPerDay: 12, tasksPerRun: 0, timezone: "UTC" },
     ai, outside: [], directNetwork: false,
   });
   const cases = [
@@ -202,8 +202,8 @@ test("task write operations render human-readable text for live, preview, and fa
   const t = i18n.getFixedT("en", "automations") as never;
   const { operationText } = await import("../src/features/automations/words");
   const facts = {
-    when: { on: [{ event: "signal" as const, where: {} }], filter: null },
-    limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, aiCallsPerDay: 20, tasksPerRun: 2, timezone: "UTC" },
+    when: { on: [{ event: "signal" as const, before: false, where: {} }], filter: null },
+    limits: { perDay: 1, cooldownMinutes: 0, waitForPrevious: true, until: null, timeoutMinutes: 10, valueWithinSeconds: null, aiCallsPerDay: 20, tasksPerRun: 2, timezone: "UTC" },
     ai: [{ name: "worker", agent: "codex", model: "sol", effort: "high", purpose: null, use: "task" as const, stage: "run" as const, costHint: null }],
     outside: [], directNetwork: false,
   };

@@ -6,8 +6,8 @@ import { cn } from "@/lib/utils";
 
 /** How full a ring, a bar or a figure reads: from 80% near (the warning colour), spent at 100% (domain/limits). */
 export const TONE_TEXT: Record<LimitTone, string> = { normal: "", near: "text-warn", spent: "text-error" };
-export const TONE_FILL: Record<LimitTone, string> = { normal: "bg-working", near: "bg-warn", spent: "bg-error" };
-const TONE_STROKE: Record<LimitTone, string> = { normal: "stroke-working", near: "stroke-warn", spent: "stroke-error" };
+export const TONE_FILL: Record<LimitTone, string> = { normal: "bg-accent", near: "bg-warn", spent: "bg-error" };
+const TONE_STROKE: Record<LimitTone, string> = { normal: "stroke-accent", near: "stroke-warn", spent: "stroke-error" };
 export const percentText = (value: number) => `${Math.round(value)}%`;
 
 /** The ring alone, and the thinner, larger one drawn round something (`round`); `gap`: between the four arcs of no limit. */

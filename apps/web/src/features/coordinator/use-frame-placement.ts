@@ -44,10 +44,10 @@ export type PlacementMode = "flow" | "viewport";
  * - "flow" (desktop column): CSS Grid in LeftColumn owns geometry; JS handles only transitions (`arise`, `sink`, `reshape`).
  * - "viewport" (phone): fixed surfaces docked to the viewport, measured by ResizeObserver and published via `--coordinator-*`.
  */
-export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling }: {
+export function useFramePlacement({ mode, surfaces, open, expanded, ceiling }: {
   mode: PlacementMode;
   surfaces: { card: RefObject<HTMLDivElement | null>; panel: RefObject<HTMLDivElement | null>; entrance: RefObject<HTMLDivElement | null> };
-  open: boolean; expanded: boolean; own: Window | null; ceiling: number;
+  open: boolean; expanded: boolean; ceiling: number;
 }) {
   const { card, panel, entrance } = surfaces;
   // The selected task or automation (phone only: changing it can change the foot's controls or ground).
@@ -70,7 +70,7 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
         riders: [entrance.current?.querySelector("[data-coordinator-fold-row]") ?? null] });
     }
     if (mode !== "flow") return;
-    if (own || !now) { shape.current = null; return; }
+    if (!now) { shape.current = null; return; }
     // Defer flow-mode shape capture to the next animation frame so initial mount never forces a synchronous layout.
     const entry: { kind: string; element: HTMLElement; shape: Shape | null } = { ...now, shape: null };
     shape.current = entry;
@@ -78,7 +78,7 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
       if (shape.current === entry && entry.element.isConnected) entry.shape = surfaceShape(entry.element);
     });
     return () => cancelAnimationFrame(frame);
-  }, [mode, open, expanded, own]);
+  }, [mode, open, expanded]);
   useLayoutEffect(() => {
     if (expanded) { arise(panel.current); return; }
     if (!shown) return;
@@ -95,8 +95,7 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
   const placementFrame = useRef<number | null>(null);
   const placeViewport = useEffectEvent(() => {
     const element = card.current, root = document.documentElement.style;
-    if (!element || own) {
-      element?.style.removeProperty(VIEWPORT_FOOT);
+    if (!element) {
       cappedEditor.current?.style.removeProperty("--coordinator-editor-room");
       cappedEditor.current = null;
       for (const name of FOOT_LENGTHS) root.removeProperty(name);
@@ -167,11 +166,11 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
     if (placementFrame.current !== null) cancelAnimationFrame(placementFrame.current);
     placementFrame.current = null;
   };
-  // What the foot is: the conversation open over it or not, its line or its input, in this window or its own. When that
+  // What the foot is: the conversation open over it or not, its line or its input. When that
   // changes and what stands over the foot is put somewhere else at once (not carried there by a reshape under way), it
   // rises in where it now stands as the conversation has mostly come or gone: never shown over what is leaving, nor
-  // jumping in sight. One rule for opening and folding, the input up and down, its own window and reduced motion.
-  const footState = `${open}|${expanded}|${own !== null}`, wasFootState = useRef(footState);
+  // jumping in sight. One rule for opening and folding, the input up and down, and reduced motion.
+  const footState = `${open}|${expanded}`, wasFootState = useRef(footState);
   useLayoutEffect(() => {
     if (mode !== "viewport") return;
     const root = document.documentElement.style;
@@ -184,14 +183,14 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
     const moved = after !== before && !(Math.abs(Number.parseFloat(after) - Number.parseFloat(before)) <= 2);
     const surface = footSurface(card.current)?.element;
     if (moved && !(surface && drawnShape(surface))) rise(entrance.current?.querySelector("[data-coordinator-fold-row]") ?? null, duration("base") / 2);
-  }, [mode, footState, own, ceiling, selectedTask, shown]);
+  }, [mode, footState, ceiling, selectedTask, shown]);
   // What placeViewport measures, watched: the viewport surface and (added as placeViewport reads them) the parts the
   // input's least is made of. Desktop ("flow") installs no observers.
   const watch = useRef<ResizeObserver | null>(null);
   useEffect(() => {
     if (mode !== "viewport") return;
     const element = card.current;
-    if (!element || own) return;
+    if (!element) return;
     // A window resize listener would schedule a pass before layout and force it during the first geometry read.
     const viewportBox = document.createElement("div");
     viewportBox.setAttribute("aria-hidden", "true");
@@ -236,7 +235,7 @@ export function useFramePlacement({ mode, surfaces, open, expanded, own, ceiling
       viewport?.removeEventListener("scroll", viewportMoved);
     };
     // These values change which elements exist or count, not the dimensions that should trigger a measurement.
-  }, [mode, own, shown, expanded, selectedTask, ceiling]);
+  }, [mode, shown, expanded, selectedTask, ceiling]);
   useEffect(() => {
     if (mode !== "viewport") return;
     const element = card.current;

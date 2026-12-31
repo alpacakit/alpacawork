@@ -15,7 +15,7 @@
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
 
-如果要自己安装，请先安装 Node.js 24.16 或更高版本，运行 `npm install -g alpacawork` 和 `alpacawork setup`，然后按照[安装手册的“Connect”一节](../../skills/alpacawork/references/setup.md#connect)完成从其他设备连接的准备。
+如果要自己安装，请先安装 Node.js 24.24 或更高版本，运行 `npm install -g alpacawork` 和 `alpacawork setup`，然后按照[安装手册的“Connect”一节](../../skills/alpacawork/references/setup.md#connect)完成从其他设备连接的准备。
 
 ## 3. 在应用中连接
 

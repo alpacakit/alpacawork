@@ -32,7 +32,7 @@ export function shortenProjectName(name: string, maxWidth = 10): string {
 }
 
 /** The first choice of a setting that follows the scope above: where the value comes from and what it is now. */
-export function followLabel(
+function followLabel(
   t: TFunction<"automations">,
   source: ScopedSource | null,
   projects: readonly { id: string; title: string }[],

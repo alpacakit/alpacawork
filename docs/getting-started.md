@@ -17,7 +17,7 @@ Download the following document, read all of it, and follow its steps to install
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
 
-To install it from your own terminal, install Node.js 24.16 or later, then run these two lines in order and press Enter when asked.
+To install it from your own terminal, install Node.js 24.24 or later, then run these two lines in order and press Enter when asked.
 
 ```sh
 npm install -g alpacawork
@@ -67,7 +67,7 @@ When setup is finished, you see "Welcome to alpacawork" and a picture of how a r
 
 Write what you want done in the input box at the bottom of the screen, and send it.
 
-If you are only trying it out, press "Insert a demo prompt" in the balloon, and send the text it puts in as is. It asks for an HTML page that shows "Hello" in two fonts, and for the AI to then ask you which one is better.
+If you are only trying it out, press "Insert the sample request" in the balloon, and send the text it puts in as is. It asks for an HTML page that shows "Hello" in two fonts, and for the AI to then ask you which one is better.
 
 In an existing repository, make your first request one that doesn't change any files.
 
@@ -90,7 +90,7 @@ When a question or a report arrives from the AI, the task moves to "Awaiting rev
 <img src="images/list-waiting.png" alt="The “Awaiting review” heading in the list, with a task row under it" width="336">
 
 - For a question, press one option, and the answer goes into the input box. Send it as is to answer (pressing alone doesn't deliver it). You can also send a different message without choosing an option. Once you answer, the AI carries on, and a report arrives when it is finished.
-- For a report, read it, and if it is good, press "Done" (the check mark) at the bottom of the screen. If you want changes or want to ask for more, keep the task open, write it in the input box and send (for the demo, "Insert a demo prompt" in the balloon puts in "Make one more version so I can compare them.").
+- For a report, read it, and if it is good, press "Done" (the check mark) at the bottom of the screen. If you want changes or want to ask for more, keep the task open, write it in the input box and send (for the demo, "Insert the sample request" in the balloon puts in "Make one more version so I can compare them.").
 
 <img src="images/action-bar.png" alt="The buttons along the bottom of an open task: “Auto-swipe”, “Change state” and “Done”" width="338">
 

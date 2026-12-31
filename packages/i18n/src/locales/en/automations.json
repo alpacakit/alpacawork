@@ -28,7 +28,7 @@
     "globalHint": "When AI edits an automation or an alpacawork update brings a new version, the current version keeps running until you review the new one.",
     "globalLabel": "Review new versions of automations before switching",
     "help": {
-      "auto": "Switches as soon as a new version is created. A version that cannot run yet (for example, its destination is not set) or is already waiting for your review stays on hold until you switch.",
+      "auto": "Switches as soon as a new version is created. A version that cannot run yet (for example, its destination is not set) or is already waiting for your review stays pending until you switch.",
       "inherit": "Follows the project or global setting.",
       "label": "About \"Switching to new versions\"",
       "lead": "What happens when an AI edit or an alpacawork update creates a new version.",
@@ -55,10 +55,11 @@
     "stopping": "Stopping"
   },
   "band": {
+    "agentSettings": "Open agent settings",
     "aiUnavailable": "Could not use {{ai}}.",
     "awaitingTitle": "New version available ({{time}})",
     "beforeTitle": "Before turning it on",
-    "checkAi": "Check AI settings or switch to another AI.",
+    "checkAi": "Check the agent settings or switch to another agent.",
     "checkDelivery": "Check whether the destination received it before trying again.",
     "checkDestination": "Check the destination settings and whether it is responding before trying again.",
     "checkProgram": "Check what failed and ask the coordinator to fix it if needed.",
@@ -79,7 +80,32 @@
     "turnOn": "Turn on",
     "updateProgram": "Ask the coordinator to update it, then turn on the new version.",
     "checkVersion": "Review and switch",
-    "writeReason": "Add a reason"
+    "writeReason": "Add a reason",
+    "changes": "Changes",
+    "changesWords": "Rewrites {{items}} before they are passed on.",
+    "changesSendBack": "It may also have the AI write them again.",
+    "change": {
+      "your": {
+        "requests": "your requests and messages",
+        "answers": "your answers",
+        "sendBacks": "your send-back instructions",
+        "notes": "your notes"
+      },
+      "ai": {
+        "requests": "AI requests",
+        "answers": "AI answers",
+        "sendBacks": "AI send-back instructions",
+        "notes": "AI notes",
+        "questions": "AI questions",
+        "reports": "AI reports"
+      },
+      "replies": "the coordinator’s replies",
+      "results": "members’ results",
+      "automations": {
+        "requests": "automations’ requests",
+        "notes": "automations’ notes"
+      }
+    }
   },
   "cancel": "Cancel",
   "calendar": {
@@ -128,7 +154,7 @@
     "versionNumber": "Version {{number}}",
     "versions": "Switch version",
     "versionsFailed": "Could not load versions",
-    "lead": "To change it, ask in the input.",
+    "lead": "To change it, ask in the input box.",
     "switch": "Switch",
     "switchTitle": "Switch to version {{number}}?",
     "switchTo": "Switch to this version",
@@ -172,25 +198,14 @@
     "other": "Other",
     "process": "Other programs"
   },
-  "empty": {
-    "title": "No automations yet",
-    "lead": "Ask in the input and AI writes the code that makes the automation.",
-    "examplesTitle": "Other things to ask",
-    "examples": {
-      "schedule": "Create an automation that tells me the tasks in progress every Monday at 9:00",
-      "task": "Create an automation that sums up a finished task in a line and tells me",
-      "signal": "Create an automation that makes a task to look into it when called from outside"
-    },
-    "example": "Example",
-    "request": "What you ask",
-    "try": "Try",
-    "made": "The automation AI makes",
-    "madeWhen": "When",
-    "madeWhenValue": "Every day at 9:00",
-    "madeDoes": "Does",
-    "madeDoesValue": "Lists the tasks waiting for review and tells you",
-    "madeCode": "Code",
-    "madeCodeValue": "For those who want to see inside"
+  "examples": {
+    "about": "AI automatically starts work you keep asking for, at a set time or when something happens to a task.",
+    "lead": "Choose an example to put it in the input box, then change it and send.",
+    "improve": "Create an automation that reviews the previous day’s work every day at 6:00 and suggests improvements",
+    "week": "Create an automation that sums up the results of the tasks finished this week and tells me every Friday at 17:00",
+    "share": "Create an automation that sends the result to Slack when a task is finished",
+    "learn": "Create an automation that adds useful findings from the work to AGENTS.md or skills when a task is finished",
+    "failed": "Create an automation that finds the cause and a fix and tells me when a task ends in an error"
   },
   "field": {
     "by": "By",
@@ -242,7 +257,8 @@
       "tasksPerRun": "Task creation",
       "timeout": "Time limit per run",
       "timezone": "Time zone",
-      "until": "Active until"
+      "until": "Active until",
+      "valueWithin": "Wait per change"
     },
     "perDay_one": "Up to {{count}} a day",
     "perDay_other": "Up to {{count}} a day",
@@ -250,7 +266,9 @@
     "tasksPerRun_other": "Up to {{count}} per run",
     "tasksPerRunZero": "None (0)",
     "until": "Until {{date}}",
-    "waitsForPrevious": "Wait until it finishes"
+    "waitsForPrevious": "Wait until it finishes",
+    "valueWithin_one": "Up to {{count, number}} second",
+    "valueWithin_other": "Up to {{count, number}} seconds"
   },
   "list": {
     "failed": "Could not load automations",
@@ -297,7 +315,7 @@
       "stopped": "Stopped",
       "active": "In progress"
     },
-    "waiting": "{{calls, number}} calls waiting"
+    "waiting": "Calls waiting: {{calls, number}}"
   },
   "listJoin": ", ",
   "mark": {
@@ -403,7 +421,7 @@
     "pending_other": "{{count, number}} calls waiting",
     "reason": {
       "aborted": "The operation was cancelled",
-      "ai_unavailable": "The assigned AI was not available (Settings → AI)",
+      "ai_unavailable": "The agent was not available (Settings → Agents)",
       "answered": "The destination responded with HTTP {{status}}",
       "automation_expired": "Past its end date",
       "cancelled": "Stopped manually",
@@ -442,7 +460,19 @@
       "temporary": "Failed due to a temporary error",
       "unknown": "Could not create the task",
       "unknown_result": "Could not confirm the result (check the destination to see if it arrived)",
-      "version_changed": "The version changed"
+      "version_changed": "The version changed",
+      "value_invalid": "It returned no value that can be passed on",
+      "value_timeout": "Timed out",
+      "value_total_timeout": "The total wait for changes reached its limit",
+      "passed_as_written": "“Pass on as written” was pressed",
+      "restarted": "Interrupted by a restart",
+      "landing_failed": "The changed value was not accepted",
+      "reject_limit": "It was already sent back 3 times",
+      "background_limit": "The result is recorded. Work it left running was cut off at the limit on how much can run at once.",
+      "background_interrupted": "The result is recorded. Work it left running was cut off.",
+      "background_failed": "The result is recorded. Work it left running failed.",
+      "background_cancelled": "The result is recorded. Work it left running was stopped by hand.",
+      "background_timeout": "The result is recorded. Work it left running was stopped at its time limit."
     },
     "rejected": "Condition not met ({{reason}})",
     "seconds": "{{seconds}}s",
@@ -462,10 +492,8 @@
     "usually": "usually {{time}}",
     "recovered": "recovered {{time}}",
     "recoveredNote": "{{time}}: a later run succeeded. Nothing needs doing.",
-    "times": "Run times",
     "newer": "Newer run",
     "older": "Older run",
-    "tasks": "Tasks created",
     "record": "Run record",
     "range": "{{from}} – {{to}}",
     "hour": "{{hour}}:00",
@@ -481,7 +509,34 @@
     "earlier": "Show earlier",
     "from": "From {{task}}",
     "besides_one": "and {{count, number}} more run",
-    "besides_other": "and {{count, number}} more runs"
+    "besides_other": "and {{count, number}} more runs",
+    "passedOn": "The text was not held up. It went on without this automation’s changes.",
+    "valueTotalLimits": "Changes can hold a text for up to 5 minutes in total for requests, answers, send-back instructions and replies, and 60 seconds for reports, questions and notes.",
+    "alike": "Runs with the same result",
+    "changed": "Changes",
+    "changedNone": "No changes",
+    "changedNotYet": "No changes yet",
+    "items_one": "{{count, number}}",
+    "items_other": "{{count, number}}",
+    "made": "Deliverables",
+    "commits_one": "{{count, number}} commit",
+    "commits_other": "{{count, number}} commits",
+    "commitsHide_one": "Hide commit",
+    "commitsHide_other": "Hide commits",
+    "asksNote": "Waiting for your answer",
+    "reviewNote": "Waiting for your review",
+    "belowNote": "A subtask is waiting",
+    "answer": "Answer in {{task}}",
+    "review": "Review {{task}}",
+    "openTask": "Open {{task}}",
+    "reportOf": "Completion report of {{task}}",
+    "soFarOf": "Progress report of {{task}}",
+    "asksOf": "Question from {{task}}",
+    "workOf": "Work of {{task}}",
+    "sameBeside": "Same as in the history of {{task}}",
+    "ownReport": "Report of this run",
+    "goesOn": "{{word}}, still running in the background",
+    "number": "Run #{{number}}"
   },
   "schedule": {
     "betweenHours_one": "Every hour from {{from}} to {{to}}",
@@ -572,6 +627,9 @@
         "unheld": "When a task is taken off hold",
         "archived": "When a task is archived",
         "restored": "When a task is restored"
+      },
+      "reply": {
+        "sent": "When an AI replies"
       }
     },
     "what": {
@@ -604,6 +662,30 @@
         "unheld": "task taken off hold",
         "archived": "task archived",
         "restored": "task restored"
+      },
+      "reply": {
+        "sent": "reply"
+      }
+    },
+    "manyBefore": "Before one of these arrives: {{items}}",
+    "before": {
+      "request": {
+        "sent": "Before a request reaches an AI"
+      },
+      "question": {
+        "asked": "Before an AI’s question is recorded",
+        "answered": "Before an answer reaches the AI"
+      },
+      "report": {
+        "progress": "Before an AI’s progress report is recorded",
+        "done": "Before an AI’s completion report is recorded",
+        "sent_back": "Before the text that sends a result back reaches the AI"
+      },
+      "comment": {
+        "added": "Before a note is added"
+      },
+      "reply": {
+        "sent": "Before an AI’s reply arrives"
       }
     }
   },
@@ -634,7 +716,11 @@
     "startFailed": "Could not start the trial.",
     "which": "Event to test",
     "write": "Enter JSON manually",
-    "writeLabel": "Trial data (JSON)"
+    "writeLabel": "Trial data (JSON)",
+    "change": "Result",
+    "unchanged": "No change (passed on as written)",
+    "rejected": "Sent back to the AI ({{reason}})",
+    "valueStays": "In a trial, the changed text isn't passed on to anyone."
   },
   "toggleDialog": {
     "enableTitle": "Turn on {{id}} \"{{name}}\"?",
@@ -690,7 +776,8 @@
       "comment": "Notes",
       "run": "AI runs",
       "task": "Task changes",
-      "signal": "External call"
+      "signal": "External call",
+      "reply": "AI replies"
     },
     "triggerHint": {
       "schedule": "At a set time",
@@ -700,7 +787,8 @@
       "comment": "When a note is added to a task",
       "run": "When an AI run starts or ends",
       "task": "When a task is created, changes state, is held, archived, and so on",
-      "signal": "When called over HTTP or CLI"
+      "signal": "When called over HTTP or CLI",
+      "reply": "Before or when the coordinator’s reply or a member’s result arrives"
     },
     "from": "From",
     "to": "To",
@@ -739,7 +827,7 @@
     "result": {
       "failed": "Failed",
       "all": "All",
-      "result": "With outcome"
+      "result": "With result"
     },
     "count_one": "{{count}} automation",
     "count_other": "{{count}} automations",
@@ -793,11 +881,7 @@
     "body": "Automations cannot call AI until {{time}}. Automations that do not use AI, and AI working on tasks, keep running."
   },
   "changes": {
-    "run": "Changes from run #{{number}}",
-    "emptyRun": "No changes by the tasks this run created",
-    "emptySettings": "No settings changes",
-    "ofRun_one": "{{count}} change from this run",
-    "ofRun_other": "{{count}} changes from this run"
+    "emptySettings": "No settings changes"
   },
   "taskTab": {
     "empty": "No automations are linked to this task.",
@@ -811,7 +895,7 @@
     "moreFailed": "{{n}} more, {{failed}} failed"
   },
   "openScreen": "Open the automations screen",
-  "openInScreen": "Open this automation on the full screen",
+  "openInScreen": "Open this automation on its own page",
   "files": {
     "all": "All",
     "failed": "Could not load the files",
@@ -831,5 +915,31 @@
     "comment": "Notes",
     "signal": "External call",
     "empty": "No enabled automation starts on what happens to a task or on an external call"
+  },
+  "pass": {
+    "passing": "{{name}} is changing this",
+    "passAsWritten": "Pass on as written",
+    "changed": "Changed by {{name}} on its way",
+    "skipped": "{{name}} could not change this ({{reason}}). It was skipped.",
+    "asWritten": "Passed on as written, unchanged.",
+    "failed": "Could not load the text before and after the change",
+    "compare": "Before and after the change",
+    "waiting": {
+      "report": "Report “{{title}}”: {{name}} is changing it",
+      "question": "Question “{{title}}”: {{name}} is changing it",
+      "comment": "Note “{{title}}”: {{name}} is changing it"
+    },
+    "word": {
+      "changed": "Changed and passed on",
+      "unchanged": "No change",
+      "rejected": "Sent back to the AI"
+    },
+    "head": {
+      "changed": "What it changed",
+      "unchanged": "Text passed on without changes",
+      "asWritten": "Text passed on as written",
+      "rejected": "Text sent back to the AI"
+    },
+    "sentBack": "Reason: {{reason}}"
   }
 }

@@ -7,7 +7,6 @@ import { useTranslation } from "react-i18next";
 import { Switch } from "@/components/ui/switch";
 import { SettingList } from "@/components/settings/SettingList";
 import { SettingRow } from "@/components/settings/SettingRow";
-import { useWriteDisabled } from "@/data/queries";
 import { SettingReadFailure } from "@/components/settings/SettingReadFailure";
 import { FieldHint } from "@/components/ui/field";
 import { SettingDisclosure } from "@/components/settings/SettingDisclosure";
@@ -15,11 +14,12 @@ import { SettingSection } from "@/components/settings/SettingSection";
 import { Button } from "@/components/ui/button";
 import { ConsequenceNote } from "@/components/ui/consequence-note";
 import { Message } from "@/components/ui/message";
-import { RegionSkeleton } from "@/components/ui/skeleton";
+import { RegionSkeleton, useHoldsOpening } from "@/components/ui/skeleton";
 import { useReadFailure } from "@/components/ui/loadable";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { Dialog, DialogBody, DialogClose, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import { Icon } from "@/components/ui/icon";
+import { useSendDisabled } from "@/data/send-wait";
 import { desktopShell } from "@/lib/desktop-shell";
 import { APP_VERSION } from "@/lib/app-version";
 import { formatNoticeTime } from "@/domain/time";
@@ -44,9 +44,9 @@ const BUSY_PRESS = "aria-disabled:cursor-default aria-disabled:opacity-38";
 const AT = "absolute -right-1.5 -top-1.5 inline-flex size-[11px] items-center justify-center rounded-full";
 const MARK = {
   attention: { icon: "warn", style: "bg-warn" },
-  busy: { icon: null, style: "border-2 border-changed bg-[color:var(--bg)]" },
-  reload: { icon: "reload", style: "bg-changed" },
-  available: { icon: "arrowDown", style: "bg-changed" },
+  busy: { icon: null, style: "border-2 border-new bg-[color:var(--bg)]" },
+  reload: { icon: "reload", style: "bg-new" },
+  available: { icon: "arrowDown", style: "bg-new" },
 } as const;
 
 export function UpdateMark() {
@@ -183,12 +183,14 @@ function ServerUpdateSettings({ desktop }: { desktop: boolean }) {
   const { t: setup } = useTranslation("setup");
   const { card, automatic } = useUpdatePresentation();
   const status = useUpdateStatusRead(), statusFailure = useReadFailure(status);
-  const sending = useUpdateLocal((local) => local.sending);
-  const disabled = useWriteDisabled();
+  const sending = useUpdateLocal((local) => local.sending), chosen = useUpdateLocal((local) => local.automatic);
+  const disabled = useSendDisabled();
   const skillsRead = useSkills(), skillsFailure = useReadFailure(skillsRead);
   const skills = skillsRead.data?.skills;
   // The release review names the candidate's targets. Otherwise show the ones the installation record lists.
-  const targets = useUpdateTargets("candidateId" in card ? card.candidateId : null)
+  const offered = useUpdateTargets("candidateId" in card ? card.candidateId : null);
+  useHoldsOpening(offered === undefined);
+  const targets = offered
     ?? (skills ? ["alpacawork", ...skills.filter(each => each.updatesWithApp).map(each => each.name)] : null);
   const skillTitle = (name: string) => name === "alpacawork" ? t("update.page.appSkill")
     : SKILL_OFFERS.some(offer => offer.name === name) ? setup(`skills.items.${name}.title`) : null;
@@ -201,7 +203,7 @@ function ServerUpdateSettings({ desktop }: { desktop: boolean }) {
       ? <SettingReadFailure what={t("update.loadError")} error={statusFailure.error} retry={statusFailure.retry} />
       : <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>}
     {read && automatic !== null && <SettingRow id="automatic-update" label={t(desktop ? "update.automaticServer" : "update.automatic")}>
-      <Switch id="automatic-update" checked={automatic} disabled={sending || disabled}
+      <Switch id="automatic-update" checked={chosen ?? automatic} disabled={disabled || sending && chosen === null}
         onCheckedChange={(enabled) => void setAutomaticUpdate(enabled)} />
     </SettingRow>}
     {/* What the server's update replaces. Folded, and whatever becomes of reading the skills, the row says that hand

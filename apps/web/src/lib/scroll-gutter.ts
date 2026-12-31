@@ -1,4 +1,3 @@
-import { sizeObserver } from "@/lib/surface";
 
 /**
  * A ref for a `scroll-gutter` part: writes the width its bar takes from its content (`--scroll-gutter`) on it, so the
@@ -28,7 +27,7 @@ export function measureScrollGutter(box: HTMLElement | null): (() => void) | und
     if (thin && page.getPropertyValue("--thin-gutter") !== width) page.setProperty("--thin-gutter", width);
   };
   write();
-  const sizes = sizeObserver(box, write);
+  const sizes = new ResizeObserver(write);
   // The border box: the padding this sets changes the content box, which would report itself again.
   sizes.observe(box, { box: "border-box" });
   return () => sizes.disconnect();

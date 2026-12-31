@@ -1,5 +1,5 @@
 import { act, cleanup, render } from "@testing-library/react";
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { useTabWaited } from "@/components/ui/loadable";
 import { OpenedPlace, useOpeningState } from "@/components/ui/opened-place";
@@ -86,4 +86,19 @@ test("a place with nothing before it shows one wait until the first opening is w
   expect(seen(container)).toBe("wait");
   left(0);
   expect(seen(container)).toBe("check words");
+});
+
+test("an opening that stays keeps what is in it out of sight, and is back at once, also where another tab is still waited for", () => {
+  const box = (id: string) => <input aria-label={id} />;
+  const opening = (id: string, children: ReactNode) => <OpenedPlace id={id} within="T1" staying={[{ id: "draft", children: box("draft") }]}>{children}</OpenedPlace>;
+  const { container, rerender } = render(opening("draft", box("draft")));
+  const draft = container.querySelector("input")!;
+  draft.value = "typed";
+  rerender(opening("report", <Tab id="report" first={1} />));
+  expect([container.querySelector("input"), draft.closest("[hidden]")]).toEqual([draft, null]);
+  left(0);
+  expect(container.querySelector("input")).toBe(draft);
+  expect(draft.closest("[hidden]")).not.toBeNull();
+  rerender(opening("draft", box("draft")));
+  expect([container.querySelector("input"), draft.value, draft.closest("[hidden], .invisible, [inert]")]).toEqual([draft, "typed", null]);
 });

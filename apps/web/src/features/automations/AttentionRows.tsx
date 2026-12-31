@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
+import { ROW_COVER } from "@/components/ui/list-row";
 import { TaskId } from "@/components/ui/task-id";
 import { lazyModuleFailure } from "@/lib/lazy-module";
 import { LazyFailureView, preloadOnIntent } from "@/lib/lazy-surface";
@@ -9,7 +10,7 @@ import { openAutomationBeside } from "@/features/inbox/state";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
 import { automationAttention } from "./attention";
-import { AttentionLabel, AutomationMark, ROW_COVER } from "./AutomationMark";
+import { AttentionLabel, AutomationMark } from "./AutomationMark";
 import { useAiLimit, useLimitUntil, useAutomationsAttention, useAutomationsInView } from "./home-data";
 import { automationWindowSurface } from "./lazy";
 

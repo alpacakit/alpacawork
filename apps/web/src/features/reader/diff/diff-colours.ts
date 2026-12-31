@@ -19,7 +19,7 @@ function keep(key: string, colours: DiffColours) {
 }
 
 /**
- * A diff's letters' colours, or a whole file's: asked once its frame is seen (in the window it is drawn in), or at once
+ * A diff's letters' colours, or a whole file's: asked once its frame is seen, or at once
  * when `now` (a page opened to be read is seen), loading what paints them (the runtime, its Worker and grammars) then.
  * Null until they come, and for a text it cannot paint.
  */
@@ -49,10 +49,8 @@ export function useDiffColours(diff: StructuredDiffDocument | CodeFile | null, f
       // The runtime answers what it cannot paint with null; a rejection is a fault (its module did not load, a bug).
       error => { if (!abort.signal.aborted) recordFailure(error, "diff colours"); });
     if (now) { ask(); return () => abort.abort(); }
-    // Seen in the window it is drawn in (the coordinator's own window has its own).
-    const Seen = frame?.ownerDocument.defaultView?.IntersectionObserver;
-    if (!frame || !Seen) return;
-    const seen = new Seen(entries => {
+    if (!frame) return;
+    const seen = new IntersectionObserver(entries => {
       if (!entries.some(entry => entry.isIntersecting)) return;
       seen.disconnect();
       ask();

@@ -7,6 +7,7 @@ import { Bar } from "@/components/ui/skeleton";
 import { analysisViewSurface } from "@/features/analysis/lazy";
 import { changeHistoryFaceSurface } from "@/features/change-history/lazy";
 import { HEADER_CONTROL_SIZE, type HeaderLayout, type HeaderPopupHandle } from "@/features/chrome/header-layout";
+import { MenuKey, shortcutLabel } from "@/features/chrome/shortcut-label";
 import { moveMenuFocus } from "@/components/ui/menu-move";
 import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
 import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
@@ -19,7 +20,7 @@ import { preloadOnIntent, usePreloadWhenOpen } from "@/lib/lazy-surface";
 import { cn } from "@/lib/utils";
 import { stepBack, stepForward } from "@/state/reader-position";
 import { faceOf, useViewStore } from "@/state/view-store";
-import { ChatHeightEdge, useChatHeightStyle, useChatMaximize } from "./chat-height";
+import { ChatHeightEdge, toggleChatMaximize, useChatHeightStyle, useChatMaximize } from "./chat-height";
 import { ColumnEdge, savedLeftWidth } from "./column-width";
 import { DEFAULT_LIST_WIDTH, useListWidthTier } from "./HomeTaskList";
 import { InboxViewButton, InboxWaitingButton } from "./InboxViewButton";
@@ -78,14 +79,14 @@ const LeftColumnCoordinator = memo(function LeftColumnCoordinator({ ready, colum
   columnRef: RefObject<HTMLDivElement | null>;
   stageRef: RefObject<HTMLDivElement | null>;
 }) {
-  const { maximized, toggle, panel, setPanel } = useChatMaximize(ready, columnRef, stageRef);
+  const { maximized, panel, setPanel } = useChatMaximize(ready, columnRef, stageRef);
   const chatEdge = useMemo(
     () => <ChatHeightEdge columnRef={columnRef} stageRef={stageRef} panel={panel} />,
     [columnRef, stageRef, panel],
   );
   const coordinatorColumn = useMemo<CoordinatorColumn>(
-    () => ({ panelRef: setPanel, chatEdge, maximize: { maximized, toggle } }),
-    [setPanel, chatEdge, maximized, toggle],
+    () => ({ panelRef: setPanel, chatEdge, maximize: { maximized, toggle: toggleChatMaximize } }),
+    [setPanel, chatEdge, maximized],
   );
   return <CoordinatorCard column={coordinatorColumn} />;
 });
@@ -242,6 +243,7 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerPo
                 >
                   <Icon name="left" className="size-4 text-muted" />
                   <span className="min-w-0 flex-1 truncate">{t("reader:readerHeader.back")}</span>
+                  <MenuKey>{shortcutLabel("[")}</MenuKey>
                 </button>
                 <button
                   type="button"
@@ -258,6 +260,7 @@ const HeaderOverflowMenu = memo(function HeaderOverflowMenu({ layout, registerPo
                 >
                   <Icon name="right" className="size-4 text-muted" />
                   <span className="min-w-0 flex-1 truncate">{t("reader:readerHeader.forward")}</span>
+                  <MenuKey>{shortcutLabel("]")}</MenuKey>
                 </button>
               </div>
             )}

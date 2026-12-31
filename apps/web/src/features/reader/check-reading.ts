@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { checkItemHistory } from "@alpacawork/contract";
+import type { checkItemHistory, TaskChecklistView } from "@alpacawork/contract";
 import type { ChecklistViewerTarget, DeliverableViewerTarget } from "@/domain/viewer-target";
 import type { CheckSubjectPosition } from "@/state/history-step";
 import type { CheckStageChecklist } from "./CheckStage";
@@ -47,6 +47,17 @@ function pairedComparisonOf(verdicts: readonly CheckVerdict[], seq: number | und
   return null;
 }
 
+/**
+ * How a check stands now: its state and the Run checking it, both of one read. The checklist and the check's history are
+ * read apart, so the one that knows the later event that counted says it. Only the checklist names who checks it: while
+ * the history alone knows an event, that event ended the check it came from.
+ */
+export function checkNow(item: TaskChecklistView["groups"][number]["items"][number] | undefined, history: CheckHistory | undefined) {
+  return item && (item.events.filter(event => !event.uncounted).at(-1)?.seq ?? 0) >= (history?.through ?? 0)
+    ? { status: item.status, checking: item.checking }
+    : { status: history?.now.status, checking: undefined };
+}
+
 /** What one point of a check shows: the verdict that stood then, and the deliverable looked at for it. */
 export function checkPoint(history: CheckHistory | undefined, position: CheckSubjectPosition | undefined) {
   const verdicts = history?.verdicts ?? [];
@@ -87,7 +98,7 @@ export function checkPoint(history: CheckHistory | undefined, position: CheckSub
   };
 
   return {
-    verdicts, now, reversedVerdicts, latestEntry, activeEntry, shownStatus, isPastVerdict, pairedComparison,
+    verdicts, reversedVerdicts, latestEntry, activeEntry, shownStatus, isPastVerdict, pairedComparison,
     activeSubjects, subjectPosition, subjectIdx, activeSubject, subjectTarget, canComparePairedNg, ngVerdictForArea,
     /** An NG area lies on the whole picture, so the comparison opens on that. */
     compareWhole: canComparePairedNg && hasNgArea ? true : undefined,

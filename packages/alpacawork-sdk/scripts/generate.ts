@@ -111,6 +111,9 @@ const sharedSchemas: Record<string, z.ZodType> = {
   AutomationEventKind: automationEventKindSchema,
   EventTask: registered('EventTask'),
   AiRole: registered('AiRole'),
+  Speaker: registered('Speaker'),
+  EntryValue: registered('EntryValue'),
+  QuestionValue: registered('QuestionValue'),
   EventActor: registered('EventActor'),
   RunFailureReason: registered('RunFailureReason'),
   TaskRun: registered('TaskRun'),
@@ -154,7 +157,11 @@ function resolveSource(source: Source): z.ZodType {
     const step = source.path[index]!;
     if (step === 'element') current = element(current);
     else if (step === 'unwrap') current = unwrap(current);
-    else if (step === 'option') {
+    else if (step === 'member') {
+      const member = ((current as any).options as z.ZodType[] | undefined)?.[Number(source.path[++index])];
+      if (!member) throw new Error('The registered ' + sourceLabel(source) + ' has no such union member');
+      current = member;
+    } else if (step === 'option') {
       const kind = source.path[++index];
       const options = (current as any).options as z.ZodType[] | undefined;
       if (!options) throw new Error('The registered ' + sourceLabel(source) + ' has no union');
@@ -597,13 +604,14 @@ const runStateGet = commandSource('runGet', 'output', ['run', 'state']);
 emit('AutomationRunState', runStateGet);
 
 // ---- events (owning command: automation/run/get) ----
-const eventSchema = resolveSource(commandSource('runGet', 'output', ['event', 'unwrap']));
-const eventOptions = (eventSchema as any).options as z.ZodType[] | undefined;
-if (!eventOptions) throw new Error('The registered run event is not a union');
-for (const option of eventOptions) {
-  const kind = kindOf(option);
-  if (!kind) throw new Error('The registered run event has an option without one kind');
-  emit(typeName(kind) + 'Event', commandSource('runGet', 'output', ['event', 'unwrap', 'option', kind]));
+// What happened, then the values on their way (config.on.before).
+for (const [member, suffix] of [['0', 'Event'], ['1', 'ValueEvent']] as const) {
+  const path = ['event', 'unwrap', 'member', member];
+  for (const option of (resolveSource(commandSource('runGet', 'output', path)) as any).options as z.ZodType[]) {
+    const kind = kindOf(option);
+    if (!kind) throw new Error('The registered run event has an option without one kind');
+    emit(typeName(kind) + suffix, commandSource('runGet', 'output', [...path, 'option', kind]));
+  }
 }
 emit('AutomationEvent', commandSource('runGet', 'output', ['event', 'unwrap']));
 
@@ -631,6 +639,7 @@ const triggerRule: FieldRule = {
       doc: 'The triggers of the version, in the order written.',
       rule: { array: { object: {
         event: { doc: 'What the trigger is about.', rule: true },
+        before: { doc: 'Whether the automation changes a value on its way (`before`) rather than running after an event.', rule: true },
         where: { doc: 'The `where` the trigger declares, or null.', rule: true },
       } } },
     },

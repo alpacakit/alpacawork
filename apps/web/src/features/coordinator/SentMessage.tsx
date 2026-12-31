@@ -10,7 +10,6 @@ import { badgeClass, labelHoldClass, labelPlaceClass, taskTitleClass } from './l
 import { cn } from '@/lib/utils';
 import { piecesClip, writeClip } from '@/lib/clipboard';
 import { useLongPress } from '@/lib/long-press';
-import { useSurfaceDocument } from '@/lib/surface';
 import { messagePieces } from './editor/clip';
 import { UseMark } from '@/components/ui/use-mark';
 import type { SentTurn } from './shown';
@@ -36,8 +35,7 @@ export function useMessageParts(text: string, skills: readonly { name: string }[
  * that it could not. `held`: it is being held long enough, to be shown so before it is let go.
  */
 export function useMessageCopy(parts: readonly MessagePart[]) {
-  const view = useSurfaceDocument().defaultView ?? window;
-  const press = useLongPress(() => void writeClip(piecesClip(messagePieces(parts)), { view }));
+  const press = useLongPress(() => void writeClip(piecesClip(messagePieces(parts))));
   return { held: press.held, props: { ...press.props, "data-held": press.held || undefined } };
 }
 

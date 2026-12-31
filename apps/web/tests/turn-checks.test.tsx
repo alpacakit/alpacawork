@@ -297,3 +297,16 @@ test("a check set aside keeps the time it took, the same in its turn and over th
   expect(times.total).toBe(25 * 60_000);
   expect(times.checks.map(check => check.earlierMs)).toEqual([0, 0, 0]);
 });
+
+test("a check being checked now leads those still to check and names who checks it, but a past turn says nothing of now", () => {
+  const going = (id: string, events: unknown[]) => ({ ...item(id, events), checking: "R7" });
+  const view = { ...list([item("waits", [added(at(1))]), going("begun", [added(at(2))]), going("ngAgain", [added(at(2)), sent("ng", at(3))]),
+    going("sentLater", [added(at(2)), reopened(at(70))])]), senders: { R7: { role: "worker" } } } as unknown as TaskChecklistView;
+  const now = turnChecks(view, { from })!, past = turnChecks(view, { from, to, inclusive: true })!;
+  expect(now.active.map(entry => [entry.item.id, entry.status, entry.checking])).toEqual([
+    ["ngAgain", "ng", "R7"], ["begun", "unchecked", "R7"], ["sentLater", "unchecked", "R7"], ["waits", "unchecked", undefined]]);
+  expect(now.active[1]!.sender).toBe(view.senders.R7);
+  expect(past.active.map(entry => entry.item.id)).toEqual(expect.arrayContaining(["begun", "ngAgain", "sentLater"]));
+  expect(past.active.map(entry => entry.checking)).toEqual(past.active.map(() => undefined));
+  expect(past.active.find(entry => entry.item.id === "begun")!.sender).toBeNull();
+});

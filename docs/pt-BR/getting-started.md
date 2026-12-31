@@ -17,7 +17,7 @@ Baixe o guia abaixo, leia-o inteiro e siga as instruções para instalar o alpac
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
 
-Para instalar pelo seu próprio terminal, instale o Node.js 24.16 ou posterior, execute as duas linhas abaixo, nesta ordem, e pressione Enter quando for perguntado.
+Para instalar pelo seu próprio terminal, instale o Node.js 24.24 ou posterior, execute as duas linhas abaixo, nesta ordem, e pressione Enter quando for perguntado.
 
 ```sh
 npm install -g alpacawork
@@ -67,7 +67,7 @@ Quando a configuração termina, aparecem “Boas-vindas ao alpacawork” e um e
 
 Escreva o que você quer no campo de mensagem, na parte de baixo da tela, e envie.
 
-Se for só para experimentar, pressione “Inserir um prompt de demonstração” no balão e envie como está o texto inserido. É uma solicitação para criar um HTML que mostre “Hello” em duas fontes e depois perguntar a você qual é melhor.
+Se for só para experimentar, pressione “Inserir a solicitação de exemplo” no balão e envie como está o texto inserido. É uma solicitação para criar um HTML que mostre “Hello” em duas fontes e depois perguntar a você qual é melhor.
 
 Em um repositório existente, comece com uma solicitação que não altere arquivos.
 
@@ -90,7 +90,7 @@ Quando chega uma pergunta ou um relatório da IA, a tarefa passa para “Aguarda
 <img src="../images/list-waiting.png" alt="O título “Awaiting review” na lista e a linha de uma tarefa abaixo dele" width="336">
 
 - Se for uma pergunta, ao pressionar uma opção a resposta vai para o campo de mensagem. Envie como está para responder (só pressionar não envia a resposta). Você também pode enviar outra mensagem sem escolher nenhuma opção. Quando você responde, a IA continua o trabalho e, ao terminar, envia um relatório.
-- Se for um relatório, leia e, se estiver bom, pressione “Concluir” (a marca de visto), na parte de baixo da tela. Se quiser correções ou quiser pedir mais alguma coisa, escreva no campo de mensagem com a tarefa aberta e envie (na demonstração, “Inserir um prompt de demonstração” no balão coloca “Faça mais uma versão para eu poder comparar.”).
+- Se for um relatório, leia e, se estiver bom, pressione “Concluir” (a marca de visto), na parte de baixo da tela. Se quiser correções ou quiser pedir mais alguma coisa, escreva no campo de mensagem com a tarefa aberta e envie (na demonstração, “Inserir a solicitação de exemplo” no balão coloca “Faça mais uma versão para eu poder comparar.”).
 
 <img src="../images/action-bar.png" alt="Os botões que aparecem embaixo quando uma tarefa está aberta: “Auto-swipe”, “Change state” e “Done”" width="338">
 

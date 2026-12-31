@@ -9,7 +9,7 @@ import { parseInput, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { SCREEN } from '../entries.js';
 import { authorize, canReadHistoryScope, type Caller } from '../control/authorize.js';
 import {
-  applyChangeRestore, hasUnreadBefore, listChangeHistory, planChangeRestore, readChangeHistory, readChanges, readHistoryEntry, summarizeChangeHistory,
+  applyChangeRestore, hasUnreadBefore, listChangeHistory, planChangeRestore, readChangeHistory, readChanges, readHistoryEntry, summarizeChangeHistory, withAutomationChanges,
 } from '../control/change-history.js';
 import { createGroup, deleteGroup, readGroup, readGroups, updateGroup, type StoredGroup } from '../control/change-groups.js';
 import { entryFiles, readEntryFiles } from '../changes/entry-files.js';
@@ -72,7 +72,12 @@ export function installChangeHistoryRoutes(api: Hono, options: {
 
   api.get(prefix, c => {
     const input = parseInput(querySchema, c.req.query());
-    const result = readForScreen(c.req.raw, (db, caller) => listChangeHistory(db, input, placesOf, scope => canReadHistoryScope(db, caller, scope)));
+    const result = readForScreen(c.req.raw, (db, caller) => {
+      const canRead = (scope: Parameters<typeof canReadHistoryScope>[2]) => canReadHistoryScope(db, caller, scope);
+      const list = listChangeHistory(db, input, placesOf, canRead), { kind, target } = input;
+      return kind === 'automation' && target !== undefined && list.entries.every(({ project }) => canRead({ kind, targetId: target, project }))
+        ? withAutomationChanges(db, options.root, target, list) : list;
+    });
     if (input.before === undefined) options.opened();
     return c.json(result, 200, headers);
   });

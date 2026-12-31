@@ -578,9 +578,11 @@ function installFoldHarness(getProgress: () => number = () => 0, getTime: () => 
   const rowHeightOf = (row: HTMLElement) => 100 + bodyHeightOf(row.querySelector<HTMLElement>("[data-disclosure-body]"));
   vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
     if (this.matches("li")) return rowHeightOf(this);
-    return 0;
+    return this.matches("[data-disclosure-body]") ? bodyHeightOf(this) : 0;
   });
   vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+    // A body stands under the 100px head of its row.
+    if (this.matches("[data-disclosure-body]")) return this.closest("li")!.offsetTop + 100;
     if (!this.matches("li") || !this.parentElement) return 0;
     let top = 0;
     for (const child of this.parentElement.children) {
@@ -659,13 +661,13 @@ test("closing a disclosure above a pressed row keeps the pressed row in place an
   view.unmount();
 });
 
-// The row's top is above the screen, so closing what it opened leaves too little under it to stand where it is.
-test("a close at the column's foot takes the column back along the fold rather than all at its end", async () => {
+// What was read goes with the close, so the column goes back to the row's start, or as near as the column's end allows.
+test("a close of the body read takes the column back to its row along the fold, on no lent room", async () => {
   const scroll = { top: 500, height: 700 };
   let time = 0;
-  installFoldHarness(() => 0, () => time);
+  const harness = installFoldHarness(() => 0, () => time);
   vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-reader-content") ? scroll.top : 0; });
-  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) { if (this.hasAttribute("data-reader-content")) scroll.top = value; });
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) { if (this.hasAttribute("data-reader-content")) scroll.top = Math.min(value, scroll.height - 200); });
   vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => 200);
   vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => scroll.height);
   function FootColumn({ open }: { open: boolean }) {
@@ -682,14 +684,57 @@ test("a close at the column's foot takes the column back along the fold rather t
   keepPressedRow(area.querySelector<HTMLElement>('[data-report-key="e"]')!);
   await act(async () => { view.rerender(<FootColumn open={false} />); });
 
-  // e (400px down, 100px once closed) keeps its last 48px in view, so the column goes from 500 back to 452.
+  // e starts 400px down, and the column ends at 300 once the 200px body is gone.
   time = 60;
   await act(async () => { await nextFrame(); await nextFrame(); });
   expect(scroll.top).toBeLessThan(500);
-  expect(scroll.top).toBeGreaterThan(452);
+  expect(scroll.top).toBeGreaterThan(300);
   time = 1000;
   await act(async () => { await nextFrame(); await nextFrame(); });
-  expect(scroll.top).toBe(452);
+  expect(scroll.top).toBe(300);
+  scroll.height = 500;
+  await act(async () => { harness.finishRunning(); await nextFrame(); });
+  expect(scroll.top).toBe(300);
+  expect(area.style.getPropertyValue("--reader-scroll-floor")).toBe("");
+  view.unmount();
+});
+
+// A hand's scroll is drawn before its event tells of it, so a row that comes in the same frame meets it first.
+test("a scroll not yet told of as a row arrives mid-close still leaves the column where the close and the hand take it", async () => {
+  const scroll = { top: 500, height: 1100 };
+  let time = 0;
+  const harness = installFoldHarness(() => 0, () => time);
+  vi.spyOn(Element.prototype, "scrollTop", "get").mockImplementation(function (this: Element) { return this.hasAttribute("data-reader-content") ? scroll.top : 0; });
+  vi.spyOn(Element.prototype, "scrollTop", "set").mockImplementation(function (this: Element, value: number) { if (this.hasAttribute("data-reader-content")) scroll.top = Math.min(value, scroll.height - 200); });
+  vi.spyOn(Element.prototype, "clientHeight", "get").mockImplementation(() => 200);
+  vi.spyOn(Element.prototype, "scrollHeight", "get").mockImplementation(() => scroll.height);
+  function ReadColumn({ open, arrived }: { open: boolean; arrived?: boolean }) {
+    const content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+    useReaderReportPosition(content, "T1", placing, rebase);
+    return <div ref={content} data-reader-content><ul data-report-feed>
+      {[...arrived ? ["new"] : [], "a", "b", "c", "d"].map(key => <li key={key} data-report-key={key} data-motion-key={key} />)}
+      <li data-report-key="e" data-motion-key="e"><DisclosureBody open={open}><p>Body</p></DisclosureBody></li>
+      {["f", "g", "h", "i"].map(key => <li key={key} data-report-key={key} data-motion-key={key} />)}
+    </ul></div>;
+  }
+  const nextFrame = () => new Promise(resolve => requestAnimationFrame(() => resolve(undefined)));
+  const view = render(<ReadColumn open />);
+  const area = view.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  await act(async () => { area.dispatchEvent(new Event("scroll")); await nextFrame(); });
+  await act(async () => { view.rerender(<ReadColumn open={false} />); });
+  time = 60;
+  await act(async () => { await nextFrame(); await nextFrame(); });
+  expect(scroll.top).toBeLessThan(500);
+
+  // 40px on by hand, and 100px of a new row over it.
+  await act(async () => { scroll.top += 40; scroll.height += 100; view.rerender(<ReadColumn open={false} arrived />); });
+  area.dispatchEvent(new Event("scroll"));
+  time = 1000;
+  await act(async () => { await nextFrame(); await nextFrame(); });
+  scroll.height -= 200;
+  await act(async () => { harness.finishRunning(); await nextFrame(); });
+  // e starts at 500 now.
+  expect(scroll.top).toBe(540);
   view.unmount();
 });
 
@@ -811,6 +856,36 @@ test("pressing a lower row mid-flight keeps both the pressed row and an interven
   expect(scroll.top).toBe(0);
   expect(between.offsetTop - scroll.top).toBe(betweenVisualTop);
   expect(lower.offsetTop - scroll.top).toBe(lowerVisualTop);
+  view.unmount();
+});
+
+test("revealing a column whose read body closed while hidden starts at that row", () => {
+  const scroll = stubLayout();
+  vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) { return Number(this.dataset.top ?? 0); });
+  vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) { return Number(this.dataset.height ?? 0); });
+  vi.spyOn(HTMLElement.prototype, "getClientRects").mockImplementation(function (this: HTMLElement) {
+    return (this.closest('[style*="display: none"]') ? [] : [{}]) as unknown as DOMRectList;
+  });
+  function Column({ open }: { open: boolean }) {
+    const content = useRef<HTMLDivElement>(null), placing = useRef<string | null>(null);
+    useReaderReportPosition(content, "T1", placing, rebase);
+    return <div ref={content}><ul data-report-feed>
+      <li data-report-key="read" data-motion-key="read" data-top="100" data-height={open ? "400" : "100"}>
+        <div data-disclosure-body data-open={open} data-top="140" data-height={open ? "300" : "0"} />
+      </li>
+      <li data-report-key="next" data-motion-key="next" data-top={open ? "500" : "200"} data-height="400" />
+    </ul></div>;
+  }
+  const harness = (shown: boolean, open: boolean) =>
+    <div data-reader-content><PreservedSurface shown={shown}><Column open={open} /></PreservedSurface></div>;
+  const view = render(harness(true, true));
+  const area = view.container.querySelector<HTMLElement>("[data-reader-content]")!;
+  scroll.top = 150;
+  area.dispatchEvent(new Event("scroll"));
+  view.rerender(harness(false, false));
+  scroll.top = 0;
+  view.rerender(harness(true, false));
+  expect(scroll.top).toBe(100);
   view.unmount();
 });
 

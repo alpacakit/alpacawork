@@ -54,10 +54,11 @@
     "stopping": "停止中"
   },
   "band": {
+    "agentSettings": "エージェントの設定を開く",
     "aiUnavailable": "{{ai}} を利用できませんでした。",
     "awaitingTitle": "新しい版があります（{{time}}）",
     "beforeTitle": "有効にする前に",
-    "checkAi": "AI の設定を確認するか、別の AI に変更してください。",
+    "checkAi": "エージェントの設定を確認するか、別のエージェントに変更してください。",
     "checkDelivery": "再実行する前に、送信先に届いているか確認してください。",
     "checkDestination": "送信先の設定と接続先の状態を確認してから、再試行してください。",
     "checkProgram": "失敗した内容を確認し、必要ならコーディネーターに修正を依頼してください。",
@@ -78,7 +79,32 @@
     "turnOn": "有効にする",
     "updateProgram": "コーディネーターに更新を依頼し、新しい版を有効にしてください。",
     "checkVersion": "確かめて切り替える",
-    "writeReason": "理由を書く"
+    "writeReason": "理由を書く",
+    "changes": "加工",
+    "changesWords": "{{items}}を、渡る前に書き換えます。",
+    "changesSendBack": "AI に書き直させることもあります。",
+    "change": {
+      "your": {
+        "requests": "あなたの依頼やメッセージ",
+        "answers": "あなたの回答",
+        "sendBacks": "あなたの差し戻しの指示",
+        "notes": "あなたの記録"
+      },
+      "ai": {
+        "requests": "AI の依頼",
+        "answers": "AI の回答",
+        "sendBacks": "AI の差し戻しの指示",
+        "notes": "AI の記録",
+        "questions": "AI の質問",
+        "reports": "AI の報告"
+      },
+      "replies": "コーディネーターの返事",
+      "results": "作業者の結果",
+      "automations": {
+        "requests": "自動化の依頼",
+        "notes": "自動化の記録"
+      }
+    }
   },
   "cancel": "キャンセル",
   "calendar": {
@@ -166,25 +192,14 @@
     "other": "その他",
     "process": "外部プログラム"
   },
-  "empty": {
-    "title": "自動化はまだありません",
-    "lead": "入力欄で頼むと、AI がコードを書いて自動化を作ります。",
-    "examplesTitle": "ほかの頼み方",
-    "examples": {
-      "schedule": "毎週月曜9時に、作業中のタスクをまとめて知らせる自動化を作って",
-      "task": "タスクが完了したら、結果を一言でまとめて知らせる自動化を作って",
-      "signal": "外部から呼び出されたら、内容を確かめるタスクを作る自動化を作って"
-    },
-    "example": "例",
-    "request": "頼む文",
-    "try": "試す",
-    "made": "AI が作る自動化",
-    "madeWhen": "いつ",
-    "madeWhenValue": "毎朝9時",
-    "madeDoes": "すること",
-    "madeDoesValue": "確認待ちのタスクをまとめて知らせる",
-    "madeCode": "コード",
-    "madeCodeValue": "中身を見たい人向け"
+  "examples": {
+    "about": "毎回頼んでいる仕事を、決めた時刻やタスクの節目に AI が自動で始めます。",
+    "lead": "例を選ぶと入力欄に入り、内容を変えて送れます。",
+    "improve": "毎朝6時に、前日の作業を振り返って改善案を出す自動化を作って",
+    "week": "毎週金曜17時に、今週完了したタスクの成果をまとめて知らせる自動化を作って",
+    "share": "タスクが完了したら、成果を Slack に送る自動化を作って",
+    "learn": "タスクが完了したら、作業の記録から次に役立つことを AGENTS.md やスキルに反映する自動化を作って",
+    "failed": "タスクがエラーになったら、原因と直し方を調べて知らせる自動化を作って"
   },
   "field": {
     "by": "発生元",
@@ -236,13 +251,15 @@
       "tasksPerRun": "タスク作成",
       "timeout": "時間上限",
       "timezone": "タイムゾーン",
-      "until": "有効期限"
+      "until": "有効期限",
+      "valueWithin": "加工の待ち時間"
     },
     "perDay_other": "1日{{count}}回まで",
     "tasksPerRun_other": "1回{{count}}件まで",
     "tasksPerRunZero": "作成しない（0件）",
     "until": "{{date}} まで",
-    "waitsForPrevious": "完了まで待機"
+    "waitsForPrevious": "完了まで待機",
+    "valueWithin_other": "{{count, number}}秒まで"
   },
   "list": {
     "failed": "自動化を読み込めませんでした",
@@ -386,7 +403,7 @@
     "pending_other": "受信待ち {{count, number}}件",
     "reason": {
       "aborted": "操作が中断されました",
-      "ai_unavailable": "エージェントを利用できませんでした（設定 → AI）",
+      "ai_unavailable": "エージェントを利用できませんでした（設定 → エージェント）",
       "answered": "送信先が HTTP {{status}} を返しました",
       "automation_expired": "有効期限を過ぎていました",
       "cancelled": "手動で停止しました",
@@ -425,7 +442,19 @@
       "temporary": "一時的なエラーで失敗しました",
       "unknown": "タスクを作成できませんでした",
       "unknown_result": "結果を確認できませんでした（届いたかは送信先で確認してください）",
-      "version_changed": "版が更新されました"
+      "version_changed": "版が更新されました",
+      "value_invalid": "渡せる値が返りませんでした",
+      "value_timeout": "時間切れ",
+      "value_total_timeout": "加工の待ち時間の合計が上限に達しました",
+      "passed_as_written": "「元のまま渡す」が押されました",
+      "restarted": "再起動で中断されました",
+      "landing_failed": "加工した値を受け付けられませんでした",
+      "reject_limit": "送り返しが3回に達しました",
+      "background_limit": "結果は記録済みです。裏で続いた処理は、同時に続けられる数の上限で打ち切られました。",
+      "background_interrupted": "結果は記録済みです。裏で続いた処理は、途中で打ち切られました。",
+      "background_failed": "結果は記録済みです。裏で続いた処理が失敗しました。",
+      "background_cancelled": "結果は記録済みです。裏で続いた処理は、手動で停止しました。",
+      "background_timeout": "結果は記録済みです。裏で続いた処理は、時間上限で打ち切られました。"
     },
     "rejected": "条件不一致（{{reason}}）",
     "seconds": "{{seconds}}秒",
@@ -444,10 +473,8 @@
     "usually": "いつもは{{time}}",
     "recovered": "{{time}} に復旧",
     "recoveredNote": "{{time}} の実行で復旧しています。対応は不要です。",
-    "times": "実行した時刻",
     "newer": "新しい実行",
     "older": "古い実行",
-    "tasks": "作成したタスク",
     "record": "実行の記録",
     "range": "{{from}} 〜 {{to}}",
     "hour": "{{hour}}時",
@@ -460,7 +487,31 @@
     "moreOfDay_other": "ほか {{count}}件",
     "earlier": "さらに前を表示",
     "from": "きっかけ {{task}}",
-    "besides_other": "ほか{{count, number}}回"
+    "besides_other": "ほか{{count, number}}回",
+    "passedOn": "文は止まっていません。この自動化で加工せずに、次へ渡しました。",
+    "valueTotalLimits": "1件の文を加工で待たせる時間は、依頼・回答・差し戻しの指示・返事で合計5分、報告・質問・記録で合計60秒までです。",
+    "alike": "同じ結果の回",
+    "changed": "変更",
+    "changedNone": "変更はありません",
+    "changedNotYet": "まだ変更はありません",
+    "items_other": "{{count, number}}件",
+    "made": "成果物",
+    "commits_other": "コミット {{count, number}}件",
+    "commitsHide_other": "コミットを閉じる",
+    "asksNote": "あなたの回答を待っています",
+    "reviewNote": "あなたの確認を待っています",
+    "belowNote": "子タスクが待っています",
+    "answer": "{{task}} で回答する",
+    "review": "{{task}} を確認する",
+    "openTask": "{{task}} を開く",
+    "reportOf": "{{task}} の完了の報告",
+    "soFarOf": "{{task}} の途中の報告",
+    "asksOf": "{{task}} からの質問",
+    "workOf": "{{task}} の作業",
+    "sameBeside": "{{task}} の履歴と同じ内容",
+    "ownReport": "この実行の報告",
+    "goesOn": "{{word}}・裏で続き中",
+    "number": "{{number}}回目"
   },
   "schedule": {
     "betweenHours_other": "{{from}}〜{{to}}（{{count}}時間ごと）",
@@ -545,6 +596,9 @@
         "unheld": "タスクの保留が解除されたとき",
         "archived": "タスクがアーカイブされたとき",
         "restored": "タスクが復元されたとき"
+      },
+      "reply": {
+        "sent": "AI が返事をしたとき"
       }
     },
     "what": {
@@ -577,6 +631,30 @@
         "unheld": "保留の解除",
         "archived": "アーカイブ",
         "restored": "復元"
+      },
+      "reply": {
+        "sent": "返事"
+      }
+    },
+    "manyBefore": "{{items}}が渡る前",
+    "before": {
+      "request": {
+        "sent": "依頼が AI に渡る前"
+      },
+      "question": {
+        "asked": "AI の質問が記録される前",
+        "answered": "質問への回答が AI に渡る前"
+      },
+      "report": {
+        "progress": "AI の途中の報告が記録される前",
+        "done": "AI の完了の報告が記録される前",
+        "sent_back": "差し戻しの指示が AI に渡る前"
+      },
+      "comment": {
+        "added": "記録が追加される前"
+      },
+      "reply": {
+        "sent": "AI の返事が届く前"
       }
     }
   },
@@ -607,7 +685,11 @@
     "startFailed": "実行を開始できませんでした。",
     "which": "テスト対象のイベント",
     "write": "JSON を手動入力",
-    "writeLabel": "テストデータ（JSON）"
+    "writeLabel": "テストデータ（JSON）",
+    "change": "加工の結果",
+    "unchanged": "加工なし（元のまま渡ります）",
+    "rejected": "AI に送り返す（{{reason}}）",
+    "valueStays": "テストでは、加工した文はだれにも渡りません。"
   },
   "toggleDialog": {
     "enableTitle": "{{id}}「{{name}}」を有効にしますか？",
@@ -658,7 +740,8 @@
       "comment": "記録",
       "run": "AI の実行",
       "task": "タスクの変化",
-      "signal": "外部呼び出し"
+      "signal": "外部呼び出し",
+      "reply": "AI の返事"
     },
     "triggerHint": {
       "schedule": "指定した時刻・間隔で実行",
@@ -668,7 +751,8 @@
       "comment": "タスクに記録が追加されたとき",
       "run": "AI の実行が開始・終了したとき",
       "task": "作成・状態の変更・保留・アーカイブなどがあったとき",
-      "signal": "HTTP / CLI から呼び出されたとき"
+      "signal": "HTTP / CLI から呼び出されたとき",
+      "reply": "コーディネーターの返事や作業者の結果が届く前・届いたとき"
     },
     "from": "変更前",
     "to": "変更後",
@@ -759,10 +843,7 @@
     "body": "{{time}} まで、自動化は AI を呼び出せません。タスクの AI と、AI を使わない自動化は動き続けます。"
   },
   "changes": {
-    "run": "{{number}}回目の変更",
-    "emptyRun": "この回が作ったタスクの変更はありません",
-    "emptySettings": "設定の変更はありません",
-    "ofRun_other": "この回の変更 {{count}}件"
+    "emptySettings": "設定の変更はありません"
   },
   "taskTab": {
     "empty": "このタスクに紐づく自動化はありません。",
@@ -796,5 +877,31 @@
     "comment": "記録",
     "signal": "外部呼び出し",
     "empty": "タスクの節目や外部からの呼び出しで動く、有効な自動化はありません"
+  },
+  "pass": {
+    "passing": "{{name}} が加工中",
+    "passAsWritten": "元のまま渡す",
+    "changed": "{{name}} が加工しました",
+    "skipped": "{{name}} は加工できませんでした（{{reason}}）。この自動化を飛ばしました。",
+    "asWritten": "加工せず、元のまま渡しました。",
+    "failed": "加工の前後を読み込めませんでした",
+    "compare": "加工前と加工後の違い",
+    "waiting": {
+      "report": "報告「{{title}}」: {{name}} が加工中",
+      "question": "質問「{{title}}」: {{name}} が加工中",
+      "comment": "記録「{{title}}」: {{name}} が加工中"
+    },
+    "word": {
+      "changed": "加工して渡した",
+      "unchanged": "加工なし",
+      "rejected": "AI に戻した"
+    },
+    "head": {
+      "changed": "加工した所",
+      "unchanged": "加工せずに渡した文",
+      "asWritten": "元のまま渡した文",
+      "rejected": "AI に戻した文"
+    },
+    "sentBack": "戻した理由: {{reason}}"
   }
 }

@@ -18,6 +18,7 @@ vi.mock("@/data/turns", async original => ({ ...await original<object>(), turnRe
   work: (...key: string[]) => ({ queryKey: ["turn", ...key], queryFn: async () => ({ work: await read.work() }), staleTime: Infinity, retry: false }),
   request: (_root: string, _task: string, _turn: string, id: string) => ({ queryKey: ["request", id], queryFn: async () => ({ text: `Whole instruction ${id}` }) }),
 } }));
+vi.mock("@/features/automations/PassMarks", async original => ({ ...await original<object>(), RecordPassMarks: ({ record }: { record: string }) => <i data-marks-of={record} /> }));
 import { TurnFlow } from "@/features/reader/turns/TurnFlow";
 import { VerdictHead } from "@/features/reader/turns/TurnVerdict";
 import { EVERYONE, HeldVerdicts, LastLiveTurn, plainlyAdopted, TurnWork, type TurnWorkProps, type WorkOpen } from "@/features/reader/turns/TurnWork";
@@ -218,6 +219,40 @@ test("newest first, a lane working now runs unbroken from its mark over the work
   }
 });
 
+test("the flow graph, its legend and a conversation's popup draw every bar and conversation mark in the graph's own colour, finished work too", async () => {
+  const rectSpy = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    const box = (top: number, height: number, width = 400) => ({ top, bottom: top + height, left: 0, right: width, width, height, x: 0, y: top, toJSON() {} });
+    if (this.tagName === "OL") return box(100, 600);
+    if (this.parentElement?.hasAttribute("data-flow-now")) return box(100, 30, 40);
+    if (this.hasAttribute("data-flow-row")) return box(140 + 100 * [...this.parentElement!.querySelectorAll(":scope > [data-flow-row]")].indexOf(this), 60);
+    if (this.hasAttribute("data-turn-flow")) return box(0, 800, 600);
+    return box(0, 0, 0);
+  });
+  try {
+    const conversation = [{ at: at(1), change: { change: "new" as const, because: "asked" as const } },
+      { at: at(2), change: { change: "compacted" as const, beforeTokens: null, afterTokens: null, windowTokens: null } }];
+    const value = { ...work([{ ...job("1", 1), runs: ["R1" as never], conversation }, job("9", 9)]),
+      working: [{ seat: "o", run: "R2", from: at(1), to: at(4) }, { seat: "m", run: "R1", from: at(1), to: null }] };
+    const { container } = render(page(client(), <Flow work={value} records={records} named={null} task={task} taskId="T1" turnKey="t" onFollow={none} />));
+    // What a mark is painted in: `currentColor` is the colour set on its group.
+    const inks = (root: ParentNode) => [...new Set([...root.querySelectorAll("[data-flow-bar], [data-flow-bar] ~ circle, [data-flow-cap], [data-flow-pinch] path, [data-flow-live], [data-flow-head-link]")].map(mark => {
+      const paint = mark.getAttribute(mark.matches("circle:not([data-flow-live])") ? "fill" : "stroke");
+      return paint === "currentColor" ? mark.closest<SVGElement>("[style]")?.style.color : paint;
+    }))];
+    const graph = container.querySelector("[data-flow-graph]")!;
+    expect(["bar", "cap", "pinch", "live", "head-link"].map(part => graph.querySelectorAll(`[data-flow-${part}]`).length)).toEqual([2, 1, 1, 1, 1]);
+    expect(inks(graph)).toEqual(["var(--flow-working)"]);
+    fireEvent.click(container.querySelector("[data-flow-legend-open]")!);
+    expect(inks(await waitFor(() => document.querySelector("[data-flow-legend]")!))).toEqual(["var(--flow-working)"]);
+    fireEvent.click(container.querySelector("[data-flow-conversation]")!);
+    const marked = [...document.querySelectorAll("[data-conversation-mark]")].map(mark => mark.classList);
+    expect(marked.length).toBeGreaterThan(0);
+    for (const classes of marked) expect([classes.contains("text-(--flow-working)"), classes.contains("text-muted")]).toEqual([true, false]);
+  } finally {
+    rectSpy.mockRestore();
+  }
+});
+
 test("work that only used a skill, with no record of its own to sit under, says whose it is", () => {
   const used = { ...job("u", 2), at: at(2), request: null, requests: [], skills: ["alpacawork"] };
   const { container } = render(page(client(), <Flow work={work([job("1", 1), used])} records={records} named={null}
@@ -234,6 +269,13 @@ test("a record says whom it went to where that seat has no lane in the work", ()
   const { container } = render(page(client(), <Flow work={work([])} records={rows} named={null}
     task={task} taskId="T1" turnKey="t" onFollow={none} />));
   expect(container.querySelector('[data-turn-record="asked"] [data-turn-to]')?.textContent).toContain("reportFeed.row.party.child T2");
+});
+
+test("what automations did with a record or a request is said on its row, closed or open", () => {
+  const rows = historyRows([{ key: "noted", id: "noted", at: at(5), kind: "comment", taskId: "T1", text: "Noted", description: null, mark: null, by: "main" } as ReportEvent], { id: "T1", parentId: null }, () => undefined);
+  const { container } = render(page(client(), <Flow work={work([job("asked", 1)])} records={rows} named={null}
+    task={task} taskId="T1" turnKey="t" onFollow={none} />));
+  expect([...container.querySelectorAll("[data-marks-of]")].map(each => each.getAttribute("data-marks-of")).sort()).toEqual(["asked", "noted"]);
 });
 
 test("the parent history gives titleless child records a heading from the state change or note", () => {

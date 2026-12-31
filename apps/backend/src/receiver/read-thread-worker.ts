@@ -36,7 +36,7 @@ const judged = new WeakMap<object, AcceptedRead>();
 
 const api = new Hono();
 api.use('/api/*', compress({ encoding: 'gzip' }));
-api.use('/api/*', clientContract());
+api.use('/api/*', clientContract(root));
 collectHttpRoutes(serverCommandTree.tree).forEach(route => {
   const path = '/api' + route.path, read = readsByPath.get(path);
   if (route.method !== 'GET' || !read) return;

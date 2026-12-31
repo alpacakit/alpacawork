@@ -4,6 +4,8 @@ import { isLiveWrite, retainedInput, useWriteIntentStore, type WriteIntent } fro
 import { taskIdSchema } from '@alpacawork/contract';
 import { editProjectedInput, projectInput, remapInputOwnership, type InputEdit } from '@/features/coordinator/editor/input-ownership';
 import { composing } from "@/features/coordinator/editor/lifecycle";
+import { desktopShell } from "@/lib/desktop-shell";
+import { deviceValue } from "@/lib/device-storage";
 import { documentSchema } from "@/features/coordinator/editor/document";
 import { useLayoutEffect, useMemo } from "react";
 import { create } from "zustand";
@@ -52,10 +54,18 @@ const storageSchema = z.object({ version: z.literal(STORED_VERSION), entries: z.
   }
 });
 export const restoredDraftKeys = new Set<string>();
+const parseStored = (raw: string) => storageSchema.parse(withoutRemovedInputs(JSON.parse(raw))).entries;
+const encodeStored = (entries: Record<string, DraftEntry>) => JSON.stringify({ version: STORED_VERSION, entries });
+/**
+ * The desktop app closes its window with the page's session, so there what is being written is also kept here for the
+ * next window. The app has one window; browser tabs would each take up, and could each send, the same words.
+ * Drafts another version kept in a form not read here are let go.
+ */
+const keptDrafts = deviceValue<Record<string, DraftEntry>>("alpacawork.desktop-drafts", { read: parseStored, write: encodeStored }, {});
 export function readDrafts(): { entries: Record<string, DraftEntry>; unavailable: boolean } {
   try {
     const raw = sessionStorage.getItem(storageKey);
-    const entries = raw ? storageSchema.parse(withoutRemovedInputs(JSON.parse(raw))).entries : {};
+    const entries = raw ? parseStored(raw) : desktopShell() ? { ...keptDrafts.get() } : {};
     for (const key of Object.keys(entries)) restoredDraftKeys.add(key);
     return { entries, unavailable: false };
   } catch { return { entries: {}, unavailable: true }; }
@@ -67,12 +77,22 @@ export const draftStorageUnavailable = () => useDraftStore.setState({ unavailabl
 function persist(entries: Record<string, DraftEntry>): boolean {
   if (useDraftStore.getState().unavailable) return false;
   try {
-    sessionStorage.setItem(storageKey, JSON.stringify({ version: STORED_VERSION, entries }));
-    return true;
+    sessionStorage.setItem(storageKey, encodeStored(entries));
   } catch {
     draftStorageUnavailable();
     return false;
   }
+  keep(entries);
+  return true;
+}
+/** Only what the inputs show: a sent message's words and its delivery stay with the session that sent it. */
+function keep(entries: Record<string, DraftEntry>) {
+  if (!desktopShell()) return;
+  keptDrafts.set(Object.fromEntries(Object.entries(entries).flatMap(([key, entry]) => {
+    if (entry.status !== "editing" || isOutgoing(key)) return [];
+    if (draftIdentity(key)[1] !== "coordinator") return [[key, entry]];
+    return composing(entry.values) ? [[key, { ...entry, values: projectInput(entries, key)! }]] : [];
+  })));
 }
 export function writeDrafts(entries: Record<string, DraftEntry>, edit?: { input: string; change: InputEdit }): boolean {
   // Keep the in-memory draft either way. The write intent refuses the request if its own snapshot cannot persist.
@@ -81,10 +101,10 @@ export function writeDrafts(entries: Record<string, DraftEntry>, edit?: { input:
   useDraftStore.setState({ entries });
   return stored;
 }
-/** Work a reload would keep but replacing the desktop window would leave behind. */
+/** Work a reload would keep but replacing the desktop window would leave behind: sends and writes, not kept drafts. */
 export function hasOriginBoundInput(): boolean {
   return Object.entries(useDraftStore.getState().entries).some(([key, draft]) =>
-    draft.status === "editing" && (draftIdentity(key)[1] !== "coordinator" || composing(draft.values))
+    draft.status === "editing" && isOutgoing(key) && composing(draft.values)
   ) || Object.values(useWriteIntentStore.getState().entries).some(intent =>
     isLiveWrite(intent.status) || retainedInput(intent) !== undefined
   );
@@ -99,6 +119,10 @@ export function commitDrafts(entries: Record<string, DraftEntry>): boolean {
 }
 /** What a `draftKey` names: its workspace, its operation and its slot. */
 export const draftIdentity = (key: string) => JSON.parse(key) as [root: string, operation: string, task: string | null];
+const OUTGOING = "send:";
+/** The slot of a fixed request on its way, apart from the input it was written in. */
+export const outgoingSlot = (requestId: string) => `${OUTGOING}${requestId}`;
+export const isOutgoing = (key: string) => draftIdentity(key)[2]?.startsWith(OUTGOING) ?? false;
 export function draftKey(root: string, operation: string, task: string | null) {
   return JSON.stringify([root, operation, task]);
 }

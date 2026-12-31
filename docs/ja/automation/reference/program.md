@@ -70,14 +70,16 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 
 | 項目 | 型 | 必須 | 既定値 | 範囲・仕様 |
 | --- | --- | --- | --- | --- |
-| `perDay` | `number` | 必須 | — | 1 日の実行回数上限（整数 `1`〜`200`）。`agent.run`・`coordinator.run` を使う場合は `aiCallsPerDay` もあわせて調整する |
+| `perDay` | `number` | 必須 | — | 1 日の実行回数上限（整数 `1`〜`200`。`before` では `5000` まで）。`agent.run`・`coordinator.run` を使う場合は `aiCallsPerDay` もあわせて調整する |
 | `cooldownMinutes` | `number` | 任意 | `0` | 次の実行まで空ける間隔（整数 `0`〜`1440` 分） |
 | `waitForPrevious` | `boolean` | 任意 | `true` | 前の回が依頼したタスク（`tasks.createAndRequest`・`tasks.request`、`coordinator.run` で依頼したタスクを含む）が `todo`・`doing`・`error`・保留の間、次の回を見合わせるか |
 | `until` | `string` | 任意 | 期限なし | この日まで実行する（`YYYY-MM-DD`） |
-| `timeoutMinutes` | `number` | 任意 | `10` | `run` の実行時間上限（整数 `1`〜`60` 分） |
+| `timeoutMinutes` | `number` | 任意 | `10` | `run` と、返した後も続く処理を合わせた時間の上限（整数 `1`〜`60` 分） |
+| `valueWithinSeconds` | `number` | 任意 | `30` | `before` だけ。値を返すまでの時間の上限（整数 `1`〜`300` 秒、枠や AI の空き待ちを含む）。AI の報告・質問・コメントは、長く書いても[合計 60 秒](triggers.md#うまく返らなかったとき)まで。過ぎるとこの自動化を飛ばして渡す |
 | `aiCallsPerDay` | `number` | 任意 | `20` | 1 日に `agent.run` と `coordinator.run` を呼べる合計回数（整数 `1`〜`200`） |
 | `tasksPerRun` | `number` | 任意 | `0` | 1 回に作成・依頼できるタスク数（整数 `0`〜`5`）。新規作成して依頼しても既存タスクへ依頼しても 1 件。`coordinator.run` の分も含む |
 
+- [`before`](triggers.md#渡る前の値before) では `cooldownMinutes` と `waitForPrevious` を書けません。値を変えたり変えなかったりしないよう、毎回動かすためです。
 - `where.includeAutomated: true` を指定する場合、`tasksPerRun` は `0` のみ許可されます（無限ループ防止）。`comment` のトリガーに書いた場合は、`tasks.comment` も使えません。
 - 既存タスクへ `tasks.request` で依頼するだけの自動化や、`coordinator.run` でタスクを作らせる自動化でも `tasksPerRun` に `1` 以上が必要です。
 - 前の仕事と無関係に毎回処理する自動化や、コード自身で既存タスクの状態を確認して分岐する自動化では `waitForPrevious: false` を指定します。
@@ -138,13 +140,50 @@ uses: {
 - 実行時間上限: `config.limits.timeoutMinutes`（既定 10 分、最大 60 分）
 - 使える操作: すべての操作（[context の操作](context.md)）
 
+返した値の行き先は、`config.on` の書き方で決まります。[`before`](triggers.md#渡る前の値before) では、返した値が元の値の代わりに相手へ渡ります。`event` では、次のように「実行結果」に残ります。
+
+| 返すもの | 「実行結果」 |
+| --- | --- |
+| 何も返さない | 完了とだけ残る |
+| 1 行の文字列 | その文が要約になる |
+| 2 行以上の文字列 | 1 行目が要約、全文が詳細な報告（`report`）になる |
+| オブジェクト | 下の表の項目 |
+
+文字列は、上限（要約 300 文字、報告 16 KiB）を超えると末尾を切り、`…` を付けます。
+
 | 戻り値の項目 | 型 | 必須 | 説明 |
 | --- | --- | --- | --- |
 | `summary` | `string` | 必須 | 履歴に表示する 1 行の要約（1〜300 文字） |
 | `report` | `string` | 任意 | 詳細な報告（Markdown、UTF-8 で 16 KiB まで）。タスク一覧の「自動化」タブで自動化が未読になる |
 | `notify` | `boolean` | 任意 | `true` で急ぎの結果として扱い、「自動化」タブで未読にしてプッシュ通知も送る（既定 `false`、テスト時は対象外） |
 
-戻り値がこの形に合わない場合（`summary` の改行・300 文字超過、`report` の 16 KiB 超過など）は `invalid` エラーで失敗します。
+オブジェクトがこの形に合わない場合（`summary` の改行・300 文字超過、`report` の 16 KiB 超過など）は `invalid` エラーで失敗します。
+
+### 返した後も続く処理
+
+`run` が値を返すと、その時点で結果が決まります。`await` していない処理は、その後も裏で続きます。
+
+```ts
+export const config = {
+  on: { before: 'report', where: { action: 'done' } },
+  limits: { perDay: 100, aiCallsPerDay: 100 },
+} satisfies Config;
+
+/** 完了の報告はすぐ通し、裏で用語の候補を記憶フォルダに残します。 */
+export const run: RunHandler<typeof config> = (event, aw) => {
+  const collectTerms = async () => {
+    const { reply } = await aw.agent.run({ prompt: `次の報告から用語を抜き出してください。\n\n${event.value.description}` });
+    await aw.folder.put({ path: `terms/${event.ref}.md`, content: reply, expectedDigest: null });
+  };
+  void collectTerms(); // 待たない
+  return event.value;
+};
+```
+
+- 残りの処理が無くなると終わります。`run` の始まりから `limits.timeoutMinutes` を過ぎると打ち切ります。
+- 裏の処理が失敗しても、返した結果や渡した値は変わりません。失敗は「実行結果」に残り、連続失敗には数えません。
+- 裏の処理は、次の回やほかの自動化を待たせません。同時に続けられるのは全体で 8 つまでで、超えた分は打ち切ります。
+- alpacawork を止めると途切れます。途切れては困る仕事は `aw.tasks.createAndRequest` でタスクにします。
 
 ### 結果の届き方
 
@@ -152,7 +191,7 @@ uses: {
 
 | 実行が残したもの | 「自動化」タブ | プッシュ通知 |
 | --- | --- | --- |
-| `summary` だけ | 未読にならない（「実行結果」タブに残る） | 送らない |
+| 何も返さない・`summary` だけ | 未読にならない（「実行結果」タブに残る） | 送らない |
 | `report` | 未読になる | 送らない |
 | `notify: true` | 未読になる | 離席中に送る |
 | あなたの確認が要るタスクへの依頼 | 未読にならない（タスクが確認待ちの間、行に「確認待ち」が付く） | タスクが確認待ちになった時に送る |
@@ -184,6 +223,7 @@ type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 | 記憶フォルダの書き込み（`folder.put`・`folder.edit`） | 実際の記憶は変えず、同じプレビュー内の読み取りにだけ反映する | 実際に保存する | 実際に保存する |
 | `coordinator.run` | AI を動かさず仮の結果を返す（入力内容は実行予定の処理に表示） | 実行する | 実行する |
 | `agent.run`・読み込み操作・`destinations.get` | 実行する | 実行する | 実行する |
+| `before` で返した値 | 渡さず、前後の違いを見せる | 渡さない | 渡す |
 | `aw.preview` | `true` | `false` | `false` |
 | `limits.perDay` への計上 | 数えない | 数えない | 数える |
 | 結果の一覧表示と通知（`report`・`notify`） | しない | しない | する |

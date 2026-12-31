@@ -5,7 +5,8 @@ import { checkFileSize, fileRevision, readFileRange, readOpenedFile, type Opened
 
 /** Transformed previews and code files have no revision and stay out of the cache. */
 export const BYTE_HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } as const;
-export const SANDBOX = "sandbox; default-src 'none'";
+/** What a file opened on its own may do: draw itself, an SVG with its own styles and embedded pictures and fonts. No script, no request. */
+export const SANDBOX = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:";
 
 /** A basename only, with an ASCII fallback and RFC 8187 UTF-8 name; never interpolate untrusted header bytes. */
 export function fileDisposition(name: string, download = false): string {

@@ -15,11 +15,11 @@ AI を動かす PC と、ふだん使う PC の両方に [Tailscale](https://tai
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
 
-自分で入れるときは、Node.js 24.16 以降を入れて `npm install -g alpacawork` と `alpacawork setup` を実行し、ほかの端末からつなぐ準備は[セットアップの手順書の「Connect」](../../skills/alpacawork/references/setup.md#connect)に沿って進めます。
+自分で入れるときは、Node.js 24.24 以降を入れて `npm install -g alpacawork` と `alpacawork setup` を実行し、ほかの端末からつなぐ準備は[セットアップの手順書の「Connect」](../../skills/alpacawork/references/setup.md#connect)に沿って進めます。
 
 ## 3. アプリでつなぐ
 
-ふだん使う PC でアプリを開き、「別の PC で動いている AI につなぐ」を選び、伝えられたアドレス（`https://my-pc.example.ts.net` のような形）を入れます。初回の設定はアプリの中で進みます。
+ふだん使う PC でアプリを開き、「別の PC で動いている AI に接続する」を選び、伝えられたアドレス（`https://my-pc.example.ts.net` のような形）を入れます。初回の設定はアプリの中で進みます。
 
 ## つながらないとき
 

@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { useWorkspaceInfo, useWriteDisabled } from '@/data/queries';
 import { serverReadFacts } from '@/data/read-model';
 import { workspaceWriteBasis, rowWriteBasis } from '@/data/connection';
+import { useSteadySend } from '@/data/send-wait';
 import { checkDirectIntent, sendDirectIntent } from '@/data/direct-write';
 import { useWriteIntent, useCheckShownHere } from '@/data/write-intent';
 import { ArchiveProjectDialog } from './ArchiveProjectDialog';
@@ -34,16 +35,18 @@ export function ProjectArchiveSection({ project, dirty, saving, onArchived }: Pr
         () => ({ task: project.id, expectedTaskHash: project.hash }), rowWriteBasis(project.id, project.hash), { admitted: () => setOpen(false) });
     },
   });
-  const blocked = dirty || saving || disabled || archive.isPending || intent.status === 'pending' || intent.unavailable || intent.blocked;
+  // The dialog's own confirmation waits for the connection; the way to it is not dimmed for a short one.
+  const opener = useSteadySend(disabled);
+  const busy = dirty || saving || archive.isPending || intent.status === 'pending' || intent.unavailable || intent.blocked, blocked = busy || disabled;
   return <div data-project-archive className="mt-6">
     <SettingSection id="project-archive-heading" title={t('archive.section.heading')}>
       <SettingRow id="project-archive" group label={t('archive.section.title')}
         hint={<>{t('archive.section.note')}{dirty && <span className="block">{t('archive.section.dirty')}</span>}</>}>
-        <Button variant="outline" className="self-start" disabled={blocked} onClick={() => { archive.reset(); setOpen(true); }}>{checking ? t('reader:recovery.check') : t('archive.section.action')}</Button>
+        <Button variant="outline" className="self-start" disabled={busy || opener.disabled} onClick={opener.press(() => { archive.reset(); setOpen(true); })}>{checking ? t('reader:recovery.check') : t('archive.section.action')}</Button>
       </SettingRow>
     </SettingSection>
     {open && <ArchiveProjectDialog title={project.title} onOpenChange={setOpen}
-      pending={blocked} onArchive={() => { if (!blocked) archive.mutate(undefined, {
+      sending={archive.isPending} pending={blocked} onArchive={() => { if (!blocked) archive.mutate(undefined, {
         onSuccess: () => { setOpen(false); onArchived(); },
       }); }} checking={checking} failure={archive.error} refusal={archiveRefusal(archive.error, serverReadFacts(client)?.tasks)} />}
   </div>;

@@ -436,6 +436,10 @@ function resolveOperationTimeout(name: AutomationOperation, timeoutMs: unknown):
   return Math.ceil(validateOperationTimeout(name, timeoutMs)!);
 }
 
+/** A comment an automation writes goes through the other automations that ask for what automations write. */
+const passComment = (ctx: BundleOperationContext, deps: OperatorDependencies, id: string, { taskId: task, title, description }: Input<'tasks.comment'>) =>
+  deps.passWords?.({ id, actor: operationActor(ctx), writer: null, task, title, description, said: { kind: 'comment' } });
+
 /** Both the IPC runner and a program credential use the same operation boundary and writer. */
 export function createBundleOperator(root: string, ctx: BundleOperationContext, deps: OperatorDependencies): BundleCallbacks['operate'] {
   const { folder } = ctx;
@@ -448,6 +452,7 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
     const failedBeforeReserve = { value: true };
     let writeCommitted = false;
     let evidence: Evidence | null = null;
+    let held: Awaited<ReturnType<typeof passComment>>;
     let timeoutTimer: ReturnType<typeof setTimeout> | undefined;
     let callSignal = signal;
     try {
@@ -542,13 +547,16 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
         }
         result = saved;
       } else {
+        const opId = randomUUID();
+        held = name === 'tasks.comment' && !hasPreview(ctx) ? await passComment(ctx, deps, opId, parsed as Input<'tasks.comment'>) : undefined;
+        const written = { ...parsed, ...held?.passed };
         let stopOpId: string | null = null;
         let stopRecord: OperationRecord | null = null;
         result = withControlWrite(root, (tx, db) => {
           permit(ctx, db, phase, name, callSignal);
-          const record = { ...evidence!, name, id: randomUUID(), at: new Date(), ordinal: nextOrdinal(db, ctx) };
+          const record = { ...evidence!, name, id: opId, at: new Date(), ordinal: nextOrdinal(db, ctx) };
           reserveOperation(db, ctx, record);
-          const outcome = localOperation(root, tx, db, ctx, folder, name as LocalOperationName, parsed, record);
+          const outcome = localOperation(root, tx, db, ctx, folder, name as LocalOperationName, written, record);
           const value = contract.output.parse(outcome.value);
           finishOperation(db, ctx, record, outcome);
           if (outcome.stopOpId) {
@@ -590,6 +598,7 @@ export function createBundleOperator(root: string, ctx: BundleOperationContext, 
       });
       throw fault;
     } finally {
+      await held?.release();
       clearTimeout(timeoutTimer);
     }
   };

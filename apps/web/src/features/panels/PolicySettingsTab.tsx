@@ -14,8 +14,8 @@ import { PolicyNotSaved, policyChanged, usePolicies, useSavePolicy } from "@/dat
 import { useProjects, useWriteDisabled } from "@/data/queries";
 import { isAppFailure, problemText } from "@/features/forms/problem-text";
 import { useHoldReload } from "@/features/update/reload-holds";
+import { useSteadySend } from "@/data/send-wait";
 import { notify } from "@/lib/notify";
-import { useDialogStore } from "@/state/dialog-store";
 import { InheritedPolicies, PolicyVersusAgentsMd } from "./PolicyContext";
 import { PolicyRow } from "./PolicyRow";
 import { PolicyEditor, useShowPolicyProblem, type PolicyProblem } from "./PolicyEditor";
@@ -31,8 +31,6 @@ type Draft = { text: string; over: Policy; problem?: PolicyProblem };
  */
 export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) {
   const { t } = useTranslation("panels");
-  // The project whose row the opening asked for, opened so that what is written in it is read.
-  const asked = useDialogStore(state => state.dialog?.kind === "settings" && typeof state.dialog.focus === "object" ? state.dialog.focus.project : undefined);
   const projects = useProjects();
   const { query, policyOf } = usePolicies(null);
   const save = useSavePolicy(), denied = useWriteDisabled();
@@ -48,6 +46,7 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
     return draft && policyChanged(draft.over.text, draft.text) ? [{ project, draft }] : [];
   });
   const dirty = changed.length > 0;
+  const steady = useSteadySend(denied, () => drafts);
   const put = (project: string | null, draft: Draft | null) => setDrafts(({ [policyKey(project)]: _, ...rest }) =>
     draft ? { ...rest, [policyKey(project)]: draft } : rest);
   const discard = () => { setDrafts({}); setReason(""); };
@@ -112,8 +111,8 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
         {projects.map(project => {
           const { id, title, color, depth } = project, policy = policyOf(id);
           // Made since the policies were read: its own come with the read under way.
-          return policy && <div key={id} data-policy-project={id}>
-            <PolicyRow title={title} opened={asked === id} length={[...textOf(policy)].length} problem={refused.includes(id) && refused}
+          return policy && <div key={id}>
+            <PolicyRow title={title} length={[...textOf(policy)].length} problem={refused.includes(id) && refused}
               name={<span id={`policy-${id}-name`} className="flex min-w-0 items-center gap-3" style={depth ? { paddingInlineStart: `${depth * 1.5}rem` } : undefined}>
                 <ProjectTile name={title} color={color} size={24} />
                 <span dir="auto" title={title} className="min-w-0 cap-truncate">{title}</span>
@@ -131,7 +130,7 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
       <SettingsActions status={status({ saving,
         changed: changed.map(({ project }) => project === null ? t("settings.policy.global") : projects.find(({ id }) => id === project)!.title) })}>
         <Button type="button" variant="outline" disabled={!dirty || saving} onClick={discard}>{t("settings.discard")}</Button>
-        <Button type="button" disabled={!dirty || saving || denied} onClick={() => void submit()}>{t("settings.server.save")}</Button>
+        <Button type="button" disabled={!dirty || saving || steady.disabled} onClick={steady.press(() => void submit())}>{t("settings.server.save")}</Button>
       </SettingsActions>
     </div>, actions)}
   </div>;

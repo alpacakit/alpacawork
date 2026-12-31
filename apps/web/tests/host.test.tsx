@@ -179,7 +179,7 @@ test("asking for Host status while settings are open moves there and keeps the o
   expect(screen.getByRole("tab", { name: i18n.t("panels:settings.tabs.ai") }).getAttribute("data-state")).toBe("active");
   act(() => useDialogStore.getState().open("settings", { tab: "host" }));
   expect(screen.getByRole("tab", { name: i18n.t("panels:settings.tabs.host") }).getAttribute("data-state")).toBe("active");
-  expect(document.querySelector('[role="tabpanel"][hidden]'), "the server draft stays mounted while hidden").toBeTruthy();
+  await waitFor(() => expect(document.querySelector('[hidden] > [role="tabpanel"]'), "the server draft stays mounted while hidden").toBeTruthy());
 });
 
 test("unavailable process values are shown as gaps through the real tab", async () => {

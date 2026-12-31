@@ -20,11 +20,10 @@ export function TaskCalendarTab({ task }: { task: string }) {
   // What is searched for beside a task is a task: only what the calendar offers itself narrows it.
   const listed = { ...list, shown: useMemo(() => list.facts.filter(each => matchesAutomation(each, place, "")), [list.facts, place]) };
   const { value: id } = useVisibleTaskTab(task, ref => ref.kind === "automation" ? ref.automationId : undefined);
-  const { value: runs } = useVisibleTaskTab(task, ref => ref.kind === "automation" ? ref.runs : undefined);
   const { value: run } = useVisibleTaskTab(task, ref => ref.kind === "automation" ? ref.run : undefined);
   return <div data-app-content="automation-calendar" ref={area} data-sheet-scroll className="min-h-0 flex-1 overflow-auto pb-8 scroll-gutter">
     <div className={cn("mx-auto", DETAIL_WIDTH.column)}>
-      <AutomationCalendar place={place} onMove={onMove} onClear={() => onMove({ scope: undefined })} listed={listed} open={id ? { id, runs, run } : null}
+      <AutomationCalendar place={place} onMove={onMove} onClear={() => onMove({ scope: undefined })} listed={listed} open={id ? { id, run } : null}
         onOpen={(id, view) => openInboxAutomationRun(task, id, view)} />
     </div>
   </div>;

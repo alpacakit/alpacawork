@@ -1,9 +1,7 @@
 import { createContext, useContext, useLayoutEffect, type RefObject } from "react";
-import { duration, easing, reducedMotion } from "@/lib/motion";
 import { observeSubtree } from "./observe-subtree";
 
 const SENTINEL = "[data-sticky-sentinel]";
-const STICKY_FLIP_TARGETS = '[data-day-head], [data-lane-head], [data-panel-sticky]';
 
 type InsetState = {
   inset: number;
@@ -14,7 +12,6 @@ type InsetState = {
 export const StickyInsetContext = createContext<RefObject<number> | null>(null);
 
 const insetStates = new WeakMap<HTMLElement, InsetState>();
-const activeFlips = new WeakMap<HTMLElement, Animation>();
 
 function getInsetState(area: HTMLElement): InsetState {
   let state = insetStates.get(area);
@@ -35,44 +32,6 @@ export function setStickyHeadInset(area: HTMLElement, inset: number): void {
   if (Math.abs(state.inset - next) < 0.01) return;
   state.inset = next;
   state.apply?.(next);
-}
-
-/**
- * Runs a header visibility mutation and applies a one-shot composited `transform` FLIP
- * to any sticky headings whose visual top moved across the toggle — avoiding `transition: top`
- * per-frame layouts while keeping stuck headings gliding with the phone reading header.
- */
-export function flipStickyHeads(area: HTMLElement, hidden: boolean, mutate: () => void): void {
-  const candidates = [...area.querySelectorAll<HTMLElement>(STICKY_FLIP_TARGETS)]
-    .filter(el => !el.closest("li.history-row:not([data-near]):not([data-open-work])"));
-  if (candidates.length === 0 || (typeof matchMedia === "function" && reducedMotion())) {
-    mutate();
-    return;
-  }
-  const before = candidates.map(el => el.getBoundingClientRect().top);
-  for (const el of candidates) {
-    activeFlips.get(el)?.cancel();
-    activeFlips.delete(el);
-  }
-  mutate();
-  const ms = duration("base");
-  if (ms <= 0) return;
-  const ease = easing(hidden ? "in-out" : "out");
-  for (let i = 0; i < candidates.length; i++) {
-    const el = candidates[i]!;
-    if (typeof el.animate !== "function") continue;
-    const after = el.getBoundingClientRect().top;
-    const dy = before[i]! - after;
-    if (Math.abs(dy) < 0.5) continue;
-    const anim = el.animate(
-      [{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }],
-      { duration: ms, easing: ease },
-    );
-    activeFlips.set(el, anim);
-    const clear = () => { if (activeFlips.get(el) === anim) activeFlips.delete(el); };
-    anim.addEventListener?.("finish", clear, { once: true });
-    anim.addEventListener?.("cancel", clear, { once: true });
-  }
 }
 
 /**

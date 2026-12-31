@@ -3,7 +3,7 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { STAGE_TOGGLE } from "./deliverable-look";
-import { useReaderTask, useWriteDisabled } from "@/data/queries";
+import { useReaderTask, useWorkspaceWritable } from "@/data/queries";
 import { taskTextInDraft } from "@/features/coordinator/editor/draft";
 import { buildDeliverableRestartPrompt, type RestartPartInput } from "./deliverable-restart";
 
@@ -22,9 +22,9 @@ export function DeliverableRestartAction({
 }) {
   const { t } = useTranslation("reader");
   const task = useReaderTask(taskId);
-  const writeDisabled = useWriteDisabled();
+  const writable = useWorkspaceWritable();
 
-  if (latest === null || version === latest || writeDisabled) return null;
+  if (latest === null || version === latest || !writable) return null;
 
   const handleRestart = () => {
     const prompt = buildDeliverableRestartPrompt({

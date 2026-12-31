@@ -10,7 +10,7 @@ import { expectedTaskWrites, readerResult, readerSubmissionKey, readerSubmission
 import { create } from 'zustand';
 import { z } from 'zod';
 import { coordinatorAnswersInputSchema, coordinatorIntentSchema, coordinatorMessageDigest } from '@alpacawork/contract/coordinator';
-import { commitDrafts, draftStorageUnavailable, draftIdentity, draftKey, restoredDraftKeys, useDraftStore, type DraftEntry } from '@/features/forms/draft-store';
+import { commitDrafts, draftStorageUnavailable, draftIdentity, draftKey, isOutgoing, outgoingSlot, restoredDraftKeys, useDraftStore, type DraftEntry } from '@/features/forms/draft-store';
 import type { CoordinatorConversation } from '@/data/coordinator';
 import type { Task } from '@/data/types';
 import { attachmentLocation, attachmentsOf, attachmentsToCopy } from '@/domain/attachments';
@@ -58,8 +58,9 @@ const readersOf = (reader: string): ReaderSubmission[] => readerSubmissionSchema
 /**
  * `files`: where each of `fixed.attachments` can be read now, in order. A resend's files stay where the input saved
  * them (a cancelled message's folder) until delivery copies them under its own ID, so its row draws them from there.
+ * `project`: the one in view when it was sent (lifecycle.ts's `seenProject`, frozen with the draft).
  */
-export type Outgoing = { key: string; requestId: string; stage: Stage; fixed: Fixed; files: string[]; doc: Document; refusal: string | null; at: string; due?: number; cancelled: boolean; taken: boolean; reader: ReaderSubmission[] | null; returned: string[]; last: 'ask' | 'withdraw' };
+export type Outgoing = { key: string; requestId: string; stage: Stage; fixed: Fixed; files: string[]; doc: Document; project: string | null; refusal: string | null; at: string; due?: number; cancelled: boolean; taken: boolean; reader: ReaderSubmission[] | null; returned: string[]; last: 'ask' | 'withdraw' };
 /** A read-only presentation of one outbox state. Both kinds of unsent row are canonically `queued`;
  * the deadline alone selects the approved grace display, then the previous-send display. */
 export type OutgoingDisplay = { due?: number; stage: 'waiting' | 'queued' | 'sending' | 'unknown' | 'refused' | 'cancelled';
@@ -92,9 +93,7 @@ export function latestOutgoing<T extends OutgoingDisplay>(items: readonly T[]): 
 /** The fields this owner adds to the draft's own values; taken off again when the words go back to the input. */
 const OWN = [INPUT_PORTION, 'due', 'cancelled', 'last', 'submitted', 'stage', 'from', 'fresh', 'at', 'refusal', 'conflict', 'taken', 'reader', ...EDITABLE_INTENT_FIELDS, 'readerCopies', 'readerReturned', 'readerDraftTask', 'readerDraftTurn'] as const;
 
-const PREFIX = 'send:';
-export const outgoingKey = (root: string, requestId: string) => draftKey(root, 'coordinator', `${PREFIX}${requestId}`);
-const isOutgoing = (key: string) => draftIdentity(key)[2]?.startsWith(PREFIX) ?? false;
+export const outgoingKey = (root: string, requestId: string) => draftKey(root, 'coordinator', outgoingSlot(requestId));
 export const isOutgoingIn = (key: string, root: string) => draftIdentity(key)[0] === root && isOutgoing(key);
 
 /**
@@ -122,7 +121,7 @@ function read(key: string, entry: DraftEntry): Outgoing | null {
   try {
     const fixed = fixedOf(entry.values);
     const doc = draftDocument(entry.values);
-    return { key, requestId: entry.values.requestId!, stage, fixed, files: savedFiles(entry.values, entry.values.requestId!, fixed.attachments), doc, refusal: entry.values.refusal ?? null, at: entry.values.at ?? '', due: entry.values.due ? Number(entry.values.due) : undefined, cancelled: entry.values.cancelled === '1', taken: !!entry.values.taken, last: entry.values.last === 'withdraw' ? 'withdraw' : 'ask', reader: entry.values.reader ? readersOf(entry.values.reader) : null, returned: returnedSubmissions(entry.values) };
+    return { key, requestId: entry.values.requestId!, stage, fixed, files: savedFiles(entry.values, entry.values.requestId!, fixed.attachments), doc, project: entry.values.seenProject || null, refusal: entry.values.refusal ?? null, at: entry.values.at ?? '', due: entry.values.due ? Number(entry.values.due) : undefined, cancelled: entry.values.cancelled === '1', taken: !!entry.values.taken, last: entry.values.last === 'withdraw' ? 'withdraw' : 'ask', reader: entry.values.reader ? readersOf(entry.values.reader) : null, returned: returnedSubmissions(entry.values) };
   } catch { return null; }
 }
 function savedFiles(values: Record<string, string>, requestId: string, names: readonly string[]) {
@@ -320,10 +319,10 @@ function outgoingOperation(root: string, fixed: Fixed, reader?: readonly ReaderS
     subject: { action: fixed.intent?.action ?? 'message', taskId: fixed.intent?.task ?? reader?.[0]?.taskId, label: reader?.[0]?.title ?? fixed.text } };
 }
 /** Called only after freeze and local reader admission succeeded. */
-export function offerOutgoingUndo(root: string, requestId: string, document: globalThis.Document) {
+export function offerOutgoingUndo(root: string, requestId: string) {
   const key = outgoingKey(root, requestId), entry = useDraftStore.getState().entries[key], item = entry && read(key, entry);
   if (!item || item.stage !== 'queued' || !item.due) return;
-  holdSendGrace({ id: requestId, until: item.due, document, cancel: () => cancelUnsent(root, requestId),
+  holdSendGrace({ id: requestId, until: item.due, cancel: () => cancelUnsent(root, requestId),
     start: (keepalive, leaving) => {
       const current = useDraftStore.getState().entries[key];
       if (current?.values.stage !== 'queued') return;
@@ -657,7 +656,7 @@ export function cancelOutgoing(root: string, requestId: string, visibleInput: st
   const message = unknown
     ? back.input === visibleInput ? 'ui:coordinatorCard.withdrawRestoredUnknown' : 'ui:coordinatorCard.withdrawRecoveredUnknown'
     : back.input === visibleInput ? 'ui:coordinatorCard.withdrawRestored' : 'ui:coordinatorCard.withdrawn';
-  notify.success(i18n.t(message), { id: deliveryNoticeId(root, requestId), from: 'coordinator' });
+  notify.success(i18n.t(message), { id: deliveryNoticeId(root, requestId) });
   return 'restored';
 }
 /** The local queue never reached serve, so cancellation needs no HTTP and never touches its predecessor. */

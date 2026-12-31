@@ -1,6 +1,7 @@
 import { useRef } from "react";
 import { act, render } from "@testing-library/react";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { Rising } from "@/components/ui/rising";
 import { TurningNumber, useMovingBars } from "@/features/tree/moving-figures";
 
 const { animate } = Element.prototype;
@@ -29,6 +30,33 @@ test("only the digits that changed turn over, and a number that changes meanwhil
 
   await act(async () => { ends.forEach(end => end()); });
   expect(container.textContent).toBe("95");
+});
+
+test("a total counts from what it said to what it says now, and one that changes on its way goes on from where it is", () => {
+  let now = 0, frame: FrameRequestCallback | undefined;
+  vi.spyOn(performance, "now").mockImplementation(() => now);
+  vi.stubGlobal("requestAnimationFrame", (next: FrameRequestCallback) => { frame = next; return 1; });
+  vi.stubGlobal("cancelAnimationFrame", () => { frame = undefined; });
+  const pass = (ms: number) => { now += ms; frame?.(now); };
+  try {
+    const { container, rerender } = render(<Rising value={125} />);
+    expect(frame).toBeUndefined();
+
+    rerender(<Rising value={245} />);
+    expect(container.textContent).toBe("125");
+    pass(100);
+    const way = Number(container.textContent);
+    expect(way).toBeGreaterThan(125);
+    expect(way).toBeLessThan(245);
+
+    rerender(<Rising value={90} />);
+    expect(container.textContent).toBe(String(way));
+    pass(10_000);
+    expect(container.textContent).toBe("90");
+  } finally {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
 });
 
 function Chart({ values, slot }: { values: number[]; slot: number }) {

@@ -7,10 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { giveFocusBack, openerChain, rememberOpener } from "@/lib/focus-return";
-import { useCloseOnPhoneBack } from "@/lib/close-on-back";
+import { useCloseOnPhoneBack, useStayWhileSending } from "@/lib/close-on-back";
 import { useLeaveMotion } from "@/lib/leave-motion";
 import { notify } from "@/lib/notify";
-import { useSurfaceDocument } from "@/lib/surface";
 import { ScrollEdgeBox } from "@/lib/scroll-edge";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { useComposedRefs } from "radix-ui/internal";
@@ -32,26 +31,39 @@ import { keepFocusInSurface, ModalSurface, SurfaceScrim, useIsolatedSurface } fr
  *     </DialogContent>
  *   </Dialog>
  */
-function Dialog({ addressed, ...props }: Omit<React.ComponentProps<typeof DialogPrimitive.Root>, "modal"> & {
+function Dialog({ addressed, sending, onOpenChange, ...props }: Omit<React.ComponentProps<typeof DialogPrimitive.Root>, "modal"> & Sends & {
   /** When the URL controls the dialog, Back already restores its open state. */
   addressed?: boolean;
 }) {
-  useEscapeLayer(!!props.open, ESCAPE_LAYER.dialog, () => props.onOpenChange?.(false));
+  const change = openUnlessSending(sending, onOpenChange), dismiss = () => change(false);
+  useEscapeLayer(!!props.open, ESCAPE_LAYER.dialog, dismiss);
   // Open for a moment only: on a phone Back closes it along with the page's step.
-  useCloseOnPhoneBack(!!props.open && !addressed, () => props.onOpenChange?.(false));
-  return <DialogPrimitive.Root data-slot="dialog" {...props} modal />;
+  useCloseOnPhoneBack(!!props.open && !addressed, dismiss);
+  useStayWhileSending(!!props.open && !!sending);
+  return <DialogPrimitive.Root data-slot="dialog" {...props} onOpenChange={change} modal />;
 }
+
+type Sends = {
+  /**
+   * What was confirmed in it is being sent, or waits for a connection being opened to be: it no longer closes, nor
+   * does Back leave its screen, since either would look like taking that back. Its own Cancel is the caller's to disable meanwhile.
+   */
+  sending?: boolean;
+};
+const openUnlessSending = (sending: boolean | undefined, change: ((open: boolean) => void) | undefined) =>
+  (open: boolean) => { if (open || !sending) change?.(open); };
 
 /**
  * Side drawer for navigation and selection menus (for example the phone bar menu).
  * Modal for assistive technology and focus (`ModalSurface`) with `SurfaceScrim` catching outside presses,
  * without locking `document.body` or toggling `body.style.pointerEvents`.
  */
-function Drawer({ children, ...props }: Omit<React.ComponentProps<typeof DialogPrimitive.Root>, "modal">) {
-  const dismiss = () => props.onOpenChange?.(false);
+function Drawer({ children, sending, onOpenChange, ...props }: Omit<React.ComponentProps<typeof DialogPrimitive.Root>, "modal"> & Sends) {
+  const change = openUnlessSending(sending, onOpenChange), dismiss = () => change(false);
   useEscapeLayer(!!props.open, ESCAPE_LAYER.popup, dismiss);
   useCloseOnPhoneBack(!!props.open, dismiss);
-  return <DialogPrimitive.Root data-slot="drawer" {...props} modal={false}>{children}</DialogPrimitive.Root>;
+  useStayWhileSending(!!props.open && !!sending);
+  return <DialogPrimitive.Root data-slot="drawer" {...props} onOpenChange={change} modal={false}>{children}</DialogPrimitive.Root>;
 }
 
 function DialogPortal({ ...props }: React.ComponentProps<typeof DialogPrimitive.Portal>) {
@@ -128,23 +140,22 @@ function DialogSurface({
   overlay: React.ReactNode;
   scrimModal?: boolean;
 }) {
-  const at = useSurfaceDocument();
   // Read on the first render, before Radix moves the focus into the surface.
-  const [opener] = React.useState(() => openerChain(at.activeElement));
+  const [opener] = React.useState(() => openerChain(document.activeElement));
   const attachRef = React.useCallback((content: HTMLDivElement | null) => {
     rememberOpener(content, opener);
   }, [opener]);
   const leaving = useLeaveMotion(surfaceSlot === "drawer-content" ? "drawer" : "dialog");
   const isolated = useIsolatedSurface(useComposedRefs(ref, attachRef, leaving.ref), onClick);
   // Only which staying toasts are shown is affected by a covering surface, never its position.
-  React.useLayoutEffect(() => notify.cover(at), [at]);
+  React.useLayoutEffect(() => notify.cover(), []);
   // A press inside the surface may put the focus on its box (starting to select its words): that one stays there.
   const pressing = React.useRef(false);
   React.useEffect(() => {
     const release = () => { pressing.current = false; };
-    at.addEventListener("pointerup", release, true); at.addEventListener("pointercancel", release, true);
-    return () => { at.removeEventListener("pointerup", release, true); at.removeEventListener("pointercancel", release, true); };
-  }, [at]);
+    document.addEventListener("pointerup", release, true); document.addEventListener("pointercancel", release, true);
+    return () => { document.removeEventListener("pointerup", release, true); document.removeEventListener("pointercancel", release, true); };
+  }, []);
   const handleOpenAutoFocus = (event: Event) => {
     onOpenAutoFocus?.(event);
     if (event.defaultPrevented || !(event.currentTarget instanceof HTMLElement)) return;

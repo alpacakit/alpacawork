@@ -15,7 +15,7 @@ import { LINE, MarkRoom, OpenMark, PRESS_ROW, tipAround, WAY } from "./parts";
 import { PRESS } from "@/components/ui/disclosure";
 import { ANALYSIS_GRID, ANALYSIS_GRID_BODY, ANALYSIS_LEADS, ANALYSIS_ROW } from "@/components/ui/skeleton";
 import { Icon } from "@/components/ui/icon";
-import { KIND_ICON, KIND_INK, kindLabel } from "@/features/change-history/format";
+import { KIND_ICON, kindLabel } from "@/features/change-history/format";
 import { TextMark } from "@/components/ui/text-mark";
 import type { Bucket, Group, ListSet, ListValue } from "./contract";
 
@@ -305,7 +305,7 @@ export function ChartChanges({ value, children }: { value: DayChanges; children:
 function ChangeCounts({ of, className }: { of: readonly ChangeCount[]; className?: string }) {
   const { t } = useTranslation("changes");
   return <span className={cn("flex flex-wrap items-baseline gap-x-3 text-sm", className)}>{of.map(({ kind, count }) =>
-    <span key={kind} className="flex items-baseline whitespace-nowrap text-muted"><TextMark className="me-1"><Icon name={KIND_ICON[kind]} className={cn("size-3.5", KIND_INK[kind])} /></TextMark>
+    <span key={kind} className="flex items-baseline whitespace-nowrap text-muted"><TextMark className="me-1"><Icon name={KIND_ICON[kind]} className="size-3.5" /></TextMark>
       {kindLabel(t, kind)}<b className="ms-1 font-semibold text-ink tabular-nums">{count}</b></span>)}</span>;
 }
 /**
@@ -319,7 +319,7 @@ function ChangeTip() {
   if (group.narrow || !pointed) return null;
   const day = group.bins[pointed.at]!.from, of = changesOn(changes, day), place = (pointed.at + 0.5) / group.bins.length * 100;
   if (!of.length) return null;
-  return <div className="pointer-events-none absolute inset-0 z-3"><div className="sticky top-[calc(var(--stick-top,0px)+--spacing(20))]">
+  return <div className="pointer-events-none absolute inset-0 z-3"><div className="sticky top-20">
     <button type="button" data-change-tip="" onClick={() => openHarnessChanges(day)} style={{ left: `${place}%`, transform: `translateX(-${place}%)` }}
       onKeyDown={event => { if (event.key !== "Escape") return; event.preventDefault(); group.chartOf(pointed.row)?.focus({ preventScroll: true }); group.point(null); }}
       className="group/open surface-raised pointer-events-auto absolute bottom-full flex w-max max-w-full cursor-pointer items-baseline gap-3 rounded-box border border-lit-line px-3 py-1.5 text-start text-sm shadow-float">

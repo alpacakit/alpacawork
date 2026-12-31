@@ -1,4 +1,4 @@
-import { openAutomations, showAutomationsTab } from "../src/features/automations/open";
+import { showAutomationsFace, showAutomationsTab } from "../src/features/automations/open";
 import { turnResources } from "../src/data/turns";
 import { createRef, Profiler, useState } from "react";
 import { foldsOpen } from "../src/features/tree/section-fold";
@@ -42,6 +42,7 @@ import { ListPager } from "@/features/reader/ReaderHeader";
 import { ListNavigationProvider } from "@/features/tree/list-navigation";
 import { automation, listOf, result, run as automationRun, seedAutomations, seedLatest, seedOne, seedResults, version } from "./automation-fixture";
 import { Workbench } from "../src/features/shell/Workbench";
+import { chooseBesideScope } from "../src/features/inbox/beside-scope";
 import { dto, historyFixture, homeFixture, narrowScreen, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 
 afterEach(() => {
@@ -167,9 +168,17 @@ test("a folded card names what needs attention first, two at most, or its newest
 
   // Checks: how they divide, and the failed ones; with none failed the bar says it all.
   const checks = gistOf({ checklist: checklistView(["ok", "ng", "unchecked", "ng", "ng", "excluded"]) }, "checklist");
-  expect(checks.bar).toEqual([{ tone: "ok", share: 1 }, { tone: "ng", share: 3 }, { tone: "unchecked", share: 1 }]);
+  expect(checks.bar).toEqual([{ tone: "ok", share: 1 }, { tone: "ng", share: 3 }, { tone: "checking", share: 0 }, { tone: "unchecked", share: 1 }]);
   expect(named(checks)).toEqual(["c2", "c4"]);
   expect(gistOf({ checklist: checklistView(["ok", "unchecked"]) }, "checklist").lines).toEqual([]);
+
+  // One failed is checked again: the bar and the figure say it as its mark does, and it keeps its place and its name here.
+  const again = checklistView(["ok", "ng", "unchecked", "ng"]);
+  Object.assign(again.groups.flatMap(({ items }) => items)[1]!, { checking: "R7" });
+  const rechecked = widgetsOf(baseFacts({ checklist: again })).find((w) => w.key === "checklist")!;
+  expect(rechecked.gist!.bar!.map(({ tone, share }) => `${tone} ${share}`)).toEqual(["ok 1", "ng 1", "checking 1", "unchecked 1"]);
+  expect(rechecked.figure).toMatchObject({ value: "1", tone: "ng", says: [{ of: "ok", n: "1/4" }, { of: "ng", n: "1" }, { of: "checking", n: "1" }] });
+  expect(named(rechecked.gist!)).toEqual(["c2", "c4"]);
 
   // Deliverables: one with a failed verdict comes before a newer one; a dropped one's verdict asks for nothing.
   const deliverable = (id: string, updated_at: string, extra: Partial<NonNullable<WidgetFacts["deliverableEntities"]>[number]> = {}) => ({
@@ -424,9 +433,9 @@ test("Overview offers a jump to History while the URL still names a file on the 
     const noteRow = view.container.querySelector('[data-file-row="notes.md"]')!;
     fireEvent.pointerDown(noteRow);
     fireEvent.click(noteRow);
-    // The file was behind its own list, so it comes out beside the list instead of covering it.
+    // Nothing is to the right of the list, so the file comes forward over it.
     const noteTab = view.container.querySelector('[data-desk-tab="file:notes.md"] [role="tab"]');
-    expect(view.container.querySelector('[data-desk-tab="files"] [role="tab"]')?.getAttribute("aria-selected")).toBe("true");
+    expect(view.container.querySelector('[data-desk-tab="files"] [role="tab"]')?.getAttribute("aria-selected")).toBe("false");
     expect(noteTab?.getAttribute("aria-selected")).toBe("true");
   } finally {
     view.unmount();
@@ -503,12 +512,13 @@ test.each(["automations", "changes"] as const)("a task over %s opens automation 
   startI18n();
   await i18n.changeLanguage("en");
   const base = version();
-  const taskEvent = { ...base, facts: { ...base.facts, when: { on: [{ event: "request" as const, where: {} }], filter: null } } };
+  const taskEvent = { ...base, facts: { ...base.facts, when: { on: [{ event: "request" as const, before: false, where: {} }], filter: null } } };
   const data = screenData(tree({ tasks: [dto({ id: "T1", title: "Task with automation runs" })] }));
   seedAutomations(data, listOf([automation({ id: "A1", name: "Rule checker", latest: taskEvent, live: taskEvent })]));
   const failed = result(automationRun(7, { automationId: "A1", state: "failed", summary: null, reasonKind: "program_failed", reasonText: "Synthetic failure" }));
   seedLatest(data, {}, [failed]);
   seedResults(data, {}, [failed]);
+  chooseBesideScope("automations", "all");
   useViewStore.setState({ navigationReady: true });
   history.replaceState(null, "", `/?face=${face}&agent=1`);
   const view = render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
@@ -669,7 +679,7 @@ test("clicking a task in the left list while on analysis or automations switches
   seedAutomations(data, listOf([morning]));
   seedOne(data, morning);
   useViewStore.setState({ navigationReady: true });
-  openAutomations();
+  showAutomationsFace();
   const view = renderDesktop(data);
   try {
     const row = view.container.querySelector<HTMLButtonElement>('[data-inbox-left] [data-read="T1"]');
@@ -735,7 +745,7 @@ test("clicking a left task from automations with a filter word clears the query 
   seedAutomations(data, listOf([morning]));
   seedOne(data, morning);
   useViewStore.setState({ navigationReady: true });
-  openAutomations();
+  showAutomationsFace();
   useViewStore.getState().setQuery("Morning");
   const view = renderDesktop(data);
   try {
@@ -762,7 +772,7 @@ test("automations face keeps automation search in the filter row while the left 
   const data = screenData(tree({ tasks: [dto({ id: "T1", title: "Alpha task" })] }));
   seedAutomations(data, listOf([automation({ id: "A2", name: "Morning" }), automation({ id: "A3", name: "Evening" })]));
   useViewStore.setState({ navigationReady: true });
-  openAutomations();
+  showAutomationsFace();
   const view = renderDesktop(data);
   try {
     const autoSearch = await waitFor(() => {
@@ -891,7 +901,7 @@ test("leaving History suspends hidden live feed updates while keeping TaskAction
   };
   const slot = document.createElement("div");
   document.body.appendChild(slot);
-  useTaskActionSlot.setState({ element: slot, page: document });
+  useTaskActionSlot.setState({ element: slot });
   startDeskAtTask();
   const view = render(
     <TestWorkspace data={makeData("step-initial")}>

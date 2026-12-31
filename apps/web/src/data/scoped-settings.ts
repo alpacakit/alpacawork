@@ -1,12 +1,16 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, type Mutation, type QueryClient, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { commandRoute } from "@alpacawork/contract/command-path";
-import { scopedSetting, scopedSettingsResultSchema, type ScopedSettingChanges, type ScopedSettingKey,
-  type ScopedSettingsResult } from "@alpacawork/contract";
+import { scopedSetting, scopedSettingDefaults, scopedSettingsResultSchema, type ScopedSettingChanges, type ScopedSettingKey,
+  type ScopedSettingsResult, type ScopedSettingValue } from "@alpacawork/contract";
+import { i18n } from "@alpacawork/i18n";
+import { ApiError } from "./client";
 import { workspaceWriteBasis } from "./connection";
 import { useWorkspaceInfo } from "./queries";
+import { captureReadBoundary, sameReadSession } from "./read-model";
 import { api } from "./resources";
 import type { WorkspaceInfo } from "./types";
 import { useWorkspaceStore } from "./workspace-store";
+import { useReloadHolds } from "@/features/update/reload-holds";
 
 /** The keys of the settings a project can decide, by the kind of control each takes. */
 export const SCOPED_LIMIT_KEYS = ["limits.run_minutes", "limits.automatic_per_placement"] as const satisfies readonly ScopedSettingKey[];
@@ -21,6 +25,13 @@ function scopedMark(info: Pick<WorkspaceInfo, "projects" | "scopedSettingsRevisi
   return scopes.map((scope, index) => `${scope}:${(index === 0 ? own : undefined) ?? info.scopedSettingsRevisions[scope] ?? 0}`).join(" ");
 }
 
+const scopedRead = (root: string, project: string | null, mark: string) => queryOptions<ScopedSettingsResult>({
+  queryKey: [...scopedKey(root, project), mark],
+  staleTime: Infinity,
+  queryFn: ({ signal }) => api.request(
+    `${commandRoute("scoped-settings/get")}${project ? `?project=${encodeURIComponent(project)}` : ""}`, scopedSettingsResultSchema, signal),
+});
+
 /**
  * The settings a project can decide, as one scope resolves them: workspace-wide (`null`) or one project's. Read again
  * when that scope or one above it is saved elsewhere, or the project moves; a save made here answers what it saved.
@@ -28,13 +39,10 @@ function scopedMark(info: Pick<WorkspaceInfo, "projects" | "scopedSettingsRevisi
 export function useScopedSettings(project: string | null, enabled = true) {
   const root = useWorkspaceInfo(info => info.root);
   const mark = useWorkspaceInfo(info => scopedMark(info, project));
-  return useQuery<ScopedSettingsResult>({
-    queryKey: [...scopedKey(root, project), mark],
+  return useQuery({
+    ...scopedRead(root, project, mark),
     enabled: enabled && !!root,
-    staleTime: Infinity,
     placeholderData: (previous, query) => query?.queryKey[2] === project ? previous : undefined,
-    queryFn: ({ signal }) => api.request(
-      `${commandRoute("scoped-settings/get")}${project ? `?project=${encodeURIComponent(project)}` : ""}`, scopedSettingsResultSchema, signal),
   });
 }
 
@@ -57,6 +65,74 @@ export function useSaveScopedSettings() {
         client.setQueryData<ScopedSettingsResult>([...scopedKey(root, project), mark], (held) => held && held.revision > answer.revision ? held : answer);
     return answer;
   };
+}
+
+type WorkspaceChange = { values: ScopedSettingChanges; reason?: string };
+type WorkspaceSave = Mutation<ScopedSettingsResult, Error, AskedChange>;
+/** What a value was chosen over: the one saved then, or the one an earlier save (`after`) was still to save. */
+export type ChosenOver = { saved: ScopedSettingValue; after?: WorkspaceSave };
+type AskedChange = WorkspaceChange & { over: Partial<Record<ScopedSettingKey, ChosenOver>>; session: ReturnType<typeof captureReadBoundary> };
+const workspaceSaves = (root: string) => ({ mutationKey: ["workspace-settings", root], status: "pending" as const });
+const waitingSaves = (client: QueryClient, root: string) => client.getMutationCache().findAll(workspaceSaves(root)) as unknown as WorkspaceSave[];
+
+/** The one value a change chosen over this may replace: what the earlier save saves, or, once that failed, what that one was chosen over. */
+export function replacedValue(key: ScopedSettingKey, { saved, after }: ChosenOver): ScopedSettingValue {
+  if (!after) return saved;
+  const { status, variables } = after.state;
+  return status === "error" ? replacedValue(key, variables!.over[key]!) : variables!.values[key]!;
+}
+const refusedAsChanged = (save: WorkspaceSave | undefined) => save?.state.error instanceof ApiError && save.state.error.code === "conflict";
+
+/**
+ * The workspace's own value of each setting as the controls show it: the last one asked for whose save has not ended,
+ * wherever it was asked, else the saved one.
+ */
+export function useWorkspaceValue(saved: ScopedSettingsResult | undefined) {
+  const root = useWorkspaceInfo(info => info.root);
+  const asked = useMutationState({ filters: workspaceSaves(root), select: ({ state }) => (state.variables as AskedChange).values });
+  return <Key extends ScopedSettingKey>(key: Key) => (asked.filter(values => key in values).at(-1)?.[key]
+    ?? saved?.settings[key]?.effective ?? scopedSettingDefaults[key]) as (typeof scopedSettingDefaults)[Key];
+}
+/** What a value chosen now is chosen over. */
+export function useChosenOver(saved: ScopedSettingsResult | undefined) {
+  const client = useQueryClient(), root = useWorkspaceInfo(info => info.root);
+  return (key: ScopedSettingKey): ChosenOver => ({ saved: saved?.settings[key]?.effective ?? scopedSettingDefaults[key],
+    after: waitingSaves(client, root).filter(({ state }) => key in state.variables!.values).at(-1) });
+}
+
+/**
+ * Saves the workspace's own values, one save at a time in the order asked, wherever each was asked for. The saves not
+ * ended are the one record of what is on its way (useWorkspaceValue). One asked for while the connection is being opened
+ * is sent once that is there. It replaces the value it was chosen over and no other: made in another read session, or once
+ * the value was changed elsewhere, it is refused, as is any chosen over it, and what is saved now is read.
+ */
+export function useSaveWorkspaceSettings(saved: ScopedSettingsResult | undefined) {
+  const client = useQueryClient(), store = useWorkspaceStore(), send = useSaveScopedSettings();
+  const root = useWorkspaceInfo(info => info.root), hold = useReloadHolds(state => state.hold);
+  const chosenOver = useChosenOver(saved);
+  const save = useMutation({
+    mutationKey: workspaceSaves(root).mutationKey,
+    scope: { id: "workspace-settings" },
+    mutationFn: async ({ values, reason, over, session }: AskedChange) => {
+      const { info } = store.getState();
+      const now = await client.fetchQuery(scopedRead(info.root, null, scopedMark(info, null)));
+      const kept = (Object.keys(values) as ScopedSettingKey[]).every(key =>
+        !refusedAsChanged(over[key]!.after) && replacedValue(key, over[key]!) === now.settings[key]!.effective);
+      if (!kept || session && !sameReadSession(client, session)) throw new ApiError(() => i18n.t("panels:settings.personal.issue.conflict"), "conflict", "reread");
+      return send({ project: null, expectedRevision: now.revision, values, reason }, crypto.randomUUID());
+    },
+    // Refused for a change made elsewhere: what is shown is read again.
+    onError: () => void client.invalidateQueries({ queryKey: scopedKey(root, null) }),
+    // This one still counts as it ends.
+    onSettled: () => { if (client.isMutating(workspaceSaves(root)) <= 1) hold("workspace-settings", false); },
+  });
+  const mutate = (change: WorkspaceChange, options?: { onSuccess?: () => void; onError?: () => void }) => {
+    const over = Object.fromEntries((Object.keys(change.values) as ScopedSettingKey[]).map(key => [key, chosenOver(key)]));
+    // A reload would drop what still waits.
+    hold("workspace-settings", true);
+    save.mutate({ ...change, over, session: captureReadBoundary(client) }, options);
+  };
+  return { ...save, mutate };
 }
 
 /** A limit as typed, or null when the text is not a value the setting takes. */

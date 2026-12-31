@@ -153,6 +153,7 @@ const cases: { act: Act; action: Action; task: TaskFacts | null; allow: readonly
     note: 'the person\'s own settings: a Run hears the user only through quoted words' })),
   { act: 'automation.result.set', action: { name: 'automation.result.set' }, task: null, allow: proxies },
   { act: 'automation.result.read', action: { name: 'automation.result.read' }, task: null, allow: ['human'] },
+  { act: 'automation.pass', action: { name: 'automation.pass' }, task: null, allow: ['human'] },
   { act: 'scoped-settings.set', action: { name: 'scoped-settings.set' }, task: null, allow: proxies },
   { act: 'scoped-settings.set.person', action: { name: 'scoped-settings.set.person' }, task: null, allow: ['human'],
     note: 'a setting only a person changes' },

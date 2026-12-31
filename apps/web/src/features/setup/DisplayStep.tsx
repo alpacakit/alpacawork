@@ -10,6 +10,7 @@ import { usePersonalSaveCheck } from "@/features/panels/PersonalSaveCheck";
 import { ThemeOptions } from "@/components/settings/ThemeOptions";
 import { cn } from "@/lib/utils";
 import { useWriteDisabled } from "@/data/queries";
+import { useSteadySend } from "@/data/send-wait";
 import { resources } from "@/data/resources";
 import { usePersonalSettings, visibleSettingValue } from "@/data/personal-settings";
 import { intentKey, useWriteIntent } from "@/data/write-intent";
@@ -32,13 +33,14 @@ export function DisplayStep({ onNext }: { onNext: () => void }) {
 }
 
 /**
- * A personal setting chosen here: usable once a write can be sent (on a slow first connection it waits greyed rather
- * than drop the choice), shown as chosen while it saves, and put back to the saved value when it is not saved (which
+ * A personal setting chosen here: usable once the workspace is read (greyed until then; a choice made while the
+ * connection is opened again is saved once that is there), shown as chosen while it saves, and put back to the saved value when it is not saved (which
  * the save itself says).
  */
 function usePersonalChoice(key: string) {
   const settings = usePersonalSettings();
   const denied = useWriteDisabled(resources.personalSettings(settings.root ?? "").queryKey);
+  const { disabled: waiting } = useSteadySend(denied || settings.status !== "ready");
   const intent = useWriteIntent(intentKey(settings.root ?? "", `personal-setting:${key}`, null));
   const value = visibleSettingValue(key, settings);
   /** `show` puts what is shown in step with the setting when the choice did not stay (the language, applied before it saves). */
@@ -46,7 +48,7 @@ function usePersonalChoice(key: string) {
     if (!await settings.save(key, next)) show?.(usePersonalSettings.getState().values[key]);
   };
   const check = usePersonalSaveCheck([key]);
-  return { value, locked: denied || settings.status !== "ready" || intent.status === "unconfirmed", choose,
+  return { value, locked: waiting || intent.status === "unconfirmed", choose,
     check: check && <FieldError className="mt-3">{check}</FieldError> };
 }
 

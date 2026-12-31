@@ -1,5 +1,6 @@
 {
   "title": "変更履歴",
+  "titleWhole": "全体の変更履歴",
   "openItemHistory": "この項目の変更履歴",
   "join": "、",
   "scope": {
@@ -13,7 +14,7 @@
     "automation": "自動化",
     "policy": "方針",
     "git": "Git",
-    "model-rule": "モデル表",
+    "model-rule": "モデル割り当て",
     "automation-approval": "自動化の新しい版への切り替え方",
     "skill": "スキル",
     "file": "ファイル"
@@ -31,10 +32,7 @@
     "uncommitted": "コミット前"
   },
   "gitStatus": {
-    "merged": "マージ済み",
-    "open": "オープン",
-    "closed": "クローズ",
-    "unknown": "状態不明"
+    "merged": "マージ済み"
   },
   "field": {
     "title": "タイトル",
@@ -55,7 +53,6 @@
     "summary": "概要",
     "cwd": "作業フォルダ",
     "fields": "コンテキストの項目",
-    "status": "状態",
     "branch": "ブランチ",
     "files": "ファイル",
     "version": "版",
@@ -64,11 +61,11 @@
     "code": "コード",
     "savedVersion": "保存版",
     "liveVersion": "稼働版",
-    "modelOrder": "AI の優先順",
-    "modelRow": "モデル表の行",
-    "modelState": "適用期間",
-    "modelExpiry": "有効期限",
-    "modelTrial": "試用をレビューする AI",
+    "modelOrder": "使うモデル",
+    "modelRow": "作業の名前・用途",
+    "modelState": "使う期間",
+    "modelExpiry": "終わる日時",
+    "modelTrial": "試用をレビューするモデル",
     "modelReturnVersion": "復帰先の版",
     "editApproval": "新しい版への切り替え",
     "ai": "AI",
@@ -129,7 +126,6 @@
     "failed": "変更履歴を読み込めませんでした",
     "loadMore": "さらに古い変更",
     "loadingMore": "読み込み中…",
-    "back": "変更の一覧",
     "readAll": "すべて既読にする",
     "readAllNarrowed": "検索や日付で絞り込んでいる間は使えません",
     "readAllNone": "未読はありません",
@@ -143,7 +139,7 @@
   },
   "empty": {
     "title": "まだ変更履歴はありません",
-    "body": "チェック、自動化、方針、モデル表、スキル、追加したファイル、Git の変更がここに時系列で記録されます。",
+    "body": "チェック、自動化、方針、モデル割り当て、スキル、追加したファイル、Git の変更がここに時系列で記録されます。",
     "filteredTitle": "条件に合う変更が見つかりません",
     "filteredBody": "タイトル・番号・タスク名・ブランチ名で探しました。",
     "task": "このタスクに紐づく変更はありません。",
@@ -177,15 +173,14 @@
     "reasonRestricted": "閲覧制限のため変更理由を表示できません",
     "sameOperationTitle": "同じ操作で変更した履歴",
     "appliesTo": "適用先",
-    "openModelSettings": "モデル設定を開く",
+    "openModelSettings": "モデル割り当てを開く",
+    "openAgentSettings": "エージェントの設定を開く",
     "openCheck": "今のチェックを開く",
     "openAutomation": "自動化を開く",
     "openPolicySettings": "方針の設定を開く",
     "openProjectSettings": "プロジェクト設定を開く",
     "openDeliverable": "成果物を開く",
     "openGeneralSettings": "一般設定を開く",
-    "openOnGitHub": "GitHub で開く",
-    "openOnHost": "{{host}} で開く",
     "gitRefs": "このタスクの PR とコミット",
     "day": "1日分",
     "updates": "変更",
@@ -232,6 +227,7 @@
       "removeTag": "削除",
       "removeCheck": "作成する前に戻すため、このチェックは一覧から削除されます。過去のタスク判定は残ります。",
       "removeAutomation": "作成する前に戻すため、この自動化は削除されます。作成済みのタスクは残ります。",
+      "removeModelRule": "この設定を保存する前に戻すため、ここで決めた内容はなくなります。",
       "clearPolicyTag": "方針を空にする",
       "clearPolicy": "方針の本文を空にします。",
       "recreateTag": "再登録",
@@ -279,8 +275,7 @@
       "merged": "{{thing}}のマージ",
       "referenced": "{{thing}}の参照",
       "committed": "{{thing}}の追加",
-      "uncommitted": "コミット前の変更",
-      "changing": "コミット前の変更中"
+      "uncommitted": "コミット前の変更"
     }
   },
   "live": {
@@ -322,8 +317,7 @@
     "instructionsIn": {
       "home": "すべてのプロジェクトで共通",
       "project": "各プロジェクトの作業フォルダ"
-    },
-    "autosave": "変えるとすぐ保存されます。"
+    }
   },
   "card": {
     "all": "すべて見る",
@@ -332,6 +326,7 @@
     "git_other": "PR・コミット {{count}}件"
   },
   "line": {
+    "changed": "{{field}}: {{before}} → {{after}}",
     "policyOf": "{{name}}の方針",
     "modelOf": "モデル: {{name}}",
     "unread": "未読",
@@ -348,7 +343,7 @@
       "checkFolder": "チェックのフォルダ",
       "automation": "自動化",
       "policy": "方針",
-      "model-rule": "モデル表",
+      "model-rule": "モデル割り当て",
       "automation-approval": "自動化の新しい版への切り替え方",
       "skill": "スキル",
       "file": "ファイル"
@@ -359,8 +354,7 @@
       "removed": "{{thing}}の削除",
       "restored": "{{thing}}の変更の取り消し",
       "activated": "{{thing}}の有効化",
-      "deactivated": "{{thing}}の停止",
-      "changing": "{{thing}}を更新中"
+      "deactivated": "{{thing}}の停止"
     },
     "times_other": "変更{{count}}回"
   },

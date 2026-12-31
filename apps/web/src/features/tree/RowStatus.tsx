@@ -49,9 +49,9 @@ const length = (ms: number, t: T) => {
 
 /**
  * The row's one time, at the end of its quiet line: while someone runs on it, how long agents have worked on it and
- * on every task under it, added up; else how long the task has been in its state. The working time is in the working
- * colour, as the stopwatch at the row's start whose time it is, so it reads apart from the expected report beside it;
- * any other usual time is quiet. A word that says the task
+ * on every task under it, added up; else how long the task has been in its state. While a Run goes on it or under it,
+ * the working time is in the working colour, so it reads apart from the expected report beside it; with no Run going,
+ * and any other usual time, it is quiet. A word that says the task
  * is not simply at work or waiting (queued, unknown state, not running or disconnected) is in ink, so the
  * rows to look at stand out without a colour of their own. Awaiting review says only the work time, when there is any,
  * never a state time. Out of reach (`useOfflineShown`, not a subscription
@@ -144,7 +144,7 @@ function WorkTime({ task, status }: { task: Task; status: Extract<ReturnType<typ
   const subtree = workTimeMs(times.subtree, now), own = workTimeMs(times.own, now);
   const parts = [{ key: "subtree", label: t("status.work.subtree"), value: workTimeWords(subtree, t) },
     { key: "own", label: t("status.work.own"), value: workTimeWords(own, t) }];
-  const workTone: StatusTone = still ? "muted" : "working";
+  const workTone: StatusTone = still || !ticking ? "muted" : "working";
   return <TimeTip data={{ "data-row-status": "running" }} shown={workShort(subtree, t)} heading={t("status.work.heading")}
     long={parts.map(part => `${part.label} ${part.value}`).join(t("status.work.separator"))}
     body={<>
@@ -301,7 +301,7 @@ export function AwaitedNote({ task }: { task: Task }) {
   return task.homeRow?.section === "awaited" ? <AwaitedBadge task={task} /> : null;
 }
 
-function AwaitedBadge({ task }: { task: Task }) {
+export function AwaitedBadge({ task }: { task: Task }) {
   const index = useTaskIndexFor(task.id);
   const found = useMemo(() => awaitedReasons(task.id, index), [task.id, index]);
   return found ? <ReasonBadge found={found} /> : null;

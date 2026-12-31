@@ -1,11 +1,12 @@
 import { create } from "zustand";
 import { projectIdSchema } from "@alpacawork/contract";
+import { showApp } from "@/features/course/course-state";
 import { guardPersonMove, navigate } from "@/lib/history";
 import type { ReaderCard } from "@/features/reader/next-question";
 
 /**
  * The settings' tabs in the order shown: the app as a whole, what the AI works with, projects, notifications and
- * phone, then this PC and updates. The settings open on the first one until another has been picked.
+ * phone, then this PC and updates. The settings open on the first one unless the opening names another.
  * Resources can be opened from its banner and its push, Projects from the archive notices.
  */
 export const SETTINGS_TABS = ["general", "ai", "models", "skills", "snippets", "checks", "policy", "projects", "notifications", "apps", "host", "update"] as const;
@@ -16,10 +17,10 @@ export type ProjectTab = (typeof PROJECT_TABS)[number];
 /** A tab of the dialog that is open, as a draft names the tabs it spans. */
 export type DraftTab = SettingsTab | ProjectTab;
 /**
- * A part of the settings an opening brings into view and focuses: Notifications, the tasks' AI or the input's AI (AI),
- * or one check of a project's list (Checks).
+ * A part of the settings an opening brings into view and focuses: Notifications, or the tasks' AI or the input's AI
+ * (AI).
  */
-export type SettingsFocus = "notifications" | "tasksAi" | "coordinatorAi" | { project: string; check?: string };
+export type SettingsFocus = "notifications" | "tasksAi" | "coordinatorAi";
 
 /** A missing project creates one. `focus` names the part of its settings the opening brings into view. */
 export type ProjectDialogTarget = { kind: "project"; project?: string; tab?: ProjectTab; focus?: "policy"; request: number };
@@ -58,8 +59,6 @@ type DialogState = {
    * step of the browser's history (`settingsAddress`).
    */
   behind: OpenDialog | null;
-  /** The tab the settings were last on; the gear opens there. */
-  settingsTab: SettingsTab;
   /** Shows another tab of the settings, or of the project's settings, that are open. */
   showSettingsTab: (tab: SettingsTab) => void;
   showProjectTab: (tab: ProjectTab) => void;
@@ -74,7 +73,10 @@ type DialogState = {
   back: () => void;
   /** Closes the open dialog. Settings go back over every step taken in them, so a later Back does not open them again. */
   close: (afterClose?: () => void) => void;
-  /** Leaves the settings for another place, which becomes a step of its own: Back opens them again where they were. */
+  /**
+   * Leaves what lies over the app for another place in it: a page of How to use, and the settings, for which that place
+   * becomes a step of its own (Back opens them again where they were).
+   */
   leaveSettings: (move: () => void) => void;
 };
 
@@ -140,24 +142,26 @@ export function guardDialogLeave(kind: DialogKind, guard: LeaveGuard) {
 }
 
 export const useDialogStore = create<DialogState>((set, get) => {
-  const openPage = (next: SettingsOpening) => leaveDialog(() => navigate(() => set(opened(next))), next);
+  const openPage = (next: SettingsOpening) => {
+    showApp();
+    leaveDialog(() => navigate(() => set(opened(next))), next);
+  };
   const openModal = (next: OpenDialog) => leaveDialog(() => set(state => over(state, next)));
 
   return {
     ...CLOSED,
-    settingsTab: SETTINGS_TABS[0],
-    showSettingsTab: (tab) => navigate(() => set(({ dialog }) => ({ settingsTab: tab,
-      ...dialog?.kind === "settings" && dialog.tab !== tab ? { dialog: { ...dialog, tab, focus: undefined } } : {} }))),
+    showSettingsTab: (tab) => navigate(() => set(({ dialog }) => dialog?.kind === "settings" && dialog.tab !== tab
+      ? { dialog: { ...dialog, tab, focus: undefined } } : {})),
     showProjectTab: (tab) => navigate(() => set(({ dialog }) => dialog?.kind === "project" && dialog.tab !== tab
       ? { dialog: { ...dialog, tab, focus: undefined } } : {})),
     showSettingsAt: (address) => set((state) => {
       if (openSettingsAddress(state) === address) return state;
       const next = settingsAt(address);
-      return next ? { ...opened(next), ...next.kind === "settings" && { settingsTab: next.tab } } : CLOSED;
+      return next ? opened(next) : CLOSED;
     }),
     openRun: (target) => openModal({ kind: "run", ...target }),
     open: (kind, options) => kind === "settings"
-      ? openPage({ kind, ...options, tab: options?.tab ?? get().settingsTab })
+      ? openPage({ kind, ...options, tab: options?.tab ?? SETTINGS_TABS[0] })
       : openModal({ kind }),
     openProject: (project, at) => openPage({ kind: "project", project, ...(at === "policy" ? { focus: at } : { tab: at }), request: 0 }),
     openInput: (input) => leaveDialog(() => navigate(() => set({ dialog: { kind: "input", ...input }, behind: null }))),
@@ -168,6 +172,7 @@ export const useDialogStore = create<DialogState>((set, get) => {
       afterClose?.();
     }),
     leaveSettings: (move) => {
+      showApp();
       if (openSettingsAddress(get()) === null) { move(); return; }
       // Closed first and written with the move's own step, which reads the settings from the URL it leaves.
       leaveDialog(() => { set(CLOSED); move(); navigate(() => {}); });
@@ -184,14 +189,15 @@ export function leaveDialog(leave: () => void, next?: SettingsOpening) {
   else leave();
 }
 
-// Back and Forward leave a draft as every other move out of the settings does.
+// Back and Forward leave a page of How to use, and a draft, as every other move does.
 guardPersonMove((move) => {
+  showApp();
   if (new URLSearchParams(location.search).get("settings") === openSettingsAddress()) move();
   else leaveDialog(move);
 });
 
 /**
- * Opens the settings: at `tab`, or left out, at the tab they were last on; `focus` brings that part into view.
+ * Opens the settings: at `tab`, or left out, at the first one; `focus` brings that part into view.
  */
 export const openSettings = (tab?: SettingsTab, focus?: SettingsFocus) =>
   useDialogStore.getState().open("settings", tab ? { tab, ...focus ? { focus } : {} } : undefined);
