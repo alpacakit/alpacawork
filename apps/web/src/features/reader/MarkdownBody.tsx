@@ -116,9 +116,13 @@ export { parseMarkdown } from "@/domain/markdown";
  * gap between two blocks is always the lower one's. A heading stands far from what is above it and
  * near what it heads, so a section reads as one group: in the heading's and the block's own lines (styles.css, Text
  * spacing) a line above a heading, a quarter line under it to its text, half a line between two headings and
- * between blocks, a quarter line between a list's items. Lines are the step's (14px on 22px, a 57% gap, in JLREQ's
- * 50–100% for Japanese); inline code is text-sm (a monospace face reads larger at one size; in a table it is the cells' own step); text lines stop
- * at the prose measure (components/ui/prose.ts).
+ * between blocks. In an item or a quote a heading has half a line above it.
+ * In a list, lines of words stand a quarter line apart. What is set apart from them (a quote, a table, code…) keeps
+ * the half line on both sides, and an item that holds one keeps it from the next item too, so the words under a
+ * table are not read as the next item's.
+ * Lines are the step's (14px on 22px, a 57% gap, in JLREQ's 50–100% for Japanese); inline code is text-sm (a
+ * monospace face reads larger at one size; in a table it is the cells' own step); text lines stop at the prose
+ * measure (components/ui/prose.ts).
  * An image and its caption are one figure in the code block's frame: in light the line parts a white
  * screenshot from the panel, in dark the ground does. An image written inside a sentence (`inlineFigure`) stands
  * on its own lines too: the words before it end above it and the words after it start under it, rather than the
@@ -135,10 +139,10 @@ const FLOW = {
     root: "",
     heading: (level: number) => level < 4 ? `${PROSE_MEASURE} text-md font-semibold` : `${PROSE_MEASURE} text-base font-semibold`,
     headingSpace: "mt-type-section",
-    afterHeading: "mt-type-close",
+    close: "mt-type-close",
     block: "mt-type-block",
     prose: PROSE_MEASURE,
-    list: "pl-5 [&>li+li]:mt-type-close",
+    list: "pl-5",
     table: "text-sm",
     code: "",
     codeFrame: "",
@@ -157,10 +161,10 @@ const FLOW = {
     root: "text-ink",
     heading: () => "font-semibold",
     headingSpace: "mt-type-section",
-    afterHeading: "mt-type-close",
+    close: "mt-type-close",
     block: "mt-type-block",
     prose: "",
-    list: "pl-5 [&>li+li]:mt-type-close",
+    list: "pl-5",
     table: "text-sm",
     code: "text-sm",
     codeFrame: "p-2",
@@ -189,6 +193,14 @@ const FOLD = "[overflow-wrap:anywhere]";
  * none of the colours that name a state (turn, working, done, stopped, error, changed).
  */
 const QUOTE = "border-l-2 border-lit-line py-1 pl-3 text-sm";
+
+/** An image alone on its line: drawn as a figure, not as words. */
+const IMAGE_ALONE = /^!\[([^\]]*)\]\(([^)]+)\)$/;
+/** Whether a block is words and nothing set apart (a quote, table, code, picture…), in the lists' items under it too. */
+const onlyWords = (block: MarkdownBlock): boolean => block.type === "list" ? block.items.every(item => item.blocks.every(onlyWords))
+  : block.type === "p" && !IMAGE_ALONE.test(block.text.text);
+/** Whether a block's first line is one of words; an item with nothing in it is its mark's line. */
+const startsInWords = (block: MarkdownBlock | undefined): boolean => !block || (block.type === "list" ? startsInWords(block.items[0]?.blocks[0]) : onlyWords(block));
 
 /** A cell's words as they read (the line's one tree, inlineNodes): its marks and tags left out, a link's and an image's label kept. */
 const cellWords = (cell: string) => nodeWords(inlineNodes(cell, { markdown: true }));
@@ -293,8 +305,8 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
     const spaceOf = (i: number) => {
       if (place !== "body" && i === 0) return "";
       const underHeading = blocks[i - 1]?.type === "heading";
-      if (blocks[i]!.type === "heading") return underHeading ? flow.block : flow.headingSpace;
-      return underHeading || place === "item" ? flow.afterHeading : flow.block;
+      if (blocks[i]!.type === "heading") return underHeading || place !== "body" ? flow.block : flow.headingSpace;
+      return underHeading || place === "item" && onlyWords(blocks[i - 1]!) && startsInWords(blocks[i]) ? flow.close : flow.block;
     };
     return nest(blocks.flatMap((block, i) => block.type === "html"
       // An HTML block in pieces where it closes a fold an earlier one left open: one piece inside, the next outside.
@@ -324,7 +336,7 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
           // An item's first words stand beside its mark.
           if (place === "item" && i === 0) return <Fragment key={i}>{inline(block.text)}</Fragment>;
           // The block holds the space, so the words shown for an image that cannot be drawn keep it too.
-          if (/^!\[([^\]]*)\]\(([^)]+)\)$/.test(block.text.text)) return <div key={i} className={space}>{inline(block.text, "", undefined, endsBody)}</div>;
+          if (IMAGE_ALONE.test(block.text.text)) return <div key={i} className={space}>{inline(block.text, "", undefined, endsBody)}</div>;
           return <p key={i} className={cn(space, flow.prose)}>{inline(block.text, undefined, undefined, endsBody)}</p>;
         }
         case "quote":
@@ -335,7 +347,10 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
           const Tag = block.ordered ? "ol" : "ul";
           return <Tag key={i} start={block.ordered ? block.start : undefined}
             className={cn(space, flow.prose, flow.list, block.ordered ? "list-decimal" : BULLETS[Math.min(depth, 2)])}>
-            {block.items.map((item, j) => <li key={j}>{draw(item.blocks, "item", depth + 1)}</li>)}
+            {block.items.map((item, j) => {
+              const close = block.items[j - 1]?.blocks.every(onlyWords) && startsInWords(item.blocks[0]);
+              return <li key={j} className={j ? close ? flow.close : flow.block : undefined}>{draw(item.blocks, "item", depth + 1)}</li>;
+            })}
           </Tag>;
         }
         case "rule":

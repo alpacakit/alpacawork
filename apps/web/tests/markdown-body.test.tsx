@@ -707,6 +707,31 @@ test("lists read the same with Windows line ends", () => {
   expect(ordered!.children).toHaveLength(2);
 });
 
+test("in a list, lines of words stand close and what is set apart from them keeps the wider space on both sides", () => {
+  const { container } = show([
+    "- plain",
+    "- a table",
+    "",
+    "  | a | b |",
+    "  | --- | --- |",
+    "  | 1 | 2 |",
+    "",
+    "  under the table",
+    "  - deeper",
+    "    > a quote",
+    "",
+    "  after the list",
+    "- the next item",
+    "- the last",
+    "- > starts with a quote",
+  ].join("\n"));
+  const space = (element: Element) => element.className.match(/mt-type-\w+/)?.[0] ?? "none";
+  const items = [...container.querySelector("ul")!.children];
+  expect(items.map(space)).toEqual(["none", "mt-type-close", "mt-type-block", "mt-type-close", "mt-type-block"]);
+  // The table, the words under it, the list those words lead to, and the words after the quote the list ends in.
+  expect([...items[1]!.children].map(space)).toEqual(["mt-type-block", "mt-type-block", "mt-type-close", "mt-type-block"]);
+});
+
 test("a coordinator's reply draws its rules, nested lists and the paragraphs under an item as GitHub does", () => {
   const { container } = show([
     "- **When it fails**: look for another in this order.",
