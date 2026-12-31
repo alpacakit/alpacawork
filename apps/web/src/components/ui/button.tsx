@@ -69,11 +69,34 @@ function buttonBaseClass(variant: ButtonVariant, size: ButtonSize): string {
  */
 export const HEAD_MARK_GAP = "gap-1 pointer-coarse:gap-3 narrow:gap-2";
 
+const HAN_OR_KANA = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]/u;
+
+/**
+ * A button's own words boxed to their letters (`cap-box`), so they share one centre line with the icon beside them and
+ * the button in the next place. Only words with Han characters or kana take their room over the capitals: a task's ID
+ * stands on its capitals in any language. Text that stands together stays one run; elements among it stay as they are.
+ */
+function boxedWords(children: React.ReactNode): React.ReactNode {
+  const parts: React.ReactNode[] = [];
+  let words = "";
+  const close = () => {
+    if (words.trim()) parts.push(<span key={`words-${parts.length}`} className={HAN_OR_KANA.test(words) ? "cap-box han-room" : "cap-box"}>{words}</span>);
+    words = "";
+  };
+  for (const child of React.Children.toArray(children)) {
+    if (typeof child === "string" || typeof child === "number") words += child;
+    else { close(); parts.push(child); }
+  }
+  close();
+  return parts;
+}
+
 function Button({
   className,
   variant = "primary",
   size = "default",
   asChild = false,
+  children,
   ...props
 }: React.ComponentProps<"button"> & {
   variant?: ButtonVariant | null;
@@ -89,7 +112,10 @@ function Button({
       data-slot="button"
       className={className || pressed ? cn(base, pressed && PRESSED_OUTLINE, className) : base}
       {...props}
-    />
+    >
+      {/* A reference is words in a sentence, on the sentence's own line. */}
+      {asChild || variant === "ref" ? children : boxedWords(children)}
+    </Comp>
   );
 }
 

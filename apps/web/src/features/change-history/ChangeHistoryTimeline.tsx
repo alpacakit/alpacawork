@@ -101,7 +101,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
     onClick={() => through && readAll({
       list: { project: asked.project ?? undefined, taskProject: asked.taskProject, taskTree, group: asked.group, kind: asked.kind, target: asked.target },
       through,
-    })}><span className="cap-box han-room">{t("list.readAll")}</span></BlockedButton>;
+    })}>{t("list.readAll")}</BlockedButton>;
   const wholeHistory = beside && !beside.whole && <HeadAction><GearButton data-change-open-screen label={t("openScreen")} onClick={() => openChanges(changeHistoryPlace({ group: place.group, kind: place.kind, seq: place.seq }))} /></HeadAction>;
   const ofProject = !!asked.taskProject;
   const isFiltered = Boolean(asked.q || asked.kind || asked.target || asked.day);
