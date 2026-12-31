@@ -5,12 +5,14 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { readInk } from "@/components/ui/new-mark";
+import { Tag } from "@/components/ui/tag";
 import { CHANGE_INK } from "@/components/ui/tone";
+import { capitalized } from "@/domain/day-clock";
 import { formatLogTime } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
 import { useProjectNames } from "./data";
-import { changedWords, formatActor, formatEntryClock, historyEntryName, KIND_ICON, kindLabel, lineEffect, lineMakers, reasonText, type LineEffect, type LineMaker, type ListedFor } from "./format";
+import { changedWords, formatActor, formatEntryClock, historyEntryName, KIND_ICON, kindLabel, lineEffect, lineMakers, reasonText, thingName, type LineEffect, type LineMaker, type ListedFor } from "./format";
 import { gitRefId, gitForm, isUnread, type HistoryLine } from "./grouping";
 
 const EFFECT_INK: Record<LineEffect["tone"], string> = { ...CHANGE_INK, plain: "text-muted" };
@@ -59,6 +61,16 @@ export function Deed({ line, className }: { line: HistoryLine; className?: strin
   const { t } = useTranslation("changes");
   const { did, tone } = lineEffect(t, line);
   return <span data-change-effect className={cn("min-w-0 truncate text-xs", isUnread(line) ? EFFECT_INK[tone] : "text-soft", className)}>{did}</span>;
+}
+
+/** What an opened setting is and whether it is new, changed or gone, told apart at a glance. */
+export function OpenedDeed({ line }: { line: HistoryLine }) {
+  const { t } = useTranslation("changes");
+  const { state, tone } = lineEffect(t, line);
+  return <>
+    <span className="min-w-0 truncate font-medium text-muted">{capitalized(thingName(t, line.entry))}</span>
+    <Tag data-change-state={tone} tone={tone === "added" ? "ok-tint" : tone === "removed" ? "error-tint" : "neutral-tint"}>{state}</Tag>
+  </>;
 }
 
 /** What the makers named after it did, wherever a change says who made it, or that a reason follows. */

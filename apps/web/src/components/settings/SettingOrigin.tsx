@@ -28,6 +28,8 @@ type Origin =
   | { kind: 'inherited'; project: string; over?: string[] }
   /** Reset, but not saved yet; taken back with `onUndo`. */
   | { kind: 'reset'; undoKey: string; over?: string[]; focusId?: string; onUndo?: () => void }
+  /** The app's own default, said where the line's room would else stand empty between a heading and its rows. */
+  | { kind: 'standard'; text: string }
   /** There is nothing above to go back to. */
   | { kind: 'only'; text: string };
 
@@ -89,6 +91,7 @@ export function SettingOrigin({ id, saved, ...origin }: Origin & {
       <span className="me-3">{t('settings.origin.willReset')}</span>
       {origin.onUndo && <LinePress onClick={press(origin.onUndo)} data-model-undo={origin.undoKey}>{t('settings.origin.undo')}</LinePress>}
     </>)}
+    {origin.kind === 'standard' && origin.text}
     {origin.kind === 'only' && <Mark>{origin.text}</Mark>}
   </span>;
 }

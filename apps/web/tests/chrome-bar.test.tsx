@@ -120,23 +120,28 @@ test("⌘, and Ctrl+, open the settings on General from an input, keep them as t
     field.focus();
     for (const press of [{ metaKey: true }, { ctrlKey: true }]) {
       // Whatever tab was read last, the settings start from the first.
-      act(() => { useDialogStore.getState().open("settings", { tab: "notifications" }); useDialogStore.getState().close(); });
+      act(() => { useDialogStore.getState().open("settings", { tab: "notifications" }); useDialogStore.getState().closeSettings(); });
       expect(fireEvent.keyDown(field, { key: ",", ...press })).toBe(false);
-      expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "general" });
+      expect(useDialogStore.getState().settings).toMatchObject({ kind: "settings", tab: "general" });
     }
     // Already open on a tab of its own, the press leaves it there.
-    useDialogStore.setState({ dialog: { kind: "settings", tab: "projects", request: 3 } });
+    useDialogStore.setState({ settings: { kind: "settings", tab: "projects", request: 3 }, settingsShown: true });
     fireEvent.keyDown(document, { key: ",", metaKey: true });
-    expect(useDialogStore.getState().dialog).toEqual({ kind: "settings", tab: "projects", request: 3 });
+    expect(useDialogStore.getState().settings).toEqual({ kind: "settings", tab: "projects", request: 3 });
+    // Behind another tab, they come forward on the tab they are on.
+    useDialogStore.setState({ settingsShown: false });
+    fireEvent.keyDown(document, { key: ",", metaKey: true });
+    expect(useDialogStore.getState()).toMatchObject({ settings: { tab: "projects", request: 3 }, settingsShown: true });
     // Another dialog closes first, then the settings open.
+    useDialogStore.setState(useDialogStore.getInitialState());
     useDialogStore.setState({ dialog: { kind: "diagnostics" } });
     fireEvent.keyDown(document, { key: ",", ctrlKey: true });
     expect(useDialogStore.getState().dialog).toBeNull();
     await act(async () => { await vi.runAllTimersAsync(); });
-    expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "general" });
+    expect(useDialogStore.getState().settings).toMatchObject({ kind: "settings", tab: "general" });
     // A comma alone, with Shift or Option, or while an IME is composing, is left to the page.
     for (const press of [{}, { metaKey: true, shiftKey: true }, { ctrlKey: true, altKey: true }, { metaKey: true, isComposing: true }]) {
-      useDialogStore.setState({ dialog: null });
+      useDialogStore.setState(useDialogStore.getInitialState());
       expect(fireEvent.keyDown(field, { key: ",", ...press })).toBe(true);
       expect(useDialogStore.getState().dialog).toBeNull();
     }
@@ -165,7 +170,7 @@ test("the bar and tab use the project's name from the index", async () => {
 
 function mountSearch(query = '') {
   vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}'));
-  useViewStore.setState({ query, navigationReady: true }); useDialogStore.setState({ dialog: null });
+  useViewStore.setState({ query, navigationReady: true }); useDialogStore.setState(useDialogStore.getInitialState());
   const value = tree({ tasks: [dto({ id: 'T1', title: 'Invoice' })] });
   seedSearch(value.root, 'Invoice', ['T1']);
   vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function(this: HTMLElement) {
@@ -247,7 +252,7 @@ test('opening the limits popover from an empty search header keeps search and th
     stack: [{ adapter: 'claude', model: null }],
   });
   useViewStore.setState({ query: '', navigationReady: true });
-  useDialogStore.setState({ dialog: null });
+  useDialogStore.setState(useDialogStore.getInitialState());
   vi.spyOn(HTMLElement.prototype, 'getClientRects').mockImplementation(function(this: HTMLElement) {
     const visible = this.matches('[data-search-input]');
     return visible ? [{}] as unknown as DOMRectList : [] as unknown as DOMRectList;

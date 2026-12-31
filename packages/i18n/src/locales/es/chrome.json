@@ -29,7 +29,7 @@
   "howItWorks": {
     "button": "Cómo usarlo",
     "child": "El resultado de una subtarea llega al responsable de la tarea superior, no a ti.",
-    "coordinator": "Convierte lo que pides en tareas y se las encarga a responsables.",
+    "coordinator": "La IA que convierte lo que pides en tareas y se las encarga a responsables.",
     "member": "Una IA que ayuda al responsable cuando hace falta. Hace el trabajo que se le encarga y le devuelve el resultado.",
     "owner": "La IA a cargo de una tarea. Hace el trabajo, te envía preguntas e informes y divide en subtareas el trabajo grande.",
     "title": "Roles de la IA",
@@ -45,7 +45,7 @@
     "policyLead": "Registra tus reglas habituales en la «política» y no tendrás que escribirlas cada vez.",
     "model": "¿Usas un modelo avanzado incluso para lo sencillo?",
     "modelLead": "Deja el trabajo ligero a un modelo rápido y ahorra límite de uso.",
-    "next": "Qué probar ahora ({{level}})",
+    "next": "Más formas de usarlo",
     "nextHide": "Ocultar",
     "analysis": "¿No sabes qué mejorar en tu uso de la IA?",
     "analysisLead": "La IA lee los registros de su trabajo y propone una mejora.",
@@ -62,8 +62,8 @@
     },
     "levelLead": {
       "first": "Pide y recibe",
-      "rules": "Dilo solo una vez",
-      "hands-off": "Te llega sin pedirlo"
+      "rules": "Adáptalo a ti",
+      "hands-off": "Delega más"
     },
     "practice": "Se hace en el proyecto de práctica, «{{project}}». Trabaja una IA real, así que consume parte de tu límite de uso.",
     "tips": "Qué más puedes pedir",
@@ -72,7 +72,7 @@
     "snippetLead": "Inserta una solicitud larga pulsando {{mark}} en el cuadro de texto y eligiendo su nombre.",
     "snippetCleared": "Pulsa {{mark}} en el cuadro de texto para insertar el texto que guardaste.",
     "policyCleared": "Revisa las reglas registradas en «Política», en Configuración.",
-    "checksCleared": "La IA pasa tus comprobaciones cada vez, antes de entregar.",
+    "checksCleared": "Cuando una comprobación encaja con el trabajo, la IA la pasa antes de entregarlo.",
     "modelCleared": "Cambia el modelo de cada tipo de trabajo en «Asignación de modelos», en Configuración.",
     "review": "¿Buscas tú lo que la IA pasó por alto?",
     "reviewLead": "Haz que un modelo distinto del que hizo el trabajo lo revise antes de la entrega.",
@@ -218,17 +218,12 @@
   },
   "course": {
     "close": "Cerrar «Cómo usarlo»",
-    "closed": "Se cerró «Cómo usarlo»",
-    "closedDetail": "Para volver a abrirlo, elige «Cómo usarlo» en el menú del nombre del proyecto, arriba a la izquierda",
-    "closedResume": "Para seguir donde lo dejaste, elige «Cómo usarlo» en el menú del nombre del proyecto, arriba a la izquierda",
     "fold": "Contraer «Cómo usarlo»",
     "unfold": "Abrir «Cómo usarlo»",
     "going": "En curso",
-    "paused": "A medias",
     "toApp": "Volver a la aplicación",
     "see": "Ver",
-    "steps": "Qué harás",
-    "tipsHint": "Pulsa una para poner la solicitud en el cuadro de texto. Puedes cambiarla antes de enviarla.",
+    "steps": "Qué vas a probar",
     "realAi": "Trabaja una IA real, así que consume parte de tu límite de uso.",
     "name": {
       "computer": "Haz tu primera petición",
@@ -237,20 +232,136 @@
       "checks": "Haz que lo compruebe antes",
       "model": "Usa el modelo adecuado",
       "review": "Pide revisión a otra IA",
-      "conversations": "Busca comprobaciones",
+      "conversations": "Halla lo que más corriges",
       "automation": "Recibe un resumen matutino",
       "analysis": "Pide una mejora"
     },
     "does": {
       "computer": "Envía la solicitud de ejemplo.\nResponde a la pregunta de la IA.\nLee el informe y termina la tarea.",
-      "snippet": "Guarda con el nombre «Estado» una solicitud para resumir cómo van las tareas.\nPide lo mismo con solo elegir su nombre.\nMira el resumen que llega.",
-      "policy": "Haz que registre en la política «la primera línea del informe dice cuántas tareas están terminadas y cuántas quedan».\nPide otro trabajo sin mencionar las cifras.\nComprueba que el informe empieza por las cifras.",
-      "checks": "Haz que registre como comprobación «lleva la fecha y la hora de creación».\nLa IA crea una página y la comprueba ella misma antes de entregarla.\nComprueba que la fecha y la hora que faltaban se añadieron antes de que la recibieras.",
-      "model": "Pide que solo la investigación pase a un modelo rápido.\nAbre la configuración y mira qué ha cambiado.",
+      "snippet": "Guarda con el nombre «Estado» una solicitud que resume cómo van las tareas.\nElige «Estado» en el cuadro de texto y envíala.\nMira el resumen que llega.",
+      "policy": "Haz que registre en la política «la primera línea del informe da el número de tareas».\nPide otro trabajo sin mencionar las cifras.\nComprueba que el informe empieza por las cifras.",
+      "checks": "Haz que registre como comprobación «lleva la fecha y la hora de creación».\nLa IA crea una página y la comprueba ella misma antes de entregarla.\nRecibes la página con la fecha y la hora que al principio faltaban.",
+      "model": "Pide que solo la investigación pase a un modelo rápido.\nMira en la configuración qué ha cambiado.",
       "review": "Haz que registre en la política «otro modelo revisa el trabajo antes de la entrega».\nPide una página sin mencionar la revisión.\nLee en el informe qué corrigió la revisión.",
-      "conversations": "Haz que busque, en las conversaciones con Claude Code y Codex de los últimos 30 días en este PC, lo que pides corregir una y otra vez.\nElige entre las propuestas las que quieras registrar como comprobaciones.\nComprueba que han quedado registradas.",
-      "automation": "Haz que cree una automatización que traiga un resumen cada mañana a las 9:00.\nEjecútala una vez ahí mismo, sin esperar a la mañana.\nLee el resumen que llega.",
-      "analysis": "Haz que proponga una mejora a partir de los registros y la configuración.\nLee la propuesta.\nMira en la pantalla de análisis en qué se fueron el tiempo y los tokens."
+      "conversations": "Haz que busque, en las conversaciones con Claude Code y Codex de los últimos 30 días, lo que pides corregir una y otra vez.\nElige entre las propuestas las que quieras registrar como comprobaciones.\nComprueba que han quedado registradas.",
+      "automation": "Haz que cree una automatización que traiga un resumen cada mañana a las 9:00.\nEjecútala una vez con un botón, sin esperar a la mañana.\nLee el resumen que llega.",
+      "analysis": "Haz que proponga una mejora a partir de los registros de trabajo y la configuración.\nLee la propuesta y decide si cambias la configuración.\nMira en la pantalla de análisis en qué se fueron el tiempo y los tokens."
+    },
+    "closed": "Se cerró «Cómo usarlo»",
+    "closedDetail": "Para volver a abrirlo, elige «Cómo usarlo» en el menú del nombre del proyecto, arriba a la izquierda",
+    "closedResume": "Para seguir donde lo dejaste, elige «Cómo usarlo» en el menú del nombre del proyecto, arriba a la izquierda",
+    "paused": "A medias",
+    "tipsHint": "Pulsa una para poner la solicitud en el cuadro de texto. Puedes cambiarla antes de enviarla.",
+    "picture": {
+      "snippet": {
+        "typedName": "Lo que escribes",
+        "typed": "{{mark}}Estado",
+        "filledName": "Lo que aparece en el cuadro de texto"
+      },
+      "policy": {
+        "global": "Política global",
+        "globalRule": "No enviar nada fuera sin aprobación",
+        "everywhere": "Llega a todos los proyectos",
+        "projectA": "Proyecto A",
+        "projectB": "Proyecto B",
+        "project": "Política del proyecto",
+        "projectRule": "El informe empieza por las cifras",
+        "none": "Sin política del proyecto",
+        "reachesA": "Reglas que llegan a las tareas de A: 2",
+        "reachesB": "Reglas que llegan a las tareas de B: 1"
+      },
+      "checks": {
+        "maker": "La IA la crea",
+        "made": "Página",
+        "check": "Tu comprobación",
+        "rule": "Lleva la fecha y la hora",
+        "yours": "Te llega",
+        "received": "Página con la fecha y la hora",
+        "again": "Corregir y volver a comprobar"
+      },
+      "model": {
+        "work": "Trabajo",
+        "model": "Modelo",
+        "use": "Uso (ejemplo)",
+        "strong": "Modelo potente",
+        "research": "Investigar",
+        "fast": "Modelo rápido",
+        "much": "Alto",
+        "little": "Bajo",
+        "others": "Lo demás"
+      },
+      "review": {
+        "maker": "IA que lo crea",
+        "make": "Crea la página",
+        "reviewer": "IA que lo revisa",
+        "verify": "Lo comprueba otro modelo",
+        "page": "Página creada",
+        "finding": "Errores encontrados",
+        "hand": "Entrega la página corregida",
+        "you": "Tú",
+        "receive": "Recibes la página ya revisada",
+        "before": "Antes de la entrega"
+      },
+      "conversations": {
+        "past": "Lo que pediste en conversaciones anteriores",
+        "first": "Pon la fecha y la hora",
+        "blue": "Ponlo en azul",
+        "second": "Faltan la fecha y la hora",
+        "table": "Hazlo en una tabla",
+        "third": "Escribe también la fecha y la hora",
+        "repeated": "La misma corrección, 3 veces",
+        "candidate": "Posible comprobación",
+        "rule": "Lleva la fecha y la hora",
+        "choose": "Tú eliges si se registra"
+      },
+      "automation": {
+        "name": "Tu automatización",
+        "what": "Cada mañana a las 9:00, resumir cómo va el proyecto",
+        "monday": "Lun 9:00",
+        "tuesday": "Mar 9:00",
+        "wednesday": "Mié 9:00",
+        "arrives": "Llega a «Revisar»",
+        "summary": "Resumen de hoy"
+      },
+      "analysis": {
+        "use": "En qué se van los tokens",
+        "research": "Investigar",
+        "pages": "Crear páginas",
+        "proposal": "Propuesta de la IA",
+        "ask": "¿Dejamos la investigación a un modelo rápido?",
+        "goAhead": "Tú envías «adelante»",
+        "setting": "Configuración cambiada",
+        "rule": "Investigar: modelo rápido"
+      },
+      "roles": {
+        "asks": "Pides",
+        "hands": "Lo encarga como tareas",
+        "task": "Tarea {{number}}",
+        "helps": "Pide ayuda",
+        "back": "Preguntas e informes"
+      }
+    },
+    "setting": {
+      "title": "Dónde se configura",
+      "place": "Configuración › {{tab}}",
+      "open": "Abrir",
+      "ask": "Ejemplo de cambio para pedir a la IA",
+      "hint": "Cámbialo en la pantalla o pide el cambio a la IA desde el cuadro de texto.",
+      "snippet": "Registra un nombre y el texto.",
+      "policy": "Escribe aquí tanto las reglas de todos los proyectos como las de cada uno.",
+      "checks": "Registra cómo debe ser el resultado.\nLas reglas sobre cómo trabajar van en la política.",
+      "model": "Elige el modelo para cada tipo de trabajo.\nSi no sabes cuál es rápido, deja que lo elija la IA.",
+      "reviewPolicy": "Escribe que quieres que se revise el trabajo.",
+      "reviewModel": "Elige el modelo que revisa.",
+      "reviewAsk": "Configúralo para que otro modelo revise todo lo que se vaya a publicar antes de entregármelo",
+      "conversations": "Repasa las comprobaciones registradas.",
+      "automation": "Mira qué hace cada automatización y actívala o desactívala.\nSe inicia mientras alpacawork está en marcha en tu PC.",
+      "modelAsk": "Asigna la investigación a un modelo rápido que consuma poco de mi límite de uso",
+      "snippetAsk": "Revisa las solicitudes de las tareas recientes y guarda como fragmentos lo que suelo enviar",
+      "policyAsk": "Añade a la política de este proyecto «Informes breves que empiecen por la conclusión»",
+      "checksAsk": "Añade una comprobación de que la pantalla no se descoloque con el ancho de un móvil",
+      "conversationsAsk": "Busca lo que se ha corregido una y otra vez en trabajos anteriores y regístralo como comprobaciones",
+      "automationAsk": "Haz que el resumen de la mañana llegue solo los días laborables"
     }
   }
 }

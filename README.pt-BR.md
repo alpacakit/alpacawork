@@ -65,6 +65,8 @@ O alpacawork reúne várias IAs para fazer o trabalho avançar. É uma ferrament
 
 ## Instalar
 
+Para instalar o app de desktop, vá para [App de desktop](#app-de-desktop).
+
 Cole o texto abaixo no Claude Code ou no Codex do seu PC. A IA instala o alpacawork e informa a URL da tela de configuração inicial, que normalmente também abre no navegador.
 
 ```text
@@ -80,6 +82,28 @@ alpacawork setup
 ```
 
 Os requisitos são macOS (Apple silicon), Linux (x64) ou Windows (WSL2). Depois de instalar, siga os [Primeiros passos](docs/pt-BR/getting-started.md) para fazer a sua primeira solicitação.
+
+### App de desktop
+
+O app de desktop abre o alpacawork em uma janela própria. Se o alpacawork ainda não estiver neste PC, o app o instala para você. Ele também pode se conectar ao alpacawork de outro PC.
+
+1. Para rodar a IA neste PC, deixe antes pronto para uso nele um agente de IA, como o Claude Code ou o Codex.
+2. Abra [Releases](https://github.com/alpacakit/alpacawork/releases) e baixe o arquivo para o seu PC em **Assets** da versão mais recente. O app está incluído a partir da versão 0.2.0. O app para Windows ainda não foi testado.
+   - Mac (Apple silicon): `alpacawork-<versão>-mac-arm64.zip`
+   - Ubuntu ou Debian (x64): `alpacawork-<versão>-linux-amd64.deb`
+3. Instale o app e abra-o.
+   - Mac: descompacte o arquivo, mova o `alpacawork.app` para a pasta Aplicativos e abra-o.
+   - Ubuntu ou Debian: execute isto no terminal e abra o alpacawork pela lista de aplicativos.
+
+     ```sh
+     sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-*-linux-amd64.deb
+     ```
+
+4. Escolha em qual PC a IA vai rodar.
+   - Neste PC: escolha **Rodar a IA neste PC**. Quando a tela de configuração inicial abrir, continue em [Escolher o projeto](docs/pt-BR/getting-started.md#3-escolher-o-projeto), no guia de primeiros passos.
+   - Em outro PC: siga [Rodar a IA em outro PC](docs/pt-BR/server.md) para preparar esse PC e se conectar a ele.
+
+Para remover o alpacawork, o app ou as configurações dele, veja [Desinstalar](docs/pt-BR/manage.md#desinstalar).
 
 ### Abrir a tela
 

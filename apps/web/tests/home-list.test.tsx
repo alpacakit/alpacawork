@@ -74,6 +74,10 @@ test("each row is in the section the server lists it in, in its order, with the 
 
   expect(container.querySelector('[data-row="T3"]')).toBeNull();
   expect(container.querySelector('[data-inbox-mode-bar] [data-seg="inbox"]')?.textContent).toMatch(/\D4$/);
+  // The list's tabs say where you are, so the one shown stands on the tint: the row lays no ground of its own over it.
+  const marker = container.querySelector('[data-inbox-mode-bar] [data-tab-marker]')!;
+  expect(marker.classList.contains("bg-tint")).toBe(true);
+  expect(marker.parentElement!.className).not.toMatch(/data-tab-marker\]\]:bg-/);
   cleanup();
   const other = render(<TestWorkspace data={data}><HomeTaskList mode="other" widthTier="wide" /></TestWorkspace>).container;
   expect(rowsIn(other, "todo")).toEqual(["T5", "T4"]);
@@ -407,7 +411,7 @@ test("the reader explains missing task AI and opens the task AI settings", () =>
   const title = within(container.querySelector<HTMLElement>("[data-head-title]")!);
   expect(title.getByText(i18n.t("ui:turn.reason.noProfile"))).toBeTruthy();
   fireEvent.click(title.getByRole("button", { name: i18n.t("ui:turn.taskSettings") }));
-  expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "models", focus: "tasksAi" });
+  expect(useDialogStore.getState().settings).toMatchObject({ kind: "settings", tab: "models", focus: "tasksAi" });
 });
 
 test.each([false, true])("a Waiting row sits under Waiting without a leading icon and says no reason when nothing under it waits on you (phone=%s)", narrow => {

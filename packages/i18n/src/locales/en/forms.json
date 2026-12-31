@@ -60,8 +60,7 @@
     "note": "The task keeps its ID, folder and runs; running work is not stopped, and its reports go to the new parent from now on",
     "parent": "New parent",
     "refused": "Not moved: the task changed elsewhere (parent then: {{opened}}, now: {{current}}). Your choice is kept.",
-    "submit": "Move",
-    "top": "Top level (no parent)"
+    "submit": "Move"
   },
   "projectColor": {
     "code": "Color code",

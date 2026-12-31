@@ -16,6 +16,8 @@ Make one project per repository. Press the project name at the top left → "New
 
 Each project has a "Summary", one sentence on what the project is for. The AI reads it to choose the project for a request that does not say which one, and every AI working in the project is given it. While the summary is empty, the AI writes it itself when it next puts a request in the project. You can change it in the project's settings.
 
+To put a project inside another, choose that project under "Parent project" in the project's settings and press "Save". The project then uses the policy and settings of the one it is in. To take it out again, choose "Top level (no parent)".
+
 You can archive a project you no longer use from the bottom of the project's settings.
 
 ## Project policy

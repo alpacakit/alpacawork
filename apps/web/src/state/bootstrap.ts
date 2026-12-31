@@ -1,4 +1,4 @@
-import { captureDesk, changeDesk, deskSourceSlot, flashDeskChange, showDesk } from "@/features/inbox/desk-tabs";
+import { captureDesk, changeDesk, deskSourceSlot, flashDeskChange, showDesk, showSettingsLeft } from "@/features/inbox/desk-tabs";
 import { readBeside } from "@/features/inbox/beside-tab";
 import { tabFromView, type Slot } from "@/features/inbox/tab-kinds";
 import { readQuery, taskReadState } from '@/data/read-model';
@@ -25,7 +25,7 @@ import { unfoldLinkedFolder } from "./files-fold";
 import { namesPlace, rememberNavigation, resumeLanding, type Resume } from "./resume";
 import { addressesIn, setUrlValue, urlValue } from "./screen-settings";
 import { useHistoryEvent } from "./history-event";
-import { showApp } from "@/features/course/course-state";
+import { cameToStep, showApp } from "@/features/course/course-state";
 import { openSettingsAddress, settingsAddress, settingsAt } from "./dialog-store";
 import { attachScreen, navigate, onPersonMove, stepBefore, showScreen, traverse, type DeskIntent, type Write } from "@/lib/history";
 import { AUTOMATIONS_KEYS, automationsValues, OPEN_AUTOMATION_KEYS, openAutomationValues, readAutomations, readOpenAutomation } from "@/features/automations/place";
@@ -372,6 +372,7 @@ export function useUrlBootstrap() {
       useViewStore.setState({ queryEditedBeforeNavigation: false, searchOpen: false });
       applyUrl();
       if (source === "history") flashDeskChange(before, captureDesk(screenNavigation()));
+      cameToStep();
     };
     /**
      * Writes what an intent left the screen showing into the URL, as a step of its own or over the current one
@@ -380,9 +381,11 @@ export function useUrlBootstrap() {
     const change = (run: () => void, write?: Write, deskIntent?: DeskIntent) => {
       const view = useViewStore.getState();
       const before = { project: view.project, selected: view.selected };
-      const beforeScreen = screenNavigation();
+      // A move that leaves the settings hides them before it is given: until it is written, the URL still names them.
+      const beforeScreen = { ...screenNavigation(), settings: settingsAddress(settingsAt(urlValue("settings", new URL(location.href)))) };
       const beforeDesk = captureDesk(beforeScreen);
       run();
+      showSettingsLeft();
       // A link pressed: its own address is what its step is written from (its settings, what else it names).
       const base = linkTarget;
       linkTarget = null;

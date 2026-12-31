@@ -5,7 +5,7 @@
  * day's local marks, which go out only inside the next day's report.
  */
 import type { TelemetryOp, TelemetryTime } from '@alpacawork/contract/telemetry';
-import type { OpenDialog } from '@/state/dialog-store';
+import type { OpenDialog, SettingsOpening } from '@/state/dialog-store';
 
 export type UseFact = { op: TelemetryOp } | { time: TelemetryTime; ms: number };
 let sender: ((fact: UseFact) => void) | null = null;
@@ -40,8 +40,8 @@ export function endTime(time: TelemetryTime, key: string): void {
 
 const DIALOG_USES = { settings: 'open.settings', diagnostics: 'open.diagnostics', project: 'open.project', run: null } as const;
 const FORM_USES = { report: 'form.report', responsible: 'form.responsible', move: 'form.move' } as const;
-/** The use a change of the one open dialog counts: a newly opened kind (or input form); a tab moved within is not one. */
-export function dialogUse(dialog: OpenDialog | null, previous: OpenDialog | null): TelemetryOp | null {
+/** The use a change of the one open dialog, or of the settings, counts: a newly opened kind (or input form); a tab moved within is not one. */
+export function dialogUse(dialog: OpenDialog | SettingsOpening | null, previous: OpenDialog | SettingsOpening | null): TelemetryOp | null {
   if (!dialog || dialog.kind === previous?.kind && (dialog.kind !== 'input' || previous.kind === 'input' && dialog.form === previous.form)) return null;
   return dialog.kind === 'input' ? FORM_USES[dialog.form] : DIALOG_USES[dialog.kind];
 }

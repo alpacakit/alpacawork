@@ -44,7 +44,7 @@ beforeEach(() => {
   sessionStorage.clear();
   history.replaceState(null, "", "/?face=changes");
   useViewStore.setState({ ...useViewStore.getInitialState(), changes: {} });
-  useDialogStore.setState({ dialog: null });
+  useDialogStore.setState(useDialogStore.getInitialState());
   const desk = deskModel("changes");
   desk.store.setState(desk.store.getInitialState(), true);
   desk.preferences.remove();
@@ -401,10 +401,13 @@ describe("ChangeHistoryFace screen behavior", () => {
 
     openChange(104);
     await waitFor(() => {
-      const row = document.querySelector('[data-change-detail="104"] [data-change-diff-row="savedVersion"]');
-      expect(row?.querySelector("del")?.textContent).toContain("Version 2");
-      expect(row?.querySelector("ins")?.textContent).toContain(formatClock("2026-12-18T06:30:00.000Z"));
+      const row = document.querySelector('[data-change-detail="104"] [data-change-saved-version]');
+      expect(row?.textContent).toContain("Version 2");
+      expect(row?.textContent).toContain(formatClock("2026-12-18T06:30:00.000Z"));
     });
+    expect(document.querySelector('[data-change-diff-row="savedVersion"]'), "a version number is no setting").toBeNull();
+    expect(screen.getByRole("button", { name: "About “Saved version”" }), "what a saved version is for stays beside its name").toBeTruthy();
+    expect(document.querySelector("[data-change-state]")?.textContent).toBe("Changed");
 
     // A Git line lists its references, each a way to its page.
     openChange(102);
@@ -1453,7 +1456,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(modelDetail.querySelector('[data-change-diff-row="modelOrder"]')?.textContent).toContain("Models to use");
     expect(modelDetail.querySelector('[data-change-restore-undo="204"]')).toBeNull();
     fireEvent.click(modelDetail.querySelector('[data-change-open-target="204"]')!);
-    expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: "P1", tab: "models" });
+    expect(useDialogStore.getState().settings).toMatchObject({ kind: "project", project: "P1", tab: "models" });
 
     // A folder (target ID starting with /) opens in the check list and says why it is not undone here.
     openChange(206);

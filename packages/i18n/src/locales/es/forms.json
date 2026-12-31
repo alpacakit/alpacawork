@@ -60,8 +60,7 @@
     "note": "La tarea conserva su ID, su carpeta y sus ejecuciones; el trabajo en ejecución no se detiene y, a partir de ahora, sus informes van a la nueva tarea superior",
     "parent": "Nueva tarea superior",
     "refused": "No se movió: la tarea cambió en otro lugar (tarea superior entonces: {{opened}}, ahora: {{current}}). Tu elección se conserva.",
-    "submit": "Mover",
-    "top": "Primer nivel (sin tarea superior)"
+    "submit": "Mover"
   },
   "projectColor": {
     "code": "Código de color",

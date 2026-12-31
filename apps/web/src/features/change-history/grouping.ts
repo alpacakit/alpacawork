@@ -1,4 +1,4 @@
-import { FILE_CHANGE_KINDS, gitLineKey, isCommitRef, type ChangeHistoryKind, type HistoryDetail, type HistoryEntry, type HistoryValue } from "@alpacawork/contract";
+import { FILE_CHANGE_KINDS, gitLineKey, HISTORY_VALUE_LABELS, isCommitRef, type ChangeHistoryKind, type HistoryDetail, type HistoryEntry, type HistoryValue } from "@alpacawork/contract";
 import { ApiError } from "@/data/client";
 import { localDayKey } from "./place";
 
@@ -121,7 +121,7 @@ export function changesTogether(details: readonly Pick<HistoryDetail, "changes">
     const first = fields.get(change.label);
     fields.set(change.label, first ? { ...first, after: change.after, afterSavedAt: change.afterSavedAt } : change);
   }
-  return [...fields.values()].filter(({ before, after }) => before !== after);
+  return HISTORY_VALUE_LABELS.flatMap((label) => fields.get(label) ?? []).filter(({ before, after }) => before !== after);
 }
 
 /** The lines of entries listed outside the timeline's days: still one per task and day, named so that none repeat. */

@@ -5,7 +5,6 @@ import { projectColorSchema, taskCreateShape } from "@alpacawork/contract";
 import type { ProjectedIndexDTO } from "@alpacawork/contract/control";
 import { FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import { NativeSelect } from "@/components/ui/native-select";
 import { workspaceWriteBasis } from "@/data/connection";
 import { admitDirectIntent, checkDirectIntent } from "@/data/direct-write";
 import { useProjects, useWorkspaceInfo } from "@/data/queries";
@@ -17,18 +16,15 @@ import { acceptFormWrite, navigateWhen } from "@/features/forms/accept-write";
 import { captureFormDraft, useStoredDraft } from "@/features/forms/draft-store";
 import { FolderInput } from "@/features/forms/FolderInput";
 import { FormContents } from "@/features/forms/FormDialog";
-import { formProblemText } from "@/features/forms/problem-text";
+import { formProblemText, issueText } from "@/features/forms/problem-text";
 import { ProjectColorField } from "@/features/forms/ProjectColorField";
 import { FormField, useServerForm } from "@/features/forms/server-form";
 import { usePracticeProject } from "@/features/guide/practice";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
-import { ProjectOptions } from "./ProjectOptions";
+import { ParentProjectSelect, TOP, parentGone } from "./ProjectOptions";
 import { SettingsBar, SettingsBody } from "./SettingsFrame";
 import { locationAbove } from "./ProjectSettings";
-
-/** The parent of a project at the top. */
-const TOP = "none";
 
 /** The dialog's fields as its draft keeps them: the name is the project Task's title. */
 const projectInput = z.object({ name: taskCreateShape.shape.title, color: projectColorSchema, cwd: taskCreateShape.shape.cwd,
@@ -44,23 +40,20 @@ export function CreateProject() {
   const { t } = useTranslation("panels");
   const root = useWorkspaceInfo((info) => info.root);
   const projects = useProjects();
-  const opening = useRef(useDialogStore.getState().dialog);
+  const opening = useRef(useDialogStore.getState().settings);
   const inView = useViewStore.getState().project, practice = usePracticeProject();
   const shown = inView && inView !== practice ? inView : TOP;
   // A new project starts with the often-used colour farthest from those the projects have.
   const fresh = useMemo(() => newProjectColor(projects.map(({ color }) => color)), [projects]);
   const stored = useStoredDraft("project", null, () => ({ values: { name: "", color: fresh, cwd: "", parent: shown } }));
-  // A parent kept from an earlier opening that is no longer listed gives way to the one shown.
-  const kept = stored.entry.values.parent;
   const writeKey = intentKey(root, "project/new", null);
   const form = useServerForm<ProjectInput>({ schema: projectInput, rereadBlocks: false,
-    defaultValues: { ...stored.entry.values, color: stored.entry.values.color ?? fresh,
-      parent: kept === TOP || projects.some(({ id }) => id === kept) ? kept : shown },
+    defaultValues: { ...stored.entry.values, color: stored.entry.values.color ?? fresh },
     submit: async ({ name, color, cwd, parent }) => {
       const captured = captureFormDraft(stored.key);
       return acceptFormWrite(admitDirectIntent(queryClient, writeKey, { path: "task/new", response: "task", label: name, outcomes: 'all' },
         () => ({ kind: "project", parent, title: name.trim(), color, cwd: cwd || undefined }), workspaceWriteBasis(), captured),
-        () => { if (useDialogStore.getState().dialog === opening.current) useDialogStore.getState().close(); }, ({ task }, mayChangeView) => {
+        () => { if (useDialogStore.getState().settings === opening.current) useDialogStore.getState().closeSettings(); }, ({ task }, mayChangeView) => {
       if (!mayChangeView) return;
       // The list narrows to it once the index lists it (the URL keeps only a project the index has).
       navigateWhen(() => !!queryClient.getQueryData<ProjectedIndexDTO>(indexKey)?.projects.some((each) => each.id === task.id),
@@ -78,16 +71,23 @@ export function CreateProject() {
   useEffect(() => {
     form.clearFailure();
   }, [intent.status]);
-  const failure = intent.failure && formProblemText(intent.failure);
+  // What the last create was refused for: at the field it names while that holds what was refused, else over the fields.
+  const named = intent.failure?.issues.filter(({ path }) => path === "parent" || path === "cwd") ?? [];
+  const failure = intent.failure && !named.length && formProblemText(intent.failure);
+  const refusedAt = (field: "parent" | "cwd") => {
+    const issue = named.find(({ path }) => path === field);
+    return issue && form.watch(field) === intent.payload?.[field] ? issueText(issue) : undefined;
+  };
   // Left empty, where its agents start: as the project settings say it, for the parent chosen.
   const chosenParent = form.watch("parent");
+  const gone = parentGone(chosenParent, projects);
   const above = locationAbove(projects, chosenParent === TOP ? null : chosenParent);
   return <>
     <SettingsBar />
     <SettingsBody description={t("project.description")} examples>
-      <FormContents
+      <FormContents onCancel={() => useDialogStore.getState().closeSettings()}
           submitLabel={t("project.create")} pendingLabel={t("project.creating")} form={form}
-          disabled={stored.unavailable || intent.unavailable || intent.status === "pending" || intent.status === "unconfirmed"}
+          disabled={gone || stored.unavailable || intent.unavailable || intent.status === "pending" || intent.status === "unconfirmed"}
           fieldsDisabled={intent.status === "pending"}
           checkMessage={t("forms:writeFailure.operationUnconfirmed")}
           checkRequired={intent.status === "unconfirmed"} checking={writeKey} rereadLabel={t("reader:recovery.check")}
@@ -100,14 +100,12 @@ export function CreateProject() {
         <FormField form={form} name="color" id="project-new-color" group label={t("project.color")}>
           {(field) => <ProjectColorField id={field.id} labelledBy={`${field.id}-label`} name={form.watch("name")} value={field.value} onChange={field.onChange} />}
         </FormField>
-        <FormField form={form} name="parent" id="project-parent" label={t("project.parent")}>
-          {(field) => <NativeSelect variant="field" {...field}>
-            <option value={TOP}>{t("forms:moveForm.top")}</option>
-            <ProjectOptions projects={projects} />
-          </NativeSelect>}
+        <FormField form={form} name="parent" id="project-parent" label={t("project.parent")}
+          error={gone ? t("translation:validation.parent_unavailable") : refusedAt("parent")}>
+          {(field) => <ParentProjectSelect projects={projects} {...field} />}
         </FormField>
-        <FormField form={form} name="cwd" id="project-cwd" label={t("project.cwd")}
-          hint={above ? t("project.locationInherits", { path: above }) : t("project.locationRoot")}>
+        <FormField form={form} name="cwd" id="project-cwd" label={t("project.cwd")} error={refusedAt("cwd")}
+          hint={gone ? undefined : above ? t("project.locationInherits", { path: above }) : t("project.locationRoot")}>
           {(field) => <FolderInput {...field} value={field.value ?? ""} />}
         </FormField>
       </FormContents>

@@ -314,7 +314,8 @@
     "added": "Added: {{names}}",
     "removed": "Removed: {{names}}",
     "reordered": "Order changed",
-    "unchanged": "Same fields"
+    "unchanged": "Same fields",
+    "standard": "Using the default fields"
   },
   "host": {
     "automationPreview": "Automation preview",
@@ -379,9 +380,9 @@
     "gone": "This project is no longer listed.",
     "inherited": "Policies and summaries from above (where they conflict, the one nearest this project wins)",
     "inheritedError": "Could not load \"{{title}}\".",
-    "locationInherits": "If left empty, agents use {{path}} from the parent project.",
+    "locationInherits": "The folder agents start work in. If left empty, they start in {{path}} from the project above.",
     "locationNotSaved": "The working folder was not saved. The other fields were.",
-    "locationRoot": "If left empty, agents use alpacawork's own records folder.",
+    "locationRoot": "The folder agents start work in. If left empty, they start in alpacawork's own records folder.",
     "name": "Name",
     "namePlaceholder": "e.g. Mobile app rewrite",
     "named": "{{title}} {{id}}",
@@ -405,7 +406,7 @@
     "settingsTitle": "Project settings",
     "summary": "Summary",
     "summaryEmpty": "Left empty, the coordinator writes it with the next request",
-    "summaryHint": "One sentence on what this project is for. Agents read it.",
+    "summaryHint": "AI uses this text to decide which project a task belongs to.",
     "tabs": {
       "basic": "Basics",
       "models": "Model assignment",
@@ -414,7 +415,8 @@
     },
     "title": "New project",
     "within": "In {{title}}",
-    "parentHint": "Ask the coordinator to move it.",
+    "parentHint": "The project this one is in. Its policy and settings apply here too.",
+    "parentTop": "Top level (no parent)",
     "saved": "Project saved"
   },
   "push": {
@@ -451,7 +453,7 @@
   },
   "settings": {
     "ask": {
-      "label": "Examples of what to ask",
+      "label": "Examples of changes to ask AI for",
       "placeholder": "Ask about or change any setting here anytime",
       "thisProject": "this project",
       "general": {
@@ -469,30 +471,25 @@
         "research": "Use Sonnet for research",
         "fallback": "Switch to Codex when a usage limit is reached"
       },
-      "skills": {
-        "recommend": "Suggest skills that suit how I work",
-        "browser": "Install a skill that can operate a browser",
-        "update": "Update my installed skills"
-      },
       "snippets": {
-        "short": "Save \"Answer briefly, conclusion first\" under the key short",
-        "review": "Make a snippet for asking for a review",
-        "past": "Suggest snippets from what I often send"
+        "register": "Look through recent task requests and save what I often send as snippets",
+        "sort": "Sort the snippets into categories",
+        "unused": "Delete the snippets I don't use"
       },
       "checks": {
-        "links": "Add \"No broken links\" to the checks",
-        "phone": "Add a check that layouts hold at phone width",
-        "history": "Look through the work history and add what I often ask you to verify to the checks"
+        "fixes": "Find everything that often needed fixing in past tasks and add checks for it at a sensible level of detail",
+        "merge": "Merge or delete checks that overlap",
+        "script": "Write a script that finds broken links and add a check that runs it"
       },
       "policy": {
-        "publish": "Add \"Ask me before publishing\" to the policy",
-        "tidy": "Tidy up overlaps and conflicts in the policy",
-        "history": "Look through the work history and add what I keep asking for to the policy"
+        "project": "Look through this project and add what matters to its policy: goals, rules, what not to do, key skills and so on",
+        "history": "Look through the work history and add what I keep asking for to the policy",
+        "tidy": "Tidy up overlaps and conflicts in the policy"
       },
       "projects": {
-        "create": "Create a project called \"Blog\"",
+        "model": "Use Sonnet for research in \"Blog\"",
         "folder": "Change the working folder of \"Blog\" to ~/blog",
-        "rename": "Rename \"Blog\" to \"Tech blog\""
+        "notify": "For \"Blog\" only, also notify me when a task is done"
       },
       "notifications": {
         "night": "Stop notifications from 22:00 to 8:00",
@@ -500,7 +497,7 @@
         "done": "Also notify me when a task is done"
       },
       "apps": {
-        "connect": "Help me set up access from my phone",
+        "connect": "Set up Tailscale and alpacawork so I can open it from my phone",
         "trouble": "Find out why my phone can't open alpacawork"
       },
       "host": {
@@ -573,7 +570,7 @@
       "readError": "Could not load project settings."
     },
     "leave": {
-      "description": "If you leave now, your unsaved changes will be lost.",
+      "description": "If you continue, your unsaved changes in the settings will be lost.",
       "keepEditing": "Keep editing",
       "title": "Discard unsaved changes?"
     },
@@ -1122,10 +1119,9 @@
     "page": {
       "app": "alpacawork (the app)",
       "appSkill": "The skill for using alpacawork",
-      "handEdits": "If you edited any of these skills manually, the new version replaces your edits.",
+      "otherSkills": "Update other recommended skills in Settings, under “Recommended skills”.",
       "targets": "Update targets",
-      "targetsNote": "alpacawork and the skills listed here move to the new version together. Update other recommended skills in Settings, under “Recommended skills”.",
-      "state": "Current status"
+      "targetsSummary": "alpacawork and its skills. Manual edits to the skills are overwritten."
     },
     "pauseInstruction": "Updating alpacawork to {{version}}. Put the tasks with running agents on hold and tell those agents to stop at a safe point. Stop any agents that cannot receive instructions while running.",
     "reload": "Reload",

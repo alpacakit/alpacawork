@@ -10,7 +10,7 @@ import { api, resources } from "@/data/resources";
 import { useCoarsePointer } from "@/lib/input-capabilities";
 import { PUSH_CHANGE, pushSupported } from "@/data/push";
 import { recordFailure } from "@/lib/notify";
-import { useDialogStore } from "@/state/dialog-store";
+import { somethingOpened, useDialogStore } from "@/state/dialog-store";
 import { useDeviceValue } from "@/lib/device-storage";
 import { useNarrow, useCurrentReader, useViewStore } from "@/state/view-store";
 import { useConversation } from "@/features/coordinator/coordinator";
@@ -27,7 +27,7 @@ import type { Task } from "@/data/types";
 import { laidOut } from "./balloon-frame";
 import { going, guideStage, moveGuide, type GoingStage, type Made } from "./guide-state";
 import { showPractice, usePracticeProject } from "./practice";
-import { advanceGuide, hasClose, stillReads, finishedHere, guideScreen, partSelector, startsGuide, turnKind, type GuideDefinition,
+import { advanceGuide, hasClose, stillReads, finishedHere, guideScreen, partSelector, partsOf, startsGuide, turnKind, type GuideDefinition,
   type GuideFacts, type GuideRead, type GuideScreen } from "./guide-definition";
 import { GUIDES } from "./guides";
 import { PASSING, RECORDS, type RecordKind } from "./records";
@@ -79,7 +79,7 @@ export const pushOff = (supported: boolean, read: SubscriptionRead) =>
  * reads no subscription.
  */
 function usePushOff(guide: GuideDefinition, enabled: boolean): boolean | undefined {
-  const dialog = useDialogStore((state) => state.dialog !== null);
+  const dialog = useDialogStore(somethingOpened);
   const changing = useIsMutating({ mutationKey: PUSH_CHANGE }) > 0;
   const [read, setRead] = useState<SubscriptionRead>("reading");
   const [looked, setLooked] = useState(0);
@@ -297,7 +297,7 @@ const everyPoll = (notify: () => void) => {
 };
 /** Which of the guide's parts are on the screen (GuideFacts.on), as last seen; held as it was while `held`. */
 function usePresent(guide: GuideDefinition, made: GuideFacts["made"], held: boolean): GuideFacts["on"] {
-  const parts = [...new Set(guide.steps.flatMap(step => [step.part, step.until, ...step.clear ?? []].filter(part => part !== undefined)))];
+  const parts = [...new Set(guide.steps.flatMap(partsOf))];
   const last = useRef("");
   const present = useSyncExternalStore(everyPoll, () => held ? last.current : last.current = parts.filter(part => {
     const selector = partSelector(part, made);
@@ -451,5 +451,5 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   const saved = next.stage === "done" ? next : { ...next, ...adding.length && { finished: [...stage.finished ?? [], ...adding] } };
   const from = JSON.stringify(stage), to = JSON.stringify(saved);
   useEffect(() => { if (ready && from !== to) moveGuide(guide, stage, saved); }, [ready, from, to]);
-  return { entry: progress?.entry, again: !!progress?.again, acknowledge: !!progress?.acknowledge, facts, closed };
+  return { entry: progress?.entry, again: !!progress?.again, facts, closed };
 }

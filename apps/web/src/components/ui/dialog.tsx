@@ -2,7 +2,6 @@ import * as React from "react";
 import { cn } from "@/lib/utils";
 import { Dialog as DialogPrimitive } from "radix-ui";
 import { useTranslation } from "react-i18next";
-import { BackButton } from "@/components/ui/back-button";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
@@ -232,9 +231,8 @@ function DialogContent({
         "pane-dialog fixed inset-x-0 top-(--screen-top) bottom-(--screen-foot) z-(--layer-dialog) m-auto flex h-fit animate-rise max-h-[calc(var(--screen-height)-56px)] w-dialog max-w-[calc(var(--screen-width)-32px)] flex-col overflow-hidden rounded-surface border border-lit-line surface-raised p-0 text-ink outline-none",
         // A large one keeps one height whatever it holds, so moving among its pages or tabs never moves its edges.
         "data-[size=large]:h-[min(50rem,calc(var(--screen-height)-56px))] data-[size=large]:w-dialog-wide narrow:data-[size=large]:h-[calc(var(--screen-height)-28px)]",
-        // The pages one moves among (the large ones, and any opened from another,
-        // with Back) stand at one height from the top, so a head stays where it was whatever the page below holds.
-        "data-[size=large]:mt-7 narrow:data-[size=large]:mt-3.5 has-[[data-dialog-back]]:mt-7 narrow:has-[[data-dialog-back]]:mt-3.5",
+        // It also stands at one height from the top, so its head stays where it was whatever the page below holds.
+        "data-[size=large]:mt-7 narrow:data-[size=large]:mt-3.5",
         "narrow:max-h-[calc(var(--screen-height)-28px)] narrow:max-w-[calc(var(--screen-width)-24px)]",
         className,
       )}
@@ -322,24 +320,15 @@ function DialogDescription({ className, ...props }: React.ComponentProps<typeof 
 
 /**
  * Title, close button and optional description: the whole `.dialog-head` of every dialog.
- * A dialog opened from another (`back`) stands as the reader does: Back at the head's left end and × at its right, on
- * one row above the title, so the title keeps the whole width.
  */
-function DialogHeading({ title, help, description, back }: {
-  title: React.ReactNode; /** An info mark beside the title, saying what the dialog is for. */ help?: React.ReactNode; description?: React.ReactNode; back?: () => void;
+function DialogHeading({ title, help, description }: {
+  title: React.ReactNode; /** An info mark beside the title, saying what the dialog is for. */ help?: React.ReactNode; description?: React.ReactNode;
 }) {
-  const { t } = useTranslation();
   return (
     <DialogHeader>
-      {/* × stays where a dialog without Back has it, so moving between them it does not move. */}
-      {back && <div data-dialog-back-row className="mb-1.5 flex items-center justify-between gap-2">
-        {/* Its chevron, not its face, lines up with the title's left edge. */}
-        <BackButton data-dialog-back label={t("dialog.back")} onClick={back} className="-ml-1.5 narrow:-ml-0.5" />
-        <DialogCloseButton />
-      </div>}
       <div className="flex items-center justify-between gap-2">
         {help ? <div className="flex min-w-0 items-center gap-2"><DialogTitle>{title}</DialogTitle>{help}</div> : <DialogTitle>{title}</DialogTitle>}
-        {!back && <DialogCloseButton />}
+        <DialogCloseButton />
       </div>
       {description ? <DialogDescription>{description}</DialogDescription> : null}
     </DialogHeader>

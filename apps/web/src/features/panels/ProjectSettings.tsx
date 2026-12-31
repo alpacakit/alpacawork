@@ -14,12 +14,14 @@ import { Input } from "@/components/ui/input";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useSteadySend } from "@/data/send-wait";
 import { notify } from "@/lib/notify";
-import { DEFAULT_SCHEMA, MAX_PROJECT_ALIAS_LENGTH, SCOPED_SETTING_KEYS } from "@alpacawork/contract";
+import { DEFAULT_SCHEMA, MAX_PROJECT_ALIAS_LENGTH, SCOPED_SETTING_KEYS, type ResolvedScopedSettings } from "@alpacawork/contract";
 import { useFieldCatalog, useTaskSchema } from "@/data/fields";
 import { policyChanged as isPolicyChanged, type PolicyNotSaved } from "@/data/policies";
 import { useWorkspaceInfo } from "@/data/queries";
+import { useScopedSettings } from "@/data/scoped-settings";
 import type { WorkspaceInfo } from "@/data/types";
 import { Textarea } from "@/components/ui/textarea";
+import { projectWithin } from "@/domain/tasks";
 import { ProjectArchiveSection } from "@/features/archive/ProjectArchiveSection";
 import { FolderInput } from "@/features/forms/FolderInput";
 import { ProjectColorField } from "@/features/forms/ProjectColorField";
@@ -29,6 +31,7 @@ import { SettingsSaveError } from "./SettingsSaveError";
 import { SchemaFields } from "./SchemaFields";
 import { TabsContent } from "@/components/ui/tabs";
 import type { ProjectDialogTarget, ProjectTab } from "@/state/dialog-store";
+import { ParentProjectSelect, TOP, parentGone } from "./ProjectOptions";
 import { InheritedPolicies, PolicyVersusAgentsMd } from "./PolicyContext";
 import { PolicyRow } from "./PolicyRow";
 import { PolicyEditor, useShowPolicyProblem } from "./PolicyEditor";
@@ -43,7 +46,7 @@ const APPROVAL = "automations.edit_approval";
 
 /**
  * A project's settings but its models, as one draft over three tabs. Basic, in the order it is read: name, summary,
- * colour, the project it is in (shown, not changed here), code location, its values, the fields its Tasks use, and
+ * colour, the project it is in, code location, its values, the fields its Tasks use, and
  * Archive project. Notifications and Behavior: what the project decides in place of the workspace's settings. The save
  * row stays below the scrolling content and names a value that keeps the draft from being saved, whichever tab holds it.
  */
@@ -57,19 +60,25 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
   const settingName = useScopedSettingName();
   const { checkKey, form, base, task, query, tasksSchema, scopedQuery, policiesQuery, pending, busy, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason, policyProblem, setPolicyProblem } = useProjectSave(project, { scoped: true, onSaved: () => void notify.success(t("project.saved")) });
   const { fields: views, query: catalog } = useFieldCatalog();
-  const above = useTaskSchema(project.parentId);
   const { isDirty, isSubmitting, submitCount, errors } = useFormState({ control: form.control });
   const dirty = isDirty, saving = isSubmitting || busy;
   const draftStatus = useDraftStatus();
   const discard = () => { form.reset(undefined, { keepErrors: form.blocked }); setReason(""); setPolicyProblem(null); };
   useSettingsDraft({ dirty, busy: isSubmitting || pending, tabs: PROJECT_DRAFT_TABS, discard });
   const draft = useWatch({ control: form.control }) as ProjectDraft;
+  const parents = projects.filter(({ id }) => !projectWithin(id, project.id, projects));
+  const chosen = draft.parent ?? project.parentId ?? TOP, gone = chosen !== (project.parentId ?? TOP) && parentGone(chosen, parents);
+  const parentError = gone ? t("translation:validation.parent_unavailable") : errors.parent?.message;
+  // What it inherits is shown as the parent chosen passes it on, before the move is saved; one gone passes on nothing.
+  const parentId = gone ? project.parentId : chosen === TOP ? null : chosen;
+  const moving = parentId !== project.parentId, placed = moving ? { ...project, parentId } : project;
+  const above = useTaskSchema(parentId), scopedAbove = useScopedSettings(parentId, moving);
   const steady = useSteadySend(writeDisabled, () => draft);
   const policyChanged = base !== null && isPolicyChanged(base.draft.policy, draft.policy ?? "");
   const approvalChanged = base !== null && draft.scoped !== undefined && draft.scoped[APPROVAL] !== base.draft.scoped[APPROVAL];
   const showReason = policyChanged || approvalChanged;
   // A save refused for a field of Basic shows that field, whichever tab the save was pressed on.
-  const basicRefused = !!(errors.title || errors.alias || errors.summary || errors.cwd);
+  const basicRefused = !!(errors.title || errors.alias || errors.summary || errors.parent || errors.cwd);
   useEffect(() => { if (submitCount && basicRefused) onTab("basic"); }, [submitCount]);
   useEffect(() => { if (policyProblem) onTab("basic"); }, [policyProblem]);
   useShowPolicyProblem("project-policy", policyProblem, tab === "basic");
@@ -78,8 +87,13 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
   useEffect(() => {
     if (ready && focus === "policy") document.getElementById("project-policy-heading")?.scrollIntoView?.({ block: "start" });
   }, [ready, focus]);
-  // The field a press on the save row's hint takes the eye to; Behavior does it once its fields are there.
-  const [toFix, setToFix] = useState<string | null>(null);
+  // The field a press on the save row's hint takes the eye to, once its tab is shown.
+  const [toFix, setToFix] = useState<{ tab: ProjectTab; id: string } | null>(null);
+  useEffect(() => {
+    if (toFix?.tab !== tab) return;
+    document.getElementById(toFix.id)?.focus();
+    setToFix(null);
+  }, [toFix, tab]);
   // The draft waits for all reads: any failing is said with a retry, never left as the skeleton.
   const failed = base === null ? [query, tasksSchema, scopedQuery, policiesQuery].filter((read) => read.isError) : [];
   // Models reads and saves on its own: what this draft waits for or failed to read is said on its own tabs.
@@ -88,39 +102,41 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
     retry={() => failed.forEach((read) => void read.refetch())} />;
   const fieldsHeading = { id: "project-fields", title: t("settings.tabs.fields"), note: t("project.fieldsNote"), help: <ContextHelp align="start" /> };
   if (base === null || !task) return tab !== "basic" ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={6} /></SettingPlaceholder>
-    : <div className="py-1">
+    : <div>
       <SettingPlaceholder className="mb-6"><RegionSkeleton shape="settingRows" rows={6} /></SettingPlaceholder>
       {[{ id: "project-policy-heading", title: t("project.policy"), note: t("project.policyNote") }, fieldsHeading].map(heading =>
         <SettingSection key={heading.id} {...heading} spaced><SettingPlaceholder><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder></SettingSection>)}
     </div>;
 
-  const parent = projects.find(({ id }) => id === project.parentId);
-  const fields = draft.fields ?? [];
   const scoped = draft.scoped ?? base.draft.scoped;
   const unreadable = unreadableLimits(scoped);
-  const scopedRows = { resolved: scopedQuery.data?.settings ?? {}, projects, draft: scoped, saved: base.draft.scoped,
+  const scopedRows = { resolved: resolvedUnder(scopedQuery.data?.settings ?? {}, moving ? scopedAbove.data?.settings : undefined), projects, draft: scoped, saved: base.draft.scoped,
     onChange: (next: typeof scoped) => form.setValue("scoped", next, { shouldDirty: true }) };
   // A project at the top inherits the app's default fields; one inside another, what that project uses.
-  const inheritedFields = project.parentId === null ? [...DEFAULT_SCHEMA] : above.data?.fields;
-  const inheritedFrom = project.parentId !== null && above.data?.from ? projects.find(({ id }) => id === above.data!.from)?.title ?? above.data.from : null;
+  const inheritedFields = parentId === null ? [...DEFAULT_SCHEMA] : above.data?.fields;
+  const inheritedFrom = parentId !== null && above.data?.from ? projects.find(({ id }) => id === above.data!.from)?.title ?? above.data.from : null;
+  const fields = (draft.ownFields ? draft.fields : inheritedFields ?? draft.fields) ?? [];
   const issues = errors.root?.server || unconfirmed;
   const partNames = { title: t("project.name"), alias: t("project.alias"), summary: t("project.summary"), color: t("project.color"),
-    cwd: t("project.cwd"), policy: t("project.policy"), fields: t("settings.tabs.fields"), ownFields: t("settings.tabs.fields") };
+    parent: t("project.parent"), cwd: t("project.cwd"), policy: t("project.policy"), fields: t("settings.tabs.fields"), ownFields: t("settings.tabs.fields") };
   const differs = (now: unknown, was: unknown) => JSON.stringify(now) !== JSON.stringify(was);
   const changed = [...(Object.keys(partNames) as (keyof typeof partNames)[]).filter(part => differs(draft[part], base.draft[part])).map(part => partNames[part]),
     ...SCOPED_SETTING_KEYS.filter(key => differs(scoped[key], base.draft.scoped[key])).map(settingName)];
   const status = draftStatus({ saving: isSubmitting, silent: !!issues || form.blocked && !dirty, changed });
-  const fix = unreadable[0] && <Button variant="ref" data-project-fix={unreadable[0]} className="text-start text-warn decoration-current [word-break:auto-phrase]"
-    onClick={() => { setToFix(scopedFieldId(unreadable[0]!)); onTab("behavior"); }}>
-    {t(tab === "behavior" ? "project.scoped.fixHere" : "project.scoped.fix", { tab: t("project.tabs.behavior"), name: settingName(unreadable[0]) })}
+  // The first value that keeps the draft from being saved.
+  const wrong: { tab: "basic" | "behavior"; id: string; name: string } | null = gone ? { tab: "basic", id: "project-parent", name: partNames.parent }
+    : unreadable[0] ? { tab: "behavior", id: scopedFieldId(unreadable[0]), name: settingName(unreadable[0]) } : null;
+  const fix = wrong && <Button variant="ref" data-project-fix={wrong.id} className="text-start text-warn decoration-current [word-break:auto-phrase]"
+    onClick={() => { setToFix(wrong); onTab(wrong.tab); }}>
+    {t(tab === wrong.tab ? "project.scoped.fixHere" : "project.scoped.fix", { tab: t(`project.tabs.${wrong.tab}`), name: wrong.name })}
   </Button>;
   return <FormProvider {...form}>
     {/* Basic stays mounted while another tab is shown, so its fields keep what was typed and a refusal finds them. */}
     <TabsContent value="basic" forceMount hidden={tab !== "basic"}>
-    <div className="py-1" data-project-settings>
+    <div data-project-settings>
       {/* The fields hold still while a save is under way: what it answers is the base the next save starts from. */}
       <fieldset disabled={saving} data-project-fields className="m-0 min-w-0 border-0 p-0">
-      <SettingList>
+      <SettingList className="mb-6">
         <ProjectNameRow />
         <ProjectAliasRow />
         <ProjectSummaryRow />
@@ -128,14 +144,15 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
           <ProjectColorField id="project-color" labelledBy="project-color-label" name={draft.title ?? project.title} value={draft.color}
             onChange={(color) => form.setValue("color", color, { shouldDirty: true })} />
         </SettingRow>
-        <SettingRow id="project-parent-shown" group label={t("project.parent")} hint={t("project.parentHint")} layout="field">
-          <span id="project-parent-shown" className="block text-muted [overflow-wrap:anywhere] [word-break:auto-phrase] @min-[32rem]/setting-list:text-end">
-            {parent ? t("project.named", { title: parent.title, id: parent.id }) : t("forms:moveForm.top")}</span>
+        <SettingRow id="project-parent" label={t("project.parent")} hint={t("project.parentHint")} layout="field"
+          error={parentError}>
+          <ParentProjectSelect id="project-parent" className="w-full read-only:text-ink" aria-describedby={parentError ? "project-parent-error" : "project-parent-hint"}
+            aria-invalid={!!parentError} projects={parents} value={chosen}
+            onChange={({ target }) => { form.clearErrors("parent"); form.setValue("parent", target.value, { shouldDirty: true }); }} />
         </SettingRow>
-        <ProjectLocationRow project={project} projects={projects} />
+        <ProjectLocationRow project={placed} projects={projects} />
       </SettingList>
-      <div className="mt-6" />
-      <ProjectPolicySection row={{ opened: focus === "policy" }} project={project} projects={projects} problem={policyProblem} onProblemSettled={() => setPolicyProblem(null)} />
+      <ProjectPolicySection row={{ opened: focus === "policy" }} project={placed} projects={projects} problem={policyProblem} onProblemSettled={() => setPolicyProblem(null)} />
       {views ? <SchemaFields heading={fieldsHeading} fields={fields} own={draft.ownFields ?? false} saved={base.draft.ownFields ? base.draft.fields : null} views={views} inheritedFrom={inheritedFrom}
         inherited={inheritedFields}
         onChange={(next, own) => { form.setValue("fields", next, { shouldDirty: true }); form.setValue("ownFields", own, { shouldDirty: true }); }} />
@@ -152,18 +169,27 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
       <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0"><ProjectNotificationRows {...scopedRows} /></fieldset>
     </TabsContent>}
     {tab === "behavior" && <TabsContent value="behavior" forceMount>
-      <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0"><ProjectBehaviorRows {...scopedRows} toFix={toFix} onFixShown={() => setToFix(null)} /></fieldset>
+      <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0"><ProjectBehaviorRows {...scopedRows} /></fieldset>
     </TabsContent>}
     {actions && createPortal(<div data-project-save>
       {showReason && <ChangeReasonField id="project-reason" className="mb-2" value={reason} onChange={setReason} disabled={saving} />}
       <SettingsActions status={fix || status}
         issues={issues && <SettingsSaveError checkKey={checkKey} form={form} reread={reread} unconfirmed={unconfirmed} unproven={unproven} disabled={isSubmitting || pending} />}>
         <Button variant="outline" disabled={!dirty || saving} onClick={discard}>{t("settings.discard")}</Button>
-        <SubmitButton form={form} disabled={!dirty || steady.disabled || saving || blocked || unreadable.length > 0}
+        <SubmitButton form={form} disabled={!dirty || steady.disabled || saving || blocked || !!wrong}
           label={t("settings.server.save")} onClick={steady.press(() => void form.save())} />
       </SettingsActions>
     </div>, actions)}
   </FormProvider>;
+}
+
+/** A project's settings with what each inherits taken from `above`, the settings of a parent it is not saved in yet. */
+function resolvedUnder(settings: Partial<ResolvedScopedSettings>, above: Partial<ResolvedScopedSettings> | undefined): Partial<ResolvedScopedSettings> {
+  if (!above) return settings;
+  return Object.fromEntries(SCOPED_SETTING_KEYS.flatMap(key => {
+    const own = settings[key], from = above[key];
+    return own ? [[key, from ? { ...own, inherited: { value: from.effective, source: from.source } } : own]] : [];
+  }));
 }
 
 /**
@@ -204,7 +230,7 @@ function ProjectSummaryRow() {
 }
 
 /** Where its agents start on this PC; empty, where the nearest project above names, else the workspace. */
-export function ProjectLocationRow({ project, projects, rootHint, preview, stacked = false }: { project: Project; projects: WorkspaceInfo["projects"]; preview?: string; stacked?: boolean;
+export function ProjectLocationRow({ project, projects, rootHint, preview }: { project: Project; projects: WorkspaceInfo["projects"]; preview?: string;
   /** Where it is read before the person has chosen a folder (setup), a hint for the folder it falls back to. */
   rootHint?: (path: string) => string }) {
   const { t } = useTranslation("panels");
@@ -212,12 +238,10 @@ export function ProjectLocationRow({ project, projects, rootHint, preview, stack
   const { control, setValue, formState: { errors } } = useFormContext<ProjectDraft>();
   const cwd = useWatch({ control, name: "cwd" });
   const inherited = inheritedLocation(projects, project);
-  // The label stays by the field while the folder list below it is open.
-  return <SettingRow id="project-location" label={t("project.cwd")} layout={stacked ? "stack" : "field"} className="items-start"
+  // A path can run long, and the folder list opens under the box: it has the row's whole width, as the summary has.
+  return <SettingRow id="project-location" label={t("project.cwd")} layout="stack"
     hint={inherited ? t("project.locationInherits", { path: inherited }) : (rootHint?.(root) ?? t("project.locationRoot"))} error={errors.cwd?.message}>
-    <div className="min-w-0">
-      <FolderInput id="project-location" value={preview ?? cwd} onChange={(value) => setValue("cwd", value, { shouldDirty: true })} />
-    </div>
+    <FolderInput id="project-location" value={preview ?? cwd} onChange={(value) => setValue("cwd", value, { shouldDirty: true })} />
   </SettingRow>;
 }
 

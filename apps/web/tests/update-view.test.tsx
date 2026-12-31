@@ -30,7 +30,7 @@ const start = (extra: object = {}): Confirmation => ({ at: { root: "/fixture", b
 const open = (confirmation: Confirmation) => act(() => useUpdateLocal.setState({ confirm: confirmation }));
 afterEach(cleanup);
 function Gear() { return <span data-gear>{useGearLabel()}</span>; }
-const Places = () => <><UpdateMark /><UpdateCard showCheck /><UpdateConfirmDialog /><VersionLine /></>;
+const Places = () => <><UpdateMark /><UpdateCard inSettings /><UpdateConfirmDialog /><VersionLine /></>;
 
 test("nothing to start: no mark, the card says this is the latest with nothing to press; the version stays at the foot", () => {
   state.status = { kind: "unmanaged" };

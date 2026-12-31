@@ -132,6 +132,14 @@ test('taking what was tried to a project of their own asks for it, or first make
   expect(taken('Mine')).toBe(0);
 });
 
+test('the last words of a walkthrough stand beside its own row, whichever page was read meanwhile', () => {
+  render(<TestWorkspace data={sample()}><Open /></TestWorkspace>);
+  act(() => { openCourse('automation'); showApp(); stageOf('snippet').set({ stage: 'started', at: 1, seen: [], cursor: 'snippet-end', read: true }); });
+  expect([...document.querySelectorAll<HTMLElement>('[data-course-place]')].map(each => each.dataset.courseItem)).toEqual(['snippet']);
+  act(() => stageOf('snippet').set({ stage: 'done', read: true }));
+  expect(at('[data-course-place]')!.dataset.courseItem).toBe('automation');
+});
+
 test('closing puts the walkthrough being tried aside, and taking it back goes on with it', () => {
   render(<TestWorkspace data={sample()}><Open /></TestWorkspace>);
   act(() => openCourse('policy'));
@@ -237,4 +245,25 @@ test('before it has loaded, the column it will stand in is already as wide', () 
   expect(at('[data-course-contents]')!.className).toContain('w-(--layout-course-w)');
   act(() => { showApp(); foldCourse(true); });
   expect([at('[data-course-contents]'), at('[data-course-strip]')!.className]).toEqual([null, expect.stringContaining('w-(--layout-strip-w)')]);
+});
+
+test('every page after the first request has a picture, and what it sets a place that opens from there or is asked in the input', () => {
+  const openDialog = vi.fn();
+  useDialogStore.setState({ open: openDialog });
+  render(<TestWorkspace data={sample()}><Open /></TestWorkspace>);
+  act(() => openCourse('computer'));
+  expect([at('[data-lesson-picture]'), at('[data-lesson-setting]')]).toEqual([null, null]);
+  for (const guide of GUIDES.filter(each => each.offer && each.id !== 'computer')) {
+    act(() => openCourse(guide.id));
+    expect(at('[data-course-page] [data-lesson-picture]')!.dataset.lessonPicture).toBe(guide.id);
+    // What the analysis page is about is read, not set.
+    expect(!!at('[data-course-page] [data-setting-open]')).toBe(guide.id !== 'analysis');
+  }
+  act(() => openCourse('policy'));
+  press('[data-setting-open]');
+  expect(openDialog).toHaveBeenCalledWith('settings', { tab: 'policy' });
+  expect(at('[data-course-page]')).toBeNull();
+  act(() => openCourse('policy'));
+  press('[data-lesson-setting] [data-warm-example]');
+  expect(at('[data-course-page]')).toBeNull();
 });

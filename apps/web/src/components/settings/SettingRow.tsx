@@ -61,6 +61,6 @@ export function SettingRow({ id, label, help, hint, origin, status, error, class
     </div>
     {body ? <div className={body}>{children}</div> : children}
     {/* On a line of its own under both, so the control being typed in stays where it is when an error comes or goes. */}
-    {error && <FieldError className="col-span-full mt-type-close basis-full">{error}</FieldError>}
+    {error && <FieldError id={`${id}-error`} className="col-span-full mt-type-close basis-full">{error}</FieldError>}
   </div>;
 }

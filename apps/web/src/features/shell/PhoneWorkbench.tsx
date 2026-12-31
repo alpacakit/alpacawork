@@ -29,7 +29,7 @@ import { ListHeader } from "@/features/inbox/ListHeader";
 import { useListWidthTier, type ListWidthTier } from "@/features/inbox/HomeTaskList";
 import { ListPane } from "@/features/inbox/ListPane";
 import { ReadingFootContext } from "@/features/reader/reader-header-away";
-import { useSettingsFaceKind } from "@/features/panels/settings-face";
+import { useDialogStore } from "@/state/dialog-store";
 import { usePhoneChromeAway } from "./phone-chrome-away";
 import { usePhoneTouchPress } from "./phone-touch-press";
 import { useBar } from "@/state/bar";
@@ -47,7 +47,7 @@ export function PhoneWorkbench({ ready, regionReady, progress, settings, dialogs
   const height = useBar(state => state.height);
   const reader = useReaderOpen();
   const whole = useViewStore(state => state.reader.whole);
-  const settingsOpen = useSettingsFaceKind() !== null;
+  const settingsOpen = useDialogStore(state => state.settingsShown);
   // Keep the list reachable unless a whole sheet actually covers it.
   const covered = useSheetCover(state => state.whole);
   const pageRef = useRef<HTMLDivElement>(null);
@@ -86,7 +86,8 @@ export function PhoneWorkbench({ ready, regionReady, progress, settings, dialogs
         {reader && <PhoneSheetSkeleton whole={!!whole} />}
       </> : null}
     </main>
-    <div ref={settings} className="contents" />
+    {/* Left behind another tab in a wide window, the settings are kept without being seen. */}
+    <div ref={settings} className={settingsOpen ? "contents" : "hidden"} />
     {dialogs}
     {ready ? <CoordinatorCard foldedAccessory={!settingsOpen && <ReopenPhoneTabs />} /> : waited && <PhoneCoordinatorSkeleton />}
     {guide}

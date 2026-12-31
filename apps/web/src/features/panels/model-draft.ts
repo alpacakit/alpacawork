@@ -89,8 +89,11 @@ export function modelTable(rows: ListingView[], drafts: Map<string, Draft>, scop
   /** An order as the screen shows it: its rows read as a launch reads them. */
   const shown = (order: OrderDraft): OrderDraft => ({ ...order, rows: withGiven(order.rows, agents, order.key.coordinator) });
   for (const [key, row] of table) if ('order' in row) table.set(key, shown(row));
-  const orders = [...table.values()].filter((row): row is OrderDraft =>
-    'order' in row && scopes.includes(row.key.project) && !row.order.cleared && (!!row.base?.active || drafts.has(modelRuleId(row.key))));
+  const ordersById = new Map([...table].filter((entry): entry is [string, OrderDraft] => {
+    const [id, row] = entry;
+    return 'order' in row && scopes.includes(row.key.project) && !row.order.cleared && (!!row.base?.active || drafts.has(id));
+  }));
+  const orders = [...ordersById.values()];
   const works = [...table.values()].filter((row): row is RowDraft =>
     'definition' in row && scopes.includes(row.key.project));
   const definition = (work: string) => works.find(row => row.key.work === work);
@@ -106,7 +109,7 @@ export function modelTable(rows: ListingView[], drafts: Map<string, Draft>, scop
     const row = table.get(modelRuleId(key));
     return row && 'order' in row ? row : draftOf(key);
   };
-  const defaultKey = modelOrderKey(null);
+  const defaultKey = modelOrderKey(null), defaultId = modelRuleId(defaultKey);
   const enabledRows = pinRows(syncAiStacks({ aiStack: [], coordinatorAiStack: [] }, agents).aiStack);
   const stages = (key: ModelOrderKey) => {
     const parent = key.work ? definition(key.work)?.definition.parent : null;
@@ -114,13 +117,14 @@ export function modelTable(rows: ListingView[], drafts: Map<string, Draft>, scop
     return key.coordinator ? [key, ...workStages] : workStages;
   };
   const find = (stage: ModelOrderKey, skip?: ModelOrderKey) => {
+    const skipId = skip && modelRuleId(skip);
     for (const project of stage.coordinator ? [null] : scopes) {
-      const match = { ...stage, project };
-      if (skip && modelRuleId(match) === modelRuleId(skip)) continue;
-      const found = orders.find(row => modelRuleId(row.key) === modelRuleId(match));
+      const match = { ...stage, project }, id = modelRuleId(match);
+      if (id === skipId) continue;
+      const found = ordersById.get(id);
       if (found) return rootOrder(match) && !match.coordinator && !found.fixed && !found.rows.length
         ? { ...found, rows: enabledRows } : found;
-      if (modelRuleId(match) === modelRuleId(defaultKey)) return { ...draftOf(defaultKey), rows: enabledRows };
+      if (id === defaultId) return { ...draftOf(defaultKey), rows: enabledRows };
     }
   };
   /** An order as `reader` takes it: the coordinator shares the Default order, apart from its effort. */

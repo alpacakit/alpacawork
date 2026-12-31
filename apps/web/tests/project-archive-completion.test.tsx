@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
 import { DEFAULT_SCHEMA } from '@alpacawork/contract';
 import { ProjectDialog } from './settings-fixture';
@@ -60,7 +60,7 @@ async function openAgain(id: string = first.id) {
 const newDraft = 'Keep the later opening’s unsaved words';
 function typeDraft() { fireEvent.change(field(), { target: { value: newDraft } }); }
 function keptDraft() {
-  expect(useDialogStore.getState().dialog?.kind).toBe('project');
+  expect(useDialogStore.getState().settings?.kind).toBe('project');
   expect(field()?.value).toBe(newDraft);
 }
 
@@ -70,10 +70,10 @@ test('SSE removes the archive section before notification Check; only confirmati
   const saved = structuredClone(useWriteIntentStore.getState().entries[key]);
   await f.removeFirst();
   expect(document.querySelector('[data-project-archive]')).toBeNull();
-  expect(useDialogStore.getState().dialog?.kind).toBe('project');
+  expect(useDialogStore.getState().settings?.kind).toBe('project');
   f.fetcher.mockResolvedValue(written({ ...first, lifecycle: 'archived' }));
   fireEvent.click(await screen.findByRole('button', { name: 'Check' }));
-  await waitFor(() => expect(useDialogStore.getState().dialog).toBeNull());
+  await waitFor(() => expect(useDialogStore.getState().settings).toBeNull());
   expect(useWriteIntentStore.getState().entries[key]).toMatchObject({ status: 'confirmed', operationId: saved!.operationId, payload: saved!.payload });
 });
 
@@ -83,7 +83,7 @@ test('archived from Settings\' Projects, the dialog goes back to that list', asy
   act(() => useDialogStore.getState().open('settings', { tab: 'projects' }));
   await fixture();
   await act(async () => { await admit(); });
-  await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: 'settings', tab: 'projects' }));
+  await waitFor(() => expect(useDialogStore.getState().settings).toMatchObject({ kind: 'settings', tab: 'projects' }));
   unmount();
   history.replaceState(null, '', '/');
 });
@@ -95,7 +95,7 @@ test('archive ends only the editing draft and preserves the stored create-projec
   act(() => { expect(commitDrafts({ [createKey]: draft })).toBe(true); });
   const storage = sessionStorage.getItem('alpacawork-input-drafts-v11');
   await act(async () => { await admit(); });
-  expect(useDialogStore.getState().dialog).toBeNull();
+  expect(useDialogStore.getState().settings).toBeNull();
   expect(useDraftStore.getState().entries[createKey]).toEqual(draft);
   expect(sessionStorage.getItem('alpacawork-input-drafts-v11')).toBe(storage);
 });
@@ -109,7 +109,7 @@ test('two archive presses before rerender send once and the confirmed operation 
   act(() => { fireEvent.click(submit); fireEvent.click(submit); });
   await waitFor(() => expect(f.fetcher.mock.calls.filter(([url]) => String(url).includes('/api/commands/task/archive'))).toHaveLength(1));
   await act(async () => { slow.answer(written({ ...first, lifecycle: 'archived' })); });
-  await waitFor(() => expect(useDialogStore.getState().dialog).toBeNull());
+  await waitFor(() => expect(useDialogStore.getState().settings).toBeNull());
 });
 
 test.each(['unknown', 'refused'] as const)('a %s answer never ends the dialog', async failure => {
@@ -119,7 +119,7 @@ test.each(['unknown', 'refused'] as const)('a %s answer never ends the dialog', 
   if (failure === 'unknown') await act(async () => {
     await checkWriteIntent(key, async () => { throw new ApiError('Still unknown', 'fixture', 'check'); })?.catch(() => {});
   });
-  expect(useDialogStore.getState().dialog?.kind).toBe('project');
+  expect(useDialogStore.getState().settings?.kind).toBe('project');
   expect(field()?.value).toBe(first.values?.project_summary);
 });
 
@@ -131,7 +131,7 @@ test('Escape then a different modal survives a late success', async () => {
   fireEvent.click(document.querySelector('[data-archive-submit]')!);
   await waitFor(() => expect(useWriteIntentStore.getState().entries[key]?.status).toBe('pending'));
   fireEvent.keyDown(document, { key: 'Escape' });
-  act(() => { useDialogStore.getState().close(); useDialogStore.getState().open('diagnostics'); });
+  act(() => { useDialogStore.getState().closeSettings(); useDialogStore.getState().open('diagnostics'); });
   await act(async () => { slow.answer(written({ ...first, lifecycle: 'archived' })); });
   await waitFor(() => expect(useWriteIntentStore.getState().entries[key]?.status).toBe('confirmed'));
   expect(useDialogStore.getState().dialog?.kind).toBe('diagnostics');
@@ -146,7 +146,7 @@ test.each(['late normal', 'Check started after B opens'] as const)('same-project
   if (kind !== 'Check started after B opens') act(() => {
     pending = admit(() => new Promise<void>(resolve => { settle = resolve; }));
   });
-  act(() => useDialogStore.getState().close());
+  act(() => useDialogStore.getState().closeSettings());
   await openAgain();
   typeDraft();
   if (kind === 'Check started after B opens') {
@@ -160,18 +160,13 @@ test.each(['late normal', 'Check started after B opens'] as const)('same-project
   keptDraft();
 });
 
-test('same mount openProject replacement ends A’s draft and does not adopt its pending operation', async () => {
+test('asked for the project they are already on, the settings come forward with the draft as it stands', async () => {
   await fixture(first.id, true);
-  let settle!: () => void;
-  let pending!: Promise<unknown>;
-  act(() => { pending = admit(() => new Promise<void>(resolve => { settle = resolve; })); });
   typeDraft();
+  const before = useDialogStore.getState().settings;
   act(() => useDialogStore.getState().openProject(first.id));
-  const confirmation = await screen.findByRole('dialog', { name: 'Discard unsaved changes?' });
-  fireEvent.click(within(confirmation).getByRole('button', { name: 'Discard changes' }));
-  await waitFor(() => expect(field()?.value).toBe(first.values?.project_summary));
-  typeDraft();
-  await act(async () => { settle(); await pending; });
+  expect(screen.queryByRole('dialog', { name: 'Discard unsaved changes?' })).toBeNull();
+  expect(useDialogStore.getState().settings).toBe(before);
   keptDraft();
 });
 

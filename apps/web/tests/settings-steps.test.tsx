@@ -1,11 +1,11 @@
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, expect, test, vi, onTestFinished } from "vitest";
 import { SettingsBody, SettingsFrame } from "@/features/panels/SettingsFrame";
 import { useUrlBootstrap } from "@/state/bootstrap";
-import { guardDialogLeave, openSettings, openSettingsAddress, useDialogStore, type SettingsTab } from "@/state/dialog-store";
+import { guardSettingsLeave, openSettings, openSettingsAddress, useDialogStore, type SettingsTab } from "@/state/dialog-store";
 import { backInSettings, settingsBehind } from "@/state/history-step";
 import { useViewStore } from "@/state/view-store";
-import { dto, screenData, TestWorkspace, tree } from "./fixtures";
+import { dto, screenData, TestWorkspace, tree, narrowScreen } from "./fixtures";
 import { fakeNavigation, sessionHistory } from "./navigation-fake";
 
 const dialogs = useDialogStore.getState;
@@ -30,7 +30,8 @@ const shown = (settings: string | null) => waitFor(() => {
 });
 const browserBack = () => act(() => { history.back(); });
 
-test("Back goes one page back in the settings, a tab is no step, and closing leaves none of them behind", async () => {
+test("on a phone, Back goes one page back in the settings, a tab is no step, and closing leaves none of them behind", async () => {
+  onTestFinished(narrowScreen(true).restore);
   stand();
   act(() => openSettings("general"));
   await shown("general");
@@ -47,7 +48,7 @@ test("Back goes one page back in the settings, a tab is no step, and closing lea
   act(() => openSettings("projects"));
   act(() => dialogs().openProject("P100"));
   await shown("P100");
-  act(() => dialogs().close());
+  act(() => dialogs().closeSettings());
   await shown(null);
   act(() => openSettings("host"));
   await shown("host");
@@ -75,7 +76,7 @@ test("Back asks before it leaves unsaved changes: kept, the page and its address
   act(() => dialogs().openProject("P100"));
   await shown("P100");
   let discard: (() => void) | undefined;
-  const release = guardDialogLeave("project", leave => { discard = leave; });
+  const release = guardSettingsLeave("project", leave => { discard = leave; });
   browserBack();
   await waitFor(() => expect(discard).toBeDefined());
   await shown("P100");

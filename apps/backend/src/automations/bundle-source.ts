@@ -36,7 +36,7 @@ type FunctionNode = Extract<Statement, { type: 'FunctionDeclaration' }> |
 type AiUse = 'condition.agent.run' | 'run.agent.run' | 'coordinator.run' | 'tasks.request' | 'tasks.createAndRequest';
 export type RecordedAiCall = { use: AiUse; purpose: string | null };
 export type RecordedAiUses = { named: Record<string, RecordedAiCall[]>; default: RecordedAiCall[] };
-type Module = BundleSource & { script: Script; runtimeScript: Script; report: Report };
+export type Module = BundleSource & { script: Script; runtimeScript: Script; report: Report };
 type Binding = { kind: 'value'; expression: Expression | null; constant: boolean; anchor: Anchor }
   | { kind: 'function'; node: Extract<Statement, { type: 'FunctionDeclaration' }>; anchor: Anchor }
   | { kind: 'import'; source: string; name: string; anchor: Anchor };
@@ -45,7 +45,7 @@ type Names = { bindings: Map<string, Binding>; exports: Export[]; starExports: E
 
 const { entry, files: maxFiles, fileBytes, totalBytes } = AUTOMATION_BUNDLE_LIMITS;
 type Traverse = typeof BabelTraverse.default;
-const traverse: Traverse = (() => {
+export const traverse: Traverse = (() => {
   const candidate = BabelTraverse.default as unknown;
   return (typeof candidate === 'function' ? candidate : (candidate as { default: Traverse }).default) as Traverse;
 })();
@@ -82,7 +82,7 @@ function parseProgram(source: string, typed: boolean, report: Report): Script | 
   }
 }
 
-function parseScript(file: BundleSource, report: Report): Module | null {
+export function parseScript(file: BundleSource, report: Report): Module | null {
   const typed = /\.m?ts$/.test(file.path);
   const script = parseProgram(file.source, typed, report);
   if (!script) return null;
@@ -157,7 +157,7 @@ function validateImports(module: Module, paths: ReadonlySet<string>, parts: Set<
 
 const named = (node: { name: string } | { value: string }) => 'name' in node ? node.name : node.value;
 
-function moduleNames(module: Module): Names {
+export function moduleNames(module: Module): Names {
   const bindings = new Map<string, Binding>(), exports: Export[] = [], starExports: Export[] = [];
   for (const node of module.script.program.body) {
     if (node.type === 'ImportDeclaration' && node.importKind !== 'type') {
@@ -210,8 +210,8 @@ function moduleNames(module: Module): Names {
   return { bindings, exports, starExports };
 }
 
-type Location = { module: Module; binding: Binding };
-function findBinding(modules: ReadonlyMap<string, Module>, names: ReadonlyMap<string, Names>,
+type Location = { module: Module; binding: Binding; /** Its name in that module. */ local: string };
+export function findBinding(modules: ReadonlyMap<string, Module>, names: ReadonlyMap<string, Names>,
   module: Module, exported: Export, visited = new Set<string>()): Location | null {
   const { local } = exported;
   if (local === null) return null;
@@ -219,7 +219,7 @@ function findBinding(modules: ReadonlyMap<string, Module>, names: ReadonlyMap<st
   if (visited.has(key)) return null;
   visited.add(key);
   const localBinding = exported.source === undefined ? names.get(module.path)?.bindings.get(local) : undefined;
-  if (localBinding && localBinding.kind !== 'import') return { module, binding: localBinding };
+  if (localBinding && localBinding.kind !== 'import') return { module, binding: localBinding, local };
   const target = exported.source ?? (localBinding?.kind === 'import' ? localBinding.source : null);
   const targetName = localBinding?.kind === 'import' ? localBinding.name : local;
   const path = target === null ? null : relativeImport(target, module.path);
@@ -320,7 +320,7 @@ function readDoc(module: Module, anchor: Anchor, name: string): BundleDoc | null
   return doc;
 }
 
-function literalString(node: t.Node | null | undefined): string | null {
+export function literalString(node: t.Node | null | undefined): string | null {
   if (t.isStringLiteral(node)) return node.value;
   if (t.isTemplateLiteral(node) && node.expressions.length === 0) {
     const cooked = node.quasis[0]?.value.cooked;
@@ -345,7 +345,7 @@ function literalValue(node: t.Node | null | undefined): LiteralValue | null {
   }
   return null;
 }
-function propertyName(node: t.ObjectProperty): string | undefined {
+export function propertyName(node: t.ObjectProperty): string | undefined {
   if (node.computed) return undefined;
   if (t.isIdentifier(node.key)) return node.key.name;
   if (t.isStringLiteral(node.key)) return node.key.value;
@@ -356,7 +356,7 @@ function memberPropertyName(node: t.MemberExpression | t.OptionalMemberExpressio
   return t.isIdentifier(node.property) ? node.property.name : undefined;
 }
 type AiOperation = 'agent.run' | 'coordinator.run' | 'tasks.request' | 'tasks.createAndRequest';
-const aiOperations = new Set<string>(['agent.run', 'coordinator.run', 'tasks.request', 'tasks.createAndRequest']);
+export const aiOperations: ReadonlySet<string> = new Set(['agent.run', 'coordinator.run', 'tasks.request', 'tasks.createAndRequest']);
 
 function operationCall(reference: NodePath): { operation: AiOperation; call: t.CallExpression; scope: Scope } | null {
   const groupPath = reference.parentPath;

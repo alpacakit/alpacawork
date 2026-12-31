@@ -67,9 +67,8 @@ export function ChangeActions({ shown, onRequestRestore, onOpenView, inTask, tas
   const notes: ReactNode[] = [
     gone,
     whole ? <span data-change-day-hint>{t("detail.dayHint")}</span> : undo && undo !== "ready" && !(detail.gone && SAID_BY_GONE[detail.gone].includes(undo)) && <span data-change-undo-blocked={undo}>{undoBlocked(t, undo)}</span>,
-    // Work in Git is not put back here, so only the way back to its time is offered, without a word where there is none.
-    !whole && !git && !shownAutomation && (later === 0 ? <span data-change-point-blocked="none">{t("restore.pointNone")}</span>
-      : later !== undefined && inTask && <span data-change-point-blocked="task" className="flex flex-wrap items-center gap-2">{t("restore.pointInTask", { only: t("ui:inbox.scope.task") })}{taskChoice}</span>),
+    // Work in Git is not put back here, so only the way back to its time is offered.
+    !whole && !git && !shownAutomation && !!later && inTask && <span data-change-point-blocked="task" className="flex flex-wrap items-center gap-2">{t("restore.pointInTask", { only: t("ui:inbox.scope.task") })}{taskChoice}</span>,
   ].filter(Boolean);
   if (buttons.length === 0 && notes.length === 0) return null;
   return <div data-change-actions className="flex flex-col gap-2">

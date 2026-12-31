@@ -975,7 +975,7 @@ test("until a report comes, the newest thing you or the Coordinator wrote stands
 test("the failed run's row opens close for that run only", () => {
   const data = screenData(tree({ runs: [run("R1", { state: "needs_review", reason: "manager_lost", endedAt: at })],
     history: { T1: historyFixture([{ id: "R1", kind: "error", title: "manager_lost" }]) } }));
-  useDialogStore.setState({ dialog: null });
+  useDialogStore.setState(useDialogStore.getInitialState());
   render(<TestWorkspace data={data}><ReportFeed task={data.tasks[0]!} people={data.people} onFollow={() => {}} /></TestWorkspace>);
   const row = document.querySelector('[data-report-key="run:R1:finished"]')! as HTMLElement;
   fireEvent.click(within(row).getByRole("button", { name: /Close|Close/ }));
@@ -998,7 +998,7 @@ test("the working row heads the report column with the responsible person's time
     run("R2", { placementId: "P2", state: "running", endedAt: null, agent: "opencode", modelId: "gpt-6.1-sol", effort: "high", activity: note("member words") }),
     run("R3", { placementId: "P3", state: "running", endedAt: null })] }));
   useViewStore.getState().openTask("T1", { reader: true });
-  useDialogStore.setState({ dialog: null });
+  useDialogStore.setState(useDialogStore.getInitialState());
   render(<TestWorkspace data={data}><Reader mode="embedded" /></TestWorkspace>);
   await waitFor(() => expect(document.querySelector("[data-working-row]")).not.toBeNull());
   const row = document.querySelector<HTMLElement>("[data-working-row]")!;
@@ -1449,8 +1449,8 @@ test("only a project's Context leads to settings, its own", async () => {
   unmount();
   render(<TestWorkspace data={data}><TaskAbout task={{ ...task, kind: "project" }} onFollow={() => {}} /></TestWorkspace>);
   fireEvent.click(screen.getByRole("button", { name: "Open project settings" }));
-  expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: task.id });
-  useDialogStore.setState({ dialog: null });
+  expect(useDialogStore.getState().settings).toMatchObject({ kind: "project", project: task.id });
+  useDialogStore.setState(useDialogStore.getInitialState());
 });
 
 test("the column draws only History's records: the user's turn on the task or on a child below adds no row of its own", () => {

@@ -1,6 +1,6 @@
 import { captureReadBoundary, sameReadSession } from '@/data/read-model';
 import { queryClient } from '@/data/query-client';
-import { useDialogStore } from '@/state/dialog-store';
+import { somethingOpened, useDialogStore } from '@/state/dialog-store';
 import { useViewStore } from '@/state/view-store';
 import { admissionError, type Submission } from '@/data/write-intent';
 import { notify } from '@/lib/notify';
@@ -9,7 +9,7 @@ const currentView = () => { const { selected, project } = useViewStore.getState(
 /** Calls `moved` once the person opens a dialog, or another task or project, after this moment. */
 function watchPersonMoved(moved: () => void) {
   const { selected, project } = currentView();
-  const offDialog = useDialogStore.subscribe(state => { if (state.dialog !== null) moved(); });
+  const offDialog = useDialogStore.subscribe(state => { if (somethingOpened(state)) moved(); });
   const offView = useViewStore.subscribe(state => { if (state.selected !== selected || state.project !== project) moved(); });
   return () => { offDialog(); offView(); };
 }
@@ -33,7 +33,7 @@ export function acceptFormWrite<T>(submission: Submission<T>, accepted: () => vo
   if (submission.kind === 'rejected') throw admissionError(submission.reason);
   const boundary = captureReadBoundary(queryClient), view = currentView();
   accepted();
-  let mayChangeView = useDialogStore.getState().dialog === null && currentView().selected === view.selected && currentView().project === view.project;
+  let mayChangeView = !somethingOpened() && currentView().selected === view.selected && currentView().project === view.project;
   const offPerson = watchPersonMoved(() => { mayChangeView = false; });
   void submission.result.then(result => {
     if (sameReadSession(queryClient, boundary)) confirmed?.(result, mayChangeView);

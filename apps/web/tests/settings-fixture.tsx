@@ -8,7 +8,7 @@ export function SettingsDialog() {
 }
 
 export function ProjectDialog() {
-  const kind = useDialogStore(state => settingsSurfaceKind(state.dialog));
+  const kind = useDialogStore(state => settingsSurfaceKind(state.settings));
   if (kind !== "project" && kind !== "create") return null;
   return <SettingsFrame kind={kind}><ProjectPage /></SettingsFrame>;
 }

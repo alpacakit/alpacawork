@@ -2,7 +2,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { Example } from "@/components/ui/example-list";
 import { useProjects, useWorkspaceWritable } from "@/data/queries";
-import { SETTINGS_TABS, settingsSurfaceKind, type OpenDialog, type SettingsTab } from "@/state/dialog-store";
+import { SETTINGS_TABS, settingsSurfaceKind, type SettingsOpening, type SettingsTab } from "@/state/dialog-store";
 
 type Guidance = { placeholder: string; examples: Example[] };
 
@@ -21,11 +21,12 @@ const TAB_EXAMPLE_KEYS = {
   general: ["settings.ask.general.parallel", "settings.ask.general.runMinutes", "settings.ask.general.theme"],
   ai: ["settings.ask.ai.add", "settings.ask.ai.signIn", "settings.ask.ai.models"],
   models: ["settings.ask.models.coordinator", "settings.ask.models.research", "settings.ask.models.fallback"],
-  skills: ["settings.ask.skills.recommend", "settings.ask.skills.browser", "settings.ask.skills.update"],
-  snippets: ["settings.ask.snippets.short", "settings.ask.snippets.review", "settings.ask.snippets.past"],
-  checks: ["settings.ask.checks.links", "settings.ask.checks.phone", "settings.ask.checks.history"],
-  policy: ["settings.ask.policy.publish", "settings.ask.policy.tidy", "settings.ask.policy.history"],
-  projects: ["settings.ask.projects.create", "settings.ask.projects.folder", "settings.ask.projects.rename"],
+  // Each skill has its own button on the page.
+  skills: [],
+  snippets: ["settings.ask.snippets.register", "settings.ask.snippets.sort", "settings.ask.snippets.unused"],
+  checks: ["settings.ask.checks.fixes", "settings.ask.checks.merge", "settings.ask.checks.script"],
+  policy: ["settings.ask.policy.project", "settings.ask.policy.history", "settings.ask.policy.tidy"],
+  projects: ["settings.ask.projects.model", "settings.ask.projects.notify", "settings.ask.projects.folder"],
   notifications: ["settings.ask.notifications.night", "settings.ask.notifications.load", "settings.ask.notifications.done"],
   apps: ["settings.ask.apps.connect", "settings.ask.apps.trouble"],
   host: ["settings.ask.host.slow", "settings.ask.host.lower", "settings.ask.host.running"],
@@ -38,16 +39,16 @@ const CREATE_EXAMPLE_KEYS = ["settings.ask.create.blog", "settings.ask.create.ch
 /** A request shown whole on its row, and the same words put into the draft. */
 const example = (name: string, words: string): Example => ({ name, label: words, words });
 
-/** The settings' tabs share one placeholder; each page lists requests of its own, short enough to read on its row. */
-export function settingsGuidance(t: TFunction<"panels">, dialog: OpenDialog | null,
+/** The settings' tabs share one placeholder; a page lists requests of its own, if any, short enough to read on its row. */
+export function settingsGuidance(t: TFunction<"panels">, opening: SettingsOpening | null,
   projects: readonly { id: string; title: string }[]): Guidance | null {
-  const face = settingsSurfaceKind(dialog);
+  const face = settingsSurfaceKind(opening);
   if (face === "create") return {
     placeholder: t("settings.ask.create.placeholder"),
     examples: CREATE_EXAMPLE_KEYS.map(key => example(key, t(key))),
   };
-  if (face === "project" && dialog?.kind === "project") {
-    const project = projects.find(each => each.id === dialog.project);
+  if (face === "project" && opening?.kind === "project") {
+    const project = projects.find(each => each.id === opening.project);
     if (!project) return null;
     const display = { project: shortProjectName(project.title) };
     return {
@@ -57,8 +58,8 @@ export function settingsGuidance(t: TFunction<"panels">, dialog: OpenDialog | nu
         words: t(key, { project: `${project.title} (${project.id})` }) })),
     };
   }
-  if (face !== "settings" || dialog?.kind !== "settings") return null;
-  const tab = dialog.tab ?? SETTINGS_TABS[0];
+  if (face !== "settings" || opening?.kind !== "settings") return null;
+  const tab = opening.tab ?? SETTINGS_TABS[0];
   return {
     placeholder: t("settings.ask.placeholder"),
     examples: TAB_EXAMPLE_KEYS[tab].map(key => example(key, t(key))),
@@ -69,8 +70,8 @@ export function settingsGuidance(t: TFunction<"panels">, dialog: OpenDialog | nu
  * The examples go into the draft, which is the device's own, so they stand wherever the draft can be written: a
  * connection being opened again takes nothing away, and nothing under them moves when it is back.
  */
-export function useSettingsGuidance(dialog: OpenDialog | null) {
+export function useSettingsGuidance(opening: SettingsOpening | null) {
   const { t } = useTranslation("panels");
   const writable = useWorkspaceWritable(), projects = useProjects();
-  return writable ? settingsGuidance(t, dialog, projects) : null;
+  return writable ? settingsGuidance(t, opening, projects) : null;
 }

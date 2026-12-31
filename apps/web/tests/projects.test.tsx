@@ -39,7 +39,7 @@ beforeAll(() => startI18n());
 beforeEach(() => {
   queryClient.clear();
   useConnection.setState({ offline: false });
-  useDialogStore.setState({ dialog: null });
+  useDialogStore.setState(useDialogStore.getInitialState());
   useViewStore.setState(useViewStore.getInitialState());
   history.replaceState(null, "", "/");
   vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify(
@@ -167,7 +167,7 @@ test("the header's name lists every project, a nested one indented under its own
   expect([...document.querySelectorAll("[data-project-settings]")].map((each) => each.getAttribute("aria-label")))
     .toEqual([i18n.t("chrome:projects.settings", { name: "Mobile rewrite" })]);
   fireEvent.click(document.querySelector("[data-project-settings]")!);
-  await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: "P200" }));
+  await waitFor(() => expect(useDialogStore.getState().settings).toMatchObject({ kind: "project", project: "P200" }));
 });
 
 test("a project whose parent project is archived (not listed) stands at the top, narrows to its own tree and opens as any other", async () => {
@@ -381,6 +381,32 @@ test("a new project is not put in the practice project by itself, even with that
   await waitFor(() => expect((document.getElementById("project-parent") as HTMLSelectElement | null)?.value).toBe("none"));
 });
 
+test("a new project's parent archived while the form is open is said at its field, and nothing is made until another is chosen", async () => {
+  const value = tree({ tasks: [project({ id: "P100", title: "Kept" }), project({ id: "P200", title: "Archived" })] });
+  const screenOf = (shown: typeof value) => <TestWorkspace data={screenData(shown)}><SettingsHost /></TestWorkspace>;
+  queryClient.setQueryData(indexKey, indexOf(value));
+  const view = render(screenOf(value));
+  act(() => useDialogStore.getState().openProject());
+  const parent = () => document.getElementById("project-parent") as HTMLSelectElement;
+  const create = () => screen.getByRole("button", { name: "Create" }) as HTMLButtonElement;
+  await waitFor(() => expect(parent()).not.toBeNull());
+  fireEvent.change(parent(), { target: { value: "P200" } });
+  expect(create().disabled).toBe(false);
+  const rest = tree({ tasks: [value.tasks[0]!] });
+  view.rerender(screenOf(rest));
+  act(() => { queryClient.setQueryData(indexKey, indexOf(rest)); });
+  await waitFor(() => expect(document.getElementById("project-parent-error")?.textContent).toMatch(/can no longer be chosen/));
+  expect([parent().value, create().disabled]).toEqual(["P200", true]);
+  // Closed and opened again, the choice is still said to be gone, not replaced.
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(parent()).toBeNull());
+  act(() => useDialogStore.getState().openProject());
+  await waitFor(() => expect(parent()?.value).toBe("P200"));
+  expect([document.getElementById("project-parent-error")?.textContent, create().disabled]).toEqual([expect.stringMatching(/can no longer be chosen/), true]);
+  fireEvent.change(parent(), { target: { value: "P100" } });
+  expect([document.getElementById("project-parent-error"), create().disabled]).toEqual([null, false]);
+});
+
 test("a new project is named and put in the project chosen (the one in view at first), made as a project Task, then shown", async () => {
   const made = project({ id: "P400", parentId: "P200", title: "Mobile tools" });
   const value = projectsTree();
@@ -410,7 +436,7 @@ test("a new project is named and put in the project chosen (the one in view at f
   const sent = vi.mocked(globalThis.fetch).mock.calls.filter(([input, init]) => String(input) === "/api/commands/task/new" && init?.method === "POST");
   expect(sent).toHaveLength(1);
   expect(JSON.parse(String(sent[0]![1]!.body))).toEqual({ kind: "project", color: newProjectColor(PROJECTS.map(project => project.settings!.color)), parent: "P200", title: "Mobile tools" });
-  expect(useDialogStore.getState().dialog).toBeNull();
+  expect(useDialogStore.getState().settings).toBeNull();
 });
 
 /** Makes a project whose write is answered before the feed lists it, up to the moment the list would list it. */
@@ -456,5 +482,5 @@ test('a loaded workspace with zero listed projects has a real name menu and Crea
   fireEvent.click(projectTrigger(i18n.t("chrome:projects.all")));
   expect(document.querySelector('[data-project-settings]')).toBeNull();
   fireEvent.click(document.querySelector('[data-project-new]')!);
-  await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({kind:'project'}));
+  await waitFor(() => expect(useDialogStore.getState().settings).toMatchObject({kind:'project'}));
 });

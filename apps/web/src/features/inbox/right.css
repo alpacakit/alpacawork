@@ -54,7 +54,7 @@
     margin: 0;
   }
   @media (hover: hover) {
-    [data-overview-stack]:not([data-dragging]) button[data-widget-heading]:hover {
+    [data-overview-stack]:not([data-dragging]) button[data-widget-heading]:not([data-active]):hover {
       background: var(--hover);
     }
   }
@@ -64,6 +64,9 @@
   }
   [data-overview-card] [data-widget-heading][data-active] {
     background: var(--tint);
+  }
+  [data-overview-stack]:not([data-dragging]) button[data-widget-heading][data-active]:active {
+    background: var(--tint-strong);
   }
   [data-inbox="columns"] [data-widget-body] > button {
     inset: 0 calc(-1 * --spacing(2));
@@ -354,11 +357,7 @@
 
   [data-inbox] [data-inbox-right-panel]:not([data-state="pinned"]) > [data-inbox-right-surface] {
     @apply surface-raised;
-    border-inline-start: 1px solid var(--lit-line);
-    border-start-end-radius: var(--radius-surface);
-    border-end-end-radius: var(--radius-surface);
     @apply shadow-float;
-    overflow: clip;
   }
 
   /* Leave the strip reachable while a pointer hover opens the Overview beside it. */
