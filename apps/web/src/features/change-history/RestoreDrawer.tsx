@@ -1,4 +1,5 @@
-import { modelRuleKeySchema, type HistoryEntry, type HistoryRestoreInput, type HistoryRestorePlan } from "@alpacawork/contract";
+import { modelRuleKeySchema, type ChangeHistoryKind, type HistoryEntry, type HistoryRestoreInput, type HistoryRestorePlan } from "@alpacawork/contract";
+import type { TFunction } from "i18next";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -346,6 +347,16 @@ function GitRefLink({ entry, children }: { entry: HistoryEntry; children: ReactN
     ? <a href={entry.target.id} target="_blank" rel="noreferrer" className="inline-link touch-target">{children}</a> : <span>{children}</span>;
 }
 
+/** What undoing the creation of a thing takes away; null for a kind a restore never removes. */
+function removalNote(t: TFunction<"changes">, kind: ChangeHistoryKind): string | null {
+  switch (kind) {
+    case "check": return t("restore.effect.removeCheck");
+    case "automation": return t("restore.effect.removeAutomation");
+    case "model-rule": return t("restore.effect.removeModelRule");
+    case "policy": case "automation-approval": case "skill": case "file": case "git": return null;
+  }
+}
+
 function RestoreItemRow({
   item,
   checked,
@@ -376,11 +387,7 @@ function RestoreItemRow({
 
   const effectDescription =
     effect === "remove"
-      ? item.entry.target.kind === "automation"
-        ? t("restore.effect.removeAutomation")
-        : item.entry.target.kind === "model-rule"
-          ? t("restore.effect.removeModelRule")
-          : t("restore.effect.removeCheck")
+      ? removalNote(t, item.entry.target.kind)
       : effect === "clear-policy"
         ? t("restore.effect.clearPolicy")
         : effect === "recreate"

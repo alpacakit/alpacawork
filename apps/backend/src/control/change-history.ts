@@ -464,20 +464,17 @@ function folderReader(db: DatabaseSync, seqs: readonly (SQLOutputValue | undefin
   };
 }
 
-/** What of a change's kind no restore here puts back, whatever stands now. */
+/** Why no restore here ever puts this change back, whatever stands now; null where one may. */
 function undoNever(db: DatabaseSync, root: string, row: Row, entry: HistoryEntry): HistoryUndoState | null {
-  const { kind, id } = entry.target;
-  switch (kind) {
-    case 'skill': case 'file': return 'files';
-    case 'automation-approval': return 'settings';
-    case 'check': return isFolder(id) ? 'folder' : null;
-    // How an automation's new versions are approved is a setting too, and which version runs is switched on the automation.
-    case 'automation': {
-      const [label, ...others] = new Set(entryChanges(db, root, row, entry).map(change => change.label));
-      return others.length > 0 ? null : label === 'editApproval' ? 'settings' : label === 'liveVersion' ? 'live-version' : null;
-    }
-    default: return null;
+  const { kind, id } = entry.target, restore = RESTORES[kind];
+  if (restore === 'files' || restore === 'settings') return restore;
+  if (kind === 'check') return isFolder(id) ? 'folder' : null;
+  // How an automation's new versions are approved is a setting too, and which version runs is switched on the automation.
+  if (kind === 'automation') {
+    const [label, ...others] = new Set(entryChanges(db, root, row, entry).map(change => change.label));
+    return others.length > 0 ? null : label === 'editApproval' ? 'settings' : label === 'liveVersion' ? 'live-version' : null;
   }
+  return null;
 }
 
 /** Whether a change can be undone by itself, or why not. */
@@ -491,14 +488,14 @@ function laterRestorable(db: DatabaseSync, root: string, entry: HistoryEntry): n
   const ready = computePlan(db, root, { seq: entry.seq, mode: 'point' }).items.filter(({ auto }) => auto.status === 'ready').length;
   if (ready > 0) return ready;
   return db.prepare(`SELECT 1 FROM change_history WHERE project IS ? AND (at,seq)>(?,?)
-    AND kind IN ('check','automation','policy','model-rule','automation-approval') LIMIT 1`).get(entry.project, entry.at, entry.seq) && 0;
+    AND kind IN (${SETTING_KINDS}) LIMIT 1`).get(entry.project, entry.at, entry.seq) && 0;
 }
 
 export function readChangeHistory(db: DatabaseSync, root: string, seq: number, canRead: CanReadHistory): HistoryDetail {
   const entry = readHistoryEntry(db, Number(seq), canRead), row = historyRow(db, entry.seq);
   const kind = entry.target.kind;
   // A change to files is undone in the files.
-  if (kind === 'skill' || kind === 'file') return { entry: withFiles(db, [entry], shownFiles(db), false)[0]!, changes: [], undo: 'files' };
+  if (FILE_KINDS.has(kind)) return { entry: withFiles(db, [entry], shownFiles(db), false)[0]!, changes: [], undo: 'files' };
   const later = laterRestorable(db, root, entry), restorable = later === undefined ? {} : { laterRestorable: later };
   if (kind === 'git') return { entry, changes: [], ...restorable };
   const standing = kind === 'check' && !isFolder(entry.target.id) ? checkStanding(db, entry.project, entry.target.id) : null;
@@ -528,26 +525,29 @@ export function readHistoryEntry(db: DatabaseSync, seq: number, canRead: CanRead
 
 /** What one entry changed, value by value. The caller has checked that its reader may read it. */
 function entryChanges(db: DatabaseSync, root: string, row: Row, entry: HistoryEntry): HistoryValue[] {
-  const kind = entry.target.kind;
-  if (kind === 'model-rule') return modelChanges(db, modelRuleKeySchema.parse(JSON.parse(entry.target.id)),
-    versionIdValue(row.before_model_version_id), versionIdValue(row.after_model_version_id));
-  if (kind === 'automation-approval') {
-    const before = readApprovalVersion(db, versionIdValue(row.before_approval_version_id));
-    const after = readApprovalVersion(db, versionIdValue(row.after_approval_version_id));
-    return before === after ? [] : [{ label: 'editApproval', before, after }];
+  const { kind, id } = entry.target;
+  switch (kind) {
+    case 'check': return checkChanges(db, [row]).get(row)!.changes;
+    case 'automation': {
+      const before = readAutomationStateVersion(db, versionIdValue(row.before_version_id));
+      const after = readAutomationStateVersion(db, versionIdValue(row.after_version_id));
+      const current = readBundleAutomation(db, id);
+      return automationChanges(db, root, current.uuid, automationVersionLabels(db, current.uuid), before, after, { live: true, code: true });
+    }
+    case 'automation-approval': {
+      const before = readApprovalVersion(db, versionIdValue(row.before_approval_version_id));
+      const after = readApprovalVersion(db, versionIdValue(row.after_approval_version_id));
+      return before === after ? [] : [{ label: 'editApproval', before, after }];
+    }
+    case 'policy': {
+      const before = policyTextOf(db, versionIdValue(row.before_policy_version_id));
+      const after = policyTextOf(db, versionIdValue(row.after_policy_version_id));
+      return before === after ? [] : [{ label: 'policy', before, after }];
+    }
+    case 'model-rule': return modelChanges(db, modelRuleKeySchema.parse(JSON.parse(id)),
+      versionIdValue(row.before_model_version_id), versionIdValue(row.after_model_version_id));
+    case 'skill': case 'file': case 'git': throw new Error(`A change of this kind has no values: ${entry.seq}`);
   }
-  if (kind === 'policy') {
-    const before = policyTextOf(db, versionIdValue(row.before_policy_version_id));
-    const after = policyTextOf(db, versionIdValue(row.after_policy_version_id));
-    return before === after ? [] : [{ label: 'policy', before, after }];
-  }
-  if (kind === 'automation') {
-    const before = readAutomationStateVersion(db, versionIdValue(row.before_version_id));
-    const after = readAutomationStateVersion(db, versionIdValue(row.after_version_id));
-    const current = readBundleAutomation(db, entry.target.id);
-    return automationChanges(db, root, current.uuid, automationVersionLabels(db, current.uuid), before, after, { live: true, code: true });
-  }
-  return checkChanges(db, [row]).get(row)!.changes;
 }
 
 /** What the entry `seq` changed, without planning how to restore it. The caller has checked that its reader may read it. */
@@ -596,117 +596,117 @@ function latestHistoryRow(db: DatabaseSync, kind: HistoryEntry['target']['kind']
 const scopeWritable = (db: DatabaseSync, project: string | null) => project === null ||
   db.prepare("SELECT 1 FROM tasks WHERE external_id=? AND kind='project' AND lifecycle='active'").get(project) !== undefined;
 
-function planCheck(catalog: ReturnType<typeof checkRestoreCatalog>, mode: 'undo' | 'point',
-  targetCheck: { scope: Scope; snapshot: CheckSnapshot }, entry: HistoryEntry, latestSeq: number): Planned | null {
+type RestoreTarget = { row: Row; version: Row; side: 'before' | 'after'; latestSeq: number };
+/** One thing to put back, with its entry and what is read once for all that are planned together. */
+type Planning = RestoreTarget & {
+  db: DatabaseSync; root: string; mode: 'undo' | 'point'; entry: HistoryEntry;
+  checks: ReturnType<typeof checkSnapshotsAt>; catalog: ReturnType<typeof checkRestoreCatalog>;
+};
+
+/** What stands in the way of the thing itself comes first; then, where one change is undone, a later change to the same thing. */
+const planStatus = ({ mode, entry, latestSeq }: Planning, inTheWay: PlanItem['status'] | null): PlanItem['status'] =>
+  inTheWay ?? (mode === 'undo' && latestSeq !== entry.seq ? 'changed-later' : 'ready');
+
+function planCheck(planning: Planning): Planned | null {
+  const { checks, catalog, entry, latestSeq } = planning, entryId = entry.target.id;
+  const targetCheck = checks.get(entryId);
+  if (!targetCheck) throw new Error(`Check history is missing its registration: ${entry.seq}`);
   const { scope, snapshot } = targetCheck;
-  const entryId = entry.target.id;
   const current = catalog.current(scope, entryId);
   const currentFields = current && registeredCheck(current, current.link && catalog.global(current.link.global), current.revision);
   const target = { id: entryId, scope, revision: 0, ...snapshot };
   const targetFields = registeredCheck(target, target.link && catalog.global(target.link.global), target.revision);
   const changes = checkFieldsChanges(currentFields ?? null, targetFields ?? null);
   const problem = catalog.problem(scope, entryId, snapshot);
-  let status: PlanItem['status'];
-  if (problem !== null) status = problem === 'project_missing' ? 'project-gone' : 'catalog-conflict';
-  else if (mode === 'undo' && latestSeq !== entry.seq) status = 'changed-later';
-  else status = 'ready';
   if (problem === null && changes.length === 0) return null;
-  const auto: PlanItem = {
-    entry, changes, status, expected: latestSeq,
-  };
+  const status = planStatus(planning, problem === null ? null : problem === 'project_missing' ? 'project-gone' : 'catalog-conflict');
   return {
-    auto,
+    auto: { entry, changes, status, expected: latestSeq },
     internal: { kind: 'check', entry: entryId, scope, snapshot },
   };
 }
 
-function planPolicy(db: DatabaseSync, mode: 'undo' | 'point', row: Row, targetValue: string | null,
-  entry: HistoryEntry, latestSeq: number): Planned | null {
-  const { project } = entry, current = readPolicy(db, project), writable = scopeWritable(db, project);
+function planPolicy(planning: Planning): Planned | null {
+  const { db, version, side, entry, latestSeq } = planning, { project } = entry;
+  const targetValue = policyTextOf(db, versionIdValue(version[`${side}_policy_version_id`]));
+  const current = readPolicy(db, project), writable = scopeWritable(db, project);
   const currentValue = current.text || null;
   const changes: HistoryValue[] = currentValue === targetValue ? [] : [{ label: 'policy', before: currentValue, after: targetValue }];
-  const affectedProjects = writable ? effectiveProjects(db, project) : [];
-  let status: PlanItem['status'];
-  if (!writable) status = 'project-gone';
-  else if (mode === 'undo' && latestSeq !== Number(row.seq)) status = 'changed-later';
-  else status = 'ready';
   if (writable && changes.length === 0) return null;
-  const auto: PlanItem = {
-    entry, changes, status, expected: latestSeq,
-    ...(affectedProjects.length ? { affectedProjects } : {}),
-  };
+  const affectedProjects = writable ? effectiveProjects(db, project) : [];
   return {
-    auto,
+    auto: {
+      entry, changes, status: planStatus(planning, writable ? null : 'project-gone'), expected: latestSeq,
+      ...(affectedProjects.length ? { affectedProjects } : {}),
+    },
     internal: { kind: 'policy', project, text: targetValue ?? '', expectedRevision: current.revision, affectedProjects },
   };
 }
 
-function planModelRule(db: DatabaseSync, mode: 'undo' | 'point', versionId: number | null, entry: HistoryEntry, latestSeq: number): Planned | null {
+function planModelRule(planning: Planning): Planned | null {
+  const { db, version, side, entry, latestSeq } = planning;
   const key = modelRuleKeySchema.parse(JSON.parse(entry.target.id));
-  const restoration = modelRuleRestoration(db, key, versionId);
+  const restoration = modelRuleRestoration(db, key, versionIdValue(version[`${side}_model_version_id`]));
   if (!restoration) return null;
-  const status = !scopeWritable(db, entry.project) ? 'project-gone' : mode === 'undo' && latestSeq !== entry.seq ? 'changed-later' : 'ready';
   return {
-    auto: { entry, changes: modelChanges(db, key, restoration.from, restoration.to), status, expected: latestSeq },
+    auto: {
+      entry, changes: modelChanges(db, key, restoration.from, restoration.to),
+      status: planStatus(planning, scopeWritable(db, entry.project) ? null : 'project-gone'), expected: latestSeq,
+    },
     internal: { kind: 'model-rule', edit: restoration.edit },
   };
 }
 
-function planAutomation(db: DatabaseSync, root: string, mode: 'undo' | 'point', row: Row, targetState: AutomationStateVersion | null,
-  entry: HistoryEntry, latestSeq: number): Planned | null {
-  const id = String(row.target_id), current = readBundleAutomation(db, id);
-  const versions = automationVersionLabels(db, current.uuid);
+function planAutomation(planning: Planning): Planned | null {
+  const { db, root, version, side, entry, latestSeq } = planning, { id } = entry.target;
+  const targetState = readAutomationStateVersion(db, versionIdValue(version[`${side}_version_id`]));
+  const current = readBundleAutomation(db, id), versions = automationVersionLabels(db, current.uuid);
   const changes = automationChanges(db, root, current.uuid, versions, current, targetState, { live: false, code: true });
   const live = versions(current.live);
-  let status: PlanItem['status'] = 'ready';
+  let inTheWay: PlanItem['status'] | null = null;
   const wantedDeleted = targetState === null || targetState.deleted;
   if (changes.length === 0) {
     const change = automationVersionChange('liveVersion', live, versions(wantedDeleted ? null : targetState.live));
     if (!change) return null;
     changes.push(change);
-    status = 'live-version';
+    inTheWay = 'live-version';
   }
-  if (wantedDeleted && current.live !== null) status = 'live-automation';
-  if (status === 'ready' && mode === 'undo' && latestSeq !== Number(row.seq)) status = 'changed-later';
+  if (wantedDeleted && current.live !== null) inTheWay = 'live-automation';
   const { name, latest } = targetState ?? current;
-  const target = { name, latest, deleted: wantedDeleted };
-  const auto: PlanItem = {
-    entry, changes, status, expected: latestSeq,
-    liveVersion: live ? String(live.number) : null,
-  };
   return {
-    auto,
-    internal: { kind: 'automation', automationId: id, target, liveDigest: current.live },
+    auto: {
+      entry, changes, status: planStatus(planning, inTheWay), expected: latestSeq,
+      liveVersion: live ? String(live.number) : null,
+    },
+    internal: { kind: 'automation', automationId: id, target: { name, latest, deleted: wantedDeleted }, liveDigest: current.live },
   };
 }
 
-type RestoreTarget = { row: Row; version: Row; side: 'before' | 'after'; latestSeq: number };
+/**
+ * How a change of each kind is put back, or where it is instead: a setting no restore writes, the files themselves, or
+ * Git, which a restore only lists. What a return to an earlier point takes in and counts is read from here too.
+ */
+const RESTORES: Record<ChangeHistoryKind, ((planning: Planning) => Planned | null) | 'settings' | 'files' | 'git'> = {
+  check: planCheck, automation: planAutomation, policy: planPolicy, 'model-rule': planModelRule,
+  'automation-approval': 'settings', skill: 'files', file: 'files', git: 'git',
+};
+/** The kinds whose way back passes a test, as an SQL list. */
+const kindsWhere = (test: (restore: typeof RESTORES[ChangeHistoryKind]) => boolean) =>
+  Object.entries(RESTORES).flatMap(([kind, restore]) => test(restore) ? [`'${kind}'`] : []).join(',');
+const RESTORED_KINDS = kindsWhere(restore => typeof restore === 'function');
+const SETTING_KINDS = kindsWhere(restore => typeof restore === 'function' || restore === 'settings');
 
 function planTargets(db: DatabaseSync, root: string, mode: 'undo' | 'point', targets: readonly RestoreTarget[]): Planned[] {
   const checks = checkSnapshotsAt(db, targets.flatMap(({ row, version, side }) => row.kind === 'check'
     ? [{ entry: String(row.target_id), anchor: Number(version.after_check_seq), through: versionIdValue(version[`${side}_check_seq`]) }]
     : []));
   const catalog = checkRestoreCatalog(db);
-  const items: Planned[] = [];
   const entries = mapEntries(db, targets.map(({ row }) => row));
-  for (const [index, { row, version, side, latestSeq }] of targets.entries()) {
-    const entry = entries[index]!;
-    let planned: Planned | null = null;
-    if (entry.target.kind === 'check') {
-      const check = checks.get(entry.target.id);
-      if (!check) throw new Error(`Check history is missing its registration: ${entry.seq}`);
-      planned = planCheck(catalog, mode, check, entry, latestSeq);
-    } else if (entry.target.kind === 'policy') {
-      planned = planPolicy(db, mode, row, policyTextOf(db, versionIdValue(version[`${side}_policy_version_id`])), entry, latestSeq);
-    } else if (entry.target.kind === 'automation') {
-      const state = readAutomationStateVersion(db, versionIdValue(version[`${side}_version_id`]));
-      planned = planAutomation(db, root, mode, row, state, entry, latestSeq);
-    } else if (entry.target.kind === 'model-rule') {
-      planned = planModelRule(db, mode, versionIdValue(version[`${side}_model_version_id`]), entry, latestSeq);
-    }
-    if (planned) items.push(planned);
-  }
-  return items;
+  return targets.flatMap((target, index) => {
+    const entry = entries[index]!, restore = RESTORES[entry.target.kind];
+    const planned = typeof restore === 'function' ? restore({ ...target, db, root, mode, entry, checks, catalog }) : null;
+    return planned ? [planned] : [];
+  });
 }
 
 function computePlan(db: DatabaseSync, root: string, request: { seq: number; mode: 'undo' | 'point' }): ComputedPlan {
@@ -731,7 +731,7 @@ function computePlan(db: DatabaseSync, root: string, request: { seq: number; mod
   // the restore against changes since confirmation, including backdated entries.
   const afterRows = db.prepare(`WITH affected AS (
       SELECT DISTINCT h.kind,h.target_id FROM change_history h
-      WHERE h.project IS :project AND (h.at,h.seq)>(:at,:seq) AND h.kind IN ('check','automation','policy','model-rule')
+      WHERE h.project IS :project AND (h.at,h.seq)>(:at,:seq) AND h.kind IN (${RESTORED_KINDS})
         AND (h.kind<>'check' OR substr(h.target_id,1,1)<>'/')
     )
     SELECT newest.*, (
@@ -832,18 +832,18 @@ export function applyChangeRestore(tx: ControlTx, root: string, input: HistoryRe
     if (!settings.ok) throw settings.error;
     restored.push(...new ModelRules(db, settings.config, atIso).putBack(rules, { actor: { kind: storedActor }, caller, reasonId }));
   }
-  for (const item of chosen) {
-    const internal = item.internal;
-    if (internal.kind === 'check') {
-      restored.push(checked.get(internal.entry)!);
-    } else if (internal.kind === 'policy') {
-      const { project, text, expectedRevision } = internal;
-      const seq = writePolicy(db, { project, text, expectedRevision, reasonId: () => reasonId, actor: { kind: storedActor }, at: atIso, restored: true });
-      if (seq === null) throw new Problem(PROBLEM_CODE.conflict, 'The policy did not change', undefined, { reason: { kind: 'restore_already_current' } });
-      restored.push(seq);
-    } else if (internal.kind === 'automation') {
-      restored.push(restoreBundleAutomation(db, internal.automationId, internal.target, { kind: storedActor }, atIso, reasonId));
+  const restoreOne = (internal: Exclude<InternalItem, InternalModelRule>): number => {
+    switch (internal.kind) {
+      case 'check': return checked.get(internal.entry)!;
+      case 'policy': {
+        const { project, text, expectedRevision } = internal;
+        const seq = writePolicy(db, { project, text, expectedRevision, reasonId: () => reasonId, actor: { kind: storedActor }, at: atIso, restored: true });
+        if (seq === null) throw new Problem(PROBLEM_CODE.conflict, 'The policy did not change', undefined, { reason: { kind: 'restore_already_current' } });
+        return seq;
+      }
+      case 'automation': return restoreBundleAutomation(db, internal.automationId, internal.target, { kind: storedActor }, atIso, reasonId);
     }
-  }
+  };
+  for (const { internal } of chosen) if (internal.kind !== 'model-rule') restored.push(restoreOne(internal));
   return { restored };
 }
