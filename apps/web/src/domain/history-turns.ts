@@ -196,8 +196,8 @@ export function workItems(work: TurnWork, records: readonly HistoryRow[]): WorkI
       return at ? [{ key: job.id, at, seat: job.seat, kind: "job", job }] : [];
     }),
     ...work.notes.filter(speaks).map((note): WorkItem => ({ key: note.id, at: note.at, seat: note.seat, kind: "note", note })),
-    // A member's failed Run the work says as its result or its end is said there; one whose work another Run took on stands by itself.
-    ...records.filter(({ report }) => report.kind !== "error" || report.author?.kind !== "member" || !failures.has(report.key)).map((row): WorkItem => ({ key: row.key, at: row.report.at, kind: "record", row,
+    // A member's failed Run the work says as its result or its end is said there; one another Run took over from stands by itself, as only its record names who went on.
+    ...records.filter(({ report }) => report.kind !== "error" || report.author?.kind !== "member" || report.carriedOn || !failures.has(report.key)).map((row): WorkItem => ({ key: row.key, at: row.report.at, kind: "record", row,
       seat: (row.report.wroteIn ? ranBy.get(row.report.wroteIn) : undefined) ?? seatFor(row.flow.from), to: seatFor(row.flow.to) })),
   ].sort((a, b) => a.at < b.at ? -1 : a.at > b.at ? 1 : 0);
 }

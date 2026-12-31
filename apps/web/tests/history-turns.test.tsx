@@ -110,12 +110,13 @@ test("a stopped execution adds no failure or report", () => {
 test("a child's lines stand together, and what the jobs say is not said again as records", () => {
   const seats = [seat("o", "owner"), seat("c", "child", "T2"), seat("d", "child", "T3"), seat("c2", "child", "T2")];
   expect(listedSeats(work([], seats)).map(each => each.key)).toEqual(["o", "c", "c2", "d"]);
-  const failure = (run: string) => row(`run:${run}:finished`, 4, "error", undefined, { author: { kind: "member", profileKey: "a" } });
+  const failure = (run: string, more: object = {}) => row(`run:${run}:finished`, 4, "error", undefined, { author: { kind: "member", profileKey: "a" }, ...more });
   const items = workItems(work([job("1", 3, { report: { run: "R9", at: at(4), words: "", more: false, failure: { reason: "exit" } } }),
-    job("2", 3, { report: null, ending: { run: "R7", at: at(4), outcome: { kind: "unavailable", cause: "signed_out", signIn: "agy login" } } })]),
-  [row("note", 5, "comment"), failure("R9"), failure("R8"), failure("R7")]);
-  // The failure the job says, as its result or its end, is said once; a Run another took over from says its own.
-  expect(items.map(item => item.key).sort()).toEqual(["1", "2", "note", "run:R8:finished"]);
+    job("2", 3, { report: null, ending: { run: "R7", at: at(4), outcome: { kind: "unavailable", cause: "signed_out", signIn: "agy login" } } }),
+    job("3", 3, { report: null, ending: { run: "R8", at: at(4), outcome: { kind: "unavailable", cause: "signed_out", signIn: "agy login" } } })]),
+  [row("note", 5, "comment"), failure("R9"), failure("R8", { carriedOn: true }), failure("R7")]);
+  // The failure the job says, as its result or its end, is said once; the record of a Run another took over from also says who went on.
+  expect(items.map(item => item.key).sort()).toEqual(["1", "2", "3", "note", "run:R8:finished"]);
   expect(feedTurns([], new Map([["t", head("1")]]), [{ key: "q1", at: at(3), turn: "t" }])[0]).toMatchObject({ above: [], work: [], asks: [], told: ["q1"] });
 });
 
