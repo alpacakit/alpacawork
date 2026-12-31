@@ -16,7 +16,8 @@ a line of its own; it drops a <video> tag that points anywhere else. The package
 line into an explicit link to the video. To add a video, attach the file to a pull request comment
 (gh pr comment --attach) and write the URL GitHub gives it.
 The name at the top is a picture (wordmark.png, wordmark-dark.png for dark pages) so that it shows
-larger than a heading can; its alt text carries the name.
+larger than a heading can; its alt text carries the name. The app draws the same letters from
+apps/web/src/components/ui/wordmark.ts: change them together.
 The demo in the introduction uses synthetic data in the real app. It is an animated GIF with
 transparent rounded corners (demo-dark.gif). The translated READMEs use demo-dark-<lang>.gif
 with localized captions, diagrams, and closing cards.
