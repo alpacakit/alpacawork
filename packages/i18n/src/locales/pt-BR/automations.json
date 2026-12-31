@@ -275,7 +275,7 @@
     "tasksPerRunZero": "Nenhuma (0)",
     "until": "Até {{date}}",
     "runsAnyway": "Executar mesmo assim",
-    "skipsForPrevious": "Pular a execução",
+    "skipsForPrevious": "Ignorar a execução",
     "waitsForPrevious": "Aguardar terminar",
     "valueWithin_one": "Até {{count, number}} segundo",
     "valueWithin_many": "Até {{count, number}} segundos",
