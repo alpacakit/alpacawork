@@ -1,4 +1,5 @@
 import * as React from "react";
+import { isHan } from "./words";
 import { cn } from "@/lib/utils";
 import { duration, easing, reducedMotion } from "@/lib/motion";
 import { scheduleFrame } from "@/lib/scroll-hub";
@@ -50,8 +51,8 @@ export const FILTER_TAB = cn(TAB, "gap-1 data-active:bg-tint data-active:active:
  * capitals and the baseline, it is what the eye reads as the text, on any font; Han characters and kana add their own
  * room over the capitals. `cut`: a name longer than its tab ends in "…".
  */
-export const TabLabel = React.memo(function TabLabel({ children, cut }: { children: string; cut?: boolean }) {
-  return <span data-text={children} className={cn("inline-grid han-room after:invisible after:font-semibold after:content-[attr(data-text)_/_''] after:[grid-area:1/1]",
+export const TabLabel = React.memo(function TabLabel({ children, cut, ...props }: Omit<React.ComponentProps<"span">, "children" | "className"> & { children: string; cut?: boolean }) {
+  return <span {...props} data-text={children} className={cn("inline-grid after:invisible after:font-semibold after:content-[attr(data-text)_/_''] after:[grid-area:1/1]", isHan(children) && "han-room",
     cut ? "min-w-0 grid-cols-[minmax(0,auto)] after:cap-truncate" : "after:cap-box")}>
     <span className={cn("[grid-area:1/1]", cut ? "cap-truncate" : "cap-box")}>{children}</span>
   </span>;

@@ -50,7 +50,7 @@ export function DeliverableRestartAction({
       onClick={handleRestart}
     >
       <Icon name="reply" className="size-3.5" />
-      <span className="cap-box">{t("deliverable.restart")}</span>
+      {t("deliverable.restart")}
     </Button>
   );
 }

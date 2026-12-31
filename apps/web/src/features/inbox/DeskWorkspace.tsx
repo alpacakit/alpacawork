@@ -286,7 +286,8 @@ const DeskSlot = memo(function DeskSlot({
         historyHasNew={historyHasNew} activate={activate} close={close} />
       <TuckedTabs entries={stableEntries.filter(entry => tucked.includes(entry.id))} describe={describe} activate={activate} />
       {!isFaceDesk(desk) && <AddTab task={desk} at={at} />}
-      <div data-desk-tab-actions className={cn("ms-auto flex flex-none items-center", HEAD_MARK_GAP)}>
+      {/* Its room at the start keeps the focus ring of the "+" beside it off its words. */}
+      <div data-desk-tab-actions className={cn("ms-auto flex ps-2 flex-none items-center", HEAD_MARK_GAP)}>
         {badge}
         <Button type="button" variant="quiet" size="icon" data-desk-maximize aria-label={maxLabel} aria-pressed={maximized}
           onClick={() => toggleDeskMaximize(at)} {...inboxTip(maxLabel)}>

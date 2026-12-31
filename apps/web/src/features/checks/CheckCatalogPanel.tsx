@@ -338,13 +338,13 @@ function CheckDetail({ read, failure, project, when }: { read: ReturnType<typeof
         onClick={() => exampleInDraft(t("checkCatalog.askWords", { check: full.id, text: full.text, project: projectName }))}
         className="hang-start [--touch-room-y:--spacing(2)]">
         <Icon name="edit" className="size-3.5" />
-        <span>{t("checkCatalog.ask")}</span>
+        {t("checkCatalog.ask")}
       </Button>}
       <Button type="button" variant="quiet" size="note" data-check-change-history
         onClick={() => openChanges({ kind: "check", target: full.id })}
         className="hang-start [--touch-room-y:--spacing(2)]">
         <Icon name="changeHistory" className="size-3.5" />
-        <span>{t("changes:openItemHistory")}</span>
+        {t("changes:openItemHistory")}
       </Button>
     </div>
   </div>;

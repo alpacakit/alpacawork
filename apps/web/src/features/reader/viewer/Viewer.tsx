@@ -5,6 +5,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
+import { Words } from "@/components/ui/words";
 import { useOpeningState } from "@/components/ui/opened-place";
 import { CopyButton, CopyMark, useCopy } from "@/components/ui/copy-button";
 import { Icon } from "@/components/ui/icon";
@@ -479,12 +480,12 @@ export function HeadTakes({ takes: { text, save, page }, words }: { takes: Takes
   return <>
     {page && <Button asChild variant="quiet" size={look.size} className={cn("no-underline after:hidden", look.page)}>
       <a href={page} target="_blank" rel="noreferrer noopener" data-viewer-open-page="" aria-label={pageName} title={pageName}>
-        <Icon name="globe" className="size-3.5" />{words && <span data-viewer-take-word>{t("viewer.browser")}</span>}</a></Button>}
+        <Icon name="globe" className="size-3.5" />{words && <Words data-viewer-take-word>{t("viewer.browser")}</Words>}</a></Button>}
     {text !== null && <Button variant="quiet" size={look.size} data-viewer-copy-text="" data-copy={copied ? "done" : ""} aria-label={copyName} title={copyName}
-      onClick={copy} className={look.copy}><CopyMark copied={copied} />{words && <span data-viewer-take-word>{t("viewer.copy")}</span>}</Button>}
+      onClick={copy} className={look.copy}><CopyMark copied={copied} />{words && <Words data-viewer-take-word>{t("viewer.copy")}</Words>}</Button>}
     {save && <Button asChild variant="quiet" size={look.size} className={cn("no-underline", look.save)}>
       <a href={save.href} download={save.name} data-viewer-download="" aria-label={saveName} title={saveName}>
-        <Icon name="download" className="size-3.5" />{words && <span data-viewer-take-word>{t("viewer.download")}</span>}</a></Button>}
+        <Icon name="download" className="size-3.5" />{words && <Words data-viewer-take-word>{t("viewer.download")}</Words>}</a></Button>}
   </>;
 }
 

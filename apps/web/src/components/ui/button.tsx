@@ -1,6 +1,7 @@
 import * as React from "react";
 import { cn } from "@/lib/utils";
 import { Slot } from "radix-ui";
+import { Words } from "./words";
 
 /**
  * shadcn's Button. Every button on the screen is this component, and its look is decided here: a place that uses it
@@ -69,11 +70,32 @@ function buttonBaseClass(variant: ButtonVariant, size: ButtonSize): string {
  */
 export const HEAD_MARK_GAP = "gap-1 pointer-coarse:gap-3 narrow:gap-2";
 
+/**
+ * A button's own words as Words, so they share one centre line with the icon beside them and the button in the next
+ * place. Text that stands together stays one run. Elements among it stay as they are: one with words of its own, and the
+ * child of an `asChild` button, writes them with Words.
+ */
+function boxedWords(children: React.ReactNode): React.ReactNode {
+  const parts: React.ReactNode[] = [];
+  let words = "";
+  const close = () => {
+    if (words.trim()) parts.push(<Words key={`words-${parts.length}`}>{words}</Words>);
+    words = "";
+  };
+  for (const child of React.Children.toArray(children)) {
+    if (typeof child === "string" || typeof child === "number") words += child;
+    else { close(); parts.push(child); }
+  }
+  close();
+  return parts;
+}
+
 function Button({
   className,
   variant = "primary",
   size = "default",
   asChild = false,
+  children,
   ...props
 }: React.ComponentProps<"button"> & {
   variant?: ButtonVariant | null;
@@ -89,7 +111,10 @@ function Button({
       data-slot="button"
       className={className || pressed ? cn(base, pressed && PRESSED_OUTLINE, className) : base}
       {...props}
-    />
+    >
+      {/* A reference is words in a sentence, on the sentence's own line. */}
+      {asChild || variant === "ref" ? children : boxedWords(children)}
+    </Comp>
   );
 }
 

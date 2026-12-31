@@ -19,6 +19,6 @@ export function CoordinatorPrimaryAction({ action, className, disabled, ...butto
   const label = t(action === 'checking' ? 'coordinatorCard.checkingSetup'
     : action === 'sendAnswer' ? 'coordinatorCard.sendAnswer' : 'coordinatorCard.send');
   return <Button {...button} data-ask-send className={cn(face, NOTHING_TO_SEND)} aria-label={label} disabled={disabled || action === 'checking'}>
-    {labeled ? <span className="cap-box">{label}</span> : <Icon name="plane" className="size-4 flex-none" />}
+    {labeled ? label : <Icon name="plane" className="size-4 flex-none" />}
   </Button>;
 }
