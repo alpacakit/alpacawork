@@ -93,9 +93,9 @@ test('packaged text compression preserves decoded bytes and keeps a validator fo
     const wildcard = await wire(base + script, { 'accept-encoding': '*;q=0.5, br;q=0' });
     assert.equal(wildcard.headers['content-encoding'], 'gzip');
     assert.deepEqual(wildcard.body, compressed.body);
-    const image = await wire(base + '/icons/icon-192-x2.png', { 'accept-encoding': 'gzip' });
+    const image = await wire(base + '/icons/icon-192-x3.png', { 'accept-encoding': 'gzip' });
     assert.equal(image.headers['content-encoding'], undefined, 'already encoded media is unchanged');
-    const identityImage = await wire(base + '/icons/icon-192-x2.png', { 'accept-encoding': 'identity' });
+    const identityImage = await wire(base + '/icons/icon-192-x3.png', { 'accept-encoding': 'identity' });
     assert.deepEqual(image.body, identityImage.body);
     assert.equal((await wire(base + script + '.br', {})).status, 404, 'pre-compressed sidecars are never served directly');
     assert.equal((await wire(base + script + '.gz', {})).status, 404, 'pre-compressed sidecars are never served directly');
@@ -106,7 +106,7 @@ const packaged = fileURLToPath(new URL('../apps/backend/public/', import.meta.ur
 /** Copies packaged files into a synthetic build folder, with the notification images every build has. */
 function copyPackaged(folder: string, names: string[]) {
   mkdirSync(join(folder, 'icons'));
-  for (const name of [...names, 'icons/notification-120-x2.png', 'icons/badge-96-x2.png']) copyFileSync(join(packaged, name), join(folder, name));
+  for (const name of [...names, 'icons/notification-120-x3.png', 'icons/badge-96-x3.png']) copyFileSync(join(packaged, name), join(folder, name));
 }
 
 type Listener = (event: Record<string, unknown>) => void;
@@ -211,7 +211,7 @@ test('hashed build files are kept for good; the screen and other files are reval
     assert.equal(asset.headers.get('cache-control'), 'max-age=31536000, immutable');
     await asset.arrayBuffer();
     assert.equal(await httpStatus(base + script, { headers: { 'If-None-Match': asset.headers.get('etag')! } }), 304);
-    for (const [path, policy] of [['/sw.js', 'no-cache'], ['/icons/icon-192-x2.png', 'no-cache'], ['/manifest.webmanifest', 'no-cache'], ['/api/workspace/live', 'no-store']]) {
+    for (const [path, policy] of [['/sw.js', 'no-cache'], ['/icons/icon-192-x3.png', 'no-cache'], ['/manifest.webmanifest', 'no-cache'], ['/api/workspace/live', 'no-store']]) {
       const response = await fetch(base + path);
       assert.equal(response.headers.get('cache-control'), policy, path);
       if (!path.startsWith('/api/')) assert.equal(response.headers.get('x-alpacawork-build'), version, path);
@@ -307,7 +307,7 @@ test('the Service Worker keeps this build, drops earlier builds, and leaves the 
       assert.match((await fetch(base + src!)).headers.get('cache-control')!, /immutable/, src);
       assert.ok(kept.has(src!), src);
     }
-    for (const path of ['/', script, '/icons/notification-120-x2.png', '/icons/badge-96-x2.png']) assert.ok(kept.has(path), path);
+    for (const path of ['/', script, '/icons/notification-120-x3.png', '/icons/badge-96-x3.png']) assert.ok(kept.has(path), path);
     assert.ok(![...kept.keys()].some(path => path.startsWith('/api/')));
     await sw.lifecycle('activate');
     assert.deepEqual([...sw.stores.keys()].sort(), [name, 'share-inbox', 'someone-else']);
@@ -397,7 +397,7 @@ test('the served worker still shows Push and routes notification taps to an exis
     assert.equal(sw.notifications[0]!.options.data.url, '/?task=T1');
     assert.equal(sw.notifications[0]!.options.renotify, true);
     // A phone that cannot reach the server when the push arrives still shows the app's images.
-    for (const [name, file] of [['icon', 'notification-120-x2.png'], ['badge', 'badge-96-x2.png']] as const) {
+    for (const [name, file] of [['icon', 'notification-120-x3.png'], ['badge', 'badge-96-x3.png']] as const) {
       assert.equal(sw.notifications[0]!.options[name], 'data:image/png;base64,' + readFileSync(join(packaged, 'icons', file)).toString('base64'), name);
     }
     // Chrome on Android shrinks an icon above 64dp (128px at 2x) without smoothing, which leaves jagged edges.
@@ -451,7 +451,7 @@ test('a build missing asset-manifest.json still serves sw.js and precaches every
     assert.equal(serve('/sw.js', {}, response), true);
     assert.equal(sent.status, 200);
     const build = JSON.parse(/const BUILD = (.*);/.exec(sent.body.toString())![1]!) as { files: string[]; precache: string[] };
-    assert.deepEqual(build.files, ['/', '/assets/entry.js', '/assets/optional.js', '/icons/badge-96-x2.png', '/icons/notification-120-x2.png', '/mermaid-frame.html']);
+    assert.deepEqual(build.files, ['/', '/assets/entry.js', '/assets/optional.js', '/icons/badge-96-x3.png', '/icons/notification-120-x3.png', '/mermaid-frame.html']);
     assert.deepEqual(build.precache, build.files);
     // Corrupt metadata is a fault, not the deliberately supported missing-metadata case.
     writeFileSync(join(folder, 'asset-manifest.json'), '{broken');
