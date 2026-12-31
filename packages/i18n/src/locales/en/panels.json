@@ -485,9 +485,9 @@
         "tidy": "Tidy up overlaps and conflicts in the policy"
       },
       "projects": {
-        "create": "Create a project called \"Blog\"",
+        "model": "Use Sonnet for research in \"Blog\"",
         "folder": "Change the working folder of \"Blog\" to ~/blog",
-        "rename": "Rename \"Blog\" to \"Tech blog\""
+        "notify": "For \"Blog\" only, also notify me when a task is done"
       },
       "notifications": {
         "night": "Stop notifications from 22:00 to 8:00",

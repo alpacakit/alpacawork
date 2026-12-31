@@ -491,9 +491,9 @@
         "tidy": "Ordena lo repetido o contradictorio de la política"
       },
       "projects": {
-        "create": "Crea un proyecto llamado «Blog»",
+        "model": "Usa Sonnet para la investigación en «Blog»",
         "folder": "Cambia la carpeta de trabajo de «Blog» a ~/blog",
-        "rename": "Cambia el nombre de «Blog» a «Blog técnico»"
+        "notify": "Solo en «Blog», avísame también cuando se complete una tarea"
       },
       "notifications": {
         "night": "Silencia las notificaciones de 22:00 a 8:00",
