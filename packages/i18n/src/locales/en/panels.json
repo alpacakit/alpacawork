@@ -416,6 +416,7 @@
     "title": "New project",
     "within": "In {{title}}",
     "parentHint": "The project this one is in. Its policy and settings apply here too.",
+    "parentTop": "Top level (no parent)",
     "saved": "Project saved"
   },
   "push": {

@@ -422,6 +422,7 @@
     },
     "within": "En {{title}}",
     "parentHint": "El proyecto que contiene a este. Su política y sus ajustes también se aplican aquí.",
+    "parentTop": "Primer nivel (sin proyecto superior)",
     "saved": "Se guardó el proyecto"
   },
   "push": {

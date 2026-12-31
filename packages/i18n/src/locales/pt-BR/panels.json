@@ -422,6 +422,7 @@
     },
     "within": "Em {{title}}",
     "parentHint": "O projeto que contém este. A política e as configurações dele também valem aqui.",
+    "parentTop": "Nível superior (sem projeto pai)",
     "saved": "Projeto salvo"
   },
   "push": {

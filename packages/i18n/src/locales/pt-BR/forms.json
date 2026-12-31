@@ -60,8 +60,7 @@
     "note": "A tarefa mantém o ID, a pasta e as execuções, e o trabalho em andamento não para. Os próximos relatórios vão para a nova tarefa pai",
     "parent": "Nova tarefa pai",
     "refused": "Não movida: a tarefa mudou em outro lugar (tarefa pai antes: {{opened}}, agora: {{current}}). Sua escolha foi mantida.",
-    "submit": "Mover",
-    "top": "Nível superior (sem tarefa pai)"
+    "submit": "Mover"
   },
   "projectColor": {
     "code": "Código da cor",

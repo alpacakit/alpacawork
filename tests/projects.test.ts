@@ -1,5 +1,5 @@
 import { CLI_CONTRACT, CONTRACT_HEADER } from '@alpacawork/contract/client-contract';
-import { newProjectColor } from '@alpacawork/contract';
+import { DEFAULT_SCHEMA, newProjectColor } from '@alpacawork/contract';
 import { currentTaskLog } from './helpers/control-fixture.ts';
 import { commandFetch as fetch } from './helpers/command-fetch.ts';
 /**
@@ -131,8 +131,8 @@ test('the tree keeps its shape: a project under a project or at the top, a task 
     .map((issue: { path: string; code: string }) => [issue.path, issue.code]), [['parent', 'project_only']]);
   assert.match((await refused(['task', 'move', '--task', work.id, '--parent', other.id,
     '--expected-task-hash', work.hash])).message, new RegExp(`moves only within its project ${h.project}`));
-  assert.match((await refused(['task', 'move', '--task', mobile.id, '--parent', h.project,
-    '--expected-task-hash', mobile.hash])).message, /a project does not move/);
+  assert.match((await refused(['task', 'move', '--task', mobile.id, '--parent', work.id,
+    '--expected-task-hash', await h.hash(mobile.id)])).message, /A project's parent is a project/);
   // The database refuses the same, whoever writes.
   const reader = new ControlStore(h.root, { busyTimeoutMs: 1000 }, true);
   let uuid: Record<string, string>;
@@ -151,8 +151,10 @@ test('the tree keeps its shape: a project under a project or at the top, a task 
         /task parent must be its project or a task of that project/],
       ['a task moving to another project', 'UPDATE tasks SET project_task_id=? WHERE id=?', [uuid[mobile.id], uuid[work.id]],
         /task kind and project are immutable/],
-      ['a project that moves', 'UPDATE tasks SET parent_id=? WHERE id=?', [uuid[h.project], uuid[mobile.id]],
-        /project parent is immutable/],
+      ['a project moving under a task', 'UPDATE tasks SET parent_id=? WHERE id=?', [uuid[work.id], uuid[mobile.id]],
+        /project parent must be a project/],
+      ['a project moving under one below it', 'UPDATE tasks SET parent_id=? WHERE id=?', [uuid[mobile.id], uuid.P1],
+        /task parent cycle/],
       ['a project under a task', `INSERT INTO tasks(id,kind,number,parent_id,title,lifecycle,base_state,hold,revision,created_at,updated_at)
         VALUES (?,'project',999,?,'Under a task','active','todo',0,1,?,?)`, [randomUUID(), uuid[work.id], at, at],
         /project parent must be a project/],
@@ -165,6 +167,46 @@ test('the tree keeps its shape: a project under a project or at the top, a task 
     for (const [name, sql, values, refusal] of attempts)
       assert.throws(() => store.write(db => db.prepare(sql).run(...values)), refusal, name);
   } finally { store.close(); }
+});
+
+test('a project that moves keeps its Tasks and takes what it inherits from its new parent; its live list follows', async t => {
+  const h = await served(t);
+  const file = join(h.base, 'policy.md');
+  const group = await h.newProject('Group', 'P1', join(h.base, 'code-a')), other = await h.newProject('Other', 'P1', join(h.base, 'code-b'));
+  for (const [project, text] of [[group.id, 'Group rules'], [other.id, 'Other rules']]) {
+    writeFileSync(file, text!);
+    await h.ok(['policy', 'set', '--project', project!, '--text-file', file, '--expected-revision', '0']);
+  }
+  await h.ok(['field', 'use', '--task', other.id, '--fields', DEFAULT_SCHEMA.join(','), '--expected-task-hash', await h.hash(other.id)]);
+  const app = await h.newProject('App', group.id), web = await h.newProject('Web', app.id);
+  const work = (await h.ok(['task', 'new', '--title', 'Work', '--parent', app.id])).task;
+  const inherited = async () => ({
+    policies: (await h.ok(['policy', 'list', '--project', app.id, '--texts'])).policies.filter((row: { text?: string }) => row.text).map((row: { text: string }) => row.text),
+    fields: (await h.ok(['field', 'get', '--task', work.id])).from,
+  });
+  const live = async () => (await (await fetch(new URL('/api/workspace/live', h.server.url))).json()).projects
+    .filter(({ id }: { id: string }) => [app.id, web.id].includes(id))
+    .map(({ id, parentId, depth }: { id: string; parentId: string | null; depth: number }) => [id, parentId, depth]);
+  const move = async (to: string) => (await h.ok(['task', 'move', '--task', app.id, '--parent', to, '--expected-task-hash', await h.hash(app.id)])).task;
+  assert.deepEqual(await inherited(), { policies: ['Group rules'], fields: null });
+  assert.deepEqual(await live(), [[app.id, group.id, 2], [web.id, app.id, 3]]);
+  const before = (await h.ok(['task', 'get', '--task', work.id])).task;
+  assert.equal((await move(other.id)).parentId, other.id);
+  assert.deepEqual(await inherited(), { policies: ['Other rules'], fields: other.id });
+  assert.deepEqual(await live(), [[app.id, other.id, 2], [web.id, app.id, 3]]);
+  const after = (await h.ok(['task', 'get', '--task', work.id])).task;
+  assert.deepEqual([after.parentId, after.projectId, after.hash], [app.id, app.id, before.hash]);
+  assert.equal((await move('none')).parentId, null);
+  assert.deepEqual(await inherited(), { policies: [], fields: null });
+  assert.deepEqual(await live(), [[app.id, null, 0], [web.id, app.id, 1]]);
+  // A project below an archived one is not listed, so nothing goes under it.
+  const inner = await h.newProject('Inner', other.id);
+  await h.ok(['task', 'archive', '--task', other.id, '--expected-task-hash', await h.hash(other.id)]);
+  const refused = await h.cli(['task', 'move', '--task', app.id, '--parent', inner.id, '--expected-task-hash', await h.hash(app.id)]);
+  const unavailable = [{ path: 'parent', code: 'parent_unavailable', message: `${inner.id} is in the archived project ${other.id}; choose another parent project` }];
+  assert.deepEqual([refused.code === 0, refused.body.error.issues], [false, unavailable]);
+  const made = await h.cli(['task', 'new', '--kind', 'project', '--title', 'Late', '--parent', other.id]);
+  assert.deepEqual([made.code === 0, made.body.error.issues?.[0].code], [false, 'parent_unavailable']);
 });
 
 test('a Task created without a parent goes under the project whose own code location holds cwd, the deepest; a tie or none asks for --parent', async t => {

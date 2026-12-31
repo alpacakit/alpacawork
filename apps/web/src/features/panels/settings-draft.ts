@@ -83,11 +83,11 @@ export function scopedChanges(was: ScopedDraft, sent: ScopedDraft): ScopedSettin
     .map((key) => [key, value(sent, key)])) as ScopedSettingChanges;
 }
 /**
- * A project's settings as one draft: its Task's title, optional short alias and colour, its code location on this PC, the fields its Tasks
+ * A project's settings as one draft: its Task's title, optional short alias and colour, the project it is in (TOP for none), its code location on this PC, the fields its Tasks
  * use in order (`ownFields` false: inherited from above, as `fields` shows them), its summary and its own policy as typed,
  * and the settings it decides for itself in place of the workspace's.
  */
-export const projectDraftSchema = z.object({ title: titleSchema, alias: aliasSchema, color: projectColorSchema, cwd: z.string(),
+export const projectDraftSchema = z.object({ title: titleSchema, alias: aliasSchema, color: projectColorSchema, parent: z.string(), cwd: z.string(),
   fields: z.array(z.string()), ownFields: z.boolean(), summary: summarySchema, policy: z.string(),
   scoped: z.custom<ScopedDraft>((value) => typeof value === "object" && value !== null) });
 export type ProjectDraft = z.infer<typeof projectDraftSchema>;
@@ -98,9 +98,9 @@ export function draftSummary(values: Readonly<Record<string, unknown>>): string 
 }
 /**
  * What a project's settings change on its Task, against the hash they were read with: its title, colour and summary
- * (null clearing it); in this PC's config.yaml, its code location (`null` inherits it).
+ * (null clearing it); in this PC's config.yaml, its code location (`null` inherits it). `parent` moves it, in a write of its own.
  */
-export type ProjectUpdate = { task: string; title?: string; alias?: string | null; color?: string; values?: ValuesPatch; cwd?: string | null; expectedTaskHash: string };
+export type ProjectUpdate = { task: string; title?: string; alias?: string | null; color?: string; values?: ValuesPatch; parent?: string; cwd?: string | null; expectedTaskHash: string };
 /** What a save writes on the Task: each key only when it changed; a value or alias emptied is cleared. */
 export function projectChange(was: ProjectDraft, sent: ProjectDraft): Pick<ProjectUpdate, "title" | "alias" | "color" | "values"> {
   return { ...sent.title === was.title ? {} : { title: sent.title },
@@ -112,14 +112,16 @@ export function projectChange(was: ProjectDraft, sent: ProjectDraft): Pick<Proje
 export const schemaChanged = (was: ProjectDraft, sent: ProjectDraft) =>
   was.ownFields !== sent.ownFields || sent.ownFields && JSON.stringify(was.fields) !== JSON.stringify(sent.fields);
 /** The draft once a save sent again is answered: what that save carried, the rest as it was. */
-export function draftAfterResend(draft: ProjectDraft, { title, alias, color, values, cwd }: ProjectUpdate): ProjectDraft {
+export function draftAfterResend(draft: ProjectDraft, { title, alias, color, values, parent, cwd }: ProjectUpdate): ProjectDraft {
   return { ...draft, ...title === undefined ? {} : { title }, ...alias === undefined ? {} : { alias: alias ?? "" }, ...color === undefined ? {} : { color },
     ...values === undefined ? {} : { summary: draftSummary(values) },
-    ...cwd === undefined ? {} : { cwd: cwd ?? "" } };
+    ...parent === undefined ? {} : { parent }, ...cwd === undefined ? {} : { cwd: cwd ?? "" } };
 }
+/** The command that writes `input`: a move is not one of an update's changes. */
+export const projectCommand = ({ parent }: Pick<ProjectUpdate, "parent">) => parent === undefined ? "task/update" : "task/move";
 /** Saves `input` on the project's Task and answers the Task as written, so the next save expects its new hash. */
 export async function saveProject(client: QueryClient, input: ProjectUpdate, opId: string, basis?: WriteBasis): Promise<ControlTaskHeadDTO> {
-  const { task, local } = await writeTask(client, "task/update", input, taskWriteResultSchema, opId, basis ?? detailWriteBasis(input.task, input.expectedTaskHash));
+  const { task, local } = await writeTask(client, projectCommand(input), input, taskWriteResultSchema, opId, basis ?? detailWriteBasis(input.task, input.expectedTaskHash));
   // The writer has seen what they wrote; their own save is not news to them.
   if (local === 'applied') markRead(task.id);
   return task;
