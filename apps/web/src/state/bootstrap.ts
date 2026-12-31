@@ -25,7 +25,7 @@ import { unfoldLinkedFolder } from "./files-fold";
 import { namesPlace, rememberNavigation, resumeLanding, type Resume } from "./resume";
 import { addressesIn, setUrlValue, urlValue } from "./screen-settings";
 import { useHistoryEvent } from "./history-event";
-import { showApp } from "@/features/course/course-state";
+import { cameToStep, showApp } from "@/features/course/course-state";
 import { openSettingsAddress, settingsAddress, settingsAt } from "./dialog-store";
 import { attachScreen, navigate, onPersonMove, stepBefore, showScreen, traverse, type DeskIntent, type Write } from "@/lib/history";
 import { AUTOMATIONS_KEYS, automationsValues, OPEN_AUTOMATION_KEYS, openAutomationValues, readAutomations, readOpenAutomation } from "@/features/automations/place";
@@ -372,6 +372,7 @@ export function useUrlBootstrap() {
       useViewStore.setState({ queryEditedBeforeNavigation: false, searchOpen: false });
       applyUrl();
       if (source === "history") flashDeskChange(before, captureDesk(screenNavigation()));
+      cameToStep();
     };
     /**
      * Writes what an intent left the screen showing into the URL, as a step of its own or over the current one

@@ -125,7 +125,7 @@ export const showScreen = () => screen?.show();
  * the address's value it takes away (`closes`) returns to the step it was opened from.
  */
 export type Write = "step" | "open" | "over" | "close" | { closes: string };
-type Intent = { run: () => void; on?: string | null; write?: Write; desk?: DeskIntent };
+type Intent = { run: () => void; on?: string | null; write?: Write; desk?: DeskIntent; over?: Over | null };
 type Move = { target: string; source: string | null; landed?: () => void; failed?: () => void;
   /** It goes back to the step the screen still shows: nothing is shown again there. */
   returns?: boolean };
@@ -134,6 +134,48 @@ let move: Move | null = null;
 const waiting: Intent[] = [];
 /** An intent applying: what it calls of the others is part of it. */
 let depth = 0;
+
+/** What lay over the app, which no address names: a page of How to use, or, with none, its own next one. */
+export type Over = { page: string | null };
+/**
+ * Where the step's place was opened from: the step `key`, with `over` lying over it. Kept with the step and those that
+ * follow it, so going back from any of them to that step says what to show over it again, on this browser tab alone.
+ */
+type Origin = { key: string; over: Over };
+const ORIGIN = "alpacaworkOrigin";
+const originHere = () => (history.state?.[ORIGIN] as Origin | undefined) ?? null;
+/** The origin of the step the screen shows. */
+let shownOrigin: Origin | null = null;
+/** What lay over the step the browser just went back to, until the screen takes it. */
+let uncovered: Over | null = null;
+export const takeUncovered = () => { const over = uncovered; uncovered = null; return over; };
+
+/** What the intents given now are given from (`givenOver`). */
+let givenFrom: Over | null = null;
+/** Runs `give`, whose intents open a place from what lies over the app: it is come back to with the step they leave. */
+export function givenOver(over: Over | null, give: () => void) {
+  const was = givenFrom;
+  givenFrom = over;
+  try { give(); } finally { givenFrom = was; }
+}
+/** `give`, to run later (once a draft is let go) as if run now. */
+export const givenLater = (give: () => void) => { const over = givenFrom; return () => givenOver(over, give); };
+
+/** Notes on the step an intent left the page on what it was opened from; `was`: the step and address it was given on. */
+function noteOrigin(over: Over, was: { key: string | null; url: string }) {
+  const here = currentStepKey(), origin = originHere();
+  // Written over the step it was given on, that step is left by the way it was come to.
+  const key = here !== was.key ? was.key
+    : origin?.key ?? (location.href !== was.url ? navigationApi()?.entries().find((_, at, all) => all[at + 1]?.key === here)?.key : null);
+  if (key) writeOrigin({ key, over });
+}
+function writeOrigin(origin: Origin | null) {
+  const { [ORIGIN]: _, ...entry } = history.state ?? {};
+  history.replaceState(origin ? { ...entry, [ORIGIN]: origin } : entry, "");
+  shownOrigin = origin;
+}
+/** What the place was opened from is not come back to: it is left for something else in the app. */
+export const forgetOrigin = () => { if (originHere()) writeOrigin(null); };
 
 /** What the reader shows: what a `bound` intent acts on. Without a screen, the task the URL names. */
 const shownTask = () => screen ? screen.shown() : new URLSearchParams(location.search).get("task");
@@ -148,15 +190,17 @@ export const readerNow = () => ({ from: shownTask() });
 export function navigate(run: () => void, { bound = false, from, write, fromSlot, opening }: { bound?: boolean; from?: string | null; write?: Write } & DeskIntent = {}) {
   if (depth) { run(); return; }
   const on = from !== undefined ? from : bound ? shownTask() : undefined;
-  const intent: Intent = { run, on, write, desk: { fromSlot: fromSlot === undefined ? screen?.sourceSlot?.() : fromSlot, opening } };
+  const intent: Intent = { run, on, write, over: givenFrom, desk: { fromSlot: fromSlot === undefined ? screen?.sourceSlot?.() : fromSlot, opening } };
   if (move) waiting.push(intent);
   else apply(intent);
 }
 
-function apply({ run, on, write, desk }: Intent) {
+function apply({ run, on, write, desk, over }: Intent) {
   if (on !== undefined && shownTask() !== on) return;
+  const was = { key: currentStepKey(), url: location.href };
   depth++;
   try { if (screen) screen.change(run, write, desk); else run(); } finally { depth--; }
+  if (over) noteOrigin(over, was);
 }
 
 function drain() {
@@ -180,6 +224,7 @@ export function subscribeLocalStep(listener: () => void) {
 function showLocalStep() {
   shownAddress = location.href;
   shownKey = currentStepKey();
+  shownOrigin = originHere();
   const next = (history.state?.[LOCAL_STEP] as LocalStep | undefined) ?? null;
   if (next?.id === localStep?.id) return;
   localStep = next;
@@ -205,9 +250,11 @@ export function closeLocalStep(id: string) {
   }, { bound: true });
 }
 
+const withOrigin = (state: unknown) => { const origin = originHere(); return origin ? { ...state as object, [ORIGIN]: origin } : state; };
+
 /** Writes a step of its own over the current one, or writes over the current one. */
 export function pushStep(state: unknown, url: string | URL) {
-  history.pushState(state, "", url);
+  history.pushState(withOrigin(state), "", url);
   showLocalStep();
 }
 export function replaceStep(state: unknown, url: string | URL) {
@@ -219,7 +266,7 @@ export function replaceStep(state: unknown, url: string | URL) {
     delete entry[LOCAL_STEP];
     state = entry;
   }
-  history.replaceState(state, "", url);
+  history.replaceState(withOrigin(state), "", url);
   showLocalStep();
 }
 /** The browser's native traversal, requested by the page. */
@@ -309,6 +356,7 @@ function listen() {
   addEventListener("popstate", () => {
     if (returning) { returning = false; showLocalStep(); return; }
     const previous = localStep, left = shownKey;
+    uncovered = shownOrigin && shownOrigin.key === currentStepKey() ? shownOrigin.over : null;
     const sameAddress = shownAddress === location.href;
     showLocalStep();
     const local = sameAddress && previous?.id !== localStep?.id;

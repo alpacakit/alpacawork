@@ -3,14 +3,14 @@ import { useTranslation } from "react-i18next";
 import { SAMPLE_PROJECT_NAME } from "@alpacawork/contract";
 import type { TFunction } from "i18next";
 import { Button } from "@/components/ui/button";
+import { ExampleList } from "@/components/ui/example-list";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { menuRow } from "@/components/ui/menu-rows";
 import { Sentences } from "@/components/ui/sentences";
 import { Tag } from "@/components/ui/tag";
 import { GUIDE_LEVELS } from "@/features/guide/guide-definition";
-import { lastPutAside, leftPartway, putWalkthroughAside } from "@/features/guide/guide-state";
+import { askApartFromGuides, lastPutAside, leftPartway, putWalkthroughAside } from "@/features/guide/guide-state";
 import { nextOf, useGuideRows, useOwnProject, type LearnRow } from "@/features/guide/learn";
-import { StoryPicture } from "@/features/guide/StoryPicture";
 import { howItWorksShown } from "@/features/chrome/how-it-works";
 import { inboxTip } from "@/features/inbox/ui/tooltip";
 import { useDeviceValue } from "@/lib/device-storage";
@@ -19,8 +19,9 @@ import { giveFocusBackLater } from "@/lib/focus-return";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { openSettings } from "@/state/dialog-store";
-import { closeCourse, courseState, foldCourse, openCourse, showApp, type CourseState } from "./course-state";
+import { closeCourse, courseState, foldCourse, openCourse, openFromPage, showApp, type CourseState } from "./course-state";
 import { COURSE_MEASURES, isStrip, useTight } from "./course-surface";
+import { LESSONS, type LessonSetting } from "./lessons";
 import { RolesPage } from "./RolesPage";
 
 const ROLES = "roles";
@@ -30,7 +31,9 @@ const focusOn = (selector: string) => giveFocusBackLater(() => [...document.quer
 const fold = (folded: boolean) => { foldCourse(folded); focusOn(folded ? "[data-course-unfold]" : "[data-course-fold]"); };
 
 /** Back to the app from the page, the focus on the page's place in the contents unless what comes next takes it. */
-const toApp = () => { showApp(); focusOn("[data-course-item][aria-current], [data-course-unfold]"); };
+const atPlace = () => focusOn("[data-course-item][aria-current], [data-course-unfold]");
+const toApp = () => { showApp(); atPlace(); };
+const openPlace = (open: () => void) => { openFromPage(open); atPlace(); };
 
 /**
  * How to use as a course: its contents in a column of their own at the page's start, and the page picked from them over
@@ -93,8 +96,10 @@ function Contents({ rows, at, reading }: { rows: readonly LearnRow[]; at: string
   const own = useOwnProject(rows, showApp);
   // The one read, or the one tried in the app; beside anything else in the app, none is the place the person is at.
   const here = reading || rows.some(row => row.key === at && row.going) ? at : null;
+  // A guide at its last words stands beside its own row, whichever page was read meanwhile.
+  const place = rows.find(row => row.ending)?.key ?? at;
   const item = (key: string, label: string, run: () => void, mark: ReactNode, note?: string) =>
-    <li key={key}><button type="button" data-course-item={key} aria-current={key === here ? "page" : undefined} onClick={run}
+    <li key={key}><button type="button" data-course-item={key} data-course-place={key === place || undefined} aria-current={key === here ? "page" : undefined} onClick={run}
       className={cn(menuRow(key === here), "px-3", reading && key === at && "cursor-default")}>
       <span className="flex h-lh flex-none items-center self-start">{mark}</span>
       <span className="min-w-0 flex-1 text-pretty">{label}</span>
@@ -126,7 +131,7 @@ function Contents({ rows, at, reading }: { rows: readonly LearnRow[]; at: string
         <div className="mx-3 mb-2 border-t border-line" />
         <ul className={list}>
           {item(ROLES, t("howItWorks.title"), () => openCourse(ROLES), <Icon name="human" className="size-4 text-muted" />)}
-          {item("phone", t("howItWorks.phone"), () => openSettings("apps"), <Icon name="share" className="size-4 text-muted" />)}
+          {item("phone", t("howItWorks.phone"), () => openPlace(() => openSettings("apps")), <Icon name="share" className="size-4 text-muted" />)}
           {own && item("own", own.label, own.run, <Icon name="folder" className="size-4 text-muted" />)}
         </ul>
       </section>
@@ -170,29 +175,49 @@ function Page({ rows, at }: { rows: readonly LearnRow[]; at: string }) {
 }
 
 function Lesson({ row, rows }: { row: LearnRow; rows: readonly LearnRow[] }) {
-  const { t } = useTranslation("chrome");
+  const { t } = useTranslation("chrome"), all = useTranslation(["chrome", "panels", "automations"]).t as TFunction;
   const place = rows.indexOf(row), before = rows[place - 1], after = rows[place + 1];
+  const extra = LESSONS[row.key];
   return <>
     <header className="flex flex-col gap-3">
       <h1 className="m-0 text-display font-semibold">{row.name}</h1>
       <p className="m-0 flex flex-col text-md"><span><Sentences words={row.title} /></span><span className="text-muted"><Sentences words={row.lead} /></span></p>
     </header>
-    {row.story && <StoryPicture story={row.story} />}
+    {extra && <extra.Picture />}
     <section>
       <h2 className="m-0 mb-3 text-base font-semibold">{t("course.steps")}</h2>
       <ol className="m-0 flex list-none flex-col gap-3 p-0">{row.steps.map((step, index) => <li key={step} className="flex items-start gap-3 text-read">
         <span aria-hidden="true" className="flex size-6 flex-none items-center justify-center rounded-full border border-line text-xs font-semibold tabular-nums">{index + 1}</span>
         <span><Sentences words={step} /></span></li>)}</ol>
     </section>
+    {extra?.setting && <Setting setting={extra.setting(all)} />}
     {row.tips.length > 0 && <section data-how-to-tips>
       <h2 className="m-0 text-base font-semibold">{t("howItWorks.tips")}</h2>
-      <p className="m-0 mt-1 mb-2 text-sm text-muted"><Sentences words={t("course.tipsHint")} /></p>
-      <ul className="m-0 flex list-none flex-col items-start gap-2 p-0 text-sm">{row.tips.map(tip =>
-        <li key={tip.label}><Button variant="ref" className="text-start" onClick={tip.run}><Sentences words={tip.label} /></Button></li>)}</ul>
+      <p className="m-0 mt-1 mb-3 text-sm text-muted"><Sentences words={t("course.tipsHint")} /></p>
+      <ExampleList className="text-sm" examples={row.tips.map(({ label, request }) => ({ name: label(all), label: label(all), words: request(all) }))} onPick={askInApp} />
     </section>}
     <footer className="-mx-3 flex items-center justify-between gap-3">
       {before ? <Button variant="quiet" data-course-before onClick={() => openCourse(before.key)}><Icon name="left" className="size-4" />{before.name}</Button> : <span />}
       {after && <Button variant="quiet" data-course-after onClick={() => openCourse(after.key)}>{after.name}<Icon name="right" className="size-4" /></Button>}
     </footer>
   </>;
+}
+
+/** Puts a request the page offers in the input, back in the app. */
+const askInApp = (words: string) => { toApp(); askApartFromGuides(words); };
+
+/** Where the page's subject is set: each place opens over the app, and the last row asks for a change in the input. */
+function Setting({ setting: { places, ask } }: { setting: LessonSetting }) {
+  const { t } = useTranslation("chrome");
+  return <section data-lesson-setting>
+    <h2 className="m-0 text-base font-semibold">{t("course.setting.title")}</h2>
+    <p className="m-0 mt-1 mb-3 text-sm text-muted"><Sentences words={t("course.setting.hint")} /></p>
+    <ExampleList className="text-sm" examples={ask ? [{ name: "setting", lead: t("course.setting.ask"), label: ask, words: ask }] : []}
+      onPick={askInApp}>
+      {places.map(({ name, what, open }) => <li key={name} className="flex items-center gap-3 px-3 py-2">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5"><span>{name}</span><span className="text-soft"><Sentences words={what} /></span></span>
+        <Button variant="outline" data-setting-open onClick={() => openPlace(open)}>{t("course.setting.open")}</Button>
+      </li>)}
+    </ExampleList>
+  </section>;
 }

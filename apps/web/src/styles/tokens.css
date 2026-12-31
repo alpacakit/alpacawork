@@ -16,7 +16,7 @@
    soft · line (a row's rule) · lit-line (an edge: a field, the frozen column, a group's head).
    What lies over another colour is named here too, never `/60` on a screen:
    dim (under a sheet or a menu) · dim-dialog (under a dialog) · picked (an
-   answer chosen) and picked-hover · found (a search hit, in the accent) · well (also the side of a diff side by side
+   answer chosen) and picked-hover · found (a search hit, in the accent) · accent-tint (what is set, in a drawing) · well (also the side of a diff side by side
    that a change has nothing on) · turn-wash (your turn's row in a drawing) · working-wash (a run under way in a
    plan) and working-part (what is under way in a bar of shares) · mark-done, mark-new, mark-warn and mark-quiet (the disc under a ToneMark) · error-wash (under words that
    say a failure), error-line (that box's edge) and error-asking and -hover (a removal pressed once) ·
@@ -388,6 +388,7 @@
   --color-accent-hover: var(--accent-hover);
   --color-on-accent: var(--on-accent);
   --color-accent-line: var(--accent-line);
+  --color-accent-tint: color-mix(in oklab, var(--accent) 9%, var(--raised));
   --color-tint: var(--tint);
   --color-tint-strong: var(--tint-strong);
   --color-ink-fill: var(--ink-fill);
