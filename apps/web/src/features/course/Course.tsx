@@ -3,14 +3,14 @@ import { useTranslation } from "react-i18next";
 import { SAMPLE_PROJECT_NAME } from "@alpacawork/contract";
 import type { TFunction } from "i18next";
 import { Button } from "@/components/ui/button";
+import { ExampleList } from "@/components/ui/example-list";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { menuRow } from "@/components/ui/menu-rows";
 import { Sentences } from "@/components/ui/sentences";
 import { Tag } from "@/components/ui/tag";
 import { GUIDE_LEVELS } from "@/features/guide/guide-definition";
-import { lastPutAside, leftPartway, putWalkthroughAside } from "@/features/guide/guide-state";
+import { askApartFromGuides, lastPutAside, leftPartway, putWalkthroughAside } from "@/features/guide/guide-state";
 import { nextOf, useGuideRows, useOwnProject, type LearnRow } from "@/features/guide/learn";
-import { StoryPicture } from "@/features/guide/StoryPicture";
 import { howItWorksShown } from "@/features/chrome/how-it-works";
 import { inboxTip } from "@/features/inbox/ui/tooltip";
 import { useDeviceValue } from "@/lib/device-storage";
@@ -21,6 +21,7 @@ import { cn } from "@/lib/utils";
 import { openSettings } from "@/state/dialog-store";
 import { closeCourse, courseState, foldCourse, openCourse, showApp, type CourseState } from "./course-state";
 import { COURSE_MEASURES, isStrip, useTight } from "./course-surface";
+import { LESSONS, type LessonSetting } from "./lessons";
 import { RolesPage } from "./RolesPage";
 
 const ROLES = "roles";
@@ -170,20 +171,22 @@ function Page({ rows, at }: { rows: readonly LearnRow[]; at: string }) {
 }
 
 function Lesson({ row, rows }: { row: LearnRow; rows: readonly LearnRow[] }) {
-  const { t } = useTranslation("chrome");
+  const { t } = useTranslation("chrome"), all = useTranslation(["chrome", "panels", "automations"]).t as TFunction;
   const place = rows.indexOf(row), before = rows[place - 1], after = rows[place + 1];
+  const extra = LESSONS[row.key];
   return <>
     <header className="flex flex-col gap-3">
       <h1 className="m-0 text-display font-semibold">{row.name}</h1>
       <p className="m-0 flex flex-col text-md"><span><Sentences words={row.title} /></span><span className="text-muted"><Sentences words={row.lead} /></span></p>
     </header>
-    {row.story && <StoryPicture story={row.story} />}
+    {extra && <extra.Picture />}
     <section>
       <h2 className="m-0 mb-3 text-base font-semibold">{t("course.steps")}</h2>
       <ol className="m-0 flex list-none flex-col gap-3 p-0">{row.steps.map((step, index) => <li key={step} className="flex items-start gap-3 text-read">
         <span aria-hidden="true" className="flex size-6 flex-none items-center justify-center rounded-full border border-line text-xs font-semibold tabular-nums">{index + 1}</span>
         <span><Sentences words={step} /></span></li>)}</ol>
     </section>
+    {extra && <Setting setting={extra.setting(all)} />}
     {row.tips.length > 0 && <section data-how-to-tips>
       <h2 className="m-0 text-base font-semibold">{t("howItWorks.tips")}</h2>
       <p className="m-0 mt-1 mb-2 text-sm text-muted"><Sentences words={t("course.tipsHint")} /></p>
@@ -195,4 +198,19 @@ function Lesson({ row, rows }: { row: LearnRow; rows: readonly LearnRow[] }) {
       {after && <Button variant="quiet" data-course-after onClick={() => openCourse(after.key)}>{after.name}<Icon name="right" className="size-4" /></Button>}
     </footer>
   </>;
+}
+
+/** Where the page's subject is set: each place opens over the app, and the last row asks for a change in the input. */
+function Setting({ setting: { places, ask } }: { setting: LessonSetting }) {
+  const { t } = useTranslation("chrome");
+  return <section data-lesson-setting>
+    <h2 className="m-0 mb-3 text-base font-semibold">{t("course.setting.title")}</h2>
+    <ExampleList className="text-sm" examples={ask ? [{ name: "setting", lead: t("course.setting.ask"), label: ask, words: ask }] : []}
+      onPick={words => { toApp(); askApartFromGuides(words); }}>
+      {places.map(({ name, what, open }) => <li key={name} className="flex items-center gap-3 px-3 py-2">
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5"><span>{name}</span><span className="text-soft"><Sentences words={what} /></span></span>
+        <Button variant="outline" data-setting-open onClick={() => { toApp(); open(); }}>{t("course.setting.open")}</Button>
+      </li>)}
+    </ExampleList>
+  </section>;
 }

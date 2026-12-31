@@ -238,3 +238,23 @@ test('before it has loaded, the column it will stand in is already as wide', () 
   act(() => { showApp(); foldCourse(true); });
   expect([at('[data-course-contents]'), at('[data-course-strip]')!.className]).toEqual([null, expect.stringContaining('w-(--layout-strip-w)')]);
 });
+
+test('every page after the first request has a picture and where to set it, which opens from there or is asked in the input', () => {
+  const openDialog = vi.fn();
+  useDialogStore.setState({ open: openDialog });
+  render(<TestWorkspace data={sample()}><Open /></TestWorkspace>);
+  act(() => openCourse('computer'));
+  expect([at('[data-lesson-picture]'), at('[data-lesson-setting]')]).toEqual([null, null]);
+  for (const guide of GUIDES.filter(each => each.offer && each.id !== 'computer')) {
+    act(() => openCourse(guide.id));
+    expect(at('[data-course-page] [data-lesson-picture]')!.dataset.lessonPicture).toBe(guide.id);
+    expect(at('[data-course-page] [data-setting-open]')).not.toBeNull();
+  }
+  act(() => openCourse('policy'));
+  press('[data-setting-open]');
+  expect(openDialog).toHaveBeenCalledWith('settings', { tab: 'policy' });
+  expect(at('[data-course-page]')).toBeNull();
+  act(() => openCourse('policy'));
+  press('[data-lesson-setting] [data-warm-example]');
+  expect(at('[data-course-page]')).toBeNull();
+});

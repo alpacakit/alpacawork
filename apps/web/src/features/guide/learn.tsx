@@ -7,7 +7,7 @@ import { useProjects } from "@/data/queries";
 import { useDialogStore } from "@/state/dialog-store";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
 import { cn } from "@/lib/utils";
-import { saidOn, type GuideDefinition, type GuideLevel, type GuideOffer, type GuideStory } from "./guide-definition";
+import { saidOn, type GuideDefinition, type GuideLevel, type GuideOffer } from "./guide-definition";
 import { askApartFromGuides, atLastWords, going, startGuide } from "./guide-state";
 import { GUIDES } from "./guides";
 import { openCourse, useCourse } from "@/features/course/course-state";
@@ -17,9 +17,9 @@ type LearnAction = { label: string; run: () => void };
 /**
  * A guide as the lists show it: the trouble it takes away (`title`), what the person gets, or can do now that it is cleared
  * (`lead`), about how long it takes, its button, and `restart` for one left partway. `tips`: further things to ask for on
- * the same subject. `name`, `steps` and `story`: what How to use calls it, and what its page says is done in it.
+ * the same subject. `name` and `steps`: what How to use calls it, and what its page says is done in it.
  */
-export type LearnRow = { key: string; level: GuideLevel; name: string; title: string; lead: string; steps: readonly string[]; story?: GuideStory; practice: boolean; minutes: number; done: boolean; going: boolean; action: LearnAction; restart?: LearnAction; tips: readonly LearnAction[] };
+export type LearnRow = { key: string; level: GuideLevel; name: string; title: string; lead: string; steps: readonly string[]; practice: boolean; minutes: number; done: boolean; going: boolean; action: LearnAction; restart?: LearnAction; tips: readonly LearnAction[] };
 
 type Offered = GuideDefinition & { offer: GuideOffer };
 /**
@@ -32,7 +32,7 @@ export function useGuideRows(before: () => void = () => {}, guides = GUIDES): Le
   const t = useTranslation(["chrome", "tree"]).t as TFunction;
   const screen = useGuideScreen();
   return guides.filter((guide): guide is Offered => !!guide.offer).map(guide => {
-    const { level, name, trouble, gain, cleared, does, story, minutes, request, tips = [], useShown } = guide.offer;
+    const { level, name, trouble, gain, cleared, does, minutes, request, tips = [], useShown } = guide.offer;
     // The list is fixed, so these are the same hooks every render.
     const stage = useGuideStage(guide), offered = useShown?.() !== false, here = saidOn(guide, screen);
     const done = !!stage?.read;
@@ -41,7 +41,7 @@ export function useGuideRows(before: () => void = () => {}, guides = GUIDES): Le
     const begun = here && !!stage && stage.stage !== "done" && (stage.seen.length > 0 || !!stage.paused) && !over;
     const start = (afresh?: boolean) => () => { before(); startGuide(guide.id, guides, afresh); };
     const ask = (words: (t: TFunction) => string, of?: GuideDefinition) => () => { before(); askApartFromGuides(words(t), of); };
-    return { shown: offered && (here || !!request), key: guide.id, level, name: name(t), title: trouble(t), lead: (done ? cleared : gain)(t), steps: does(t), story: story?.(t), practice: !!guide.practice, minutes, done, going: !!going(stage) && !over,
+    return { shown: offered && (here || !!request), key: guide.id, level, name: name(t), title: trouble(t), lead: (done ? cleared : gain)(t), steps: does(t), practice: !!guide.practice, minutes, done, going: !!going(stage) && !over,
       action: { label: t(begun ? "chrome:howItWorks.resume" : done ? "chrome:howItWorks.again" : "chrome:howItWorks.try"), run: here || !request ? start(over) : ask(request, guide) },
       ...begun && { restart: { label: t("chrome:howItWorks.restart"), run: start(true) } },
       tips: tips.map(({ label, request }) => ({ label: label(t), run: ask(request) })) };

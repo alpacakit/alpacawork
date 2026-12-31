@@ -241,10 +241,9 @@ export type GuideStep = {
 /** How the lists (How to use, the next steps) offer a guide, and start it. */
 export type GuideOffer = {
   level: GuideLevel;
-  /** What How to use calls it: what is done in it, in a few words; `does`: that, step by step, on its page; `story`: its picture there. */
+  /** What How to use calls it: what is done in it, in a few words; `does`: that, step by step, on its page. */
   name: (t: TFunction) => string;
   does: (t: TFunction) => readonly string[];
-  story?: (t: TFunction) => GuideStory;
   /** The trouble it takes away, what the person gets, and, once cleared, what they can do from now on. */
   trouble: (t: TFunction) => string;
   gain: (t: TFunction) => string;
@@ -289,14 +288,6 @@ export type GuideDefinition = {
   /** In the order they are said. */
   steps: readonly GuideStep[];
 };
-
-/**
- * What a walkthrough changes for the person, as a picture (StoryPicture): one example of what is said and done `now`, and
- * the same work `then`, in order. Each line is said by the person or an AI, done by the person's
- * own `hand` and said to no one, or done by what was `set` once.
- */
-export type StoryLine = { by: "you" | "ai" | "hand" | "set"; name: string; says: string };
-export type GuideStory = { now: readonly StoryLine[]; then: readonly StoryLine[] };
 
 /**
  * A part's selector, with each `{kind}` in it filled with the ID of what was made of that kind; null while there is
