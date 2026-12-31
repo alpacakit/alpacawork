@@ -231,7 +231,7 @@ export function AnalysisPicture() {
   const bars = [{ words: t("course.picture.analysis.research"), share: "w-full" }, { words: t("course.picture.analysis.pages"), share: "w-1/3" }];
   return <Frame id="analysis">
     <div className="grid grid-cols-[minmax(0,1fr)_2.5rem_minmax(0,1.4fr)] items-center">
-      <div className="flex min-w-0 flex-col gap-4 rounded-control bg-well px-3 py-4">
+      <div className={cn("flex min-w-0 flex-col gap-4 rounded-control px-3 py-4", GROUND.other)}>
         <span className="text-xs text-muted"><Sentences words={t("course.picture.analysis.use")} /></span>
         {bars.map(({ words, share }) => <div key={words} className="flex flex-col gap-1.5">
           <span className="text-xs"><Sentences words={words} /></span>
