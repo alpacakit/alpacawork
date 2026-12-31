@@ -7,18 +7,21 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { moveMenuFocus } from "@/components/ui/menu-move";
 import { cn } from "@/lib/utils";
 
-/** The rows of settings a person changes in place: names at the start, controls of one width at the end. */
+/** The rows of settings a person changes in place: names at the start, controls at the end. */
 export function SettingLines({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn("grid grid-cols-[minmax(--spacing(28),1fr)_minmax(0,max-content)] items-center gap-x-3 gap-y-2 text-sm [word-break:auto-phrase]", className)}>{children}</div>;
+  return <div className={cn("flex flex-col gap-2 text-sm [word-break:auto-phrase]", className)}>{children}</div>;
 }
 /** One of them. */
 export function SettingLine({ name, children, ...data }: { name: ReactNode; children: ReactNode } & Record<`data-${string}`, unknown>) {
-  return <div className="col-span-2 grid grid-cols-subgrid items-center" {...data}>{name}{children}</div>;
+  return <div className="flex items-center justify-between gap-3" {...data}><div className="min-w-0 flex-1 text-balance">{name}</div>{children}</div>;
 }
 
 export type Choice<K extends string> = { value: K; name: string; hint: string };
 
-/** One setting of an automation: the choice in effect, and in its menu what each choice does. */
+/**
+ * One setting of an automation: the choice in effect, and in its menu what each choice does. The box is as wide whatever
+ * is chosen, so a choice moves neither it nor the one above.
+ */
 export function SettingChoice<K extends string>({ name, note, choices, value, disabled, onChoose, ...data }: {
   name: string; /** What holds whichever is chosen. */ note: string; choices: readonly Choice<K>[]; value: K; disabled?: boolean;
   onChoose: (next: K) => void;
@@ -29,7 +32,7 @@ export function SettingChoice<K extends string>({ name, note, choices, value, di
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button type="button" variant="outline" aria-haspopup="menu" data-setting-choice={value} disabled={disabled}
-          aria-label={`${name}: ${chosen}`} className="min-w-0 justify-between">
+          aria-label={`${name}: ${chosen}`} className="w-52 flex-none justify-between">
           <Words cut>{chosen}</Words>
           <Icon name="down" aria-hidden className="size-3 flex-none text-muted" />
         </Button>

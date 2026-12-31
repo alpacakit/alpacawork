@@ -123,6 +123,7 @@ test("a draft is turned on from its before-on band, and the switch in the head l
   await waitFor(() => expect(document.activeElement).toBe(document.querySelector("[data-automation-band-act]")));
   expect(document.querySelector("[data-automation-toggle-confirm]")).toBeNull();
   expect(sent.some(call => call.path.includes("automation/enable"))).toBe(false);
+  expect(document.querySelector('[data-automation-band="before-on"] [data-automation-try]')).not.toBeNull();
   fireEvent.click(document.querySelector("[data-automation-band-act]")!);
   await waitFor(() => expect(sent.find(call => call.path.includes("automation/enable"))?.body).toEqual({ automation: "A9", expectedHash: draft.hash, reason: "" }));
 });
@@ -1050,7 +1051,6 @@ test("detail meta row integrates the toggle switch alongside awaiting tag and re
   // The band says a new version waits, so no tag repeats it.
   expect(document.querySelector('[data-automation-band="awaiting"]')).not.toBeNull();
   expect(meta.querySelector('[data-automation-mark="awaiting"]')).toBeNull();
-  expect(meta.querySelector('[data-automation-mark="global"]')).not.toBeNull();
   // Beside the number only the globe says it, so the globe carries the word itself.
   expect(document.querySelector('header [role="img"][aria-label="Global"]')?.getAttribute("title")).toBe("Global");
   expect(document.querySelectorAll("[data-automation-toggle]")).toHaveLength(1);
@@ -1116,6 +1116,8 @@ test("how the results reach the person is chosen in the settings", async () => {
   fireEvent.click(document.querySelector("[data-automation-result-choice] [data-setting-choice]")!);
   fireEvent.click(document.querySelector('[data-setting-pick="history"]')!);
   await waitFor(() => expect(sent).toEqual([{ automation: fine.id, choice: "history" }]));
+  // Still being saved, it can hold the focus its menu gives back.
+  expect(document.querySelector<HTMLButtonElement>("[data-automation-result-choice] [data-setting-choice]")!.disabled).toBe(false);
 });
 
 test("a paused automation says when its new version came and what it changes; each press on the switch leads to turning it on", async () => {

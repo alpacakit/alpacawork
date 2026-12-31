@@ -251,7 +251,7 @@ function Opened({ automation, view, show, places, onShown, inTab, onResults, onD
           : pane === "files" ? <FilesPane automation={automation} />
           : pane === "changes" ? <AutomationChanges automation={automation.id} /> : <>
           {failedBand}
-          {beforeOn ? <BeforeOnBand automation={automation} onBack={asked && !standing ? () => setReading(null) : undefined} />
+          {beforeOn ? <BeforeOnBand automation={automation} onTry={() => setTrying(true)} onBack={asked && !standing ? () => setReading(null) : undefined} />
             : awaitingBand}
           <AboutPane automation={automation} destinationsAbove={beforeOn && missingDestination(automation.latest)}
             onDeleted={onDeleted} />
@@ -302,8 +302,6 @@ function Standing({ automation, numbered, draft, banded, onRead }: {
     <div className="ms-auto flex flex-none items-center gap-2">
       {draft && <AutomationMark automation={automation} />}
       {awaiting && <Tag data-automation-mark="awaiting" className="flex-none text-turn">{t("mark.awaiting")}</Tag>}
-      {/* The number's globe says it already. */}
-      {automation.project === null && !numbered && <Tag data-automation-mark="global" className="flex-none">{t("scope.global")}</Tag>}
       <AutomationToggle automation={automation} variant="detail" brief={draft || given > 0} onNeedSetup={onRead} />
     </div>
   </div>;
@@ -527,8 +525,16 @@ function VersionDiff({ id, before, after }: { id: string; before: string; after:
   </div>;
 }
 
+/** A trial needs no turning on: it stands over the results, where its own comes, and beside turning on. */
+function TryButton({ onTry, brief }: { onTry: () => void; brief?: boolean }) {
+  const { t } = useTranslation("automations");
+  return <Button variant="outline" data-automation-try className="flex-none" aria-label={t("try.open")} title={t("try.open")} onClick={onTry}>
+    <Icon name="trial" className="size-4" />{!brief && t("try.open")}
+  </Button>;
+}
+
 /** What turning on would do, and the button that does it. */
-function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?: () => void }) {
+function BeforeOnBand({ automation, onTry, onBack }: { automation: Automation; onTry: () => void; onBack?: () => void }) {
   const { t, i18n } = useTranslation("automations");
   const act = useAutomationAct();
   const busy = useAutomationBusy(automation.id);
@@ -549,6 +555,7 @@ function BeforeOnBand({ automation, onBack }: { automation: Automation; onBack?:
     <BandActs reason={{ id: `automation-before-reason-${automation.id}`, value: reason, onChange: setReason, disabled: writeDisabled || busy }}>
       <Button data-automation-band-act disabled={held} aria-describedby={block ? `enable-block-${automation.id}` : undefined}
         onClick={() => { act.mutate({ act: "enable", automation, reason: changeReasonText(reason) }); }}>{t("band.turnOn")}</Button>
+      <TryButton onTry={onTry} />
     </BandActs>
   </div>;
   return <BandFrame data-automation-band="before-on" title={base ? <NewVersionTitle version={latest} /> : t("band.beforeTitle")}
@@ -655,7 +662,7 @@ function ResultsChoice({ automation }: { automation: Automation }) {
   const choices = (["urgent", "list", "history"] as const).map(value =>
     ({ value, name: t(`results.choice.${value}`), hint: t(`results.choice.${value}Hint`) }));
   return <SettingChoice data-automation-result-choice={automation.results.choice} name={t("results.choice.label")} note={t("results.choice.always")}
-    choices={choices} value={automation.results.choice} disabled={writeDisabled || save.isPending}
+    choices={choices} value={automation.results.choice} disabled={writeDisabled}
     onChoose={value => save.mutate(value, { onSuccess: () => notify.success(t("results.choice.saved", { choice: t(`results.choice.${value}`) })) })} />;
 }
 
@@ -747,14 +754,12 @@ function LogPane({ automation, onOpen, onTry, onTurnOn }: {
   const { counts } = useAutomationRunResults(automation.id);
   useReadResults(automation);
   const line = useRef<HTMLDivElement>(null);
-  const given = useGivenUp(line, 1, [i18n.language, automation.id, filter, JSON.stringify(counts)].join());
+  // So that no filter's name is cut, the trial gives up its words, and then goes to a line of its own.
+  const given = useGivenUp(line, 2, [i18n.language, automation.id, filter, JSON.stringify(counts)].join());
   return <div data-automation-runs>
-    <div ref={line} className="mb-3 flex items-center gap-3">
-      <div className="flex min-w-0 flex-1"><ResultFilters track height="control" counts={counts} value={filter} onChange={setFilter} /></div>
-      {/* A trial's result comes to this list, and needs no turning on. Its words go before a filter's name is cut. */}
-      <Button variant="outline" data-automation-try className="flex-none" aria-label={t("try.open")} title={t("try.open")} onClick={onTry}>
-        <Icon name="trial" className="size-4" />{given < 1 && t("try.open")}
-      </Button>
+    <div ref={line} className={cn("mb-3 flex items-center justify-end gap-3", given > 1 && "flex-wrap")}>
+      <div className={cn("flex min-w-0", given > 1 ? "basis-full" : "flex-1")}><ResultFilters track height="control" counts={counts} value={filter} onChange={setFilter} /></div>
+      <TryButton onTry={onTry} brief={given === 1} />
     </div>
     <RunResults read={read} onOpen={onOpen} empty={filter !== "all" ? <Message tone="empty" size="line" title={t("runs.emptyFiltered")} />
       : <Message tone="empty" size="line" title={t("runs.empty")} action={onTurnOn && { label: t("runs.openSettings"), run: onTurnOn, data: { "data-automation-turn-on": "" } }} />} />
