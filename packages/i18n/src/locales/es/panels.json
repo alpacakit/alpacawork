@@ -318,7 +318,8 @@
     "added": "Añadidos: {{names}}",
     "removed": "Quitados: {{names}}",
     "reordered": "Orden cambiado",
-    "unchanged": "Mismos campos"
+    "unchanged": "Mismos campos",
+    "standard": "Se usan los campos predeterminados"
   },
   "host": {
     "automationPreview": "Vista previa de automatización",
@@ -383,9 +384,9 @@
     "fieldsNote": "Lo que las IA escriben en cada tarea y pasan a las IA que trabajan en ella. Elige qué campos escriben y en qué orden. Los proyectos que contiene también los usan.",
     "gone": "Este proyecto ya no está en la lista.",
     "inherited": "Políticas y resúmenes heredados (si se contradicen, prevalece la política más cercana a este proyecto)",
-    "locationInherits": "Si se deja vacía, los agentes usan {{path}} del proyecto superior.",
+    "locationInherits": "La carpeta donde los agentes empiezan a trabajar. Si se deja vacía, empiezan en {{path}}, del proyecto superior.",
     "locationNotSaved": "La carpeta de trabajo no se guardó. Los demás campos sí.",
-    "locationRoot": "Si se deja vacía, los agentes usan la carpeta de registros de alpacawork.",
+    "locationRoot": "La carpeta donde los agentes empiezan a trabajar. Si se deja vacía, empiezan en la carpeta de registros de alpacawork.",
     "name": "Nombre",
     "named": "{{title}} {{id}}",
     "namePlaceholder": "p. ej. Reescritura de la app móvil",
@@ -406,7 +407,7 @@
     "settingsTitle": "Configuración del proyecto",
     "summary": "Resumen",
     "summaryEmpty": "Si queda vacío, el coordinador lo escribe con la próxima solicitud",
-    "summaryHint": "Una frase sobre de qué trata este proyecto. La leen los agentes.",
+    "summaryHint": "La IA usa este texto para decidir a qué proyecto pertenece una tarea.",
     "title": "Nuevo proyecto",
     "inheritedError": "No se pudo cargar «{{title}}».",
     "tabs": {
@@ -420,7 +421,7 @@
       "fixHere": "Corrige «{{name}}» para poder guardar"
     },
     "within": "En {{title}}",
-    "parentHint": "Pide al coordinador que lo mueva.",
+    "parentHint": "El proyecto que contiene a este. Su política y sus ajustes también se aplican aquí.",
     "saved": "Se guardó el proyecto"
   },
   "push": {
@@ -457,7 +458,7 @@
   },
   "settings": {
     "ask": {
-      "label": "Ejemplos para pedir a la IA",
+      "label": "Ejemplos de cambios para pedir a la IA",
       "placeholder": "Consulta la configuración o pide cambios aquí cuando quieras",
       "thisProject": "este proyecto",
       "general": {
@@ -475,30 +476,25 @@
         "research": "Usa Sonnet para la investigación",
         "fallback": "Cambia a Codex al alcanzar el límite de uso"
       },
-      "skills": {
-        "recommend": "Sugiéreme skills para mi forma de trabajar",
-        "browser": "Instala una skill que maneje el navegador",
-        "update": "Actualiza las skills instaladas"
-      },
       "snippets": {
-        "short": "Guarda «Responde breve, primero la conclusión» con la clave short",
-        "review": "Crea un fragmento para pedir revisiones",
-        "past": "Sugiere fragmentos a partir de lo que suelo enviar"
+        "register": "Revisa las solicitudes de las tareas recientes y guarda como fragmentos lo que suelo enviar",
+        "sort": "Organiza los fragmentos por categorías",
+        "unused": "Elimina los fragmentos que no uso"
       },
       "checks": {
-        "links": "Añade «Sin enlaces rotos» a las comprobaciones",
-        "phone": "Añade «No se descuadra en el teléfono» a las comprobaciones",
-        "history": "Revisa el historial de trabajo y añade a las comprobaciones lo que suelo pedirte que verifiques"
+        "fixes": "Busca todo lo que a menudo hubo que corregir en tareas anteriores y añádelo a las comprobaciones con un nivel de detalle adecuado",
+        "merge": "Fusiona o elimina las comprobaciones que se solapan",
+        "script": "Crea un script que detecte enlaces rotos y añade una comprobación que lo ejecute"
       },
       "policy": {
-        "publish": "Añade «Consúltame antes de publicar» a la política",
-        "tidy": "Ordena lo repetido o contradictorio de la política",
-        "history": "Revisa el historial de trabajo y añade a la política lo que suelo pedirte"
+        "project": "Revisa el contenido de este proyecto y reúne lo importante en la política: objetivos, reglas, prohibiciones, skills clave, etc.",
+        "history": "Revisa el historial de trabajo y añade a la política lo que suelo pedirte",
+        "tidy": "Ordena lo repetido o contradictorio de la política"
       },
       "projects": {
-        "create": "Crea un proyecto llamado «Blog»",
+        "model": "Usa Sonnet para la investigación en «Blog»",
         "folder": "Cambia la carpeta de trabajo de «Blog» a ~/blog",
-        "rename": "Cambia el nombre de «Blog» a «Blog técnico»"
+        "notify": "Solo en «Blog», avísame también cuando se complete una tarea"
       },
       "notifications": {
         "night": "Silencia las notificaciones de 22:00 a 8:00",
@@ -506,7 +502,7 @@
         "done": "Avísame también cuando se complete una tarea"
       },
       "apps": {
-        "connect": "Ayúdame a configurar el acceso desde el teléfono",
+        "connect": "Configura Tailscale y alpacawork para que pueda abrirlo desde el teléfono",
         "trouble": "Averigua por qué no se abre en el teléfono"
       },
       "host": {

@@ -206,7 +206,7 @@ export function SettingsBody({ children, heading, description, examples, page, .
 }) {
   const opening = openingOn(useSettingsOpening(), page);
   const guidance = useSettingsGuidance(opening);
-  const requests = examples ? guidance?.examples : undefined;
+  const requests = examples && guidance?.examples.length ? guidance.examples : undefined;
   const box = useRef<HTMLDivElement>(null);
   const body = usePageScroll(box, opening);
   return <ScrollEdgeBox tabIndex={0} data-sheet-scroll data-slot="settings-body" data-settings-face-scroll {...props} ref={useComposedRefs(box, props.ref, measureScrollGutter)}

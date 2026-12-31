@@ -223,7 +223,7 @@ export function NotificationSettingsTab({ focus = false, request }: { focus?: bo
   const loading = usePersonalLoading();
   return <div ref={top}>
     <PersonalReadState />
-    <SettingSection id="settings-notifications" title={t('settings.personal.pushDevices')}>
+    <SettingSection id="settings-notifications" title={t('settings.personal.pushDevices')} spaced>
       <PushSection />
     </SettingSection>
     <SettingSection id="settings-notification-events" title={t('settings.personal.pushEvents')} note={t('settings.personal.pushEventsNote')}>
