@@ -17,7 +17,7 @@ import { focusOpeningForm, useOpeningFocus } from "@/lib/opening-focus";
 import { ScrollEdgeBox } from "@/lib/scroll-edge";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
-import { PROJECT_TABS, SETTINGS_TABS, SETTINGS_TITLE, settingsAddress, settingsAt, settingsSurfaceKind, useDialogStore, type DraftTab, type OpenDialog, type SettingsSurface } from "@/state/dialog-store";
+import { PROJECT_TABS, SETTINGS_TABS, SETTINGS_TITLE, settingsAddress, settingsAt, useDialogStore, type DraftTab, type SettingsOpening, type SettingsSurface } from "@/state/dialog-store";
 import { backInSettings, settingsBehind, subscribeStep } from "@/state/history-step";
 import { useNarrow } from "@/state/view-store";
 import { SettingsExamples } from "./SettingsExamples";
@@ -27,29 +27,30 @@ import { useSettingsGuidance } from "./settings-guidance";
 const PAGE_COLUMN = cn(COLUMN.body, "py-6 narrow:py-5");
 
 /** One opening of the face: what was opened, where the face's head stands, and where each page was read (`read`). */
-const Surface = createContext<{ label: string; opening: OpenDialog | null; head: HTMLElement | null; read: Map<string, number> }>({
+const Surface = createContext<{ label: string; opening: SettingsOpening | null; head: HTMLElement | null; read: Map<string, number> }>({
   label: "", opening: null, head: null, read: new Map(),
 });
 /** What the page is opened at. Pages take it from here, not from the store, which is at the next one while they are kept. */
 export const useSettingsOpening = () => useContext(Surface).opening;
 
 /** Settings goes on from tab to tab as one opening; each opening of a project, or of Create project, is one of its own. */
-const openingId = (opening: OpenDialog | null) => opening?.kind === "project" ? `${opening.project ?? ""}:${opening.request}` : "settings";
+const openingId = (opening: SettingsOpening | null) => opening?.kind === "project" ? `${opening.project ?? ""}:${opening.request}` : "settings";
 /** The opening as the tab on screen shows it (`page`), which may still be the one before the picked one. */
-function openingOn(opening: OpenDialog | null, page: DraftTab | undefined): OpenDialog | null {
-  if (!page || opening?.kind !== "settings" && opening?.kind !== "project") return opening;
+function openingOn(opening: SettingsOpening | null, page: DraftTab | undefined): SettingsOpening | null {
+  if (!page || !opening) return opening;
   const picked = opening.tab ?? (opening.kind === "settings" ? SETTINGS_TABS : PROJECT_TABS)[0];
   // The part the opening goes to is in the picked tab.
-  return page === picked ? opening : { ...opening, tab: page, focus: undefined } as OpenDialog;
+  return page === picked ? opening : { ...opening, tab: page, focus: undefined } as SettingsOpening;
 }
 
 /**
- * The one face of the settings, a project's settings and Create project, in the page's column or, on a phone, its sheet.
+ * The settings, a project's settings and Create project: what their tab on the desk holds or, on a phone, a sheet.
  * It is one element at every width: only the sheet around it is on or off, so a draft stays when the width changes.
  */
 export function SettingsFrame({ kind, children }: { kind: SettingsSurface; children: ReactNode }) {
   const { t } = useTranslation("panels");
-  const opening = useDialogStore(state => state.dialog);
+  const opening = useDialogStore(state => state.settings);
+  const front = useDialogStore(state => state.settingsShown);
   // A project's settings are named by the project, so its page says whose they are however far it is scrolled.
   const project = useWorkspaceInfo(info => opening?.kind === "project" ? info.projects.find(({ id }) => id === opening.project)?.title : undefined);
   // The one on screen: the one before stays until the opened one is read (OpenedPlace).
@@ -57,19 +58,19 @@ export function SettingsFrame({ kind, children }: { kind: SettingsSurface; child
   const [head, setHead] = useState<HTMLElement | null>(null);
   const narrow = useNarrow();
   const root = useRef<HTMLElement>(null);
-  useFace(root);
-  const close = useDialogStore(state => state.close);
+  useFace(root, front, narrow);
+  const close = useDialogStore(state => state.closeSettings);
   // Where each page was read, for as long as the settings stay open.
   const [read] = useState(() => new Map<string, number>());
   const [whole, setWhole] = useState(true);
-  const leave = () => { close(); return settingsSurfaceKind(useDialogStore.getState().dialog) === null; };
+  const leave = () => { close(); return useDialogStore.getState().settings === null; };
   // The sheet covers what opened it, so it takes the focus: itself, or the form's first field where something is made.
   useOpeningFocus(shown, () => narrow ? () => {
     if (shown === "create") return { complete: focusOpeningForm(root.current?.querySelector("form") ?? null), focus: () => {} };
     root.current?.focus({ preventScroll: true });
     return { complete: true, focus: () => {} };
   } : null);
-  return <TaskSheet on={narrow} whole={whole} onWhole={setWhole} onClose={leave} rising>
+  return <TaskSheet on={narrow && front} whole={whole} onWhole={setWhole} onClose={leave} rising>
     <section ref={root} tabIndex={narrow ? -1 : undefined} aria-label={t(SETTINGS_TITLE[shown])} data-settings-column
       className={narrow ? cn(SHEET_SURFACE, "outline-none pb-(--coordinator-foot) [:root[data-keyboard-up]_&:focus-within]:pb-0")
         : "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"}>
@@ -85,7 +86,7 @@ export function SettingsFrame({ kind, children }: { kind: SettingsSurface; child
 }
 
 /** The opener is held for the lifetime of the face, including moves between the pages inside it. */
-function useFace(root: RefObject<HTMLElement | null>) {
+function useFace(root: RefObject<HTMLElement | null>, front: boolean, sheet: boolean) {
   const [opener] = useState(() => openerChain(document.activeElement));
   useLayoutEffect(() => {
     const node = root.current;
@@ -96,47 +97,47 @@ function useFace(root: RefObject<HTMLElement | null>) {
       if (node.contains(doc.activeElement) || doc.activeElement === doc.body) giveFocusBackLater(opener);
     };
   }, [root, opener]);
-  useEscapeLayer(true, ESCAPE_LAYER.face, event => {
-    // Escape inside an editor leaves the editor and keeps the face open; the next one goes back. An editor outside the
-    // face (the coordinator's input) keeps its own.
+  useEscapeLayer(front, ESCAPE_LAYER.face, event => {
+    // Escape inside an editor leaves the editor and keeps the face open; the next one goes back, or closes the tab as
+    // it does any other. An editor outside the face (the coordinator's input) keeps its own.
     const editor = event.target instanceof Element ? event.target.closest<HTMLElement>("input:not([type=button]), textarea, [contenteditable=true], [role=searchbox]") : null;
     if (editor) {
       if (root.current?.contains(editor)) editor.blur();
-      return;
+      return true;
     }
+    if (!sheet && !settingsBehind()) return false;
     backInSettings();
+    return true;
   });
 }
 
 /**
- * The face's head: its name, the way back and its close; `children` are the tabs. A phone's sheet is moved by its first row.
+ * The face's head: the way back and `children`, the tabs. A phone's sheet, which has no tab of the desk to say so, also
+ * has its name and its close there, in the row that moves it.
  * It stands over the place the pages are kept in, so it is the opened page's from the press on, and its close and tabs work
  * while the page before is still on screen under it.
  */
 export function SettingsBar({ children }: { children?: ReactNode }) {
   const { t } = useTranslation();
-  const close = useDialogStore(state => state.close);
+  const close = useDialogStore(state => state.closeSettings);
   const behind = settingsAt(useSyncExternalStore(subscribeStep, settingsBehind));
   const { label, head } = useContext(Surface);
   const left = useOpeningState() === "left";
   const sheet = useSheetControl();
   const backButton = behind && <BackButton data-dialog-back onClick={backInSettings}
     label={behind.kind === "settings" ? t("panels:settings.title") : t("dialog.back")} />;
-  const closeButton = <FrameButton icon="close" label={t("translation:dialog.close")} onPress={close} />;
   if (!head || left) return null;
   if (sheet) return createPortal(<header className="flex-none border-b border-line">
     <div {...sheet.grip} className={cn("flex min-w-0 items-center pe-2", behind ? "ps-3" : "ps-5", HEAD_ROW)}>
       {backButton}
       <h1 dir="auto" className="m-0 min-w-0 flex-1 cap-truncate text-md font-semibold text-ink">{label}</h1>
-      {closeButton}
+      <FrameButton icon="close" label={t("translation:dialog.close")} onPress={() => close()} />
     </div>
     {children && <div className="flex px-3">{children}</div>}
   </header>, head);
-  return createPortal(<header data-inbox-tabbar className="flex min-w-0 gap-2 px-3">
+  return (behind || children) && createPortal(<header className="flex min-w-0 flex-none items-center gap-2 border-b border-line px-3">
     {backButton}
-    <h1 dir="auto" title={label} className={cn("m-0 max-w-64 flex-none truncate px-1 text-sm font-semibold text-ink", children && "border-e border-line pe-3")}>{label}</h1>
     {children}
-    <span className="ms-auto flex flex-none">{closeButton}</span>
   </header>, head);
 }
 
@@ -149,7 +150,7 @@ const ACTS = ["pointerdown", "keydown", "wheel", "focusin"] as const;
  * still short, which is no place the person read.
  * An opening at one part of a page (`focus`) goes to that part instead.
  */
-function usePageScroll(box: RefObject<HTMLElement | null>, opening: OpenDialog | null) {
+function usePageScroll(box: RefObject<HTMLElement | null>, opening: SettingsOpening | null) {
   const { read } = useContext(Surface);
   const page = settingsAddress(opening);
   const body = useRef<HTMLDivElement>(null);
@@ -195,7 +196,7 @@ function usePageScroll(box: RefObject<HTMLElement | null>, opening: OpenDialog |
 
 /**
  * A page's head (its name, what it is, then words to ask an agent) is drawn here alone, over its body.
- * The scrolling box fills a pane that clips, so its focus ring is drawn inside it, round its corner.
+ * The scrolling box fills a pane that clips, so its focus ring is drawn inside it, round its corners.
  * It is the containing block of everything it scrolls (`relative`). Without it an absolute box inside, such as
  * screen-reader-only text far down the page, hangs off the window, and the window itself can then be scrolled, taking
  * its title and tabs out of sight with nothing to bring them back.
@@ -210,7 +211,7 @@ export function SettingsBody({ children, heading, description, examples, page, .
   const box = useRef<HTMLDivElement>(null);
   const body = usePageScroll(box, opening);
   return <ScrollEdgeBox tabIndex={0} data-sheet-scroll data-slot="settings-body" data-settings-face-scroll {...props} ref={useComposedRefs(box, props.ref, measureScrollGutter)}
-    className={cn("relative min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-ee-surface scroll-gutter [--scroll-hang:--spacing(2)] [--scroll-room:--spacing(5)] focus-visible:focus-inset narrow:rounded-none", props.className)}>
+    className={cn("relative min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-b-surface scroll-gutter [--scroll-hang:--spacing(2)] [--scroll-room:--spacing(5)] focus-visible:focus-inset narrow:rounded-none", props.className)}>
     <div ref={body} className={PAGE_COLUMN}>
       {heading && <h2 className={cn("m-0 text-lg font-semibold text-ink", !description && !requests && "mb-6")}>{heading}</h2>}
       {description && <p className={cn("m-0 text-sm text-muted [word-break:auto-phrase]", heading ? "mt-2" : "mt-0", !requests && "mb-6")}>{description}</p>}

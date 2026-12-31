@@ -576,7 +576,7 @@
       "readError": "Não foi possível carregar as configurações do projeto."
     },
     "leave": {
-      "description": "Se você sair agora, as alterações não salvas serão perdidas.",
+      "description": "Se você continuar, as alterações não salvas nas configurações serão perdidas.",
       "keepEditing": "Continuar editando",
       "title": "Descartar alterações não salvas?"
     },

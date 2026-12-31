@@ -570,7 +570,7 @@
       "readError": "Could not load project settings."
     },
     "leave": {
-      "description": "If you leave now, your unsaved changes will be lost.",
+      "description": "If you continue, your unsaved changes in the settings will be lost.",
       "keepEditing": "Keep editing",
       "title": "Discard unsaved changes?"
     },

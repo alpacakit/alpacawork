@@ -197,7 +197,7 @@ test("a server save sends edited agent values with comments and limits, and the 
   fireEvent.change(parallel(), { target: { value: "4" } });
   showTab("Agents");
   addModel("new-model");
-  act(() => useDialogStore.getState().close());
+  act(() => useDialogStore.getState().closeSettings());
   const confirmation = await screen.findByRole("dialog", { name: "Discard unsaved changes?" });
   fireEvent.click(within(confirmation).getByRole("button", { name: "Keep editing" }));
   fireEvent.click(save());

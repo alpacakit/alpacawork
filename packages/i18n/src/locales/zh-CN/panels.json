@@ -564,7 +564,7 @@
       "readError": "无法加载项目设置。"
     },
     "leave": {
-      "description": "如果现在离开，未保存的更改将丢失。",
+      "description": "如果继续，设置中未保存的更改将丢失。",
       "keepEditing": "继续编辑",
       "title": "放弃未保存的更改？"
     },

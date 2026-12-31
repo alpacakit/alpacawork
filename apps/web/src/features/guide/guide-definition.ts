@@ -323,7 +323,9 @@ export const atEnd = (id: string, end: Pick<GuideStep, "say">) =>
 
 /** Closes what lies over the page's own screen: settings, an open Task or automation, and a face other than the list. */
 export function showHome(then?: () => void) {
-  useDialogStore.getState().close(() => {
+  const dialogs = useDialogStore.getState();
+  dialogs.close();
+  dialogs.closeSettings(() => {
     const view = useViewStore.getState();
     if (view.reader.open || view.automation) view.closeReader();
     useViewStore.getState().showAutomations(null);

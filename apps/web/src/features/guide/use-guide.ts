@@ -10,7 +10,7 @@ import { api, resources } from "@/data/resources";
 import { useCoarsePointer } from "@/lib/input-capabilities";
 import { PUSH_CHANGE, pushSupported } from "@/data/push";
 import { recordFailure } from "@/lib/notify";
-import { useDialogStore } from "@/state/dialog-store";
+import { somethingOpened, useDialogStore } from "@/state/dialog-store";
 import { useDeviceValue } from "@/lib/device-storage";
 import { useNarrow, useCurrentReader, useViewStore } from "@/state/view-store";
 import { useConversation } from "@/features/coordinator/coordinator";
@@ -79,7 +79,7 @@ export const pushOff = (supported: boolean, read: SubscriptionRead) =>
  * reads no subscription.
  */
 function usePushOff(guide: GuideDefinition, enabled: boolean): boolean | undefined {
-  const dialog = useDialogStore((state) => state.dialog !== null);
+  const dialog = useDialogStore(somethingOpened);
   const changing = useIsMutating({ mutationKey: PUSH_CHANGE }) > 0;
   const [read, setRead] = useState<SubscriptionRead>("reading");
   const [looked, setLooked] = useState(0);

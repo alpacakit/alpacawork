@@ -7,6 +7,8 @@ export const topOf = (column: Column): Slot => `${column}.top`;
 export const columnOf = (slot: Slot): Column => slot.startsWith("center.") ? "center" : "right";
 export const opposite = (column: Column): Column => column === "center" ? "right" : "center";
 export const fixedSlot = (layout: DeskLayout, kind: FixedKind): Slot => layout.home[kind];
+/** Where the desk's own content stands, and what is opened from outside its panes. */
+export const mainSlot = ({ home, fixedOrder: [first] }: DeskLayout): Slot => first ? home[first] : "center.top";
 
 export type DeskLayout = {
   /** Where each tab that never closes stays. Opened items have no place of their own; `placeFor` picks it. */
@@ -26,6 +28,8 @@ const layoutFor = (fixedOrder: FixedKind[], itemLimit: number): DeskArrangement 
 });
 export const defaultLayout = () => layoutFor(["history"], 3);
 export const defaultAnalysisLayout = () => layoutFor(["analysis"], 4);
+/** The desk with no tab of its own: it goes with its last one. */
+export const defaultSettingsLayout = () => layoutFor([], 4);
 export const defaultResourceLayout = (face: Exclude<FaceDeskKind, "analysis">) => layoutFor([face], 4);
 
 export type Entry = {
@@ -232,7 +236,7 @@ export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, option
   const existing = task.open.find((tab) => tab.id === id);
   if (existing && (at || existing.at !== from || shownAt(layout, task, from)?.id === id)) return existing.at;
   if (at) return at;
-  const source = from ?? fixedSlot(layout, layout.fixedOrder[0]!);
+  const source = from ?? mainSlot(layout);
   if (wayOf(ref.kind) === "here") return source;
   const visible = visibleSlots(layout, task);
   const reachable = columns.flatMap((column) => {

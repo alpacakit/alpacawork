@@ -140,9 +140,9 @@ test('the folded answer keeps its draft while AI setup is checked, offered, and 
   try {
     act(() => setConversationState({ conversation: { ...conversation, nextLaunch: null } }));
     fireEvent.click(view.getByRole('button', { name: 'Set up AI' }));
-    expect(useDialogStore.getState().dialog).toMatchObject({ kind: 'settings', tab: 'models', focus: 'coordinatorAi' });
+    expect(useDialogStore.getState().settings).toMatchObject({ kind: 'settings', tab: 'models', focus: 'coordinatorAi' });
   } finally {
-    useDialogStore.setState({ dialog: null });
+    useDialogStore.setState(useDialogStore.getInitialState());
   }
   act(() => {
     setConversationState({ conversation });

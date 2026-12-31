@@ -432,11 +432,12 @@ export function pickInboxTarget(target: InboxNavTarget) {
     openChangeHistory();
     return;
   }
-  leaveSettingsFace(() => {
+  const narrow = isNarrow(), away = faceOf(useViewStore.getState()) !== "use";
+  // The list changes beside what is read; what stands in front of it goes only with the face, or with a phone's sheet.
+  const move = narrow || away ? leaveSettingsFace : (run: () => void) => run();
+  move(() => {
     const view = useViewStore.getState();
-    const narrow = isNarrow();
     if (narrow && (view.reader.open || view.automation) && !view.analysis && !view.automations && !view.changes) closeReaderStep();
-    const away = faceOf(view) !== "use";
     navigate(() => {
       if (away) returnToTasks();
       if (isSearchShown(useViewStore.getState())) dismissSearch();

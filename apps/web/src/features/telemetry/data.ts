@@ -70,6 +70,9 @@ export function settleWaitingUses(): void {
   for (const fact of held ?? []) send(fact);
 }
 sendUsesWith(sendUse);
-// Every dialog and input opens through the one open dialog: counted where it changes, once for this page.
-useDialogStore.subscribe((state, previous) => { countUse(dialogUse(state.dialog, previous.dialog)); });
+// Every dialog, input and page of the settings opens through this store: counted where it changes, once for this page.
+useDialogStore.subscribe((state, previous) => {
+  countUse(dialogUse(state.dialog, previous.dialog));
+  countUse(dialogUse(state.settings, previous.settings));
+});
 

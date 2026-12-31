@@ -6,21 +6,24 @@ import { beforeAll, expect, test } from "vitest";
 import { settingsGuidance } from "../src/features/panels/settings-guidance";
 import { SETTINGS_TABS, useDialogStore, type ProjectDialogTarget } from "../src/state/dialog-store";
 import { useCurrentReader, useViewStore } from "../src/state/view-store";
+import { narrowScreen } from "./fixtures";
 
 beforeAll(async () => { await startI18n(); await activateLocale("en"); });
 
-test("closing the settings face reveals the same task to the screen controls", () => {
+test.each([["a phone's sheet covers the task from the screen controls", true], ["a tab of the desk leaves the task to the screen controls", false]])("the settings: %s until they are closed", (_, narrow) => {
+  const window = narrowScreen(narrow);
   const view = useViewStore.getState(), dialogs = useDialogStore.getState();
   useViewStore.setState({ selected: "T2", reader: { ...view.reader, open: true } });
   const { result, unmount } = renderHook(() => useCurrentReader(reader => reader.task));
   try {
     expect(result.current).toBe("T2");
     act(() => dialogs.open("settings"));
-    expect(result.current).toBeNull();
-    act(() => dialogs.close());
+    expect(result.current).toBe(narrow ? null : "T2");
+    act(() => dialogs.closeSettings());
     expect(result.current).toBe("T2");
   } finally {
     unmount();
+    window.restore();
     useViewStore.setState(view);
     useDialogStore.setState(dialogs);
   }

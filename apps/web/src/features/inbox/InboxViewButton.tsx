@@ -3,7 +3,6 @@ import { useTranslation } from "react-i18next";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { HEADER_CONTROL_SIZE } from "@/features/chrome/header-layout";
 import { useUnreadWaitingInView } from "@/features/inbox/use-unread-waiting";
-import { useSettingsFaceKind } from "@/features/panels/settings-face";
 import { faceOf, gathering, useViewStore } from "@/state/view-store";
 import { pickInboxTarget, type InboxNavTarget } from "./state";
 import { inboxTip } from "./ui/tooltip";
@@ -24,7 +23,6 @@ export function InboxViewButton({
   pressed: boolean;
   badge?: ReactNode;
 }) {
-  const settingsOpen = useSettingsFaceKind() !== null;
   return (
     <Button
       type="button"
@@ -32,7 +30,7 @@ export function InboxViewButton({
       size="icon"
       data-face={target}
       data-header-action={target}
-      aria-pressed={pressed && !settingsOpen}
+      aria-pressed={pressed}
       aria-label={label}
       onClick={() => pickInboxTarget(target)}
       // The open view is a place, not a switch: pressing it shows no press.

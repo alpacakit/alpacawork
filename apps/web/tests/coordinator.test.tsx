@@ -285,7 +285,7 @@ test("the input shows the AI its next message goes to, chooses nothing itself, a
   expect(sent).not.toHaveProperty("selected");
   fireEvent.click(shown);
   fireEvent.click(document.querySelector("[data-coordinator-settings]")!);
-  expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "models", focus: "coordinatorAi" });
+  expect(useDialogStore.getState().settings).toMatchObject({ kind: "settings", tab: "models", focus: "coordinatorAi" });
 });
 
 test("the input shows the values its next launch is given as they are, and the agent's name where no model is", async () => {
@@ -314,7 +314,7 @@ test("with no coordinator AI that can run, the input says so where the AI stands
   expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
   expect(fetcher.mock.calls.some(([url]) => url === "/api/coordinator/messages")).toBe(false);
   fireEvent.click(screen.getByRole("button", { name: "Set up AI" }));
-  expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "models", focus: "coordinatorAi" });
+  expect(useDialogStore.getState().settings).toMatchObject({ kind: "settings", tab: "models", focus: "coordinatorAi" });
 });
 
 test("a send's answer arriving after a newer read of the conversation does not bring the queued turn back", async () => {

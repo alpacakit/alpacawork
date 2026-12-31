@@ -10,7 +10,7 @@ const key = ["accept-write-test"];
 const heard = () => queryClient.setQueryData(key, Math.random());
 const index = indexOf(tree());
 beforeEach(() => { queryClient.setQueryData(indexKey, index); });
-afterEach(() => { useViewStore.setState({ project: null, selected: null }); useDialogStore.setState({ dialog: null }); queryClient.clear(); });
+afterEach(() => { useViewStore.setState({ project: null, selected: null }); useDialogStore.setState(useDialogStore.getInitialState()); queryClient.clear(); });
 
 test("the view moves at once when ready, or when the read says so later", () => {
   const now = vi.fn();
@@ -29,7 +29,8 @@ test("the view moves at once when ready, or when the read says so later", () => 
 test.each([
   ["another project", () => useViewStore.setState({ project: "P2" })],
   ["a task", () => useViewStore.setState({ selected: "T2" })],
-  ["a dialog", () => useDialogStore.setState({ dialog: { kind: "settings" } as never })],
+  ["a dialog", () => useDialogStore.setState({ dialog: { kind: "diagnostics" } })],
+  ["the settings", () => useDialogStore.getState().open("settings")],
 ])("once the person opens %s, the view stays where they are, however late the read arrives", (_, move) => {
   let ready = false;
   const navigate = vi.fn();

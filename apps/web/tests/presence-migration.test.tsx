@@ -42,7 +42,7 @@ afterEach(async () => {
   if (scratch) rmSync(scratch, { recursive: true, force: true }); scratch = '';
   queryClient.clear(); usePersonalSettings.setState(usePersonalSettings.getInitialState(), true);
   useWriteIntentStore.setState({ entries: {}, unavailable: false });
-  useDialogStore.setState({ dialog: null }); sessionStorage.clear();
+  useDialogStore.setState(useDialogStore.getInitialState()); sessionStorage.clear();
 });
 function cleanCliEnv() {
   const env: NodeJS.ProcessEnv = { ...process.env, HOME: scratch, XDG_CONFIG_HOME: join(scratch, '.config') };
@@ -99,7 +99,7 @@ const action = (name: string) => fireEvent.click(screen.getByRole('menuitem', { 
 
 test('notification menu opens settings and controls persist threshold and quiet hours over real HTTP', async () => {
   const h = await fixture(); await openPresence(); action('Notification settings…');
-  expect(useDialogStore.getState().dialog).toMatchObject({ kind: 'settings', tab: 'notifications', focus: 'notifications' }); h.showSettings();
+  expect(useDialogStore.getState().settings).toMatchObject({ kind: 'settings', tab: 'notifications', focus: 'notifications' }); h.showSettings();
   expect(screen.getByRole('region', { name: 'Settings' })).toBeTruthy();
   const away = screen.getByLabelText('Idle time before away') as HTMLSelectElement;
   const from = screen.getByLabelText('Start time') as HTMLSelectElement;

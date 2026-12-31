@@ -1,5 +1,5 @@
 /** A place opened from a page of How to use is come back from to that page, by its × or the browser's Back. */
-import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { startI18n } from "@alpacawork/i18n";
 import { courseState, openCourse, openFromPage } from "../src/features/course/course-state";
@@ -7,15 +7,17 @@ import { openAutomationsList } from "../src/features/automations/open";
 import { showHome } from "../src/features/guide/guide-definition";
 import { queryClient } from "../src/data/query-client";
 import { useUrlBootstrap } from "../src/state/bootstrap";
-import { guardDialogLeave, openSettings, useDialogStore } from "../src/state/dialog-store";
+import { guardSettingsLeave, openSettings, useDialogStore } from "../src/state/dialog-store";
 import { useViewStore } from "../src/state/view-store";
-import { screenData, TestWorkspace, tree } from "./fixtures";
+import { narrowScreen, screenData, TestWorkspace, tree } from "./fixtures";
 import { fakeNavigation } from "./navigation-fake";
 
 function Bootstrap() { useUrlBootstrap(); return null; }
 const wait = (ms: number) => act(async () => { await new Promise(resolve => setTimeout(resolve, ms)); });
 const from = async (open: () => void, page = "checks") => { act(() => { openCourse(page); openFromPage(open); }); await wait(5); };
 const shown = () => { const now = courseState.get(); return now && [now.page, now.reading]; };
+/** The settings in front, by their kind. */
+const settings = () => { const now = useDialogStore.getState(); return now.settingsShown ? now.settings!.kind : null; };
 const go = async (by: number) => { act(() => history.go(by)); await wait(20); };
 const back = async () => { act(() => history.back()); await wait(20); };
 
@@ -31,11 +33,11 @@ afterEach(() => { cleanup(); courseState.set(null); useDialogStore.setState(useD
 test("the settings, closed or gone back from, and the automations gone back from, show the page again", async () => {
   await from(() => openSettings("checks"));
   expect(shown()).toEqual(["checks", false]);
-  act(() => useDialogStore.getState().close()); await wait(20);
-  expect([shown(), useDialogStore.getState().dialog]).toEqual([["checks", true], null]);
+  act(() => useDialogStore.getState().closeSettings()); await wait(20);
+  expect([shown(), settings()]).toEqual([["checks", true], null]);
   await from(() => openSettings("checks"));
   await back();
-  expect([shown(), useDialogStore.getState().dialog]).toEqual([["checks", true], null]);
+  expect([shown(), settings()]).toEqual([["checks", true], null]);
   await from(openAutomationsList);
   expect(shown()).toEqual(["checks", false]);
   await back();
@@ -45,7 +47,7 @@ test("the settings, closed or gone back from, and the automations gone back from
 test("the settings left for something in the app, or a place already in view, do not bring the page over it", async () => {
   await from(() => openSettings("checks"));
   act(() => showHome()); await wait(20);
-  expect([shown(), useDialogStore.getState().dialog]).toEqual([["checks", false], null]);
+  expect([shown(), settings()]).toEqual([["checks", false], null]);
   await from(() => {});
   expect(shown()).toEqual(["checks", false]);
   // Nothing was read as it was opened.
@@ -56,38 +58,39 @@ test("the settings left for something in the app, or a place already in view, do
 
 test("each time it is gone back to, after going forward again too, it shows the page", async () => {
   await from(() => openSettings("checks"));
-  act(() => useDialogStore.getState().close()); await wait(20);
+  act(() => useDialogStore.getState().closeSettings()); await wait(20);
   await go(1);
-  expect([shown(), useDialogStore.getState().dialog?.kind]).toEqual([["checks", false], "settings"]);
+  expect([shown(), settings()]).toEqual([["checks", false], "settings"]);
   await back();
-  expect([shown(), useDialogStore.getState().dialog]).toEqual([["checks", true], null]);
+  expect([shown(), settings()]).toEqual([["checks", true], null]);
 });
 
 test("a page picked over the settings is the one come back to, on the same tab of them and on another", async () => {
-  for (const tab of ["policy", "checks"] as const) for (const leave of [() => useDialogStore.getState().close(), () => history.back()]) {
+  for (const tab of ["policy", "checks"] as const) for (const leave of [() => useDialogStore.getState().closeSettings(), () => history.back()]) {
     await from(() => openSettings("policy"), "policy");
     await from(() => openSettings(tab), "review");
     act(leave); await wait(20);
-    expect([shown(), useDialogStore.getState().dialog]).toEqual([["review", true], null]);
+    expect([shown(), settings()]).toEqual([["review", true], null]);
   }
 });
 
-test("a move a draft holds back changes nothing; let go later, it is come back from to its own page", async () => {
+test("on a phone, a move a draft holds back changes nothing; let go later, it is come back from to its own page", async () => {
+  onTestFinished(narrowScreen(true).restore);
   let held: (() => void) | null = null;
   await from(() => openSettings("policy"), "policy");
-  const off = guardDialogLeave("settings", leave => { held = leave; });
+  const off = guardSettingsLeave("settings", leave => { held = leave; });
   await from(openAutomationsList, "review");
   off();
-  act(() => useDialogStore.getState().close()); await wait(20);
+  act(() => useDialogStore.getState().closeSettings()); await wait(20);
   expect(shown()).toEqual(["policy", true]);
   await from(() => openSettings("policy"), "policy");
-  const again = guardDialogLeave("settings", leave => { held = leave; });
+  const again = guardSettingsLeave("settings", leave => { held = leave; });
   await from(openAutomationsList, "review");
   again();
   act(() => held!()); await wait(5);
   expect([shown(), !!useViewStore.getState().automations]).toEqual([["review", false], true]);
   await back();
-  expect([shown(), useDialogStore.getState().dialog?.kind]).toEqual([["review", true], "settings"]);
+  expect([shown(), settings()]).toEqual([["review", true], "settings"]);
 });
 
 test("another browser tab's page neither covers this one nor changes where it goes back to", async () => {

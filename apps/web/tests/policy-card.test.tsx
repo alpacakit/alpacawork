@@ -18,7 +18,7 @@ test("the policy card says a failed read, then shows the nearest policy written 
   const { container } = render(<TestWorkspace data={data}><PolicyCardBody task={task} /><PolicyCardGear task={task} /></TestWorkspace>);
   const glance = () => container.querySelector("[data-policy-glance]")?.textContent;
   const choices = () => [...container.querySelectorAll<HTMLButtonElement>("[data-seg]")];
-  const opened = () => { fireEvent.click(container.querySelector("[data-policy-settings]")!); return useDialogStore.getState().dialog; };
+  const opened = () => { fireEvent.click(container.querySelector("[data-policy-settings]")!); return useDialogStore.getState().settings; };
 
   const again = await screen.findByRole("button", { name: "Retry" }, { timeout: 4000 });
   down = false;
@@ -29,7 +29,7 @@ test("the policy card says a failed read, then shows the nearest policy written 
   fireEvent.click(choices()[2]!);
   expect(glance()).toBeUndefined();
   fireEvent.click(screen.getByRole("button", { name: "Set up" }));
-  expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: "P2", focus: "policy" });
+  expect(useDialogStore.getState().settings).toMatchObject({ kind: "project", project: "P2", focus: "policy" });
   fireEvent.click(choices()[0]!);
   expect(glance()).toBe("Global rule");
   expect(opened()).toMatchObject({ kind: "settings", tab: "policy" });

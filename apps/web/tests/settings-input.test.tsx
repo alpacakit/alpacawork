@@ -10,7 +10,7 @@ vi.mock("../src/data/mobile-access", () => ({ useMobileAccess: () => ({
   data: { status: "serving", publicUrl: null }, isPending: false, isError: false,
 }) }));
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
-afterEach(() => { cleanup(); useDialogStore.getState().close(); queryClient.clear(); });
+afterEach(() => { cleanup(); useDialogStore.getState().closeSettings(); queryClient.clear(); });
 
 let coarse = false;
 let listeners: Set<() => void>;
@@ -49,7 +49,7 @@ test("changing the primary pointer replaces an open guide and does not resurrect
   expect(active()).toBe("General");
   view.unmount();
   expect(listeners.size).toBe(0);
-  useDialogStore.getState().close();
+  useDialogStore.getState().closeSettings();
   useDialogStore.getState().open("settings");
   render(<TestWorkspace><SettingsBody /></TestWorkspace>);
   expect(active()).toBe("General");

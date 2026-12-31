@@ -84,13 +84,13 @@ export function GoingBalloon({ guide, stage }: { guide: GuideDefinition; stage: 
   const reading = useCourse()?.reading === true;
   // The exit dialog and a page of How to use put the app aside, so what is on the screen is held as it was meanwhile.
   const { entry, again, facts, closed } = useGuide(guide, stage, reads, shownStep, confirmExit || reading);
-  const dialog = useDialogStore((state) => state.dialog);
+  const over = useDialogStore(({ dialog, settingsShown }) => dialog ? dialog.kind !== "input" : settingsShown);
   useEffect(() => { if (closed) showHome(); }, [closed]);
   // A page of How to use opened by the person at the last words is going on from them.
   useEffect(() => { if (entry?.last && reading) endGuide(guide, entry, facts); });
   const named = entry?.part ? partSelector(entry.part, facts.made) : null;
-  // While settings (or another face) lie over the page, only what they hold is pointed at.
-  const part = named && dialog && dialog.kind !== "input" ? `[data-settings-column] :is(${named})` : named;
+  // While the settings are in front, only what they hold is pointed at.
+  const part = named && over ? `[data-settings-column] :is(${named})` : named;
   const balloon = useRef<HTMLDivElement>(null);
   const returnToGuide = useRef(false);
   const covered = useRef(false);

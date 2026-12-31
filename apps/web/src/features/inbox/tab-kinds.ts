@@ -44,17 +44,23 @@ type TabFields = {
   "change-list": { changes: ChangeHistoryPlace };
   /** The automations themselves: one tab, which stays as it stands from task to task. */
   "automation-list": AutomationListView;
+  /** The settings, on every desk while they are open. `page`: as the URL's `settings` names it (`settingsAddress`). */
+  settings: { page: string };
 };
 export type Kind = keyof TabFields;
 export type TabRef<K extends Kind = Kind> = { [P in K]: { kind: P } & TabFields[P] }[K];
 export type FaceDeskKind = "analysis" | "automations" | "changes";
 export const isFaceDeskKind = (key: string | null): key is FaceDeskKind =>
   key === "analysis" || key === "automations" || key === "changes";
+/** The desk of the settings opened with nothing else open. */
+export const SETTINGS_DESK = "settings-alone";
+/** Whether a desk is no task's: a face's, or the settings' own. */
+export const isFaceDesk = (key: string | null): key is FaceDeskKind | typeof SETTINGS_DESK => isFaceDeskKind(key) || key === SETTINGS_DESK;
 export type FixedKind = "history" | FaceDeskKind;
 export type AnalysisKind = "analysis-check" | "analysis-drill" | "analysis-list" | "analysis-card";
-export type ItemKind = Exclude<Kind, FixedKind | AnalysisKind | "task" | "task-overview" | "automation-preview">;
+export type ItemKind = Exclude<Kind, FixedKind | AnalysisKind | "task" | "task-overview" | "automation-preview" | "settings">;
 export const isItemTab = (ref: TabRef): ref is TabRef<ItemKind> =>
-  !isFixedKind(ref.kind) && ref.kind !== "task" && ref.kind !== "task-overview" && ref.kind !== "automation-preview" && !("place" in ref);
+  !isFixedKind(ref.kind) && ref.kind !== "task" && ref.kind !== "task-overview" && ref.kind !== "automation-preview" && ref.kind !== "settings" && !("place" in ref);
 export type InboxTab = TabRef<ItemKind> & { id: string; lastUsed: number };
 /** The task a tab draws its content from: another task's item when the tab names an owner, else the reader's task. */
 export const tabOwner = (task: string, tab: TabRef) => "owner" in tab && tab.owner ? tab.owner : task;
@@ -243,6 +249,8 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
       ? { kind: "automation-list", ...readAutomationList(target.query) } : null,
     address: (_, tab) => itemAddress(automationListAddress(tab)),
   },
+  // Named by an address of their own (`Navigation.settings`), over what the desk is of.
+  settings: { scope: "task", way: "here", carries: ({ page }) => ({ page }), address: historyAddress },
 };
 
 /** Whether this build has the tab's kind: a saved tab can come from another build. */

@@ -1,6 +1,5 @@
 import { SettingsFrame } from "@/features/panels/SettingsFrame";
-import { useSettingsFaceKind } from "@/features/panels/settings-face";
-import { useDialogStore } from "@/state/dialog-store";
+import { settingsSurfaceKind, useDialogStore } from "@/state/dialog-store";
 import {
   diagnosticsDialogSurface,
   projectDialogSurface,
@@ -13,9 +12,9 @@ const SettingsDialog = settingsDialogSurface.Surface;
 const DiagnosticsDialog = diagnosticsDialogSurface.Surface;
 const ProjectDialog = projectDialogSurface.Surface;
 
-/** The settings, a project's settings or Create project, where the workbench draws them: its column or its sheet. */
+/** The settings, a project's settings or Create project, where the workbench draws them: a tab of its desk or its sheet. They stay while something else is in front. */
 export function SettingsHost() {
-  const kind = useSettingsFaceKind();
+  const kind = useDialogStore(state => settingsSurfaceKind(state.settings));
   return kind && <SettingsFrame kind={kind}>
     {kind === "settings" ? <SettingsDialog /> : <ProjectDialog />}
   </SettingsFrame>;

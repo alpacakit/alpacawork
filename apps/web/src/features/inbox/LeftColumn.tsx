@@ -13,7 +13,6 @@ import { WorkspaceNotice } from "@/features/chrome/WorkspaceNotice";
 import { CoordinatorCard, type CoordinatorColumn } from "@/features/coordinator/CoordinatorCard";
 import { COMPOSER_FRAME_CLASS, COMPOSER_TOOLS_ROW } from "@/features/coordinator/CoordinatorInput";
 import { EDITOR_INPUT_CLASS } from "@/features/coordinator/editor/editor-surface";
-import { useSettingsFaceKind } from "@/features/panels/settings-face";
 import { countUse } from "@/features/telemetry/count";
 import { useHistoryReach } from "@/lib/history";
 import { preloadOnIntent, usePreloadWhenOpen } from "@/lib/lazy-surface";
@@ -102,20 +101,19 @@ interface SecondaryViewItem {
 function useSecondaryViewItems(): { items: SecondaryViewItem[]; anyActive: boolean } {
   const { t } = useTranslation("ui");
   const face = useViewStore(faceOf);
-  const settingsOpen = useSettingsFaceKind() !== null;
   const items: SecondaryViewItem[] = [
     {
       id: "analysis",
       icon: "activity",
       label: t("inbox.view.analysis"),
-      pressed: face === "analysis" && !settingsOpen,
+      pressed: face === "analysis",
       surface: analysisViewSurface,
     },
     {
       id: "changes",
       icon: "changeHistory",
       label: t("inbox.view.changes"),
-      pressed: face === "changes" && !settingsOpen,
+      pressed: face === "changes",
       surface: changeHistoryFaceSurface,
     },
   ];

@@ -411,7 +411,7 @@ test("the reader explains missing task AI and opens the task AI settings", () =>
   const title = within(container.querySelector<HTMLElement>("[data-head-title]")!);
   expect(title.getByText(i18n.t("ui:turn.reason.noProfile"))).toBeTruthy();
   fireEvent.click(title.getByRole("button", { name: i18n.t("ui:turn.taskSettings") }));
-  expect(useDialogStore.getState().dialog).toMatchObject({ kind: "settings", tab: "models", focus: "tasksAi" });
+  expect(useDialogStore.getState().settings).toMatchObject({ kind: "settings", tab: "models", focus: "tasksAi" });
 });
 
 test.each([false, true])("a Waiting row sits under Waiting without a leading icon and says no reason when nothing under it waits on you (phone=%s)", narrow => {
