@@ -98,14 +98,16 @@ export function PolicyPicture() {
   </Frame>;
 }
 
-/** Made, checked, handed over, with the way back where the check says NG. */
+/** What the person set once stands above; under it the AI makes, checks and hands over, with the way back where the check says NG. */
 export function ChecksPicture() {
   const { t } = useTranslation("chrome");
   return <Frame id="checks">
     <div className="grid grid-cols-[minmax(0,1fr)_2.5rem_minmax(0,1fr)_2.5rem_minmax(0,1fr)] gap-x-2">
-      <Card who="ai" name={t("course.picture.checks.maker")} words={t("course.picture.checks.made")} />
+      <Card tone="set" who="you" name={t("course.picture.checks.check")} words={t("course.picture.checks.rule")} className="col-span-full" />
+      <div className="col-start-3"><Arrow dir="down" /></div>
+      <Card who="ai" name={t("course.picture.checks.maker")} words={t("course.picture.checks.made")} className="col-start-1" />
       <Arrow dir="right" />
-      <Card tone="set" who="you" name={t("course.picture.checks.check")} words={t("course.picture.checks.rule")} />
+      <Card who="ai" name={t("course.picture.checks.checker")} words={t("course.picture.checks.asked")} />
       <Arrow dir="right" label={<Tag tone="ok">OK</Tag>} />
       <Card tone="you" who="you" name={t("course.picture.checks.yours")} words={t("course.picture.checks.received")} />
       {/* From under the check back to under the maker: in by half a card from each side of the three columns. */}
