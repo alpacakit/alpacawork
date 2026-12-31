@@ -118,7 +118,7 @@ export function ModelPicture() {
           <td className={cell}><Sentences words={model} /></td>
           <td className={cn(cell, "w-1/4")}>
             <span className="text-xs">{use}</span>
-            <span aria-hidden="true" className={cn("mt-1 block h-2 rounded-full bg-current/60", share)} />
+            <span aria-hidden="true" className={cn("mt-1 block h-2 rounded-full bg-soft", share)} />
           </td>
         </tr>)}</tbody>
       </table>

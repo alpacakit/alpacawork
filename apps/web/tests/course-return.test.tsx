@@ -1,0 +1,54 @@
+/** A place opened from a page of How to use is come back from to that page, by its × or the browser's Back. */
+import { afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { act, cleanup, render } from "@testing-library/react";
+import { startI18n } from "@alpacawork/i18n";
+import { courseState, openCourse, openFromPage } from "../src/features/course/course-state";
+import { openAutomationsList } from "../src/features/automations/open";
+import { showHome } from "../src/features/guide/guide-definition";
+import { queryClient } from "../src/data/query-client";
+import { useUrlBootstrap } from "../src/state/bootstrap";
+import { openSettings, useDialogStore } from "../src/state/dialog-store";
+import { useViewStore } from "../src/state/view-store";
+import { screenData, TestWorkspace, tree } from "./fixtures";
+import { fakeNavigation } from "./navigation-fake";
+
+function Bootstrap() { useUrlBootstrap(); return null; }
+const wait = (ms: number) => act(async () => { await new Promise(resolve => setTimeout(resolve, ms)); });
+const from = async (open: () => void) => { act(() => { openCourse("checks"); openFromPage(open); }); await wait(5); };
+const shown = () => { const now = courseState.get(); return now && [now.page, now.reading]; };
+const back = async () => { act(() => history.back()); await wait(20); };
+
+beforeAll(() => startI18n());
+beforeEach(async () => {
+  queryClient.clear(); history.replaceState(null, "", "/"); useViewStore.setState(useViewStore.getInitialState());
+  fakeNavigation();
+  render(<TestWorkspace data={screenData(tree({}))}><Bootstrap /></TestWorkspace>);
+  await wait(5);
+});
+afterEach(() => { cleanup(); courseState.set(null); useDialogStore.setState(useDialogStore.getInitialState()); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+
+test("the settings, closed or gone back from, and the automations gone back from, show the page again", async () => {
+  await from(() => openSettings("checks"));
+  expect(shown()).toEqual(["checks", false]);
+  act(() => useDialogStore.getState().close()); await wait(20);
+  expect([shown(), useDialogStore.getState().dialog]).toEqual([["checks", true], null]);
+  await from(() => openSettings("checks"));
+  await back();
+  expect([shown(), useDialogStore.getState().dialog]).toEqual([["checks", true], null]);
+  await from(openAutomationsList);
+  expect(shown()).toEqual(["checks", false]);
+  await back();
+  expect([shown(), useViewStore.getState().automations]).toEqual([["checks", true], null]);
+});
+
+test("the settings left for something in the app, or a place already in view, do not bring the page over it", async () => {
+  await from(() => openSettings("checks"));
+  act(() => showHome()); await wait(20);
+  expect([shown(), useDialogStore.getState().dialog]).toEqual([["checks", false], null]);
+  await from(() => {});
+  expect(shown()).toEqual(["checks", false]);
+  // Nothing was read as it was opened.
+  act(() => openFromPage(() => openSettings("apps"))); await wait(5);
+  await back();
+  expect(shown()).toEqual(["checks", false]);
+});

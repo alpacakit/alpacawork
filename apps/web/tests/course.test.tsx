@@ -132,6 +132,14 @@ test('taking what was tried to a project of their own asks for it, or first make
   expect(taken('Mine')).toBe(0);
 });
 
+test('the last words of a walkthrough stand beside its own row, whichever page was read meanwhile', () => {
+  render(<TestWorkspace data={sample()}><Open /></TestWorkspace>);
+  act(() => { openCourse('automation'); showApp(); stageOf('snippet').set({ stage: 'started', at: 1, seen: [], cursor: 'snippet-end', read: true }); });
+  expect([...document.querySelectorAll<HTMLElement>('[data-course-place]')].map(each => each.dataset.courseItem)).toEqual(['snippet']);
+  act(() => stageOf('snippet').set({ stage: 'done', read: true }));
+  expect(at('[data-course-place]')!.dataset.courseItem).toBe('automation');
+});
+
 test('closing puts the walkthrough being tried aside, and taking it back goes on with it', () => {
   render(<TestWorkspace data={sample()}><Open /></TestWorkspace>);
   act(() => openCourse('policy'));
