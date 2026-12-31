@@ -122,7 +122,7 @@
     "ownRequest": "From the settings I tried in {{project}} (snippets, policies, checks, models, automations), I want to choose the ones to use in other projects too.\nShow me what each one says, one at a time, and ask which project to put it in.\nAdd only the ones I choose, and do not turn on any automation yet.",
     "closeLook": "Close and go on",
     "clear": {
-      "description": "The trial tasks you made are removed too. You can restore it under Settings > Projects. A new one is made when you next try things out.",
+      "description": "The trial tasks you made are removed with it. You can restore it under Settings > Projects. A new one is made when you next try things out.",
       "failed": "Could not remove Sample Project",
       "go": "Remove",
       "going": "Removing Sample Project…",
