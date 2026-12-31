@@ -194,9 +194,12 @@ const FOLD = "[overflow-wrap:anywhere]";
  */
 const QUOTE = "border-l-2 border-lit-line py-1 pl-3 text-sm";
 
-/** Whether a file written as an image in a sentence is drawn as its link (FILE_PARTS: a diff, an HTML page). */
+/**
+ * Whether a file written as an image in a sentence is drawn as its link (FILE_PARTS: a diff, an HTML page). A
+ * deliverable is always drawn in its frame, whatever its part's name ends in.
+ */
 const isFileLink = (path: string): boolean => {
-  const kind = fileKind(path);
+  const kind = deliverableReference(path) ? null : fileKind(path);
   return !!kind && FILE_PARTS[kind].inSentence === "link";
 };
 const IMAGE_ALONE = /^!\[([^\]]*)\]\(([^)]+)\)$/;

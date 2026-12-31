@@ -733,6 +733,11 @@ test("in a list, lines of words stand close and what is set apart from them keep
   // A comment draws nothing and a page in a list is drawn as its link, so both are lines of words; a picture is not.
   const files = show(["- words", "  <!-- memo -->", "- ![page](a.html)", "- ![changes](b.diff)", "- ![picture](c.png)", "- last"].join("\n")).container;
   expect([...files.querySelector("ul")!.children].map(space)).toEqual(["none", "mt-type-close", "mt-type-close", "mt-type-block", "mt-type-block"]);
+  // A deliverable's frame is set apart whatever its part is named, and never stands inside a paragraph.
+  const frames = show(["![page](deliverable:D1#page.html)", "", "> ![changes](deliverable:D1#b.diff)", "", "- ![page](deliverable:D1#page.html)", "- last"].join("\n")).container;
+  expect(frames.querySelectorAll("section")).toHaveLength(3);
+  expect(frames.querySelector("p section")).toBeNull();
+  expect(space(frames.querySelector("ul")!.children[1]!)).toBe("mt-type-block");
 });
 
 test("a coordinator's reply draws its rules, nested lists and the paragraphs under an item as GitHub does", () => {
