@@ -104,7 +104,6 @@
     "count_one": "{{count}} comprobación",
     "count_many": "{{count}} comprobaciones",
     "count_other": "{{count}} comprobaciones",
-    "empty": "Aún no hay ninguna. Pide a una IA que registre una comprobación y aparecerá aquí.",
     "noMatch": "Ninguna comprobación tiene estas palabras. Prueba con otras.",
     "open": "Abrir la lista de comprobaciones",
     "scope": "Comprobaciones que puede usar {{project}}",
@@ -342,7 +341,11 @@
       "stop": "detenidas"
     },
     "sent": "$t(reader:swipe.send)",
-    "stopped": "Detener"
+    "stopped": "Detener",
+    "only": {
+      "hold": "Puesta en pausa",
+      "stop": "Detenida"
+    }
   },
   "order": {
     "history": {
@@ -651,8 +654,7 @@
         "showInHistory": "Ver este turno en el historial"
       },
       "taskOnly": "Solo esta tarea",
-      "taskOnlyBadge": "Solo para esta tarea",
-      "back": "Todas las comprobaciones"
+      "taskOnlyBadge": "Solo para esta tarea"
     },
     "close": "Cerrar",
     "columns": {

@@ -1,6 +1,7 @@
 import type { HistoryEntry } from "@alpacawork/contract";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { HeadLine } from "@/components/ui/head-line";
 import { Icon } from "@/components/ui/icon";
 import { AiAddedNote } from "@/components/ui/ai-added-mark";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
@@ -78,21 +79,21 @@ function OpenedLine({ seq, line, entries, group, onOpen, ...context }: {
   // A task's work in Git is listed whole under its name, and any other under what it holds, as each row has a title of its own.
   const refs = gitRefsLabel(t, line.refs, false), branches = [...new Set(line.entries.flatMap((each) => each.git?.branch ?? []))];
   const by = git && line.entry.task && line.entry.taskTitle ? { id: line.entry.task, title: line.entry.taskTitle } : undefined;
-  return <article data-change-opened={line.entry.seq} data-change-kind={entry.target.kind} className={cn("@container/changes mx-auto flex flex-col gap-4 pt-2 pb-6", DETAIL_WIDTH.column)}>
+  return <article data-change-opened={line.entry.seq} data-change-kind={entry.target.kind} className={cn("@container/changes mx-auto flex flex-col gap-4 pb-6", DETAIL_WIDTH.column)}>
     <header className="flex flex-col gap-1">
-      <div className="flex items-center gap-2">
-        <span className="flex min-w-0 items-baseline gap-1.5 text-xs">
-          <Icon name={KIND_ICON[entry.target.kind]} className="size-3.5 flex-none self-center text-muted" />
-          {git ? <span className="font-medium text-muted">{by ? refs : kindLabel(t, "git")}</span> : <OpenedDeed line={said} />}
-          {entry.check?.folder && !isCheckFolder(entry.target) && <span data-change-folder className="truncate text-soft">{entry.check.folder}</span>}
-        </span>
-        <span data-change-time className="ms-auto flex-none text-xs text-soft tabular-nums">{formatOpenedTime(said.at, now, i18n.language)}</span>
-      </div>
+      <HeadLine className="pt-2"><div className="flex min-w-0 items-baseline gap-1.5 text-xs">
+        <Icon name={KIND_ICON[entry.target.kind]} className="size-3.5 flex-none self-center text-muted" />
+        {git ? <span className="font-medium text-muted">{by ? refs : kindLabel(t, "git")}</span> : <OpenedDeed line={said} />}
+        {entry.check?.folder && !isCheckFolder(entry.target) && <span data-change-folder className="truncate text-soft">{entry.check.folder}</span>}
+      </div></HeadLine>
       <h2 dir="auto" className="m-0 text-lg font-semibold wrap-anywhere text-ink">{by ? <TaskLink {...by} /> : git ? refs : historyEntryName(said.entry, t, projectNames)}</h2>
-      {/* Where several made it, each is named with its times below, and opens its task there. */}
-      {!severalMakers(said.entries) && <div data-change-made className="flex min-w-0 items-baseline gap-2 text-xs text-soft">
-        <Makers line={said} linked listedFor={NOWHERE} />
-      </div>}
+      <div className="flex min-w-0 items-baseline gap-3 text-xs text-soft">
+        {/* Where several made it, each is named with its times below, and opens its task there. */}
+        {!severalMakers(said.entries) && <div data-change-made className="flex min-w-0 items-baseline gap-2">
+          <Makers line={said} linked listedFor={NOWHERE} />
+        </div>}
+        <span data-change-time className="flex-none tabular-nums">{formatOpenedTime(said.at, now, i18n.language)}</span>
+      </div>
       {branches.length > 0 && <p data-change-branch className="m-0 text-xs wrap-anywhere text-soft">{t("field.branch")} {branches.join(t("join"))}</p>}
       {entry.target.kind === "check" && <AddedByAi shown={shown} />}
     </header>

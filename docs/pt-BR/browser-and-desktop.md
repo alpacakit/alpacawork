@@ -11,7 +11,7 @@ As duas são publicadas pela Vercel Labs sob a licença Apache-2.0. Elas não fa
 
 ## Instalar
 
-Marque-as na terceira etapa da tela de configuração e pressione “Instalar (número) skills”, ou pressione “Instalar” depois em Configurações → Habilidades recomendadas. Na configuração, nenhuma vem marcada.
+Marque-as na terceira etapa da tela de configuração e pressione “Instalar (número) skills”, ou pressione “Instalar” depois em Configurações → Skills recomendadas. Na configuração, nenhuma vem marcada.
 
 A instalação faz o mesmo que executar o seguinte em um terminal, nesta ordem. A skill é colocada em `~/.agents/skills`, com um link em `~/.claude/skills` quando o Claude Code está presente.
 
@@ -23,7 +23,7 @@ npm install --global agent-desktop
 npx skills add https://github.com/vercel-labs/agent-desktop --skill agent-desktop -g
 ```
 
-Uma skill conta como instalada quando a skill e o comando dela estão presentes. “Atualizar” em Configurações → Habilidades recomendadas também atualiza o comando. A data da versão mais recente em Configurações é a da skill: se só o comando tiver uma versão nova, execute `npm install --global agent-browser` (ou `agent-desktop`) em um terminal.
+Uma skill conta como instalada quando a skill e o comando dela estão presentes. “Atualizar” em Configurações → Skills recomendadas também atualiza o comando. A data da versão mais recente em Configurações é a da skill: se só o comando tiver uma versão nova, execute `npm install --global agent-browser` (ou `agent-desktop`) em um terminal.
 
 ## Antes de usar
 
@@ -45,7 +45,7 @@ Depois de instalar, peça como de costume. A IA usa uma skill quando o trabalho 
 
 ## Remover
 
-Desinstalar o alpacawork não remove estas duas. Para remover uma, execute as linhas dela em um terminal.
+Desinstalar o alpacawork não remove estas duas. Para remover só a skill, abra os detalhes dela em Configurações → Skills recomendadas e clique em “Remover”. Para remover também o comando, execute as linhas dela em um terminal.
 
 ```sh
 # agent-browser

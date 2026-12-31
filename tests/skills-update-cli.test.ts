@@ -14,7 +14,7 @@ import { Problem } from '@alpacawork/core';
 import { ControlStore } from '@alpacawork/db';
 import { CoordinatorConversation } from '@alpacawork/backend/test-dist/coordinator/conversation.js';
 import { installationSkillsRoot } from '@alpacawork/backend/test-dist/installation/setup.js';
-import { skillWriteResultSchema } from '@alpacawork/backend/test-dist/installation/skills.js';
+import { ManagedSkillsWriter, skillWriteResultSchema } from '@alpacawork/backend/test-dist/installation/skills.js';
 import { assembleFixtureDistribution } from './helpers/distribution-fixture.ts';
 import { installed, openTree } from './helpers/managed-skills-fixture.ts';
 import { callerWorkspace } from './coordinator-caller.fixture.ts';
@@ -74,7 +74,7 @@ process.stdout.write(child.stdout||'');process.stderr.write(child.stderr||'');if
     assert.equal(requests.length, 2); assert.deepEqual(requests[0], requests[1]);
     assert.equal(requests[0].root, join(home, '.agents/skills'));
     assert.deepEqual(requests[0].request, { version: 2, operationId: op, release,
-      intent: { place: ['alpacawork', 'alpacawork-betterquality'], remove: [] } });
+      intent: { place: ['alpacawork'], remove: [] } });
     assert.deepEqual(JSON.parse(readFileSync(env.FIXTURE_NPX, 'utf8').split('\n')[0]!), ['--yes', '--package=alpacawork@0.3.0', 'alpacawork', 'skills', 'update', '--package-version', '0.3.0']);
     const invalid = spawnSync('/bin/sh', ['-c', `${command} --server http://example.invalid`], { env, encoding: 'utf8', timeout: 10000 });
     assert.notEqual(invalid.status, 0); assert.match(invalid.stderr, /Usage:/);
@@ -82,14 +82,15 @@ process.stdout.write(child.stdout||'');process.stderr.write(child.stderr||'');if
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
 
-for (const config of ['.claude']) test(`skills update with the real writer links every placed skill from ~/${config}/skills, reports a path it left alone, and leaves a HOME without ~/${config} alone`, () => {
+for (const config of ['.claude']) test(`skills update with the real writer links every placed skill from ~/${config}/skills, reports a path it left alone, and leaves a HOME without ~/${config} alone`, async () => {
   const root = mkdtempSync(join(tmpdir(), 'skills-agent-links-'));
   try {
     const { release, home } = syntheticRelease(root, `export { main } from ${JSON.stringify(caller)};\n`), linked = join(home, config, 'skills');
     const update = (lang: string) => spawnSync(process.execPath, [join(release, 'bin/alpacawork.mjs'), 'skills', 'update', '--package-version', '0.3.0'], { encoding: 'utf8', timeout: 20000,
       env: { ...process.env, HOME: home, PATH: `${dirname(process.execPath)}:/usr/bin:/bin`, ALPACAWORK_RUN_CLI: '/usr/bin/false', LANG: lang, LC_ALL: '', LC_MESSAGES: '' } });
     const none = update('en'); assert.equal(none.status, 0, none.stderr);
-    assert.deepEqual(JSON.parse(none.stdout).receipt.skills.map((skill: { name: string }) => skill.name), ['alpacawork', 'alpacawork-betterquality']);
+    assert.deepEqual(JSON.parse(none.stdout).receipt.skills.map((skill: { name: string }) => skill.name), ['alpacawork'], 'an add-on nobody chose is not placed');
+    await new ManagedSkillsWriter({ root: join(home, '.agents/skills') }).install({ version: 2, operationId: randomUUID(), release, intent: { place: ['alpacawork-betterquality'], remove: [] } });
     assert.equal(existsSync(join(home, config)), false); assert.doesNotMatch(none.stderr, /Link not created/);
     // The agent arrives later, with the person's own copy of one add-on already in its folder.
     mkdirSync(join(linked, 'alpacawork-betterquality'), { recursive: true }); writeFileSync(join(linked, 'alpacawork-betterquality/SKILL.md'), 'my own copy');

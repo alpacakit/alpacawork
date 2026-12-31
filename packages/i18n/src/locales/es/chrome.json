@@ -209,7 +209,8 @@
     "failedFirst": "No se pudo buscar.",
     "failedWhat": "No se pudieron cargar más resultados de la búsqueda.",
     "loading": "Buscando…",
-    "more": "Mostrar más"
+    "more": "Mostrar más",
+    "everywhere": "Buscar en todos los proyectos"
   },
   "toolbar": {
     "searchInputLabel": "Buscar por título, contenido o ID",

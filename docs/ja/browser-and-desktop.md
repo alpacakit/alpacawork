@@ -45,7 +45,7 @@ npx skills add https://github.com/vercel-labs/agent-desktop --skill agent-deskto
 
 ## 消す
 
-alpacawork をアンインストールしても、この2つは消えません。消すほうの行を、ターミナルで実行します。
+alpacawork をアンインストールしても、この2つは消えません。スキルだけなら、設定 → 推奨スキル でスキルの詳細を開いて「削除」を押します。コマンドも消すときは、消すほうの行をターミナルで実行します。
 
 ```sh
 # agent-browser

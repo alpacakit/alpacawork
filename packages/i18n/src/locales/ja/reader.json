@@ -96,7 +96,6 @@
   },
   "checkCatalog": {
     "count_other": "{{count}}件",
-    "empty": "まだありません。AI に登録を頼むと、ここに表示されます。",
     "noMatch": "このキーワードを含むチェックはありません。別の言い方でも探してみてください。",
     "open": "チェック一覧を開く",
     "scope": "{{project}} で使えるチェック",
@@ -310,7 +309,11 @@
       "stop": "$t(ui:state.stopped)"
     },
     "sent": "$t(reader:swipe.send)",
-    "stopped": "$t(ui:state.stopped)"
+    "stopped": "$t(ui:state.stopped)",
+    "only": {
+      "hold": "保留にしました",
+      "stop": "中止しました"
+    }
   },
   "order": {
     "history": {
@@ -608,8 +611,7 @@
         "showInHistory": "履歴でこのターンを見る"
       },
       "taskOnly": "専用",
-      "taskOnlyBadge": "このタスク専用",
-      "back": "チェックの一覧"
+      "taskOnlyBadge": "このタスク専用"
     },
     "close": "閉じる",
     "columns": {

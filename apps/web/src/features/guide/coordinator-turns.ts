@@ -15,15 +15,18 @@ type CoordinatorTurn = { id: string; at: string; status: string; ask?: string };
  * - `sent`: a message of the guide's (`ours`, by its ID) is in the conversation from after `since` (the guide's start),
  *   or is still being sent;
  * - `busy`: a message is still being sent, or one in the conversation is not answered yet (a request, an answer, or
- *   one more alike).
+ *   one more alike);
+ * - `failed`: the last of the guide's messages failed, and nothing is under way.
  */
 export function coordinatorFacts({ since, turns, sending, ours = () => true }: {
   since: number | null; turns: readonly CoordinatorTurn[]; sending: readonly string[]; ours?: (id: string) => boolean;
-}): Pick<GuideFacts, "sent" | "busy"> {
+}): Pick<GuideFacts, "sent" | "busy" | "failed"> {
   const busy = sending.length > 0 || turns.some(turn => UNDER_WAY.has(turn.status));
+  const mine = since === null ? [] : turns.filter(turn => Date.parse(turn.at) >= since && ours(turn.id));
   return {
-    sent: since !== null && (sending.some(ours) || turns.some(turn => Date.parse(turn.at) >= since && ours(turn.id))),
+    sent: since !== null && sending.some(ours) || mine.length > 0,
     busy,
+    failed: !busy && mine.at(-1)?.status === "failed",
   };
 }
 

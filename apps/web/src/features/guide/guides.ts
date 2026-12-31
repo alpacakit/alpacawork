@@ -20,6 +20,8 @@ import { AT_INPUT, atEnd, reviewTab, tour, wayToPractice, withDraftKept, type Gu
  * them until what comes of it is known.
  */
 const openTurn = (f: GuideFacts, kind: "question" | "result") => f.open === kind && !f.busy;
+/** Agents are on what was asked: not while the coordinator still is, nor where it failed on the way. */
+const atWork = (f: GuideFacts) => f.working > 0 && !f.busy && !f.failed;
 const close = (t: TFunction) => t("reader:nextQuestion.close");
 
 const existingWork = (f: GuideFacts) => f.tasks > 0 && !f.stage.cursor && !(f.stage.stage === "started" && f.stage.intro);
@@ -53,7 +55,7 @@ export const FIRST_GUIDE: GuideDefinition = {
   { id: "send-ready", part: "send", clear: ["words", "overInput", "panel"], side: "right", completed: f => f.sent, past: f => existingWork(f) && !f.drafting, repeatWhen: f => f.drafting, when: f => f.drafting,
     say: (t, f) => withDraftKept(t, t("tree:guide.say.sendReady"), f.aside), again: t => t("tree:guide.say.sendReady") },
   // Said while the AI is at work, in every turn, until something comes back; beside the list, whose Review tab it names.
-  { id: "working", part: "working", side: "right", completed: f => f.questions > 0 || f.results > 0, repeatWhen: f => f.working > 0 && !f.busy && !f.questions && !f.results, when: f => f.working > 0 && !f.busy,
+  { id: "working", part: "working", side: "right", completed: f => f.questions > 0 || f.results > 0, repeatWhen: f => atWork(f) && !f.questions && !f.results, when: atWork,
     say: t => t("tree:guide.say.working", { section: reviewTab(t) }) },
   { id: "question", turn: true, part: "questionRow", tab: "inbox", side: "bottom", repeatWhen: f => f.questions > 0 && f.open !== "question", completed: f => f.open === "question", past: reportInstead, when: f => f.questions > 0,
     say: t => t("tree:guide.say.question"), again: t => t("tree:guide.again.question") },
@@ -76,7 +78,7 @@ const PHONE_GUIDE: GuideDefinition = {
   on: "phone",
   unasked: true,
   steps: [
-  { id: "phone-working", part: "doingFolded", side: "bottom", next: true, nextLabel: close, past: f => f.questions > 0 || f.results > 0, when: f => f.working > 0 && !f.reading,
+  { id: "phone-working", part: "doingFolded", side: "bottom", next: true, nextLabel: close, past: f => f.questions > 0 || f.results > 0, when: f => f.working > 0 && !f.failed && !f.reading,
     say: t => t("tree:guide.say.working", { section: reviewTab(t) }) },
   // Said once a choice is made: until then the question is what is read.
   { id: "phone-swipe", part: "send", clear: ["words", "overInput"], side: "top", align: "end", next: true, nextLabel: close, swipe: true,

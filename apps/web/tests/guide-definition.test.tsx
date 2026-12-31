@@ -21,7 +21,7 @@ import { TestWorkspace } from "./fixtures";
 const started = { stage: "started", at: 1, seen: [] } as const;
 const turn = { stage: "turn", at: 1, seen: [] } as const;
 const facts = (over: Partial<GuideFacts>): GuideFacts =>
-  ({ made: {}, on: () => false, stage: started, tasks: 0, doneHere: false, unknownReviews: false, soon: false, away: false, asked: null, theirs: false, aside: false, questions: 0, results: 0, working: 0, sent: false, busy: false, settled: false, lost: false, drafting: false,
+  ({ made: {}, on: () => false, stage: started, tasks: 0, doneHere: false, unknownReviews: false, soon: false, away: false, asked: null, theirs: false, aside: false, questions: 0, results: 0, working: 0, sent: false, busy: false, failed: false, settled: false, lost: false, drafting: false,
     open: null, reading: false, pushOff: false, ...over });
 const guideOf = (id: string) => GUIDES.find(guide => guide.id === id)!;
 const PHONE_GUIDE = guideOf("phone");
@@ -36,6 +36,10 @@ test("nothing is said between sending the first request and its work", () => {
   expect(step("send-ready", { sent: true, busy: true }).entry).toBeNull();
   expect(step("send-ready", { sent: true, tasks: 1, working: 1 }).entry?.id).toBe("working");
   expect(step("send-ready", { sent: true, tasks: 1, questions: 1 }).entry?.id).toBe("question");
+});
+
+test("a reply that failed is not said to be work under way", () => {
+  expect(step("send-ready", { sent: true, tasks: 1, working: 1, failed: true }).entry?.id).not.toBe("working");
 });
 
 test("one balloon stands while the AI works, whether or not the work is opened, and gives way to what comes back", () => {

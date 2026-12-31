@@ -151,7 +151,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
         </SettingRow>
         <ProjectLocationRow project={placed} projects={projects} />
       </SettingList>
-      <ProjectPolicySection opened={focus === "policy"} project={placed} projects={projects} problem={policyProblem} onProblemSettled={() => setPolicyProblem(null)} />
+      <ProjectPolicySection opened={focus === "policy" || !base.draft.policy} project={placed} projects={projects} problem={policyProblem} onProblemSettled={() => setPolicyProblem(null)} />
       {views ? <SchemaFields heading={fieldsHeading} fields={fields} own={draft.ownFields ?? false} saved={base.draft.ownFields ? base.draft.fields : null} views={views} inheritedFrom={inheritedFrom}
         inherited={inheritedFields}
         onChange={(next, own) => { form.setValue("fields", next, { shouldDirty: true }); form.setValue("ownFields", own, { shouldDirty: true }); }} />

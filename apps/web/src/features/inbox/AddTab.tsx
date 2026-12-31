@@ -41,12 +41,14 @@ export function AddTab({ task, at }: { task: string; at: Slot }) {
   </>;
 }
 
-export function AddTabRows({ task, at, without, shown, note, end, onDone }: {
+export function AddTabRows({ task, at, without, shown, onShown, note, end, onDone }: {
   task: string; at?: Slot;
   /** The tabs that stand beside the button already. */
   without?: (tab: TabRef) => boolean;
   /** The tab on screen, where the menu says where you are. */
   shown?: TabRef;
+  /** Presses that tab again. */
+  onShown?: () => void;
   /** What a row says after its name. */
   note?: (row: AddedRow) => string | undefined;
   /** What stands at a row's end, outside its press. */
@@ -68,7 +70,7 @@ export function AddTabRows({ task, at, without, shown, note, end, onDone }: {
           const { name, icon } = describe(tab), current = !!shown && sameRow(tab, shown), said = note?.(tab);
           return <div key={tab.kind === "app-group" ? tab.group : tab.kind} className="flex items-center">
             <button type="button" data-add-tab={tab.kind} aria-current={current ? "page" : undefined} className={cn(menuRow(current), "min-w-0 flex-1")}
-              onClick={() => { onDone(); if (tab.kind === "app-group") openInboxGroup(task, tab.group, undefined, at); else addInboxTab(task, tab.kind, at); }}>
+              onClick={() => { onDone(); if (current && onShown) onShown(); else if (tab.kind === "app-group") openInboxGroup(task, tab.group, undefined, at); else addInboxTab(task, tab.kind, at); }}>
               <Icon name={icon} className="size-4 flex-none text-muted" />
               {/* The amount goes under a name it has no room beside. */}
               <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3">

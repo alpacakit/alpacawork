@@ -11,6 +11,9 @@ export function HeadScope({ children }: { children: ReactNode }) {
   return <HeadContext value={useMemo(() => ({ end, setEnd }), [end])}>{children}</HeadContext>;
 }
 
+/** Whether a panel's heading takes the marks written here. */
+export const useHeadScoped = () => useContext(HeadContext) !== null;
+
 /** The end of the panel's heading, where those marks stand. */
 export function HeadActions() {
   return <span ref={useContext(HeadContext)?.setEnd} data-head-actions className="flex flex-none items-center empty:hidden" />;

@@ -156,7 +156,8 @@
     "turnNone": "Nenhuma tarefa aguardando revisão",
     "unreadCount_many": "{{count}} não lidas para revisar",
     "unreadCount_one": "{{count}} não lida para revisar",
-    "unreadCount_other": "{{count}} não lidas para revisar"
+    "unreadCount_other": "{{count}} não lidas para revisar",
+    "seeOthers": "Ver tarefas concluídas, adiadas e outras"
   },
   "row": {
     "review": "Revisar"

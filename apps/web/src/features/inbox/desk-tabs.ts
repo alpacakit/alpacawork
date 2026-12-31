@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { create } from "zustand";
-import { useShallow } from "zustand/react/shallow";
 import { viewerTarget } from "@/domain/viewer-target";
 import { navigate, type DeskIntent, type Write } from "@/lib/history";
 import { forgetLayer } from "@/features/analysis/kept";
@@ -15,7 +14,7 @@ import { ANALYSIS_DESK, addressAnalysisTab, analysisDeskTab, analysisLayerTabs }
 import { roomForNewColumn, startNewColumn } from "./column-width";
 import { openedFaceTab } from "./desk-reader-address";
 import { addressResourceDeskTab, faceDesk, isResourceDesk, resourceDeskTab, type ResourceDeskKind } from "./resource-desk-address";
-import { isFaceDesk, isFixedKind, SETTINGS_DESK, tabAddress, tabFromView, tabId, tabOwner, type Column, type Kind, type Slot, type TabRef } from "./tab-kinds";
+import { changeClosed, isFaceDesk, isFixedKind, SETTINGS_DESK, tabAddress, tabFromView, tabId, tabOwner, type Column, type Kind, type Slot, type TabRef } from "./tab-kinds";
 
 /**
  * `last` is the desk last shown, whose shared tabs the next task takes over, also across the app's other faces.
@@ -216,6 +215,13 @@ export function activateDeskTab(task: string, tab: Entry) {
     if ((tab.ref.kind === "history" || isResourceDesk(tab.ref.kind)) && addressed && addressed.at !== tab.at) return;
     addressTab(task, tab);
   }, { bound: true });
+}
+
+/** A tab pressed: it comes forward, or, there already, gives back the list under its opened change. */
+export function pressDeskTab(task: string, tab: Entry, shown: boolean) {
+  const closed = shown && changeClosed(tab.ref);
+  if (closed) changeDeskTab(task, tab.ref, closed, { closes: "chSeq" });
+  else activateDeskTab(task, tab);
 }
 
 /** Change what an open tab shows, in view or covered, keeping the selection of every slot and, unless `write` says otherwise, the browser step. */
@@ -656,23 +662,31 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
   }
 }
 
+const HISTORY: TabRef = { kind: "history" };
 /** Use the selected desk tabs, or the URL for content drawn by the reader itself. */
 export function useVisibleTaskTab<T>(task: string | null | undefined, select: (ref: TabRef) => T | undefined) {
   const desk = useContext(DeskTabsContext);
   const { store, preferences } = deskModel(desk);
-  const reader = useViewStore(useShallow((state): { value?: T; host?: "files" | "history" } => {
-    if (isFaceDesk(desk) || !task || state.selected !== task) return {};
-    const tab = tabFromView(task, state.reader.pane, state.view);
-    const target = state.view && viewerTarget(state.view);
-    const file = target && target.kind === "file" && target.owner === task
-      ? select({ kind: "file", path: target.path }) : undefined;
-    if (!desk) return { value: file ?? select(tab ?? { kind: "history" }) };
+  const read = !isFaceDesk(desk) && !!task;
+  const pane = useViewStore(state => read && state.selected === task ? state.reader.pane : undefined);
+  const view = useViewStore(state => read && state.selected === task ? state.view : null);
+  // Kept while the address stands: `select` may hand the tab itself on.
+  const { tab, opened } = useMemo((): { tab?: TabRef; opened?: TabRef } => {
+    if (!task || !pane) return {};
+    const target = view && viewerTarget(view);
+    return {
+      tab: tabFromView(task, pane, view) ?? undefined,
+      opened: target && target.kind === "file" && target.owner === task ? { kind: "file", path: target.path } : undefined,
+    };
+  }, [task, pane, view]);
+  const readHere = (): { value?: T; host?: "files" | "history" } => {
+    if (!pane) return {};
+    const file = opened && select(opened);
+    if (!desk) return { value: file ?? select(tab ?? HISTORY) };
     // A patch or a link directly into Files can open a reader overlay without creating a file tab.
-    if (file !== undefined && (!tab || tab.kind === "files")) {
-      return { value: file, host: tab ? "files" : "history" };
-    }
-    return {};
-  }));
+    return file !== undefined && (!tab || tab.kind === "files") ? { value: file, host: tab ? "files" : "history" } : {};
+  };
+  const reader = readHere();
   const shown = (matches: (ref: TabRef) => boolean) => {
     if (!desk || !task) return undefined;
     const view = deskInView(desk);

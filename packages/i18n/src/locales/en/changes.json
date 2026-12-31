@@ -6,9 +6,6 @@
   "scope": {
     "global": "Global"
   },
-  "tabs": {
-    "backToTimeline": "Back to changes"
-  },
   "kind": {
     "check": "Check",
     "automation": "Automation",

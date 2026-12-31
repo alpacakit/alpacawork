@@ -393,7 +393,7 @@
     "policyEmpty": "Nothing written",
     "policyExample": "For example:\nHow we work: before changing a screen, show a sample and ask first\nNever: publish to production without approval",
     "policyNote": "What you write here is given as written to every agent in this project and the projects inside it. Where it conflicts with the global policy, this one wins.",
-    "policyText": "Text",
+    "policyText": "Write the policy",
     "policyVsAgentsMd": {
       "detail": "The difference: agents get it only when they work through alpacawork. Instructions they should follow outside alpacawork too stay in AGENTS.md or CLAUDE.md.",
       "title": "Use it the way you use AGENTS.md or CLAUDE.md"
@@ -748,8 +748,7 @@
         "open": "Show details of {{name}}",
         "close": "Hide details of {{name}}",
         "source": "Source",
-        "version": "Version",
-        "remove": "Removal"
+        "version": "Version"
       },
       "press": {
         "install": {
@@ -783,6 +782,14 @@
           "failed": "Could not replace it with the bundled version. {{reason}}",
           "notStarted": "Could not start replacing it.",
           "failedFor": "Could not replace {{names}} with the bundled version"
+        },
+        "remove": {
+          "label": "Remove",
+          "running": "Removing",
+          "finished": "Removed {{names}}",
+          "failed": "Could not remove. {{reason}}",
+          "notStarted": "Could not start removing it.",
+          "failedFor": "Could not remove {{names}}"
         }
       },
       "standing": {
@@ -793,16 +800,11 @@
         "apart": "Not updated with alpacawork",
         "differs": "Not the same as the bundled version"
       },
-      "remove": {
-        "notAlone": "Once installed, this skill cannot be removed on its own.",
-        "putBack": "If you delete its folder, the next update puts it back.",
-        "folders": "To remove it, delete:"
-      },
       "replace": {
         "cancel": "Cancel",
         "takeOver": {
           "title": "Replace “{{name}}” with the bundled version?",
-          "body": "Updating alpacawork will then update this skill too. Once replaced, it cannot be removed on its own.",
+          "body": "Updating alpacawork will then update this skill too.",
           "replaces": "The contents of <folder>{{folder}}</folder> are replaced with the version that comes with alpacawork. Any edits you made there are lost.",
           "confirm": "Replace"
         },
@@ -811,6 +813,13 @@
           "body": "alpacawork has no record of installing this skill, so it cannot tell whether you have edited it.",
           "replaces": "The contents of <folder>{{folder}}</folder> are replaced with the latest version from GitHub. Any edits you made there are lost.",
           "confirm": "Replace and update"
+        },
+        "remove": {
+          "title": "Remove “{{name}}”?",
+          "body": "You can install it again from this screen.",
+          "replaces": "<folder>{{folder}}</folder> and everything in it is deleted, including any edits you made there.",
+          "confirm": "Remove",
+          "commandStays": "The {{command}} command stays on this PC."
         }
       },
       "busy": "Available once the skill in progress is done",

@@ -24,6 +24,7 @@ import {
 } from "@/features/tree/listed-tasks";
 import { PullMark, usePullToRefresh } from "@/features/tree/pull-refresh";
 import { type Day, FIRST_DOING, useDayWords } from "@/features/tree/section-fold";
+import { Button } from "@/components/ui/button";
 import { DisclosureButton, DisclosureLabel, SectionHead } from "@/features/tree/SectionHead";
 import { ShelvedRow } from "@/features/tree/ShelvedRow";
 import { type Listed, waitingKey } from "@/features/tree/waiting";
@@ -167,6 +168,7 @@ export function HomeTaskList({ mode, overlaid = false, widthTier }: {
                 days={reviewDays}
                 openRows={openRows}
                 onToggleRow={toggleRow}
+                onOthers={visibleOthers.length > 0 ? () => setListMode("other") : undefined}
               />
             )}
           </div>
@@ -300,9 +302,12 @@ function InboxView({
   days,
   openRows,
   onToggleRow,
+  onOthers,
 }: {
   stacked: boolean;
   waitingCount: number;
+  /** Shows the tasks that wait for nobody, finished ones included; none when there are none. */
+  onOthers?: () => void;
   days: readonly Day<Listed[]>[];
   openRows: ReadonlySet<string>;
   onToggleRow: (key: string) => void;
@@ -319,9 +324,10 @@ function InboxView({
     <section ref={list} data-inbox-section="review" className="relative">
       <AutomationAttentionRows stacked={stacked} />
       {waitingCount === 0 ? (
-        <p data-motion-key="none" className="m-0 px-pane py-3 text-xs text-soft">
-          {tt("home.turnNone")}
-        </p>
+        <div data-motion-key="none" className="flex flex-col items-start gap-1 px-pane py-3 text-xs text-soft">
+          <p className="m-0">{tt("home.turnNone")}</p>
+          {onOthers && <Button variant="ref" data-inbox-others-open className="narrow:min-h-11" onClick={onOthers}>{tt("home.seeOthers")}</Button>}
+        </div>
       ) : (
         days.map((day) => (
           <Fragment key={day.key}>
