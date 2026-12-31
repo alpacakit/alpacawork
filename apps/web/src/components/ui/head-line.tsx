@@ -31,7 +31,7 @@ export function HeadLined({ marks, column, children }: { marks?: ReactNode; colu
   const shown = marks && <div data-head-marks className={cn("flex flex-none items-center", barred && "-me-(--hang)", HEAD_MARK_GAP)}>{marks}</div>;
   const bar = useComposedRefs<HTMLDivElement>(measureScrollGutter, underEdge);
   return <LineContext value={barred ? place : undefined}>
-    {barred ? <div ref={bar} data-head-line-bar className="flex-none overflow-hidden border-b border-transparent pt-1 scroll-gutter data-scrolled:border-line">
+    {barred ? <div ref={bar} data-head-line-bar className="flex-none overflow-hidden border-b border-transparent py-1 scroll-gutter data-scrolled:border-line">
       <div className={cn("mx-auto flex w-full items-start gap-3", column)}>
         <div ref={setPlace} className="flex min-h-(--control) min-w-0 flex-1 items-center" />
         {shown}
