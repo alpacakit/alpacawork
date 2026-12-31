@@ -31,7 +31,7 @@ import { SettingsSaveError } from "./SettingsSaveError";
 import { SchemaFields } from "./SchemaFields";
 import { TabsContent } from "@/components/ui/tabs";
 import type { ProjectDialogTarget, ProjectTab } from "@/state/dialog-store";
-import { ParentProjectSelect, TOP } from "./ProjectOptions";
+import { ParentProjectSelect, TOP, parentGone } from "./ProjectOptions";
 import { InheritedPolicies, PolicyVersusAgentsMd } from "./PolicyContext";
 import { PolicyRow } from "./PolicyRow";
 import { PolicyEditor, useShowPolicyProblem } from "./PolicyEditor";
@@ -66,8 +66,10 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
   const discard = () => { form.reset(undefined, { keepErrors: form.blocked }); setReason(""); setPolicyProblem(null); };
   useSettingsDraft({ dirty, busy: isSubmitting || pending, tabs: PROJECT_DRAFT_TABS, discard });
   const draft = useWatch({ control: form.control }) as ProjectDraft;
-  // What it inherits is shown as the parent chosen passes it on, before the move is saved.
-  const parentId = draft.parent === undefined ? project.parentId : draft.parent === TOP ? null : draft.parent;
+  const parents = projects.filter(({ id }) => !projectWithin(id, project.id, projects));
+  const chosen = draft.parent ?? project.parentId ?? TOP, gone = chosen !== (project.parentId ?? TOP) && parentGone(chosen, parents);
+  // What it inherits is shown as the parent chosen passes it on, before the move is saved; one gone passes on nothing.
+  const parentId = gone ? project.parentId : chosen === TOP ? null : chosen;
   const moving = parentId !== project.parentId, placed = moving ? { ...project, parentId } : project;
   const above = useTaskSchema(parentId), scopedAbove = useScopedSettings(parentId, moving);
   const steady = useSteadySend(writeDisabled, () => draft);
@@ -75,7 +77,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
   const approvalChanged = base !== null && draft.scoped !== undefined && draft.scoped[APPROVAL] !== base.draft.scoped[APPROVAL];
   const showReason = policyChanged || approvalChanged;
   // A save refused for a field of Basic shows that field, whichever tab the save was pressed on.
-  const basicRefused = !!(errors.title || errors.alias || errors.summary || errors.cwd);
+  const basicRefused = !!(errors.title || errors.alias || errors.summary || errors.parent || errors.cwd);
   useEffect(() => { if (submitCount && basicRefused) onTab("basic"); }, [submitCount]);
   useEffect(() => { if (policyProblem) onTab("basic"); }, [policyProblem]);
   useShowPolicyProblem("project-policy", policyProblem, tab === "basic");
@@ -84,8 +86,13 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
   useEffect(() => {
     if (ready && focus === "policy") document.getElementById("project-policy-heading")?.scrollIntoView?.({ block: "start" });
   }, [ready, focus]);
-  // The field a press on the save row's hint takes the eye to; Behavior does it once its fields are there.
-  const [toFix, setToFix] = useState<string | null>(null);
+  // The field a press on the save row's hint takes the eye to, once its tab is shown.
+  const [toFix, setToFix] = useState<{ tab: ProjectTab; id: string } | null>(null);
+  useEffect(() => {
+    if (toFix?.tab !== tab) return;
+    document.getElementById(toFix.id)?.focus();
+    setToFix(null);
+  }, [toFix, tab]);
   // The draft waits for all reads: any failing is said with a retry, never left as the skeleton.
   const failed = base === null ? [query, tasksSchema, scopedQuery, policiesQuery].filter((read) => read.isError) : [];
   // Models reads and saves on its own: what this draft waits for or failed to read is said on its own tabs.
@@ -115,9 +122,12 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
   const changed = [...(Object.keys(partNames) as (keyof typeof partNames)[]).filter(part => differs(draft[part], base.draft[part])).map(part => partNames[part]),
     ...SCOPED_SETTING_KEYS.filter(key => differs(scoped[key], base.draft.scoped[key])).map(settingName)];
   const status = draftStatus({ saving: isSubmitting, silent: !!issues || form.blocked && !dirty, changed });
-  const fix = unreadable[0] && <Button variant="ref" data-project-fix={unreadable[0]} className="text-start text-warn decoration-current [word-break:auto-phrase]"
-    onClick={() => { setToFix(scopedFieldId(unreadable[0]!)); onTab("behavior"); }}>
-    {t(tab === "behavior" ? "project.scoped.fixHere" : "project.scoped.fix", { tab: t("project.tabs.behavior"), name: settingName(unreadable[0]) })}
+  // The first value that keeps the draft from being saved.
+  const wrong: { tab: "basic" | "behavior"; id: string; name: string } | null = gone ? { tab: "basic", id: "project-parent", name: partNames.parent }
+    : unreadable[0] ? { tab: "behavior", id: scopedFieldId(unreadable[0]), name: settingName(unreadable[0]) } : null;
+  const fix = wrong && <Button variant="ref" data-project-fix={wrong.id} className="text-start text-warn decoration-current [word-break:auto-phrase]"
+    onClick={() => { setToFix(wrong); onTab(wrong.tab); }}>
+    {t(tab === wrong.tab ? "project.scoped.fixHere" : "project.scoped.fix", { tab: t(`project.tabs.${wrong.tab}`), name: wrong.name })}
   </Button>;
   return <FormProvider {...form}>
     {/* Basic stays mounted while another tab is shown, so its fields keep what was typed and a refusal finds them. */}
@@ -133,10 +143,11 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
           <ProjectColorField id="project-color" labelledBy="project-color-label" name={draft.title ?? project.title} value={draft.color}
             onChange={(color) => form.setValue("color", color, { shouldDirty: true })} />
         </SettingRow>
-        <SettingRow id="project-parent" label={t("project.parent")} hint={t("project.parentHint")} layout="field">
+        <SettingRow id="project-parent" label={t("project.parent")} hint={t("project.parentHint")} layout="field"
+          error={gone ? t("translation:validation.parent_unavailable") : errors.parent?.message}>
           <ParentProjectSelect id="project-parent" className="w-full read-only:text-ink" aria-describedby="project-parent-hint"
-            projects={projects.filter(({ id }) => !projectWithin(id, project.id, projects))} value={parentId ?? TOP}
-            onChange={({ target }) => form.setValue("parent", target.value, { shouldDirty: true })} />
+            aria-invalid={gone || !!errors.parent} projects={parents} value={chosen}
+            onChange={({ target }) => { form.clearErrors("parent"); form.setValue("parent", target.value, { shouldDirty: true }); }} />
         </SettingRow>
         <ProjectLocationRow project={placed} projects={projects} />
       </SettingList>
@@ -157,14 +168,14 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
       <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0"><ProjectNotificationRows {...scopedRows} /></fieldset>
     </TabsContent>}
     {tab === "behavior" && <TabsContent value="behavior" forceMount>
-      <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0"><ProjectBehaviorRows {...scopedRows} toFix={toFix} onFixShown={() => setToFix(null)} /></fieldset>
+      <fieldset disabled={saving} className="m-0 min-w-0 border-0 p-0"><ProjectBehaviorRows {...scopedRows} /></fieldset>
     </TabsContent>}
     {actions && createPortal(<div data-project-save>
       {showReason && <ChangeReasonField id="project-reason" className="mb-2" value={reason} onChange={setReason} disabled={saving} />}
       <SettingsActions status={fix || status}
         issues={issues && <SettingsSaveError checkKey={checkKey} form={form} reread={reread} unconfirmed={unconfirmed} unproven={unproven} disabled={isSubmitting || pending} />}>
         <Button variant="outline" disabled={!dirty || saving} onClick={discard}>{t("settings.discard")}</Button>
-        <SubmitButton form={form} disabled={!dirty || steady.disabled || saving || blocked || unreadable.length > 0}
+        <SubmitButton form={form} disabled={!dirty || steady.disabled || saving || blocked || !!wrong}
           label={t("settings.server.save")} onClick={steady.press(() => void form.save())} />
       </SettingsActions>
     </div>, actions)}

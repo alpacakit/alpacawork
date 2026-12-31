@@ -16,7 +16,7 @@ Crie um projeto para cada repositório. Pressione o nome do projeto, no canto su
 
 Cada projeto tem um “Resumo”, uma frase que diz para que ele serve. A IA o lê para escolher o projeto de uma solicitação que não diz a qual pertence, e todas as IAs que trabalham no projeto o recebem. Enquanto o resumo estiver vazio, a IA o escreve na próxima vez que coloca uma solicitação no projeto. Você pode alterá-lo nas configurações do projeto.
 
-Para colocar um projeto dentro de outro, escolha esse outro em “Projeto pai”, nas configurações do projeto, e pressione “Salvar”. A partir daí, a política e as configurações do projeto que o contém também valem para ele.
+Para colocar um projeto dentro de outro, escolha esse outro em “Projeto pai”, nas configurações do projeto, e pressione “Salvar”. A partir daí, a política e as configurações do projeto que o contém também valem para ele. Para tirá-lo de lá, escolha “Nível superior (sem projeto pai)”.
 
 Um projeto que você não usa mais pode ser arquivado no final das configurações do projeto.
 

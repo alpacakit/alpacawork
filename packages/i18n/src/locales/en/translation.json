@@ -692,6 +692,7 @@
     "missing_directory": "This folder does not exist on this PC.",
     "no_space": "The disk is full.",
     "not_directory": "This is a file, not a folder.",
+    "parent_unavailable": "This project can no longer be chosen, for example because it was archived. Choose another.",
     "required": "Enter a value in this field.",
     "too_big": "Enter at most {{maximum}}.",
     "too_long": "Enter at most {{maximum}} characters.",

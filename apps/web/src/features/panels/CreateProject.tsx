@@ -22,7 +22,7 @@ import { FormField, useServerForm } from "@/features/forms/server-form";
 import { usePracticeProject } from "@/features/guide/practice";
 import { useDialogStore } from "@/state/dialog-store";
 import { useViewStore } from "@/state/view-store";
-import { ParentProjectSelect, TOP } from "./ProjectOptions";
+import { ParentProjectSelect, TOP, parentGone } from "./ProjectOptions";
 import { SettingsBar, SettingsBody } from "./SettingsFrame";
 import { locationAbove } from "./ProjectSettings";
 
@@ -77,13 +77,14 @@ export function CreateProject() {
   const failure = intent.failure && formProblemText(intent.failure);
   // Left empty, where its agents start: as the project settings say it, for the parent chosen.
   const chosenParent = form.watch("parent");
+  const gone = parentGone(chosenParent, projects);
   const above = locationAbove(projects, chosenParent === TOP ? null : chosenParent);
   return <>
     <SettingsBar />
     <SettingsBody description={t("project.description")} examples>
       <FormContents
           submitLabel={t("project.create")} pendingLabel={t("project.creating")} form={form}
-          disabled={stored.unavailable || intent.unavailable || intent.status === "pending" || intent.status === "unconfirmed"}
+          disabled={gone || stored.unavailable || intent.unavailable || intent.status === "pending" || intent.status === "unconfirmed"}
           fieldsDisabled={intent.status === "pending"}
           checkMessage={t("forms:writeFailure.operationUnconfirmed")}
           checkRequired={intent.status === "unconfirmed"} checking={writeKey} rereadLabel={t("reader:recovery.check")}
@@ -96,11 +97,12 @@ export function CreateProject() {
         <FormField form={form} name="color" id="project-new-color" group label={t("project.color")}>
           {(field) => <ProjectColorField id={field.id} labelledBy={`${field.id}-label`} name={form.watch("name")} value={field.value} onChange={field.onChange} />}
         </FormField>
-        <FormField form={form} name="parent" id="project-parent" label={t("project.parent")}>
+        <FormField form={form} name="parent" id="project-parent" label={t("project.parent")}
+          error={gone ? t("translation:validation.parent_unavailable") : undefined}>
           {(field) => <ParentProjectSelect projects={projects} {...field} />}
         </FormField>
         <FormField form={form} name="cwd" id="project-cwd" label={t("project.cwd")}
-          hint={above ? t("project.locationInherits", { path: above }) : t("project.locationRoot")}>
+          hint={gone ? undefined : above ? t("project.locationInherits", { path: above }) : t("project.locationRoot")}>
           {(field) => <FolderInput {...field} value={field.value ?? ""} />}
         </FormField>
       </FormContents>

@@ -163,7 +163,7 @@ test('a project moves under another project or to the top with everything below 
   await assert.rejects(f.commands.move({ id: f.project, parentId: null, expectedTaskHash: before.hash }), /changed/);
   const closed = await project('Closed', null);
   await f.commands.lifecycle({ id: closed, action: 'archive', expectedTaskHash: (await f.get(closed)).hash });
-  await assert.rejects(move(f.project, closed), /not active/);
+  await assert.rejects(move(f.project, closed), /is archived; choose another parent/);
 
   assert.equal((await move(f.project, null)).parentId, null);
   assert.deepEqual((await f.get(f.project)).meta.log.at(-1)?.formerAncestors, [group]);

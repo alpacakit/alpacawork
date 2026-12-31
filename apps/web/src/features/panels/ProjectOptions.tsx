@@ -12,10 +12,14 @@ export function ProjectOptions({ projects }: { projects: WorkspaceInfo["projects
 /** The parent of a project at the top, as a select and a write name it. */
 export const TOP = "none";
 
-/** The project a project is in: the top, or one of `projects`. */
-export function ParentProjectSelect({ projects, ...props }: ComponentProps<typeof NativeSelect> & { projects: WorkspaceInfo["projects"] }) {
+/** Whether `parent` can no longer be chosen: it left the projects offered (archived, say) after it was picked. */
+export const parentGone = (parent: string, projects: WorkspaceInfo["projects"]) => parent !== TOP && !projects.some(({ id }) => id === parent);
+
+/** The project a project is in: the top, or one of `projects`. One no longer offered stays shown, by its ID, until another is picked. */
+export function ParentProjectSelect({ projects, value, ...props }: Omit<ComponentProps<typeof NativeSelect>, "value"> & { value: string; projects: WorkspaceInfo["projects"] }) {
   const { t } = useTranslation("panels");
-  return <NativeSelect variant="field" {...props}>
+  return <NativeSelect variant="field" value={value} {...props}>
+    {parentGone(value, projects) && <option value={value} disabled hidden>{value}</option>}
     <option value={TOP}>{t("project.parentTop")}</option>
     <ProjectOptions projects={projects} />
   </NativeSelect>;

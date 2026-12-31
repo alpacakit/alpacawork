@@ -691,6 +691,7 @@
     "missing_directory": "この PC にそのフォルダがありません。",
     "no_space": "ディスクの空きがありません。",
     "not_directory": "フォルダではなくファイルです。",
+    "parent_unavailable": "この親プロジェクトは、アーカイブなどで選べなくなりました。別の親を選んでください。",
     "required": "この欄を入力してください。",
     "too_big": "{{maximum}} 以下で入力してください。",
     "too_long": "{{maximum}}文字以内で入力してください。",

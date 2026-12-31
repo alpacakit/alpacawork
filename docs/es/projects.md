@@ -16,7 +16,7 @@ Crea un proyecto por repositorio. Pulsa el nombre del proyecto arriba a la izqui
 
 Cada proyecto tiene un “Resumen”, una frase que dice para qué sirve. La IA lo lee para elegir el proyecto de una solicitud que no dice a cuál corresponde, y todas las IA que trabajan en el proyecto lo reciben. Mientras el resumen esté vacío, la IA lo escribe la próxima vez que coloca una solicitud en el proyecto. Puedes cambiarlo en la configuración del proyecto.
 
-Para poner un proyecto dentro de otro, elige ese otro en “Proyecto superior”, en la configuración del proyecto, y pulsa “Guardar”. A partir de entonces también se le aplican la política y los ajustes del proyecto que lo contiene.
+Para poner un proyecto dentro de otro, elige ese otro en “Proyecto superior”, en la configuración del proyecto, y pulsa “Guardar”. A partir de entonces también se le aplican la política y los ajustes del proyecto que lo contiene. Para sacarlo, elige “Primer nivel (sin proyecto superior)”.
 
 Los proyectos que ya no uses se pueden archivar desde el final de la configuración del proyecto.
 

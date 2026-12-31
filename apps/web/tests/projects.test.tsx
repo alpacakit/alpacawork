@@ -381,6 +381,26 @@ test("a new project is not put in the practice project by itself, even with that
   await waitFor(() => expect((document.getElementById("project-parent") as HTMLSelectElement | null)?.value).toBe("none"));
 });
 
+test("a new project's parent archived while the form is open is said at its field, and nothing is made until another is chosen", async () => {
+  const value = tree({ tasks: [project({ id: "P100", title: "Kept" }), project({ id: "P200", title: "Archived" })] });
+  const screenOf = (shown: typeof value) => <TestWorkspace data={screenData(shown)}><SettingsHost /></TestWorkspace>;
+  queryClient.setQueryData(indexKey, indexOf(value));
+  const view = render(screenOf(value));
+  act(() => useDialogStore.getState().openProject());
+  const parent = () => document.getElementById("project-parent") as HTMLSelectElement;
+  const create = () => screen.getByRole("button", { name: "Create" }) as HTMLButtonElement;
+  await waitFor(() => expect(parent()).not.toBeNull());
+  fireEvent.change(parent(), { target: { value: "P200" } });
+  expect(create().disabled).toBe(false);
+  const rest = tree({ tasks: [value.tasks[0]!] });
+  view.rerender(screenOf(rest));
+  act(() => { queryClient.setQueryData(indexKey, indexOf(rest)); });
+  await waitFor(() => expect(document.getElementById("project-parent-error")?.textContent).toMatch(/can no longer be chosen/));
+  expect([parent().value, create().disabled]).toEqual(["P200", true]);
+  fireEvent.change(parent(), { target: { value: "P100" } });
+  expect([document.getElementById("project-parent-error"), create().disabled]).toEqual([null, false]);
+});
+
 test("a new project is named and put in the project chosen (the one in view at first), made as a project Task, then shown", async () => {
   const made = project({ id: "P400", parentId: "P200", title: "Mobile tools" });
   const value = projectsTree();

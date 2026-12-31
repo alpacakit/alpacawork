@@ -18,7 +18,7 @@ import { initialControlDocument, now, validateTaskSettings, type AnalysisSubject
 import { awaitsReview, newProjectColor } from '@alpacawork/contract';
 import { taskAtWork, PlacementStore } from './placements.js';
 import { PROJECT_VALUES, patchedValues, readTaskFields, schemaAlong, schemaFor, writeProjectSchema } from './task-values-store.js';
-import { TaskRepository, TaskTree, assertActive, assertAtHash, type ControlSnapshot } from './task-store.js';
+import { TaskRepository, TaskTree, assertActive, assertAtHash, type ControlSnapshot, type TaskBranchRecord } from './task-store.js';
 import { TaskTransition, returnsAt, withControlWrite, type ControlTx } from './task-transition.js';
 
 const TASK_PARENT = 'A task needs a parent: its project or a task of that project';
@@ -61,17 +61,22 @@ function assertCovered(tx: ControlTx, taskIds: readonly string[]): void {
     { reason: { kind: 'assign_responsible_first_task_with_children_or_work_under_way_has_one', tasks: String(uncovered.join(', ')) } });
 }
 
-/** A project stands at the top or under another project, made there or moved there. */
-function assertProjectParent(parent: ControlTask | null): void {
-  if (parent && parent.meta.kind !== 'project')
+/** A project stands at the top or under another project, made there or moved there: one still listed, so none above it is archived. */
+function assertProjectParent(tree: TaskTree<TaskBranchRecord>, parent: ControlTask | null): void {
+  if (!parent) return;
+  if (parent.meta.kind !== 'project')
     throw new Problem(PROBLEM_CODE.invalidInput, `A project's parent is a project; ${parent.id} is a task`, undefined,
       { reason: { kind: 'project_s_parent_project_task', parent: String(parent.id) } });
+  const closed = tree.projects(parent.id).find(project => project.meta.lifecycle !== 'active');
+  if (!closed) return;
+  const message = closed.id === parent.id ? `${parent.id} is archived; choose another parent project` : `${parent.id} is in the archived project ${closed.id}; choose another parent project`;
+  throw new Problem(PROBLEM_CODE.invalidInput, message, undefined, { reason: { kind: 'validation_error' }, issues: [{ path: 'parent', code: 'parent_unavailable', message }] });
 }
 
 /** The parent a move names (null: the top), once its kind and project fit the Task that moves. */
 function movedParent(snapshot: ControlSnapshot, tree: TaskTree, task: ControlTask, parentId: string | null): ControlTask | null {
   const parent = parentId === null ? null : find(snapshot, parentId);
-  if (task.meta.kind === 'project') { assertProjectParent(parent); return parent; }
+  if (task.meta.kind === 'project') { assertProjectParent(tree, parent); return parent; }
   if (!parent) throw new Problem(PROBLEM_CODE.invalidInput, TASK_PARENT, undefined, { reason: { kind: 'task_needs_parent_project_or_task_project' } });
   const project = tree.owningProject(task.id);
   if (tree.owningProject(parent.id) !== project)
@@ -160,11 +165,12 @@ export class ControlTaskCommands {
     automationOrigin?: AutomationOrigin,
   ) {
     const { kind, userRequested } = prepared;
-    if (parent) assertActive(parent);
+    const tree = new TaskTree(parent ? writer.branch(writer.projectFor(parent.id)) : []);
+    if (kind === 'project') assertProjectParent(tree, parent);
+    else if (parent) assertActive(parent);
     if (automationOrigin && parent?.meta.kind !== 'project')
       throw new Problem(PROBLEM_CODE.invalidInput, 'An automation creates tasks directly below its project');
-    if (kind === 'project') assertProjectParent(parent);
-    const depth = parent ? new TaskTree(writer.branch(writer.projectFor(parent.id))).depth(parent.id) + 1 : 1;
+    const depth = parent ? tree.depth(parent.id) + 1 : 1;
     if (depth > 32) throw new Problem(PROBLEM_CODE.tooDeep, 'Logical task depth exceeds 32 levels', undefined, { reason: { kind: 'logical_task_depth_exceeds_32_levels' } });
     if (kind === 'task') markFits(parent!.meta.kind, userRequested);
     // A new task takes its parent's schema; a project has a fixed schema for its own values.

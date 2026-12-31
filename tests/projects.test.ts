@@ -199,6 +199,14 @@ test('a project that moves keeps its Tasks and takes what it inherits from its n
   assert.equal((await move('none')).parentId, null);
   assert.deepEqual(await inherited(), { policies: [], fields: null });
   assert.deepEqual(await live(), [[app.id, null, 0], [web.id, app.id, 1]]);
+  // A project below an archived one is not listed, so nothing goes under it.
+  const inner = await h.newProject('Inner', other.id);
+  await h.ok(['task', 'archive', '--task', other.id, '--expected-task-hash', await h.hash(other.id)]);
+  const refused = await h.cli(['task', 'move', '--task', app.id, '--parent', inner.id, '--expected-task-hash', await h.hash(app.id)]);
+  const unavailable = [{ path: 'parent', code: 'parent_unavailable', message: `${inner.id} is in the archived project ${other.id}; choose another parent project` }];
+  assert.deepEqual([refused.code === 0, refused.body.error.issues], [false, unavailable]);
+  const made = await h.cli(['task', 'new', '--kind', 'project', '--title', 'Late', '--parent', other.id]);
+  assert.deepEqual([made.code === 0, made.body.error.issues?.[0].code], [false, 'parent_unavailable']);
 });
 
 test('a Task created without a parent goes under the project whose own code location holds cwd, the deepest; a tie or none asks for --parent', async t => {
