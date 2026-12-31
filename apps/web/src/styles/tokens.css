@@ -517,6 +517,8 @@
 
   /* Han characters are drawn in the forms of the page's language: --font-han is set by the page's lang (base.css). */
   --font-sans: -apple-system, BlinkMacSystemFont, var(--font-han), sans-serif;
+  /* The welcome's words, in the letters of the README's name (scripts/welcome-fonts.ts); --font-welcome-han as --font-han. */
+  --font-welcome: var(--font-welcome-han), var(--font-sans);
   --font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 

@@ -16,6 +16,7 @@
    reader     the reader's head, a timeline's day dividers, a reply's and a question's rings */
 @import "tailwindcss";
 @import "./styles/variants.css";
+@import "./styles/fonts/welcome.css";
 @import "./styles/tokens.css";
 @import "./styles/layout.css";
 @import "./styles/base.css";

@@ -29,8 +29,8 @@ export function Welcome() {
   // (motion.css, animate-welcome).
   return <section data-welcome className="@container/welcome flex justify-center px-5 pb-6">
     <div className="w-[min(100%,52rem)] pt-[clamp(24px,calc(40dvh-190px),160px)] text-ink @max-[40rem]/welcome:pt-[clamp(8px,calc(100dvh-836px),96px)]">
-      <h2 className="m-0 animate-welcome text-center text-display font-semibold"><Sentences words={t("welcome.title")} /></h2>
-      <p className="mx-auto mt-3 mb-0 max-w-md animate-welcome text-center text-md text-muted [animation-delay:calc(var(--motion-fast)/2)] motion-reduce:[animation-delay:0s]"><Sentences words={t("welcome.lead")} /></p>
+      <h2 className="m-0 animate-welcome text-center font-welcome text-display font-black"><Sentences words={t("welcome.title")} /></h2>
+      <p className="mx-auto mt-3 mb-0 max-w-md animate-welcome text-center font-welcome text-md font-bold text-muted [animation-delay:calc(var(--motion-fast)/2)] motion-reduce:[animation-delay:0s]"><Sentences words={t("welcome.lead")} /></p>
       <div className="animate-welcome [animation-delay:var(--motion-fast)] motion-reduce:[animation-delay:0s]">
         <WorkPicture />
       </div>
