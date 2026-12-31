@@ -27,9 +27,10 @@
     "@hono/node-server": "2.1.6",
     "croner": "11.0.1",
     "drizzle-orm": "1.0.0-rc.4",
-    "hono": "4.13.16",
+    "hono": "4.13.28",
     "ignore": "7.0.5",
     "jsonc-parser": "3.3.1",
+    "saxes": "6.0.0",
     "unicode-case-folding": "1.1.1",
     "yaml": "2.9.1",
     "zod": "4.6.6"

@@ -6,7 +6,7 @@ import { queryClient } from '@/data/query-client';
 import { useSaveSnippet } from '@/data/snippets';
 import { TestWorkspace, screenData, tree } from './fixtures';
 
-const review = { id: 's1', key: 'review', text: 'check it', category: null }, other = { id: 's2', key: 'pr', text: 'open it', category: null };
+const review = { id: 's1', key: 'review', text: 'check it', category: null, addedAt: '2026-09-01T00:00:00Z' }, other = { id: 's2', key: 'pr', text: 'open it', category: null, addedAt: '2026-09-01T00:00:00Z' };
 /** Serve holding `lists` one after another: each save refused as older moves to the next. */
 function serve(lists: { snippets: unknown[]; revision: string }[]) {
   let at = 0;

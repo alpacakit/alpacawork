@@ -171,7 +171,7 @@ export function AgentsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
         title={t(signed ? "agents.noneOnTitle" : "agents.noneReadyTitle")} description={t(signed ? "agents.noneOn" : "agents.noneReady")} />}
     </>}
     {(showReason || reserveReason) && <div className={reserveReason ? "invisible" : undefined}>
-      <ChangeReasonField className="mb-2" label={panels("models.order") + " · " + panels("models.reason")}
+      <ChangeReasonField className="mb-2" label={panels("models.reason")}
         value={reason} onChange={setReason} disabled={busy || reserveReason} />
     </div>}
     {asksConsent ? <Consent checked={consent} onChange={setConsent} /> : !consentState && <ConsentLoading />}

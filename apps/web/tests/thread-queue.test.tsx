@@ -1,6 +1,5 @@
 import { setConversationState } from './conversation-fixture';
 import { useRef } from 'react';
-import { SurfaceDocument } from '../src/lib/surface';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import { ThreadQueue } from '../src/features/coordinator/ThreadQueue';
@@ -55,13 +54,4 @@ test('the folded place ends its disclosure when the conversation opens, includin
   count = 2; view.rerender(<FoldedQueue />);
   expect(view.queryByRole('dialog')).toBeNull();
   expect(view.getByRole('button').getAttribute('aria-expanded')).toBe('false');
-});
-
-test('a separate window hides the folded queue button', () => {
-  setConversationState({ expanded: false });
-  const own = document.implementation.createHTMLDocument();
-  const view = render(<SurfaceDocument value={own}><FoldedQueue /></SurfaceDocument>);
-  expect(view.queryByRole('button')).toBeNull();
-  view.rerender(<SurfaceDocument value={null}><FoldedQueue /></SurfaceDocument>);
-  expect(view.getAllByRole('button')).toHaveLength(1);
 });

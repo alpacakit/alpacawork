@@ -65,16 +65,15 @@ export const FINISH_MARK = { kind: "approve", tone: "done" } as const satisfies 
 /**
  * A record's one colour in the column, said by what it did to the work: its rail
  * mark and the line drawn beside it when it is pointed at or jumped to agree. In the state colours (tone.ts):
- * stopped by a failure (error), finished (done), waiting on you (turn, only while your turn waits on it; once
- * answered it is quiet), or set to work: an instruction or an answer, which wake the one they go to, or a record that
- * put the Task back to work (working). A record that changed nothing else, or whose effect the server does not say, stays quiet: no colour
- * is guessed.
+ * stopped by a failure (error), finished (done) or waiting on you (turn, only while your turn waits on it; once
+ * answered it is quiet). Any other record stays quiet, one that set someone to work too: a record is of the past, and
+ * work going on now is the working row's to say.
  */
 export function reportTone(report: Pick<ReportEvent, "kind" | "mark" | "finish" | "set" | "carriedOn">): MarkTone {
   if (report.kind === "error") return report.carriedOn ? "quiet" : "error";
   if (report.finish || report.set === "done") return "done";
   if (report.mark?.tone === "turn") return "turn";
-  return report.kind === "request" || report.kind === "answer" || report.set === "doing" ? "working" : "quiet";
+  return "quiet";
 }
 
 export { reportMark } from "@alpacawork/contract";

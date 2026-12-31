@@ -210,7 +210,7 @@
       "activity": "当天验收或中止的任务数。无论选择哪个期间，都会显示所有有记录的日期。",
       "cost": "令牌按各模型的单价（设置中有则用该单价，否则用公开单价）换算的金额。审查自 12 月 4 日起单独记录，此前计入“成员（审查以外）”。",
       "modelCost": "期间内启动的全部 AI 的合计，也包含尚未验收的任务。",
-      "rules": "自当前设置生效以来，按模型表所定模型启动的部分。展开该行还可查看委托中指定的模型。",
+      "rules": "自当前设置生效以来，按模型分配所定模型启动的部分。展开该行还可查看委托中指定的模型。",
       "models": "每个任务计入除审查外输出最多的模型。",
       "costlyFixes": "从首次 NG 到最后一次判定所花的金额。",
       "reasons": "修改或重做结果时记录的原因。一件可能有多个。",
@@ -370,7 +370,7 @@
       "activity": "每日结束的任务",
       "cost": "已验收任务的金额",
       "modelCost": "按模型的金额",
-      "rules": "当前模型表的结果",
+      "rules": "当前模型分配的结果",
       "models": "模型比较",
       "reviewers": "审查模型比较",
       "skillUse": "使用与未使用时",
@@ -655,7 +655,7 @@
     "any": "全部",
     "search": "搜索",
     "noChoice": "未找到",
-    "sinceRule": "{{at}} 更改模型表之后",
+    "sinceRule": "{{at}} 更改模型分配之后",
     "dotSize": "圆点大小：件数",
     "times": "倍",
     "quality": "质量",
@@ -676,7 +676,7 @@
     "noRecheckedNg": "没有复查后变为 NG 的项目。",
     "costlyTasks": "金额较大的任务",
     "of_other": "{{count}} 件",
-    "afterRules_other": "模型表变更（{{at}}）后 {{count}} 件 · {{share}} · {{cost}}",
+    "afterRules_other": "模型分配变更（{{at}}）后 {{count}} 件 · {{share}} · {{cost}}",
     "few_other": "少于 10 件的模型 {{count}} 个",
     "filter": {
       "size": "工作规模",
@@ -715,7 +715,7 @@
     "dearer": "较贵",
     "unclear": "无明确差异",
     "baseNote_other": "比较 {{count}} 件 · 基准：{{model}}",
-    "checkOnly": "选择检查时，不显示模型表的结果和按模型的明细。",
+    "checkOnly": "选择检查时，不显示模型分配的结果和按模型的明细。",
     "openRow": "打开表格中的对应行",
     "members": "成员",
     "roleWhole": {
@@ -730,10 +730,10 @@
     "runs": "启动",
     "adopted": "无修改直接采用",
     "none": "无设置",
-    "order": "{{first}}（备用 {{others}}）",
+    "order": "{{first}}（不可用时：{{others}}）",
     "join": "、",
     "onlySize": "此表仅受“工作规模”筛选影响。",
-    "changes": "在“变更”标签页查看模型表的变更",
+    "changes": "在“变更”标签页查看模型分配的变更",
     "costOne": "单次金额（中位数）",
     "named": "委托中指定",
     "tasks_other": "{{count}} 个任务",
@@ -741,7 +741,7 @@
     "whole": "整个期间",
     "before": "变更前的设置",
     "unused": "被修改或未采用的委托",
-    "settings": "打开模型表设置"
+    "settings": "打开模型分配"
   },
   "skills": {
     "used": "使用",
@@ -786,7 +786,7 @@
       "check": "检查",
       "automation": "自动化",
       "skill": "技能",
-      "model-rule": "模型表"
+      "model-rule": "模型分配"
     },
     "edits_other": "将 {{count}} 次变更合并比较",
     "none": "此期间没有变更。",

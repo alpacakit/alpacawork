@@ -4,19 +4,17 @@ import { DisclosureBody, MoreLine } from "@/components/ui/disclosure";
 import { GearButton } from "@/components/ui/gear-button";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure, useDimmed } from "@/components/ui/loadable";
-import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TONE } from "@/components/ui/tone";
 import { offRow } from "@/domain/automations";
 import { formatNoticeTime } from "@/domain/time";
-import { CardGuide } from "@/features/inbox/CardGuide";
+import { CardGuide, CardWaiting } from "@/features/inbox/CardGuide";
 import { useVisibleTaskTab } from "@/features/inbox/desk-tabs";
 import { ScanRow } from "@/features/inbox/ScanRow";
-import { openInboxAutomationRun } from "@/features/inbox/state";
+import { openAutomations, openInboxAutomationRun } from "@/features/inbox/state";
 import { cn } from "@/lib/utils";
 import { automationAttention, isFailing } from "./attention";
 import { AutomationMark } from "./AutomationMark";
 import { useAutomationsBeside } from "./data";
-import { openAutomations } from "./open";
 import { ResultMark, resultTitle, saysState, useResultLook } from "./RunResults";
 import type { AutomationBeside, LatestResult } from "./results";
 import { reasonText } from "./words";
@@ -34,7 +32,7 @@ export function AutomationsCardBody({ task }: { task: string }) {
   const [whole, setWhole] = useState(false);
   const { came, linked, scope, waiting, error, retry } = useAutomationsBeside(task), dim = useDimmed(waiting);
   const { value: open } = useVisibleTaskTab(task, ref => ref.kind === "automation" ? ref.automationId : undefined);
-  if (!came) return error ? <ReadFailure what={t("list.failed")} error={error} retry={retry} /> : <RegionSkeleton shape="rows" rows={SHOWN} />;
+  if (!came) return error ? <ReadFailure what={t("list.failed")} error={error} retry={retry} /> : <CardWaiting task={scope === "task"} rows={SHOWN} />;
   if (!came.length) return linked ? <CardGuide say={t(NO_RESULTS[scope])} /> : scope !== "all" ? <CardGuide say={t(scope === "task" ? "taskTab.empty" : "taskTab.emptyProject")} />
     : <CardGuide say={t("inbox.widgets.guide.automations", { ns: "ui" })} onSetUp={openAutomations} />;
   const rows = (shown: readonly AutomationBeside[]) => <ul className="m-0 list-none p-0">{shown.map(({ automation, result, working }) => {

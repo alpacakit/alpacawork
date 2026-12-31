@@ -401,7 +401,7 @@ test('an acceptance question without a Run can receive a plain AI answer and ref
     const lifecycle = returnsAt(tx, h.child.id);
     lifecycle.notice('question', h.top.id, id);
     const row = tx.runs.getReturn(returnIdOf({ causeLogId: id, outcome: 'question' }))!;
-    return returnLines(returnLinesOf(lifecycle, [row]), 4096).body;
+    return returnLines(returnLinesOf(lifecycle, [row], 'UTC'), 4096).body;
   });
   assert.match(prompt, /How to answer:.+--question/);
   assert.doesNotMatch(prompt, /--decision/);
@@ -472,7 +472,7 @@ test('Core: a leaf asks a distant ancestor, rejects invalid seats and supplies a
   const read = await readControlSource(h.f.root);
   const source = { ...read, contexts: readControl(h.f.root, db => readTaskContexts(db, read.tree)),
     policies: readControl(h.f.root, db => readPolicies(db, [])) };
-  const prompt = startText({ source, taskId: h.top.id, responsible: true, mode: 'new', at: new Date().toISOString(), body: 'Handover', since: null, carried: [] });
+  const prompt = startText({ source, taskId: h.top.id, responsible: true, mode: 'new', at: new Date().toISOString(), timeZone: 'UTC', body: 'Handover', since: null, carried: [] });
   assert.ok(prompt.includes(q1) && prompt.includes(q2), 'open incoming questions are supplied independently of carried notifications');
   await h.answer(h.leaf.id, q1, h.parent);
   assert.equal((await h.current(h.top.id)).incomingQuestions.length, 1);

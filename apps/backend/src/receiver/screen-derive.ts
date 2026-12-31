@@ -374,7 +374,7 @@ function changesOf(before: TaskBundle | undefined, after: TaskBundle | undefined
     values: unknown || before?.task.values !== after?.task.values,
     // A frozen summary holds the folder's version too, so a write to a finished Task does not call for its files again.
     files: appeared || (frozen ? frozen.summary.fileVersion : before?.fileVersion) !== after?.fileVersion,
-    checklist: unknown || before?.checklist !== after?.checklist,
+    checklist: unknown || before?.checklist !== after?.checklist || before?.checklistStarts !== after?.checklistStarts,
     after: unknown || !same(before?.after, after?.after),
     dialogues: unknown || !same(before?.dialogues, after?.dialogues) || before?.answerTexts !== after?.answerTexts,
     inputs: unknown || !sameMap(before?.inputs.uncertain, after?.inputs.uncertain) || before?.inputs.closed !== after?.inputs.closed,
@@ -466,10 +466,12 @@ export function* affectedSteps(change: RecordsChange, rows?: DerivedRows, frozen
   // Tasks whose records name its message are among the owners (RecordsChange.owners). Each shows the coordinator in its
   // History (H5: the coordinator end of a record, the dialogue's answer), whether or not its own records moved.
   const coordinator = coordinatorRequests.size > 0 || coordinatorRuns.size > 0 || change.keys.some(key => key.kind === 'conversation');
+  // What automations did with a Task's words is said under its records.
+  const passes = change.keys.some(key => key.kind === 'automation_pass');
   for (const y of owners) {
     yield;
     try {
-      if (coordinator) gather.add(y, ['history']);
+      if (coordinator || passes) gather.add(y, ['history']);
       const version = before.frozenVersion(y);
       if (version && version === after.frozenVersion(y)) continue;
       const frozen = frozenBefore?.(y);

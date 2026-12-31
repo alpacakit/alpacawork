@@ -11,19 +11,21 @@ import { Icon } from "@/components/ui/icon";
 import { PopoverOver } from "@/components/ui/popover";
 import { isComposingKey } from "@/components/ui/composing";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
-import { useSurfaceDocument } from "@/lib/surface";
 import { useLeaveMotion } from "@/lib/leave-motion";
 import { notify, recordFailure } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { mediaKind, showsInTab } from "@/domain/task-files";
 import { savedFileLink, type FileLink } from "@/data/task-file-url";
 import { ImageAnnotationsOverlay, type MediaAnnotation } from "./AnnotatedMedia";
-import { AudioTile, mediaUnavailable, openedVideo, pauseTaskMedia, playTaskMedia, returnVideos, TaskAudio, TaskVideo, VideoPoster } from "./TaskMedia";
-import { mediaKey, viewerButton, viewerPill, viewerRow, viewerVideoHeight } from "./VideoControls";
+import { AudioTile, mediaUnavailable, openedVideo, pauseTaskMedia, playTaskMedia, returnVideos, TaskAudio, TaskVideo, VideoPoster, viewerVideoBox, viewerVideoPicture } from "./TaskMedia";
+import { mediaKey, viewerButton, viewerPill } from "./VideoControls";
 import type { SliderImage } from "./ImageSlider";
+import { loadedSize } from "./media-size";
 
 // Portals can put the viewer in another realm, so input ownership uses DOM capabilities, not instanceof Element.
 const within = (target: EventTarget | null, selector: string) => typeof (target as Element | null)?.closest === "function" && !!(target as Element).closest(selector);
+const onBackdrop = (target: EventTarget | null) =>
+  !within(target, "button,a,video,audio,[data-video-frame],[data-video-poster],[data-image-slider-details],[data-image-slider-large],[data-image-slider-neighbor],[data-image-slider-pager]");
 const viewerInFullscreen = (root: Element | null) => !!root && (!!root.ownerDocument.fullscreenElement || !!root.querySelector("[data-video-fullscreen]"));
 const input = "input,textarea,select,[contenteditable]";
 /** The browser's own players, whose controls a finger, a key or a click works rather than the slider. */
@@ -35,7 +37,6 @@ const player = "video,audio";
  * does not move. Pinch-zoomed, no touch or wheel reaches here: the page is the browser's to pan (lib/pinch-zoom.ts).
  */
 const canDrag = (embla: EmblaCarouselType, event: MouseEvent | TouchEvent) => {
-  // Asked without `instanceof`: in the coordinator's own window, events and elements are that window's, not this one's.
   const target = event.target;
   if (embla.slideNodes().length < 2 || viewerInFullscreen(embla.rootNode()) || within(target, `${input},audio`)) return false;
   if ("button" in event) return (target === embla.containerNode() || within(target, "[data-image-slider-large]")) && !within(target, "video");
@@ -53,6 +54,7 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
 }) {
   const { t } = useTranslation("reader");
   const dialog = useRef<HTMLDivElement>(null);
+  const fromBackdrop = useRef(true);
   const image = images[active]!;
   // Opened from a body's player: its video goes on here from the same moment, and there again once this closes.
   const [from] = useState(() => openedVideo(image.src));
@@ -81,25 +83,23 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
     // eslint-disable-next-line react-hooks/exhaustive-deps -- one carousel per open viewer; `active` is only where it starts
   }, []);
   useEscapeLayer(true, ESCAPE_LAYER.image, () => { if (!viewerInFullscreen(dialog.current)) close(); });
-  // Over what opened it, in that window (the coordinator's own window too).
-  const at = useSurfaceDocument();
   // Sticky toasts wait while the viewer covers its window; position is always the viewport's top centre.
-  useLayoutEffect(() => notify.cover(at), [at]);
+  useLayoutEffect(() => notify.cover(), []);
   // Keep input ownership while a subtree is removed or disabled: the browser may already have moved focus to BODY
   // when a child's error callback runs. A later focusin elsewhere relinquishes ownership, so valid controls are never stolen.
   useLayoutEffect(() => {
     const root = dialog.current!;
-    let owned = root.contains(at.activeElement) ? at.activeElement as HTMLElement : null;
-    const remember = (event: FocusEvent) => { if (event.target !== at.body) owned = root.contains(event.target as Node) ? event.target as HTMLElement : null; };
+    let owned = root.contains(document.activeElement) ? document.activeElement as HTMLElement : null;
+    const remember = (event: FocusEvent) => { if (event.target !== document.body) owned = root.contains(event.target as Node) ? event.target as HTMLElement : null; };
     const repair = () => {
       if (owned && (!root.contains(owned) || (owned.matches(":disabled") || !!owned.closest("[hidden]"))) &&
-        (at.activeElement === at.body || at.activeElement === owned)) root.focus({ preventScroll: true });
+        (document.activeElement === document.body || document.activeElement === owned)) root.focus({ preventScroll: true });
     };
-    const observer = new at.defaultView!.MutationObserver(repair);
-    at.addEventListener("focusin", remember);
+    const observer = new window.MutationObserver(repair);
+    document.addEventListener("focusin", remember);
     observer.observe(root, { subtree: true, childList: true, attributes: true, attributeFilter: ["disabled", "hidden"] });
-    return () => { observer.disconnect(); at.removeEventListener("focusin", remember); };
-  }, [at]);
+    return () => { observer.disconnect(); document.removeEventListener("focusin", remember); };
+  }, []);
   // The viewer itself, not Close: Space plays the video rather than closing what was just opened.
   useEffect(() => { dialog.current?.focus({ preventScroll: true }); }, []);
   const leaving = useLeaveMotion("viewer");
@@ -165,9 +165,9 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
       event.stopPropagation();
       if (event.key === "ArrowLeft") embla?.scrollPrev(instant()); else embla?.scrollNext(instant());
     };
-    at.addEventListener("keydown", onKey, true);
-    return () => at.removeEventListener("keydown", onKey, true);
-  }, [embla, multiple, at]);
+    document.addEventListener("keydown", onKey, true);
+    return () => document.removeEventListener("keydown", onKey, true);
+  }, [embla, multiple]);
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
     event.stopPropagation(); // Portals still bubble through the opener's React tree (forms and expandable reports).
     if (event.key !== "Tab" || !dialog.current || viewerInFullscreen(dialog.current)) return;
@@ -178,19 +178,21 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
       });
     const first = focusable[0], last = focusable.at(-1);
     if (!first || !last) return;
-    if (event.shiftKey && (at.activeElement === first || at.activeElement === dialog.current || !dialog.current.contains(at.activeElement))) {
+    if (event.shiftKey && (document.activeElement === first || document.activeElement === dialog.current || !dialog.current.contains(document.activeElement))) {
       event.preventDefault(); last.focus();
-    } else if (!event.shiftKey && (at.activeElement === last || at.activeElement === dialog.current || !dialog.current.contains(at.activeElement))) {
+    } else if (!event.shiftKey && (document.activeElement === last || document.activeElement === dialog.current || !dialog.current.contains(document.activeElement))) {
       event.preventDefault(); first.focus();
     }
   };
   // An image a tab can show opens there; any other file, or one that failed here, saves its original.
   const link: FileLink = image.showable !== false && !brokenSrc.has(image.src) && showsInTab(image.path) ? { href: image.src, saves: false } : savedFileLink(image.src);
-  // Embla swallows the click that ends a drag, so a click reaching here is a tap on the backdrop.
+  // Embla swallows the click that ends a drag, so a click reaching here is a tap. One that began on a control and was let
+  // go past it is a click on what holds both, not on the backdrop.
   return createPortal(<PopoverOver.Provider value={overViewer}><div ref={leaving.ref} data-image-slider-modal className="screen-cover fixed inset-0 z-(--layer-image-viewer) flex animate-fade items-center justify-center bg-scrim text-white"
+    onPointerDownCapture={event => { fromBackdrop.current = onBackdrop(event.target); }}
     onClick={event => {
       event.stopPropagation();
-      if (!within(event.target, "button,a,video,audio,[data-video-controls],[data-video-poster],[data-image-slider-details],[data-image-slider-large],[data-image-slider-neighbor],[data-image-slider-pager]")) close();
+      if (fromBackdrop.current && onBackdrop(event.target)) close();
     }}>
     {leaving.departure}
     <div ref={dialog} role="dialog" aria-modal="true" aria-label={image.alt || image.path} tabIndex={-1}
@@ -227,8 +229,8 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
             onClick: () => { dialog.current?.focus(); embla?.scrollTo(index, instant()); } };
           const look = cn("translate-x-[calc(var(--pull,0)*(50%_-_var(--slide-width)/2))]",
             !current && "cursor-pointer opacity-40 transition-opacity hover:opacity-70");
-          // The slide is what its contents measure themselves by: a picture may take its whole height, a video what its row leaves.
-          return <div key={item.id} className="[container:media-row/size] flex h-full w-(--slide-width) flex-none items-center [--picture-height:100cqh]">
+          // The slide is what its contents measure themselves by: a picture or a video may take its whole height.
+          return <div key={item.id} className="[container-type:size] flex h-full w-(--slide-width) flex-none items-center [--picture-height:100cqh]">
             <figure data-image-slider-current={current ? "" : undefined} className="flex max-h-full w-full min-w-0 flex-col items-center justify-center">
               {unavailable
                 ? <span {...neighbor} className={cn("text-center text-sm", look)}>{current ? mediaUnavailable(t, kind, item.alt || item.path) : item.alt}</span>
@@ -247,11 +249,10 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
                 ? current
                   ? <TaskVideo viewer paged={multiple} data-image-slider-large src={item.src} aria-label={item.alt || item.path}
                       goOn={goesOn.current && from?.src === item.src} poster={from?.src === item.src ? from.frame : undefined}
-                      onError={broken}
-                      className={cn("block h-auto min-h-0 w-auto max-w-full rounded-box object-contain", viewerVideoHeight)} />
-                  : <><span {...neighbor} data-video-poster className={cn("block max-w-full overflow-hidden rounded-box", viewerVideoHeight, look)}>
-                      <VideoPoster src={item.src} className={cn("max-w-full", viewerVideoHeight)} badge={false} />
-                    </span><div aria-hidden="true" className={viewerRow} /></>
+                      onError={broken} className={viewerVideoPicture} />
+                  : <span {...neighbor} data-video-poster className={cn(viewerVideoBox, look)}>
+                      <VideoPoster src={item.src} className="max-w-full" pictureClassName={viewerVideoPicture} badge={false} />
+                    </span>
                 : current && item.annotations?.length
                 ? <SliderAnnotatedImage src={item.src} alt={item.alt} annotations={item.annotations} onError={broken} className={look} />
                 : <img {...neighbor} data-image-slider-large={current ? "" : undefined} src={item.src} alt={current ? item.alt : ""} draggable={false}
@@ -273,7 +274,7 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
           className={cn(viewerButton, pagerBeside, "low:col-start-3 low:justify-self-start")}><Icon name="right" /></Button>
       </div>}
     </div>
-  </div></PopoverOver.Provider>, container ?? at.body);
+  </div></PopoverOver.Provider>, container ?? document.body);
 }
 
 /**
@@ -298,8 +299,7 @@ function SliderAnnotatedImage({
 
   useLayoutEffect(() => {
     const img = imgRef.current;
-    setNatural(img && img.complete && img.naturalWidth > 0 && img.naturalHeight > 0
-      ? { w: img.naturalWidth, h: img.naturalHeight } : null);
+    setNatural(img?.complete ? loadedSize(src, img) : null);
   }, [src]);
 
   // Constrain the wrapper to the exact rendered pixel box of the image (never wider than the slide, taller than the
@@ -322,12 +322,7 @@ function SliderAnnotatedImage({
         src={src}
         alt={alt}
         draggable={false}
-        onLoad={event => {
-          const target = event.currentTarget;
-          if (target.naturalWidth > 0 && target.naturalHeight > 0) {
-            setNatural({ w: target.naturalWidth, h: target.naturalHeight });
-          }
-        }}
+        onLoad={event => setNatural(loadedSize(src, event.currentTarget))}
         onError={onError}
         className={cn(
           "block object-contain",

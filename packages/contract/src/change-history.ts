@@ -10,8 +10,6 @@ export { changeHistoryKindSchema, historyTargetSchema, type ChangeHistoryKind } 
 
 /** The rows that follow files as they change: the same row is rewritten through the day. */
 export const FILE_CHANGE_KINDS = ['skill', 'file'] as const satisfies readonly ChangeHistoryKind[];
-/** How long after its last change a row still counts as being changed. */
-export const CHANGING_MS = 5 * 60_000;
 
 /** What a read is about: one item's changes, or those made for a set of tasks. */
 const historyScopeShape = {
@@ -78,6 +76,14 @@ export const gitLineKey = (entry: { task: string | null; workCopy: string | null
 const historyValueLabelSchema = z.enum(['text', 'path', 'when', 'pass', 'how', 'command', 'howText',
   'name', 'trigger', 'condition', 'limits', 'ai', 'destinations', 'coordinator', 'code', 'savedVersion', 'liveVersion', 'editApproval', 'policy', 'modelOrder', 'modelRow', 'modelState', 'modelExpiry', 'modelTrial', 'modelReturnVersion']);
 
+export const historyValueSchema = z.object({
+  label: historyValueLabelSchema,
+  before: z.string().nullable(),
+  after: z.string().nullable(),
+  beforeSavedAt: z.iso.datetime().optional(),
+  afterSavedAt: z.iso.datetime().optional(),
+});
+
 /**
  * Given to an entry the reader has yet to open, anew each time it changes and always above those given before: reading
  * the mark reads the entry as it stood then. Null where there is nothing to read.
@@ -96,6 +102,19 @@ const historyMakerShape = {
 export const historyMakerSchema = z.object(historyMakerShape);
 export type HistoryMaker = z.infer<typeof historyMakerSchema>;
 
+export const historyGitSchema = z.object({
+  /** Its page; null where its host has none known. */
+  url: z.url({ protocol: /^https?$/ }).nullable(),
+  /** Whether the pull request is merged. */
+  merged: z.boolean(),
+  /** Whether the entry's title is its own; otherwise only its number or short SHA is known. */
+  titled: z.boolean(),
+  /** The branch the Run that made it was on. */
+  branch: z.string().nullable(),
+  /** The deliverable part the entry was recorded from. */
+  deliverable: z.object({ id: z.string(), version: z.number().int().positive(), part: z.string() }).nullable(),
+});
+
 export const historyEntrySchema = z.object({
   ...changeReferenceSchema.shape,
   at: z.number().int(),
@@ -110,10 +129,14 @@ export const historyEntrySchema = z.object({
   check: z.object({ folder: z.string().nullable() }).nullable(),
   /** The work copy a commit, or what is not committed yet, was found in. */
   workCopy: z.string().nullable(),
+  /** What is known of the commit or pull request a Git entry is about. */
+  git: historyGitSchema.nullable(),
   /** How many of its files the read is about; null where the row is not about files. */
   files: z.number().int().nonnegative().nullable(),
   /** The names of the first of them; empty where the row is itself a file. */
   fileNames: z.array(z.string()),
+  /** In the list of one automation's own changes, what it changed, its code by the saved version alone; null elsewhere. */
+  changes: z.array(historyValueSchema).nullable(),
   /** Why it was made: the code of alpacawork's own reason, or in a group's list the start of any other. Null elsewhere, and where none is recorded or may be read. */
   reason: z.object({ source: z.enum(['user', 'system']), text: z.string() }).nullable(),
 });
@@ -180,27 +203,8 @@ export const historySummarySchema = z.object({
   latest: z.array(historyEntrySchema),
 });
 
-export const historyValueSchema = z.object({
-  label: historyValueLabelSchema,
-  before: z.string().nullable(),
-  after: z.string().nullable(),
-  beforeSavedAt: z.iso.datetime().optional(),
-  afterSavedAt: z.iso.datetime().optional(),
-});
-
-/** A Git entry's target ID is the commit's SHA or the pull request's address. */
-export const historyGitSchema = z.object({
-  type: z.enum(['commit', 'pr']),
-  url: z.url({ protocol: /^https?$/ }).nullable(),
-  status: z.enum(['merged', 'open', 'closed', 'unknown']),
-  deliverable: z.string().optional(),
-  version: z.number().int().positive().optional(),
-  part: z.string().optional(),
-  branch: z.string().optional(),
-});
-
 /** Whether a planned restore can put a setting back, or what stands in its way. */
-export const historyRestoreStateSchema = z.enum(['ready', 'changed-later', 'builtin-automation', 'live-automation', 'live-version',
+export const historyRestoreStateSchema = z.enum(['ready', 'changed-later', 'live-automation', 'live-version',
   'project-gone', 'catalog-conflict']);
 
 /** The same for one change alone, which can also be of a kind never restored here, or leave nothing to put back. */
@@ -218,7 +222,6 @@ export const historyDetailSchema = z.object({
   /** A check an AI added on its own judgment. */
   auto: z.literal(true).optional(),
   affectedProjects: z.array(z.string()).optional(),
-  git: historyGitSchema.optional(),
   reason: historyReasonSchema.optional(),
   relatedEntries: z.array(historyEntrySchema).optional(),
   modelKey: modelRuleKeySchema.optional(),
@@ -260,7 +263,6 @@ export type HistoryEntry = z.infer<typeof historyEntrySchema>;
 export type HistoryReason = z.infer<typeof historyReasonSchema>;
 export type HistoryDetail = z.infer<typeof historyDetailSchema>;
 export type HistoryValue = z.infer<typeof historyValueSchema>;
-export type HistoryGit = z.infer<typeof historyGitSchema>;
 export type HistoryUndoState = z.infer<typeof historyUndoStateSchema>;
 export type HistoryRestoreInput = z.infer<typeof historyRestoreInputSchema>;
 export type HistoryRestorePlan = z.infer<typeof historyRestorePlanSchema>;

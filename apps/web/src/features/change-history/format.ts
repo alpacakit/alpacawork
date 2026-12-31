@@ -1,6 +1,5 @@
-import { exclusionText } from "@/domain/model-exclusion";
 import { GLOBAL_POLICY, isCommitRef, modelRuleKeySchema, modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema } from "@alpacawork/contract";
-import type { ChangeGroup, ChangeHistoryKind, HistoryEntry, HistoryGit, HistoryMaker, HistoryRestorePlan, HistoryUndoState, HistoryValue, ModelRuleKey } from "@alpacawork/contract";
+import type { ChangeGroup, ChangeHistoryKind, HistoryEntry, HistoryMaker, HistoryRestorePlan, HistoryUndoState, HistoryValue, ModelRuleKey } from "@alpacawork/contract";
 import { automationBundleSchema } from "@alpacawork/contract/automation-program";
 import { i18n } from "@alpacawork/i18n";
 import type { TFunction } from "i18next";
@@ -11,23 +10,13 @@ import { calendarDayOffset, formatCalendarDate, formatClock } from "@/domain/tim
 import { factsSchema } from "@/features/automations/shape";
 import { limitItems, whenNotes, whenText } from "@/features/automations/words";
 import { buildFilesPatch, type FilesPatchSummary } from "@/features/reader/diff/text-diff";
-import { followsFiles, gitForm, type HistoryLine } from "./grouping";
-import { localDayKey } from "./place";
+import { changesTogether, followsFiles, gitForm, gitRefId, type HistoryLine } from "./grouping";
+import { dayFilterBounds, isDayPreset, localDayKey, type ChangeHistoryPlace } from "./place";
 
 export const KIND_ICON: Record<ChangeHistoryKind, IconName> = {
   check: "checks", automation: "automation", "automation-approval": "lock", policy: "compass", "model-rule": "cube",
   skill: "book", file: "file", git: "changes",
 };
-
-/** The ink a kind takes where kinds are told apart by it. Files and Git, which are not settings, keep the second ink. */
-export const KIND_INK: Record<ChangeHistoryKind, string> = {
-  check: "text-kind-check", automation: "text-auto", "automation-approval": "text-auto", policy: "text-kind-policy",
-  "model-rule": "text-kind-model", skill: "text-muted", file: "text-muted", git: "text-muted",
-};
-
-export function targetOpenIcon(kind: ChangeHistoryKind): IconName {
-  return kind === "git" ? "file" : KIND_ICON[kind];
-}
 
 export function kindLabel(t: TFunction<"changes">, kind: ChangeHistoryKind): string {
   return t(`kind.${kind}`);
@@ -86,13 +75,13 @@ export function historyEntryTitle(
   return entry.title;
 }
 
-/** How many references there are of each form, a lone pull request by its name, as a bare SHA says nothing here. */
-function gitRefsLabel(t: TFunction<"changes">, refs: readonly HistoryEntry[]): string {
+/** How many references there are of each form. `named`: a lone pull request goes by its name, as a bare SHA says nothing here. */
+export function gitRefsLabel(t: TFunction<"changes">, refs: readonly HistoryEntry[], named = true): string {
   const pulls = refs.filter((ref) => gitForm(ref) === "pull");
   const commits = refs.filter((ref) => gitForm(ref) === "commit");
   return [
     refs.some((ref) => gitForm(ref) === "uncommitted") && t("action.uncommitted"),
-    pulls.length > 1 ? t("git.pulls", { count: pulls.length }) : pulls[0]?.title,
+    named && pulls.length === 1 ? gitRefId(pulls[0]!) : pulls.length > 0 && t("git.pulls", { count: pulls.length }),
     commits.length > 0 && t("git.commits", { count: commits.length }),
   ].filter(Boolean).join(" · ");
 }
@@ -108,7 +97,7 @@ const gitDone = (ref: HistoryEntry) => gitForm(ref) === "commit" ? "committed"
 function gitDeed(t: TFunction<"changes">, { entry, refs }: Pick<HistoryLine, "entry" | "refs">): Pick<LineEffect, "did" | "from"> & { beside: string } {
   const form = gitForm(entry), done = gitDone(entry);
   const told = entry.taskTitle ? refs.filter((ref) => gitForm(ref) === form && gitDone(ref) === done) : [entry];
-  const thing = told.length > 1 ? gitRefsLabel(t, told) : entry.taskTitle && form === "pull" ? entry.title : t(`git.thing.${form === "pull" ? "pull" : "commit"}`);
+  const thing = told.length > 1 ? gitRefsLabel(t, told) : form === "pull" && (entry.taskTitle || entry.git?.titled) ? gitRefId(entry) : t(`git.thing.${form === "pull" ? "pull" : "commit"}`);
   const rest = refs.filter((ref) => !told.includes(ref));
   return {
     did: t(`git.did.${done}`, { thing }), from: done === "created" ? done : "changed",
@@ -152,17 +141,15 @@ function lineFiles({ entries, refs }: Pick<HistoryLine, "entries" | "refs">): nu
   return said.length === 0 || said.some((entry) => entry.files === null) ? null : said.reduce((sum, entry) => sum + entry.files!, 0);
 }
 
-/** `changing`: its newest change may still be going on, which is told in place of what the line came to. */
-export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "entry" | "refs" | "entries">, changing = false): LineEffect {
+export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "entry" | "refs" | "entries">): LineEffect {
   const { entry, entries } = line;
   if (entry.target.kind === "git") {
     const { beside, ...deed } = gitDeed(t, line), files = lineFiles(line);
     return {
-      ...deed, ...changing && { did: t("git.did.changing") }, tone: "plain", by: entry,
+      ...deed, tone: "plain", by: entry,
       beside: [beside, files !== null && t("live.files", { count: files })].filter(Boolean).join(" · "),
     };
   }
-  if (changing) return { did: t("line.what.changing", { thing: thingName(t, entry) }), by: entry, tone: "changed", from: "updated" };
   // What a line's day came to: gone at its end, else new if it began that day.
   const deeds = lineDeeds(entries);
   const action = entry.action !== "removed" && deeds.some((deed) => deed.action === "created") ? "created" : entry.action;
@@ -175,6 +162,33 @@ export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "ent
     tone: deed === "removed" ? "removed" : deed === "created" ? "added" : "changed",
     from: deed === "created" || deed === "updated" || deed === "removed" ? deed : "changed",
   };
+}
+
+/** A value longer than this is read where the change is opened. */
+const VALUE_IN_ROW = 40;
+/** The versions an automation keeps, told where none of its settings changed with them: the one that runs first. */
+const VERSION_FIELDS = ["liveVersion", "savedVersion"] as const satisfies readonly HistoryValue["label"][];
+
+/**
+ * What a line's changes to one automation did, where the list says it: its one setting from what to what, or the names of
+ * several, and that its code changed with them, which a new saved version tells.
+ */
+export function changedWords(t: TFunction<"changes">, { entries }: Pick<HistoryLine, "entries">, language: string): string | null {
+  const together = changesTogether([...entries].reverse().map(({ changes }) => ({ changes: changes ?? [] })));
+  const isVersion = ({ label }: HistoryValue) => (VERSION_FIELDS as readonly string[]).includes(label);
+  const told = together.map((change) => ({ change, sides: (["before", "after"] as const).map((side) =>
+    isVersion(change) ? change[side] && formatVersionNumber(change[side], t) : resolveDiffValue(change, side, t, language)) }))
+    .filter(({ sides: [before, after] }) => before !== after);
+  const settings = told.filter(({ change }) => !isVersion(change));
+  const only = settings[0] ?? VERSION_FIELDS.flatMap((label) => told.find(({ change }) => change.label === label) ?? [])[0];
+  if (!only) return null;
+  const [before, after] = only.sides, short = (value: string | null | undefined) => !value || value.length <= VALUE_IN_ROW && !value.includes("\n");
+  // One that came or went with the automation, or began to run, is said by what became of it.
+  if (isVersion(only.change) && (!before || !after)) return null;
+  const words = settings.length <= 1 && short(before) && short(after) ? [t("line.changed", { field: fieldLabel(t, only.change.label), before: before || "—", after: after || "—" })]
+    : (settings.length ? settings : [only]).map(({ change }) => fieldLabel(t, change.label));
+  if (settings.length && together.some(({ label }) => label === "savedVersion")) words.push(fieldLabel(t, "code"));
+  return words.join(t("join"));
 }
 
 /** What kind of thing an entry is about, as a line's words name it. */
@@ -215,10 +229,6 @@ export function actionLabel(t: TFunction<"changes">, action: HistoryEntry["actio
   return t(`action.${action}`);
 }
 
-export function gitStatusLabel(t: TFunction<"changes">, status: HistoryGit["status"]): string {
-  return t(`gitStatus.${status}`);
-}
-
 export function fieldLabel(t: TFunction<"changes">, label: HistoryValue["label"]): string {
   return t(`field.${label}`);
 }
@@ -242,6 +252,14 @@ export function formatDayHeading(dayKey: string, sampleAtMs: number, language: s
   if (dayKey === todayKey) return t("day.todayWithDate", { date: dateText });
   if (dayKey === yesterdayKey) return t("day.yesterdayWithDate", { date: dateText });
   return dateText;
+}
+
+/** What a part of the change history is of, short enough for a tab: the item, else the day. */
+export function historyPartName(t: TFunction<"changes">, language: string, { target, day }: ChangeHistoryPlace): string | undefined {
+  if (target) return target === GLOBAL_POLICY ? t("scope.global") : target;
+  if (!day) return undefined;
+  if (isDayPreset(day)) return t(`filters.dayPreset.${day}`);
+  return formatCalendarDate(dayFilterBounds(day).from!, Date.now(), language);
 }
 
 export function formatVersionNumber(version: string, t: TFunction<"changes">): string {
@@ -312,7 +330,6 @@ function modelSettingsValue(
       item === "stop" ? t("panels:models.fixed") : `${index + 1}. ${agentText(item.agent, item.values)}`,
     ));
     add(t("panels:models.prefer"), order.data.preferTo);
-    add(t("panels:models.exclude"), order.data.exclude.map(exclusionText));
   } else {
     const row = modelRuleRowSchema.safeParse(value);
     if (!row.success) return raw;
@@ -361,6 +378,7 @@ export function resolveDiffValue(
     }
     return versionText;
   }
+  if (change.label === "modelExpiry") return `${formatCalendarDate(Date.parse(value), Date.now(), language)} ${formatClock(value)}`;
   const savedAt = side === "before" ? change.beforeSavedAt : change.afterSavedAt;
   if (savedAt) {
     const at = `${formatCalendarDate(Date.parse(savedAt), Date.now(), language)} ${formatClock(savedAt)}`;

@@ -91,6 +91,37 @@
   --hang: --spacing(2);
   @variant narrow { --pane-inset: --spacing(4); }
 }
+/* What leaves and comes back with a phone's reading, as one: the header or bar over a scroller, and the headings that stick
+   to its lower edge. Each says where it stands by --chrome-away, the header by its transform and a heading by its sticky
+   `top`, and the state of the scroller's surface gives them all `chrome-gone`. It is a number of our own rather than a
+   transition of transform and one of top, because the browser moves a transform by itself while the page is busy and a top
+   not: the header would go on and leave its headings behind. Only the browser's own sticking places a heading right while
+   it comes to the edge, leaves it or is pushed out, so `top` it is, and the header waits with it for a busy page.
+   Its layout a frame adds no late frame on a CPU slowed four times, with 70 headings: those in rows out of sight are skipped. */
+@utility chrome-bound {
+  transition: --chrome-away var(--motion-base) var(--ease-out);
+}
+@utility chrome-gone {
+  --chrome-away: 1;
+  transition-timing-function: var(--ease-in-out);
+}
+/* A head that stays at its scroller's edge while its rows pass under it, taking back the scroller's own top room
+   (--page-top); in a phone's panel whose header is away, the room of what lay over the text too. */
+@utility stick-top {
+  position: sticky;
+  top: calc(-1 * var(--page-top, 0px) - var(--chrome-away) * var(--phone-panel-top, 0px));
+  @apply chrome-bound;
+  [data-panel-chrome-away="hidden"] & { @apply chrome-gone; }
+}
+/* The same under the phone's bar, which its scroller runs under: the scroller or the head says the bar's height
+   (--stick-top), and what the head keeps from the bar (--stick-gap). Without a bar it stays at the scroller's edge. */
+@utility stick-bar {
+  position: sticky;
+  top: calc(var(--stick-top, 0px) - var(--chrome-away) * max(0px, var(--stick-top, 0px) - var(--screen-top, 0px)) + var(--stick-gap, 0px));
+  @apply chrome-bound;
+  [data-bar-away="hidden"] & { @apply chrome-gone; }
+}
+
 @utility pane-sheet {
   --pane-inset: --spacing(4);
   --hang: --spacing(2);
@@ -188,6 +219,7 @@
     --layout-col-pad: --spacing(2); /* the list's pane edge → row box, conversation and input, on every side (the side column's rows hang out the same) */
     --layout-id-min: 2em;          /* a row's number keeps this width, so titles start on one line whatever the number's length */
     --layout-pad-section: 12px;    /* block padding of a right-column section */
+    --layout-course-w: 264px;      /* How to use's contents, beside the app */
     --layout-gutter: 12px;         /* the one frame gap: window edge → sheet, on every side */
     --layout-strip-cell-h: 44px;   /* a button of the Overview's strip that carries a figure */
     --layout-chat-share: 0.75;     /* height the chat panel opens with, as a share of its room */

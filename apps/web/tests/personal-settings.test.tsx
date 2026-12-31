@@ -145,7 +145,7 @@ test(`an undelivered change can be checked after reopening settings: ${outcome}`
   await screen.findByRole('button', { name: 'Check' });
   expect(row().queryByRole('button', { name: 'Check' })).toBeNull();
   let uncover!: () => void;
-  act(() => { uncover = notify.cover(document); });
+  act(() => { uncover = notify.cover(); });
   try {
     const check = screen.getByRole('button', { name: 'Check' });
     if (outcome === 'saved') {

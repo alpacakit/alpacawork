@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import { findScrollContainer } from "@/lib/motion";
+import { viewTop } from "@/lib/reading-scroll";
 import { useScrollMore } from "@/lib/scroll-more";
+import { CHANGE_INK } from "@/components/ui/tone";
 import { cn } from "@/lib/utils";
 import type { DiffSpan } from "../diff/diff-types";
 
@@ -55,7 +57,7 @@ const layOut = (part: HTMLElement) => { if (!part.style.contentVisibility) part.
  */
 export function layOutLines(area: HTMLElement, below: number) {
   const parts = [...area.querySelectorAll<HTMLElement>("[data-line-part]")];
-  const top = area.getBoundingClientRect().top;
+  const top = viewTop(area);
   const held = parts.find(part => part.getBoundingClientRect().bottom > top);
   // With every part above the edge, what stands there follows the last one.
   const edge = () => held ? held.getBoundingClientRect().top : parts.at(-1)?.getBoundingClientRect().bottom ?? 0;
@@ -121,7 +123,7 @@ export function LineRows({
     const next = () => {
       const part = unlaid();
       if (!part) return;
-      layOutLines(area, part.getBoundingClientRect().top - area.getBoundingClientRect().top + 1);
+      layOutLines(area, part.getBoundingClientRect().top - viewTop(area) + 1);
       frame = requestAnimationFrame(next);
     };
     // Two frames first: the run's first paint holds only the first part.
@@ -149,7 +151,7 @@ export function LineRows({
     }
     const { tone } = row;
     const diffTone = tone === "add" || tone === "del" ? tone : undefined;
-    const signColour = tone === "add" ? "text-done" : tone === "del" ? "text-error" : undefined;
+    const signColour = tone === "add" ? CHANGE_INK.added : tone === "del" ? CHANGE_INK.removed : undefined;
     return <div
       key={row.id}
       tabIndex={row.focusable ? -1 : undefined}
@@ -214,7 +216,7 @@ export function SideRows({ rows, wrap, frame, className }: { rows: readonly (Sid
     const edge = wrap && at === "right" ? "border-s border-line" : "";
     return <>
       <span className={cn(NUMBER, number, edge, at === "left" && "ps-4", side?.flag && FLAG_EDGE[side.flag])}>{side?.number}</span>
-      <span aria-hidden="true" className={cn("select-none text-center", number, side?.tone === "add" ? "text-done" : side?.tone === "del" ? "text-error" : "")}>{side?.tone ? SIGN[side.tone] : " "}</span>
+      <span aria-hidden="true" className={cn("select-none text-center", number, side?.tone === "add" ? CHANGE_INK.added : side?.tone === "del" ? CHANGE_INK.removed : "")}>{side?.tone ? SIGN[side.tone] : " "}</span>
       <span data-diff-flagged={side?.flag} className={cn("min-w-0 pe-3", wrap ? "whitespace-pre-wrap [overflow-wrap:anywhere]" : "whitespace-pre", ground)}>{side?.text}</span>
     </>;
   };

@@ -14,6 +14,7 @@ The user operates, notices something, and only then types. Look at the minutes b
 
 | When | Read |
 |---|---|
+| You are the coordinator: before saving the recording | ["With a time limit per command" in references/recording.md](references/recording.md#with-a-time-limit-per-command) |
 | A closer look at a moment, or the stills did not come or are not complete | [references/recording.md](references/recording.md) |
 | The instruction is about speed or smoothness, or a number in the record needs explaining | [references/performance.md](references/performance.md) |
 | `ssh` cannot reach the Mac, or the release does not record its screens (`sampling false`) | [references/setup.md](references/setup.md) |
@@ -22,17 +23,17 @@ The user operates, notices something, and only then types. Look at the minutes b
 
 Both disappear while you work, so save them before reading code or planning.
 
-1. **Take the times the user began writing and sent it.** The request, or the answer it carries, says "The user began writing at `<time>` and sent it at `<time>`". Three cases differ:
+1. **Take the times the user began writing and sent it.** The request, the answer it carries or, for the coordinator, the input says "The user began writing at `<time>` and sent it at `<time>`". Three cases differ:
    - More than an hour apart: they came back to words left earlier, and may mean what they saw before either time. Do steps 3 and 4 once for each, in its own folder, with `T` and `SENT` both set to that time. Start with the earlier one, whose records disappear first.
    - Only the time it was sent: use it for both.
-   - Neither: use for both the time in "the records as of `<time>`, when the request was accepted", or without that line the time of the request in the task's records.
+   - Neither: use for both the time in "the records as of `<time>`, when the request was accepted", or without that line the time of the request in the task's records. A coordinator in an outside conversation uses the present time.
 2. **Make a private folder** outside the task folder and any repository. The stills show everything that was on the screen. Repeat these lines in every shell call that uses them.
 
    ```sh
    T=2026-11-24T09:05:00Z                # when they began writing
    SENT=2026-11-24T09:06:30Z             # when they sent it
    S=<this skill's folder>/scripts
-   D=~/.cache/what-just-happened/<task ID>; mkdir -p "$D" && chmod 700 "$D"
+   D=~/.cache/what-just-happened/<task ID, or a name of your own without a task>; mkdir -p "$D" && chmod 700 "$D"
    at() { node -p 'new Date(Date.parse(process.argv[1]) + process.argv[2] * 1000).toISOString()' "${2:-$T}" "$1"; }   # seconds from T, or from the time given second
    ```
 
@@ -58,7 +59,7 @@ On the user's Mac, only read: they are using it. Do not pause or resume the reco
 ## 2. Find the moment
 
 - Compare the stills with the words of the instruction. If they do not match, look between the time they began and the time they sent it: they may have gone back to the screen while writing. Then go back 5 minutes at a time from the beginning. Save each stretch into its own folder.
-- Match the two sources by time. `did` gives the time of each operation. The two clocks can differ a little, and stills are seconds apart, so look at the ones on both sides.
+- Match the two sources by time: a still's `at.iso` is UTC, and `timeline.mjs` names its time zone in the first column. `did` gives the time of each operation. The two clocks can differ a little, and stills are seconds apart, so look at the ones on both sides.
 - Several screens can be open. `page` tells them apart: choose the one whose operations match the stills. A narrow one (`width` about 400) is a phone, which has no recording.
 - Write down what the user did, what they saw and when. State what you could not see instead of filling it in.
 

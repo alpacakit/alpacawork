@@ -9,7 +9,7 @@ import { problemText } from "@/features/forms/problem-text";
 
 /**
  * Deleting an automation, asked once before it is sent, as archiving a project is (ArchiveProjectDialog): which one,
- * by its number and name, what deleting leaves (the tasks it made stay; it cannot be brought back), and why it is
+ * by its number and name, what deleting leaves (the tasks it made stay; restoring it leaves it off), and why it is
  * removed. A refusal is said in the same dialog.
  */
 export function DeleteAutomationDialog({ automation, onOpenChange, onDelete, pending, failure }: {
@@ -18,13 +18,13 @@ export function DeleteAutomationDialog({ automation, onOpenChange, onDelete, pen
 }) {
   const { t } = useTranslation("automations");
   const [reason, setReason] = useState("");
-  return <Dialog open onOpenChange={onOpenChange}>
+  return <Dialog open sending={pending} onOpenChange={onOpenChange}>
     <DialogContent data-automation-delete-confirm>
       <DialogHeading title={<span className="[word-break:auto-phrase]">{t("deleteDialog.title", { id: automation.id, name: automation.name })}</span>} />
       <DialogBody>
         <ul className="m-0 flex list-disc flex-col gap-2 ps-5 text-base">
           <li>{t("deleteDialog.keeps")}</li>
-          <li>{t("deleteDialog.final")}</li>
+          <li>{t("deleteDialog.restore")}</li>
         </ul>
         <ChangeReasonField id={`automation-delete-reason-${automation.id}`} className="mt-type-block"
           value={reason} onChange={setReason} disabled={pending} />

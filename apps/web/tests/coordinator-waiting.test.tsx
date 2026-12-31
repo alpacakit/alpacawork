@@ -149,6 +149,12 @@ test('the folded pill and message say waiting before dispatch, then sending only
   expect(row.textContent).toContain('Sending…');
   expect(readWords(document.querySelector('[data-coordinator-pill]')!)).toBe('Sending…');
   expect(document.querySelector('[data-coordinator-pill]')!.getAttribute('data-coordinator-pill-state')).toBe('running');
+  // The app's own sending is in the accent: the working colour is for someone at work.
+  expect(document.querySelector('[data-coordinator-pill] .bg-accent')).not.toBeNull();
+  expect(document.querySelector('[data-coordinator-pill] .bg-working')).toBeNull();
+  const mark = row.querySelector('[data-work-mark]')!.classList;
+  expect(mark.contains('text-accent')).toBe(true);
+  expect(mark.contains('text-working')).toBe(false);
   clock.mockRestore();
 });
 
@@ -181,10 +187,10 @@ test('an elapsed grace behind an unknown send uses the queue close icon even bef
 test('cancelling the head during grace leaves its follower within its own grace and sends neither request', async () => {
   setConversationState({ root: '/fixture', expanded: false, conversation: conversation() });
   window.__ALPACAWORK_WRITE_GRACE_MS__ = 5000; vi.useFakeTimers();
-  const first = mixedQueue('First grace'); offerOutgoingUndo('/fixture', first, document);
+  const first = mixedQueue('First grace'); offerOutgoingUndo('/fixture', first);
   expect(useUndoOffers.getState().offers).toHaveLength(0);
   const undo = () => cancelUnsent('/fixture', first);
-  const second = mixedQueue('Second grace'); offerOutgoingUndo('/fixture', second, document);
+  const second = mixedQueue('Second grace'); offerOutgoingUndo('/fixture', second);
   render(<Surface />);
   await act(async () => { expect(await undo()).toBe('cancelled'); });
   expect(readWords(document.querySelector('[data-coordinator-pill]')!)).toBe('Sending soonUndo');
@@ -198,7 +204,7 @@ test('a grace clock expiring behind an unknown send changes the action to local 
   const first = mixedQueue('Unknown predecessor'), attempt = begin('/fixture', first)!;
   attempt.check(); attempt.finish();
   window.__ALPACAWORK_WRITE_GRACE_MS__ = 5000; vi.useFakeTimers();
-  const second = mixedQueue('Timed follower'); offerOutgoingUndo('/fixture', second, document);
+  const second = mixedQueue('Timed follower'); offerOutgoingUndo('/fixture', second);
   render(<Surface />);
   const row = screen.getByText('Timed follower').closest('li')!;
   expect(row.querySelector('[data-coordinator-cancel-unsent]')).not.toBeNull();

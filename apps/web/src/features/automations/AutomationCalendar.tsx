@@ -13,9 +13,11 @@ import { DayWords } from "@/features/reader/DayHead";
 import { useWidthBucket } from "@/lib/element-width";
 import { heldAs } from "@/lib/held-press";
 import { navigate } from "@/lib/history";
+import { bringToTop } from "@/lib/reading-scroll";
 import { cn } from "@/lib/utils";
 import { useNow, useToday } from "@/state/clock";
 import { AutomationScopeTile, isCompact } from "./AutomationMark";
+import { AutomationExamples } from "./AutomationsEmpty";
 import { dayOf, daysOf, inMonth, isFailing, isOpened, laidOut, monthWeek, only, slotsOf, startOf, stepped, unresolved, viewOf, type Bar, type Calendar, type Count, type DayRow, type Entry, type MonthWeek, type OftenRow, type Opened, type Stands } from "./calendar";
 import { useAutomationCalendar } from "./data";
 import type { AutomationFacts } from "./filters";
@@ -30,12 +32,15 @@ import { scopeChoices, ScopeFilter } from "./ScopeFilter";
 const GUTTER = "grid grid-cols-[3rem_minmax(0,1fr)] gap-2";
 /** An automation on a day has one name in the month, by its names or by the day under it: pressed in one, it is held in the other. */
 const heldOn = (id: string, day: string) => heldAs(`${id}:${day}`);
+/** Whether the clock starts it: nothing else puts it on the days ahead. */
+const byClock = ({ on }: AutomationFacts) => on.some(({ event }) => event === "schedule");
 /** What the entries need of the calendar they stand in. */
 type Within = {
   facts: ReadonlyMap<string, AutomationFacts>; /** Automations of several projects stand together. */ mixed: boolean; compact: boolean;
   /** The automations that are off, while the calendar also shows when they would run. */ off: ReadonlySet<string>;
   open: Opened; /** `on`: the day it was pressed on, where the month shows it by its days: the calendar then stands at that day. */ onOpen: (id: string, view: AutomationView, on?: string) => void; onDay: (day: string) => void;
   /** The days something was left out of by what the calendar is narrowed by, and how that is let go. */ narrowed: ReadonlySet<string>; onClear: () => void;
+  /** The clock starts none of the automations, on or off: there is nothing here to show or to switch on. */ unplanned: boolean;
 };
 /** The automations in view and those among them the calendar is of, as far as they are read. */
 type Listed = { automations: readonly unknown[] | undefined; failed: unknown; retry: () => unknown; facts: readonly AutomationFacts[]; shown: readonly AutomationFacts[] };
@@ -80,7 +85,7 @@ export function AutomationCalendar({ place, onMove, onClear, listed: { automatio
     met.current = asked;
     // Come back to as it was left, it stays where it was read: its head stands still while the rest is scrolled up past it.
     if (first && !sought && box.firstElementChild!.getBoundingClientRect().top > box.getBoundingClientRect().top + 1) return;
-    box.scrollIntoView({ block: "start" });
+    bringToTop(box);
     const content = box.lastElementChild!, find = (what: string) => content.querySelector<HTMLElement>(what);
     const at = sought?.id && find(`[data-calendar-entry="scheduled"][data-automation="${sought.id}"]`) || find("[data-calendar-now]") || find('[aria-current="true"]');
     if (!at) return;
@@ -100,11 +105,12 @@ export function AutomationCalendar({ place, onMove, onClear, listed: { automatio
     day: [t("calendar.previousDay"), t("calendar.nextDay")], week: [t("calendar.previous"), t("calendar.next")], month: [t("calendar.previousMonth"), t("calendar.nextMonth")],
   }[period] as [string, string];
   const within: Within = { facts, mixed: !place.scope && scopeChoices(all).length > 1, compact, off, open, onDay: to => go(to, "day"), narrowed, onClear,
+    unplanned: !!automations && !all.some(byClock),
     // What opens may leave the month no room for names: the day under it is the one the calendar stands at,
     // in the month shown though it be of the one beside it. Both are one step of the history.
     onOpen: (id, view, on = day) => navigate(() => { if (on !== day) go(on, period, inMonth(on, month) ? undefined : month); onOpen(id, view); }) };
   return <div ref={root} data-automation-calendar={period} className="@container">
-    <div className="sticky top-0 z-2 -mx-2 mb-2 border-b border-line bg-surface px-2">
+    <div data-panel-sticky="" className="stick-top in-data-phone-panel:static z-2 -mx-2 mb-2 border-b border-line bg-surface px-2">
       {views}
       {/* What the heading says never moves a button: it has its own room, and where that is short the choices have a line to themselves. */}
       <div className={cn("flex flex-wrap items-center gap-x-1 gap-y-2 pb-2 pointer-coarse:[--touch-shift:--spacing(-1)]", views ? "pt-1" : "pt-2")}>
@@ -135,7 +141,7 @@ export function AutomationCalendar({ place, onMove, onClear, listed: { automatio
 /** Whether the calendar also shows when the automations that are off would run. It is no choice while none of them runs by the clock. */
 function OffFilter({ of, current, onChange }: { of: readonly AutomationFacts[]; current: AutomationsPlace["off"]; onChange: (off: AutomationsPlace["off"]) => void }) {
   const { t } = useTranslation("automations");
-  if (!current && !of.some(({ automation, on }) => !automation.enabled && on.some(({ event }) => event === "schedule"))) return null;
+  if (!current && !of.some(each => !each.automation.enabled && byClock(each))) return null;
   return <FilterMenu<"shown" | ""> name="off" label={t("calendar.offFilter")} current={current ?? ""} active={!!current} className="flex-initial"
     choices={[{ value: "", name: t("calendar.onOnly"), hint: t("calendar.onOnlyHint") }, { value: "shown", name: t("calendar.withOff"), hint: t("calendar.withOffHint") }]}
     onChange={off => onChange(off || undefined)} />;
@@ -179,12 +185,15 @@ function Day({ data, day, today, within }: { data: Calendar; day: string; today:
   return <><OftenRows rows={often} day={day} within={within} />{entries.length > 0 && <DayPlan entries={entries} today={day === today} within={within} />}</>;
 }
 
-/** Said where nothing stands on `days`: that there is nothing, or that what there is was narrowed out. */
+/** Said where nothing stands on `days`: that there is nothing (and how to ask for something, where nothing is registered), or that what there is was narrowed out. */
 function Nothing({ days, within, children }: { days: readonly string[]; within: Within; children: ReactNode }) {
   const { t } = useTranslation("automations");
   return days.some(day => within.narrowed.has(day))
     ? <Message data-calendar-empty="narrowed" tone="empty" size="region" title={t("calendar.emptyFiltered")} secondary={{ label: t("list.clearFilters"), run: within.onClear }} />
-    : <p data-calendar-empty className="m-0 py-8 text-center text-sm text-muted">{children}</p>;
+    : <>
+      <p data-calendar-empty className="m-0 py-8 text-center text-sm text-muted">{children}</p>
+      {within.unplanned && <AutomationExamples of="clock" />}
+    </>;
 }
 
 function DayButton({ day, today, shown, failing, onPick }: { day: string; today: boolean; shown: boolean; failing: boolean; onPick: () => void }) {
@@ -192,7 +201,7 @@ function DayButton({ day, today, shown, failing, onPick }: { day: string; today:
   const at = dayTime(day), date = useDayName()(day);
   return <button type="button" data-calendar-day={day} aria-pressed={shown} aria-current={today ? "date" : undefined} onClick={onPick}
     aria-label={failing ? `${date}${t("join")}${t("calendar.failing")}` : date}
-    className={cn("relative flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-control text-xs tabular-nums text-muted hover:bg-hover active:bg-press aria-pressed:bg-tint narrow:h-13 narrow:flex-col narrow:gap-0", today && "text-working")}>
+    className={cn("relative flex h-9 cursor-pointer items-center justify-center gap-1.5 rounded-control text-xs tabular-nums text-muted hover:bg-hover active:bg-press aria-pressed:bg-tint narrow:h-13 narrow:flex-col narrow:gap-0", today && "text-accent")}>
     <span>{formatWeekday(at, i18n.language)}</span>
     <span className={cn("text-sm font-medium", !today && "text-ink", shown && "font-semibold")}>{new Date(at).getDate()}</span>
     {failing && <Icon name="error" aria-hidden="true" className="absolute end-1 top-1 size-2.5 text-error" />}
@@ -205,7 +214,7 @@ function OffTag({ id, within, className }: { id: string; within: Within; classNa
   return within.off.has(id) && <Tag className={cn("-my-px", className)}>{t("mark.off")}</Tag>;
 }
 /** What the look of a run is asked with where there is none. */
-const NO_RUN: Parameters<typeof useResultLook>[0] = { outcome: "quiet", followed: [], run: { state: "done", tasks: [], recoveredAt: null } };
+const NO_RUN: Parameters<typeof useResultLook>[0] = { outcome: "quiet", followed: [], run: { state: "done", tasks: [], recoveredAt: null, phase: null, passed: null } };
 
 const aheadOf = (id: string, within: Within): PlanGround => within.off.has(id) ? "off" : "ahead";
 /** How what stands looks: by the run it is read by, by how many there were where only that is known, or as ahead, once turned on where its automation is off. */
@@ -250,8 +259,8 @@ function OftenRowLine({ row: { id, name, count, failed, unresolved: open }, day,
 function DayPlan({ entries, today, within }: { entries: readonly Entry[]; today: boolean; within: Within }) {
   const now = useNow();
   const slots = slotsOf(entries), next = slots.findIndex(slot => slot.at > now);
-  const nowLine: ReactNode = today && <div key="now" data-calendar-now className={cn(GUTTER, "my-1 items-center text-end text-xs font-semibold tabular-nums text-working")}>
-    <time dateTime={new Date(now).toISOString()}>{formatClock(new Date(now).toISOString())}</time><span aria-hidden="true" className="h-px bg-working" />
+  const nowLine: ReactNode = today && <div key="now" data-calendar-now className={cn(GUTTER, "my-1 items-center text-end text-xs font-semibold tabular-nums text-accent")}>
+    <time dateTime={new Date(now).toISOString()}>{formatClock(new Date(now).toISOString())}</time><span aria-hidden="true" className="h-px bg-accent" />
   </div>;
   return <div data-calendar-times>
     {slots.map((slot, index) => <div key={slot.at} className="contents">
@@ -289,7 +298,7 @@ function WeekDay({ day, today, rows, within }: { day: string; today: boolean; ro
   const { i18n } = useTranslation(), at = dayTime(day), date = useDayName()(day);
   return <section data-calendar-week-day={day} aria-label={date} className={cn(GUTTER, "border-t border-line py-1 first:border-t-0")}>
     <button type="button" data-calendar-to-day={day} title={date} aria-label={date} aria-current={today ? "date" : undefined} onClick={() => within.onDay(day)}
-      data-calendar-now={today ? "" : undefined} className={cn("touch-target-y flex h-8 cursor-pointer items-center justify-end gap-1 rounded-control pe-1 text-xs tabular-nums text-muted hover:bg-hover active:bg-press", today && "font-semibold text-working")}>
+      data-calendar-now={today ? "" : undefined} className={cn("touch-target-y flex h-8 cursor-pointer items-center justify-end gap-1 rounded-control pe-1 text-xs tabular-nums text-muted hover:bg-hover active:bg-press", today && "font-semibold text-accent")}>
       <span className="min-w-0 truncate">{formatWeekday(at, i18n.language)}</span><span className={cn("min-w-4 text-end text-sm font-medium", today ? "font-semibold" : "text-ink")}>{new Date(at).getDate()}</span>
     </button>
     <div className="grid min-h-8 gap-1">{rows.map(row => <WeekRow key={row.id} row={row} within={within} />)}</div>
@@ -337,7 +346,7 @@ function DayMarks({ day, today, shown, outside, rows, failing, within, onPick }:
   const ran = rows.filter(row => row.ran && !isFailing(row)).length, marks = [...failing ? ["failed"] : [], ...Array<string>(ran).fill("ran"), ...rows.filter(row => !row.ran).map(row => aheadOf(row.id, within)).sort()].slice(0, 3);
   return <button type="button" data-calendar-pick={day} data-calendar-now={today ? "" : undefined} aria-pressed={shown} aria-current={today ? "date" : undefined} onClick={onPick}
     aria-label={[date, rows.length > 0 && t("filter.count", { count: rows.length }), off > 0 && t("calendar.offCount", { count: off }), failing && t("calendar.failing")].filter(Boolean).join(t("join"))}
-    className={cn("flex h-11 cursor-pointer flex-col items-center justify-center gap-1 rounded-control text-sm tabular-nums hover:bg-hover active:bg-press aria-pressed:bg-tint aria-pressed:font-semibold", today ? "font-semibold text-working" : outside && "text-soft")}>
+    className={cn("flex h-11 cursor-pointer flex-col items-center justify-center gap-1 rounded-control text-sm tabular-nums hover:bg-hover active:bg-press aria-pressed:bg-tint aria-pressed:font-semibold", today ? "font-semibold text-accent" : outside && "text-soft")}>
     {new Date(dayTime(day)).getDate()}
     <span aria-hidden="true" className="flex h-2 items-center gap-0.5">{marks.map((mark, index) => mark === "failed" ? <Icon key={index} name="error" className="size-2.5 text-error" />
       : <span key={index} className={mark === "off" ? "h-px w-1.5 bg-muted" : cn("size-1.5 rounded-full", mark === "ran" ? "bg-muted" : "border border-muted")} />)}</span>
@@ -350,7 +359,7 @@ function MonthWeekRow({ week: { days, bars, lanes, cells }, month, day: chosen, 
     {days.map((day, column) => {
       const date = nameOf(day);
       return <button key={day} type="button" data-calendar-to-day={day} data-calendar-now={day === today ? "" : undefined} title={date} aria-label={date} aria-current={day === today ? "date" : undefined} onClick={() => within.onDay(day)} style={{ gridArea: `1 / ${column + 1}` }}
-        className={cn("mx-0.5 h-7 cursor-pointer rounded-control text-center text-sm tabular-nums hover:bg-hover active:bg-press", day === today ? "font-semibold text-working" : !inMonth(day, month) && "text-soft")}>
+        className={cn("mx-0.5 h-7 cursor-pointer rounded-control text-center text-sm tabular-nums hover:bg-hover active:bg-press", day === today ? "font-semibold text-accent" : !inMonth(day, month) && "text-soft")}>
         <span className={cn("rounded-control px-2 py-1", day === chosen && "bg-tint")}>{new Date(dayTime(day)).getDate()}</span>
       </button>;
     })}

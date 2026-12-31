@@ -8,7 +8,7 @@ beforeAll(async () => { startI18n(); await i18n.changeLanguage('en'); });
 let moves: { frames: Keyframe[]; finish: () => void; cancel: ReturnType<typeof vi.fn> }[];
 beforeEach(() => {
   vi.useFakeTimers();
-  useToasts.setState({ toasts: [], held: new Map(), covered: new Map(), hidden: new Set() });
+  useToasts.setState({ toasts: [], held: null, covered: null, hidden: new Set() });
   moves = [];
   vi.spyOn(Element.prototype, 'animate').mockImplementation(frames => {
     let finish!: () => void, reject!: (e: Error) => void;

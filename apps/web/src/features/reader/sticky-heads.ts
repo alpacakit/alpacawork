@@ -1,17 +1,17 @@
-import { useLayoutEffect, type RefObject } from "react";
-import { duration, easing, reducedMotion } from "@/lib/motion";
+import { createContext, useContext, useLayoutEffect, type RefObject } from "react";
 import { observeSubtree } from "./observe-subtree";
 
 const SENTINEL = "[data-sticky-sentinel]";
-const STICKY_FLIP_TARGETS = '[data-day-head], [data-lane-head]';
 
 type InsetState = {
   inset: number;
   apply?: (inset: number) => void;
 };
 
+/** The inset now, for a scroller drawn after the header over it was measured (a phone panel's content comes later). */
+export const StickyInsetContext = createContext<RefObject<number> | null>(null);
+
 const insetStates = new WeakMap<HTMLElement, InsetState>();
-const activeFlips = new WeakMap<HTMLElement, Animation>();
 
 function getInsetState(area: HTMLElement): InsetState {
   let state = insetStates.get(area);
@@ -35,44 +35,6 @@ export function setStickyHeadInset(area: HTMLElement, inset: number): void {
 }
 
 /**
- * Runs a header visibility mutation and applies a one-shot composited `transform` FLIP
- * to any sticky headings whose visual top moved across the toggle — avoiding `transition: top`
- * per-frame layouts while keeping stuck headings gliding with the phone reading header.
- */
-export function flipStickyHeads(area: HTMLElement, hidden: boolean, mutate: () => void): void {
-  const candidates = [...area.querySelectorAll<HTMLElement>(STICKY_FLIP_TARGETS)]
-    .filter(el => !el.closest("li.history-row:not([data-near]):not([data-open-work])"));
-  if (candidates.length === 0 || (typeof matchMedia === "function" && reducedMotion())) {
-    mutate();
-    return;
-  }
-  const before = candidates.map(el => el.getBoundingClientRect().top);
-  for (const el of candidates) {
-    activeFlips.get(el)?.cancel();
-    activeFlips.delete(el);
-  }
-  mutate();
-  const ms = duration("base");
-  if (ms <= 0) return;
-  const ease = easing(hidden ? "in-out" : "out");
-  for (let i = 0; i < candidates.length; i++) {
-    const el = candidates[i]!;
-    if (typeof el.animate !== "function") continue;
-    const after = el.getBoundingClientRect().top;
-    const dy = before[i]! - after;
-    if (Math.abs(dy) < 0.5) continue;
-    const anim = el.animate(
-      [{ transform: `translateY(${dy}px)` }, { transform: "translateY(0)" }],
-      { duration: ms, easing: ease },
-    );
-    activeFlips.set(el, anim);
-    const clear = () => { if (activeFlips.get(el) === anim) activeFlips.delete(el); };
-    anim.addEventListener?.("finish", clear, { once: true });
-    anim.addEventListener?.("cancel", clear, { once: true });
-  }
-}
-
-/**
  * Tracks sticky day headings (`[data-day-head]`) inside one reading scrollport with
  * a single IntersectionObserver on their stationary 1px sentinels positioned right
  * above each heading (`top: -1px`), toggling `data-stuck` directly on each heading.
@@ -83,6 +45,7 @@ export function flipStickyHeads(area: HTMLElement, hidden: boolean, mutate: () =
  * per-frame `scroll-state` container re-evaluation.
  */
 export function useStickyHeads(content: RefObject<HTMLElement | null>, active = true) {
+  const over = useContext(StickyInsetContext);
   useLayoutEffect(() => {
     const area = content.current;
     if (!active || !area || typeof IntersectionObserver === "undefined") return;
@@ -111,6 +74,7 @@ export function useStickyHeads(content: RefObject<HTMLElement | null>, active = 
       });
     };
     const state = getInsetState(area);
+    if (over) state.inset = over.current;
     let observer = createObserver(state.inset);
     state.apply = (inset: number) => {
       observer.disconnect();
@@ -154,5 +118,5 @@ export function useStickyHeads(content: RefObject<HTMLElement | null>, active = 
       for (const sentinel of watched) headingOf(sentinel)?.removeAttribute("data-stuck");
       watched.clear();
     };
-  }, [content, active]);
+  }, [content, active, over]);
 }

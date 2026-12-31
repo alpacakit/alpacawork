@@ -85,7 +85,7 @@ Os endereços IP não são incluídos nos relatórios, e o serviço de recebimen
 
 ## Ver o que é enviado
 
-- **Tela**: “Ver o que é enviado”, abaixo da chave de dados de uso em Configurações → Geral, mostra o rascunho de hoje, os relatórios pendentes e as solicitações feitas pelo alpacawork. Cada tentativa mostra o destino, o conteúdo exato e o resultado, quando conhecido. Isso inclui novas tentativas de envio e solicitações de exclusão feitas pelo aplicativo
+- **Tela**: “Ver dados enviados”, abaixo da chave de dados de uso em Configurações → Geral, mostra o rascunho de hoje, os relatórios pendentes e as solicitações feitas pelo alpacawork. Cada tentativa mostra o destino, o conteúdo exato e o resultado, quando conhecido. Isso inclui novas tentativas de envio e solicitações de exclusão feitas pelo aplicativo
 - **Comando**: `alpacawork telemetry show` mostra o mesmo histórico e a lista de nomes e valores que podem ser enviados
 
 Sobre o registro de cada tentativa:

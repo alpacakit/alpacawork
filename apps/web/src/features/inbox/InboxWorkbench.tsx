@@ -15,11 +15,14 @@ import { RightPanelSkeleton } from "./RightPanel";
 import { ColumnSlot } from "./column";
 import { useColumns } from "./column-width";
 import { useSettingsFaceKind } from "@/features/panels/settings-face";
+import { useCourse } from "@/features/course/course-state";
+import { CourseRoom, courseSurface } from "@/features/course/course-surface";
 import type { WorkbenchParts } from "@/features/shell/Workbench";
 
 export function InboxWorkbench({ ready, regionReady, progress, settings, dialogs, guide }: WorkbenchParts) {
   const settingsOpen = useSettingsFaceKind() !== null;
   const face = useViewStore(faceOf);
+  const course = useCourse();
   const mainRef = useRef<HTMLElement>(null);
   useInboxPage("columns");
   const urlOpensTask = Boolean(urlValue("task"));
@@ -40,9 +43,10 @@ export function InboxWorkbench({ ready, regionReady, progress, settings, dialogs
     <div
       data-page
       data-inbox="columns"
-      className="surface-page flex h-dvh overflow-hidden pt-(--screen-top)"
+      className="surface-page relative flex h-dvh overflow-hidden pt-(--screen-top)"
     >
       {progress}
+      {course && (ready ? <courseSurface.Surface state={course} /> : <CourseRoom />)}
 
       <main
         ref={mainRef}

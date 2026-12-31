@@ -1,6 +1,7 @@
 import { useId, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
+import { ROW_COVER } from "@/components/ui/list-row";
 import { TaskId } from "@/components/ui/task-id";
 import { lazyModuleFailure } from "@/lib/lazy-module";
 import { LazyFailureView, preloadOnIntent } from "@/lib/lazy-surface";
@@ -9,7 +10,7 @@ import { openAutomationBeside } from "@/features/inbox/state";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
 import { automationAttention } from "./attention";
-import { AttentionLabel, AutomationMark, BuiltinMark, ROW_COVER } from "./AutomationMark";
+import { AttentionLabel, AutomationMark } from "./AutomationMark";
 import { useAiLimit, useLimitUntil, useAutomationsAttention, useAutomationsInView } from "./home-data";
 import { automationWindowSurface } from "./lazy";
 
@@ -53,7 +54,6 @@ export function AutomationAttentionRows({ stacked = false }: { stacked?: boolean
     const current = open === automation.id;
     const id = <TaskId id={automation.id} className="flex-none text-xs text-muted tabular-nums" />;
     const mark = <AutomationMark automation={automation} attention={attention} />;
-    const builtin = automation.builtin && <BuiltinMark />;
     const status = <AttentionLabel attention={attention} />;
     return <ul data-home-automations className={HOME_ROWS}>
       <li data-home-automation={automation.id} className={cn(HOME_ROW, current ? "bg-tint" : "hover:bg-hover")}>
@@ -68,14 +68,14 @@ export function AutomationAttentionRows({ stacked = false }: { stacked?: boolean
             </span>
           </button>
           <div id={metaId} data-inbox-row-meta className="flex min-w-0 items-baseline gap-x-3 text-xs">
-            {status}<TaskId id={automation.id} className="flex-none tabular-nums" />{builtin}{mark}
+            {status}<TaskId id={automation.id} className="flex-none tabular-nums" />{mark}
           </div>
         </div> : <div className="relative flex min-h-(--control) w-full min-w-0 items-center gap-2 px-pane">
           <button type="button" aria-current={current ? "true" : undefined} {...preloadOnIntent(automationWindowSurface)} onClick={() => openAutomationBeside(automation.id)}
             className={cn("flex min-w-0 items-center gap-1.5 text-start", ROW_COVER)}>
             {id}<span dir="auto" className="min-w-0 truncate text-base">{automation.name}</span>
           </button>
-          {builtin}{mark}<span className="ms-auto min-w-0 truncate text-sm text-muted">{status}</span>
+          {mark}<span className="ms-auto min-w-0 truncate text-sm text-muted">{status}</span>
         </div>}
       </li>
     </ul>;

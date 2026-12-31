@@ -36,12 +36,15 @@ test('the steps of a Run tell its commits and merges as Git showed them, and the
   const pull = (number: number) => `https://github.com/acme/app/pull/${number}`;
   const commit = { sha, at: '2026-12-19T06:10:01.000Z', branch: 'feature/history', subject: 'Keep the history', remote: 'https://github.com/acme/app.git' };
   const steps = [
-    { command: 'git commit -qm x && gh pr create --fill', output: 'https://github.com/Acme/App/pull/12\n', git: { commits: [commit], merged: [] } },
+    { command: `git commit -qm x && gh pr create --body "$(cat --title x)" \\\n  --title "Keep \\"all\\" history"`, output: 'https://github.com/Acme/App/pull/12\n', git: { commits: [commit], merged: [] } },
     { command: 'git commit --amend; gh pr merge 12', output: '', exitCode: 1,
-      git: { commits: [{ ...commit, sha: amended, previous: sha, at: '2026-12-19T06:11:01.000Z' }], merged: [{ url: pull(12), sha: merge, at: '2026-12-19T06:11:03.000Z' }] } },
+      git: { commits: [{ ...commit, sha: amended, previous: sha, at: '2026-12-19T06:11:01.000Z' }], merged: [{ url: pull(12), sha: merge, at: '2026-12-19T06:11:03.000Z', title: 'Keep it all' }] } },
     // What a command prints of a commit or a merge is not what Git showed, and a failed one opened nothing.
     { command: 'git commit -m y; gh pr merge 13', output: '[main abcdef1] y\nMerged pull request acme/app#13' },
     { command: 'gh pr create --fill', output: `already exists: ${pull(14)}`, exitCode: 1 },
+    // A title only the shell knows, and one of two commands, name no pull request.
+    { command: 'gh pr create --title "$TITLE" --body-file b.md; echo --title x', output: pull(15) },
+    { command: 'gh pr create -t One; gh pr create -t Two', output: pull(16) },
   ];
   writeFileSync(join(folder, 'stdout.log'), steps.flatMap(({ command, output, exitCode = 0 }, index) => [
     { type: 'item.started', item: { type: 'command_execution', id: `s${index}`, command } },
@@ -52,9 +55,11 @@ test('the steps of a Run tell its commits and merges as Git showed them, and the
   const { sha: _, subject: title, ...told } = commit;
   assert.deepEqual(observedRunGit(folder, AGENT_RUNTIME_ADAPTERS.codex, folder).observations, [
     { action: 'committed', ref: sha, title, ...told, replaces: null },
-    { action: 'created', ref: pull(12), at: '2026-12-19T06:10:05.000Z' },
+    { action: 'created', ref: pull(12), at: '2026-12-19T06:10:05.000Z', title: 'Keep "all" history' },
     { action: 'committed', ref: amended, title, ...told, at: '2026-12-19T06:11:01.000Z', replaces: sha },
-    { action: 'merged', ref: pull(12), at: '2026-12-19T06:11:03.000Z', sha: merge },
+    { action: 'merged', ref: pull(12), at: '2026-12-19T06:11:03.000Z', sha: merge, title: 'Keep it all' },
+    { action: 'created', ref: pull(15), at: '2026-12-19T06:14:05.000Z' },
+    { action: 'created', ref: pull(16), at: '2026-12-19T06:15:05.000Z' },
   ]);
 });
 

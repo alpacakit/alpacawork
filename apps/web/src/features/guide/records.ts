@@ -3,6 +3,7 @@ import { commandRoute } from "@alpacawork/contract/command-path";
 import { modelRuleId, modelRulesReadResultSchema, taskChecklistViewSchema, userTurn } from "@alpacawork/contract";
 import { usePolicies } from "@/data/policies";
 import { useWorkspaceInfo } from "@/data/queries";
+import { useSnippets } from "@/data/snippets";
 import { api } from "@/data/resources";
 import type { Task } from "@/data/types";
 import { useAutomationList } from "@/features/automations/home-data";
@@ -11,48 +12,71 @@ import { useSubmittedTurns } from "@/features/reader/submitted-turns";
 import type { Made } from "./guide-state";
 
 /** The kinds of things a walkthrough's request makes or changes, or comes back with. */
-export type RecordKind = "policy" | "order" | "task" | "check" | "automation" | "reply" | "question";
+export type RecordKind = "policy" | "order" | "snippet" | "task" | "check" | "automation" | "delivered" | "reply" | "question" | "failed";
 /**
  * One thing of a kind, as the screen holds it now: a `key` that is new once a request has made or changed it, the `id`
- * it is pointed at by, its project where that is needed to open it, and whether it is switched on where it has a switch.
- * `pending`: it is there but not yet what was asked for. `gone` (of one already made, as the guide reads it): it is not
+ * it is pointed at by, and the project it is in, where it is in one.
+ * `pending`: it is there but not yet what was asked for. `working`: it is what was asked for, and an AI is still at it. `gone` (of one already made, as the guide reads it): it is not
  * there any more.
  */
-export type GuideRecord = { key: string; id: string; project?: string; enabled?: boolean; pending?: true; gone?: true };
+export type GuideRecord = { key: string; id: string; project?: string; pending?: true; working?: true; gone?: true };
 
-/** What a kind is read by: when the walkthrough began, the Tasks, and what of it is already made. */
-type RecordAt = { since: number; tasks: ReadonlyMap<string, Task>; made: Made };
+/**
+ * What a kind is read by: when the walkthrough began, the Tasks (those finished since included, once read), what of it is
+ * already made, and the project it is gone through in, null where that is not there (every project's, without one).
+ */
+type RecordAt = { since: number; tasks: ReadonlyMap<string, Task>; made: Made; project?: string | null };
 /** How often what nothing tells the screen about (the model settings, a Task's checks) is read again. */
 const RECORD_READ_MS = 2000;
 const madeSince = ({ since, tasks }: RecordAt) => [...tasks.values()].filter(each => !!each.createdAt && Date.parse(each.createdAt) >= since);
+
+/**
+ * What was asked for itself, not the Tasks an agent split it into. `unfinished`: what one counts as until its report is
+ * the person's to review (as its row says) or it is finished; finished (Done pressed on it included), it was made and has left the list.
+ */
+function useTaskRecords(at: RecordAt, own: (task: Task) => boolean, unfinished: "pending" | "working"): readonly GuideRecord[] {
+  const { finishing } = useSubmittedTurns();
+  return madeSince(at).filter(each => own(each) && !each.parent && each.state !== "held").map(task => ({ key: task.id, id: task.id, project: task.projectId,
+    ...task.state === "done" || finishing(task) ? { gone: true as const } : userTurn(task.ball)?.reason !== "review" && { [unfinished]: true as const } }));
+}
+
+/** Kinds that are the person's turn, true only while they stand: not kept as made. */
+export const PASSING: ReadonlySet<RecordKind> = new Set(["question", "failed"]);
+/** Tasks made since the walkthrough began that await the person, until they have answered from here. */
+function useAwaiting(at: RecordAt, awaits: (task: Task) => boolean): readonly GuideRecord[] {
+  const { submitted } = useSubmittedTurns();
+  return madeSince(at).filter(each => awaits(each) && !submitted(each)).map(({ id, projectId }) => ({ key: id, id, project: projectId }));
+}
 
 /** Every thing of each kind there is now; undefined until read. Each is a hook. */
 export const RECORDS: Record<RecordKind, (at: RecordAt) => readonly GuideRecord[] | undefined> = {
   // A project's own policy, as saved at a revision.
   policy: function usePolicyRecords() {
     return usePolicies(null).query.data?.policies.flatMap(each => each.project && each.text?.trim()
-      ? [{ key: `${each.project}@${each.revision}`, id: each.project }] : []);
+      ? [{ key: `${each.project}@${each.revision}`, id: each.project, project: each.project }] : []);
   },
   // A model order, at a version.
-  order: function useOrderRecords() {
+  order: function useOrderRecords({ project }) {
     const root = useWorkspaceInfo(info => info.root);
     const rows = useQuery({
-      queryKey: ["guide-model-rules", root], enabled: !!root, staleTime: 0, refetchInterval: RECORD_READ_MS,
-      queryFn: ({ signal }) => api.request(commandRoute("model/rules/list"), modelRulesReadResultSchema, signal),
+      queryKey: ["guide-model-rules", root, project], enabled: !!root && project !== null, staleTime: 0, refetchInterval: RECORD_READ_MS,
+      queryFn: ({ signal }) => api.request(`${commandRoute("model/rules/list")}?${new URLSearchParams({ editor: "settings", ...project && { project } })}`,
+        modelRulesReadResultSchema, signal),
     }).data?.rows;
-    return rows?.flatMap(row => row.key.kind === "order" ? [{ key: `${modelRuleId(row.key)}@${row.activeVersion}`, id: modelRuleId(row.key) }] : []);
+    return rows?.flatMap(row => row.key.kind === "order" ? [{ key: `${modelRuleId(row.key)}@${row.activeVersion}`, id: modelRuleId(row.key),
+      ...row.key.project && { project: row.key.project } }] : []);
+  },
+  snippet: function useSnippetRecords() {
+    return useSnippets().data?.snippets.map(({ id }) => ({ key: id, id }));
   },
   // A Task made since the walkthrough began; what was asked for once its result has come. One put on hold counts as not
   // there, like one finished or stopped.
-  task: function useTaskRecords(at) {
-    return madeSince(at).filter(each => each.state !== "held").map(({ id, state, projectId }) => ({ key: id, id, project: projectId,
-      ...state !== "waiting" && state !== "done" && { pending: true as const } }));
-  },
-  // A Task made since the walkthrough began that asks the person, until they have answered it from here.
-  question: function useQuestionRecords(at) {
-    const { submitted } = useSubmittedTurns();
-    return madeSince(at).filter(each => userTurn(each.ball)?.reason === "question" && !submitted(each)).map(({ id }) => ({ key: id, id }));
-  },
+  task: at => useTaskRecords(at, each => !each.madeBy, "pending"),
+  // The same, made by an automation as it ran: that it was made is what the run is for, before an AI is through with it.
+  delivered: at => useTaskRecords(at, each => !!each.madeBy, "working"),
+  // A Task made since the walkthrough began that asks the person, or whose work stopped on a failure.
+  question: at => useAwaiting(at, each => userTurn(each.ball)?.reason === "question"),
+  failed: at => useAwaiting(at, each => each.state === "error" && !each.parent),
   // A check to reuse registered on a Task made since the walkthrough began.
   check: function useCheckRecords(at) {
     const root = useWorkspaceInfo(info => info.root);
@@ -71,9 +95,8 @@ export const RECORDS: Record<RecordKind, (at: RecordAt) => readonly GuideRecord[
     // A check once registered stays in settings, whatever becomes of the Task it was registered on.
     return kept && !found.some(each => each.id === kept.id) ? [...found, kept] : found;
   },
-  // One of the person's own automations (the standard ones are there already).
   automation: function useAutomationRecords() {
-    return useAutomationList().data?.automations.filter(each => !each.builtin).map(({ id, enabled }) => ({ key: id, id, enabled }));
+    return useAutomationList().data?.automations.map(({ id }) => ({ key: id, id }));
   },
   // A reply of the coordinator to what was sent since the walkthrough began.
   reply: function useReplyRecords({ since }) {

@@ -28,6 +28,7 @@ import type { TaskLog } from '@alpacawork/raw';
 import { dialoguesOf, requestedByUser, saidAt, markMessages } from '../coordinator/messages.js';
 import { taskChecklistEvents } from '../control/checklist-events.js';
 import { taskChecklistVerdictVersions } from '../control/deliverable-checks-read.js';
+import { taskChecklistStarts } from '../control/checks-under-way.js';
 import { readProjectionTask, readProjectionTaskHead } from '../control/task-store.js';
 import { readRunActivityView } from '../agents/context-limits.js';
 import { failureAvailability, readRunFailure } from '../runs/error-cause.js';
@@ -368,8 +369,10 @@ function readRun(db: DatabaseSync, store: RunStore, id: RunId, files: (run: Runt
   const row = db.prepare(`SELECT result_state,typeof(result) AS result_type,
     CASE WHEN typeof(result)='text' THEN substr(result,1,?) END AS head
     FROM runs WHERE id=?`).get(RESULT_HEAD_LENGTH, runNumber(id))!;
-  const state = runResultStateSchema.parse(row.result_state);
-  if ((state === 'present') !== (row.result_type !== 'null')) throw new Error(`Invalid Run result storage: ${id}`);
+  const stored = runResultStateSchema.parse(row.result_state);
+  if ((stored === 'present') !== (row.result_type !== 'null')) throw new Error(`Invalid Run result storage: ${id}`);
+  // A reply still on its way through the automations is not the Run's result yet.
+  const state = 'replyPassing' in record && record.replyPassing ? 'pending' : stored;
   const head = state === 'present' && typeof row.head === 'string' ? resultHead(row.head) : null;
   return { files: deepFreeze(files(record)), fileVersion: fileVersion(record), record: deepFreeze(record), view: isTaskRun(record) ? deepFreeze({ ...record, resultHead: head }) : undefined, state: row.result_type !== 'null' && row.result_type !== 'text' ? 'unreadable' : state,
     head };
@@ -1151,6 +1154,7 @@ export class DatabaseWorkspaceRecords implements WorkspaceRecords {
     if (read.has('checklist')) {
       put('checklist', deepFreeze(taskChecklistEvents(db, id)));
       put('checklistVerdictVersions', deepFreeze(taskChecklistVerdictVersions(db, id)));
+      put('checklistStarts', deepFreeze(taskChecklistStarts(db, id)));
     }
     if (read.has('answerTexts')) put('answerTexts', Object.fromEntries(db.prepare('SELECT log_id,text FROM log_texts WHERE log_id IN (SELECT value FROM json_each(?))')
       .all(JSON.stringify(value.task.meta.log.filter(entry => entry.kind === 'answered').map(entry => entry.id))).map(row => [String(row.log_id), String(row.text)])));

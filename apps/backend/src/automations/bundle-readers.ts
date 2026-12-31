@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import {
-  automationOnEvent, automationTriggerMatches, automationTriggers, automationEvents, type AutomationEventKind, type ProgramAutomationEvent, type ProgramAutomationOn,
+  automationOnEvent, automationTriggerMatches, automationTriggers, type ProgramAutomationEvent, type ProgramAutomationOn,
 } from '@alpacawork/contract/automation-program';
 import { taskEventTail } from '../control/task-history.js';
 import { bundleRecordMatch, bundleScheduleTimes, signalFilterMiss } from './bundle-events.js';
@@ -25,7 +25,7 @@ type Reader = {
   scan: (context: Scan) => void;
 };
 
-const readers: Record<(typeof automationEvents)[AutomationEventKind]['source'], Reader> = {
+const readers: Record<ReturnType<typeof automationOnEvent>['source'], Reader> = {
   schedule: {
     start: (_db, config, now) => ({ next: bundleScheduleTimes(config, now)[0] ?? null }),
     timezoneChanged: ({ db, automation, version, now }) => {
@@ -107,6 +107,10 @@ const readers: Record<(typeof automationEvents)[AutomationEventKind]['source'], 
       touchBundleRun(db, automation, number);
     },
   },
+  // Its Run hands a reply over as it arrives.
+  reply: { scan: () => undefined },
+  // A value on its way is handed over where it passes, so nothing is read later.
+  value: { scan: () => undefined },
 };
 
 export const bundleEventReader = (on: ProgramAutomationOn): Reader => readers[automationOnEvent(on).source];

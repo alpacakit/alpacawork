@@ -1,4 +1,4 @@
-import { automationTaskEvents, type TaskEventKind } from "@alpacawork/contract/automation-program";
+import { automationBeforeEvents, automationTaskEvents } from "@alpacawork/contract/automation-program";
 import type { TFunction } from "i18next";
 import { actors, automationPlace, GLOBAL_SCOPE, type AutomationsPlace } from "./place";
 import type { ListedAutomation } from "./shape";
@@ -27,12 +27,14 @@ export function describeAutomation(t: TFunction<"automations">, automation: List
 export type AutomationFacts = ReturnType<typeof describeAutomation>;
 
 type Trigger = AutomationFacts["on"][number];
-/** Who can cause what one trigger starts on. */
-function causedBy({ event, where }: Trigger): readonly string[] {
-  if (where.role !== undefined) return ["ai"];
+type Rows = Record<string, { by: readonly string[] }>;
+const taskRows: Record<string, Rows | undefined> = automationTaskEvents, beforeRows: Record<string, Rows | undefined> = automationBeforeEvents;
+/** Who can cause what one trigger starts on. A reply is told apart by whose it is alone, and is the same before and after. */
+function causedBy({ event, before, where }: Trigger): readonly string[] {
+  if (where.role !== undefined) return [...new Set(valuesOf(where.role).map(role => role === "coordinator" ? role : "ai"))];
   if (where.by !== undefined) return valuesOf(where.by);
   const actions = valuesOf(where.action);
-  const rows: Record<string, { by: readonly string[] }> = automationTaskEvents[event as TaskEventKind] ?? {};
+  const rows = (before ? undefined : taskRows[event]) ?? beforeRows[event] ?? {};
   return Object.entries(rows).flatMap(([action, { by }]) => !actions.length || actions.includes(action) ? by : []);
 }
 

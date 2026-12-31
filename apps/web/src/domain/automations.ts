@@ -134,20 +134,22 @@ export const groupOf = (automation: Grouped): AutomationGroup =>
 export const offRow = (automation: Grouped, open: boolean) => ({ "data-off": !open && groupOf(automation) === "rest" || undefined });
 
 /** Whether what happens on tasks starts it, not a schedule or a signal. */
-export const startsOnTasks = (when: ListedAutomation["latest"]["when"]) => when.on.some(({ event }) => event !== "schedule" && event !== "signal");
+export const startsOnTasks = (when: ListedAutomation["latest"]["when"]) => when.on.some(({ event, where }) => event !== "schedule" && event !== "signal"
+  // What is said in the coordinator's chat is on no task.
+  && ![where.role ?? where.to].flat().every(who => who === "coordinator"));
 
 /** Whether what happens on a project's tasks is what starts an automation, turned on or not (one with no project watches every project's). */
 export const startsOnTasksOf = (automation: Pick<ListedAutomation, "project" | "live" | "latest">, project: string | null) =>
   startsOnTasks((automation.live ?? automation.latest).when) && (automation.project === null || automation.project === project);
 
 /**
- * The marks beside an automation's name, when it is not simply on: off, or a draft (one the person made and never turned
- * on; a standard one is just off), or a new version waiting to replace the running one.
+ * The marks beside an automation's name, when it is not simply on: off, or a draft (never turned on), or a new version
+ * waiting to replace the running one.
  */
 export type NameMark = "draft" | "off" | "awaiting";
-export function nameMarks(automation: Pick<Automation, "enabled" | "everEnabled" | "awaitingEnable"> & Partial<Pick<Automation, "builtin" | "disabledReason">>): NameMark[] {
+export function nameMarks(automation: Pick<Automation, "enabled" | "everEnabled" | "awaitingEnable"> & Partial<Pick<Automation, "disabledReason">>): NameMark[] {
   if (automation.enabled) return automation.awaitingEnable ? ["awaiting"] : [];
-  return automation.everEnabled || automation.disabledReason || automation.builtin ? ["off"] : ["draft"];
+  return automation.everEnabled || automation.disabledReason ? ["off"] : ["draft"];
 }
 
 /** Which day a time falls on, from `now`, in the screen's own time zone: today, tomorrow, or another date. */

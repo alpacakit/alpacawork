@@ -68,6 +68,8 @@ function seeFrame(stamp: number, since: number) {
   frames.gaps = [...frames.gaps.slice(1), Math.min(gap, 1.5 * frames.usual)];
   frames.usual += ([...frames.gaps].sort((a, b) => a - b)[1]! - frames.usual) * 0.2;
 }
+/** The page's usual gap between frames, in ms: how far on something already moving is at the first frame it is drawn. */
+export const usualFrame = () => frames.usual;
 /**
  * A motion's own time, for one drawn frame by frame from requestAnimationFrame's stamps. WebKit (Safari) stamps a frame
  * with when its rendering update ran, rounded to the millisecond and later while the page is busy, rather than with the
@@ -107,6 +109,23 @@ export function settle(from: number, velocity = 0) {
 }
 /** How long a settle() path takes, in ms. */
 export const settleTime = (path: readonly number[]) => (path.length - 1) * FRAME;
+
+/** Something on its way: where it is, and how far it goes in a ms. */
+export type Moving = { at: number; speed: number };
+/**
+ * Where something gliding to `to` is `ms` after it was at `from`. A spring damped just enough not to swing: it sets off
+ * and settles gently, and is nine tenths of the way there after `pace` ms. Sent to another place on its way, it
+ * goes on from the speed it has, so one move grows out of the other instead of starting anew.
+ */
+export function glide(from: Moving, to: number, ms: number, pace = duration("rise")): Moving {
+  const rate = 3.9 / pace, off = from.at - to, pull = from.speed + rate * off, left = Math.exp(-rate * ms);
+  return { at: to + (off + pull * ms) * left, speed: (from.speed - rate * pull * ms) * left };
+}
+/** How long a glide takes until nothing of it is seen any more, in ms, and its keyframes: `frame` for each 60th of a second. */
+export function glideFrames(frame: (ms: number) => Keyframe) {
+  const time = 2.5 * duration("rise"), count = Math.ceil(time / FRAME);
+  return { time, frames: Array.from({ length: count + 1 }, (_, at) => frame(at / count * time)) };
+}
 
 /** Whether a Web Animation would be seen on this element: it is there and the page is shown. */
 export const canAnimate = (element: Element | null): element is HTMLElement | SVGElement =>
@@ -415,7 +434,9 @@ export function glideFlowAround(
       && current.hasAttribute("data-fold-surface")
       && (!pinnedBelow || (!pinned?.contains(current) && !current.contains(pinned)))
     ) {
-      surfaces.push({ element: current });
+      // An inset ground moves with its band, keeping the press itself edge to edge.
+      const ground = current.firstElementChild;
+      surfaces.push({ element: ground instanceof HTMLElement && ground.hasAttribute("data-fold-ground") ? ground : current });
     }
 
     if (!pinnedBelow) {
@@ -1365,8 +1386,11 @@ export function useOneAtATime<T>(said: T, name: string): T {
   return drawn === name ? said : last.current;
 }
 /** What stands after `box` in its line, one by one (a boxless holder's items as its own). */
-const after = (box: Element) => [...box.parentElement?.children ?? []].slice([...box.parentElement?.children ?? []].indexOf(box) + 1)
-  .flatMap(item => getComputedStyle(item).display === "contents" ? [...item.children] : [item]).filter(item => item instanceof HTMLElement);
+const after = (box: Element | null) => {
+  const line = [...box?.parentElement?.children ?? []];
+  return line.slice(line.indexOf(box!) + 1)
+    .flatMap(item => getComputedStyle(item).display === "contents" ? [...item.children] : [item]).filter(item => item instanceof HTMLElement);
+};
 /**
  * A box in a line whose words change (`words`), and so its width: its frame, when it has one, and what stands after it
  * glide from where they were: out as the words change (sweep), early to have room for longer ones; in only as the
@@ -1403,23 +1427,50 @@ export function useWidthMove(box: RefObject<HTMLElement | null>, words: string) 
   }, [box, words]);
 }
 
-/** How much of its colour a tint lays over the element's own ground. */
-const TINT = { changed: ["--changed", 15], turn: ["--turn", 22] } as const;
+/** How far into a move what gives way has made nearly all of the room. */
+export const MADE_ROOM = 0.6;
+
+/**
+ * The items of a line (`box`'s own, then what stands after it, the line's end included: `data-line-info` marks what the end
+ * stands after) when what they say changes (`words`): a new one fades in where it lands, once the others have made room,
+ * and the rest glide there from where they were. Reduced motion: nothing glides.
+ */
+export function useLineMove(box: RefObject<HTMLElement | null>, words: string) {
+  const drawn = useRef(words), before = useRef<Map<Element, DOMRect> | null>(null);
+  const spots = (line: HTMLElement) => new Map([...line.children, ...after(line), ...after(line.closest("[data-line-info]"))].map(item => [item, item.getBoundingClientRect()]));
+  if (drawn.current !== words && !before.current && box.current) before.current = spots(box.current);
+  useLayoutEffect(() => {
+    const was = before.current, line = box.current;
+    drawn.current = words;
+    before.current = null;
+    if (!was || !canAnimate(line)) return;
+    const still = reducedMotion(), pace = listPace(), come: Element[] = [];
+    let glides = false;
+    for (const [item, to] of spots(line)) {
+      const from = was.get(item);
+      if (!from) { if (to.width) come.push(item); continue; }
+      const x = from.left - to.left, y = from.top - to.top;
+      if (still || !from.width || !to.width || Math.abs(x) < 1 && Math.abs(y) < 1) continue;
+      glides = true;
+      item.animate([{ translate: `${x}px ${y}px` }, { translate: "0 0" }], pace);
+    }
+    for (const item of come) item.animate([{ opacity: 0 }, { opacity: 1 }], { ...appearPace(), delay: glides ? pace.duration * MADE_ROOM : 0, fill: "backwards" });
+  }, [box, words]);
+}
+
 const tints = new WeakMap<Element, Animation>();
 /**
- * "This changed here": the element's ground takes a little of the tone, holds it, then lets it go, over --motion-tint.
- * Only the background colour is animated, so a ring or shadow the element has (the selected row's) stays drawn; `ring`
- * also draws the tone 3px round the outside (a reference the reader jumped to, which has no shadow of its own). A
- * second change while it shows starts it again.
+ * "This is where you jumped to": the element's ground, and 3px round its outside, take a little of the turn's colour, hold
+ * it, then let it go, over --motion-tint. The element has no shadow of its own. A second jump while it shows starts it
+ * again.
  */
-export function tint(element: Element | null, tone: keyof typeof TINT, ring = false) {
+export function tint(element: Element | null) {
   if (!canAnimate(element)) return;
   tints.get(element)?.cancel();
-  const [name, share] = TINT[tone];
   const ground = getComputedStyle(element).backgroundColor;
-  const colour = `color-mix(in oklch, var(${name}) ${share}%, ${ground})`;
-  const off: Keyframe = { backgroundColor: ground, ...ring && { boxShadow: "0 0 0 3px transparent" } };
-  const on: Keyframe = { backgroundColor: colour, ...ring && { boxShadow: `0 0 0 3px ${colour}` } };
+  const colour = `color-mix(in oklch, var(--turn) 22%, ${ground})`;
+  const off: Keyframe = { backgroundColor: ground, boxShadow: "0 0 0 3px transparent" };
+  const on: Keyframe = { backgroundColor: colour, boxShadow: `0 0 0 3px ${colour}` };
   const total = duration("tint");
   const animation = element.animate([off, { ...on, offset: Math.min(0.5, duration("fast") / total) }, { ...on, offset: 0.6 }, off],
     { duration: total, easing: "linear" });
@@ -1843,6 +1894,8 @@ function styledAttributes() {
 export function glideReading(element: HTMLElement, by: number, curve: Curve = "move") {
   if (!canAnimate(element)) return;
   const moving = element.getAnimations().filter((each) => each.id === "reading-glide");
+  // Nothing more to move by: the glide under way goes on as it is, rather than from its slow start again.
+  if (by === 0 && moving[0]) return moving[0];
   const drawn = moving.length ? new DOMMatrixReadOnly(getComputedStyle(element).transform).m42 : 0;
   moving.forEach((each) => each.cancel());
   const from = by + drawn;
@@ -1870,6 +1923,19 @@ export function makeRoomForWords(words: HTMLElement | null, under: readonly (HTM
   for (const element of under) if (element) flipTranslateY(element, from, timing);
   if (from < 0 && words) clipBottom(words, -from, 0, timing);
 }
+/**
+ * What stood at the top of `element` left `by` px of room: the room stays and closes, in the same time and on the same
+ * curve. It is laid out, not drawn, so all that `element` holds, new there or not, comes up with it, and a reading held in
+ * place there can stay held (thread-position.ts). Outside `element` everything is laid out as it will be from the start
+ * (the margin takes the room back), so what follows the thread's end goes there once. Reduced motion: it closes at once.
+ */
+export function closeRoomOver(element: HTMLElement | null, by: number) {
+  if (!canAnimate(element) || reducedMotion() || by < 1) return;
+  element.animate([{ paddingTop: `${by}px`, marginBottom: `${-by}px` }, { paddingTop: "0px", marginBottom: "0px" }], { id: "room-over", duration: duration("base"), easing: easing("move") });
+}
+/** The room still closing at the top of `element` (closeRoomOver): what it holds will stand that much higher. */
+export const roomClosingOver = (element: HTMLElement | null) =>
+  element?.getAnimations().some(each => each.id === "room-over") ? Number.parseFloat(getComputedStyle(element).paddingTop) : 0;
 
 /** What a surface looks like, for the one that takes its place: its height and its corners (top left, top right, bottom
  * right, bottom left), as laid out. */
@@ -2248,13 +2314,14 @@ const followDisclosure = (leader: Animation | undefined, animations: readonly An
  * What a change set going inside the items it moves (a report folding as a newer one opens above it) ends at once: the
  * list's move is that change's one motion. Only what this change set going ends: a transition not yet started (it
  * starts with the frame this change is drawn in). One already under way (a row the reader pressed open or closed) goes
- * on to its end, and the items under it move with it as it does. It says whether anything ended, so the list is
- * measured again.
+ * on to its end, and the items under it move with it as it does. A heading leaving with the phone's header (chrome-bound)
+ * goes with the reading and none of the change: ended here, it would be there before its header. It says whether
+ * anything ended, so the list is measured again.
  */
 const endInside = (items: HTMLElement[]) => {
   let ended = false;
   for (const item of items) for (const animation of item.getAnimations?.({ subtree: true }) ?? [])
-    if ("transitionProperty" in animation && (animation.pending || animation.startTime === null)) { animation.finish(); ended = true; }
+    if ("transitionProperty" in animation && animation.transitionProperty !== "--chrome-away" && (animation.pending || animation.startTime === null)) { animation.finish(); ended = true; }
   return ended;
 };
 
@@ -3962,7 +4029,6 @@ function endFold(button: Element) {
  */
 export function growBack(was: GrowShape, surface: Element, button: HTMLElement) {
   endFold(button);
-  // Drawn in the window the button is in (the coordinator's own window, too), not always the app's.
   const at = button.ownerDocument;
   if (reducedMotion() || !button.isConnected || typeof at.body.animate !== "function" || at.hidden) return;
   const to = button.getBoundingClientRect();

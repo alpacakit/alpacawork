@@ -6,6 +6,7 @@ import { BackButton } from "@/components/ui/back-button";
 import { SheetScrollRoom } from "@/components/ui/bottom-sheet";
 import { OpenedPlace, useOpeningState } from "@/components/ui/opened-place";
 import { HEAD_ROW } from "@/components/ui/reading";
+import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useWorkspaceInfo } from "@/data/queries";
 import { FrameButton } from "@/features/reader/ReaderHeader";
 import { COLUMN } from "@/features/reader/reading-column";
@@ -19,8 +20,11 @@ import { cn } from "@/lib/utils";
 import { PROJECT_TABS, SETTINGS_TABS, SETTINGS_TITLE, settingsAddress, settingsAt, settingsSurfaceKind, useDialogStore, type DraftTab, type OpenDialog, type SettingsSurface } from "@/state/dialog-store";
 import { backInSettings, settingsBehind, subscribeStep } from "@/state/history-step";
 import { useNarrow } from "@/state/view-store";
-import { SettingsPromptChips } from "./SettingsPromptChips";
+import { SettingsExamples } from "./SettingsExamples";
 import { useSettingsGuidance } from "./settings-guidance";
+
+/** The column a page is read in, for the page and for what stands in its place until it is read. */
+const PAGE_COLUMN = cn(COLUMN.body, "py-6 narrow:py-5");
 
 /** One opening of the face: what was opened, where the face's head stands, and where each page was read (`read`). */
 const Surface = createContext<{ label: string; opening: OpenDialog | null; head: HTMLElement | null; read: Map<string, number> }>({
@@ -71,7 +75,9 @@ export function SettingsFrame({ kind, children }: { kind: SettingsSurface; child
         : "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"}>
       <StandingGrip />
       <div ref={setHead} className="contents" />
-      <OpenedPlace id={openingId(opening)} within="settings" onShown={() => setShown(kind)}>
+      {/* The first page comes whole as well: drawn as each of its reads arrives, it would move under the reader. */}
+      <OpenedPlace id={openingId(opening)} within="settings" onShown={() => setShown(kind)}
+        waiting={<div className={PAGE_COLUMN}><RegionSkeleton shape="settingRows" /></div>}>
         <Surface value={{ label: project ?? t(SETTINGS_TITLE[kind]), opening, head, read }}>{children}</Surface>
       </OpenedPlace>
     </section>
@@ -87,7 +93,7 @@ function useFace(root: RefObject<HTMLElement | null>) {
     rememberOpener(node, opener);
     return () => {
       const doc = node.ownerDocument;
-      if (node.contains(doc.activeElement) || doc.activeElement === doc.body) giveFocusBackLater(opener, doc.defaultView);
+      if (node.contains(doc.activeElement) || doc.activeElement === doc.body) giveFocusBackLater(opener);
     };
   }, [root, opener]);
   useEscapeLayer(true, ESCAPE_LAYER.face, event => {
@@ -196,19 +202,19 @@ function usePageScroll(box: RefObject<HTMLElement | null>, opening: OpenDialog |
  * Beside a wide bar its sides keep room for a ground that hangs past the words (--scroll-hang; the check catalog's headings).
  */
 export function SettingsBody({ children, heading, description, examples, page, ...props }: ComponentProps<"div"> & {
-  heading?: ReactNode; description?: string; examples?: boolean; page?: DraftTab;
+  heading?: ReactNode; description?: ReactNode; examples?: boolean; page?: DraftTab;
 }) {
   const opening = openingOn(useSettingsOpening(), page);
   const guidance = useSettingsGuidance(opening);
-  const hasExamples = Boolean(examples && guidance?.examples.length);
+  const requests = examples && guidance?.examples.length ? guidance.examples : undefined;
   const box = useRef<HTMLDivElement>(null);
   const body = usePageScroll(box, opening);
   return <ScrollEdgeBox tabIndex={0} data-sheet-scroll data-slot="settings-body" data-settings-face-scroll {...props} ref={useComposedRefs(box, props.ref, measureScrollGutter)}
     className={cn("relative min-h-0 flex-1 overflow-y-auto overscroll-contain rounded-ee-surface scroll-gutter [--scroll-hang:--spacing(2)] [--scroll-room:--spacing(5)] focus-visible:focus-inset narrow:rounded-none", props.className)}>
-    <div ref={body} className={cn(COLUMN.body, "py-6 narrow:py-5")}>
-      {heading && <h2 className={cn("m-0 text-lg font-semibold text-ink", !description && !hasExamples && "mb-6")}>{heading}</h2>}
-      {description && <p className={cn("m-0 text-sm text-muted [word-break:auto-phrase]", heading ? "mt-2" : "mt-0", !hasExamples && "mb-6")}>{description}</p>}
-      {hasExamples && <SettingsPromptChips guidance={guidance} className={heading || description ? "mt-3" : "mt-0"} />}
+    <div ref={body} className={PAGE_COLUMN}>
+      {heading && <h2 className={cn("m-0 text-lg font-semibold text-ink", !description && !requests && "mb-6")}>{heading}</h2>}
+      {description && <p className={cn("m-0 text-sm text-muted [word-break:auto-phrase]", heading ? "mt-2" : "mt-0", !requests && "mb-6")}>{description}</p>}
+      {requests && <SettingsExamples examples={requests} className={heading || description ? "mt-3" : "mt-0"} />}
       {children}
     </div>
     <SheetScrollRoom />

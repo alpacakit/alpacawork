@@ -4,15 +4,14 @@ import { Button } from "@/components/ui/button";
 import { DisclosureBody, MoreLine } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure, useDimmed } from "@/components/ui/loadable";
-import { RegionSkeleton } from "@/components/ui/skeleton";
 import { NewDot } from "@/components/ui/new-mark";
-import { CardGuide } from "@/features/inbox/CardGuide";
+import { CardGuide, CardWaiting } from "@/features/inbox/CardGuide";
 import { useBesideScope } from "@/features/inbox/use-beside-scope";
 import { DayWords } from "@/features/reader/DayHead";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { useChangeGroups, useChangeHistoryList, useReadToEnd, useTaskChangeVersion, useUnreadBefore, WHOSE } from "./data";
-import { groupEntriesByDay, isChanging, isUnread, type HistoryLine } from "./grouping";
+import { groupEntriesByDay, isUnread, type HistoryLine } from "./grouping";
 import { CARD_LINE, LineRow } from "./LineRow";
 import { dayFilterBounds, localDayKey } from "./place";
 import { groupTabPlace, useOpenedBeside } from "./tab-places";
@@ -48,7 +47,7 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
   const earlier = !!before.data?.unread;
   const rows = (shown: readonly HistoryLine[], own = false) => <ul className="m-0 flex list-none flex-col p-0">
     {shown.map((line, index) => <li key={line.id} data-motion-key={line.id}>
-      <LineRow className={CARD_LINE} line={line} above={shown[index - 1]} own={own} partial={hasNextPage} inTask={taskTree} changing={isChanging(line, now)} data-group-row={line.entry.seq}
+      <LineRow className={CARD_LINE} line={line} above={shown[index - 1]} own={own} partial={hasNextPage} inTask={taskTree} data-group-row={line.entry.seq}
         data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => onOpen(line.entry.seq)} />
     </li>)}
   </ul>;
@@ -57,7 +56,7 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
       <span className="min-w-0 truncate"><DayWords at={at} today={now} /></span>
       {/* The day is what tells which changes these are: where the line is short, a count without room wraps out of sight. */}
       <span className="flex h-lh min-w-0 flex-[1_1_0%] flex-wrap gap-x-2 overflow-clip">
-        {unread > 0 && <span data-group-unread className="flex-none font-medium text-accent">{t(hasNextPage ? "day.unreadMore" : "day.unread", { count: unread })}</span>}
+        {unread > 0 && <span data-group-unread className="flex-none font-medium text-new">{t(hasNextPage ? "day.unreadMore" : "day.unread", { count: unread })}</span>}
         {count > 0 && <span className="flex-none text-soft">{t(hasNextPage ? "day.countMore" : "day.count", { count })}</span>}
       </span>
       {/* Each arrow stands under a mark of the heading: the later day's under the last, the earlier's under the one before. */}
@@ -72,7 +71,7 @@ export function GroupRows({ task, group, onOpen }: { task: string; group: number
         </Button>
       </span>
     </div>
-    {error && !data ? <ReadFailure error={error} retry={() => void refetch()} /> : !lines ? <RegionSkeleton shape="rows" rows={ROWS + 2} /> : <>
+    {error && !data ? <ReadFailure error={error} retry={() => void refetch()} /> : !lines ? <CardWaiting task={!!taskTree} rows={ROWS + 2} /> : <>
       {rows(lines.slice(0, ROWS))}
       {lines.length > ROWS && <>
         <DisclosureBody open={whole} release>{rows(lines.slice(ROWS))}</DisclosureBody>

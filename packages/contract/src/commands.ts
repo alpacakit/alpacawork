@@ -50,12 +50,13 @@ import {
   automationListInput,
   automationHookResultSchema, automationInputInput, automationInputResultSchema, automationRunStopInput,
   automationSignalResultSchema, automationRunInput, automationTargetInput,
+  automationPassInput, automationPassAsWrittenResultSchema,
 } from './automation.js';
 import {
   automationApprovalSetResultSchema,
   automationBundleSchema, automationCalendarSchema, automationDeclarationsSchema, automationDestinationListSchema, automationProgramInputs, automationProgramListResultSchema, jsonInput, jsonRecord, jsonValue,
-  automationProgramPreviewResultSchema, automationTrialCandidatesResultSchema, automationTrialCandidateDisplaySchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
-  automationProgramRunsViewSchema, automationLatestResultsViewSchema, automationRunResultsViewSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationVersionsResultSchema,
+  automationPassViewSchema, automationProgramPreviewResultSchema, automationTrialCandidatesResultSchema, automationTrialCandidateDisplaySchema, automationTrialPreviewResultSchema, automationTrialReceiptSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
+  automationProgramRunsViewSchema, automationLatestResultsViewSchema, automationRunResultsViewSchema, automationRunWorkSchema, automationProgramViewResultSchema, automationProgramSaveResultSchema, automationVersionsResultSchema, automationDeleteResultSchema,
   AUTOMATION_DESTINATION_MAX_CHARS, automationPullResultSchema, coordinatorContextSchema,
   sdkCommandInputs, sdkCommandOutputs,
 } from './automation-program.js';
@@ -114,6 +115,7 @@ const groups: Readonly<Record<string, string>> = {
   automation: 'Manage work that starts on a schedule or trigger',
   'automation run': 'Automation runs: list, read, stop, or run once now',
   'automation approval': 'How edited versions of an automation are applied',
+  'automation pass': 'What automations did with words before they arrived',
   'automation result': 'How an automation tells its results',
   'automation destination': 'Named private HTTPS destinations for automations',
   'automation hook': 'Private HTTP hooks for signal automations',
@@ -234,7 +236,7 @@ const scopedSettingsHelp = `scoped lists ${SCOPED_SETTING_KEYS.join(', ')} with 
 const snippetHelp = `A snippet is a text the user calls in the input by typing ${SNIPPET_MARK} and its key, or the start of its text when it has no key; the text goes into the input as it is. ` +
   `${SNIPPET_PLACEHOLDER} in the text is a part the user fills in each time: Tab, or pressing the part, selects it for the user to type over. ` +
   'category sorts snippets for the list; one exists while a snippet names it. Keys that differ only in letter case or width are the same key. ' +
-  'uses counts how often the user put a snippet into the input; unseen marks one an AI added that the user has not seen in a list yet; auto marks for good one an AI added on its own judgment (without --source instruction), and the user\'s lists show it so. The lists show unseen ones first, then by uses, then the latest added first.';
+  'uses counts how often the user put a snippet into the input; unseen marks one an AI added that the user has not seen in a list yet; auto marks for good one an AI added on its own judgment (without --source instruction), and the user\'s lists show it so; addedAt is when it was added. The input\'s ; list shows first those added in the last three days or unseen, the latest added leading, then the rest by uses. Settings shows unseen ones first in each category, then by uses. Those used as often go by the latest added first.';
 
 type CommandKind = 'read' | 'write' | 'run';
 export type FileBinding = {
@@ -697,6 +699,8 @@ const definitions = {
     [automationUnder, text('taskTree', 'Runs started by, or that made or asked, this task or a task below it')], { output: automationLatestResultsViewSchema, cli: false }),
   'automation/run/get': command('read', 'Read an automation run and its retained reference data', automationRunInput,
     [automationId, number('number', 'Run number within the automation')], { output: automationProgramRunViewSchema }),
+  'automation/run/work': command('read', 'Read what the tasks of a run say and what they made', automationRunInput,
+    [automationId, number('number', 'Run number within the automation')], { output: automationRunWorkSchema, cli: false }),
   'automation/trial-candidates': command('read', 'Read recent event choices and one input example for an automation trial',
     automationProgramInputs.trialCandidates, [automationId, text('version', 'Saved version digest')], { output: automationTrialCandidatesResultSchema, cli: false }),
   'automation/trial-candidate-detail': command('read', 'Read display fields for one retained signal', automationProgramInputs.trialCandidateDetail,
@@ -734,6 +738,10 @@ const definitions = {
   'automation/result/set': command('write', 'Choose how an automation tells its results', automationProgramInputs.resultSet,
     [automationId, text('choice', 'urgent (list results and notify the urgent ones), list (list only), or history (run history only)')],
     { output: automationProgramViewResultSchema }),
+  'automation/pass/get': command('read', 'Read words as they were written and as automations left them', automationPassInput,
+    [text('pass', 'ID of the pass')], { output: automationPassViewSchema, cli: false }),
+  'automation/pass/as-written': command('write', 'Pass words on as they were written, without waiting for automations', automationPassInput,
+    [text('pass', 'ID of the pass')], { output: automationPassAsWrittenResultSchema, cli: false }),
   'automation/result/read': command('write', 'Mark an automation’s results as read up to one run', automationProgramInputs.resultRead,
     [automationId, number('number', 'Run number within the automation')], { output: automationProgramViewResultSchema, cli: false }),
   'automation/disable': command('write', 'Disable an automation', automationProgramInputs.disable, [automationId, automationReason],
@@ -743,7 +751,7 @@ const definitions = {
   'automation/restore': command('write', 'Restore a saved version as the latest version', automationProgramInputs.restore,
     [automationId, text('expectedHash', 'Current hash returned by automation get'), text('version', 'Version digest'), automationReason], { output: automationProgramViewResultSchema }),
   'automation/delete': command('write', 'Delete an automation', automationProgramInputs.delete,
-    [automationId, text('expectedHash', 'Current hash returned by automation get'), automationReason], { output: automationProgramViewResultSchema }),
+    [automationId, text('expectedHash', 'Current hash returned by automation list or automation get'), automationReason], { output: automationDeleteResultSchema }),
   'automation/destination/set': command('write', 'Set a named private HTTPS destination in one project', automationProgramInputs.destination,
     [automationUnder, text('name', 'Destination name'), destinationSecret('url', 'Private HTTPS URL (person only)'),
       destinationSecret('header', 'Optional private authentication header'),
@@ -956,8 +964,8 @@ const definitions = {
   ], { output: taskPlacementResultSchema, help: help(TAKEN_GUIDE, ...takenMeanings, 'Releasing a member: --expected-responsible-revision required.',
     'A responsible is released only from a Task without children or work under way; replace any other ' +
       'by agent handover or agent assign --replace.') }),
-  'run/get': command('read', 'Read a bounded run prompt or result with explicit file status', runGetInput,
-    [text('run', 'Run ID'), text('kind', 'result (default) or prompt, the delivered start text')], { output: controlRunFilesSchema }),
+  'run/get': command('read', 'Read a bounded run prompt, request or result with explicit file status', runGetInput,
+    [text('run', 'Run ID'), text('kind', 'result (default); result_original, the result before automations changed it; prompt, the delivered start text; or request_original, the request as it was written, before automations changed it')], { output: controlRunFilesSchema }),
   'run/steps': command('read', 'Read a Run\'s steps (tool calls) in order: what each ran on one line, how it ended, when it started and ' +
     'ended and where those times came from (reported: the agent\'s output said it; observed: the time the line was read, within about a second; ' +
     'transcript: read afterwards from the agent\'s own conversation record), a ' +
@@ -1051,7 +1059,6 @@ const definitions = {
   'model/rules/set': command('write', 'Append model rule versions', modelRulesSetInput,
     [json('key', 'Rule key as JSON'), ...ruleKeyOptions, ...modelWriteOptions, json('content', 'Complete rule content as JSON'),
       json('aiStack', 'Explicit order as JSON, with an optional final stop'),
-      json('exclude', 'Launch choices to exclude as a JSON array'),
       list('preferTo', 'Projects whose policy candidates this work rule may precede'),
       text('description', 'Describe when to use the row'), text('rename', 'New row name'),
       text('until', 'Expiry date and time with an offset'), json('trial', 'Trial reviewer as JSON'),
@@ -1118,7 +1125,7 @@ const definitions = {
       text('reason', 'Why automations.edit_approval is changed (up to 1,000 characters)')],
     { cli: false, output: scopedSettingsResultSchema }),
   'checklist/list': command('read', 'List or search the checks a project can use: its own, its ancestors\' and the global ones', checkListInput,
-    [checkProject, text('under', 'Folder to open'), text('text', 'Case-insensitive substring in a check\'s text or "when", or a folder\'s path or "when"'),
+    [checkProject, text('under', 'Folder to open'), text('text', 'Case-insensitive substring in a check\'s text, "when" or pass condition, or a folder\'s path or "when"'),
       text('scope', 'Only checks registered in one scope: global or project')], { output: checkListResultSchema }),
   'checklist/get': command('read', 'Read one check', checkGetInput,
     [text('project', 'Project ID (default: the calling Run’s project or the check’s registration for a person or coordinator)'), checkKey], { output: checkGetResultSchema }),
@@ -1179,10 +1186,10 @@ const definitions = {
   'task/checklist/exclude': command('write', 'Mark an item out of scope', checklistExcludeInput, [checklistTask, checkItem,
     text('reason', 'Why the check no longer applies'), text('trigger', `What prompted excluding the item: ${TRIGGERS.join(', ')} (left out: instruction when --because cites the user's approval, else found)`), checkCause], { output: checklistReadResultSchema }),
   'task/checklist/reopen': command('write', 'Return an item to unchecked', checklistReopenInput, [checklistTask, checkItem, checkCause], { output: checklistReadResultSchema }),
-  'task/checklist/start': command('write', 'Record that you begin checking items now, so that each result shows how long it took', checklistStartInput,
+  'task/checklist/start': command('write', 'Record that you begin checking items now, so that the screen shows them as being checked and each result how long it took', checklistStartInput,
     [checklistTask, list('items', 'Checklist item IDs')], { output: checklistStartResultSchema,
-      help: help('The OK or NG this Run sends next for each item ends its time. Items checked at the same time share the time equally.',
-        'Not needed for a test item, which task checklist test times, or for an item a review request names, which is timed from when the request arrived.') }),
+      help: help('The OK or NG this Run sends next for each item ends its time, and the end of the Run ends the check. Items checked at the same time share the time equally.',
+        'Not needed for a test item, whose start task checklist test sends, or for an item a review request names, which is being checked from when the request arrived.') }),
   'task/checklist/ok': command('write', 'Send an OK result', checklistOkInput, checkResultOptions, { output: checklistReadResultSchema,
     help: help('HTTP evidence uploads use multipart/form-data: send JSON in input and files as file0, file1, ... in evidence order.') }),
   'task/checklist/ng': command('write', 'Send an NG result', checklistNgInput, checkResultOptions, { output: checklistReadResultSchema }),

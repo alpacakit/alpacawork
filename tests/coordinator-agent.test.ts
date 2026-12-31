@@ -43,7 +43,7 @@ test('each coordinator input snapshots the saved reply language at admission, le
     return input;
   };
   const unset = send();
-  assert.equal(prompt(unset.id).split('\n').slice(1).join('\n'), unset.text);
+  assert.equal(prompt(unset.id).split('\n').slice(2).join('\n'), unset.text);
   const set = async (value: string | null) => settings.save({ 'ai.language': value }, (await settings.get()).revision);
   await set('ja-JP');
   const japanese = send(), original = prompt(japanese.id);
@@ -53,7 +53,7 @@ test('each coordinator input snapshots the saved reply language at admission, le
   f.owner.ask(japanese);
   assert.equal(prompt(japanese.id), original, 'replaying an accepted input retains its admitted language');
   await set(null);
-  assert.equal(prompt(send().id).split('\n').slice(1).join('\n'), unset.text);
+  assert.equal(prompt(send().id).split('\n').slice(2).join('\n'), unset.text);
 });
 
 test('skill discovery reads the admitted toolset value, not the argv reference', async t => {

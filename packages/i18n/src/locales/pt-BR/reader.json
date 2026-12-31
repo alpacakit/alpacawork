@@ -105,10 +105,10 @@
     "count_many": "{{count}} verificações",
     "count_other": "{{count}} verificações",
     "empty": "Nenhuma ainda. Peça a uma IA para registrar uma verificação e ela aparecerá aqui.",
-    "noMatch": "Nenhuma verificação tem essas palavras.",
+    "noMatch": "Nenhuma verificação tem essas palavras. Tente outras.",
     "open": "Abrir a lista de verificações",
     "scope": "Verificações que {{project}} pode usar",
-    "search": "Filtrar por palavras",
+    "search": "Buscar verificações",
     "sources": "Tarefas de origem",
     "title": "Lista de verificações",
     "unread": "Não foi possível carregar as verificações",
@@ -119,7 +119,9 @@
     "registration": "Escopo de registro",
     "noFilterMatch": "Nenhuma verificação corresponde a estes filtros.",
     "scopeParent": "{{project}} (pai)",
-    "scopeAncestor": "{{project}} (ancestral)"
+    "scopeAncestor": "{{project}} (ancestral)",
+    "ask": "Pedir uma mudança",
+    "askWords": "Mude a verificação {{check}} “{{text}}” ({{project}}) assim: "
   },
   "delimited": {
     "empty": "Este arquivo está vazio.",
@@ -365,11 +367,11 @@
   },
   "overview": {
     "contextHelpLabel": "Sobre o contexto",
-    "contextHelpLead": "A IA reúne aqui automaticamente o objetivo, a política e a situação atual da tarefa, permitindo que o trabalho continue sem atrito mesmo ao trocar de IA ou modelo ou começar uma nova conversa.",
+    "contextHelpLead": "A IA reúne automaticamente o objetivo, a política e a situação atual da tarefa, permitindo que o trabalho continue sem atrito mesmo ao trocar de IA ou modelo ou começar uma nova conversa.",
     "contextHelpOthersBody": "É passado ao começar um trabalho novo. As subtarefas o recebem como contexto da tarefa pai.",
     "contextHelpOthersTitle": "Membros (IAs de apoio) e subtarefas",
     "contextHelpOwnerBody": "Vai junto com o conteúdo atual sempre que uma solicitação é enviada.",
-    "contextHelpOwnerTitle": "IA responsável por esta tarefa",
+    "contextHelpOwnerTitle": "IA responsável pela tarefa",
     "contextHelpUserNote": "As “Instruções do usuário” da tarefa do topo são passadas às IAs de todas as tarefas abaixo dela.",
     "createdAt": "Criada: {{time}}",
     "empty": "Ainda sem conteúdo.",
@@ -608,6 +610,7 @@
         "excluded": "Excluída",
         "ng": "Reprovada",
         "ok": "Aprovada",
+        "checking": "Verificando",
         "unchecked": "Não verificada"
       },
       "timeline": {
@@ -618,6 +621,7 @@
       "turn": {
         "ok": "Aprovadas {{n}}"
       },
+      "checking": "Verificando {{n}}",
       "unchecked": "Não verificadas {{n}}",
       "unread": "Não foi possível carregar a lista de verificação",
       "turnView": {
@@ -856,15 +860,15 @@
       "launch": "Não foi possível iniciar o agente",
       "replaced": "responsável substituído",
       "stopped": {
-        "automation": "Uma automação parou",
-        "child": "O responsável da subtarefa parou",
-        "coordinator": "O coordenador parou",
-        "member": "Um membro parou",
+        "automation": "Uma automação interrompeu",
+        "child": "O responsável da subtarefa interrompeu",
+        "coordinator": "O coordenador interrompeu",
+        "member": "Um membro interrompeu",
         "other": "Foi interrompido a partir de outra tarefa",
-        "parent": "O responsável da tarefa pai parou",
-        "self": "O responsável desta tarefa parou",
+        "parent": "O responsável da tarefa pai interrompeu",
+        "self": "O responsável desta tarefa interrompeu",
         "unknown": "Interrompido antes de concluir",
-        "user": "Você parou"
+        "user": "Você interrompeu"
       },
       "stoppedBeforeStart": "Interrompido antes de começar",
       "timeout": "Parou ao atingir o limite de tempo de execução",
@@ -986,7 +990,7 @@
     "binary": "Não é um arquivo de texto, por isso não pode ser aberto",
     "browser": "Navegador",
     "cannotOpen": "Este arquivo não pode ser aberto",
-    "close": "Fechar (Esc)",
+    "close": "Fechar",
     "copy": "Copiar",
     "copyCommand": "Copiar comando do diff",
     "copyText": "Copiar conteúdo",
@@ -1017,7 +1021,7 @@
       "unsupported": "A entrada por voz não está disponível neste navegador. Abra o app por HTTPS",
       "unsupportedDesktop": "A entrada por voz não está disponível. Conecte-se a um endereço HTTPS para usá-la"
     },
-    "hint": "Entrada por voz (Alt+Shift+M) · Até 60 segundos",
+    "hint": "Entrada por voz · Até 60 segundos",
     "start": "Iniciar entrada por voz",
     "stop": "Parar entrada por voz"
   },

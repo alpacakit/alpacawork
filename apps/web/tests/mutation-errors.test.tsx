@@ -103,3 +103,23 @@ test("meta.errorToast false keeps the shared toast silent", async () => {
   expect(error).not.toHaveBeenCalled();
   expect(useToasts.getState().toasts).toEqual([]);
 });
+
+test("a mutation asked for while the connection is being opened is sent once, when it is there", async () => {
+  allowFixtureWrites();
+  const sent = vi.fn(() => Promise.resolve());
+  useConnection.setState({ state: "connecting", offline: false, failures: 0 });
+  const asked = queryClient.getMutationCache().build(queryClient, { mutationFn: sent }).execute(undefined);
+  await new Promise((done) => setTimeout(done, 20));
+  expect(sent).not.toHaveBeenCalled();
+  act(() => useConnection.setState({ state: "live" }));
+  await asked;
+  expect(sent).toHaveBeenCalledTimes(1);
+});
+
+test("a mutation asked for while serve is known out of reach is refused at once", async () => {
+  allowFixtureWrites();
+  const sent = vi.fn(() => Promise.resolve());
+  useConnection.setState({ state: "connecting", offline: true, failures: 1 });
+  await expect(queryClient.getMutationCache().build(queryClient, { mutationFn: sent }).execute(undefined)).rejects.toBeInstanceOf(ApiError);
+  expect(sent).not.toHaveBeenCalled();
+});

@@ -4,7 +4,7 @@ import { currentStepKey, goBack, navigate, pushStep, replaceStep, traverse, type
 import { slots, type DeskStep } from "@/features/inbox/desk-layout";
 import { isKnownTab, tabFromView } from "@/features/inbox/tab-kinds";
 import { isNarrow, readerFocusReturn, stepMoved, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
-import { calendarStand, readAutomations, readOpenAutomation, underPage } from "@/features/automations/place";
+import { calendarStand, readAutomations, readOpenAutomation, automationResults } from "@/features/automations/place";
 import { analysisSurfaces, belowLayer, readAnalysis } from "@/features/analysis/place";
 import { readBeside } from "@/features/inbox/beside-tab";
 import { leaveDialog, settingsMoved, useDialogStore } from "./dialog-store";
@@ -105,7 +105,7 @@ export function surfacesOf(search: string): string[] {
   // The reader's window shows a task, or else an automation (`Navigation.automation`), over the face's own surfaces.
   const automation = task ? null : readOpenAutomation(url);
   if (automation) return [...face, `automation:${automation.id}`,
-    ...automation.runs !== undefined ? [`runs:${automation.runs}`] : [], ...automation.run !== undefined ? [`run:${automation.run}`] : [], ...automation.runChanges ? ["runChanges"] : []];
+    ...automation.run !== undefined ? [`run:${automation.run}`] : []];
   if (!task) return face;
   return [...face, task, ...overReader({
     task, pane: paneAt(url), view: url.get("view"), image: url.get("image"), path: url.get("path"),
@@ -236,12 +236,13 @@ export function closeReaderStep() {
   navigate(() => closeSurface(readerDepth(location.search), () => useViewStore.getState().closeReader(), readerFocusReturn()), { bound: true, write: "over" });
 }
 
-/** The page on top of the automation open closed: a run's changes, a run, or the runs that share a row. */
-export function closeAutomationPage() {
-  navigate(() => closeSurface(surfacesOf(location.search).length - 1, () => {
-    const { automation, setAutomationView } = useViewStore.getState();
-    if (automation) setAutomationView(underPage(automation));
-  }), { bound: true, write: "over" });
+/** The run over the automation open closed, onto its results: also where one step opened the two together. */
+export function closeAutomationRun() {
+  navigate(() => {
+    const depth = surfacesOf(location.search).length - 1, opened = currentEntry()?.opened, results = () => useViewStore.getState().setAutomationView(automationResults);
+    if (opened?.[depth]?.key === opened?.[depth - 1]?.key) results();
+    else closeSurface(depth, results);
+  }, { bound: true, write: "over" });
 }
 
 /** A layer of the analysis closed (its ×, the list's way back from a task's values): it and those over it. */

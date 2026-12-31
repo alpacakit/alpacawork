@@ -133,7 +133,7 @@
   --row-room: --spacing(1);
   :where(&) { position: relative; }
   isolation: isolate;
-  &::after {
+  &::after, & > [data-fold-ground] {
     --row-ground: inherit;
     content: "";
     background-color: var(--row-ground, transparent);
@@ -151,12 +151,14 @@
   &:focus-visible { outline-style: none; }
   :root[data-input="keyboard"] &:focus-visible::after { @apply ring-within; }
 }
-/* The same for a band that runs from edge to edge of a card, whose sides are lines too: the one room on every side,
-   and a control's corners in every card, as the check rows inside one have. */
-@utility band-ground {
-  @apply row-ground;
-  --row-side: var(--row-room);
+/* A row inside a card whose ground does not lie along the card's corner: a control's corners, whatever the card's. */
+@utility row-apart {
   --row-corner: var(--radius-control);
+}
+/* The same for a band that runs from edge to edge of a card, whose sides are lines too: the one room on every side. */
+@utility band-ground {
+  @apply row-ground row-apart;
+  --row-side: var(--row-room);
 }
 @utility band-lit {
   @apply row-lit band-ground;
@@ -372,37 +374,16 @@
   }
 }
 
-/* A Task video's seek and volume, in the colour of the words beside them (white in the viewer).
-   Keep the hit area independent of the visible track and thumb.
-   The keyboard's ring goes round the knob.
-   The element writes --played (0%–100%) from the value it shows; Firefox draws the played part itself. */
+/* The unseen range under a Task video's seek and volume (MediaRange.tsx): its knob is as wide as the drawn one, so that a
+   press lands where the drawn knob goes. */
 @utility media-range {
   appearance: none;
-  height: 44px;
-  background: transparent;
-  color: inherit;
+  margin: 0;
+  opacity: 0;
   cursor: pointer;
-  &:disabled { cursor: default; opacity: 0.4; }
-  &:focus-visible { outline: none; }
-  &::-webkit-slider-runnable-track {
-    height: 3px;
-    border-radius: 9999px;
-    background: linear-gradient(to right, currentColor var(--played, 0%), color-mix(in srgb, currentColor 25%, transparent) var(--played, 0%));
-  }
-  &::-webkit-slider-thumb {
-    appearance: none;
-    width: 11px;
-    height: 11px;
-    margin-top: -4px;
-    border: 0;
-    border-radius: 9999px;
-    background: currentColor;
-  }
-  &:focus-visible::-webkit-slider-thumb { outline: 2px solid currentColor; outline-offset: 2px; }
-  &::-moz-range-track { height: 3px; border-radius: 9999px; background: color-mix(in srgb, currentColor 25%, transparent); }
-  &::-moz-range-progress { height: 3px; border-radius: 9999px; background: currentColor; }
-  &::-moz-range-thumb { width: 11px; height: 11px; border: 0; border-radius: 9999px; background: currentColor; }
-  &:focus-visible::-moz-range-thumb { outline: 2px solid currentColor; outline-offset: 2px; }
+  &:disabled { cursor: default; }
+  &::-webkit-slider-thumb { appearance: none; width: 11px; height: 11px; }
+  &::-moz-range-thumb { width: 11px; height: 11px; border: 0; }
 }
 
 /* Room at the end of a box that scrolls while the getting-started guide's balloon stands over it, as tall as the balloon
@@ -426,7 +407,7 @@
   [data-next-sheet] { border: 1px solid var(--behind-edge); border-radius: var(--radius-surface); outline: 7px solid var(--behind-card); }
 
   /* The getting-started guide's picture of answering on a phone (PhoneSwipePicture), one loop: the finger touches the
-     card (on a question's, it taps a choice and that is picked), drags it right, the swipe's stamp is drawn and
+     card (it taps a choice and that is picked), drags it right, the swipe's stamp is drawn and
      fills, the card goes, and the next comes. Each part plays the same loop, so they keep in step. With motion reduced,
      all stand still at the swipe. */
   [data-guide-phone-swipe] { --guide-swipe: 5s; }
@@ -435,37 +416,9 @@
   [data-guide-swipe-stamp] { animation: guide-swipe-stamp var(--guide-swipe) var(--ease-out) infinite; }
   [data-guide-swipe-stamp] [data-stamp-outline] { animation: guide-swipe-outline var(--guide-swipe) linear infinite; }
   [data-guide-swipe-stamp] [data-stamp-disc] { animation: guide-swipe-disc var(--guide-swipe) var(--ease-out) infinite; }
-  [data-guide-swipe-finger] { animation: guide-swipe-finger var(--guide-swipe) var(--ease-in-out) infinite; }
-  [data-guide-phone-swipe="send"] [data-guide-swipe-finger] { animation-name: guide-swipe-finger, guide-swipe-tap; }
-  /* The way what is sent goes in the picture of who does what (RolesPicture, lit "sent"), one loop: a box's lit copy
-     comes on at its step; a dot track ([data-roles-flow-dot], sized to the line's length so percentage translate moves it
-     on the compositor) runs its dot (::before) along each line in turn and the line stays lit behind it (::after, the
-     line drawn again); all go out together. With motion reduced, the whole way stands lit, with no dot. */
-  [data-roles-flow], [data-roles-flow-dot], [data-roles-flow-line]::after { --roles-flow: 4s; opacity: 0; animation: var(--roles-flow) linear infinite; }
-  /* Over the line's own border and no further: past its ends it would stick out at the corners. */
-  [data-roles-flow-line]::after { content: ""; position: absolute; inset: 0 0 0 -1px; border: inherit; border-color: var(--raised); }
-  [data-roles-flow-way="right"]::after { inset: -1px 0 0; }
-  [data-roles-flow-dot]::before { content: ""; position: absolute; width: 7px; height: 7px; border-radius: 9999px; background: var(--raised); }
-  [data-roles-flow-way="down"] > [data-roles-flow-dot],
-  [data-roles-flow-way="up"] > [data-roles-flow-dot] { inset-block: 0; left: -1px; width: 1px; }
-  [data-roles-flow-way="down"] > [data-roles-flow-dot]::before,
-  [data-roles-flow-way="up"] > [data-roles-flow-dot]::before { top: -3.5px; left: -3px; }
-  [data-roles-flow-way="right"] > [data-roles-flow-dot] { inset-inline: 0; top: -1px; height: 1px; }
-  [data-roles-flow-way="right"] > [data-roles-flow-dot]::before { top: -3px; left: -3.5px; }
-  [data-roles-flow="1"] { animation-name: roles-flow-1; }
-  /* Line 2 and step 3 appear together, and so do line 6 and step 7: each pair shares one timing. */
-  [data-roles-flow-line="2"]::after, [data-roles-flow="3"] { animation-name: roles-flow-2; }
-  [data-roles-flow-dot="2"] { animation-name: roles-flow-dot-2, roles-flow-run-2; }
-  [data-roles-flow-line="4"]::after { animation-name: roles-flow-4; }
-  [data-roles-flow-dot="4"] { animation-name: roles-flow-dot-4, roles-flow-run-4; }
-  [data-roles-flow-line="5"]::after { animation-name: roles-flow-5; }
-  [data-roles-flow-dot="5"] { animation-name: roles-flow-dot-5, roles-flow-run-5; }
-  [data-roles-flow-line="6"]::after, [data-roles-flow="7"] { animation-name: roles-flow-6; }
-  [data-roles-flow-dot="6"] { animation-name: roles-flow-dot-6, roles-flow-run-6; }
+  [data-guide-swipe-finger] { animation: guide-swipe-finger var(--guide-swipe) var(--ease-in-out) infinite; animation-name: guide-swipe-finger, guide-swipe-tap; }
   @media (prefers-reduced-motion: reduce) {
     [data-guide-phone-swipe] *, [data-guide-swipe-choice]::before { animation-delay: calc(-0.5 * var(--guide-swipe)) !important; animation-play-state: paused !important; }
-    [data-roles-flow], [data-roles-flow-line]::after { animation: none !important; opacity: 1; }
-    [data-roles-flow-dot] { animation: none !important; opacity: 0; }
   }
 }
 

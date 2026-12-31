@@ -6,7 +6,6 @@ export const executableIssueSchema = z.enum(['not_absolute', 'not_found', 'not_f
 export type ExecutableIssue = z.infer<typeof executableIssueSchema>;
 
 const buildBusinessReasonOptions = () => [
-  z.object({ kind: z.enum(['automation_builtin_delete','automation_builtin_ai_unavailable']) }).strict(),
   z.object({ kind: z.literal('automation_destination_missing'), names: z.array(z.string()).min(1) }).strict(),
   z.object({ kind: z.literal('automation_tasks_per_run_limit'), limit: z.number().int().nonnegative() }).strict(),
   z.object({ kind: z.literal('http_destination_blocked') }).strict(),
@@ -272,6 +271,7 @@ const buildBusinessReasonOptions = () => [
   z.object({ kind: z.literal('coordinator_request_not_delivered') }).strict(),
   z.object({ kind: z.literal('only_screen_source_request') }).strict(),
   z.object({ kind: z.literal('only_coordinator_quotes_user') }).strict(),
+  z.object({ kind: z.literal('quote_not_written_by_user') }).strict(),
   z.object({ kind: z.literal('workspace_has_no_active_project') }).strict(),
   z.object({ kind: z.literal('public_host_must_host_port_lower_case') }).strict(),
   z.object({ kind: z.literal('workspace_requires_repair_or_explicit_migration_before_serve') }).strict(),
@@ -513,6 +513,11 @@ const buildBusinessReasonOptions = () => [
   z.object({ kind: z.literal('automation_version_does_not_exist') }).strict(),
   z.object({ kind: z.literal('automation_contract_changed') }).strict(),
   z.object({ kind: z.literal('automation_expired') }).strict(),
+  z.object({ kind: z.literal('automation_chat_needs_workspace') }).strict(),
+  z.object({ kind: z.literal('automation_runs_on_values') }).strict(),
+  z.object({ kind: z.literal('automation_pass_expired') }).strict(),
+  z.object({ kind: z.literal('automation_passing'), automation: z.string(), name: z.string() }).strict(),
+  z.object({ kind: z.literal('automation_sent_back'), automation: z.string(), name: z.string(), words: z.string() }).strict(),
   z.object({ kind: z.literal('automation_delete_while_on') }).strict(),
   z.object({ kind: z.literal('restore_already_current') }).strict(),
   z.object({ kind: z.literal('automation_hook_does_not_exist') }).strict(),

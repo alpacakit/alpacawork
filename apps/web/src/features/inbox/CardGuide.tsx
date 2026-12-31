@@ -1,6 +1,7 @@
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
+import { RegionSkeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 
 /**
@@ -21,3 +22,6 @@ export function CardGuide({ say, onSetUp }: { say: string; onSetUp?: () => void 
       className="static flex-none before:-inset-x-2 before:-inset-y-1">{t("inbox.widgets.setUp")}</Button>}
   </div>;
 }
+
+/** A card's list while it is read. One task's own is read anew for each task and mostly comes to one line, so that is the room it keeps: the cards below stay where they are. */
+export const CardWaiting = ({ task, rows }: { task: boolean; rows: number }) => task ? <RegionSkeleton shape="cardLine" /> : <RegionSkeleton shape="rows" rows={rows} />;

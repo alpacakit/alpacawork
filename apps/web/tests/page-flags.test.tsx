@@ -58,7 +58,7 @@ describe("page root flags and flow placement", () => {
       const card = useRef<HTMLDivElement>(null);
       const panel = useRef<HTMLDivElement>(null);
       const entrance = useRef<HTMLDivElement>(null);
-      useFramePlacement({ mode: "flow", surfaces: { card, panel, entrance }, open: true, expanded: false, own: null, ceiling: 12 });
+      useFramePlacement({ mode: "flow", surfaces: { card, panel, entrance }, open: true, expanded: false, ceiling: 12 });
       return <div ref={card}><div data-composer-frame /></div>;
     }
 

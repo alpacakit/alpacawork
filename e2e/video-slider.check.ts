@@ -46,12 +46,16 @@ test.describe.configure({ timeout: 45_000 });
 test.describe("phone video previews and the shared slider", () => {
   test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
 
-  test("a folded question keeps the video duration beside its preview on one line", async ({ page, runtime }) => {
+  test("a question gives its title the full width when open and shows the video duration beside the folded preview", async ({ page, runtime }) => {
     await seed(runtime, "T112");
     patchTask(runtime.root, "T112", { state: "doing", values: decideValues(["Use this clip?", ["Yes", "Use it"], ["No", "Skip it"]]) });
-    seedQuestion(runtime.root, "T112", { to: "user", title: "Video choice", description: "![Clip](media/a.webm)" });
+    seedQuestion(runtime.root, "T112", { to: "user", title: "Video choice", description: "Choose a clip.\n\n![Clip](media/a.webm)" });
     await open(page, runtime, "?agent=1&task=T112");
     const head = page.locator("[data-record-head]").filter({ hasText: "Video choice" });
+    const body = page.getByText("Choose a clip.", { exact: true });
+    await expect(body).toBeVisible();
+    const title = await head.locator("[data-row-words]").boundingBox();
+    expect(title!.width).toBeCloseTo((await body.boundingBox())!.width, 0);
     await head.locator('[data-record-toggle][aria-expanded="true"]').tap();
     const duration = head.getByText("0:08", { exact: true });
     await expect(duration).toBeVisible();
@@ -61,15 +65,9 @@ test.describe("phone video previews and the shared slider", () => {
     expect(time!.x).toBeGreaterThan(frame!.x + frame!.width);
     expect(time!.height).toBeLessThan(frame!.height);
 
-    // A short title should keep the same row height and turn position with or without the preview.
-    const layout = await head.evaluate(row => {
-      const turn = row.querySelector("[data-turn-tag]")!;
-      const measure = () => [row.getBoundingClientRect().height, turn.getBoundingClientRect().x];
-      const withPreview = measure();
-      row.querySelector<HTMLElement>("[data-row-attachments]")!.style.display = "none";
-      return { withPreview, withoutPreview: measure() };
-    });
-    expect(layout.withPreview).toEqual(layout.withoutPreview);
+    const folded = await head.locator("[data-row-words]").boundingBox();
+    expect(folded!.width).toBeCloseTo(title!.width, 0);
+    expect(frame!.y).toBeGreaterThanOrEqual(folded!.y + folded!.height);
   });
 
   test("a sent report uses the shared gallery for video swipes and returns to the report on close", async ({ page, runtime }) => {
@@ -102,5 +100,13 @@ test.describe("phone video previews and the shared slider", () => {
     const play = await player.locator("[data-video-play]").boundingBox();
     const expand = await player.locator("[data-video-grow]").boundingBox();
     expect(expand!.y).toBeCloseTo(play!.y, 0);
+
+    // The preview fades below the title without moving the status it stands beside.
+    const head = page.locator("[data-record-head]").filter({ hasText: "Video review" });
+    const statusTop = () => head.evaluate(row => row.querySelector("[data-row-end-words]")!.getBoundingClientRect().top - row.getBoundingClientRect().top);
+    const opened = await statusTop();
+    await head.locator('[data-record-toggle][aria-expanded="true"]').tap();
+    await expect(head.locator("[data-row-attachments]")).toHaveCSS("opacity", "1");
+    expect(await statusTop()).toBeCloseTo(opened, 0);
   });
 });

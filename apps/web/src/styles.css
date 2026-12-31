@@ -5,7 +5,7 @@
 
    Each file holds what changes for one reason, in the order they cascade; a comment elsewhere that says styles.css
    means these files. Screens write the names as classes. These files hold only what cannot be a class on an element.
-   variants   `narrow:`, `dark:`, `keys:`, `tightrow:`, `low:`
+   variants   `narrow:`, `dark:`, `keys:`, `tightrow:`, `minirow:`, `shortrow:`, `low:`
    tokens     every colour, size and step, for light and dark
    layout     the panes' lines, hanging rows, the mark column, inner corners and finger reach
    base       element defaults for every element of a kind
@@ -24,3 +24,9 @@
 @import "./styles/toast.css";
 @import "./styles/surfaces.css";
 @import "./styles/reader.css";
+
+/* The browser works out every style on the page again each time the window crosses a width named in a media query, and a
+   dragged edge crosses it over and over: no width above a phone's (`narrow:`) is asked of the window. A part that needs
+   one asks the room it stands in (`@container`). Tailwind reads the word "container" in the source as its class of
+   that name, which nothing wears and which asks for five widths. */
+@source not inline("{,!}container");

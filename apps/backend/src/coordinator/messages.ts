@@ -5,11 +5,12 @@ import { TaskRepository } from '../control/task-store.js';
 import { Problem, PROBLEM_CODE, errorBody, PROBLEM_RULE } from '@alpacawork/core';
 import { isRequestLog, speaksForUser, type TaskLog, type ControlTask } from '@alpacawork/raw';
 import { runNumber } from '@alpacawork/contract/run';
-import type { CoordinatorResult } from '@alpacawork/contract/coordinator';
+import type { CoordinatorMessage, CoordinatorResult } from '@alpacawork/contract/coordinator';
 import { answerFilesSchema, type AnswerFiles } from '@alpacawork/contract';
 import { problemErrorSchema, recordedProblemSchema } from '@alpacawork/contract/problem';
 import { replyAccess } from '@alpacawork/contract/access-boundaries';
-import { currentRequestRun, UNSETTLED_INPUTS_SQL } from '@alpacawork/runs';
+import { promptTime } from '@alpacawork/contract/zoned-time';
+import { currentRequestRun, hasReplySql, UNSETTLED_INPUTS_SQL } from '@alpacawork/runs';
 import { messageChanges } from './changes.js';
 import { automationMessageChanges } from '../automations/bundle-store.js';
 
@@ -127,28 +128,36 @@ export function saidAt(db: DatabaseSync, requestIds: readonly string[]): Map<str
   return new Map(db.prepare('SELECT id,submitted_at FROM requests WHERE id IN (SELECT value FROM json_each(?))')
     .all(JSON.stringify([...new Set(requestIds)])).map(row => [String(row.id), String(row.submitted_at)]));
 }
+/** When a message was sent and its writing began, and the failed message it stands for. */
+type Writing = { sent: string } & Pick<CoordinatorMessage, 'beganAt' | 'retryOf'>;
+function writingOf(db: DatabaseSync, id: string): Writing | undefined {
+  const row = db.prepare(`SELECT q.submitted_at AS sent,json_extract(r.record,'$.message.beganAt') AS began,
+    json_extract(r.record,'$.message.retryOf') AS retry_of FROM requests q JOIN runs r ON r.request_id=q.id AND r.attempt=0
+    WHERE q.id=?`).get(id);
+  return row && { sent: String(row.sent), ...row.began === null ? {} : { beganAt: String(row.began) },
+    ...row.retry_of === null ? {} : { retryOf: String(row.retry_of) } };
+}
 /**
- * When the person wrote the message an actor speaks for, as the agent given its words is told: they saw what they write
- * about shortly before they began. One sent again after a failure keeps the times of the message it stands for. None
- * for words that did not come through the screen's conversation.
+ * When the person wrote a message, as the agent given its words is told: they saw what they write about shortly before
+ * they began. One sent again after a failure keeps the times of the message it stands for.
  */
-export function writingTimes(db: DatabaseSync, actor: TaskLog['actor']): string | undefined {
-  let id = actor.kind === 'main' ? actor.message : undefined;
-  let written: { sent: string; began: string | null } | undefined;
-  while (id) {
-    const row = db.prepare(`SELECT q.submitted_at AS sent,json_extract(r.record,'$.message.beganAt') AS began,
-      json_extract(r.record,'$.message.retryOf') AS retry_of FROM requests q JOIN runs r ON r.request_id=q.id AND r.attempt=0
-      WHERE q.id=?`).get(id);
-    if (!row) break;
-    written = { sent: String(row.sent), began: row.began === null ? null : String(row.began) };
-    id = row.retry_of === null ? undefined : String(row.retry_of);
+export function writingTimes(db: DatabaseSync, message: Writing, timeZone: string): string {
+  let written = message;
+  while (written.retryOf !== undefined) {
+    const original = writingOf(db, written.retryOf);
+    if (!original) break;
+    written = original;
   }
-  if (!written) return undefined;
-  const second = (at: string) => at.replace(/\.\d+Z$/, 'Z');
+  const second = (at: string) => promptTime(at, timeZone);
   // The device's clock may run ahead of this one; a beginning after the end says nothing.
-  return written.began !== null && Date.parse(written.began) <= Date.parse(written.sent)
-    ? `The user began writing at ${second(written.began)} and sent it at ${second(written.sent)}.`
+  return written.beganAt !== undefined && Date.parse(written.beganAt) <= Date.parse(written.sent)
+    ? `The user began writing at ${second(written.beganAt)} and sent it at ${second(written.sent)}.`
     : `The user sent it at ${second(written.sent)}.`;
+}
+/** The times of the message an actor speaks for; none for words that did not come through the screen's conversation. */
+export function actorWritingTimes(db: DatabaseSync, actor: TaskLog['actor'], timeZone: string): string | undefined {
+  const message = actor.kind === 'main' && actor.message ? writingOf(db, actor.message) : undefined;
+  return message && writingTimes(db, message, timeZone);
 }
 function userMark(log: readonly TaskLog[]): { at: string; message: string | null } | null {
   const mark = [...log].reverse().find(entry => entry.userRequested !== undefined);
@@ -177,7 +186,7 @@ export function dialoguesOf(db: DatabaseSync, tasks: readonly Pick<ControlTask, 
       a.result AS answer,json_extract(a.record,'$.ended_at') AS answered_at,a.request_id AS kept_by,CASE WHEN c.id IS NOT NULL AND c.cleared_at IS NULL AND kept.coordinator_files_expired_at IS NULL THEN json_extract(a.record,'$.answerFiles') END AS answer_files
     FROM task_dialogues d JOIN tasks k ON k.id=d.task_uuid JOIN requests q ON q.id=d.request_id AND q.delivery_state <> 'aborted'
     LEFT JOIN runs a ON a.id=(${messageCarrier('q.id')})
-      AND a.state='succeeded' AND a.result_state='present'
+      AND ${hasReplySql('a')}
     LEFT JOIN coordinator_conversations c ON c.id=a.conversation_id
     LEFT JOIN requests kept ON kept.id=a.request_id
     WHERE k.external_id IN (SELECT value FROM json_each(?))`).all(ids);

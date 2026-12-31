@@ -3,7 +3,6 @@ import { automationResults } from "../src/features/automations/place";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { guideStage } from "../src/features/guide/guide-state";
 import { GUIDES } from "../src/features/guide/guides";
-import { nameMarks } from "../src/domain/automations";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { ApiError } from "../src/data/client";
@@ -13,9 +12,11 @@ import { formatLogTime } from "../src/domain/time";
 import { useDialogStore } from "../src/state/dialog-store";
 import { useViewStore } from "../src/state/view-store";
 import { TaskActionSlot } from "../src/features/coordinator/task-action-slot";
+import { AutomationList } from "../src/features/automations/AutomationList";
 import { AutomationsFace } from "../src/features/automations/AutomationsFace";
 import { AutomationWindow } from "../src/features/automations/AutomationWindow";
 import { useFocusBeforeOn } from "../src/features/automations/open";
+import { SurfaceShown } from "../src/features/inbox/desk-tabs";
 import { HomeTaskList } from "../src/features/inbox/HomeTaskList";
 import { AutomationAttentionRows } from "../src/features/automations/AttentionRows";
 import { automationsMoved, automationsValues, readAutomations } from "../src/features/automations/place";
@@ -51,8 +52,6 @@ test("the table puts those asking for a look first, shows the run that failed, a
   expect(document.querySelector('[data-automation-row="A7"] [data-automation-last] [data-automation-attention="runs.state.failed"]')?.textContent)
     .toContain(formatLogTime("2026-11-27T00:33:00.000Z", "en"));
   expect(document.querySelector('[data-automation-row="A9"] [data-automation-mark="draft"]')).not.toBeNull();
-  // A standard one never turned on is off, not a draft of the person's.
-  expect([nameMarks(draft), nameMarks({ ...draft, builtin: "weekly-skill" })]).toEqual([["draft"], ["off"]]);
   // Its switch and group heading already say a row is off.
   expect(document.querySelector('[data-automation-row="A10"] [data-automation-mark]')).toBeNull();
   const attention = document.querySelector('[data-automation-group="attention"] button[aria-expanded]')!;
@@ -167,7 +166,7 @@ test("the code tab can show a saved version and compare it with the running vers
   vi.spyOn(api, "request").mockImplementation(async (path: string) => {
     const route = new URL(path, "http://localhost");
     if (route.pathname.endsWith("automation/versions")) return { versions: [latest, live, old].map(({ digest, savedAt, savedBy, facts }, index) =>
-      ({ digest, savedAt, savedBy, number: 3 - index, timeoutMinutes: facts.limits.timeoutMinutes, change: null })) };
+      ({ digest, savedAt, savedBy, number: 3 - index, timeoutMinutes: facts.limits.timeoutMinutes })) };
     if (route.pathname.endsWith("automation/pull")) return { files: [{ path: "main.ts", source: sources.get(route.searchParams.get("version")!) }] };
     return new Promise(() => {});
   });
@@ -193,7 +192,7 @@ test("switching to a saved version makes it the latest and turns it on, unless a
   const server = (latest: typeof live, on: typeof live, hash: string) => {
     const { schedule: _schedule, next: _next, ...rest } = running as typeof running & { schedule?: unknown; next?: unknown };
     const side = (item: typeof live) => ({ ...item, savedBy: { kind: "human" }, sourceRequest: null, outsideEffects: [], preview: null });
-    return { automation: { ...rest, builtin: null, hash, latest: side(latest), live: side(on), lastEnabled: { digest: on.digest, docs: on.docs },
+    return { automation: { ...rest, hash, latest: side(latest), live: side(on), lastEnabled: { digest: on.digest, docs: on.docs },
       hook: { exists: false }, pendingSignal: null, lastRun: null, nextAt: null, failureDetails: null } };
   };
   const data = screenData();
@@ -202,7 +201,7 @@ test("switching to a saved version makes it the latest and turns it on, unless a
   vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
     const { pathname } = new URL(path, "http://localhost");
     if (pathname.endsWith("automation/versions")) return { versions: [live, mine, unready].map(({ digest, savedAt }, index) =>
-      ({ digest, savedAt, savedBy: { kind: index ? "human" : "system" }, number: 3 - index, timeoutMinutes: 10, change: index ? null : "Counts twice as fast" })) };
+      ({ digest, savedAt, savedBy: { kind: index ? "human" : "system" }, number: 3 - index, timeoutMinutes: 10 })) };
     if (pathname.endsWith("automation/pull")) return { files: [{ path: "main.ts", source: "run()\n" }] };
     const act = pathname.split("/").at(-1)!;
     if (act !== "restore" && act !== "enable") return new Promise(() => {});
@@ -213,7 +212,7 @@ test("switching to a saved version makes it the latest and turns it on, unless a
   opened(running.id);
   windowOn(data, running.id);
   fireEvent.click(document.querySelector('[data-automation-pane="code"]')!);
-  await waitFor(() => expect(text("[data-version-change]")).toContain("Counts twice as fast"));
+  await waitFor(() => expect(document.querySelector<HTMLSelectElement>("[data-automation-versions]")?.options).toHaveLength(3));
   expect(document.querySelector("[data-automation-switch]")).toBeNull();
   const switchTo = async (digest: string) => {
     fireEvent.change(document.querySelector("[data-automation-versions]")!, { target: { value: digest } });
@@ -420,7 +419,7 @@ test("a draft that sends to a destination not entered yet says so and is turned 
 });
 
 test("a scheduled automation previews a run now without asking for an event", async () => {
-  const clocked = automation({ id: "A4", latest: version({ facts: { ...version().facts, when: { on: [{ event: "schedule", where: { cron: "0 9 * * *" } }], filter: null } },
+  const clocked = automation({ id: "A4", latest: version({ facts: { ...version().facts, when: { on: [{ event: "schedule", before: false, where: { cron: "0 9 * * *" } }], filter: null } },
     docs: { run: { summary: "Sums up", body: "", params: [], returns: null, throws: [] }, condition: { summary: "Only on weekdays", body: "", params: [], returns: null, throws: [] } } }) });
   const data = screenData(tree());
   seedAutomations(data, listOf([clocked]), { A4: [] });
@@ -462,9 +461,9 @@ test("direct outside effects are listed in the before-on band", () => {
 
 test("list stages intersect with search and read the running version", () => {
   const schedule = version({ facts: { ...version().facts,
-    when: { on: [{ event: "schedule", where: { cron: "0 9 * * *" } }], filter: null } } });
+    when: { on: [{ event: "schedule", before: false, where: { cron: "0 9 * * *" } }], filter: null } } });
   const state = version({ facts: { ...version().facts,
-    when: { on: [{ event: "task", where: { action: ["doing", "done"], userRequestedOnly: true } }], filter: "Checks page changes" } } });
+    when: { on: [{ event: "task", before: false, where: { action: ["doing", "done"], userRequestedOnly: true } }], filter: "Checks page changes" } } });
   const signal = version();
   const data = screenData();
   seedAutomations(data, listOf([
@@ -569,11 +568,10 @@ test("overview places judge AI under condition, worker AI under run, and lists a
   const base = version();
   const item = automation({
     id: "A1",
-    builtin: "instruction-lessons",
     latest: version({
       facts: {
         ...base.facts,
-        limits: { ...base.facts.limits, perDay: 40, aiCallsPerDay: 25, tasksPerRun: 1, timeoutMinutes: 10, waitForPrevious: false },
+        limits: { ...base.facts.limits, perDay: 40, aiCallsPerDay: 25, tasksPerRun: 1, timeoutMinutes: 10, valueWithinSeconds: null, waitForPrevious: false },
         ai: [
           { name: "judge", agent: "claude", model: "haiku", effort: "low", purpose: null, use: "agent", stage: "condition", costHint: null },
           { name: "worker", agent: "claude", model: "opus", effort: "low", purpose: null, use: "task", stage: "run", costHint: null },
@@ -590,7 +588,6 @@ test("overview places judge AI under condition, worker AI under run, and lists a
   opened("A1");
   windowOn(data, "A1");
 
-  expect(text("[data-automation-about]")).toContain("identifies recurring rules in instructions");
   expect(text('[data-automation-stage="run"]')).toContain("Skips the ones already saved.");
   expect(text('[data-automation-stage="condition"]')).toContain("haiku(low)");
   expect(text('[data-automation-stage="condition"]')).not.toContain("opus(low)");
@@ -707,7 +704,7 @@ test("changing the approval row clears a checked always-skip box after confirmin
     preview: null,
   });
   const afterApproval = {
-    id: waiting.id, project: waiting.project, name: waiting.name, builtin: null,
+    id: waiting.id, project: waiting.project, name: waiting.name,
     editApproval: {
       setting: "manual" as const,
       effective: "manual" as const,
@@ -767,7 +764,7 @@ test("awaiting band checkbox sends the same reason to approval save and enable, 
     preview: null,
   });
   const afterApproval = {
-    id: waiting.id, project: waiting.project, name: waiting.name, builtin: null,
+    id: waiting.id, project: waiting.project, name: waiting.name,
     editApproval: {
       setting: "auto" as const,
       effective: "auto" as const,
@@ -835,7 +832,7 @@ test("checking always-skip and switching completes enable with the fresh hash an
     preview: null,
   });
   const afterApproval = {
-    id: waiting.id, project: waiting.project, name: waiting.name, builtin: null,
+    id: waiting.id, project: waiting.project, name: waiting.name,
     editApproval: {
       setting: "auto" as const,
       effective: "auto" as const,
@@ -935,9 +932,8 @@ test("BeforeOnBand shows coordinator access when uses.coordinator is declared", 
 
 test("every list row has the switch: it toggles without opening detail, or leads to what turning on needs first", async () => {
   const paused = automation({ id: "A4", name: "Paused job", enabled: false, everEnabled: true, live: null });
-  const unavailable = automation({ id: "A5", name: "Builtin off", enabled: false, everEnabled: false, live: null, builtin: "extract-rules", disabledReason: "ai_unavailable" });
   const data = screenData();
-  seedAutomations(data, listOf([fine, paused, draft, unavailable]));
+  seedAutomations(data, listOf([fine, paused, draft]));
   const sent: { path: string; body?: unknown }[] = [];
   vi.spyOn(api, "request").mockImplementation(async (path: string, _schema: unknown, _signal: unknown, body?: unknown) => {
     sent.push({ path, body });
@@ -947,11 +943,9 @@ test("every list row has the switch: it toggles without opening detail, or leads
   render(<TestWorkspace data={data}><AutomationsFace place={{ tab: "list" }} /></TestWorkspace>);
 
   expect(document.querySelectorAll("[data-automation-row]")).toHaveLength(document.querySelectorAll("[data-automation-row-toggle]").length);
-  for (const id of ["A9", "A5"]) {
-    fireEvent.click(document.querySelector(`[data-automation-row-toggle="${id}"]`)!);
-    await waitFor(() => expect(useViewStore.getState().automation).toEqual({ id, pane: "about" }));
-    act(() => useViewStore.setState({ automation: null }));
-  }
+  fireEvent.click(document.querySelector('[data-automation-row-toggle="A9"]')!);
+  await waitFor(() => expect(useViewStore.getState().automation).toEqual({ id: "A9", pane: "about" }));
+  act(() => useViewStore.setState({ automation: null }));
   expect(document.querySelector("[data-automation-toggle-confirm]")).toBeNull();
   expect(sent.some(call => call.path.includes("automation/enable"))).toBe(false);
 
@@ -1073,7 +1067,7 @@ test("the results of every automation are named by theirs, under one heading a d
 
 test("what calls from outside start is counted in calls, on its row and in its window alike", () => {
   const data = screenData();
-  const called = version({ facts: { ...version().facts, when: { on: [{ event: "signal", where: {} }], filter: null } } });
+  const called = version({ facts: { ...version().facts, when: { on: [{ event: "signal", before: false, where: {} }], filter: null } } });
   const hook = automation({ id: "A4", latest: called, live: called, stats: { calls: 1428, durationMs: 55_000, tokens: 0 } });
   seedAutomations(data, listOf([hook]));
   seedOne(data, hook);
@@ -1120,6 +1114,48 @@ test("a paused automation says when its new version came and what it changes; ea
   await waitFor(() => expect(document.querySelector<HTMLElement>('[data-automation-band="before-on"]')?.dataset.asked).toBe(""));
 });
 
+test("a view with no automation of its kind offers requests that make one it shows", () => {
+  const offered = (place: Parameters<typeof AutomationsFace>[0]["place"], automations: ReturnType<typeof automation>[]) => {
+    cleanup();
+    const data = screenData();
+    seedAutomations(data, listOf(automations));
+    render(<TestWorkspace data={data}><AutomationsFace place={place} /></TestWorkspace>);
+    return document.querySelector("[data-automation-examples]")?.getAttribute("data-automation-examples") ?? null;
+  };
+  const { facts, ...rest } = version();
+  const timed = automation({ latest: { ...rest, facts: { ...facts, when: { on: [{ event: "schedule", before: false, where: { cron: "0 9 * * *" } }], filter: null } } } });
+  expect(offered({ tab: "list" }, [])).toBe("any");
+  expect(offered({ tab: "lifecycle" }, [])).toBe("any");
+  expect(offered({ tab: "lifecycle" }, [timed])).toBe("event");
+  expect(offered({ tab: "lifecycle", trigger: "task" }, [timed])).toBe("event");
+  expect(offered({ tab: "list" }, [timed])).toBeNull();
+  // One that is there but off, or narrowed out, is not asked for again.
+  expect(offered({ tab: "lifecycle" }, [{ ...fine, enabled: false }])).toBeNull();
+  expect(offered({ tab: "lifecycle", trigger: "task" }, [fine])).toBeNull();
+  cleanup();
+  render(<TestWorkspace data={screenData()}><AutomationList groups={[]} failed={null} retry={() => {}} /></TestWorkspace>);
+  expect(document.querySelector("[data-automation-examples]")?.getAttribute("data-automation-examples")).toBe("any");
+});
+
+test("the task list's column leaves the requests to a view beside it that shows them", () => {
+  const data = screenData();
+  seedAutomations(data, listOf([]));
+  const column = <AutomationList groups={[]} failed={null} retry={() => {}} />;
+  const shown = () => [...document.querySelectorAll("[data-automation-examples]")].map(each => !!each.closest("[data-inbox-section]"));
+  const { rerender } = render(<TestWorkspace data={data}>{column}</TestWorkspace>);
+  expect(shown()).toEqual([true]);
+  const beside = (surface: boolean) => <TestWorkspace data={data}>{column}<SurfaceShown value={surface}><AutomationsFace place={{ tab: "list" }} /></SurfaceShown></TestWorkspace>;
+  rerender(beside(true));
+  expect(shown()).toEqual([false]);
+  // Behind another tab it stays mounted, unseen.
+  rerender(beside(false));
+  expect(shown()).toEqual([true, false]);
+  rerender(beside(true));
+  expect(shown()).toEqual([false]);
+  rerender(<TestWorkspace data={data}>{column}</TestWorkspace>);
+  expect(shown()).toEqual([true]);
+});
+
 test("top-bar help menu starts the walkthrough (switching from history to list) and links to overview and tutorial docs", () => {
   const data = screenData();
   seedAutomations(data, listOf([fine]));
@@ -1162,18 +1198,6 @@ test("deleting an automation can be confirmed with a blank reason", async () => 
   }));
 });
 
-test("the delete button of a built-in automation says why it cannot be deleted instead of asking", () => {
-  const data = screenData();
-  seedAutomations(data, listOf([automation({ id: "A31", name: "Comes along", builtin: "weekly-skill" })]));
-  opened("A31");
-  windowOn(data, "A31");
-  const button = document.querySelector<HTMLElement>("[data-automation-delete]")!;
-  expect(button.getAttribute("aria-disabled")).toBe("true");
-  fireEvent.click(button);
-  expect(document.querySelector("[data-automation-delete-confirm]")).toBeNull();
-  expect(document.querySelector('[data-slot="popover-content"]')?.textContent).toBe(button.getAttribute("aria-description"));
-});
-
 test("the task list's column says when an automation moves next, turns while what it made is at work, and reads its results once opened", async () => {
   const byDigest = { automationId: "A3", revision: 1, runNumber: 1 };
   const data = screenData(tree({ tasks: [dto({ id: "T1", state: "doing",
@@ -1189,7 +1213,7 @@ test("the task list's column says when an automation moves next, turns while wha
   const marks = (id: string) => document.querySelector(`[data-row="${id}"] [data-automation-recent]`)?.getAttribute("aria-label");
   expect(marks("A2")).toMatch(/Failed, Done$/);
   expect(marks("A3")).toMatch(/Done, In progress$/);
-  expect(document.querySelector('[data-row="A4"]')?.textContent).toContain("37 calls waiting");
+  expect(document.querySelector('[data-row="A4"]')?.textContent).toContain("Calls waiting: 37");
   expect([...document.querySelectorAll('[data-unread="true"]')].map(title => title.textContent)).toEqual(["Morning"]);
   fireEvent.click(document.querySelector('[data-row="A2"] button')!);
   expect(useViewStore.getState().automation).toEqual({ id: "A2", pane: "log" });
@@ -1208,13 +1232,13 @@ test("an automation's changes open what they are about, never the automation alr
   const data = screenData();
   seedAutomations(data, listOf([fine, draft]));
   const entry = (seq: number, id: string) => ({ seq, at: Date.parse("2026-11-27T00:00:00.000Z"), target: { kind: "automation", id }, project: "P1",
-    title: id, action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, files: null, fileNames: [], unread: null, check: null, reason: null });
+    title: id, action: "updated", actor: "user", task: null, taskTitle: null, madeBy: null, writers: [], minor: false, workCopy: null, git: null, files: null, fileNames: [], changes: null, unread: null, check: null, reason: null });
   const lists: string[] = [];
   vi.spyOn(api, "request").mockImplementation(async path => {
     if (path.startsWith("change-history/summary")) return { lines: 2, git: 0, latest: [] };
     if (path.startsWith("change-history?")) { lists.push(path); return { entries: [entry(2, draft.id), entry(1, fine.id)], nextBefore: null, through: null }; }
     const seq = Number(path.split("/")[1]);
-    return { entry: entry(seq, seq === 2 ? draft.id : fine.id), changes: [], exists: true };
+    return { entry: entry(seq, seq === 2 ? draft.id : fine.id), changes: [], exists: true, relatedEntries: seq === 1 ? [entry(9, draft.id)] : [] };
   });
   const shown = (on: typeof data) => <TestWorkspace data={on}><TabbedWindow id={fine.id} /></TestWorkspace>;
   const view = render(shown(data));
@@ -1223,7 +1247,9 @@ test("an automation's changes open what they are about, never the automation alr
   fireEvent.click(document.querySelector('[data-change-line="1"]')!);
   await waitFor(() => expect(document.querySelector('[data-change-detail="1"]')).not.toBeNull());
   expect(document.querySelector('[data-change-open-target="1"]')).toBeNull();
-  fireEvent.click(document.querySelector("[data-detail-back]")!);
+  // A change saved with it that is not one of this automation's opens in a tab beside it.
+  fireEvent.click(document.querySelector('[data-change-related-entry="9"]')!);
+  expect(useViewStore.getState().beside).toBe("change-list?chSeq=9");
   fireEvent.click(document.querySelector('[data-change-line="2"]')!);
   await waitFor(() => expect(document.querySelector('[data-change-open-target="2"]')).not.toBeNull());
   fireEvent.click(document.querySelector('[data-change-open-target="2"]')!);
@@ -1255,7 +1281,7 @@ test("when it runs is said from the events, actions and actors the configuration
     .toBe("When an AI asks a question, or when a task becomes Awaiting review (only tasks you requested)");
   // A skill's name keeps its letters also where it leads the words.
   await i18n.loadLanguages("ja");
-  expect(whenText(i18n.getFixedT("ja", "automations"), { on: [{ event: "task", where: { action: "done", skills: ["Hallmark"] } }], filter: null }, "UTC"))
+  expect(whenText(i18n.getFixedT("ja", "automations"), { on: [{ event: "task", before: false, where: { action: "done", skills: ["Hallmark"] } }], filter: null }, "UTC"))
     .toBe("タスクが完了になったとき（Hallmark を使用したタスク）");
 });
 

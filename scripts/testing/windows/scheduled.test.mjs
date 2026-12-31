@@ -119,7 +119,7 @@ test('the scheduled service stays windowless throughout recovery and shutdown', 
       const exited = once(child, 'exit');
       try {
         const pid = await until(() => existsSync(path + '.console') && Number(readFileSync(path + '.console', 'utf8')));
-        assert(group?.started && run.groupProcesses(group).includes(pid));
+        assert(group?.started && (await run.groupProcesses(group)).includes(pid));
         await delay(900);
       } finally {
         if (group) run.forceStop(group);
@@ -156,7 +156,7 @@ test('the scheduled service stays windowless throughout recovery and shutdown', 
         child.send({ type: 'launch', launch: { entry, cwd, preview: false, timeoutMinutes: 1,
           event: { kind: 'schedule', ref: at, at, scheduledAt: at, manual: true } } });
         const pid = await until(() => existsSync(marker) && Number(readFileSync(marker, 'utf8')));
-        assert(group?.started && run.groupProcesses(group).includes(pid));
+        assert(group?.started && (await run.groupProcesses(group)).includes(pid));
         await delay(800);
         assert.equal(run.requestStop(group), 'requested');
         assert.deepEqual(await exited, [0, null]);

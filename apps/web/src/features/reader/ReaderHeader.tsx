@@ -12,6 +12,7 @@ import type { Task } from "@/data/types";
 import { pathTo, type TaskIndex } from "@/domain/tasks";
 import { listNeighbours, useListNavigation, type ListNavigation } from "@/features/tree/list-navigation";
 import { closeReaderStep } from "@/state/history-step";
+import { tipKey } from "@/features/inbox/ui/tooltip";
 import type { ReaderMode } from "./Reader";
 import { navigate, readerNow } from "@/lib/history";
 import { useSheetControl } from "./TaskSheet";
@@ -156,8 +157,8 @@ function listedAncestors(task: Task, index: TaskIndex): Pick<Task, "id" | "title
   return top.kind === "task" && top.parent && !index.byId.has(top.parent) ? [{ id: top.parent, title: "" }, ...listed] : listed;
 }
 
-/* The head's row in a desk pane: its end reaches only as far as the focus ring of the last button needs. */
-export const READER_HEAD_PANE = "in-data-inbox-center-pane:-me-2 in-data-inbox-center-pane:pe-[calc(2*var(--focus-ring-width))]";
+/* The head's row in a desk pane: its last button ends on the pane's ground line, under the tab bar's, with room for its focus ring. */
+export const READER_HEAD_PANE = "in-data-inbox-center-pane:-me-[calc(var(--hang)+2*var(--focus-ring-width))] in-data-inbox-center-pane:pe-[calc(2*var(--focus-ring-width))]";
 
 export const readerHeadBox = (mode: ReaderMode) => `reader-header flex-none border-b px-pane ${{
   sheet: "", embedded: "pt-head-room pb-1.5" }[mode]}`;
@@ -168,7 +169,7 @@ export const FrameButtons = memo(function FrameButtons() {
   return <span data-reader-frame-buttons className={`flex flex-none items-center ${HEAD_MARK_GAP} ${HEAD_ROW}`}>
     {sheet && <FrameButton data-reader-grow icon={sheet.whole ? "minimize" : "maximize"}
       label={t(sheet.whole ? "sheet.toShare" : "sheet.toWhole")} onPress={sheet.toggleWhole} />}
-    <FrameButton data-reader-frame-close icon="close" label={t("readerHeader.close")} title={t("readerHeader.closeShort")} onPress={closeReaderStep} />
+    <FrameButton data-reader-frame-close icon="close" label={t("readerHeader.close")} title={t("readerHeader.closeShort")} {...tipKey("Esc")} onPress={closeReaderStep} />
   </span>;
 });
 
@@ -191,7 +192,7 @@ function PathStep({ task, onFollow }: { task: Pick<Task, "id" | "title">; onFoll
     {...trigger}>{task.id}</Button>{card}</>;
 }
 
-/** The current list's ordinary row-opening action, in its displayed order. */
+/** Goes on to the row before or after in the current list, in its displayed order. */
 export function ListPager({ id, labels, navigation }: { id: string; labels?: { previous: string; next: string }; navigation?: ListNavigation }) {
   const { t } = useTranslation("reader");
   const current = useListNavigation();

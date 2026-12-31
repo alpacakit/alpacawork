@@ -22,6 +22,7 @@ import { watchCut } from "@/lib/words-cut";
 import { HandedLine, useHandOver } from "@/components/ui/hand-over";
 import type { WorkNote, WorkRow } from "@/domain/work-rows";
 import type { MarkdownTask } from "../MarkdownBody";
+import { RecordPassMarks } from "@/features/automations/PassMarks";
 import { AgentNames, historyRecordHeading } from "../feed-context";
 import { forgetInnerScroll, noteExplicitScroll, readInnerScroll, rememberInnerScroll, type ReadingSurface } from "../reading-position";
 import { followReference } from "@/state/reader-position";
@@ -137,7 +138,7 @@ function JobRow({ row, sender, receiver, home, reading, open, onOpenChange, emph
   return <DetailRow rowKey={row.key} at={row.at} kind={kind} sender={sender} receiver={receiver}
     firstRequest={firstRequest} initialAgent={request?.initialAgent} recipient={receiver ? name(receiver) : undefined}
     text={text} afterRecipient={handoff} leading={result ? <ResultTag kind={result.kind} judge={judgeName} /> : workingSince ? <WorkingTag since={workingSince} /> : undefined}
-    outcome={tail} tone={failed ? "var(--error)" : undefined} verdict={verdict?.code} emphasized={emphasized} summary={summary}
+    outcome={tail} action={<RecordPassMarks record={request?.id ?? report?.run} reply={!request} className="mt-1.5" />} tone={failed ? "var(--error)" : undefined} verdict={verdict?.code} emphasized={emphasized} summary={summary}
     addressed={{ job: request?.id ?? (row.job.requests.some(each => each.id === row.job.id) ? undefined : row.job.id), piece: row.job.id, run: report?.run, open: request ? "request" : "report" }}
     more={!!assignee || !!verdict || !!more} replacesPreview={!!text && (!!assignee || !!verdict || more)}
     readingAnchor={readingAnchor} readingSurface={reading.surface} open={open} onOpenChange={onOpenChange} expanded={(close, settle, anchor) =>
@@ -367,7 +368,7 @@ function RecordRow({ rowKey, row, at, sender, receiver, named, reading, readingA
   const renderText = (text: string) => <ReportBody text={text} sourceTaskId={report.taskId} parentTask={reading.task} onFollow={reading.onFollow} variant="note" />;
   return <DetailRow rowKey={rowKey} at={at} kind={kind} sender={sender} senderName={senderName} from={from} receiver={receiver} receiverName={receiverName} emphasized={emphasized}
     recipient={recipient} text={text} outcome={tail || used ? <>{tail && <span className="block truncate">{tail}</span>}{used && <Usage job={used} />}</> : undefined}
-    named={named} more={more || !!extra} replacesPreview={!!body?.trimStart().startsWith(text.slice(0, 40))} readingAnchor={readingAnchor} readingSurface={reading.surface}
+    action={<RecordPassMarks record={report.id} className="mt-1.5" />} named={named} more={more || !!extra} replacesPreview={!!body?.trimStart().startsWith(text.slice(0, 40))} readingAnchor={readingAnchor} readingSurface={reading.surface}
     open={open} onOpenChange={onOpenChange}
     verdict={verdict?.code} addressed={{ record: row.key }}
     expanded={more || extra ? (_close, _settle, anchor) => <DetailBody readingAnchor={anchor} readingSurface={reading.surface}>{renderText(more ? body! : original)}

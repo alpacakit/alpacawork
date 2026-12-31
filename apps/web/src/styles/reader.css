@@ -1,13 +1,13 @@
 @layer components {
   /* The phone's reading header follows the list bar: its room stays in the scroller, so only the layer moves. */
   .reader-heading {
-    @variant narrow { transition: transform var(--motion-base) var(--ease-out); }
-  }
-  .reader-reading[data-reading-header="hidden"] .reader-heading {
     @variant narrow {
-      transform: translateY(-100%);
-      transition-timing-function: var(--ease-in-out);
+      transform: translateY(calc(-100% * var(--chrome-away)));
+      @apply chrome-bound;
     }
+  }
+  .reader-reading[data-reading-header="hidden"] :is(.reader-heading, .day-head, .lane-head) {
+    @variant narrow { @apply chrome-gone; }
   }
   /* With the keyboard up, the row over the input can reach a low sheet's header. The header ends where that row begins, so
    * its controls neither show between the row's nor take a press meant for them. A task's header holds the sheet's grip;
@@ -103,6 +103,10 @@
    * back into sight must stand at the height it had. */
   @supports (overflow-clip-margin: 1rem) {
     [data-coordinator-thread] > li[data-coordinator-message] { contain-intrinsic-size: auto 6rem; overflow-clip-margin: --spacing(1); }
+    /* Under the last there is nothing to run over: a reply coming up as the room of its work's line closes reaches past
+     * the row by that line (lib/motion.ts closeRoomOver), and its foot is not cut on the way.
+     * A plain length: Chromium reads one with a variable in it (--spacing) as 0 here. */
+    [data-coordinator-thread] > li[data-coordinator-message]:last-child { overflow-clip-margin: 2.5rem; }
     [data-coordinator-thread] > li[data-coordinator-message][data-sized] { content-visibility: auto; }
     [data-coordinator-thread] > li[data-coordinator-message][data-near] { content-visibility: visible; contain: layout style paint; }
   }
@@ -148,10 +152,11 @@
   }
   .day-head {
     position: sticky;
-    top: var(--history-sticky-edge);
+    top: calc(var(--history-sticky-edge) - var(--chrome-away) * var(--head-room));
     z-index: 2;
     height: var(--day-head);
     pointer-events: none;
+    @apply chrome-bound;
   }
   /* The neutral rail joins the colored rows across the gap and stays visible over the divider's ground when stuck. */
   .day-rail {
@@ -215,16 +220,15 @@
   :is([data-automation-run-days], [data-change-days]) .day-words::before { content: none; }
   /* The names over a turn's lines stay while its rows pass under them: below the day's divider where there is one, and on
    * a phone with the reading header, as the divider does. */
-  .lane-head { position: sticky; top: calc(var(--history-sticky-edge) + var(--day-over) - 1px); z-index: 1; }
-  /* On a phone, switch sticky headings' top directly on the heading elements when the reading header hides —
-   * never via an inherited custom property on [data-report-feed] or :has(), and with no top transition.
-   * Continuity across the header toggle uses a one-shot composited transform FLIP (sticky-heads.ts). */
-  .reader-reading[data-reading-header="hidden"] .day-head {
-    @variant narrow { top: calc(var(--history-sticky-edge) - var(--reader-header-h, 0px)); }
+  .lane-head {
+    position: sticky;
+    top: calc(var(--history-sticky-edge) + var(--day-over) - 1px - var(--chrome-away) * var(--head-room));
+    z-index: 1;
+    @apply chrome-bound;
   }
-  .reader-reading[data-reading-header="hidden"] .lane-head {
-    @variant narrow { top: calc(var(--history-sticky-edge) - var(--reader-header-h, 0px) + var(--day-over) - 1px); }
-  }
+  /* The room of what lies over them, which they take back as it leaves: a panel's header and bars, or the reader's header. */
+  .day-head, .lane-head { --head-room: var(--phone-panel-top, var(--reader-header-h, 0px)); }
+  [data-panel-chrome-away="hidden"] :is(.day-head, .lane-head) { @apply chrome-gone; }
   /* History shares one set of lane centers between the heading and the timeline. */
   .turn-lines {
     --turn-words: calc(var(--turn-track) + --spacing(1.5));
@@ -232,7 +236,6 @@
   }
   /* The graph's inks, also for the legend that draws its shapes in a box over the page (FlowLegend). */
   .turn-lines, .flow-legend {
-    --flow-working: var(--working);
     --flow-adopted: var(--done);
     --flow-sentback: var(--sent-back);
     --flow-dropped: var(--soft);
@@ -326,9 +329,9 @@
     gap: --spacing(1);
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
-    color: color-mix(in oklab, var(--working) 75%, var(--ink));
+    color: color-mix(in oklab, var(--flow-working) 75%, var(--ink));
   }
-  .flow-working-bar { height: 10px; width: 3px; border-radius: var(--radius-mark); background: var(--working); }
+  .flow-working-bar { height: 10px; width: 3px; border-radius: var(--radius-mark); background: var(--flow-working); }
   .flow-gap, .flow-now {
     display: flex;
     align-items: center;
@@ -351,7 +354,7 @@
   .turn-detail-panel {
     @variant narrow {
       margin-inline: calc(-1 * var(--turn-track)) 0;
-      --note-image-max: 100%;
+      --note-image-h: 16rem;
     }
   }
   .flow-detail-fields {

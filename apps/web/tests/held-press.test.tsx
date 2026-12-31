@@ -144,3 +144,29 @@ test("a short column lends the room to hold what was pressed, and one whose read
   expect(row.getBoundingClientRect().top).toBe(300);
   keeper.release();
 });
+
+test("a button in the head of a phone's panel lets the shorter content it asked for start at its top, under the header that came back", () => {
+  let resize = () => {};
+  vi.stubGlobal("ResizeObserver", class { constructor(run: () => void) { resize = run; } observe() {} disconnect() {} });
+  function Panel() {
+    const [box, setBox] = useState<HTMLElement | null>(null);
+    useHeldPress(box);
+    return <div data-panel-chrome-away="hidden"><div data-phone-panel=""><div ref={setBox} data-box="">
+      <div><div data-panel-sticky=""><button type="button">Month</button></div></div>
+    </div></div></div>;
+  }
+  render(<Panel />);
+  const box = document.querySelector<HTMLElement>("[data-box]")!, button = box.querySelector("button")!;
+  // The head's own place is under the header's 116px; read on with the header away, it is stuck to the top.
+  button.getBoundingClientRect = () => new DOMRect(0, Math.max(0, 116 - box.scrollTop) + 12, 20, 20);
+  let scrolled = 400, room = 600;
+  const lent = () => Number.parseFloat((box.lastElementChild as HTMLElement).style.marginBottom) || 0;
+  Object.defineProperty(box, "clientHeight", { value: 700 });
+  Object.defineProperty(box, "scrollHeight", { get: () => 700 + room + lent() });
+  Object.defineProperty(box, "scrollTop", { get: () => scrolled, set: (to: number) => { scrolled = Math.max(0, Math.min(to, room + lent())); } });
+
+  button.click();
+  [scrolled, room] = [0, 0];
+  resize();
+  expect([box.scrollTop, lent()]).toEqual([0, 0]);
+});

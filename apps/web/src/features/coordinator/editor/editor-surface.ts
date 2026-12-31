@@ -36,10 +36,10 @@ export const TRANSPARENT_SLOT_SRC = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAA
  * keyboard detection: a coarse iPad with an external keyboard keeps Enter for line breaks; its explicit Cmd/Ctrl+Enter
  * shortcut still sends.
  */
-export const enterBreaksLine = (at: globalThis.Document): boolean => (at.defaultView ? hasCoarsePointer(at.defaultView) : false);
+export const enterBreaksLine = (): boolean => hasCoarsePointer();
 
-export const inputHintTitleKey = (at: globalThis.Document): 'ui:input.touchEnterHint' | 'ui:input.enterHint' =>
-  enterBreaksLine(at) ? 'ui:input.touchEnterHint' : 'ui:input.enterHint';
+export const inputHintTitleKey = (): 'ui:input.touchEnterHint' | 'ui:input.enterHint' =>
+  enterBreaksLine() ? 'ui:input.touchEnterHint' : 'ui:input.enterHint';
 
 export type EnterAction = 'none' | 'choose' | 'send';
 
@@ -47,13 +47,12 @@ export type EnterAction = 'none' | 'choose' | 'send';
 export function resolveEnterAction(
   event: Pick<KeyboardEvent, 'key' | 'shiftKey' | 'metaKey' | 'ctrlKey'>,
   composingNow: boolean,
-  at: globalThis.Document,
   choosingFromMenu = false,
 ): EnterAction {
   if (event.key !== 'Enter' || composingNow || event.shiftKey) return 'none';
   const shortcut = event.metaKey || event.ctrlKey;
   if (!shortcut && choosingFromMenu) return 'choose';
-  if (!shortcut && enterBreaksLine(at)) return 'none';
+  if (!shortcut && enterBreaksLine()) return 'none';
   return 'send';
 }
 

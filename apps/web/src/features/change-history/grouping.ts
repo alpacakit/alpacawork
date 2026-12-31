@@ -1,4 +1,4 @@
-import { CHANGING_MS, FILE_CHANGE_KINDS, gitLineKey, isCommitRef, type ChangeHistoryKind, type HistoryDetail, type HistoryEntry, type HistoryValue } from "@alpacawork/contract";
+import { FILE_CHANGE_KINDS, gitLineKey, isCommitRef, type ChangeHistoryKind, type HistoryDetail, type HistoryEntry, type HistoryValue } from "@alpacawork/contract";
 import { ApiError } from "@/data/client";
 import { localDayKey } from "./place";
 
@@ -35,13 +35,20 @@ const GIT_FORMS = ["uncommitted", "pull", "commit"] as const;
 export const gitForm = (entry: Pick<HistoryEntry, "target" | "action">): typeof GIT_FORMS[number] =>
   entry.action === "uncommitted" ? "uncommitted" : isCommitRef(entry.target.id) ? "commit" : "pull";
 
+/** What a reference is called apart from its title: a pull request by its number, a commit by its short SHA. */
+export function gitRefId({ target, title }: Pick<HistoryEntry, "target" | "title">): string {
+  if (isCommitRef(target.id)) return target.id.slice(0, 7);
+  const number = /\/pull\/(\d+)$/.exec(target.id)?.[1];
+  return number ? `PR #${number}` : title;
+}
+
 /** Whether an entry follows files: its one row is rewritten as they change. */
 export const followsFiles = (entry: Pick<HistoryEntry, "target" | "action">) =>
   entry.action === "uncommitted" || (FILE_CHANGE_KINDS as readonly ChangeHistoryKind[]).includes(entry.target.kind);
 
-/** Whether a line's files changed so lately that they may still be changing. */
-export const isChanging = (line: Pick<HistoryLine, "entries">, now: number) =>
-  line.entries.some((entry) => followsFiles(entry) && now - entry.at < CHANGING_MS);
+/** Whether a thing is the one whose own changes are listed, which says no more what it is. */
+export const isShownThing = ({ kind, id }: HistoryEntry["target"], { shownTarget, shownAutomation }: { shownTarget?: string; shownAutomation?: string }) =>
+  id === shownTarget || kind === "automation" && id === shownAutomation;
 
 /** Whether the reader has yet to open something of the line. */
 export const isUnread = (line: Pick<HistoryLine, "entries">) => line.entries.some((entry) => entry.unread !== null);
@@ -69,7 +76,12 @@ export function historyLines(entries: readonly HistoryEntry[], byTarget = false)
     const newest = members[0]!;
     const line = { id, at: newest.at, entries: members, seqs: new Set(members.map((entry) => entry.seq)) };
     if (newest.target.kind !== "git") return { ...line, entry: newest, refs: [] };
-    const named = [...new Map([...members].reverse().map((entry) => [entry.target.id, entry])).values()]
+    // Not every record of a reference comes from a deliverable: the newest that does leads to it for them all.
+    const deliverables = new Map([...members].reverse().flatMap(({ target, git }) => git?.deliverable ? [[target.id, git.deliverable]] : []));
+    // Nor does every record say what was done: the newest that does stands for a reference, over one that only names it again.
+    const told = [...members].reverse().sort((a, b) => Number(b.action === "referenced") - Number(a.action === "referenced"));
+    const named = [...new Map(told.map((entry) => [entry.target.id, entry])).values()]
+      .map((entry) => ({ ...entry, git: entry.git && { ...entry.git, deliverable: deliverables.get(entry.target.id) ?? null } }))
       .sort((a, b) => GIT_FORMS.indexOf(gitForm(a)) - GIT_FORMS.indexOf(gitForm(b)) || b.at - a.at || b.seq - a.seq);
     return { ...line, entry: named[0]!, refs: named };
   });
@@ -77,7 +89,7 @@ export function historyLines(entries: readonly HistoryEntry[], byTarget = false)
 
 /**
  * Groups descending entries by local calendar day while preserving their server order. `inGroup`: as a group shows
- * them, one line for each thing that changed that day, those still changing first and the user's own apart.
+ * them, one line for each thing that changed that day, the user's own apart.
  */
 export function groupEntriesByDay(entries: readonly HistoryEntry[], nowMs = Date.now(), inGroup = false): ChangeHistoryDayGroup[] {
   const todayKey = localDayKey(nowMs);
@@ -96,9 +108,8 @@ export function groupEntriesByDay(entries: readonly HistoryEntry[], nowMs = Date
   for (const group of groups) {
     const lines = historyLines(group.entries, inGroup);
     if (!inGroup) { group.lines = lines; continue; }
-    const others = lines.filter((line) => !line.entries.every(isOwn));
+    group.lines = lines.filter((line) => !line.entries.every(isOwn));
     group.ownLines = lines.filter((line) => line.entries.every(isOwn));
-    group.lines = [...others.filter((line) => isChanging(line, nowMs)), ...others.filter((line) => !isChanging(line, nowMs))];
   }
   return groups;
 }

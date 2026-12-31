@@ -146,6 +146,11 @@ export function openListedTask(id: string) {
   useViewStore.getState().openTask(id, { reader: true, leaveFace: true });
 }
 
+/** Goes on to a task of the list from the one read, in the tab being read. */
+export function stepToListedTask(id: string) {
+  useViewStore.getState().openTask(id, { reader: true, leaveFace: true, step: true });
+}
+
 /** A selection change updates only the two affected rows. */
 export function useListedRow(listed: Listed) {
   const task = listedTask(listed);

@@ -3,8 +3,6 @@ import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { notify, shownOf, useToasts, type Toast, type ToastKind, type ToastTime } from "@/lib/notify";
-
-import { useSurfaceDocument } from "@/lib/surface";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { Button } from "./button";
 import { Icon, type IconName } from "./icon";
@@ -20,32 +18,31 @@ const MARK: Record<ToastKind, { icon: IconName; className: string }> = {
 };
 
 /**
- * Draws notify's toasts at the visible viewport's top centre in every window and on every screen (pinch-zoomed, the
+ * Draws notify's toasts at the visible viewport's top centre on every screen (pinch-zoomed, the
  * layout viewport's, magnified with the page). Shared CSS owns
  * the gap, safe area and width; only a keyboard panning the visual viewport at normal scale needs its geometry read here.
- * notify owns lifetime, count, window routing and what stays waiting while a dialog or image viewer is open.
- * Each card announces itself without taking focus. Pointer or focus holds the window's clocks; Escape closes the
+ * notify owns lifetime, count and what stays waiting while a dialog or image viewer is open.
+ * Each card announces itself without taking focus. Pointer or focus holds their clocks; Escape closes the
  * focused toast through the shared Escape layers and returns focus to its opener.
  */
-export function Toaster({ name }: { name?: string }) {
+export function Toaster() {
   const { t } = useTranslation();
-  const at = useSurfaceDocument();
-  useLayoutEffect(() => notify.attach(at, name), [at, name]);
-  const toasts = useToasts(useShallow(state => shownOf(state, at)));
+  useLayoutEffect(() => notify.attach(), []);
+  const toasts = useToasts(useShallow(shownOf));
   const host = useRef<HTMLElement>(null);
   const visible = toasts.length > 0;
   // Fixed CSS uses the layout viewport. Track the visible viewport's origin and width only on its own events (and once
   // after mount), never while a toast is being inserted into the page: reading viewport geometry then would lay out
   // the freshly committed toast and next card in the middle of the operation that showed the toast.
   useEffect(() => {
-    const win = at.defaultView, view = win?.visualViewport, element = host.current;
-    if (!win || !view || !element) return;
+    const view = window.visualViewport, element = host.current;
+    if (!view || !element) return;
     // Pinch-zoomed, the page is the browser's (lib/pinch-zoom.ts): the toasts stay in the layout viewport and are
     // magnified with the rest of the page, rather than squeezed into the few CSS pixels the zoomed view spans, where
     // their words broke a line every few characters. No page, header, column or overlay contributes geometry.
     let last: string | null | undefined;
     const place = () => {
-      const geometry = pinchZoomed(win) ? null : { top: view.offsetTop, left: view.offsetLeft, width: view.width };
+      const geometry = pinchZoomed(window) ? null : { top: view.offsetTop, left: view.offsetLeft, width: view.width };
       const key = geometry ? `${geometry.top}:${geometry.left}:${geometry.width}` : null;
       if (key === last) return;
       last = key;
@@ -57,7 +54,7 @@ export function Toaster({ name }: { name?: string }) {
     place();
     view.addEventListener("resize", place); view.addEventListener("scroll", place);
     return () => { view.removeEventListener("resize", place); view.removeEventListener("scroll", place); };
-  }, [at]);
+  }, []);
   // Held while the pointer is over a card or the focus is in the list: either keeps it, and only both gone lets it go. A
   // focused toast that goes (closed, replaced) fires no blur, so the focus is read again after every change; the list
   // gone, the pointer is off it too (a card gone under the pointer leaves it over the list, and its next move says so).
@@ -66,19 +63,19 @@ export function Toaster({ name }: { name?: string }) {
   useEffect(() => {
     if (!visible) return;
     // A replaced action can disappear under the pointer. Its React leave event then has no mounted target;
-    // the document still receives the new target, so read the window's actual pointer boundary here.
+    // the document still receives the new target, so read the page's actual pointer boundary here.
     const point = (event: PointerEvent) => {
       const target = event.type === "pointerout" ? event.relatedTarget : event.target;
       setPointed(!!target && list.current?.contains(target as Node) === true);
     };
-    at.addEventListener("pointerover", point, true); at.addEventListener("pointerout", point, true);
-    return () => { at.removeEventListener("pointerover", point, true); at.removeEventListener("pointerout", point, true); };
-  }, [at, visible]);
+    document.addEventListener("pointerover", point, true); document.addEventListener("pointerout", point, true);
+    return () => { document.removeEventListener("pointerover", point, true); document.removeEventListener("pointerout", point, true); };
+  }, [visible]);
   useLayoutEffect(() => {
     if (pointed && !list.current) setPointed(false);
-    if (focused && !list.current?.contains(at.activeElement)) setFocused(false);
-  }, [at, toasts, pointed, focused]);
-  useEffect(() => { notify.hold(at, pointed || focused); }, [at, pointed, focused]);
+    if (focused && !list.current?.contains(document.activeElement)) setFocused(false);
+  }, [toasts, pointed, focused]);
+  useEffect(() => { notify.hold(pointed || focused); }, [pointed, focused]);
   // A new toast comes first, at the top: an already shown list that is scrolled is brought back into view, unless the
   // person is on it. A freshly shown list is already at the top; writing its scroll position then would lay it out in
   // the middle of the update that showed the notice.
@@ -99,9 +96,8 @@ export function Toaster({ name }: { name?: string }) {
     const back = came.current;
     if (back?.isConnected) back.focus({ preventScroll: true });
   };
-  useEffect(() => () => notify.hold(at, false), [at]);
   useEscapeLayer(focused, ESCAPE_LAYER.toast, () => {
-    const id = (at.activeElement?.closest("[data-toast]") as HTMLElement | null)?.dataset.toastId;
+    const id = (document.activeElement?.closest("[data-toast]") as HTMLElement | null)?.dataset.toastId;
     const toast = toasts.find(each => each.id === id);
     if (toast) close(toast.id);
   });
@@ -145,7 +141,7 @@ function ToastCard({ toast, held, close }: { toast: Toast; held: boolean; close:
     className="pointer-events-auto relative flex min-h-11 w-max animate-drop items-center gap-2 rounded-(--toast-radius) bg-(--toast) py-1.5 pr-2 pl-3 text-sm text-ink shadow-float">
     <Icon data-toast-pin="mark" name={mark.icon} className={cn("flex-none", mark.className)} />
     <div ref={words} className="min-w-0 flex-1 py-1">
-      <p data-toast-text className="text-balance [word-break:auto-phrase] [overflow-wrap:anywhere]">{toast.text}</p>
+      <p data-toast-text className="[overflow-wrap:anywhere]">{toast.text}</p>
       {toast.detail && <p className="mt-0.5 text-xs text-muted [overflow-wrap:anywhere]">{toast.detail}</p>}
     </div>
     {toast.action && <Button variant="outline" data-toast-action data-toast-pin="action" className={cn(PRESS, "min-h-control-xs flex-none rounded-(--toast-control-radius) border-(--toast-line) bg-transparent font-medium active:border-(--press-line)")}
@@ -158,7 +154,7 @@ function ToastCard({ toast, held, close }: { toast: Toast; held: boolean; close:
 
 function useHeldInPlace(card: RefObject<HTMLDivElement | null>, holding: boolean) {
   // What its owner keeps changes under the pointer (the undo frame: its count, its button gone at its time). While
-  // the window is held it does not shrink, its mark, way back and × stay where they stood, and it grows only leftward
+  // it is held it does not shrink, its mark, way back and × stay where they stood, and it grows only leftward
   // (as far as the screen's edge), so its right edge, and the way back and × along it, do not move.
   const lock = useRef<{ right: number; tops: Map<string, number> } | null>(null);
   useLayoutEffect(() => {
@@ -194,7 +190,7 @@ function useHeldInPlace(card: RefObject<HTMLDivElement | null>, holding: boolean
 /**
  * The one line for the time a toast has left (lib/notify's ToastTime), with no count of seconds: along the card's foot,
  * it runs out as its time does and stands still where it is while that time stops. Its time is notify's clock for what
- * goes by itself (stopped while pointed at, focused, its window hidden), or its owner's for a way back open only until
+ * goes by itself (stopped while pointed at, focused, the page hidden), or its owner's for a way back open only until
  * then (an undo: never stopped). It is the toast's time, not a motion of its own, so it runs where motion is reduced
  * too.
  */

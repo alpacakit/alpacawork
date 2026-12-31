@@ -20,8 +20,7 @@ export async function checkJourney(url: string, root: string, language: string, 
     const get = async (path: string) => {
       const response = await page.request.get(new URL(path, url).href); assert.equal(response.ok(), true, await response.text()); return response.json();
     };
-    const send = () => page.getByRole('region', { name: en ? 'Coordinator' : 'コーディネーター', exact: true })
-      .getByRole('button', { name: en ? 'Send' : '送る', exact: true }).click();
+    const send = () => page.locator('[data-ask-send]:not(:disabled):visible').click();
 
     // The server sends a new workspace to its setup.
     await page.goto(url + '?agent=1');
@@ -42,7 +41,7 @@ export async function checkJourney(url: string, root: string, language: string, 
     await agents.locator('[data-setup-next]').click();
     // 3 Skills: the two recommended are ticked, the add-ons are not; the button names how many it installs.
     const skills = setup.locator('[data-setup-panel="skills"]');
-    await expect(skills.locator('[data-setup-install]')).toHaveText(en ? 'Install 2 skills' : '2 個のスキルをインストール');
+    await expect(skills.locator('[data-setup-install]')).toHaveText(en ? 'Install 2 skills' : '2個のスキルをインストール');
     assert.equal((await get('/api/telemetry/status')).state, 'on');
     await skills.locator('[data-setup-install]').click();
     // 4 Project: reached once every ticked skill is installed, with an empty policy.
@@ -74,7 +73,8 @@ export async function checkJourney(url: string, root: string, language: string, 
 
     // The guide's demo request goes into the input; sent, it becomes a Task with a question, then a result.
     await page.goto(`${url}?agent=1&project=${state.project}`);
-    await page.locator('[data-guide-action]').click();
+    // The guide offers it on a computer's width, the welcome's own button on a narrower one.
+    await page.locator(width < 640 ? '[data-welcome-try]' : '[data-guide-action]').click();
     await send();
     let id: string | undefined;
     for (let n = 0; n < 150; n++) {
@@ -89,21 +89,26 @@ export async function checkJourney(url: string, root: string, language: string, 
     await page.goto(`${url}?agent=1&project=${state.project}&task=${id}`);
     const question = page.locator('[data-question="1"]');
     await expect(question).toBeVisible();
-    await question.getByRole('button', { name: en ? /Clean sans-serif/ : /ゴシック体/ }).click();
+    await question.getByRole('button', { name: en ? /Table/ : /表/ }).click();
     await send();
     await expect.poll(async () => {
       const snapshot = await get(`/api/commands/task/get?task=${id}`);
       return { state: snapshot.task.state, question: snapshot.questions.some((question: { state: string }) => question.state === 'open') };
     }, { timeout: 30_000 }).toEqual({ state: 'waiting', question: false });
     // The result names the font that was picked, not the first one offered.
-    assert.match((await get(`/api/commands/task/get?task=${id}`)).task.values.conclusion, en ? /Clean sans-serif/ : /ゴシック体/);
+    assert.match((await get(`/api/commands/task/get?task=${id}`)).task.values.conclusion, en ? /Table/ : /表/);
     await expect(page.locator('[data-task-done]:visible').first()).toBeEnabled();
+    // A press while the answered page is still leaving is ignored; a person reads the result first.
+    await delay(1500);
     await page.locator('[data-task-done]:visible').first().click();
     await expect.poll(async () => (await get(`/api/commands/task/get?task=${id}`)).task.state, { timeout: 15_000 }).toBe('done');
 
     // Words that are not the demo get a reply and no Task: the stand-in never makes up work.
     const before = readdirSync(join(root, 'actor-files')).filter(name => /^T\d+\.json$/.test(name));
     const turns = (await get('/api/coordinator')).conversation.turns.length;
+    // On a narrow screen the input is folded to one line, which opens it.
+    const folded = page.locator('[data-coordinator-capsule]:visible');
+    if (await folded.count()) await folded.click();
     await page.locator('[data-one-input]').click();
     await page.keyboard.insertText(en ? 'Hello' : 'こんにちは');
     await send();

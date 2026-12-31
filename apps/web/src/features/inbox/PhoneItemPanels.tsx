@@ -3,20 +3,24 @@ import { useId, useLayoutEffect, useRef, useState, type ComponentProps, type Key
 import { useTranslation } from "react-i18next";
 import type { Task } from "@/data/types";
 import { Button } from "@/components/ui/button";
+import { HeadActions, HeadScope } from "@/components/ui/head-action";
 import { DockedViewerSheet } from "@/features/reader/viewer/Viewer";
 import { ViewerReadingScope } from "@/features/reader/viewer/reading";
 import { closePhonePanel } from "@/state/history-step";
 import { faceOf, storedReaderTask, useViewStore } from "@/state/view-store";
 import { Icon } from "@/components/ui/icon";
+import { barsHeight } from "@/lib/panel-bar";
 import { cn } from "@/lib/utils";
 import { TaskId } from "@/components/ui/task-id";
+import { setStickyHeadInset, StickyInsetContext } from "@/features/reader/sticky-heads";
 import { SCROLL_AWAY_END_ROOM, watchLayerHeight, watchScrollAway } from "@/lib/scroll-away";
 import { TaskReadingLine } from "@/features/reader/TaskReadingLine";
 import { OpenTaskTabBody, useInboxTabEscape, usePresentedTab, useTabPresentation } from "./TaskTabs";
 import { useOpenTaskCore, type useSideTaskData } from "./side-shared";
 import { tabAddress, type FaceDeskKind, type InboxTab } from "./tab-kinds";
 import { PhoneTabRow } from "./PhoneTabRow";
-import { activatePhoneTab, usePhoneTabReading, usePhoneTabs } from "./phone-tabs";
+import { useIsOfTask } from "./use-beside-scope";
+import { activatePhoneTab, standsInRow, usePhoneTabReading, usePhoneTabs } from "./phone-tabs";
 
 type PanelData = Pick<ReturnType<typeof useSideTaskData>, "detail" | "deliverables" | "deliverableEntities"> & { task: Task };
 type TabEdge = "start" | "end";
@@ -31,11 +35,13 @@ export type PhoneDockedTabProps = {
  * What a phone opens over the page: a sheet whose head, and foot where it has one, leave and come back as one with the
  * scroll of what it shows (`shown`), and which a swipe down or Escape puts away.
  */
-function PhonePanel({ id, shown, labelledBy, head, foot, onDismiss, children }: {
+function PhonePanel({ id, shown, labelledBy, untitled, head, foot, onDismiss, children }: {
   id: string;
   shown: { id: string; kind: string } | null;
   /** The tab that names the panel. */
   labelledBy?: string;
+  /** Its head holds no title, so its tab names the whole sheet too. */
+  untitled?: boolean;
   head: ReactNode;
   foot?: ReactNode;
   onDismiss: () => void;
@@ -44,9 +50,12 @@ function PhonePanel({ id, shown, labelledBy, head, foot, onDismiss, children }: 
   const panelRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
   const footerRef = useRef<HTMLDivElement>(null);
+  const stickyInset = useRef(0);
 
   useInboxTabEscape(!!shown, onDismiss);
-  // One scroll decision retracts the panel's head and foot together; its inner scrollport drives both.
+  // One scroll decision retracts all that stands over the text and its foot together: the header, and the bars of what is
+  // shown (panelBar). As a task's header does (useReaderHeaderAway), they lie over the text: they move, the text never
+  // does. A head that stays at the top of it keeps to their lower edge.
   useLayoutEffect(() => {
     const panel = panelRef.current;
     const header = headerRef.current;
@@ -54,17 +63,28 @@ function PhonePanel({ id, shown, labelledBy, head, foot, onDismiss, children }: 
     const sheet = header?.closest<HTMLElement>("[data-viewer-dock-sheet]");
     if (!shown || !panel || !header || !sheet) return;
     let headerHeight = header.offsetHeight;
-    const writeHidden = (hidden: boolean) => {
+    // The body on screen comes before the one that is still being read (OpenedPlace).
+    const body = () => panel.querySelector("[data-panel-body]");
+    const height = () => { const now = body(); return headerHeight + (now ? barsHeight(now) : 0); };
+    const scroller = () => panel.querySelector<HTMLElement>("[data-sheet-scroll]");
+    const insetHeads = (area: HTMLElement | null) => {
+      stickyInset.current = sheet.dataset.panelChromeAway === "hidden" ? 0 : height();
+      if (area) setStickyHeadInset(area, stickyInset.current);
+    };
+    const setHidden = (hidden: boolean) => {
       const next = hidden ? "hidden" : "shown";
       if (sheet.dataset.panelChromeAway === next) return;
+      sheet.style.setProperty("--phone-panel-away", `${height()}px`);
       sheet.dataset.panelChromeAway = next;
       header.inert = hidden;
       if (footer) footer.inert = hidden;
+      insetHeads(scroller());
     };
-    writeHidden(false);
+    setHidden(false);
     const stopHeaderHeight = watchLayerHeight(header, measured => {
       headerHeight = measured;
       sheet.style.setProperty("--phone-panel-header-h", `${measured}px`);
+      insetHeads(scroller());
     });
     const stopFooterHeight = footer && watchLayerHeight(footer, measured => {
       sheet.style.setProperty("--phone-panel-footer-h", `${measured}px`);
@@ -74,11 +94,12 @@ function PhonePanel({ id, shown, labelledBy, head, foot, onDismiss, children }: 
       accepts: element => panel.contains(element)
         && element.matches("[data-sheet-scroll]")
         && !panel.contains(element.parentElement?.closest("[data-sheet-scroll]") ?? null),
-      height: () => headerHeight,
+      height,
       bottomRoom: () => SCROLL_AWAY_END_ROOM,
       hidden: () => sheet.dataset.panelChromeAway === "hidden",
-      setHidden: writeHidden,
+      setHidden,
       controls: () => footer ? [header, footer] : [header],
+      isProtected: () => !!body()?.querySelector("[data-panel-bar] :is(:focus-visible, [aria-haspopup][aria-expanded=true])"),
     });
     // Only the watching ends here. The sheet goes on drawing a closing panel while it slides away, laid out by what
     // was written on it; that leaves with the sheet, and the next panel writes it anew.
@@ -90,22 +111,25 @@ function PhonePanel({ id, shown, labelledBy, head, foot, onDismiss, children }: 
   }, [shown?.id]);
 
   return (
-    <DockedViewerSheet labelledBy={`${id}-title`} onDismiss={onDismiss}>
+    <DockedViewerSheet labelledBy={untitled && labelledBy || `${id}-title`} onDismiss={onDismiss}>
       {shown ? (
-        <>
+        <HeadScope>
           <header ref={headerRef} className="pane-side" data-viewer-dock-grip data-task-sheet-grab data-sheet-handle>
             <div data-viewer-dock-pill aria-hidden="true"><span /></div>
             {head}
           </header>
           <div ref={panelRef} data-phone-panel={shown.kind} className="pane-side" id={`${id}-content`} role="tabpanel" aria-labelledby={labelledBy}>
-            {children}
+            <StickyInsetContext value={stickyInset}>{children}</StickyInsetContext>
           </div>
           {foot && <div ref={footerRef} data-phone-panel-footer>{foot}</div>}
-        </>
+        </HeadScope>
       ) : null}
     </DockedViewerSheet>
   );
 }
+
+/** What a panel shows, which keeps the room of the bars over what it scrolls (panelBar). */
+export const PanelBody = ({ children }: { children: ReactNode }) => <div data-panel-body className="flex min-h-0 flex-1 flex-col">{children}</div>;
 
 /**
  * The bottom-docked sheet of what is opened over a face, and its scrollable tab rail with `+N` overflow buttons,
@@ -219,6 +243,7 @@ export function PhoneDockedTabSheet<T extends { id: string; kind: string }>({
     <PhonePanel id={id} shown={activeTab} labelledBy={selected >= 0 ? tabDomId(selected) : undefined} onDismiss={onDismiss}
       head={activeTab && <div data-viewer-dock-head>
         {renderTitle(`${id}-title`, activeTab)}
+        <HeadActions />
         <Button variant="quiet" size={dismissLabel ? "default" : "icon"} data-phone-panel-close className={cn("-me-2 flex-none", dismissLabel && "touch-target")}
           aria-label={dismissLabel ?? t("viewer.collapsePanel")} title={dismissLabel ? undefined : t("viewer.collapsePanel")} onClick={onDismiss}>
           {dismissLabel}
@@ -267,20 +292,22 @@ export function useTitledTab(tab: InboxTab | null) {
 
 /** A task's opened item over the task: the task's own tab row, then the item's name and body. */
 export function PhoneItemPanels({ data, tab, row }: {
-  data: PanelData; tab: InboxTab | null; row: Omit<ComponentProps<typeof PhoneTabRow>, "shown" | "tabProps" | "figures">;
+  data: PanelData; tab: InboxTab | null; row: Omit<ComponentProps<typeof PhoneTabRow>, "shown" | "tabProps">;
 }) {
   const task = data.task.id;
   const reading = usePhoneTabReading(task, tab?.id);
   const [sources, setSources] = useState<Record<string, boolean>>({});
   const { titled, onShown } = useTitledTab(tab);
   const id = useId();
-  return <PhonePanel id={id} shown={tab} labelledBy={`${id}-tab`} onDismiss={closePhonePanel}
+  // A run says what it is itself, in the bar that holds its marks.
+  const untitled = tab?.kind === "automation" && tab.run !== undefined;
+  return <PhonePanel id={id} shown={tab} labelledBy={`${id}-tab`} untitled={untitled} onDismiss={closePhonePanel}
     head={tab && <>
       <PhoneTabRow {...row} shown={tab} tabProps={{ id: `${id}-tab`, "aria-controls": `${id}-content` }} />
-      <div data-viewer-dock-head><PanelTitle id={`${id}-title`} tab={titled ?? tab} describe={row.describe} task={data.task} /></div>
+      {!untitled && <div data-viewer-dock-head><PanelTitle id={`${id}-title`} tab={titled ?? tab} describe={row.describe} task={data.task} /><HeadActions /></div>}
       <TaskReadingLine key={task} taskId={task} pane={tabAddress(task, tab).pane} />
     </>}>
-    {tab && <OpenedPlace id={tab.id} within={task} onShown={onShown}><ViewerReadingScope value={reading}>
+    {tab && <OpenedPlace id={tab.id} within={task} onShown={onShown}><ViewerReadingScope value={reading}><PanelBody>
       <OpenTaskTabBody
         task={task}
         project={data.task.projectId}
@@ -292,7 +319,7 @@ export function PhoneItemPanels({ data, tab, row }: {
         showSource={!!sources[tab.id]}
         onShowSource={(next) => setSources((current) => ({ ...current, [tab.id]: next }))}
       />
-    </ViewerReadingScope></OpenedPlace>}
+    </PanelBody></ViewerReadingScope></OpenedPlace>}
   </PhonePanel>;
 }
 
@@ -338,13 +365,16 @@ function KeptTabsButton({ face, tab, count }: { face: FaceDeskKind; tab: InboxTa
   );
 }
 
-/** What the panel shows, over the task it is of: the panel covers the task's own title. */
+/**
+ * What the panel shows and the task it is of, whose own title it covers: on one line, or on two where the name is long.
+ * The deliverables have their whole name in the row, as History and the Overview do; what is not the task's stands alone.
+ */
 function PanelTitle({ id, tab, describe, task }: {
   id: string; tab: InboxTab; describe: ReturnType<typeof useTabPresentation>; task: Task;
 }) {
-  const { name } = usePresentedTab(tab, describe);
-  return <div className="min-w-0 flex-1">
-    <h2 id={id} title={name}>{name}</h2>
-    <p data-phone-panel-task className="m-0 truncate text-xs text-muted"><TaskId id={task.id} className="tabular-nums" /> {task.title}</p>
+  const { name } = usePresentedTab(tab, describe), ofTask = useIsOfTask(tab);
+  return <div data-panel-title className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
+    <h2 id={id} title={name} className={standsInRow(tab) ? "sr-only" : undefined}>{name}</h2>
+    {ofTask && <p data-phone-panel-task className="m-0 min-w-0 flex-1 basis-28 truncate text-xs text-muted"><TaskId id={task.id} className="tabular-nums" /> {task.title}</p>}
   </div>;
 }

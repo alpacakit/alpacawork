@@ -9,6 +9,8 @@ type Place = Opened & {
   onShown?: () => void;
   /** What stands here until the first opening is whole: with nothing before it to keep, its parts would come one by one. */
   waiting?: ReactNode;
+  /** Openings that stay mounted, out of sight, while another is on screen, so what is typed or under way in them stays. */
+  staying?: readonly { id: string; children: ReactNode }[];
 };
 
 type OpeningState = "coming" | "shown" | "left";
@@ -26,7 +28,7 @@ export const useOpeningState = () => useContext(OpeningContext);
  * The kept one is the element last given, so `children` are handed what the place is at (the address, the opened tab) as
  * props or by a provider among them: read from a store in there, it would go on to the next one while still on screen.
  */
-export function OpenedPlace({ id, within, children, onShown, waiting }: Place) {
+export function OpenedPlace({ id, within, children, onShown, waiting, staying = [] }: Place) {
   const last = useRef<Opened>(null);
   // The one on screen, or the next one as soon as it is whole.
   const [shown, setShown] = useState(waiting ? undefined : id);
@@ -44,18 +46,19 @@ export function OpenedPlace({ id, within, children, onShown, waiting }: Place) {
     setShown(id);
     setSettled(id);
   });
+  const openings = new Map([...staying, ...kept ? [kept] : [], { id, children }].map(each => [each.id, each.children]));
   return <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
     {unseen && !kept && waiting}
-    {[...kept ? [kept] : [], { id, children }].map(each => <Opening key={each.id} id={each.id} unseen={unseen && each.id === id}
-      state={each === kept ? "left" : settled === id ? "shown" : "coming"} onWhole={setShown}>
-      {each.children}
+    {Array.from(openings, ([each, children]) => <Opening key={each} id={each} unseen={unseen && each === id} away={each !== id && each !== kept?.id}
+      state={each !== id ? "left" : settled === id ? "shown" : "coming"} onWhole={setShown}>
+      {children}
     </Opening>)}
   </div>;
 }
 
 /** One opening, from when it is put here until nothing in it is waited for: all its placeholders stand for that one wait. */
-function Opening({ id, unseen, state, onWhole, children }: {
-  id: string; unseen: boolean; state: OpeningState; onWhole: (id: string) => void; children: ReactNode;
+function Opening({ id, unseen, away, state, onWhole, children }: {
+  id: string; unseen: boolean; away: boolean; state: OpeningState; onWhole: (id: string) => void; children: ReactNode;
 }) {
   const outer = useOpeningState();
   // An opening inside another that is under way is part of its wait.
@@ -73,12 +76,12 @@ function Opening({ id, unseen, state, onWhole, children }: {
     return () => { waits.current--; outerOver?.(); look(); };
   }, [outerWait]);
   useLayoutEffect(() => {
-    if (whole.current || waits.current) return;
-    whole.current = true;
-    onWhole(id);
+    if (!waits.current) whole.current = true;
+    // One that stayed is whole already as it is gone back to.
+    if (whole.current && unseen) onWhole(id);
   });
   return <WaitFrom.Provider value={waitFrom}><OpeningWait.Provider value={wait}><OpeningContext value={outer === "shown" ? state : outer}>
     {/* One already left is only looked at: what is typed or pressed in it would be lost with it. */}
-    <div inert={state === "left"} className={cn("flex min-h-0 min-w-0 flex-col", unseen ? "invisible absolute inset-0" : "flex-1")}>{children}</div>
+    <div inert={state === "left"} hidden={away} className={cn(!away && "flex min-h-0 min-w-0 flex-col", unseen ? "invisible absolute inset-0" : "flex-1")}>{children}</div>
   </OpeningContext></OpeningWait.Provider></WaitFrom.Provider>;
 }

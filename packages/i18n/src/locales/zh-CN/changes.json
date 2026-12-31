@@ -1,5 +1,6 @@
 {
   "title": "变更历史",
+  "titleWhole": "全部变更历史",
   "openItemHistory": "查看此项的变更历史",
   "join": "、",
   "scope": {
@@ -13,7 +14,7 @@
     "automation": "自动化",
     "policy": "准则",
     "git": "Git",
-    "model-rule": "模型表",
+    "model-rule": "模型分配",
     "automation-approval": "自动化切换到新版本的方式",
     "skill": "技能",
     "file": "文件"
@@ -31,10 +32,7 @@
     "uncommitted": "未提交"
   },
   "gitStatus": {
-    "merged": "已合并",
-    "open": "开放中",
-    "closed": "已关闭",
-    "unknown": "状态未知"
+    "merged": "已合并"
   },
   "field": {
     "title": "标题",
@@ -54,8 +52,7 @@
     "policy": "准则",
     "summary": "摘要",
     "cwd": "工作文件夹",
-    "fields": "字段",
-    "status": "状态",
+    "fields": "上下文字段",
     "branch": "分支",
     "files": "文件",
     "version": "版本",
@@ -64,11 +61,11 @@
     "code": "代码",
     "savedVersion": "已保存版本",
     "liveVersion": "运行版本",
-    "modelOrder": "AI 优先顺序",
-    "modelRow": "模型表的行",
-    "modelState": "有效期",
-    "modelExpiry": "到期时间",
-    "modelTrial": "试用审查人",
+    "modelOrder": "使用的模型",
+    "modelRow": "工作的名称和用途",
+    "modelState": "使用期限",
+    "modelExpiry": "结束时间",
+    "modelTrial": "审查试用的模型",
     "modelReturnVersion": "恢复版本",
     "editApproval": "切换到新版本",
     "ai": "AI",
@@ -129,7 +126,6 @@
     "failed": "无法加载变更历史",
     "loadMore": "更早的变更",
     "loadingMore": "加载中…",
-    "back": "变更列表",
     "readAll": "全部标为已读",
     "readAllNarrowed": "按搜索或日期筛选时不可用",
     "readAllNone": "没有未读变更",
@@ -143,7 +139,7 @@
   },
   "empty": {
     "title": "尚无变更记录",
-    "body": "检查、自动化、准则、模型表、技能、你添加的文件以及 Git 变更将按时间顺序显示在这里。",
+    "body": "检查、自动化、准则、模型分配、技能、你添加的文件以及 Git 变更将按时间顺序显示在这里。",
     "filteredTitle": "没有符合条件的变更",
     "filteredBody": "已在标题、编号、任务名和分支名中搜索。",
     "task": "没有与此任务相关的变更。",
@@ -177,15 +173,14 @@
     "reasonRestricted": "由于访问权限限制，无法显示变更原因",
     "sameOperationTitle": "同一操作中的其他变更",
     "appliesTo": "适用范围",
-    "openModelSettings": "打开模型设置",
+    "openModelSettings": "打开模型分配",
+    "openAgentSettings": "打开智能体设置",
     "openCheck": "打开当前检查",
     "openAutomation": "打开自动化",
     "openPolicySettings": "打开准则设置",
     "openProjectSettings": "打开项目设置",
     "openDeliverable": "打开交付物",
     "openGeneralSettings": "打开常规设置",
-    "openOnGitHub": "在 GitHub 中打开",
-    "openOnHost": "在 {{host}} 中打开",
     "gitRefs": "该任务的 PR 和提交",
     "day": "全天",
     "updates": "变更",
@@ -235,7 +230,8 @@
       "clearPolicyTag": "清空准则",
       "clearPolicy": "将清空准则内容。",
       "recreateTag": "重新添加",
-      "recreate": "将按原内容恢复已删除的设置。"
+      "recreate": "将按原内容恢复已删除的设置。",
+      "removeModelRule": "将恢复到保存此设置之前，因此在此处设定的内容会被移除。"
     },
     "selectableCount_other": "可撤销 {{count}} 项",
     "minorToggle_other": "细微变更（已选 {{selected}}/{{count}} 项）",
@@ -254,8 +250,7 @@
     "pointInTask": "要回到此时间点，请选择“{{only}}”以外的范围",
     "blocked": {
       "changed-later": "此后有更新的变更，因此无法单独撤销这一项",
-      "builtin-automation": "标准自动化无法删除，因此不能从这里撤销。不使用时，请打开自动化将其关闭",
-      "live-automation": "此自动化正在运行，因此不能从这里删除。请打开自动化，关闭后再删除",
+      "live-automation": "此自动化已开启，因此不能从这里删除。请打开自动化，关闭后再删除",
       "live-version": "运行版本的切换无法从这里撤销。请打开自动化将其关闭或切换版本",
       "project-gone": "此项目已不再使用，因此无法撤销此变更",
       "catalog-conflict": "与当前的检查列表不符，因此无法撤销。请在检查列表中修改",
@@ -280,8 +275,7 @@
       "merged": "{{thing}} 合并",
       "referenced": "{{thing}} 引用",
       "committed": "{{thing}}添加",
-      "uncommitted": "未提交的变更",
-      "changing": "未提交的变更进行中"
+      "uncommitted": "未提交的变更"
     }
   },
   "live": {
@@ -323,8 +317,7 @@
     "instructionsIn": {
       "home": "所有项目共用",
       "project": "各项目的工作文件夹"
-    },
-    "autosave": "更改后会立即保存。"
+    }
   },
   "card": {
     "all": "查看全部",
@@ -333,6 +326,7 @@
     "git_other": "{{count}} 个 PR 和提交"
   },
   "line": {
+    "changed": "{{field}}：{{before}} → {{after}}",
     "policyOf": "{{name}}的准则",
     "modelOf": "模型：{{name}}",
     "unread": "未读",
@@ -349,7 +343,7 @@
       "checkFolder": "检查文件夹",
       "automation": "自动化",
       "policy": "准则",
-      "model-rule": "模型表",
+      "model-rule": "模型分配",
       "automation-approval": "自动化切换到新版本的方式",
       "skill": "技能",
       "file": "文件"
@@ -360,8 +354,7 @@
       "removed": "{{thing}}删除",
       "restored": "{{thing}}变更已撤销",
       "activated": "{{thing}}启用",
-      "deactivated": "{{thing}}停用",
-      "changing": "{{thing}}更新中"
+      "deactivated": "{{thing}}停用"
     },
     "times_other": "变更 {{count}} 次"
   },
@@ -396,7 +389,7 @@
   },
   "versionHelp": {
     "about": "关于“{{name}}”",
-    "savedVersion": "最后保存的版本。切换为运行版本之前，不会用于执行。",
-    "liveVersion": "用于执行的版本。"
+    "savedVersion": "最后保存的版本。切换为运行版本之前，不会用于运行。",
+    "liveVersion": "用于运行的版本。"
   }
 }

@@ -6,13 +6,14 @@
  * cells follow the clock: each reads the workspace once a second and re-renders only when what it shows has changed,
  * so a tick neither re-renders the rows nor changes any layout (every number sits in a fixed-width slot).
  */
-import { useLayoutEffect, useRef, useSyncExternalStore, type ComponentProps, type Ref } from "react";
+import { useLayoutEffect, useRef, useSyncExternalStore, type ComponentProps, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { OUTPUT_BARS, OUTPUT_WINDOW_SECONDS, runOutputSpeed, type RunOutputSpeed } from "@alpacawork/contract/run";
 import { AgentMark } from "@/components/ui/agent-mark";
 import { useServerSettings } from "@/data/queries";
 import { agentKind } from "@/domain/agent-mark";
 import { Icon } from "@/components/ui/icon";
+import { Rising } from "@/components/ui/rising";
 import { CapCentred } from "@/components/ui/text-mark";
 import { HelpTip } from "@/components/ui/tip";
 import type { Task } from "@/data/types";
@@ -215,13 +216,14 @@ function SpeedCell({ heading = false, className, ...props }: { heading?: boolean
 
 /**
  * The number in its right-aligned slot. In ink while output is counted now, and a step quieter while the latest rate
- * is held or at 0: on the light ground the soft grey, which keeps 7:1, as a faded ink there falls under it.
+ * is held or at 0: on the light ground the soft grey, which keeps 7:1, as a faded ink there falls under it. `children`:
+ * the number drawn by a part that moves it as it changes.
  */
-function Rate({ reading: { rate, live }, strong = false, turning = false, title, figure }: {
-  reading: Reading; strong?: boolean; turning?: boolean; title?: string; figure?: Ref<HTMLSpanElement>;
+function Rate({ reading: { rate, live }, strong = false, title, figure, children = formatRate(rate) }: {
+  reading: Reading; strong?: boolean; title?: string; figure?: Ref<HTMLSpanElement>; children?: ReactNode;
 }) {
   return <span title={title} className="inline-flex min-w-(--layout-col-rate) flex-none items-baseline justify-end">
-    <span ref={figure} className={cn(!rate ? "text-soft dark:text-muted/50" : live ? "text-ink" : "text-soft dark:text-ink/55", strong && "font-medium")}>{turning ? <TurningNumber value={rate} text={formatRate(rate)} /> : formatRate(rate)}</span>
+    <span ref={figure} className={cn(!rate ? "text-soft dark:text-muted/50" : live ? "text-ink" : "text-soft dark:text-ink/55", strong && "font-medium")}>{children}</span>
   </span>;
 }
 
@@ -308,7 +310,7 @@ function FoldedSpeed({ total, title }: { total: Reading; title: string }) {
   const chart = useRef<SVGSVGElement>(null);
   useMovingBars(chart, total.bars, total.slot);
   return <SpeedCell heading data-folded-speed title={title}>
-    <Rate reading={total} strong turning />
+    <Rate reading={total} strong><TurningNumber value={total.rate} text={formatRate(total.rate)} /></Rate>
     {/* A list too narrow for both keeps the rate and leaves the bars out. */}
     <MinuteBars reading={total} chart={chart} data-inbox-folded-bars className="@max-[340px]/inbox-left-stage:hidden" />
   </SpeedCell>;
@@ -318,7 +320,8 @@ function FoldedSpeed({ total, title }: { total: Reading; title: string }) {
  * The In progress heading's total output speed, in the rows' frame:
  * - Folded: the total and the summed minute's bars, as a row says its own, with no press of its own so the whole bar toggles.
  *   Both move as output is counted, as nothing else on the line says that work goes on.
- * - Open: the total over the rows' numbers, the unit and the help mark, which stand over the rows' bars.
+ * - Open: the total over the rows' numbers, counting from what it said to what it says now, the unit and the help mark,
+ *   which stand over the rows' bars.
  */
 export function HeadingTokenSpeed({ tops, folded = false }: {
   tops: readonly Task[];
@@ -334,7 +337,7 @@ export function HeadingTokenSpeed({ tops, folded = false }: {
   if (folded) return <FoldedSpeed total={total} title={tip} />;
   // The help mark is a press of its own, so the total's words carry the tip, not the frame round them both.
   return <SpeedCell heading>
-    <Rate reading={total} strong title={tip} />
+    <Rate reading={total} strong title={tip}><Rising value={total.rate} say={formatRate} /></Rate>
     <span className="flex w-(--layout-col-bars) flex-none items-baseline gap-1 text-micro text-muted">
       <span title={tip}>{t("speed.unit")}</span>
       <SpeedHelp />

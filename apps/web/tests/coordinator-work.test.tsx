@@ -115,6 +115,22 @@ test('each message counts from its own sending, also when drawn again', () => {
   shown('Working… 3s');
 });
 
+test('the folded point is in the working colour only while the line says the work: an answered task being requested is the accent', () => {
+  const page = () => <TestWorkspace data={screenData()}><LastWordsPill style={{}} /></TestWorkspace>;
+  const conversation = { id: 'conversation', nextLaunch: { agent: 'fake', values: {} }, ...SERVED, busy: false, admitted: {}, cancelled: [] };
+  const pill = () => document.querySelector('[data-coordinator-pill]')!;
+  // The message answers a task that has not taken the answer yet, so the line says what that task's row says.
+  setConversationState({ conversation: { ...conversation, turns: [{ ...turn, answers: [{ task: 'T9', question: 'Q1' }] }] } });
+  const view = render(page());
+  expect(pill().textContent).toContain(i18n.t('tree:status.requesting'));
+  expect(pill().querySelector('.bg-accent')).not.toBeNull();
+  expect(pill().querySelector('.bg-working')).toBeNull();
+  view.unmount();
+  setConversationState({ conversation: { ...conversation, turns: [turn] } });
+  render(page());
+  expect(pill().querySelector('.bg-working')).not.toBeNull();
+});
+
 test('operation and work-name wording is available in Japanese and English', async () => {
   await i18n.changeLanguage('ja');
   expect(workWords('task.new')).toBe('タスクを作成中です…');

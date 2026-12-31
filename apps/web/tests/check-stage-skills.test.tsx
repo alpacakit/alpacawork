@@ -61,6 +61,8 @@ const history = ({ at, status = "ok", latest = 3, runIds = {} }: {
     verdict(3, "ok", "second note", runIds.ok === undefined ? "R1" : runIds.ok),
   ],
   now: { status: latest === null ? "unchecked" : "ok", verdict: latest },
+  // Reopened, it knows an event the checklist has not read yet.
+  through: latest === null ? 4 : 3,
   asOf: at === undefined ? null : { status, verdict: status === "ok" ? 3 : status === "ng" ? 2 : null },
 });
 
@@ -433,7 +435,7 @@ test("in panel presentation the check stage omits the header when there is no hi
   read.timeline.mockResolvedValue({ task: "T1", item: "C1", runs: {}, entries: [] } as TaskChecklistTimeline);
   read.history.mockResolvedValue({
     task: "T1", item: "C1", text: "Single check", verdicts: [verdict(2, "ok", "looks good")],
-    now: { status: "ok", verdict: 2 }, asOf: null,
+    now: { status: "ok", verdict: 2 }, through: 2, asOf: null,
   });
   const single = renderStage(undefined, item(), new QueryClient(), "panel");
   const singleStage = await waitFor(() => { const found = single.container.querySelector<HTMLElement>("[data-check-stage]"); expect(found).toBeTruthy(); return found!; });

@@ -10,6 +10,8 @@ const pc = at => {
 };
 
 console.log(`${from} to ${to}. Screen performance: sampling ${screen.sampling}, ${screen.samples.length} samples, oldest kept ${screen.oldestAt ?? 'none'}, ${screen.unreadableLines} unreadable lines. PC: ${minutes ? `${minutes.length} minutes` : 'no record'}.`);
+// The times come in the workspace's time zone, with its offset.
+const time = `time(${from.endsWith('Z') ? 'UTC' : from.slice(-6)})`;
 // An operation's time counts from the start of its sample, which ends at `at`.
 const second = (at, ms) => new Date(Date.parse(at) + ms).toISOString().slice(17, 21);
 const rows = screen.samples.map(({ at, tab, metrics, details, context, supported }) => {
@@ -23,7 +25,7 @@ const rows = screen.samples.map(({ at, tab, metrics, details, context, supported
     whole(metrics.domElements), ...pc(at)];
 });
 // Without samples, the PC's own minutes are what is left to read.
-const table = rows.length ? [['time(UTC)', 'page', 'width', 'screen', 'did', 'fps', 'worst', 'long', 'input', 'api', 'dom', 'cpu', 'free'], ...rows]
-  : [['time(UTC)', 'cpu', 'free'], ...(minutes ?? []).map(row => [row.at.slice(11, 16), ...pc(row.at)])];
+const table = rows.length ? [[time, 'page', 'width', 'screen', 'did', 'fps', 'worst', 'long', 'input', 'api', 'dom', 'cpu', 'free'], ...rows]
+  : [[time, 'cpu', 'free'], ...(minutes ?? []).map(row => [row.at.slice(11, 16), ...pc(row.at)])];
 const widths = table[0].map((_, column) => Math.max(...table.map(row => row[column].length)));
 for (const row of table) console.log(row.map((cell, column) => cell.padEnd(widths[column])).join('  ').trimEnd());

@@ -34,11 +34,11 @@ export type FilesTask = Pick<TaskDetail, "id" | "title" | "files" | "deliverable
  * (fileShelves) are on one page in the order a reviewer reads them: documents, then images grouped into comparable sets
  * with every version visible; each part newest first. Folders
  * holding task folder files are filters above the sheet, the work files the one filter set apart. The URL's `path`
- * is the folder. A row of either list opens in a tab of its own.
+ * is the folder. A row of either list opens in a tab of its own. `named`: what stands over it says its name and count.
  */
-export function FilesTab({ task, path }: { task: FilesTask; path: string }) {
+export function FilesTab({ task, path, named }: { task: FilesTask; path: string; named?: boolean }) {
   const setFilePath = useViewStore(state => state.setFilePath);
-  return <Sheet key={task.id} task={task} folder={folderOf(path)} onOpen={next => setFilePath(task.id, next)} />;
+  return <Sheet key={task.id} task={task} named={named} folder={folderOf(path)} onOpen={next => setFilePath(task.id, next)} />;
 }
 
 /** The link to what is open, for pasting into a report or a chat. */
@@ -47,7 +47,7 @@ const copyLink = (taskId: string, path: string) => void writeClip(textClip(new U
 /** The media heading: one kind's own name, or the general one for a mix. */
 const HEADINGS: Record<string, "files.images" | "files.videos"> = { image: "files.images", video: "files.videos" };
 
-function Sheet({ task, folder, onOpen }: { task: FilesTask; folder: string; onOpen: (path: string) => void }) {
+function Sheet({ task, named, folder, onOpen }: { task: FilesTask; named?: boolean; folder: string; onOpen: (path: string) => void }) {
   const { t } = useTranslation("reader");
   const hasDeliverables = task.deliverableCount > 0;
   const deliverables = useTaskDeliverables(hasDeliverables ? task.id : undefined);
@@ -122,8 +122,8 @@ function Sheet({ task, folder, onOpen }: { task: FilesTask; folder: string; onOp
   </div>;
   return <section aria-label={task.title} className="flex flex-col gap-5 pt-2">
     {!!deliverables.data?.length && <div>
-      <h4 className="m-0 flex items-baseline gap-2 border-b border-line pb-2 text-sm font-semibold text-ink">{t("deliverable.list")}
-        <span className="text-xs font-normal tabular-nums text-muted">{deliverables.data.length}</span></h4>
+      {!named && <h4 className="m-0 flex items-baseline gap-2 border-b border-line pb-2 text-sm font-semibold text-ink">{t("deliverable.list")}
+        <span className="text-xs font-normal tabular-nums text-muted">{deliverables.data.length}</span></h4>}
       <ul className="m-0 list-none p-0">{deliverables.data.map(item => <li key={item.id} className="border-b border-line">
         <DeliverableRow taskId={task.id} item={item} />
       </li>)}</ul>

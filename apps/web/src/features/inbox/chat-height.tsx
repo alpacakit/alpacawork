@@ -1,5 +1,6 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
+import { memo, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useTranslation } from "react-i18next";
+import { countUse } from "@/features/telemetry/count";
 import { ResizeEdge } from "@/components/ui/resize-edge";
 import { GAP } from "./column-fit";
 import { usePageFlag } from "./inbox-page";
@@ -25,18 +26,24 @@ type ChatTargets = {
   panel: HTMLElement | null;
 };
 
-/** How tall the conversation is laid out (unaffected by open/close scale transforms), and its column bounds (coordinator.css clamps to both). */
-function measure({ column, stage, panel }: ChatTargets) {
-  if (!column || !stage || !panel) return null;
+/** The heights the column has room for, whether or not the conversation is open (coordinator.css clamps to both). */
+function roomFor({ column, stage }: Pick<ChatTargets, "column" | "stage">) {
+  if (!column || !stage) return null;
   const header = stage.querySelector<HTMLElement>("[data-inbox-left-head], [data-inbox-search]");
   const tallest = Math.max(0, stage.offsetHeight - (header?.offsetHeight ?? 0) - HEADER_GAP);
-  const least = Math.min(tallest, LEAST_HEIGHT);
-  return { column, drawn: panel.offsetHeight, least, tallest };
+  return { column, least: Math.min(tallest, LEAST_HEIGHT), tallest };
+}
+type Room = NonNullable<ReturnType<typeof roomFor>>;
+
+/** The same with how tall the open conversation is laid out (unaffected by open/close scale transforms). */
+function measure(targets: ChatTargets) {
+  const room = roomFor(targets);
+  return room && targets.panel && { ...room, drawn: targets.panel.offsetHeight };
 }
 type Measured = NonNullable<ReturnType<typeof measure>>;
 
 /** Only restore a height that still leaves a visible difference in the available room. */
-export function restorableHeight(height: number | null, { least, tallest }: Pick<Measured, "least" | "tallest">) {
+export function restorableHeight(height: number | null, { least, tallest }: Pick<Room, "least" | "tallest">) {
   return height !== null && Math.max(height, least) <= 0.9 * tallest ? height : null;
 }
 
@@ -53,7 +60,7 @@ function show(column: HTMLElement, height: number | null) {
  * key, a double press, the head's ↗↙. The height it replaces is remembered for ↙↗ when it was clearly smaller than the
  * tallest; replacing the first height, ↙↗ goes back to that.
  */
-function keep(next: number | null, at: Measured) {
+function keep(next: number | null, at: Room) {
   const was = KEPT.get();
   if (was === null) KEPT_SMALLER.remove();
   else if (restorableHeight(was, at) !== null) KEPT_SMALLER.set(was);
@@ -62,13 +69,36 @@ function keep(next: number | null, at: Measured) {
   show(at.column, next);
 }
 
+/** The conversation's column in view; a phone's sheet has none. */
+let standing: (() => ChatTargets) | undefined;
+
+function maximize(at: Room) {
+  countUse('coord.max');
+  keep(at.tallest, at);
+}
+
+/** ↗ makes the conversation the tallest, and pressed again (↙) gives back the height it had. */
+export function toggleChatMaximize() {
+  const at = standing && measure(standing());
+  if (!at) return;
+  if (atTallest(at)) keep(restorableHeight(KEPT_SMALLER.get(), at), at);
+  else maximize(at);
+}
+
+/** The conversation, folded now, opens at its tallest. */
+export function openChatTallest() {
+  const at = standing && roomFor(standing());
+  if (at) maximize(at);
+}
+
 /** The maximize button reflects the laid-out height, including after the stage or panel mounts or changes size. */
 export function useChatMaximize(ready: boolean, column: RefObject<HTMLElement | null>, stage: RefObject<HTMLElement | null>) {
   const [maximized, setMaximized] = useState(false);
   const [panel, setPanel] = useState<HTMLElement | null>(null);
-  const toggle = useCallback(() => {
-    const at = measure({ column: column.current, stage: stage.current, panel });
-    if (at) keep(atTallest(at) ? restorableHeight(KEPT_SMALLER.get(), at) : at.tallest, at);
+  useLayoutEffect(() => {
+    const own = () => ({ column: column.current, stage: stage.current, panel });
+    standing = own;
+    return () => { if (standing === own) standing = undefined; };
   }, [column, stage, panel]);
   useLayoutEffect(() => {
     if (!ready) return;
@@ -89,7 +119,7 @@ export function useChatMaximize(ready: boolean, column: RefObject<HTMLElement | 
       unsubscribe();
     };
   }, [ready, column, stage, panel]);
-  return useMemo(() => ({ maximized, toggle, panel, setPanel }), [maximized, toggle, panel]);
+  return useMemo(() => ({ maximized, panel, setPanel }), [maximized, panel]);
 }
 
 /** The height the person chose, as the style of the list's column; never chosen, it has no entry and takes the first. */

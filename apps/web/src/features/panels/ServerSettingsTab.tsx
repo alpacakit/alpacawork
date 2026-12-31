@@ -1,20 +1,23 @@
 import { SettingsFooter } from "./SettingsFrame";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { Controller, FormProvider, useFormContext, useFormState, useWatch, type FieldPath } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { /* DEFAULT_JEV_SETTINGS, */ DEFAULT_LIMITS, LIMIT_KEYS, LIMIT_MAXIMUM, LIMIT_MINIMUM, serverAgentChoicesSchema, type ServerSettings } from "@alpacawork/contract";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { SettingList } from "@/components/settings/SettingList";
+import { SettingGroup } from "@/components/settings/SettingGroup";
 import { SettingSection } from "@/components/settings/SettingSection";
 import { SettingRow } from "@/components/settings/SettingRow";
 import { SettingDisclosure } from "@/components/settings/SettingDisclosure";
 import { SettingFailure } from "@/components/settings/SettingReadFailure";
 import { Button } from "@/components/ui/button";
 import { SettingsActions, useDraftStatus } from "@/components/settings/SettingsActions";
+import { useSteadySend } from "@/data/send-wait";
 import { notify } from "@/lib/notify";
 import { FieldError, FieldHint } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { PendingRegion } from "@/components/ui/loadable";
+import { useHoldsOpening } from "@/components/ui/skeleton";
 import { useSettingsDraft } from "./settings-leave";
 import { AgentSettings } from './AgentSettings';
 import { AgentObservationsProvider } from './AgentSettingsExecutable';
@@ -27,7 +30,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { api, resources } from '@/data/resources';
 import { ApiError, apiError } from "@/data/client";
 import type { Issue } from "@alpacawork/contract/problem";
-import { useAgentStatus, useServerSettings, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
+import { useAgentStatus, useServerSettings, useWorkspaceInfo, useWorkspaceWritable, useWriteDisabled } from "@/data/queries";
 import { useAnswerGuard } from "@/features/forms/answer-guard";
 import { SubmitButton, useServerForm, type ServerForm } from "@/features/forms/server-form";
 import { SettingsSaveError } from "./SettingsSaveError";
@@ -59,7 +62,7 @@ function draftFieldOf(path: string): FieldPath<ConfigDraft> | null | undefined {
   const part = Object.hasOwn(DRAFT_FIELDS, head) ? DRAFT_FIELDS[head] : undefined;
   if (!part) return undefined;
   if (part === "limits") return next && (LIMIT_KEYS as readonly string[]).includes(next) ? `limits.${next}` as FieldPath<ConfigDraft> : "limits";
-  // An agent's command belongs to that card's control, which the AI tab draws from the refused issue itself.
+  // An agent's command belongs to that card's control, which the Agents tab draws from the refused issue itself.
   return field === "command" ? null : "agents";
 }
 /** Serve's command refusals, put on the card that owns the field rather than the save row. */
@@ -87,8 +90,6 @@ type ServerDraftContextValue = {
   reload: () => Promise<void>;
   save: () => void;
   discard: () => void;
-  advancedOpen: boolean;
-  setAdvancedOpen: (open: boolean) => void;
   commandTimeoutUnavailable: boolean;
   environmentFile: ReturnType<typeof useEnvironmentFile>;
   /** Serve's command refusal, shown by the card that owns the field until the draft changes. */
@@ -118,8 +119,6 @@ export function ServerDraftProvider({ show, children, readDraft, readConfig }: {
   const environmentFile = useEnvironmentFile(readDraft);
   const root = useWorkspaceInfo(info => info.root);
   const writeDisabled = useWriteDisabled();
-  /** Advanced options start folded; a save their limits refuse opens them. */
-  const [advancedOpen, setAdvancedOpen] = useState(false);
   const writes = useServerSettingsWrites(root, 'server-settings');
   // The form takes its defaults once, and reading them checks the whole agents YAML: not again at each redraw.
   const [firstDraft] = useState(() => baseline && serverConfigDraft(baseline));
@@ -177,7 +176,7 @@ export function ServerDraftProvider({ show, children, readDraft, readConfig }: {
   const dirty = changed.length > 0;
   // A save checked after the page was loaded again no longer holds which part it changed.
   const saySaved = () => void notify.success(agentChanges.length && !limitChanges.length ? t('settings.server.aiSaved')
-    : limitChanges.length && !agentChanges.length ? t('settings.server.advancedSaved') : t('settings.server.saved'));
+    : limitChanges.length && !agentChanges.length ? t('settings.server.limitsSaved') : t('settings.server.saved'));
   const { reset } = form;
   const applySettings = useCallback((settings: ServerSettings) => {
     reset(serverConfigDraft(settings));
@@ -193,7 +192,7 @@ export function ServerDraftProvider({ show, children, readDraft, readConfig }: {
       applySettings(loaded);
   }, [loaded, hash, baseline, ready, canRefresh, applySettings]);
 
-  const actions = serverDraftActions({ dirty, writeDisabled, awaited: isSubmitting || reloadKind !== null, writes });
+  const actions = serverDraftActions({ dirty, writable: useWorkspaceWritable(), awaited: isSubmitting || reloadKind !== null, writes });
   const showRefusal = () => {
     const refused = (name: Parameters<typeof form.getFieldState>[0]) => form.getFieldState(name).invalid;
     if (refused('agents')) {
@@ -209,7 +208,6 @@ export function ServerDraftProvider({ show, children, readDraft, readConfig }: {
     }
     else if (refused('limits')) {
       const limit = LIMIT_KEYS.find(name => refused(`limits.${name}`));
-      setAdvancedOpen(true);
       show("general");
       // Brought into view first: the tab just shown starts at its top.
       if (limit) afterPaint(() => {
@@ -249,23 +247,30 @@ export function ServerDraftProvider({ show, children, readDraft, readConfig }: {
   const recovery = recoveringSave ? { checkKey: writes.checkKey, failure: readFailure, unconfirmed, unproven: writes.unproven } : null;
 
   return <ServerDraftContext.Provider value={{ form, ready, changed, actions, reload,
-    readFailure: recovery ? null : readFailure, recovery, saveNotice, save, discard, advancedOpen, setAdvancedOpen,
+    readFailure: recovery ? null : readFailure, recovery, saveNotice, save, discard,
     environmentFile, commandTimeoutUnavailable: loaded?.commandTimeoutUnavailable === true, agentRefusals, clearAgentRefusals }}>
     <FormProvider {...form}>{children}</FormProvider>
   </ServerDraftContext.Provider>;
 }
 
 /**
- * One action row for the server draft. It stands on the AI tab, all of which it saves; on General, where most settings
- * apply at once, only while the limits it saves are open or the draft has something to say.
+ * One action row for the server draft. It stands on the Agents tab, all of which it saves; on General, where most settings
+ * apply at once, only while the draft has something to say.
  */
 export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
   const { t } = useTranslation("panels");
-  const { form, changed, actions, reload, recovery, saveNotice, save, discard, ready, advancedOpen } = useServerDraft();
+  const { form, changed, actions, reload, recovery, saveNotice, save, discard, ready } = useServerDraft();
   const { isSubmitting, errors } = useFormState({ control: form.control });
   const hasIssues = errors.root?.server || recovery?.unconfirmed || recovery?.failure;
   const draftStatus = useDraftStatus();
-  if (!ready || (tab !== "ai" && !advancedOpen && !changed.length && !recovery && !isSubmitting && !hasIssues)) return null;
+  const drafted = useWatch({ control: form.control });
+  const steady = useSteadySend(useWriteDisabled(), () => drafted);
+  const stands = ready && (tab === "ai" || changed.length > 0 || !!recovery || isSubmitting || !!hasIssues);
+  // Coming up under a field being typed in takes room from the page: the field's row stays in view.
+  useLayoutEffect(() => {
+    if (stands) document.activeElement?.closest('[data-slot="setting-row"]')?.scrollIntoView?.({ block: "nearest" });
+  }, [stands]);
+  if (!stands) return null;
 
   const unconfirmed = recovery?.unconfirmed ?? false;
   const status = draftStatus({ saving: isSubmitting, silent: !!saveNotice || !!errors.root?.server || unconfirmed || !!recovery && !changed.length,
@@ -278,7 +283,7 @@ export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
       {recovery?.failure}
     </>}>
       <Button type="button" variant="outline" disabled={!actions.discard} onClick={discard}>{t("settings.discard")}</Button>
-      <SubmitButton form={form} disabled={!actions.save} label={t("settings.server.save")} onClick={save} />
+      <SubmitButton form={form} disabled={!actions.save || steady.disabled} label={t("settings.server.save")} onClick={steady.press(save)} />
     </SettingsActions>
   </SettingsFooter>;
 }
@@ -287,7 +292,8 @@ export function ServerDraftFooter({ tab }: { tab: ServerDraftTab }) {
  * Agent profiles and their executable settings.
  */
 export function AiSettingsTab() {
-  const { ready, readFailure, actions, environmentFile: { data: environmentFile }, form } = useServerDraft();
+  const { ready, readFailure, actions, environmentFile: { data: environmentFile, isLoading: environmentFileLoading }, form } = useServerDraft();
+  useHoldsOpening(environmentFileLoading);
   // Read beside the form, not as part of it: it waits on each agent's own checks.
   const status = useAgentStatus();
   // A refused save from General needs its field immediately, even on the first visit during inspection.
@@ -361,47 +367,57 @@ function AiFields({ disabled, environmentFile, status }: {
   </div>;
 }
 
-/**
- * General's Advanced options, folded and for whoever runs the server: the draft's run limits, the YAML a save writes,
- * and the effects of saving the draft.
- */
+type LimitName = (typeof LIMIT_KEYS)[number];
+const LIMIT_GROUPS = ["requests", "coordinator", "compaction", "attachments"] as const;
+/** The group each run limit stands under. */
+const LIMIT_GROUP: Record<LimitName, (typeof LIMIT_GROUPS)[number]> = {
+  parallel: "requests", depth: "requests", children_per_run: "requests",
+  coordinator_run_minutes: "coordinator", coordinator_command_seconds: "coordinator",
+  context_compaction_tokens: "compaction", context_compaction_percent: "compaction",
+  context_compaction_floor_tokens: "compaction", context_compaction_floor_percent: "compaction",
+  attachment_mib: "attachments", coordinator_attachment_days: "attachments",
+};
+
+/** General's Advanced options, for whoever runs the server: the draft's run limits and the YAML a save writes. */
 export function AdvancedServerOptions() {
   const { t } = useTranslation("panels");
-  const { ready, readFailure, advancedOpen, setAdvancedOpen } = useServerDraft();
-  // Closed, the fold is a row of the list, opened as an agent's row is.
-  return <SettingDisclosure id="server-advanced" eager open={advancedOpen} onOpenChange={setAdvancedOpen} summary={t("settings.server.advanced")}>
-    {/* What it holds is a list of its own rows, set in like an opened agent's, so it reads apart from the rows outside. */}
-    <SettingList className="ms-6 pb-2">
-      <FieldHint className="row-inset my-0 py-2">{t("settings.server.advancedNote")}</FieldHint>
-      {readFailure && <div className="row-inset py-2">{readFailure}</div>}
-      {ready ? <LimitFields /> : <SettingPlaceholder><PendingRegion pending={!readFailure} shape="settingRows" /></SettingPlaceholder>}
-    </SettingList>
-  </SettingDisclosure>;
+  const { ready, readFailure } = useServerDraft();
+  return <SettingSection id="server-advanced" title={t("settings.server.advanced")} note={t("settings.server.effect")} spaced>
+    {readFailure}
+    {ready ? <><LimitFields /><SettingList><ServerYamlExample /></SettingList></>
+      : <SettingPlaceholder><PendingRegion pending={!readFailure} shape="settingRows" /></SettingPlaceholder>}
+  </SettingSection>;
 }
 
 function LimitFields() {
   const { t } = useTranslation("panels");
+  const { actions } = useServerDraft();
+  // A fieldset holds the fields still without dropping their values from the draft, as the Agents tab's do.
+  return <fieldset disabled={!actions.edit} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">
+    {LIMIT_GROUPS.map(group => <SettingGroup key={group} title={t(`settings.server.limitGroup.${group}`)}>
+      {LIMIT_KEYS.filter(name => LIMIT_GROUP[name] === group).map(name => <LimitRow key={name} name={name} />)}
+    </SettingGroup>)}
+  </fieldset>;
+}
+
+function LimitRow({ name }: { name: LimitName }) {
+  const { t } = useTranslation("panels");
   const { register } = useFormContext<ConfigDraft>();
   const { errors } = useFormState<ConfigDraft>();
-  const { actions, commandTimeoutUnavailable } = useServerDraft();
-  // A fieldset holds the fields still without dropping their values from the draft, as the AI tab's do.
-  return <><SettingSection id="server-limits" title={t("settings.server.limits")} note={t("settings.server.effect")} sub><fieldset disabled={!actions.edit} className="row-lines m-0 flex min-w-0 flex-col border-0 p-0">
-    {LIMIT_KEYS.map((limitName) => {
-      const id = `limit-${limitName}`;
-      const issue = errors.limits?.[limitName];
-      const unavailable = commandTimeoutUnavailable && limitName === 'coordinator_command_seconds';
-      const max = (LIMIT_MAXIMUM as Partial<Record<typeof limitName, number>>)[limitName] ?? null;
-      const range = { min: LIMIT_MINIMUM[limitName], max, value: DEFAULT_LIMITS[limitName] };
-      return <SettingRow key={limitName} id={id} label={t(`settings.server.limit.${limitName}`)}
-        hint={t(unavailable ? "settings.server.commandSecondsUnavailable" : limitName === "coordinator_command_seconds" ? "settings.server.commandSecondsHint" : limitName === "attachment_mib" ? "settings.server.attachmentHint"
-          : "settings.server.defaultHint", range)}
-        error={issue ? range.max === null ? t("settings.server.problem.minimum", { value: range.min })
-          : t("settings.server.problem.range", range) : undefined}>
-        <Input id={id} type="number" inputMode="numeric" aria-invalid={!!issue} className="w-44 text-right tabular-nums @max-[32rem]/setting-list:w-24"
-          {...register(`limits.${limitName}`, { valueAsNumber: true })} disabled={unavailable} />
-      </SettingRow>;
-    })}
-  </fieldset></SettingSection><ServerYamlExample /></>;
+  const { commandTimeoutUnavailable } = useServerDraft();
+  const id = `limit-${name}`;
+  const issue = errors.limits?.[name];
+  const unavailable = commandTimeoutUnavailable && name === 'coordinator_command_seconds';
+  const max = (LIMIT_MAXIMUM as Partial<Record<LimitName, number>>)[name] ?? null;
+  const range = { min: LIMIT_MINIMUM[name], max, value: DEFAULT_LIMITS[name] };
+  return <SettingRow id={id} label={t(`settings.server.limit.${name}`)}
+    hint={t(unavailable ? "settings.server.commandSecondsUnavailable" : name === "coordinator_command_seconds" ? "settings.server.commandSecondsHint" : name === "attachment_mib" ? "settings.server.attachmentHint"
+      : "settings.server.defaultHint", range)}
+    error={issue ? range.max === null ? t("settings.server.problem.minimum", { value: range.min })
+      : t("settings.server.problem.range", range) : undefined}>
+    <Input id={id} type="number" inputMode="numeric" aria-invalid={!!issue} className="w-44 text-right tabular-nums @max-[32rem]/setting-list:w-24"
+      {...register(`limits.${name}`, { valueAsNumber: true })} disabled={unavailable} />
+  </SettingRow>;
 }
 
 function ServerYamlExample() {

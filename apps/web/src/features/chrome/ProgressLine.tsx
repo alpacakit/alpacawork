@@ -114,7 +114,7 @@ function Line({ phase, name, onEnded, className }: { phase: Phase; name: string;
   const look = LOOK[phase];
   if (look === "none") return null;
   return <div aria-hidden="true" {...{ [`data-${name}`]: phase }} className={cn("pointer-events-none [mask-image:linear-gradient(90deg,transparent,black_12%,black_88%,transparent)]", className)}>
-    <div className={cn("h-0.5 overflow-hidden text-working", look === "flow" && "bg-progress-track")}
+    <div className={cn("h-0.5 overflow-hidden text-accent", look === "flow" && "bg-progress-track")}
       onAnimationEnd={() => { if (look === "fill") onEnded(); }}>
       <div className={cn("h-full", LOOK_CLASS[look])} />
     </div>

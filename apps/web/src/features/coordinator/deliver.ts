@@ -23,10 +23,10 @@ export const SEND_ERROR = 'coordinator-send-error';
  * Why what is in the input did not go is said as the screen's other failures are (notify.ts), in one slot: the next
  * one takes its place, and a send that goes takes it away.
  */
-export const sendError = (text: string) => notify.error(text, { id: SEND_ERROR, from: 'coordinator' });
+export const sendError = (text: string) => notify.error(text, { id: SEND_ERROR });
 
-/** Where a delivery runs: the input's window and workspace, and how the thread draws a request being sent. */
-export type DeliveryPlace = { root: string; client: QueryClient; surface: Document;
+/** Where a delivery runs: the input's workspace, and how the thread draws a request being sent. */
+export type DeliveryPlace = { root: string; client: QueryClient;
   draw: <T>(turn: LocalTurn, work: () => Promise<T>) => Promise<T> };
 
 /**
@@ -34,7 +34,7 @@ export type DeliveryPlace = { root: string; client: QueryClient; surface: Docume
  * now until its answer; settled by the snapshot that holds it (coordinator.ts → reconcileOutbox). Not reaching serve,
  * or refused by it, it goes back to the input (or stays refused in the thread); with no answer, it stays unknown.
  */
-export function deliverOutgoing({ root, client, surface, draw }: DeliveryPlace, requestId: string, keepalive = false, leaving = false): Promise<ReaderAdmission> {
+export function deliverOutgoing({ root, client, draw }: DeliveryPlace, requestId: string, keepalive = false, leaving = false): Promise<ReaderAdmission> {
   const saved = useDraftStore.getState().entries[outgoingKey(root, requestId)];
   if (leaving && (!saved || !simpleOutgoing(saved))) return Promise.resolve('retained');
   const source = { ...workspaceWriteBasis(), root }, boundary = captureReadBoundary(client);
@@ -61,12 +61,12 @@ export function deliverOutgoing({ root, client, surface, draw }: DeliveryPlace, 
         ? i18n.t('ui:coordinatorCard.reattachNamedFiles', { names })
         : i18n.t('ui:coordinatorCard.reattachFiles', { count: removedFiles.length });
       const where = refuseOutgoing(root, requestId, reason, conflict, destination);
-      if (handled && fileWarning) notify.error(fileWarning, { id: deliveryNoticeId(root, requestId), from: 'coordinator' });
+      if (handled && fileWarning) notify.error(fileWarning, { id: deliveryNoticeId(root, requestId) });
       // Back in this input, the input is opened to the words and the toast says why; kept in the thread instead, or in
       // another conversation, the toast also says where it is.
       const inInput = where === 'restored' && currentId === scope.conversationId;
       if (inInput && !handled) { sendError(i18n.t('ui:coordinatorCard.refused', { reason })); useConversation.getState().setOpen(true); }
-      else if (!handled) notify.error([i18n.t(where === 'restored' ? 'ui:coordinatorCard.refusedRestored' : 'ui:coordinatorCard.refusedKept', { reason }), fileWarning].filter(Boolean).join(' '), { id: deliveryNoticeId(root, requestId), from: 'coordinator' });
+      else if (!handled) notify.error([i18n.t(where === 'restored' ? 'ui:coordinatorCard.refusedRestored' : 'ui:coordinatorCard.refusedKept', { reason }), fileWarning].filter(Boolean).join(' '), { id: deliveryNoticeId(root, requestId) });
       return "rejected" as const;
     };
     try {
@@ -107,7 +107,7 @@ export function deliverOutgoing({ root, client, surface, draw }: DeliveryPlace, 
       if (!sameSession()) return 'rejected';
       // Missing current authority cannot prove an earlier POST failed. Keep its fixed unknown request intact.
       if (attempt.checked && !canSendWrites(coordinatorWriteBasis(fixed))) return 'retained';
-      const applied = await useConversation.getState().ask({ ...fixed, id: requestId }, { ...coordinatorWriteBasis(fixed), root: source.root, generation: source.generation }, keepalive || surface.hidden);
+      const applied = await useConversation.getState().ask({ ...fixed, id: requestId }, { ...coordinatorWriteBasis(fixed), root: source.root, generation: source.generation }, keepalive || document.hidden);
       return applied && sameSession() && acknowledgeReaderSend(requestId, scope) ? 'retired' : 'retained';
     } catch (error) {
       recordFailure(error, "coordinator send");

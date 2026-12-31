@@ -46,7 +46,7 @@ export function runDriver(root: string, project: string) {
     if (outcome.kind !== 'request_accepted') throw new Error(JSON.stringify(outcome));
     return outcome.request.runId;
   };
-  type Owned = { id: string; placementId: string; runId: string; run: Parameters<TaskRequestService['request']>[2] };
+  type Owned = { id: string; placementId: string; runId: string; run: Extract<Parameters<TaskRequestService['request']>[2], { kind: 'run' }> };
   /** A Task whose owner's Run exists: a top one on the user's request, or a child of `from` on its owner's. */
   const task = async (title: string, from?: Owned, go = true): Promise<Owned> => {
     const made = (await commands.create({ parentId: from?.id ?? project, userRequested: !from, tasks: [{ title, values: { decide: [{ decide_kind: 'choose', decide_question: 'Which one?', decide_note: 'A or B.' }] } }] })).tasks[0]!;
@@ -54,7 +54,7 @@ export function runDriver(root: string, project: string) {
     const input = { task: made.id, body: 'Work', opId: randomUUID(), expectedTaskHash: (await current(made.id)).hash, expectedPlacementRevision: owner.revision };
     const runId = accepted(await (from ? requests.request(input, { kind: 'placement', placementId: from.placementId }, from.run) : requests.request(input, person, person)));
     if (go) await start(runId);
-    return { id: made.id, placementId: owner.id, runId, run: { kind: 'run', runId, placementId: owner.id, taskId: made.id, role: 'owner', responsible: true } as Owned['run'] };
+    return { id: made.id, placementId: owner.id, runId, run: { kind: 'run', runId, placementId: owner.id, taskId: made.id, role: 'owner', responsible: true } };
   };
   const report = async (on: Owned, fields: { state: 'doing' | 'waiting' | 'done'; title: string; description: string; estimateMinutes?: number; askTo?: 'user' }) =>
     reports.report({ task: on.id, ...fields, opId: randomUUID(), expectedTaskHash: (await current(on.id)).hash }, { kind: 'placement', placementId: on.placementId }, on.run);

@@ -9,9 +9,9 @@ import { create } from 'zustand';
 import { useShallow } from 'zustand/react/shallow';
 import { useLayoutEffect } from 'react';
 import { draftKey, useDraftStore, writeDrafts, type DraftEntry } from '@/features/forms/draft-store';
-import { useWorkspaceInfo } from '@/data/queries';
+import { currentProjects, useWorkspaceInfo } from '@/data/queries';
 import { useConversation, type AnswerAt, type FocusAt } from '../coordinator';
-import { NARROW_QUERY } from '@/state/view-store';
+import { NARROW_QUERY, useViewStore } from '@/state/view-store';
 import { documentSchema, draftDocument, emptyDocument, hasReaderOperation, inlines, replyTo, taskLabel, sameAnswer, type AutomationBadge, type Document, type Inline } from './document';
 import { deviceValue, jsonCodec } from '@/lib/device-storage';
 import { notify } from '@/lib/notify';
@@ -171,9 +171,8 @@ export function applyCoordinatorFocus() {
   // A connected surface can precede React's next draft render. Commit the canonical
   // document before resolving its end/answer position or consuming this handoff.
   registered.commit();
-  // Consume before calling into the editor: reparenting must not replay a user request.
+  // Consume before calling into the editor: a redraw must not replay a user request.
   useConversation.setState({ focusRequested: false });
-  field.ownerDocument.defaultView?.focus();
   const editor = (field as HTMLElement & { editor?: Editor }).editor;
   if (editor) {
     editor.commands.focus(at === true ? 'end' : afterAtom(editor, at) ?? 'end');
@@ -208,7 +207,7 @@ export function answerInDraft(key: string, transform: (current: Document) => Doc
   else if (!matchMedia(NARROW_QUERY).matches) focusCoordinator();
   else useConversation.setState(state => ({ written: state.written + 1 }));
 }
-export function focusReader() {
+function focusReader() {
   document.querySelector<HTMLElement>("[data-reader-title]")?.focus({ preventScroll: true });
 }
 export function leaveCoordinator() {
@@ -316,9 +315,10 @@ export const inputSetAside = deviceValue<Record<string, string> | null>('alpacaw
 export function requestFits(): boolean {
   const { root, conversation } = useConversation.getState();
   if (!currentInputDraftValues(draftKey(root, 'coordinator', conversation?.id ?? 'loading')).uploadOps) return true;
-  notify.info(i18n.t('ui:coordinatorCard.filesSending'), { from: 'coordinator' });
+  notify.info(i18n.t('ui:coordinatorCard.filesSending'));
   return false;
 }
+const projectInView = () => currentProjects().find(({ id }) => id === useViewStore.getState().project) ?? null;
 /**
  * A whole request (`guide`'s, or one a screen offers to ask) put in the input by itself: an example or an earlier
  * request there is replaced, and the person's own writing is set aside first. False when it was not put in.
@@ -327,11 +327,16 @@ export function requestInDraft(words: string, guide = ''): boolean {
   const { root, conversation } = useConversation.getState();
   const key = draftKey(root, 'coordinator', conversation?.id ?? 'loading');
   if (!writableEntry(key) || !requestFits()) return false;
-  const { values, aside } = replaced(currentInputDraftValues(key), wordsLine(words), guide, inputSetAside.get());
+  const { values, aside } = replaced(currentInputDraftValues(key), wordsLine(words), guide, inputSetAside.get(), projectInView());
   if (aside) inputSetAside.set(aside);
   mutateInput(key, () => values);
   focusCoordinator();
   return true;
+}
+
+/** A request a screen offers to ask, put in as `requestInDraft` does; what becomes of the person's own writing is said. */
+export function askInDraft(request: string) {
+  if (requestInDraft(request) && inputSetAside.get()) notify.info(i18n.t('tree:guide.draftAside'));
 }
 
 /** What was set aside goes back into an input that holds nothing; `key`: the input in sight. */

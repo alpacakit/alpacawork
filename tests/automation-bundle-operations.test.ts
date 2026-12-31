@@ -18,8 +18,8 @@ import { CLI_CONTRACT, CONTRACT_HEADER } from '@alpacawork/contract/client-contr
 import { mcpWriteTool } from '@alpacawork/contract/mcp';
 import { RESTORE_HEADER } from '@alpacawork/contract/recovery';
 import {
-  automationProgramPreviewResultSchema, automationProgramRunReceiptSchema, automationProgramRunViewSchema,
-  automationTrialPreviewResultSchema,
+  automationProgramListResultSchema, automationProgramPreviewResultSchema, automationProgramRunReceiptSchema,
+  automationProgramRunViewSchema, automationTrialPreviewResultSchema,
 } from '@alpacawork/contract/automation-program';
 import { tryLock } from '@alpacawork/core';
 import { ControlStore } from '@alpacawork/db';
@@ -84,6 +84,24 @@ export async function run(_event, context) {
       assert.deepEqual(view.attention, []);
     }
   } finally { await f.close(); }
+});
+
+test('an automation whose last enabled version has docs in an older shape can still be deleted', async t => {
+  const f = await automationServerFixture(t);
+  const id = await f.enable('Old docs', { on: { event: 'signal' }, limits: { perDay: 1 } },
+    "/** Run handler. */\nexport function run() { return { summary: 'first' }; }\n");
+  const current = async () => automationProgramListResultSchema.parse(await f.getAuto('list'))
+    .automations.find(row => row.id === id)!;
+  await f.postAuto('disable', { automation: id });
+  await f.postAuto('save', { automation: id, expectedHash: (await current()).hash,
+    files: [{ path: 'main.ts', source: "export const config = { on: { event: 'signal' }, limits: { perDay: 1 } };\n"
+      + "/** Run handler. */\nexport function run() { return { summary: 'second' }; }\n" }] });
+  f.store(store => store.write(() => store.connection.prepare(`UPDATE automation_versions SET docs=json_object('trigger', json('{}'))
+    WHERE (automation_id,digest) IN (SELECT c.automation_id,c.digest FROM automation_changes c
+      JOIN automations a ON a.id=c.automation_id WHERE a.external_id=? AND c.kind='enabled')`).run(id)));
+  assert.deepEqual(await f.postAuto('delete', { automation: id, expectedHash: (await current()).hash }),
+    { automation: { id } });
+  assert.deepEqual(automationProgramListResultSchema.parse(await f.getAuto('list')).automations, []);
 });
 
 test('the SDK confines names and writes to the current grant and revokes it when the automation is disabled', async t => {
@@ -796,7 +814,7 @@ export function run() {}
       interrupted.mock.restore();
       if (interruption !== 'receipted') {
         await f.close();
-        const recovered = await startServer(f.root, 0, { hostSource: { supported: false, platform: 'test' }, installBuiltinAutomations: false });
+        const recovered = await startServer(f.root, 0, { hostSource: { supported: false, platform: 'test' } });
         try {
           const target = new URL('/api/commands/automation/run/get', recovered.url);
           target.search = new URLSearchParams({ automation, number: String(number) }).toString();

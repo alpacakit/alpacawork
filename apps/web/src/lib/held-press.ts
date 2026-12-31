@@ -1,5 +1,6 @@
 import { useLayoutEffect } from "react";
 import { readingKeeper } from "./keep-reading";
+import { standAt } from "./scroll-away";
 
 /** Names what a button stands for, where another may stand for the same once the content is laid out anew. */
 export const heldAs = (name: string) => ({ "data-held-as": name });
@@ -12,6 +13,7 @@ export const heldAs = (name: string) => ({ "data-held-as": name });
  * the box lends the room missing under it, for as long as what was pressed is held there. In a column whose
  * reading is kept (`keepReading`), what was pressed is held before what is read first. Content that grows in the same
  * width (more rows shown over it) takes what was pressed with it, and it is held from where it then stands.
+ * What stands at the top of a phone's panel stays there by itself, under a header that comes and goes: it is not held.
  */
 export function useHeldPress(box: HTMLElement | null) {
   useLayoutEffect(() => {
@@ -84,13 +86,14 @@ export function useHeldPress(box: HTMLElement | null) {
         readingKeeper(box)?.keep();
         lend(0);
         const still = held.find(({ element }) => element.isConnected);
-        if (still) {
-          box.scrollTop += topOf(still.element) - still.top;
+        if (still && !still.element.closest("[data-phone-panel] [data-panel-sticky]")) {
+          const stay = () => standAt(box, still.element, box.getBoundingClientRect().top + still.top);
+          stay();
           const missing = Math.round(topOf(still.element) - still.top);
           // What only stands for it now is on screen all the same, with what is over it.
           if (still.element === pressed && missing > 0) {
             lend(missing);
-            box.scrollTop += missing;
+            stay();
           }
         }
         held = held.map(each => each.element.isConnected ? { ...each, drawn: topOf(each.element) } : each);

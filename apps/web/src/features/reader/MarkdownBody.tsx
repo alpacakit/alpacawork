@@ -29,7 +29,7 @@ import { bareUrls, webTarget } from "@/domain/web-link";
 import { openScreenLink, type FollowLink } from "@/state/bootstrap";
 import { fileOpeningInReader } from "@/state/view-store";
 import { textClip, writeClip } from "@/lib/clipboard";
-import { useSurfaceDocument } from "@/lib/surface";
+import { bringToTop } from "@/lib/reading-scroll";
 import { cn } from "@/lib/utils";
 import { CONTAINERS, decodeEntities, htmlPieces, headingAnchor, htmlNodes, inlineNodes, nodeWords, type InlineNode } from "@/domain/markdown";
 /** Where a Markdown text's blocks go inside an HTML block that leaves folds or sections open: one list per open one, outermost first. */
@@ -40,7 +40,7 @@ import { CapCentred, OpensHereMark } from "@/components/ui/text-mark";
 import { useImageViewer, useOpenUrlImage, type SliderImage } from "./ImageSlider";
 import { resolveCachedDeliverableSlides } from "./deliverable-data";
 import { fileMediaSlide, taskMediaSource, type FileMediaSource } from "./files/file-media";
-import { ViewportImage } from "./ViewportImage";
+import { ShapedImage } from "./ViewportImage";
 import { deliverableFrameKey, DeliverableOverrideStore, DeliverableOverrideStoreContext, MarkdownGallery } from "./markdown-gallery";
 
 /** What Markdown reads of the Task it is written in: its ID, title and files. Narrow, so a row holding the same three
@@ -148,10 +148,9 @@ const FLOW = {
     inlineFigure: "my-2 flex w-fit max-w-full flex-col",
     frameInText: "mt-type-block",
     frameAfter: "mb-type-section",
-    imageFrame: "w-full max-w-[min(100%,80vh)]",
-    image: "block size-full object-contain",
+    image: "[--picture-h:60vh]",
     diagram: "block h-auto max-h-[60vh] max-w-full object-contain object-left",
-    video: "block max-h-[60vh] max-w-full rounded-control object-contain object-left",
+    video: "block max-h-[60vh] max-w-full object-contain",
     audio: "min-w-64",
   },
   note: {
@@ -171,8 +170,7 @@ const FLOW = {
     inlineFigure: "my-2 flex w-fit max-w-full flex-col",
     frameInText: "mt-type-block",
     frameAfter: "mb-type-section",
-    imageFrame: "w-full max-w-[var(--note-image-max,13rem)]",
-    image: "block size-full rounded-control border border-line object-contain",
+    image: "[--picture-h:var(--note-image-h,10rem)] rounded-control outline outline-1 -outline-offset-1 outline-line",
     diagram: "block h-auto max-h-80 max-w-full object-contain object-left",
     video: "max-h-40 max-w-full rounded-control border border-line",
     audio: "min-w-56",
@@ -246,7 +244,7 @@ export const MarkdownBody = memo(function MarkdownBody({ text, task, onFollow, u
       if (slide) slides.push(slide);
     }
     return slides.length ? slides : EMPTY_SLIDES;
-  }, [document, key, scope, sourceFile, root, queryClient, overrides, t]);
+  }, [key, scope, sourceFile, root, queryClient, overrides, t]);
   const open = useCallback((from: HTMLElement | null, medium: string | SliderImage) => {
     const images = typeof medium === "string" ? (gallery?.() ?? readBodyImages()) : [medium];
     const active = typeof medium === "string" ? images.findIndex(image => image.id === medium) : 0;
@@ -424,12 +422,13 @@ function MarkdownMedia({ file, alt, inline = false, variant, space, mediaId, gal
           onExpand={mediaId ? from => gallery?.open(from, mediaId) : undefined}
           triggerProps={triggerProps}
         />
-    : <button ref={trigger} type="button" className="block aspect-[4/3] w-full cursor-zoom-in" {...triggerProps} onClick={open}>
-        <ViewportImage src={src} alt={alt} onError={() => setBroken(true)} className={flow.image} />
+    : <button ref={trigger} type="button" className="block max-w-full cursor-zoom-in" {...triggerProps} onClick={open}>
+        <ShapedImage src={src} alt={alt} onError={() => setBroken(true)} className={flow.image} />
       </button>;
   const player = kind === "video" && variant !== "note";
-  const frame = cn(flow.figure, !player && flow.mediaFrame, kind === "image" && flow.imageFrame);
-  const caption = cn(inline ? "mt-1 text-xs text-muted" : flow.caption, player && "mx-1.5");
+  // The frame is as wide as what it shows, and its caption folds within that: only a small picture's is given more.
+  const frame = cn(flow.figure, !player && flow.mediaFrame, alt && "min-w-[min(100%,12rem)]");
+  const caption = cn("w-0 min-w-full", inline ? "mt-1 text-xs text-muted" : flow.caption);
   return <>
     {inline ? <span className={cn(flow.inlineFigure, frame)}>{preview}
       {alt && <span className={caption}>{alt}</span>}</span>
@@ -466,7 +465,6 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
   const tree = block ? htmlNodes(content.text) : inlineNodes(content.text, { markdown: true });
   // The node the body ends on, when it does: no words follow a frame drawn for it, so it keeps no space after it.
   const closing = endsBody ? [...tree].reverse().find(node => node.kind !== "text" || node.text.trim()) : undefined;
-  const view = useSurfaceDocument().defaultView ?? window;
   const reference = (written: string, label?: ReactNode) => {
     const target = parseEntityReference(written);
     return target ? <EntityReference reference={target} task={task?.id ?? null} origin={origin} label={label} onFollow={onFollow} />
@@ -488,7 +486,7 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
     // on a phone the copy's 44px press reaches past its 20px mark instead of making its line taller.
     if (target.kind === "outside") {
       const copy = <CapCentred className="ms-0.5"><Button variant="quiet" size="icon" className="size-5 min-h-5" aria-label={`${t("files.copyPath")}: ${target.path}`} title={target.path}
-        onClick={() => void writeClip(textClip(target.path), { view })}><Icon name="copy" className="size-3" /></Button></CapCentred>;
+        onClick={() => void writeClip(textClip(target.path))}><Icon name="copy" className="size-3" /></Button></CapCentred>;
       // A file in the task's code places opens in the viewer; any other place is its path to copy.
       const opens = !!task && !target.path.endsWith("/") && codeRoots.some(top => target.path.startsWith(top.endsWith("/") ? top : `${top}/`));
       const press = (inner: ReactNode, named: boolean) => opens ? <button type="button" onClick={() => openView(task!.id, target.path)}
@@ -539,7 +537,8 @@ const InlineMarkdown = memo(function InlineMarkdown({ content, html: block, scop
       if (!plainPress(event)) return;
       event.preventDefault();
       const name = headingAnchor(safeDecode(href.slice(1)));
-      event.currentTarget.closest("[data-markdown-body]")?.querySelector(`[data-anchor="${CSS.escape(name)}"]`)?.scrollIntoView({ block: "start" });
+      const heading = event.currentTarget.closest("[data-markdown-body]")?.querySelector(`[data-anchor="${CSS.escape(name)}"]`);
+      if (heading) bringToTop(heading);
     }}>{label || href}</a>;
     const target = writtenTarget(href, scope);
     if (target) return place(target, label || null, false, mediaId);

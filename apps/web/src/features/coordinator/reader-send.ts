@@ -11,7 +11,7 @@ import type { Task } from '@/data/types';
 import type { CoordinatorConversation } from '@/data/coordinator';
 import { crewOf, type PeopleIndex } from '@/domain/people';
 import { titleTurn } from '@/domain/lead';
-import { acceptedInReader, projectDepartures, onScreen, useSitting, useReaderTurnHeld, type Answer, type ReaderCard, type ReaderAdmission, type Departure } from '@/features/reader/next-question';
+import { acceptedInReader, projectDepartures, onScreen, useSitting, type Answer, type ReaderCard, type ReaderAdmission, type Departure } from '@/features/reader/next-question';
 import { filterDocument, answeredQuestions, taskReferencesIn, answersIn, givenIn, saysFor, wordsAfter, type Document } from './editor/document';
 import { readerOutcome, readerResult, readerSubmissionKey, readerTurn, type ReaderSubmission } from '@/features/reader/submission';
 import { outgoing, restoreReaderDraft, returnReaderSubmission, useOutbox, type Fixed } from './editor/outbox';
@@ -36,12 +36,8 @@ export const useReaderSend = create<{ sendDraft: (() => ReaderAdmission) | null;
   missing: MissingAnswer | null;
   post: ((intent: SentIntent, card: ReaderCard | null, text: string) => ReaderAdmission) | null; revision: number; receipts: Map<string, Receipt> }>(
   () => ({ sendDraft: null, action: null, missing: null, post: null, revision: 0, receipts: new Map() }));
-/** Whether a press can send its intent now. */
-export const useIntentReady = (task: Task) => {
-  const available = useReaderSend(state => state.post !== null);
-  const submitted = useReaderTurnHeld(task);
-  return available && !submitted;
-};
+/** Whether an intent can be sent now. */
+export const useIntentSendable = () => useReaderSend(state => state.post !== null);
 
 export type SendScope = { root: string; conversationId: string };
 type Status = "pending" | "confirmed" | "unconfirmed" | "refused" | "cancelled" | "closed";

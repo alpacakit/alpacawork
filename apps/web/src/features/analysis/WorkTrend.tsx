@@ -65,6 +65,6 @@ function TotalCharts({ usage: { head, totals }, bucket, openList }: { usage: Cos
         { info: (unpriced > 0 || unrecorded > 0) && <CostGaps runs unpriced={unpriced} unrecorded={unrecorded} /> }),
       metric("hours", t("card.runMs"), "runMs", point => point.runMs, { note: t("trend.runMsNote") }),
       metric("tokens", t("usage.tokens"), "tokens", point => point.tokens),
-      metric("speed", t("trend.speed"), "outputSpeed", point => point.outputMs ? point.output / point.outputMs * 1000 : null, { note: t("trend.speedNote"), color: colors.good, bars: false }),
+      metric("speed", t("trend.speed"), "outputSpeed", point => point.outputMs ? point.output / point.outputMs * 1000 : null, { note: t("trend.speedNote"), bars: false }),
     ]} />;
 }

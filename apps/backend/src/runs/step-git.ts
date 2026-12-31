@@ -168,7 +168,8 @@ export class StepGitReader {
     const seen = new Map([...new Set(this.merges.flatMap(({ repositories }) => repositories))].map(common => [common, this.fetchedMerges(common, since)]));
     this.merges = this.merges.filter(merge => {
       const made = madeBy(merge, merge.repositories.flatMap(common => seen.get(common)!));
-      for (const { url, sha, at } of made) if (!this.known.has(url)) fresh.set(url, { url, sha, at: new Date(at).toISOString() });
+      for (const { url, sha, at, title } of made) if (!this.known.has(url)) fresh.set(url, { url, sha, at: new Date(at).toISOString(),
+        ...(title && { title: clipRunText(title, RUN_STEP_TEXT_LIMIT) }) });
       return merge.several || !made.length;
     });
     return [...fresh.values()];

@@ -27,14 +27,15 @@ import { assignedSession, readAgentsSettings, type AgentsSettings } from '../age
 import { agentEnvironment } from '../runs/env.js';
 import { runtimeAdapter } from '../agents/registry.js';
 import { StopDeliveryOwner, coordinatorCwd } from '../runs/execution-control.js';
-import { createCoordinatorReadState } from '../receiver/person-state.js';
+import { agentTimeZone, createCoordinatorReadState } from '../receiver/person-state.js';
 import { assertSkillInvocations } from './skill-invocations.js';
 import { coordinatorSkills } from './skills.js';
-import { coordinatorInputText, coordinatorLaunchFor, coordinatorReplyLanguage, coordinatorTurnNumber, prepareCoordinatorStart } from './continuation.js';
+import { coordinatorInputText, coordinatorLaunchFor, coordinatorReplyLanguage, coordinatorTurnNumber, messageIdLine, prepareCoordinatorStart } from './continuation.js';
 import { activeCoordinatorRuns, visible } from './requests.js';
 import { coordinatorBoundary, coordinatorResetMemo, pendingCoordinatorReset, replayCoordinatorReset, reserveCoordinatorReset } from './resets.js';
 import { assertManagedSkillsVersion } from './managed-skills-version.js';
 import { admittedMessageDigest, completedAnswer, coordinatorBusy, failedRun, handovers, historyPage, messageStatus, recentReadableIds, view, type Conversation } from './conversation-view.js';
+import { writingTimes } from './messages.js';
 import { replySource, replyPrompt } from './reply.js';
 import { coordinatorAttachmentFile, coordinatorFolders, coordinatorRequestId, discardCoordinatorFiles } from './files.js';
 import { readRecentWork } from '../runs/recent-work.js';
@@ -89,11 +90,11 @@ function takingInputRun(db: DatabaseSync, conversation: Conversation, active = a
     ? working : null;
 }
 /**
- * What the coordinator is given for a message: its words, the automation its badge names, what a press meant, the
- * questions the words answer, the files.
+ * What the coordinator is given for a message: when it was written, its words, the automation its badge names, what a
+ * press meant, the questions the words answer, the files.
  */
-function launchText(id: string, message: CoordinatorMessage, body: string, files: readonly (readonly [string, string])[], reply: string) {
-  const before = [reply, `Request ID of this input: ${id}. Add --source-request ${id} to the records of what you do for this input, and if this exchange is about any tasks, link it to all of them with \`alpacawork coordinator message set --message ${id} --tasks <IDs>\` before you end the reply.`].filter(Boolean).join('\n');
+function launchText(id: string, message: CoordinatorMessage, body: string, files: readonly (readonly [string, string])[], reply: string, written: string) {
+  const before = [reply, written, messageIdLine(id)].filter(Boolean).join('\n');
   const after = [
     message.automation === undefined ? '' : message.automationRun === undefined
       ? `Automation badge: ${message.automation} (the person's words are about this automation).`
@@ -230,7 +231,7 @@ export class CoordinatorConversation {
    * given (`text`) fixed now. It goes on in the conversation's agent session when it can, else starts one.
    */
   private queue(db: DatabaseSync, tx: RunTransaction, config: AgentsSettings, conversation: Conversation,
-    input: { id: string; body: string; message: CoordinatorMessage; replyTo?: string | null; text: string; bodyOffset: number }) {
+    input: { id: string; body: string; message: CoordinatorMessage; replyTo?: string | null; submittedAt: string; text: string; bodyOffset: number }) {
     const head = tx.coordinatorHead(conversation.id), active = activeCoordinatorRuns(db, conversation.id);
     const next = coordinatorLaunchFor(db, config, conversation.id);
     if (next.row === null) throw next.error;
@@ -245,7 +246,7 @@ export class CoordinatorConversation {
     const session = continued ? continued.session : assignedSession(launch, agent);
     assertRunReservation(this.root);
     tx.insertConversationRequest({ id: input.id, conversationId: conversation.id, headRunId: head?.id ?? null,
-      mode: continued ? 'continue' : 'new', body: input.body, replyTo: input.replyTo, submittedAt: new Date().toISOString(),
+      mode: continued ? 'continue' : 'new', body: input.body, replyTo: input.replyTo, submittedAt: input.submittedAt,
       deliveryState: admittedDelivery(!!continued, session, active), coordinatorInput: { ...captured, ...(skillBody && { skillBody }) },
       aiStack: [next.row, ...next.following] });
     // Validate that the input can still start if the current session ends before it reaches the head of the queue.
@@ -303,8 +304,10 @@ export class CoordinatorConversation {
         }
         const reply = input.replyTo ? replySource(db, conversation.id, input.replyTo) : null;
         const files = message.attachments.map(name => [name, coordinatorAttachmentFile(this.root, conversation.id, input.id, name)] as const);
-        this.queue(db, tx, settings.config, conversation, { id: input.id, body: input.text, message, replyTo: input.replyTo,
-          ...launchText(input.id, message, input.text, files, reply ? replyPrompt(reply) : '') });
+        const submittedAt = new Date().toISOString(), timeZone = agentTimeZone(this.root);
+        this.queue(db, tx, settings.config, conversation, { id: input.id, body: input.text, message, replyTo: input.replyTo, submittedAt,
+          ...launchText(input.id, message, input.text, files, reply ? replyPrompt(reply, timeZone) : '',
+            writingTimes(db, { ...message, sent: submittedAt }, timeZone)) });
       });
       return this.project(db, store, conversation, settings);
     });

@@ -12,7 +12,7 @@ import { press, type Press } from "./press";
 import { isOutgoingIn, isLive, outgoing, outgoingDisplay, outgoingFinished, useOutbox, type Outgoing, type OutgoingDisplay } from "./editor/outbox";
 
 /** A message as it is drawn: serve's turn, or one sent from here that no snapshot holds yet. */
-export type SentTurn = Pick<CoordinatorTurn, "id" | "at" | "ask" | "answers" | "intent" | "automation" | "automationName" | "automationRun" | "automationRunAt" | "attachments" | "filesExpired" | "replyTo" | "joinRequested" | "deliveryError"> & { status?: CoordinatorTurn["status"]; waiting?: boolean };
+export type SentTurn = Pick<CoordinatorTurn, "id" | "at" | "ask" | "answers" | "intent" | "automation" | "automationName" | "automationRun" | "automationRunAt" | "attachments" | "filesExpired" | "replyTo" | "joinRequested" | "deliveryError" | "passes"> & { status?: CoordinatorTurn["status"]; waiting?: boolean };
 /**
  * A request sent from here that no drawn snapshot holds yet, in the conversation it was sent to (`root`,
  * `conversationId`). `waiting`: fixed here, not sent yet; `sending`: an attempt at it is under way in this page, or serve was seen to have it (never drawn

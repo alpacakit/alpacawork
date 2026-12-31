@@ -2,7 +2,7 @@
 // node stills.mjs <folder> [--here] --from <time> --to <time> [other options of `backclip clip frames`]
 // --here: this PC is that Mac. Otherwise it is `user-screen` in ~/.ssh/config (references/setup.md).
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 
 const [target, ...rest] = process.argv.slice(2);
@@ -12,39 +12,38 @@ if (!target || target.startsWith('-') || unsafe) { console.error(unsafe ? `Not a
 const folder = resolve(target);
 mkdirSync(folder, { recursive: true, mode: 0o700 });
 
-const quiet = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5'];
-const run = (file, args) => {
-  const { status, stdout, error } = spawnSync(file, args, { encoding: 'utf8', maxBuffer: 1 << 26, stdio: ['ignore', 'pipe', 'inherit'] });
+const run = (file, args, input) => {
+  const { status, stdout, error } = spawnSync(file, args, { input, maxBuffer: 1 << 30, stdio: ['pipe', 'pipe', 'inherit'] });
   if (error) console.error(`${file}: ${error.message}`);
-  return { status: status ?? 1, stdout: stdout ?? '' };
+  return { status: status ?? 1, stdout: stdout ?? Buffer.alloc(0) };
 };
-// A login shell: a plain ssh command has no Homebrew folder on PATH.
-const mac = command => here ? run('zsh', ['-lc', command]) : run('ssh', [...quiet, 'user-screen', `zsh -lc '${command}'`]);
-
-let source = folder;
-if (!here) {
-  const made = mac('mktemp -d /tmp/what-just-happened.XXXXXX');
-  if (made.status !== 0) process.exit(made.status);
-  source = made.stdout.trim().split('\n').at(-1);
-  if (!/^\/tmp\/what-just-happened\.\w+$/.test(source)) { console.error(`Unexpected answer: ${made.stdout}`); process.exit(1); }
-}
-let status = 1;
-try {
-  const taken = mac(`backclip clip frames ${options.join(' ')} --out-dir "${source}"`);
-  status = taken.status;
-  let answer;
-  try { answer = JSON.parse(taken.stdout); } catch { /* shown as it is */ }
-  const copied = here || !answer?.frames?.length ? 0 : run('scp', ['-q', ...quiet, `user-screen:${source}/*`, folder]).status;
-  if (copied !== 0) {
-    status = copied;
-    console.error('The stills could not be copied here. Take them again while the recording is kept.');
-  } else if (answer?.frames?.length) {
-    answer.frames = answer.frames.map(frame => ({ ...frame, path: join(folder, basename(frame.path)) }));
-    writeFileSync(join(folder, 'frames.json'), JSON.stringify(answer, null, 1));
-    const { frames, ...about } = answer;
-    console.log(JSON.stringify({ saved: frames.length, folder, first: frames[0].at.iso, last: frames.at(-1).at.iso, ...about }));
-  } else console.log(taken.stdout.trim());
-} finally {
-  if (!here && mac(`rm -r ${source}`).status !== 0) { console.error(`Stills are left on the Mac: ${source}`); status ||= 1; }
+const take = `backclip clip frames ${options.join(' ')} --out-dir`;
+// The Mac deletes its own copy, so nothing stays there when this side is stopped midway: its shell runs on to the end.
+// The answer goes first, on a line of its own, then the stills as a tar. fd 3 keeps out what the login shell prints.
+const onMac = `d=$(mktemp -d /tmp/what-just-happened.XXXXXX) || exit 1
+trap "rm -rf $d" EXIT
+trap "exit 1" HUP INT TERM PIPE
+a=$(${take} $d </dev/null); s=$?
+print -r -- "\${a//$'\\n'/ }" >&3
+tar --no-xattrs --no-mac-metadata -cf - -C $d . >&3
+exit $s`;
+// A login shell: a plain command has no Homebrew folder on PATH.
+const { status: taken, stdout } = here ? run('zsh', ['-lc', `${take} "$1"`, 'zsh', folder])
+  : run('ssh', ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', 'user-screen', 'zsh -l /dev/fd/0 3>&1 >&2'], onMac);
+let status = taken;
+const end = here ? stdout.length : stdout.indexOf('\n');
+const text = stdout.subarray(0, Math.max(end, 0)).toString().trim();
+let answer;
+try { answer = JSON.parse(text); } catch { /* shown as it is */ }
+const frames = (answer?.frames ?? []).map(frame => ({ ...frame, path: join(folder, basename(frame.path)) }));
+const copied = here || !frames.length || run('tar', ['-xf', '-', '-C', folder], stdout.subarray(end + 1)).status === 0;
+if (!frames.length) console.log(answer ? JSON.stringify(answer) : text);
+else if (!copied || frames.some(frame => !existsSync(frame.path))) {
+  status = 1;
+  console.error('The stills could not be copied here. Take them again while the recording is kept.');
+} else {
+  const { frames: _, ...about } = answer;
+  writeFileSync(join(folder, 'frames.json'), JSON.stringify({ frames, ...about }, null, 1));
+  console.log(JSON.stringify({ saved: frames.length, folder, first: frames[0].at.iso, last: frames.at(-1).at.iso, ...about }));
 }
 process.exit(status);

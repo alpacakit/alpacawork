@@ -7,7 +7,8 @@ import type { CommandInput } from '@alpacawork/contract/commands';
 import type { Action, Caller } from '@alpacawork/contract/command-access';
 import { runNumber } from '@alpacawork/contract/run';
 import { automationDeclarations, automationExamples } from '@alpacawork/contract/automation-program-assets';
-import { AUTOMATION_AI_CALL_OPERATIONS, automationEventSchema, automationOnEvent, automationTrialExpiredDetailSchema } from '@alpacawork/contract/automation-program';
+import { AUTOMATION_AI_CALL_OPERATIONS, automationEventSchema, automationOnEvent, automationRunsBefore, automationTrialExpiredDetailSchema, automationTriggers,
+  type AutomationConfig } from '@alpacawork/contract/automation-program';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { ControlStore, controlChanges, touch, type ChangeLog } from '@alpacawork/db';
 import { authorize } from '../control/authorize.js';
@@ -17,14 +18,14 @@ import { restoreId } from '../release/journal.js';
 import { assertFolderSnapshot, folderSnapshotSchema } from './bundle-folder.js';
 import { AlpacaworkError } from './bundle-ipc.js';
 import { bundleCalendar } from './bundle-calendar.js';
-import { bundleLatestResults, bundleRunResults } from './bundle-run-results.js';
+import { bundleLatestResults, bundleRunResults, describeWork } from './bundle-run-results.js';
 import { bundleEventCandidates, bundleEventChoice, bundleTrialCandidateDetail, bundleTrialCandidates } from './bundle-events.js';
 import {
   AUTOMATION_AI_CALL_OPERATIONS_SQL, AUTOMATION_DESTINATION_OPERATIONS, AUTOMATION_DESTINATION_OPERATIONS_SQL,
   bundleRunScope, sqlOperationList,
 } from './bundle-run-scope.js';
 import {
-  bundleAdmissionView, bundleAutomationView, bundleDailyLimitReached, bundleListEntries, bundleLimit, enqueueBundleRun, runProject, bundleRunsPage, bundleRunTasks, readBundleEvent, readBundleRun, type RunStarter,
+  bundleAdmissionView, bundleAutomationView, bundleDailyLimitReached, bundleListEntries, bundleLimit, enqueueBundleRun, runProject, bundleRunsPage, bundleRunNeighbours, bundleRunTasks, readBundleEvent, readBundleRun, type RunStarter,
 } from './bundle-runs.js';
 import { reachedAiLimit } from './bundle-operation-ledger.js';
 import { bundleNowRead, bundleNowWrite, stopBundleRun } from './bundle-runtime.js';
@@ -39,6 +40,7 @@ import { savedTimeZone } from '../receiver/person-state.js';
 import { readHookUrl } from './hooks.js';
 import { parseDestination, safeSigningKey } from './http-config.js';
 import { verifyHttpDestination } from './http-transport.js';
+import { passById } from './passes.js';
 import { chooseAutomationResults, readAutomationResults } from './results.js';
 import { automationTarget, receiveSignal, recordTriggerReceipt } from './signals.js';
 
@@ -105,6 +107,14 @@ function messageFor(db: DatabaseSync, context: Context, request: string | undefi
   return sourceMessage(db, source.runId, request);
 }
 
+/** The chat belongs to no project, so a project's automation that only takes its words would never run. */
+function assertChatIsWorkspaceWide(config: AutomationConfig, project: string | null): void {
+  const only = (names: unknown) => names !== undefined && [names].flat().every(name => name === 'coordinator');
+  if (project !== null && automationTriggers(config.on).some(({ where }) => where && ('to' in where && only(where.to) || 'role' in where && only(where.role))))
+    throw new Problem(PROBLEM_CODE.invalidInput, "The coordinator's chat belongs to no project; create this automation without a project",
+      undefined, { reason: { kind: 'automation_chat_needs_workspace' } });
+}
+
 function saved(root: string, input: CommandInput<'automation/new'> | CommandInput<'automation/save'>, context: Context) {
   const opId = context.opId;
   if (!opId) throw new Error('Automation save must have an operation ID');
@@ -118,6 +128,7 @@ function saved(root: string, input: CommandInput<'automation/new'> | CommandInpu
       const now = new Date(), at = now.toISOString();
       const reason = validateChangeReason(caller(context), input.reason);
       const bundle = prepareAutomationVersion(root, input.files, now);
+      assertChatIsWorkspaceWide(bundle.config, isNew ? input.under ?? null : readBundleAutomation(db, input.automation).project);
       const message = messageFor(db, context, input.sourceRequest);
       const source = message ? { message, scheduleTimezone: scheduleTimezone(root, bundle.config) } : undefined;
       const { automation } = isNew
@@ -316,7 +327,12 @@ export const bundleCommands = {
   },
   'automation/run/get': {
     run: (root, input, context) => automationRead(root, context, 'automation.run.get', input.automation, (db, a, scope) =>
-      ({ run: readBundleRun(db, a, input.number, scope), tasks: bundleRunTasks(db, a, input.number, scope), event: readBundleEvent(db, { uuid: a.uuid, number: input.number }) })),
+      ({ run: readBundleRun(db, a, input.number, scope), tasks: bundleRunTasks(db, a, input.number, scope),
+        ...bundleRunNeighbours(db, a, input.number, scope), event: readBundleEvent(db, { uuid: a.uuid, number: input.number }) })),
+  },
+  'automation/run/work': {
+    run: (root, input, context) => automationRead(root, context, 'automation.run.get', input.automation, (db, a, scope) =>
+      ({ tasks: describeWork(db, bundleRunTasks(db, a, input.number, scope).map(task => task.id)) })),
   },
   'automation/trial-candidates': {
     run: (root, input, context) => bundleNowRead(root, db => {
@@ -431,6 +447,8 @@ export const bundleCommands = {
       if (!automation.live || automation.deleted) throw new Problem(PROBLEM_CODE.conflict, 'Enable the automation before running it', undefined,
         { reason: { kind: 'automation_not_enabled' } });
       const version = bundleRunnableVersion(db, root, automation.uuid, automation.live);
+      if (automationRunsBefore(version.config.on)) throw new Problem(PROBLEM_CODE.invalidInput, 'This automation runs when a value passes; test it with a preview instead',
+        undefined, { reason: { kind: 'automation_runs_on_values' } });
       const event = bundleEventChoice(db, root, version.config, automation.project, automation, input, now);
       if (!event) throw new Problem(PROBLEM_CODE.invalidInput, 'Choose an event or supply an event file', undefined,
         { reason: { kind: 'automation_event_required' } });
@@ -475,6 +493,18 @@ export const bundleCommands = {
       return view(db, root, automation, context);
     }),
   },
+  'automation/pass/get': {
+    run: (root, input, context) => bundleNowRead(root, db => {
+      authorize(db, caller(context), { name: 'automation.pass' }, { task: null, quote: null });
+      const pass = passById(db, input.pass);
+      if (!pass) throw new Problem(PROBLEM_CODE.notFound, 'These words are no longer kept', undefined, { reason: { kind: 'automation_pass_expired' } });
+      return { written: pass.event.value, arrived: pass.value };
+    }),
+  },
+  'automation/pass/as-written': {
+    act: () => ({ action: { name: 'automation.pass' }, task: null }),
+    run: (_root, input, context) => ({ asWritten: context.passEngine?.passAsWritten(input.pass) ?? false }),
+  },
   'automation/result/read': {
     act: () => ({ action: { name: 'automation.result.read' }, task: null }),
     run: (root, input, context) => bundleNowWrite(root, db => {
@@ -502,9 +532,11 @@ export const bundleCommands = {
   },
   'automation/delete': {
     act: () => ({ action: { name: 'automation.delete' }, task: null }),
-    run: (root, input, context) => bundleNowWrite(root, db => view(db, root, bundleLifecycle(db, root,
-      editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'deleted' },
-      validateChangeReason(caller(context), input.reason), actor(context), new Date()), context)),
+    run: (root, input, context) => bundleNowWrite(root, db => {
+      const { id } = bundleLifecycle(db, root, editableBundleAutomation(db, input.automation, input.expectedHash), { kind: 'deleted' },
+        validateChangeReason(caller(context), input.reason), actor(context), new Date());
+      return { automation: { id } };
+    }),
   },
   'automation/hook/get': {
     run: (root, input, context) => bundleNowRead(root, db => {

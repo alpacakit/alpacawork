@@ -38,7 +38,7 @@ test('unreadable closed worker history preserves pending result text, newer clos
       'closed Requests still count toward the placement automatic limit');
     assert.deepEqual(lifecycle.openRequests(h.task.id), []);
     assert.equal(current.returns.find(row => row.requestId === latest.requestId)?.outcome, 'failed');
-    const lines = returnLinesOf(lifecycle, current.returns.filter(row => returnDisposition(row) === 'pending'));
+    const lines = returnLinesOf(lifecycle, current.returns.filter(row => returnDisposition(row) === 'pending'), 'UTC');
     const waiting = lines.find(line => line.id === current.returns.find(row => row.requestId === pending.requestId)?.id);
     assert(waiting && 'from' in waiting && waiting.from.by === 'worker');
     assert.equal(waiting.request.body, 'Investigate');

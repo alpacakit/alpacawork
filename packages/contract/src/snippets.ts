@@ -30,14 +30,15 @@ export const snippetIdSchema = z.string().min(1).max(64);
 /**
  * `uses`: how many times the person has put it into the input, left out until the first. `unseen`: an AI added it and no
  * list has shown it to the person yet. `auto`: an AI added it on its own judgment, not because the person's words asked
- * for it; it stays whatever happens to the snippet later.
+ * for it; it stays whatever happens to the snippet later. `addedAt`: when it was added, whoever added it.
  */
 export const snippetSchema = z.object({ id: snippetIdSchema, key: snippetKeySchema.nullable(), text: snippetTextSchema, category: snippetCategorySchema.nullable(),
-  uses: z.number().int().positive().optional(), unseen: z.literal(true).optional(), auto: z.literal(true).optional() }).strict();
+  uses: z.number().int().positive().optional(), unseen: z.literal(true).optional(), auto: z.literal(true).optional(),
+  addedAt: z.iso.datetime({ offset: true }) }).strict();
 export type Snippet = z.infer<typeof snippetSchema>;
 
 /** Match a folded query and locate it in the folded text, or start at the beginning for a match in the key or category. */
-export function matchSnippet({ key, text, category }: Snippet, query: string) {
+export function matchSnippet({ key, text, category }: Pick<Snippet, 'key' | 'text' | 'category'>, query: string) {
   const line = snippetLine(text);
   const folded = foldSnippet(line);
   const index = folded.indexOf(query);
@@ -58,7 +59,7 @@ export const snippetListSchema = z.array(snippetSchema).superRefine((list, conte
 });
 export const snippetsResponseSchema = z.object({ snippets: snippetListSchema, revision: z.string().min(1) }).strict();
 export type SnippetsResponse = z.infer<typeof snippetsResponseSchema>;
-const snippetListRowSchema = snippetSchema.omit({ text: true }).extend({ excerpt: z.string() });
+const snippetListRowSchema = snippetSchema.omit({ text: true, addedAt: true }).extend({ excerpt: z.string() });
 export const snippetListResponseSchema = snippetsResponseSchema.extend({ snippets: z.array(snippetListRowSchema) });
 
 const expectedRevision = z.string().min(1);
@@ -76,10 +77,10 @@ export type SnippetChange = Omit<z.infer<typeof snippetSetInput>, 'expectedRevis
 export type SnippetProblem = { kind: 'snippet_key_taken'; key: string } | { kind: 'snippet_not_found' } | { kind: 'snippet_text_required' };
 
 /**
- * The list with one snippet added (as `added`: its ID, whether the person has yet to see it, and whether an AI added it
- * on its own judgment) or changed, or why it cannot be.
+ * The list with one snippet added (as `added`: its ID, when, whether the person has yet to see it, and whether an AI
+ * added it on its own judgment) or changed, or why it cannot be.
  */
-export function setSnippet(list: readonly Snippet[], { snippet: id, ...change }: SnippetChange, added: { id: string; unseen: boolean; auto: boolean }): Snippet[] | SnippetProblem {
+export function setSnippet(list: readonly Snippet[], { snippet: id, ...change }: SnippetChange, added: { id: string; addedAt: string; unseen: boolean; auto: boolean }): Snippet[] | SnippetProblem {
   const held = id === undefined ? undefined : list.find(each => each.id === id);
   if (id !== undefined && !held) return { kind: 'snippet_not_found' };
   const text = change.text ?? held?.text;
@@ -91,7 +92,7 @@ export function setSnippet(list: readonly Snippet[], { snippet: id, ...change }:
   const named = change.category === undefined ? held?.category ?? null : change.category;
   // A category in use is joined, not repeated in other letters.
   const category = named && (others.find(each => each.category !== null && foldSnippet(each.category) === foldSnippet(named))?.category ?? named);
-  const next: Snippet = held ? { ...held, key, text, category } : { id: added.id, key, text, category, ...added.unseen ? { unseen: true } : {}, ...added.auto ? { auto: true } : {} };
+  const next: Snippet = held ? { ...held, key, text, category } : { id: added.id, key, text, category, addedAt: added.addedAt, ...added.unseen ? { unseen: true } : {}, ...added.auto ? { auto: true } : {} };
   return held ? list.map(each => each === held ? next : each) : [...list, next];
 }
 /** What the person's lists saw: the snippet put into the input (`used`), and those shown (`seen`). IDs no longer held are passed over. */

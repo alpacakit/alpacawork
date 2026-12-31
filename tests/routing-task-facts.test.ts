@@ -101,7 +101,7 @@ test('routing facts preserve the first closing result, historical question appli
       try {
         store.write(tx => {
           const rows = tx.returns(undefined, [task.id]);
-          const text = (tasks: typeof partial) => returnLines(returnLinesOf(new ReturnLifecycle(db, tx, tasks), rows), MAX_INSTRUCTION_BYTES).body;
+          const text = (tasks: typeof partial) => returnLines(returnLinesOf(new ReturnLifecycle(db, tx, tasks), rows, 'UTC'), MAX_INSTRUCTION_BYTES).body;
           assert.equal(text(partial), text(full));
           assert.ok(text(partial).includes('Needs attention'), 'the delivered wake retains the urgent reason');
         });

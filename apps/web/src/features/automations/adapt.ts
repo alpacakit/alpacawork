@@ -47,7 +47,7 @@ function toAiUsage(uses: readonly string[] | null): { use?: "agent" | "coordinat
 
 /** A trigger with nothing to narrow it by has no `where`. */
 const whenOf = (when: AutomationVersion["facts"]["when"]): Version["facts"]["when"] =>
-  ({ ...when, on: when.on.map(({ event, where }) => ({ event, where: record(where) })) });
+  ({ ...when, on: when.on.map(({ event, before, where }) => ({ event, before, where: record(where) })) });
 
 /**
  * The facts of a version. An AI row is said by the call it records (its purpose and use) and the AI it resolves to.
@@ -108,7 +108,7 @@ export function toRunSummary(automationId: string, run: AutomationRunSummary): R
   return { automationId, number: run.number, version: run.version, at: run.at, lastAt: run.lastAt, kind: run.mode === "live" ? "real" : "trial", state: run.state, phase: run.phase,
     event: run.event, digest: run.digest, condition: run.condition, summary: run.summary, notify: run.notify,
     reasonKind: run.reasonKind, reasonText: run.reason, error: run.error, startedAt: run.startedAt, endedAt: run.finishedAt,
-    runStartedAt: run.runStartedAt, tasks: run.tasks, httpStatus: run.httpStatus, triggerTask: run.triggerTask, recoveredAt: run.recoveredAt,
+    runStartedAt: run.runStartedAt, tasks: run.tasks, httpStatus: run.httpStatus, triggerTask: run.triggerTask, recoveredAt: run.recoveredAt, passed: run.passed,
     ...run.count > 1 ? { folded: run.count - 1 } : {} };
 }
 
@@ -121,11 +121,12 @@ function answeredStatus(operations: readonly { name: string; outcome: string; re
   return typeof status === "number" ? status : null;
 }
 
-export function toRunDetail(automationId: string, { run, tasks, event }: z.infer<typeof automationProgramRunViewSchema>): RunDetail {
+export function toRunDetail(automationId: string, { run, tasks, event, newer, older }: z.infer<typeof automationProgramRunViewSchema>): RunDetail {
   const stdout = run.output.filter(part => part.stream === "stdout").map(part => part.text).join("");
   const stderr = run.output.filter(part => part.stream === "stderr").map(part => part.text).join("");
   return { ...toRunSummary(automationId, { ...run, tasks, httpStatus: answeredStatus(run.operations) }), ...event ? { event: { ...run.event, ...toEvent(event) } } : {},
-    operations: run.operations.map(toOperation), report: run.report, output: stdout || stderr ? { stdout, stderr } : null };
+    operations: run.operations.map(toOperation), report: run.report, output: stdout || stderr ? { stdout, stderr } : null,
+    received: event && "value" in event ? event.value : undefined, returned: run.returned, newer, older };
 }
 
 /** What asks for a look, with the run that failed and why when it is a failure (the server names it). */
@@ -143,7 +144,7 @@ const toWeek = (week: AutomationProgramView["week"]): NonNullable<Automation["we
 export function toAutomation(view: AutomationProgramView): Automation {
   const lastRun = view.lastRun;
   return { id: view.id, project: view.project, name: view.name, editApproval: view.editApproval, editStatus: view.editStatus,
-    builtin: view.builtin, enabled: view.enabled, disabledReason: view.disabledReason, hash: view.hash,
+    enabled: view.enabled, disabledReason: view.disabledReason, hash: view.hash,
     latest: toVersion(view.latest), live: view.live ? toVersion(view.live) : null, lastEnabled: view.lastEnabled, awaitingEnable: view.awaitingEnable,
     everEnabled: view.everEnabled, needsBeforeEnable: view.needsBeforeEnable, folderProjects: view.folderProjects, hook: view.hook, pendingSignal: view.pendingSignal,
     lastRun, next: view.nextAt ? [view.nextAt] : [], attention: attentionOf(view.attention, lastRun, view.failureDetails), results: view.results, day: view.day, week: toWeek(view.week), stats: view.stats };

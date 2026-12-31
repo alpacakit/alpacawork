@@ -1,6 +1,7 @@
 /** Container completeness is independent of native decoders, which may accept truncated input. */
 import { readFileSync } from 'node:fs';
 import { platform } from '@alpacawork/core';
+import { svgComplete } from './svg.js';
 
 function jpegComplete(data: Buffer): boolean {
   let offset = 2, scanned = false;
@@ -120,5 +121,8 @@ const complete: Record<string, (data: Buffer) => boolean> = {
 };
 
 export function validImageContent(format: string, absolute: string): boolean {
-  return complete[format]?.(readFileSync(absolute)) === true && platform.decodeImage(absolute) === true;
+  const data = readFileSync(absolute);
+  // The host's decoders are for pixels: most cannot read an SVG, and one that can might follow what it refers to.
+  if (format === 'svg') return svgComplete(data);
+  return complete[format]?.(data) === true && platform.decodeImage(absolute) === true;
 }

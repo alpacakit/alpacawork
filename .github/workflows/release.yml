@@ -36,6 +36,12 @@ jobs:
   desktop:
     if: github.ref_type == 'tag'
     uses: ./.github/workflows/desktop-build.yml
+    secrets:
+      MAC_CSC_LINK: ${{ secrets.MAC_CSC_LINK }}
+      MAC_CSC_KEY_PASSWORD: ${{ secrets.MAC_CSC_KEY_PASSWORD }}
+      APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
 
   release:
     needs: desktop
@@ -130,14 +136,14 @@ jobs:
 
       - name: Keep the tarball
         if: steps.release.outputs.published != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: npm-tarball
           path: ${{ steps.pack.outputs.tarball }}
 
       - name: Keep acceptance evidence on failure
         if: failure() && steps.release.outputs.published != 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-evidence
           path: |
@@ -147,7 +153,7 @@ jobs:
 
       - name: Get the desktop packages
         if: github.ref_type == 'tag'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: alpacawork-desktop-*
           path: ${{ runner.temp }}/desktop

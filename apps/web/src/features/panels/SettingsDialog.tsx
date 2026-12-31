@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { SNIPPET_MARK } from "@alpacawork/contract";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
+import { Button } from "@/components/ui/button";
 import { OpenedPlace } from "@/components/ui/opened-place";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCoarsePointer } from "@/lib/input-capabilities";
@@ -37,6 +38,19 @@ function showTab(row: HTMLElement, tab: Element) {
   bringIntoRow(row, tab, Math.min(fade, Math.max(0, (row.clientWidth - tab.getBoundingClientRect().width) / 2)));
 }
 
+/**
+ * What a tab is for, said at its head: what is done there, then where what is set there is used. A tab it names is a
+ * link to that tab, by the tab's own name.
+ */
+function TabLead({ tab, go }: { tab: SettingsTab; go: (tab: SettingsTab) => void }) {
+  const { t } = useTranslation("panels");
+  const link = (to: SettingsTab) => <Button type="button" variant="ref" onClick={() => go(to)} />;
+  return <Trans t={t} i18nKey={`settings.leads.${tab}`}
+    components={{ general: link("general"), ai: link("ai"), models: link("models"), projects: link("projects") }}
+    values={{ mark: SNIPPET_MARK, general: t("settings.tabs.general"), ai: t("settings.tabs.ai"), models: t("settings.tabs.models"),
+      projects: t("settings.tabs.projects"), advanced: t("settings.server.advanced"), parallel: t("settings.server.limit.parallel") }} />;
+}
+
 function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "settings" }> }) {
   const { tab: requestedTab = SETTINGS_TABS[0], request, focus } = opening;
   const navigation = useSettingsLeave()!;
@@ -54,24 +68,11 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
   useEffect(() => { if (tab !== requestedTab) setTab(tab); }, [tab, requestedTab, setTab]);
   // The page on screen: the one before stays, its head and its save row with it, until the picked one is read (OpenedPlace).
   const [shown, setShown] = useState(tab);
-  // Keep the shared draft's fields mounted after their first visit, including while a save moves focus between tabs.
   const [visited, setVisited] = useState(() => new Set([tab]));
-  const showPage = () => {
-    setShown(tab);
-    if (!visited.has(tab)) setVisited(new Set(visited).add(tab));
-  };
+  if (!visited.has(tab)) setVisited(new Set(visited).add(tab));
   const snippetEditing = useSnippetEditing();
-  // What each tab is for, said at its head. A snippet's page is its own: the list's head steps aside for it.
+  // A snippet's page is its own: the list's head steps aside for it.
   const writingSnippet = shown === "snippets" && snippetEditing;
-  const description: Partial<Record<SettingsTab, string>> = {
-    ai: t("settings.server.aiNote"),
-    models: t("models.lead"),
-    snippets: t("settings.snippets.lead", { mark: SNIPPET_MARK }),
-    checks: t("settings.checks.lead"),
-    skills: t("settings.skills.lead"),
-    notifications: t("settings.personal.pushScope"),
-    general: t("settings.scope.server"),
-  };
   const [list, setList] = useState<HTMLDivElement | null>(null);
   const tabsMore = useScrollMore(list);
   useEffect(() => {
@@ -85,7 +86,7 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
     className="scroll-more-x min-w-0 flex-auto gap-0.5 border-b-0 py-1">
     {SETTINGS_TABS.map(value => availableTabs.includes(value) && <TabsTrigger key={value} value={value}
       className={cn(value === "update" && updateMarked
-        && "pe-5 after:absolute after:end-2 after:top-1/2 after:size-2 after:-translate-y-1/2 after:rounded-full after:bg-accent after:content-['']")}>
+        && "pe-5 after:absolute after:end-2 after:top-1/2 after:size-2 after:-translate-y-1/2 after:rounded-full after:bg-new after:content-['']")}>
       {t(`settings.tabs.${value}`)}
     </TabsTrigger>)}
   </TabsList>;
@@ -103,32 +104,26 @@ function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "setti
     apps: <AppGuideTab />,
     update: <UpdateSettingsTab />,
     host: <HostTab />,
-    general: <GeneralSettingsTab>
-      <AdvancedServerOptions />
+    general: <GeneralSettingsTab advanced={<AdvancedServerOptions />}>
       <ServerFolderLines />
       <VersionLine />
     </GeneralSettingsTab>,
   }), [modelActions, focusStack, request, snippetActions, focus, policyActions]);
+  const page = (value: SettingsTab) => <TabsContent value={value} forceMount>{pages[value]}</TabsContent>;
+  // The shared draft's fields stay mounted after their first visit, including while a save moves focus between tabs.
   const draftTabs = Array.from(visited).filter(showsServerDraft);
-  const panels = <>
-      {draftTabs.map(value =>
-        <TabsContent key={value} value={value} forceMount hidden={shown !== value}>{pages[value]}</TabsContent>)}
-      <OpenedPlace id={tab} within="settings" onShown={showPage}>
-        {!showsServerDraft(tab) && <TabsContent value={tab} forceMount>{pages[tab]}</TabsContent>}
-      </OpenedPlace>
-  </>;
 
   const readDraft = draftTabs.length > 0;
   const readConfig = readDraft || tab === "models" || visited.has("models");
+  const goTo = (destination: SettingsTab) => navigation.leave(() => setTab(destination), destination);
   return <ServerDraftProvider show={setTab} readDraft={readDraft} readConfig={readConfig}>
     <Tabs value={tab} activationMode="manual" className="min-h-0 flex-1"
-      onValueChange={value => {
-        const destination = value as SettingsTab;
-        navigation.leave(() => setTab(destination), destination);
-      }}>
+      onValueChange={value => goTo(value as SettingsTab)}>
       <SettingsBar>{tabList}</SettingsBar>
-      <SettingsBody description={writingSnippet ? undefined : description[shown]} examples={!writingSnippet} page={shown}>
-        {panels}
+      <SettingsBody description={writingSnippet ? undefined : <TabLead tab={shown} go={goTo} />} examples={!writingSnippet} page={shown}>
+        <OpenedPlace id={tab} within="settings" onShown={() => setShown(tab)} staying={draftTabs.map(id => ({ id, children: page(id) }))}>
+          {page(tab)}
+        </OpenedPlace>
       </SettingsBody>
       {showsServerDraft(shown) && <ServerDraftFooter tab={shown} />}
       {shown === "models" && <SettingsFooter ref={setModelActions} data-settings-foot />}

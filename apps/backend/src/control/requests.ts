@@ -3,7 +3,7 @@ import { activeDeliverableLines } from './deliverable-summaries.js';
 import { checklistReviewWarnings, recordChecklistReview, requestReviewItems } from './checklist-commands.js';
 import { taskChecklistPreview } from './checklist-events.js';
 import { taskOutcome, userQuestions } from '../analysis/rules.js';
-import { writingTimes } from '../coordinator/messages.js';
+import { actorWritingTimes } from '../coordinator/messages.js';
 import { assertRunReservation } from '../release/journal.js';
 /**
  * A Request to a Task's placement (W0): its admission selects the placement, carries the returns waiting for a
@@ -16,6 +16,7 @@ import { aiStackPrefixSchema, automaticLimitFor, requestModelPickSchema, current
 import { coordinatorIntentSchema } from '@alpacawork/contract/coordinator';
 import { DELIVERY_STATE, requestReceiptSchema, requestInputSchema,
   type RequestInput, type RequestReceipt } from '@alpacawork/contract/control';
+import { agentTimeZone } from '../receiver/person-state.js';
 import { runNumber, type ReadRunRecord, type RunRecord } from '@alpacawork/contract/run';
 import { RunStore, admittedDelivery, automaticLimitReached, checkRunLimits, isUnfinished,
   type NewRequest, type RunTransaction, type StoredRequest } from '@alpacawork/runs';
@@ -428,16 +429,17 @@ export class RequestService {
             decision === 'fix' || decision === 'redo' || taskOutcome(admitted.meta.log, admitted.meta.baseState,
               request.submittedAt, [admitted, ...admittedTree.descendants(task.id)].flatMap(each => userQuestions(each.meta.log)))
               .rework.some(entry => entry.id === request.id));
+          const timeZone = agentTimeZone(this.root);
           const prompt = startText({ deliverables: activeDeliverableLines(db, task.id), checklist: rework ? taskChecklistPreview(db, task.id, true) : checklist,
             review: input.review, source: { tasks: controlSnapshotView({ ...snapshot, tasks: admittedTasks }).tasks,
             tree: admittedTree, contexts: readTaskContexts(db, admittedTree),
             policies: readPolicies(db, admittedTree.projects(task.id).map(project => project.id)), runRecords: allRuns, errors: [],
             ...(estimateExamples && { estimates: () => estimateExamples }) }, taskId: task.id,
           responsible: placement.responsible, mode,
-          author: requestAuthor(context.purpose, author.kind, placement.responsible), written: writingTimes(db, author),
-          at: request.submittedAt.replace(/\.\d{3}Z$/, 'Z'), body,
+          author: requestAuthor(context.purpose, author.kind, placement.responsible), written: actorWritingTimes(db, author, timeZone),
+          at: request.submittedAt, timeZone, body,
           condition, voidsEstimate, since,
-          carried: returnLinesOf(lifecycle, carriedRows),
+          carried: returnLinesOf(lifecycle, carriedRows, timeZone),
           ...(needsOpenWork ? { openObligations } : {}),
           ...(placement.responsible ? { observedChildren: children, childVersions: handoff?.checkpoint.children,
             previousChildren: lastRun?.context?.children,

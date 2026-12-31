@@ -13,6 +13,7 @@ import { resources } from "@/data/resources";
 import { taskFilesLink } from "@/data/task-file-url";
 import type { TaskFile } from "@/domain/task-files";
 import { textClip } from "@/lib/clipboard";
+import { bringToTop } from "@/lib/reading-scroll";
 import { cn } from "@/lib/utils";
 import { openTaskLink, type FollowLink } from "@/state/bootstrap";
 import { useViewStore } from "@/state/view-store";
@@ -246,7 +247,7 @@ const UnifiedFiles = memo(function UnifiedFiles({
       `[data-diff-section="${CSS.escape(key)}"] > button[data-diff-file-head]`,
     );
     heading?.focus({ preventScroll: true });
-    return onArrival(root.current, () => heading?.scrollIntoView({ block: "start" }));
+    return onArrival(root.current, () => { if (heading) bringToTop(heading); });
   }, [navigation, open]);
 
   // Every file at once lands at once: each one's own fold, all at the same time, would carry the headings past one another.

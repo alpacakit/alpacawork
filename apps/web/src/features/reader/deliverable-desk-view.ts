@@ -5,7 +5,7 @@ import { activateDeskTab, DeskTabsContext, useVisibleTaskTab } from "../inbox/de
 import type { useDeliverableFrameState } from "./deliverable-data";
 
 type Frame = Pick<ReturnType<typeof useDeliverableFrameState>, "read" | "current" | "taskId" | "mode" | "base">;
-const usePresentedViews = create<Record<string, string>>(() => ({}));
+const usePresentedViews = create<Record<string, { address: string }>>(() => ({}));
 
 /**
  * Match a reference against what the selected tab has actually loaded.
@@ -31,15 +31,18 @@ export function useDeliverableDeskView(
 
   useLayoutEffect(() => {
     if (!key || !address || surface !== "tab") return;
-    usePresentedViews.setState({ [key]: address });
+    const presented = { address };
+    usePresentedViews.setState({ [key]: presented });
     return () => usePresentedViews.setState(state => {
+      // A tab moved to another pane is drawn there before it leaves this one.
+      if (state[key] !== presented) return state;
       const next = { ...state };
       delete next[key];
       return next;
     }, true);
   }, [key, address, surface]);
 
-  const presented = usePresentedViews(state => key && surface === "reference" ? state[key] : undefined);
+  const presented = usePresentedViews(state => key && surface === "reference" ? state[key]?.address : undefined);
   const { entry, desk: activeDesk } = useVisibleTaskTab(presented && address === presented ? frame.taskId : undefined,
     ref => ref.kind === "deliverable" && ref.deliverableId === id ? true : undefined);
   if (!activeDesk || !entry) return undefined;

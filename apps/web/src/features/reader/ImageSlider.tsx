@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { useSurfaceDocument } from "@/lib/surface";
 import { defineLazySurface } from "@/lib/lazy-surface";
 import { useViewStore } from "@/state/view-store";
 import { closeLocalStep, currentLocalStep, openLocalStep, subscribeLocalStep } from "@/lib/history";
@@ -26,8 +25,8 @@ const imageSliderSurface = defineLazySurface(
 /** One image viewing surface for reports and Task files. Embla moves the slides; `active` follows its selection. */
 export const ImageSlider = imageSliderSurface.Surface;
 
-/** Focus goes back to what opened the viewer, on that window's frame: the app's stops while it is behind the coordinator's own window. */
-const focusBack = (from: HTMLElement) => (from.ownerDocument.defaultView ?? window).requestAnimationFrame(() => from.focus({ preventScroll: true }));
+/** Focus goes back to what opened the viewer, on the next frame. */
+const focusBack = (from: HTMLElement) => requestAnimationFrame(() => from.focus({ preventScroll: true }));
 
 /** The slider over a list whose open image the URL names (a report feed, a Files sheet). */
 export function UrlImageSlider({ images }: { images: SliderImage[] }) {
@@ -43,7 +42,6 @@ export function UrlImageSlider({ images }: { images: SliderImage[] }) {
  * from `active`, and focus returns to `from` once it closes. `viewer` is rendered beside the opener.
  */
 export function useImageViewer() {
-  const at = useSurfaceDocument();
   const step = useSyncExternalStore(subscribeLocalStep, currentLocalStep);
   const [held, setHeld] = useState<{ images: SliderImage[]; active: number; from: HTMLElement | null; step: string | null } | null>(null);
   const shown = held?.step === step || held?.step === null ? held : null;
@@ -55,11 +53,8 @@ export function useImageViewer() {
   }, [shown]);
   const open = useCallback((from: HTMLElement | null, images: SliderImage[], active: number) => {
     pauseTaskMedia();
-    const show = (step: string | null) => setHeld({ images, active, from, step });
-    // A separate conversation window has a viewer of its own.
-    if (at === document) openLocalStep(show);
-    else show(null);
-  }, [at]);
+    openLocalStep(step => setHeld({ images, active, from, step }));
+  }, []);
   const close = () => {
     if (shown?.step) closeLocalStep(shown.step);
     else setHeld(null);
