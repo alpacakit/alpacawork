@@ -10,6 +10,7 @@ export const BACKEND_ENTRIES = {
   [WINDOWS_RUN_ENTRY]: 'windows-run-entry',
   'run-manager': 'run-manager',
   'automation-bundle': 'automations/bundle-entry',
+  'agents/probe-process': 'agents/probe-process',
   'receiver/read-thread-worker': 'receiver/read-thread-worker',
   'control/long-read-worker': 'control/long-read-worker',
   'analysis/rebuild-worker': 'analysis/rebuild-worker',

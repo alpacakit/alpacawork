@@ -3,7 +3,7 @@ import { test, type TestContext } from 'node:test';
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { agentSettingSchemaFor, type AgentSetting, type AgentAvailability } from '@alpacawork/contract';
 import { defaultAgentSetting } from './helpers/agent-settings.ts';
 import { AGENT_ADAPTERS, optionsBase } from '@alpacawork/contract/agent-adapters';
@@ -92,4 +92,49 @@ test('one deadline bounds all hung targets, shares probes across profiles and re
   assert.equal(new Set(keys).size, keys.length, 'a target/operation is probed only once across detected and saved profiles');
   assert.ok(rows.length > 1, 'multiple real synthetic processes reached the deadline');
   for (const row of rows) assert.throws(() => process.kill(row.pid, 0), { code: 'ESRCH' });
+});
+
+/** Agents that write who started them, then answer at once or never. */
+function reportingAgents(f: ReturnType<typeof fixture>, hang: boolean) {
+  const log = join(f.root, 'started.jsonl');
+  writeFileSync(log, '');
+  for (const command of ['claude', 'codex']) writeFileSync(join(f.bin, command),
+    `#!${process.execPath}\nrequire('node:fs').appendFileSync(${JSON.stringify(log)},JSON.stringify([process.pid,process.ppid])+'\\n');${hang ? 'setInterval(()=>{},1000)' : "console.log('synthetic 1')"};\n`, { mode: 0o700 });
+  return () => readFileSync(log, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line) as [pid: number, starter: number]);
+}
+const gone = (pid: number) => { try { process.kill(pid, 0); return false; } catch { return true; } };
+async function until(condition: () => boolean, what: string) {
+  for (const deadline = Date.now() + 10_000; !condition();) {
+    assert.ok(Date.now() < deadline, what);
+    await new Promise(resolve => setTimeout(resolve, 20));
+  }
+}
+test('one kept process starts every check, never the asking process; when it is lost the check fails and the next one works', async t => {
+  const f = fixture(t);
+  let started = reportingAgents(f, false);
+  for (let i = 0; i < 2; i++) assert.equal((await inspectAgent('claude', undefined, f.environment)).version, 'synthetic 1');
+  const [starter, ...others] = new Set(started().map(([, parent]) => parent));
+  assert.deepEqual(others, []);
+  assert.notEqual(starter, process.pid);
+
+  started = reportingAgents(f, true);
+  const lost = inspectAgent('claude', undefined, f.environment);
+  await until(() => started().length > 0, 'the check did not start');
+  process.kill(starter!);
+  assert.equal((await lost).status, 'unknown');
+  for (const [pid] of started()) if (!gone(pid)) process.kill(pid);
+
+  started = reportingAgents(f, false);
+  assert.equal((await inspectAgent('claude', undefined, f.environment)).version, 'synthetic 1');
+  assert.notEqual(started()[0]![1], starter);
+});
+test('the starting process and what it started end with the process that asked', async t => {
+  const f = fixture(t), started = reportingAgents(f, true);
+  const module = new URL('../apps/backend/test-dist/agents/availability.js', import.meta.url).href;
+  const asking = spawn(process.execPath, ['--input-type=module', '-e',
+    `const {inspectAgent}=await import(${JSON.stringify(module)});await inspectAgent('claude',undefined,${JSON.stringify(f.environment)},false,60000);`], { stdio: 'ignore' });
+  t.after(() => asking.kill('SIGKILL'));
+  await until(() => started().length > 0, 'the check did not start');
+  asking.kill('SIGKILL');
+  await until(() => started().flat().every(gone), 'a process outlived the one that asked');
 });
