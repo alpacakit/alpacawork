@@ -106,7 +106,7 @@ const packaged = fileURLToPath(new URL('../apps/backend/public/', import.meta.ur
 /** Copies packaged files into a synthetic build folder, with the notification images every build has. */
 function copyPackaged(folder: string, names: string[]) {
   mkdirSync(join(folder, 'icons'));
-  for (const name of [...names, 'icons/icon-192-x2.png', 'icons/badge-96-x2.png']) copyFileSync(join(packaged, name), join(folder, name));
+  for (const name of [...names, 'icons/notification-120-x2.png', 'icons/badge-96-x2.png']) copyFileSync(join(packaged, name), join(folder, name));
 }
 
 type Listener = (event: Record<string, unknown>) => void;
@@ -307,7 +307,7 @@ test('the Service Worker keeps this build, drops earlier builds, and leaves the 
       assert.match((await fetch(base + src!)).headers.get('cache-control')!, /immutable/, src);
       assert.ok(kept.has(src!), src);
     }
-    for (const path of ['/', script, '/icons/icon-192-x2.png', '/icons/badge-96-x2.png']) assert.ok(kept.has(path), path);
+    for (const path of ['/', script, '/icons/notification-120-x2.png', '/icons/badge-96-x2.png']) assert.ok(kept.has(path), path);
     assert.ok(![...kept.keys()].some(path => path.startsWith('/api/')));
     await sw.lifecycle('activate');
     assert.deepEqual([...sw.stores.keys()].sort(), [name, 'share-inbox', 'someone-else']);
@@ -397,9 +397,12 @@ test('the served worker still shows Push and routes notification taps to an exis
     assert.equal(sw.notifications[0]!.options.data.url, '/?task=T1');
     assert.equal(sw.notifications[0]!.options.renotify, true);
     // A phone that cannot reach the server when the push arrives still shows the app's images.
-    for (const [name, file] of [['icon', 'icon-192-x2.png'], ['badge', 'badge-96-x2.png']] as const) {
+    for (const [name, file] of [['icon', 'notification-120-x2.png'], ['badge', 'badge-96-x2.png']] as const) {
       assert.equal(sw.notifications[0]!.options[name], 'data:image/png;base64,' + readFileSync(join(packaged, 'icons', file)).toString('base64'), name);
     }
+    // Chrome on Android shrinks an icon above 64dp (128px at 2x) without smoothing, which leaves jagged edges.
+    const icon = Buffer.from(sw.notifications[0]!.options.icon.split(',')[1]!, 'base64');
+    assert.ok(icon.readUInt32BE(16) <= 128 && icon.readUInt32BE(20) <= 128);
     let closed = 0;
     await sw.dispatch('notificationclick', { notification: { close: () => { closed++; }, data: { url: '/?task=T1&settings=push' } } });
     assert.equal(closed, 1); assert.equal(sw.focused(), 1);
@@ -448,7 +451,7 @@ test('a build missing asset-manifest.json still serves sw.js and precaches every
     assert.equal(serve('/sw.js', {}, response), true);
     assert.equal(sent.status, 200);
     const build = JSON.parse(/const BUILD = (.*);/.exec(sent.body.toString())![1]!) as { files: string[]; precache: string[] };
-    assert.deepEqual(build.files, ['/', '/assets/entry.js', '/assets/optional.js', '/icons/badge-96-x2.png', '/icons/icon-192-x2.png', '/mermaid-frame.html']);
+    assert.deepEqual(build.files, ['/', '/assets/entry.js', '/assets/optional.js', '/icons/badge-96-x2.png', '/icons/notification-120-x2.png', '/mermaid-frame.html']);
     assert.deepEqual(build.precache, build.files);
     // Corrupt metadata is a fault, not the deliberately supported missing-metadata case.
     writeFileSync(join(folder, 'asset-manifest.json'), '{broken');
