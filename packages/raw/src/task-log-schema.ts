@@ -109,9 +109,12 @@ export const taskLogSchema = z.object({
    */
   reason: actionReasonSchema.optional(),
   decisions: z.array(resultDecisionSchema).optional(),
-  /** An answer's items as read from its words when it came (contract readAnswerParts). */
+  /**
+   * The items of the answer that closed the question as read from its words when it came (contract readAnswerParts): on
+   * an answer, or on the stop or withdrawal that carried out the person's answer.
+   */
   answerParts: answerPartsSchema.optional(),
-  /** The 'asked' log an answer or a withdrawal closes. */
+  /** The 'asked' log an answer or a withdrawal closes, or a stop that keeps its answer. */
   questionId: nonempty(128).optional(),
   closureReason: z.literal('destination_invalid').optional(),
   /** Why a placement's comment or done report goes to its requester at once (one line, like a report title). */
@@ -138,7 +141,8 @@ export const taskLogSchema = z.object({
     issue('reason', 'A placement reason belongs to a placement or request');
   if (reason?.trigger && !TASK_VALUE_WRITE_KINDS.includes(entry.kind))
     issue('reason', 'A direction reason belongs to a values write');
-  if (entry.answerParts && entry.kind !== 'answered') issue('answerParts', 'Only an answer carries its parts');
+  const closes = closesQuestion(entry.kind);
+  if (entry.answerParts && !closes && entry.toState !== 'stopped') issue('answerParts', 'Only a record that closes a question carries its answer');
   if (entry.answers !== undefined && entry.kind !== 'request_accepted') issue('answers', 'Only an instruction answers a closed question');
   if (entry.checkpoint && (!['reported', 'asked'].includes(entry.kind) || !entry.runId || entry.actor.kind !== 'placement'))
     issue('checkpoint', 'A checkpoint belongs to an owner report or question');
@@ -156,11 +160,10 @@ export const taskLogSchema = z.object({
   if (entry.kind === 'asked' && (entry.fromState !== null || entry.toState !== null ||
       entry.actor.kind !== 'placement' || entry.description === null))
     issue('kind', 'A question keeps the state, comes from a placement and carries a summary');
-  const closes = closesQuestion(entry.kind);
   if ((entry.kind === 'question_expired') !== (entry.closureReason !== undefined))
     issue('closureReason', 'Only structural question expiry carries destination_invalid');
-  if (closes !== (entry.questionId !== undefined))
-    issue('questionId', 'questionId is required by, and only valid for, an answer or a withdrawal');
+  if ((closes || entry.answerParts !== undefined) !== (entry.questionId !== undefined))
+    issue('questionId', 'questionId is required by, and only valid for, a record that closes one question');
   if (closes && entry.toState !== null) issue('toState', 'An answer or a withdrawal keeps the state');
   if (entry.urgentReason !== undefined && (entry.kind !== 'reported' ||
       entry.toState !== null && entry.toState !== 'done' || entry.actor.kind !== 'placement'))

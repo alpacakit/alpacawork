@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import { deepFreeze, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { deliveryStateSchema, requestPurposeSchema } from '@alpacawork/contract/control';
-import { storedTaskLogSchema, TASK_VALUE_WRITE_KINDS } from '@alpacawork/raw/task-log-schema';
+import { closesQuestion, storedTaskLogSchema, TASK_VALUE_WRITE_KINDS } from '@alpacawork/raw/task-log-schema';
 import { ControlStore, taskHash, touch } from '@alpacawork/db';
 import { PROJECT_SUMMARY, type FieldValue } from '@alpacawork/contract';
 import { CONTROL_TASK_FORMAT, publicTaskId, validateControlMetadata, validateControlHead, validateAppendedLog, validateTaskSettings, userRequestedOf,
@@ -558,7 +558,7 @@ function insertLogs(db: DatabaseSync, taskUuid: string, previousLength: number, 
     }
     touch(db, { kind: 'log', id: entry.id });
     linkRecord(db, taskUuid, entry);
-    if (entry.questionId !== undefined) {
+    if (closesQuestion(entry.kind) && entry.questionId !== undefined) {
       try { db.prepare('INSERT INTO task_log_question(log_id,question_log_id) VALUES (?,?)').run(entry.id, entry.questionId); }
       catch (error) {
         if (typeof error === 'object' && error !== null && 'errcode' in error && error.errcode === SQLITE_CONSTRAINT_UNIQUE)

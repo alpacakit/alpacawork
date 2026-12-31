@@ -150,11 +150,11 @@ export function historyRows(reports: readonly ReportEvent[], open: OpenTask, tas
   for (const report of reports) if (displayKind(report) !== 'record') show(report);
   const answers = new Map<string, Said>();
   const questions = new Map<string, string>();
-  // Oldest last: a later answer to a closed question is a Request, so the first answer that closed it is the oldest here.
-  for (const row of shown) {
-    const { report } = row;
+  // The record that closed a question with its answer may have no row (a withdrawal); a Request that names a question came
+  // after it had closed.
+  for (const report of reports) {
     if (report.kind === 'question') questions.set(`${report.taskId}:${report.id}`, report.text);
-    else if (report.kind === 'answer' && report.answers) answers.set(`${report.taskId}:${report.answers}`, row);
+    else if (report.answers && report.kind !== 'request') answers.set(`${report.taskId}:${report.answers}`, { report, flow: flowOf(report) });
   }
   // Read newest first once: the last seen record of a Task is the nearest one after its older wait.
   // An owner's Request can resume either kind of wait; a member's Request cannot.

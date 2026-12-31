@@ -10,7 +10,7 @@ import { SAMPLE_PROJECT } from './fixture/sample.ts';
 import type { Runtime } from './server.ts';
 import { visibleReaderContentTop } from './fixtures.ts';
 import { decideValues } from '../tests/helpers/task-values.ts';
-import type { TaskValues } from '@alpacawork/contract';
+import type { FieldItem, TaskValues } from '@alpacawork/contract';
 
 // These interaction scenarios need independent rows, rather than hidden ordinary children.
 test.use({ isolated: true, runtimePrepare: async ({}, use) => { await use(root => projectRows(root, ['T111'])); } });
@@ -239,27 +239,30 @@ test('answer spacing in History keeps the question and its choices anchored to t
 });
 
 test.describe('an answer sent from its card', () => {
-  test.use({ autoSwipe: false });
-  test('keeps its check and place from the send until the question closes, when the Task is read late', async ({ page, runtime }) => {
+  // History waits a time between two reads while the Task goes on; under a fixed clock that time never passes.
+  test.use({ autoSwipe: false, fixedTime: false });
+  for (const chosen of ['Option1', 'Stop']) test(`${chosen} keeps its check and place from the send until the question closes, when the Task is read late`, async ({ page, runtime }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await prepare(page, runtime, { count: 2, acting: true, choicesInView: true });
+    // The first question's choices stand one under another, the second's side by side.
+    const [first] = TWO.decide as [FieldItem], [second] = decideValues(['Additional review', ['Option1 Proceed', ''], ['Option2 Later', '']]).decide as [FieldItem];
+    await prepare(page, runtime, { values: { decide: [{ ...first, decide_stop: 'Drop this work' }, second] }, acting: true, choicesInView: true });
     const question = reader(page).locator('[data-question="1"]');
-    await question.getByRole('button', { name: /^Option1/ }).click();
+    await question.getByRole('button', { name: new RegExp(`^${chosen}`) }).click();
     await reader(page).locator('[data-question="2"]').getByRole('button', { name: /^Option1/ }).click();
     await launch(page);
     const held = gate();
     await page.route(url => url.pathname === '/api/task/view', async route => { await held.wait; await route.continue(); });
-    // Each frame's look of the first question, kept when it differs from the frame before.
+    // Each frame's look of both questions, kept when it differs from the frame before.
     await reader(page).evaluate(area => {
-      const seen: { closed: boolean; checked: boolean; look: string }[] = [];
+      const seen: { closed: boolean; checked: number; look: string }[] = [];
       Object.assign(window, { answerLooks: seen });
       const look = () => {
-        const one = area.querySelector('[data-question="1"]'), two = area.querySelector('[data-question="2"]');
-        if (one && two) {
-          const top = one.getBoundingClientRect().top;
-          const boxes = [...one.querySelector('[role=group]')!.children].map(each => each.firstElementChild!);
-          const next = { closed: !!one.closest('[data-closed-question]'), checked: !!boxes[0]!.querySelector('.sr-only'),
-            look: JSON.stringify([...boxes, two].map(each => { const box = each.getBoundingClientRect(); return [Math.round(box.width), Math.round(box.top - top)]; })) };
+        const questions = [...area.querySelectorAll('[data-question]')];
+        if (questions.length === 2) {
+          const top = questions[0]!.getBoundingClientRect().top;
+          const boxes = questions.flatMap(each => [...each.querySelector('[role=group]')!.children].map(choice => choice.firstElementChild!));
+          const next = { closed: !!questions[0]!.closest('[data-closed-question]'), checked: boxes.filter(box => box.querySelector('.sr-only')).length,
+            look: JSON.stringify([...questions, ...boxes].map(each => { const box = each.getBoundingClientRect(); return [box.width, box.height, box.left, box.top - top].map(Math.round); })) };
           if (JSON.stringify(next) !== JSON.stringify(seen.at(-1))) seen.push(next);
         }
         requestAnimationFrame(look);
@@ -275,11 +278,12 @@ test.describe('an answer sent from its card', () => {
     held.release();
     await expect(reader(page).locator('[data-closed-question]')).toBeVisible();
     await settleMotion(page, reader(page));
-    const looks = await page.evaluate(() => (window as unknown as { answerLooks: { closed: boolean; checked: boolean; look: string }[] }).answerLooks);
+    const looks = await page.evaluate(() => (window as unknown as { answerLooks: { closed: boolean; checked: number; look: string }[] }).answerLooks);
     const given = looks.slice(looks.findIndex(each => each.checked));
-    expect(given.map(each => each.checked)).not.toContain(false);
+    expect([...new Set(given.map(each => each.checked))]).toEqual([2]);
     expect([...new Set(given.map(each => each.look))]).toHaveLength(1);
     expect(given.at(-1)!.closed).toBe(true);
+    await expect(reader(page).locator('article:has([data-closed-question])')).not.toContainText('Expired');
   });
 });
 

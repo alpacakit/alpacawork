@@ -10,10 +10,10 @@ import type { taskAnswerInput, taskRequestInput } from '@alpacawork/contract/inp
 import { hasOpenUserQuestion, questionsOf, type TaskActor } from '@alpacawork/raw';
 import { questionSnapshot, replyQuestion, assertQuestionReplyApplicable } from './question-rules.js';
 import type { z } from 'zod';
-import type { DatabaseSync } from 'node:sqlite';
 import type { Caller } from './authorize.js';
 import { RequestService } from './requests.js';
 
+import { screenAnswer } from './screen-answer.js';
 import { answer } from './task-questions.js';
 import { ControlTaskStore, readTask, TaskRepository } from './task-store.js';
 import { withControlWrite } from './task-transition.js';
@@ -133,19 +133,4 @@ export class TaskRequestService {
       outcome: { kind: 'request_accepted', opId: input.opId, request },
     };
   }
-}
-
-/**
- * The person's own words when a coordinator passes on their answer from the screen: the screen message the
- * coordinator says it acts for (`--source-request`), when that message answers this question and no other (with two, its
- * words do not say which of its `<n>-<word>` labels is whose).
- */
-function screenAnswer(db: DatabaseSync, actor: TaskActor, task: string, question: string): string | null {
-  if (actor.kind !== 'main' || !actor.message) return null;
-  // The first Run holds the message's admission metadata.
-  const row = db.prepare(`SELECT q.body AS body, json_extract(r.record, '$.message.answers') AS answers FROM requests q
-    JOIN runs r ON r.request_id = q.id AND r.attempt = 0 WHERE q.id = ? AND q.conversation_id IS NOT NULL`).get(actor.message);
-  if (!row || typeof row.answers !== 'string') return null;
-  const answers = JSON.parse(row.answers) as { task: string; question: string }[];
-  return answers.length === 1 && answers[0]!.task === task && answers[0]!.question === question ? String(row.body) : null;
 }

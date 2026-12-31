@@ -319,6 +319,9 @@ test("a turn's rail: your answer stands where you gave it, says which question i
   // An answer given to the Task itself, right over its question: the question hands up to it and is ended there.
   const direct = said("direct", 4, "answer", you, owner, { answers: "q" });
   expect(turnRail({ ...lower, above: [direct, asked] }, self, false).map(place => [place.row?.key, place.hands, place.part === "record" && place.endAbove])).toEqual([["direct", false, false], ["q", true, true], ["ask", true, false]]);
+  // A stop that carried your answer out keeps a row of its own, and your words right over the question still answer it.
+  const stop = said("stop", 6, "report", coordinator, owner, { answers: "q", message: "w" });
+  expect(turnRail({ ...lower, above: [stop, asked], asks: [words] }, self, false).map(place => [place.row?.key, place.part === "record" && place.endAbove])).toEqual([["stop", false], [replyKey("w"), false], ["w", false], ["q", true]]);
   // A confirmation right above an answered question is not its answer: the question still says who answered it.
   expect(turnRail({ ...lower, above: [said("c", 4, "confirm", you, owner), asked] }, self, false)[1]).toMatchObject({ row: { key: "q" }, endAbove: false });
 });
