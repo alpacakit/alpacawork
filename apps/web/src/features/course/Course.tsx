@@ -204,7 +204,8 @@ function Lesson({ row, rows }: { row: LearnRow; rows: readonly LearnRow[] }) {
 function Setting({ setting: { places, ask } }: { setting: LessonSetting }) {
   const { t } = useTranslation("chrome");
   return <section data-lesson-setting>
-    <h2 className="m-0 mb-3 text-base font-semibold">{t("course.setting.title")}</h2>
+    <h2 className="m-0 text-base font-semibold">{t("course.setting.title")}</h2>
+    <p className="m-0 mt-1 mb-3 text-sm text-muted"><Sentences words={t("course.setting.hint")} /></p>
     <ExampleList className="text-sm" examples={ask ? [{ name: "setting", lead: t("course.setting.ask"), label: ask, words: ask }] : []}
       onPick={words => { toApp(); askApartFromGuides(words); }}>
       {places.map(({ name, what, open }) => <li key={name} className="flex items-center gap-3 px-3 py-2">

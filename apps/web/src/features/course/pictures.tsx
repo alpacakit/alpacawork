@@ -104,8 +104,8 @@ export function ChecksPicture() {
 export function ModelPicture() {
   const { t } = useTranslation("chrome");
   const rows = [
-    { work: t("course.picture.model.others"), model: t("course.picture.model.strong"), share: "w-4/5", use: t("course.picture.model.much") },
     { work: t("course.picture.model.research"), model: t("course.picture.model.fast"), share: "w-1/5", use: t("course.picture.model.little"), set: true },
+    { work: t("course.picture.model.others"), model: t("course.picture.model.strong"), share: "w-4/5", use: t("course.picture.model.much") },
   ];
   const cell = "border-t border-line px-3 py-2";
   return <Frame id="model">
@@ -160,7 +160,7 @@ export function ConversationsPicture() {
     <p className="m-0 mb-2 text-xs text-muted"><Sentences words={t("course.picture.conversations.past")} /></p>
     <div className="grid grid-cols-[minmax(0,1fr)_7rem_minmax(0,1.2fr)] items-center gap-x-2">
       <div className="flex flex-col gap-1.5">
-        {said.map(({ words, dated }) => <Card key={words} words={words} className={cn("py-1", dated ? "border-accent" : "text-muted")} />)}
+        {said.map(({ words, dated }) => <Card key={words} words={words} className={cn("py-1", dated ? "border-lit-line font-semibold" : "border-transparent bg-transparent text-muted")} />)}
       </div>
       <Arrow dir="right" label={<Sentences words={t("course.picture.conversations.repeated")} />} />
       <div className="flex min-w-0 flex-col gap-2">
