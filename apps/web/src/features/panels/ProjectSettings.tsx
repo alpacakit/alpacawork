@@ -68,6 +68,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
   const draft = useWatch({ control: form.control }) as ProjectDraft;
   const parents = projects.filter(({ id }) => !projectWithin(id, project.id, projects));
   const chosen = draft.parent ?? project.parentId ?? TOP, gone = chosen !== (project.parentId ?? TOP) && parentGone(chosen, parents);
+  const parentError = gone ? t("translation:validation.parent_unavailable") : errors.parent?.message;
   // What it inherits is shown as the parent chosen passes it on, before the move is saved; one gone passes on nothing.
   const parentId = gone ? project.parentId : chosen === TOP ? null : chosen;
   const moving = parentId !== project.parentId, placed = moving ? { ...project, parentId } : project;
@@ -144,9 +145,9 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
             onChange={(color) => form.setValue("color", color, { shouldDirty: true })} />
         </SettingRow>
         <SettingRow id="project-parent" label={t("project.parent")} hint={t("project.parentHint")} layout="field"
-          error={gone ? t("translation:validation.parent_unavailable") : errors.parent?.message}>
-          <ParentProjectSelect id="project-parent" className="w-full read-only:text-ink" aria-describedby="project-parent-hint"
-            aria-invalid={gone || !!errors.parent} projects={parents} value={chosen}
+          error={parentError}>
+          <ParentProjectSelect id="project-parent" className="w-full read-only:text-ink" aria-describedby={parentError ? "project-parent-error" : "project-parent-hint"}
+            aria-invalid={!!parentError} projects={parents} value={chosen}
             onChange={({ target }) => { form.clearErrors("parent"); form.setValue("parent", target.value, { shouldDirty: true }); }} />
         </SettingRow>
         <ProjectLocationRow project={placed} projects={projects} />

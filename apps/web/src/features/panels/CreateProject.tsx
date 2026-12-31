@@ -16,7 +16,7 @@ import { acceptFormWrite, navigateWhen } from "@/features/forms/accept-write";
 import { captureFormDraft, useStoredDraft } from "@/features/forms/draft-store";
 import { FolderInput } from "@/features/forms/FolderInput";
 import { FormContents } from "@/features/forms/FormDialog";
-import { formProblemText } from "@/features/forms/problem-text";
+import { formProblemText, issueText } from "@/features/forms/problem-text";
 import { ProjectColorField } from "@/features/forms/ProjectColorField";
 import { FormField, useServerForm } from "@/features/forms/server-form";
 import { usePracticeProject } from "@/features/guide/practice";
@@ -46,12 +46,9 @@ export function CreateProject() {
   // A new project starts with the often-used colour farthest from those the projects have.
   const fresh = useMemo(() => newProjectColor(projects.map(({ color }) => color)), [projects]);
   const stored = useStoredDraft("project", null, () => ({ values: { name: "", color: fresh, cwd: "", parent: shown } }));
-  // A parent kept from an earlier opening that is no longer listed gives way to the one shown.
-  const kept = stored.entry.values.parent;
   const writeKey = intentKey(root, "project/new", null);
   const form = useServerForm<ProjectInput>({ schema: projectInput, rereadBlocks: false,
-    defaultValues: { ...stored.entry.values, color: stored.entry.values.color ?? fresh,
-      parent: kept === TOP || projects.some(({ id }) => id === kept) ? kept : shown },
+    defaultValues: { ...stored.entry.values, color: stored.entry.values.color ?? fresh },
     submit: async ({ name, color, cwd, parent }) => {
       const captured = captureFormDraft(stored.key);
       return acceptFormWrite(admitDirectIntent(queryClient, writeKey, { path: "task/new", response: "task", label: name, outcomes: 'all' },
@@ -74,7 +71,13 @@ export function CreateProject() {
   useEffect(() => {
     form.clearFailure();
   }, [intent.status]);
-  const failure = intent.failure && formProblemText(intent.failure);
+  // What the last create was refused for: at the field it names while that holds what was refused, else over the fields.
+  const named = intent.failure?.issues.filter(({ path }) => path in projectInput.shape) ?? [];
+  const failure = intent.failure && !named.length && formProblemText(intent.failure);
+  const refusedAt = (field: keyof ProjectInput) => {
+    const issue = named.find(({ path }) => path === field);
+    return issue && form.watch(field) === intent.payload?.[field] ? issueText(issue) : undefined;
+  };
   // Left empty, where its agents start: as the project settings say it, for the parent chosen.
   const chosenParent = form.watch("parent");
   const gone = parentGone(chosenParent, projects);
@@ -98,10 +101,10 @@ export function CreateProject() {
           {(field) => <ProjectColorField id={field.id} labelledBy={`${field.id}-label`} name={form.watch("name")} value={field.value} onChange={field.onChange} />}
         </FormField>
         <FormField form={form} name="parent" id="project-parent" label={t("project.parent")}
-          error={gone ? t("translation:validation.parent_unavailable") : undefined}>
+          error={gone ? t("translation:validation.parent_unavailable") : refusedAt("parent")}>
           {(field) => <ParentProjectSelect projects={projects} {...field} />}
         </FormField>
-        <FormField form={form} name="cwd" id="project-cwd" label={t("project.cwd")}
+        <FormField form={form} name="cwd" id="project-cwd" label={t("project.cwd")} error={refusedAt("cwd")}
           hint={gone ? undefined : above ? t("project.locationInherits", { path: above }) : t("project.locationRoot")}>
           {(field) => <FolderInput {...field} value={field.value ?? ""} />}
         </FormField>

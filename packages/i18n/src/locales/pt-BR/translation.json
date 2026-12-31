@@ -693,7 +693,7 @@
     "missing_directory": "Esta pasta não existe neste PC.",
     "no_space": "O disco está cheio.",
     "not_directory": "Isto é um arquivo, não uma pasta.",
-    "parent_unavailable": "Este projeto não pode mais ser escolhido, por exemplo porque foi arquivado. Escolha outro.",
+    "parent_unavailable": "Este projeto pai não pode mais ser escolhido, por exemplo porque foi arquivado. Escolha outro projeto pai.",
     "required": "Preencha este campo.",
     "too_big": "Informe no máximo {{maximum}}.",
     "too_long": "Informe no máximo {{maximum}} caracteres.",

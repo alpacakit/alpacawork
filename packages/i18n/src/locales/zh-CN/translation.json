@@ -691,7 +691,7 @@
     "missing_directory": "这台电脑上没有此文件夹。",
     "no_space": "磁盘已满。",
     "not_directory": "这是文件，不是文件夹。",
-    "parent_unavailable": "该项目已无法选择（例如已被归档）。请选择其他项目。",
+    "parent_unavailable": "该父项目已无法选择（例如已被归档）。请选择其他父项目。",
     "required": "请填写此项。",
     "too_big": "请输入不超过 {{maximum}} 的值。",
     "too_long": "请输入不超过 {{maximum}} 个字符。",

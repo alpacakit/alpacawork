@@ -203,3 +203,19 @@ test('a reopened project keeps app failures in one global notice instead of the 
   expect(within(dialog).queryAllByRole('alert')).toHaveLength(0);
   expect(errorToasts()).toHaveLength(1);
 });
+
+test('a reopened project says a refusal at the field it names, until that field holds something else', async () => {
+  const { fetcher } = await admitForm('project');
+  fetcher.mockImplementation(async (_, init) => new Response(init?.method === 'POST' ? JSON.stringify({ error: { code: 'invalid_input', message: 'P1 is archived', retry: 'fix',
+    reason: { kind: 'validation_error' }, issues: [{ path: 'parent', code: 'parent_unavailable', message: 'P1 is archived' }] } }) : '{}',
+  { status: init?.method === 'POST' ? 400 : 200, headers: { 'content-type': 'application/json' } }));
+  await due();
+  fireEvent.click(within(await waitFor(() => document.querySelector<HTMLElement>('[data-toast][data-kind="error"]')!)).getByRole('button', { name: 'Open' }));
+  const dialog = await screen.findByRole('region', { name: 'New project' });
+  const parent = within(dialog).getByLabelText('Parent project') as HTMLSelectElement;
+  const alerts = () => within(dialog).queryAllByRole('alert').map(({ id }) => id);
+  expect(alerts()).toEqual(['project-parent-error']);
+  const other = [...parent.options].find(({ value }) => value !== parent.value)!;
+  fireEvent.change(parent, { target: { value: other.value } });
+  expect(alerts()).toEqual([]);
+});

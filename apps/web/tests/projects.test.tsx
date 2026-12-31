@@ -397,6 +397,12 @@ test("a new project's parent archived while the form is open is said at its fiel
   act(() => { queryClient.setQueryData(indexKey, indexOf(rest)); });
   await waitFor(() => expect(document.getElementById("project-parent-error")?.textContent).toMatch(/can no longer be chosen/));
   expect([parent().value, create().disabled]).toEqual(["P200", true]);
+  // Closed and opened again, the choice is still said to be gone, not replaced.
+  fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+  await waitFor(() => expect(parent()).toBeNull());
+  act(() => useDialogStore.getState().openProject());
+  await waitFor(() => expect(parent()?.value).toBe("P200"));
+  expect([document.getElementById("project-parent-error")?.textContent, create().disabled]).toEqual([expect.stringMatching(/can no longer be chosen/), true]);
   fireEvent.change(parent(), { target: { value: "P100" } });
   expect([document.getElementById("project-parent-error"), create().disabled]).toEqual([null, false]);
 });
