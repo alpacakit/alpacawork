@@ -22,3 +22,13 @@ test('delayed same-uuid taken resolves uncertainty after cancellation without re
  assert.equal(h.store.get(next.id)!.state,'cancelled');h.release(`gate-${first.id}`);await h.waitState(first,'succeeded');const observed=subjects(h.root).filter(s=>s.run===first.id);assert.equal(observed.length,1);assert.equal(observed[0].inputs.filter((i:any)=>i.id===input.input_id).length,1);
  console.log(JSON.stringify({proof:'late-taken-cancel',input,subject:observed[0],instruction:h.store.get(next.id)!.state}));
 });
+test("a member's request fed to a Run that ended without its receipt ends unsent, with words for its requester, and holds nothing behind it",async t=>{
+ const h=await setup(t),first=h.create('claude',{text:'normal'},{role:'worker',launch:stream(h)});await h.tick();await until(()=>h.store.connection.prepare("SELECT 1 FROM run_inputs WHERE state='taken'").get(),'initial receipt');
+ const seat={role:'worker',placementId:first.placementId,launch:stream(h)} as const,session=h.store.get(first.id)!.session;
+ const fed=h.create('claude',{text:'NO_RECEIPT'},{...seat,resumes:first.id,session});await h.tick();await until(()=>subjects(h.root).some(s=>s.run===first.id&&s.inputs.length===2),'the fed request reached the agent');
+ const next=h.create('claude',{text:'normal'},{...seat,resumes:fed.id,session});h.release(`gate-${first.id}`);await h.waitState(first,'succeeded');
+ const ended=h.store.get(fed.id)!;assert.deepEqual([ended.state,ended.reason],['failed','launch']);assert.match(h.store.getText(fed.id)!.result!,new RegExp(`handed to ${first.id}.*not sent again`));
+ assert.equal(h.store.connection.prepare('SELECT state FROM run_inputs WHERE instruction_run_no=?').get(Number(fed.id.slice(1)))!.state,'uncertain');
+ await h.tick();h.release(`gate-${next.id}`);await h.waitState(next,'succeeded');
+ assert.equal(h.store.get(next.id)!.session!.id,session!.id,'the conversation goes on');assert.equal(subjects(h.root).some(s=>s.run===fed.id),false);
+});

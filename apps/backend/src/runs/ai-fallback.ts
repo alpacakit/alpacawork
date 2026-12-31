@@ -157,11 +157,11 @@ function rebindPending(db: DatabaseSync, config: AgentsSettings, lane: readonly 
 }
 
 /**
- * What waits to go on from `previous`, which ended before it had a conversation, starts its own instead. False when
- * that launch cannot be prepared.
+ * `run`, due to go on from `previous`, which ended before it had a conversation, starts its own instead. What waits
+ * behind `run` goes on from `run`. False when that launch cannot be prepared.
  */
-export function startWithoutPredecessor(store: RunStore, tx: RunTransaction, config: AgentsSettings, previous: RunRecord): boolean {
-  const bindings = rebindPending(store.connection, config, tx.conversationRuns(previous.placementId), previous, null);
+export function startWithoutPredecessor(store: RunStore, tx: RunTransaction, config: AgentsSettings, previous: RunRecord, run: RunRecord): boolean {
+  const bindings = rebindPending(store.connection, config, [run], previous, null);
   for (const binding of bindings ?? []) tx.rebindQueued(binding.run, { aiStack: binding.rows, prompt: binding.prompt });
   return bindings !== undefined;
 }

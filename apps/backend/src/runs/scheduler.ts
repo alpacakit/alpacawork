@@ -118,6 +118,12 @@ function holdLaunchRelease(context: SettleContext, entry: string): (() => void) 
   return () => { if (borrowed) { borrowed = false; if (--held.references === 0) held.close(); } };
 }
 
+/** The conversation `previous` leaves to go on from: its own, or, when it ended before it took one up, the one it was to continue. */
+function conversationBefore(tx: RunTransaction, previous: RunRecord): RunRecord['session'] {
+  let run: RunRecord | null | undefined = previous;
+  while (run && !run.session && isEnded(run)) run = run.resumes ? tx.get(run.resumes) : null;
+  return run?.session ?? null;
+}
 export function decide(tx: RunTransaction, context: SettleContext): SettleSummary {
   const { store, settings, launches } = context, result = summary();
   const nowMs = Date.now(), nowIso = new Date(nowMs).toISOString();
@@ -233,12 +239,13 @@ export function decide(tx: RunTransaction, context: SettleContext): SettleSummar
     if (isTaskRun(run) && run.resumes) {
       const predecessor = tx.get(run.resumes);
       if (!predecessor || predecessor.state === 'queued' || usesSlot(predecessor)) continue;
-      const { session } = predecessor;
+      const session = conversationBefore(tx, predecessor);
       if (!session) {
         // An ended Run never gets a session. What waits for one starts its own conversation, or ends so its requester is told.
         if (!isEnded(predecessor)) continue;
-        if (!startWithoutPredecessor(store, tx, settings.config, predecessor)) {
-          tx.update({ ...run, state: 'failed', reason: 'launch', ended_at: new Date().toISOString() });
+        if (!startWithoutPredecessor(store, tx, settings.config, predecessor, run)) {
+          tx.finish({ ...run, state: 'failed', reason: 'launch', ended_at: new Date().toISOString() }, { state: 'present',
+            text: 'Not started: the Run it was to continue ended without a conversation, and a new one could not be prepared.' });
           runs = tx.forSettle();
           result.failed.push(run.id);
           continue;

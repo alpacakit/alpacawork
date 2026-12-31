@@ -418,6 +418,37 @@ test('a request queued behind a first launch that failed without a session start
   await h.waitState(next, 'succeeded');
 });
 
+test('of the requests queued behind a first launch without a session, only the one that cannot start ends', async t => {
+  const h = await setup(t);
+  const failed = h.create('plain', {}, { role: 'worker' }), seat = { role: 'worker', placementId: failed.placementId } as const;
+  const gone = h.create('own', {}, { ...seat, resumes: failed.id });
+  const next = h.create('plain', { report: 'next' }, { ...seat, resumes: gone.id });
+  // Its AI leaves the settings, so no new conversation can be prepared for it.
+  const { own: _own, ...agents } = h.config.agents;
+  writeFileSync(join(h.root, 'config.yaml'), stringify({ ...h.config, agents }));
+  h.finish(failed, 'failed');
+  await h.tick(); await h.tick();
+  const ended = h.store.get(gone.id)!;
+  assert.deepEqual([ended.state, ended.reason], ['failed', 'launch']);
+  assert.match(h.store.getText(gone.id)!.result!, /^Not started: /);
+  await h.waitState(next, 'succeeded');
+});
+
+test('a request behind a stopped queued one goes on from the conversation that one was to continue', async t => {
+  const h = await setup(t);
+  const first = h.create('plain', { report: 'first' }, { role: 'worker' }), seat = { role: 'worker', placementId: first.placementId } as const;
+  const stopped = h.create('plain', {}, { ...seat, resumes: first.id });
+  const next = h.create('plain', { report: 'next' }, { ...seat, resumes: stopped.id });
+  h.store.write(tx => {
+    tx.update({ ...tx.get(stopped.id)!, state: 'cancelled', reason: 'stopped', stop_requested: true, ended_at: new Date().toISOString() });
+  });
+  h.store.write(tx => tx.update({ ...tx.get(first.id)!, session: { provider: 'plain', id: 'kept' } }));
+  h.finish(first);
+  await h.tick();
+  assert.equal(h.store.get(next.id)!.session?.id, 'kept');
+  assert.equal(attemptOf(h.store, next.id)!.invocation.mode, 'resume');
+});
+
 test('a coordinator Run is reserved without a credential or callers, in its own empty folder, for one coordinator turn', async t => {
   const h = await setup(t, { run_minutes: 0, coordinator_run_minutes: 7 }); h.pauseProjection();
   const cwd = coordinatorCwd(h.root);
