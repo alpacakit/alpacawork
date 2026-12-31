@@ -48,7 +48,7 @@ La política es algo que la IA se compromete a cumplir, no un mecanismo que la f
 
 alpacawork ejecuta la CLI oficial de Antigravity en modo sin interfaz, tal como permiten las [condiciones de Antigravity](https://antigravity.google/terms/). Gemini 4 Hydrogen está disponible en el plan gratuito. Consulta la [lista de modelos de Google](https://antigravity.google/docs/models) para saber qué planes incluyen Gemini 4 Neon.
 
-Para que Antigravity encuentre la habilidad de alpacawork, añade la ruta absoluta de `~/.agents/skills` a `entries` en `~/.gemini/config/skills.json`. Consulta el [ejemplo de configuración de Google](https://antigravity.google/docs/customization-discovery?tab=cli#share-customizations-across-projects).
+Para que Antigravity encuentre la skill de alpacawork, añade la ruta absoluta de `~/.agents/skills` a `entries` en `~/.gemini/config/skills.json`. Consulta el [ejemplo de configuración de Google](https://antigravity.google/docs/customization-discovery?tab=cli#share-customizations-across-projects).
 
 Activa las IA que vas a usar en “Configuración → Agentes” y pulsa “Guardar”. Si “Predeterminado de responsables y miembros”, en “Configuración → Asignación de modelos”, ya indica modelos, solo se usan esos, así que añade también allí un modelo de la IA nueva. Si quieres repartirlas según el trabajo, escríbelo en la política (“Implementación con Codex, revisión con Claude Code”).
 

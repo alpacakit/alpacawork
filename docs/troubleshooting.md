@@ -18,8 +18,8 @@ The sending status appears above the input box. Press it to open the conversatio
 
 - "Sending…", "Queued", "Working on it…" and so on: Wait.
 - "Not sent (reason)": Read the reason, fix it, and send again.
-- "Couldn't confirm whether it arrived.": Open the conversation and press "Send again" or "Cancel".
-- "Could not receive a reply": Press "Send again". Attachments aren't sent again, so for a request that had attachments, write it again and send. If it was a usage limit, wait for the limit to reset, or choose a different model, then send.
+- "Could not confirm whether it arrived.": Open the conversation and press "Send again" or "Cancel".
+- "Did not receive a reply": Press "Send again". Attachments aren't sent again, so for a request that had attachments, write it again and send. If it was a usage limit, wait for the limit to reset, or choose a different model, then send.
 - "Could not start the coordinator.": See "AI agents can't be used" below.
 
 ## Not sure whether a task is moving

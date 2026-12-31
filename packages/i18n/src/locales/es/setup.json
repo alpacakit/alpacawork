@@ -8,7 +8,7 @@
       "check": "No se pudieron comprobar los agentes de este PC.",
       "save": "No se pudo guardar la configuración de los agentes."
     },
-    "found": "Instalado. Funciona con sesión o clave de API",
+    "found": "Instalado. Requiere iniciar sesión o una clave de API",
     "how": "Ejecuta este comando en una terminal y sigue las indicaciones para iniciar sesión.",
     "lead": "Los agentes de IA que ya hay en este PC, como Claude Code y Codex, trabajan en tus tareas. Activa los que quieras usar.",
     "missing": "No se encontró el comando {{command}}. Instálalo para usar este agente",

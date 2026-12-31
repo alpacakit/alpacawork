@@ -54,7 +54,7 @@
     "again": "Probar otra vez",
     "phone": "Usarlo en el teléfono",
     "own": "Llevar lo probado a tu trabajo",
-    "ownFirst": "Crear tu propio proyecto",
+    "ownFirst": "Crear mi propio proyecto",
     "level": {
       "first": "Básico",
       "rules": "Intermedio",
@@ -309,7 +309,7 @@
         "first": "Pon la fecha y la hora",
         "blue": "Ponlo en azul",
         "second": "Faltan la fecha y la hora",
-        "table": "Hazlo en una tabla",
+        "table": "Ponlo en una tabla",
         "third": "Escribe también la fecha y la hora",
         "repeated": "La misma corrección, 3 veces",
         "candidate": "Posible comprobación",
