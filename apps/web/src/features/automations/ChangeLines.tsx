@@ -14,7 +14,7 @@ import { LineRow } from "@/features/change-history/LineRow";
 import { changeListAddress } from "@/features/change-history/place";
 import { RestoreDrawer } from "@/features/change-history/RestoreDrawer";
 import { openAsTab } from "@/features/inbox/state";
-import { revealOpened } from "@/features/reader/reading-position";
+import { revealOpened, revealUnfolding } from "@/features/reader/reading-position";
 import { useAutomationChangeVersion } from "./data";
 
 /** How many changes of a run stand before the rest is folded. */
@@ -54,7 +54,7 @@ function ChangeLine({ line, seq, dated, onOpen, goTo, ...context }: {
   const { entry } = line, open = seq !== undefined, chosen = line.entries.find(each => each.seq === seq) ?? entry;
   const shown = chosen === entry ? [...line.entries].reverse() : [chosen];
   const { shown: unfolds, busy, mark } = useReadLine(open, useOpenedWait(entry, shown, open));
-  useEffect(() => { if (unfolds) revealOpened(row.current!.querySelector<HTMLElement>("[data-change-line]")!); }, [unfolds]);
+  useEffect(() => { if (unfolds) revealUnfolding(row.current!.querySelector<HTMLElement>("[data-change-line]")!); }, [unfolds]);
   return <li ref={row} className={LIST_BOX}>
     <LineRow line={line} dated={dated} inAutomation={context.shownAutomation} inTask={context.inTask} end={mark} aria-expanded={open} aria-busy={busy || undefined} data-active={open || undefined} onClick={() => onOpen(open ? undefined : entry.seq)} />
     <DisclosureBody open={unfolds} release swap=""><div className="py-2 ps-6 pb-4">
