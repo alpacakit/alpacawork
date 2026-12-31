@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { OpenedPlace } from "@/components/ui/opened-place";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useCoarsePointer } from "@/lib/input-capabilities";
-import { SETTINGS_TABS, useDialogStore, type OpenDialog, type SettingsTab } from "@/state/dialog-store";
+import { SETTINGS_TABS, useDialogStore, type SettingsOpening, type SettingsTab } from "@/state/dialog-store";
 import { ModelSettings } from "./ModelSettings";
 import { HostTab } from "./HostTab";
 import { GeneralSettingsTab, NotificationSettingsTab } from "./PersonalSettingsTab";
@@ -51,7 +51,7 @@ function TabLead({ tab, go }: { tab: SettingsTab; go: (tab: SettingsTab) => void
       projects: t("settings.tabs.projects"), advanced: t("settings.server.advanced"), parallel: t("settings.server.limit.parallel") }} />;
 }
 
-function SettingsTabs({ opening }: { opening: Extract<OpenDialog, { kind: "settings" }> }) {
+function SettingsTabs({ opening }: { opening: Extract<SettingsOpening, { kind: "settings" }> }) {
   const { tab: requestedTab = SETTINGS_TABS[0], request, focus } = opening;
   const navigation = useSettingsLeave()!;
   const [modelActions, setModelActions] = useState<HTMLDivElement | null>(null);

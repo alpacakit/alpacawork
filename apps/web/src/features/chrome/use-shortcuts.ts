@@ -50,6 +50,12 @@ const ARRANGING = new Map<string, Arranging>(Object.entries({
   "shift+}": nextTab,
 } satisfies Record<typeof ARRANGING_KEYS[number], Arranging>));
 
+/** Whether something lies over the page the keys would act on: a dialog, an input, a popup or a phone's settings sheet. */
+const pageCovered = () => {
+  const { dialog, settingsShown } = useDialogStore.getState();
+  return dialog !== null || settingsShown && isNarrow() || escapeLayerOver(ESCAPE_LAYER.popup - 1);
+};
+
 /** Page-wide shortcuts; the shared Escape listener calls the lowest reading layer here. */
 export function useGlobalShortcuts() {
   useEscapeLayer(true, 0, (event) => {
@@ -75,19 +81,19 @@ export function useGlobalShortcuts() {
       // On a Mac, Ctrl with a letter edits the text being written.
       if (arranging && !event.altKey && (onMac() ? event.metaKey : event.metaKey || event.ctrlKey)) {
         event.preventDefault();
-        const covered = dialogs.dialog || escapeLayerOver(ESCAPE_LAYER.popup - 1);
-        if (!event.repeat && !covered && (arranging.phone || !isNarrow())) arranging.run();
+        if (!event.repeat && !pageCovered() && (arranging.phone || !isNarrow())) arranging.run();
         return;
       }
-      // ⌘, (Ctrl+, off a Mac) opens the settings at their usual tab, from an input too, as ⌘K does; already open, they stay as they are.
+      // ⌘, (Ctrl+, off a Mac) brings the app's settings forward, from an input too, as ⌘K does; already in front, they stay as they are.
       if ((event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey && event.key === ",") {
         event.preventDefault();
         showApp();
-        if (dialogs.dialog?.kind === "settings") return;
+        if (dialogs.settingsShown && dialogs.settings?.kind === "settings" && !dialogs.dialog) return;
         countUse('key.settings');
         if (!dialogs.dialog) return openSettings();
         // As below: open after the closing dialog has handed focus back to its opener.
-        dialogs.close(() => setTimeout(() => setTimeout(() => openSettings())));
+        dialogs.close();
+        setTimeout(() => setTimeout(() => openSettings()));
         return;
       }
       const plain = (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
@@ -103,7 +109,7 @@ export function useGlobalShortcuts() {
       if (plain && event.key.toLowerCase() === "w") {
         const narrow = isNarrow();
         // The unfolded conversation covers a narrow window's tabs; folded, its input stands under them.
-        const covered = dialogs.dialog || escapeLayerOver(ESCAPE_LAYER.popup - 1) || narrow && useConversation.getState().expanded;
+        const covered = pageCovered() || narrow && useConversation.getState().expanded;
         // A held key, or one over what covers the tabs, closes nothing, the window included.
         if (event.repeat || covered) event.preventDefault();
         else if (narrow ? closeShownPhoneTab() : closeFrontDeskTab()) event.preventDefault();
@@ -120,16 +126,18 @@ export function useGlobalShortcuts() {
           openSearchAndFocus();
         };
         // A diff or a file read in the list's place gives it back first: the search stands over the list.
-        if (useViewStore.getState().view && !dialogs.dialog) {
+        if (useViewStore.getState().view && !dialogs.dialog && !dialogs.settingsShown) {
           // Its closing is a step back in history: focus the search once it is gone and has handed its focus back.
           const stop = useViewStore.subscribe(state => { if (!state.view) { stop(); setTimeout(focusSearch); } });
           closeView();
           return;
         }
-        if (!dialogs.dialog) return focusSearch();
-        // Wait until the dialog actually closes, including any decision about its draft.
-        // Its own focus return runs before the search box takes focus.
-        dialogs.close(() => setTimeout(() => setTimeout(focusSearch)));
+        // What covers the search closes first, a phone's settings once their draft is decided on; its own focus return
+        // runs before the search box takes focus.
+        const afterClose = () => { setTimeout(() => setTimeout(focusSearch)); };
+        if (dialogs.dialog) { dialogs.close(); afterClose(); }
+        else if (dialogs.settingsShown && isNarrow()) dialogs.closeSettings(afterClose);
+        else focusSearch();
       }
     };
     // The other shortcuts keep their document capture behavior.

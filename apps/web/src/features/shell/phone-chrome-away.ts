@@ -7,7 +7,7 @@ import { draftKey, useDraftStore } from "@/features/forms/draft-store";
 import { hasNewUnreadReply } from "@/features/coordinator/read-boundary";
 import type { ReadingFoot } from "@/features/reader/reader-header-away";
 import { useBar } from "@/state/bar";
-import { settingsSurfaceKind, useDialogStore } from "@/state/dialog-store";
+import { useDialogStore } from "@/state/dialog-store";
 import { isSearchShown, screenMoved, screenNavigation, useViewStore } from "@/state/view-store";
 
 function isMainVerticalScroller(root: HTMLElement, element: HTMLElement): boolean {
@@ -27,7 +27,7 @@ function isBarProtected(root: HTMLElement): boolean {
 function isFootProtected(root: HTMLElement): boolean {
   if (useConversation.getState().expanded) return true;
   // The settings are asked about in the input while they are open.
-  if (settingsSurfaceKind(useDialogStore.getState().dialog)) return true;
+  if (useDialogStore.getState().settingsShown) return true;
   if (document.querySelector("[data-viewer-dock][data-open]")) return true;
   const active = document.activeElement;
   if (active instanceof HTMLElement && active.closest("[data-coordinator-card], [data-coordinator-fold-area]")) {
@@ -116,7 +116,7 @@ export function usePhoneChromeAway(rootRef: RefObject<HTMLDivElement | null>): R
     });
 
     const stopSettings = useDialogStore.subscribe(state => {
-      if (settingsSurfaceKind(state.dialog)) { barWatcher.reveal(); foot.reveal(); }
+      if (state.settingsShown) { barWatcher.reveal(); foot.reveal(); }
     });
 
     const stopView = useViewStore.subscribe((state, previous) => {

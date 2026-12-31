@@ -40,8 +40,7 @@ import { FieldError, FieldHint } from '@/components/ui/field';
 import { ReadFailure } from '@/components/ui/loadable';
 import { AddButton } from '@/components/settings/AddButton';
 import { HeldWords, SettingOrigin, SettingOriginRoom, useAboveWords, type OriginWords } from '@/components/settings/SettingOrigin';
-import { openChangeHistory } from '@/features/change-history/open';
-import { changeHistoryPlace } from '@/features/change-history/place';
+import { openChanges } from '@/features/inbox/state';
 import { SettingList } from '@/components/settings/SettingList';
 import { SettingRow } from '@/components/settings/SettingRow';
 import { SettingPlaceholder } from '@/components/settings/SettingPlaceholder';
@@ -956,7 +955,7 @@ export function ModelSettings({ project, actions, focus, request }: {
         {/* The link stands midway between what the page opens with (24px over it) and the list. */}
         <div className="grid min-w-0 gap-6">
           <Button type="button" variant="ref" data-model-change-history className="touch-target-y gap-1.5 justify-self-end text-sm [--touch-room-y:--spacing(3)]"
-            onClick={() => openChangeHistory(changeHistoryPlace({ kind: 'model-rule' }))}>
+            onClick={() => openChanges({ kind: 'model-rule' })}>
             <Icon name="changeHistory" className="size-3.5" />
             <span>{t('models.openHistory')}</span>
           </Button>

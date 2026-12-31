@@ -40,7 +40,7 @@ export function CreateProject() {
   const { t } = useTranslation("panels");
   const root = useWorkspaceInfo((info) => info.root);
   const projects = useProjects();
-  const opening = useRef(useDialogStore.getState().dialog);
+  const opening = useRef(useDialogStore.getState().settings);
   const inView = useViewStore.getState().project, practice = usePracticeProject();
   const shown = inView && inView !== practice ? inView : TOP;
   // A new project starts with the often-used colour farthest from those the projects have.
@@ -53,7 +53,7 @@ export function CreateProject() {
       const captured = captureFormDraft(stored.key);
       return acceptFormWrite(admitDirectIntent(queryClient, writeKey, { path: "task/new", response: "task", label: name, outcomes: 'all' },
         () => ({ kind: "project", parent, title: name.trim(), color, cwd: cwd || undefined }), workspaceWriteBasis(), captured),
-        () => { if (useDialogStore.getState().dialog === opening.current) useDialogStore.getState().close(); }, ({ task }, mayChangeView) => {
+        () => { if (useDialogStore.getState().settings === opening.current) useDialogStore.getState().closeSettings(); }, ({ task }, mayChangeView) => {
       if (!mayChangeView) return;
       // The list narrows to it once the index lists it (the URL keeps only a project the index has).
       navigateWhen(() => !!queryClient.getQueryData<ProjectedIndexDTO>(indexKey)?.projects.some((each) => each.id === task.id),
@@ -85,7 +85,7 @@ export function CreateProject() {
   return <>
     <SettingsBar />
     <SettingsBody description={t("project.description")} examples>
-      <FormContents
+      <FormContents onCancel={() => useDialogStore.getState().closeSettings()}
           submitLabel={t("project.create")} pendingLabel={t("project.creating")} form={form}
           disabled={gone || stored.unavailable || intent.unavailable || intent.status === "pending" || intent.status === "unconfirmed"}
           fieldsDisabled={intent.status === "pending"}

@@ -60,7 +60,7 @@ beforeEach(() => {
   useWriteIntentStore.setState({ entries: {}, unavailable: false });
   applyConnection({ state: "connecting", fresh: false, writable: false, failures: 0, lastReceivedAt: undefined });
   useViewStore.setState(useViewStore.getInitialState());
-  useDialogStore.setState({ dialog: null });
+  useDialogStore.setState(useDialogStore.getInitialState());
   history.replaceState(null, "", "/");
   fetchEventSource.mockImplementation((_url, options) => { stream = options; return new Promise(() => {}); });
 });

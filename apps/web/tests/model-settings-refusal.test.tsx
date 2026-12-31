@@ -698,7 +698,7 @@ test.each([
     return models(url, init);
   });
   await act(async () => { await activateLocale("en"); });
-  useDialogStore.setState({ dialog: null });
+  useDialogStore.setState(useDialogStore.getInitialState());
   const onClose = vi.fn();
   const data = screenData(tree({ tasks: [dto(), project({ id: PROJECT_TASK, title: "Alpha" })] }));
   render(<TestWorkspace data={data}><RestoreDrawer request={plan.request} anchorEntry={entry} onClose={onClose} onOpenView={vi.fn()} /></TestWorkspace>);
@@ -709,7 +709,7 @@ test.each([
   await waitFor(() => { for (const text of says) expect(alert.textContent).toContain(text); });
   fireEvent.click(within(alert).getByRole("button", { name: button }));
   expect(onClose).toHaveBeenCalled();
-  expect(useDialogStore.getState().dialog).toMatchObject(opens);
+  expect(useDialogStore.getState().settings).toMatchObject(opens);
 });
 
 test("closing a row keeps its name unfolded while it folds away, and opening it again starts folded", async () => {

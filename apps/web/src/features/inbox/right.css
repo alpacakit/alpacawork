@@ -357,11 +357,7 @@
 
   [data-inbox] [data-inbox-right-panel]:not([data-state="pinned"]) > [data-inbox-right-surface] {
     @apply surface-raised;
-    border-inline-start: 1px solid var(--lit-line);
-    border-start-end-radius: var(--radius-surface);
-    border-end-end-radius: var(--radius-surface);
     @apply shadow-float;
-    overflow: clip;
   }
 
   /* Leave the strip reachable while a pointer hover opens the Overview beside it. */

@@ -2,7 +2,7 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import type { Example } from "@/components/ui/example-list";
 import { useProjects, useWorkspaceWritable } from "@/data/queries";
-import { SETTINGS_TABS, settingsSurfaceKind, type OpenDialog, type SettingsTab } from "@/state/dialog-store";
+import { SETTINGS_TABS, settingsSurfaceKind, type SettingsOpening, type SettingsTab } from "@/state/dialog-store";
 
 type Guidance = { placeholder: string; examples: Example[] };
 
@@ -40,15 +40,15 @@ const CREATE_EXAMPLE_KEYS = ["settings.ask.create.blog", "settings.ask.create.ch
 const example = (name: string, words: string): Example => ({ name, label: words, words });
 
 /** The settings' tabs share one placeholder; a page lists requests of its own, if any, short enough to read on its row. */
-export function settingsGuidance(t: TFunction<"panels">, dialog: OpenDialog | null,
+export function settingsGuidance(t: TFunction<"panels">, opening: SettingsOpening | null,
   projects: readonly { id: string; title: string }[]): Guidance | null {
-  const face = settingsSurfaceKind(dialog);
+  const face = settingsSurfaceKind(opening);
   if (face === "create") return {
     placeholder: t("settings.ask.create.placeholder"),
     examples: CREATE_EXAMPLE_KEYS.map(key => example(key, t(key))),
   };
-  if (face === "project" && dialog?.kind === "project") {
-    const project = projects.find(each => each.id === dialog.project);
+  if (face === "project" && opening?.kind === "project") {
+    const project = projects.find(each => each.id === opening.project);
     if (!project) return null;
     const display = { project: shortProjectName(project.title) };
     return {
@@ -58,8 +58,8 @@ export function settingsGuidance(t: TFunction<"panels">, dialog: OpenDialog | nu
         words: t(key, { project: `${project.title} (${project.id})` }) })),
     };
   }
-  if (face !== "settings" || dialog?.kind !== "settings") return null;
-  const tab = dialog.tab ?? SETTINGS_TABS[0];
+  if (face !== "settings" || opening?.kind !== "settings") return null;
+  const tab = opening.tab ?? SETTINGS_TABS[0];
   return {
     placeholder: t("settings.ask.placeholder"),
     examples: TAB_EXAMPLE_KEYS[tab].map(key => example(key, t(key))),
@@ -70,8 +70,8 @@ export function settingsGuidance(t: TFunction<"panels">, dialog: OpenDialog | nu
  * The examples go into the draft, which is the device's own, so they stand wherever the draft can be written: a
  * connection being opened again takes nothing away, and nothing under them moves when it is back.
  */
-export function useSettingsGuidance(dialog: OpenDialog | null) {
+export function useSettingsGuidance(opening: SettingsOpening | null) {
   const { t } = useTranslation("panels");
   const writable = useWorkspaceWritable(), projects = useProjects();
-  return writable ? settingsGuidance(t, dialog, projects) : null;
+  return writable ? settingsGuidance(t, opening, projects) : null;
 }

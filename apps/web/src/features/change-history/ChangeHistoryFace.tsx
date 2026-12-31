@@ -14,7 +14,7 @@ export const ChangeHistoryFace = memo(function ChangeHistoryFace({ place }: { pl
     <section
       data-change-history-face
       aria-label={t("title")}
-      className="pane-read flex min-h-0 flex-1 flex-col bg-surface text-ink"
+      className="pane-read flex min-h-0 flex-1 flex-col text-ink"
     >
       <ChangeHistoryTimeline current={current} place={place} update={updateChangeHistory} onOpenView={openAsTab} />
     </section>

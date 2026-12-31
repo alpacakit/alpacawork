@@ -1,7 +1,7 @@
 import { problemResponse } from './problem';
 import { queryClient } from '../src/data/query-client';
 import { receiveFullIndex } from '../src/data/resources';
-import { test, expect, vi } from "vitest";
+import { test, expect, vi, onTestFinished } from "vitest";
 import { act, render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { adapterCatalog, DEFAULT_LIMITS, DEFAULT_SCHEMA, PROJECT_SCHEMA } from "@alpacawork/contract";
 import type { ControlTaskDTO } from "@alpacawork/contract/control";
@@ -391,6 +391,7 @@ test("fields are moved and taken out in place, a system field cannot be, and the
 });
 
 test("Settings' Projects stay under the opened project's head until it is read, and it can be closed meanwhile", async () => {
+  onTestFinished(narrowScreen(true).restore);
   let answerView = () => {};
   const read = new Promise<void>(resolve => { answerView = resolve; });
   const reply = serve([refusal(404)]).getMockImplementation()!;
@@ -402,7 +403,7 @@ test("Settings' Projects stay under the opened project's head until it is read, 
   const go = async () => {
     act(() => useDialogStore.getState().open("settings", { tab: "projects" }));
     fireEvent.click(await screen.findByRole("button", { name: /default/ }));
-    await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project" }));
+    await waitFor(() => expect(useDialogStore.getState().settings).toMatchObject({ kind: "project" }));
     const kept = document.querySelector<HTMLElement>("[data-settings-column] [inert]")!;
     expect(kept.querySelector(`[data-project-row]`)).toBeTruthy();
     const names = screen.getAllByRole("heading", { level: 1 });
@@ -411,7 +412,7 @@ test("Settings' Projects stay under the opened project's head until it is read, 
   };
   await go();
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
-  await waitFor(() => expect(useDialogStore.getState().dialog).toBeNull());
+  await waitFor(() => expect(useDialogStore.getState().settings).toBeNull());
   const kept = await go();
   await act(async () => answerView());
   await waitFor(() => expect(kept.isConnected).toBe(false));
@@ -425,7 +426,7 @@ test("the name menu opens the settings of the project in view", async () => {
   render(<TestWorkspace data={screenData(value)}><ProjectMenu /></TestWorkspace>);
   fireEvent.click(document.querySelector("[data-project-trigger]")!);
   fireEvent.click(await screen.findByRole("menuitem", { name: "default settings…" }));
-  await waitFor(() => expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: PROJECT_TASK }));
+  await waitFor(() => expect(useDialogStore.getState().settings).toMatchObject({ kind: "project", project: PROJECT_TASK }));
 });
 
 test("confirming a location save whose answer was lost keeps the Task's fields that were not sent", async () => {

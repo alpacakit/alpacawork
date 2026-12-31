@@ -9,8 +9,7 @@ export function Column({ label, className, children }: { label: string; classNam
   </section>;
 }
 
-/** A column's place in the workbench. It always paints the sheet: the frame that stands in it is drawn flush over
- * that ground (workbench.css), so a place without one would show the page. */
+/** A column's place in the workbench. It paints nothing: each pane that stands in it has its own frame (workbench.css). */
 export function ColumnSlot({ className, ...props }: ComponentProps<"div">) {
-  return <div data-inbox-col {...props} className={cn("surface-sheet flex min-h-0 min-w-0 flex-col", className)} />;
+  return <div data-inbox-col {...props} className={cn("flex min-h-0 min-w-0 flex-col", className)} />;
 }

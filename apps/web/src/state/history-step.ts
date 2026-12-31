@@ -1,13 +1,14 @@
 import type { DeliverableView } from "@/domain/viewer-target";
 import { closeFaceReaderTab } from "@/features/inbox/desk-tabs";
-import { currentStepKey, goBack, navigate, pushStep, replaceStep, traverse, type Write } from "@/lib/history";
+import { showApp } from "@/features/course/course-state";
+import { currentStepKey, goBack, guardPersonMove, navigate, pushStep, replaceStep, traverse, type Write } from "@/lib/history";
 import { slots, type DeskStep } from "@/features/inbox/desk-layout";
 import { isKnownTab, tabFromView } from "@/features/inbox/tab-kinds";
 import { isNarrow, readerFocusReturn, stepMoved, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
 import { calendarStand, readAutomations, readOpenAutomation, automationResults } from "@/features/automations/place";
 import { analysisSurfaces, belowLayer, readAnalysis } from "@/features/analysis/place";
 import { readBeside } from "@/features/inbox/beside-tab";
-import { leaveDialog, settingsMoved, useDialogStore } from "./dialog-store";
+import { leaveSettingsDraft, settingsAddress, settingsMoved, useDialogStore } from "./dialog-store";
 
 const HISTORY_KEY = "alpacaworkNavigation";
 /**
@@ -94,8 +95,9 @@ if (typeof window !== "undefined") window.addEventListener("pagehide", saveViewe
  *   step that opened it, it goes back to the step before, so a later Back opens none of them again; when it did not (a
  *   URL opened straight on it), it goes back to the first step showing it and writes the URL without it over it. Each
  *   step keeps where its surfaces were opened (`opened`, `writeStep`).
- * - The settings cover all of it and are no part of the stack: moving to another of their pages is a step, a tab is not,
- *   and closing them goes back to the step they were opened from (`close` in state/dialog-store.ts).
+ * - The settings are a tab of the desk or cover all of it on a phone, and are no part of the stack: moving to another of
+ *   their pages is a step, a tab is not, and closing them on a phone goes back to the step they were opened from
+ *   (`closeSettings` in state/dialog-store.ts).
  * What is open for a moment only (a menu, a dialog, the coordinator's card) is not in the URL; Back closes it with the
  * page's step (`useCloseOnBack`).
  */
@@ -159,6 +161,9 @@ export function subscribeStep(notify: () => void) {
   return () => { window.removeEventListener(STEP_WRITTEN, notify); window.removeEventListener("popstate", notify); };
 }
 
+/** What the page the settings are on was opened from, for the step that shows them again after something else was in front. */
+let keptBehind: { page: string; address: string } | undefined;
+
 /**
  * Every step this page writes: a new one over the current one (`push`), or the current one written over. Each surface
  * of the new stack still standing on the same surfaces below it keeps where it was opened (a step further back when one
@@ -189,8 +194,11 @@ export function writeStep(push: boolean, entry: HistoryEntry, url: string | URL)
   });
   // Only a move to another page of the settings has one behind it; any other step taken with them open keeps it.
   const from = before.get("settings"), to = after.get("settings");
-  const settingsBehind = to === null ? undefined : !push || !settingsMoved(from, to) ? previous?.settingsBehind
-    : from === null ? undefined : { address: from, key: here };
+  const settingsBehind = to === null ? undefined
+    : push && from === null ? keptBehind && !settingsMoved(keptBehind.page, to) ? { address: keptBehind.address, key: null } : undefined
+    : push && settingsMoved(from, to) ? { address: from!, key: here } : previous?.settingsBehind;
+  if (to !== null) keptBehind = settingsBehind && { page: to, address: settingsBehind.address };
+  else if (!useDialogStore.getState().settings) keptBehind = undefined;
   const step = { ...entry, opened, viewer, settingsBehind };
   if (push) pushStep(step, url);
   else replaceStep(step, url);
@@ -264,13 +272,22 @@ export function closeBeside() {
 export const settingsBehind = () => currentEntry()?.settingsBehind?.address ?? null;
 /** Back in the settings (their Back, Esc): to the page the open one was opened from, past every step taken since, or out of them. */
 export function backInSettings() {
-  if (settingsBehind() === null) { useDialogStore.getState().close(); return; }
-  leaveDialog(() => navigate(() => {
-    const key = currentEntry()?.settingsBehind?.key;
-    if (key) traverse(key, undefined, goBack);
-    else goBack();
-  }, { write: "over" }));
+  const behind = currentEntry()?.settingsBehind;
+  if (!behind) { useDialogStore.getState().closeSettings(); return; }
+  const { key, address } = behind;
+  // Shown again from elsewhere, the page has no step of the other one just behind it.
+  if (key) leaveSettingsDraft(() => navigate(() => traverse(key, undefined, goBack), { write: "over" }));
+  else useDialogStore.getState().openSettingsPage(address);
 }
+
+// Back and Forward leave a page of How to use, and the settings' draft unless their tab is still on the desk they go to.
+guardPersonMove((move) => {
+  showApp();
+  const page = settingsAddress(useDialogStore.getState().settings), named = new URLSearchParams(location.search).get("settings");
+  const kept = named === null ? !isNarrow() && !!currentEntry()?.desk?.items.some(({ ref }) => ref.kind === "settings") : named === page;
+  if (page === null || kept) move();
+  else leaveSettingsDraft(move);
+});
 
 /**
  * The one decision of what a change of the screen is to the history: a step of its own when it opens a surface or

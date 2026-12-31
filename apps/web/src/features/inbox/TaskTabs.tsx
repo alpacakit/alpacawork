@@ -11,6 +11,7 @@ import { GearButton } from "@/components/ui/gear-button";
 import { HeadAction } from "@/components/ui/head-action";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { useReaderTask, useReferenceTask, useTaskHistory, useWorkspaceInfo } from "@/data/queries";
+import { SETTINGS_TITLE, settingsSurfaceKind, useDialogStore } from "@/state/dialog-store";
 import { useChecklistRead, useTaskTurnChecks } from "@/features/reader/turns/turn-checks";
 import { openCheckKey, TurnCheckIndexList } from "@/features/reader/turns/TurnChecks";
 import { NewsList } from "@/components/ui/news-list";
@@ -114,6 +115,15 @@ export const OpenItemTabs = memo(function OpenItemTabs({
   ));
 });
 
+/** Whose settings the tab holds: the app's, or the project's by its name, which a tab cut short still shows. */
+function useSettingsName(): string {
+  const { t } = useTranslation("panels");
+  const opening = useDialogStore(state => state.settings);
+  const project = useWorkspaceInfo(info => opening?.kind === "project" ? info.projects.find(({ id }) => id === opening.project)?.title : undefined);
+  const settings = t(SETTINGS_TITLE[settingsSurfaceKind(opening) ?? "settings"]);
+  return project ? `${project} · ${settings}` : settings;
+}
+
 export function useTabPresentation(
   task: string,
   checklist: TaskChecklistView | undefined,
@@ -139,6 +149,7 @@ export function useTabPresentation(
     return map;
   }, [cachedAutomations]);
 
+  const settings = useSettingsName();
   const firstCheck = useMemo(() => checklist && orderedCheckItems(checklist)[0]?.item, [checklist]);
   return (shown: TabRef, history?: ReturnType<typeof useCheckItemHistory>["data"]) => {
     const ownerTask = "owner" in shown ? shown.owner : undefined;
@@ -150,6 +161,10 @@ export function useTabPresentation(
     let tone = "text-muted";
     let mark: ReactNode | undefined;
     switch (shown.kind) {
+      case "settings":
+        name = settings;
+        icon = "settings";
+        break;
       case "automations":
       case "automation-list":
         name = t("inbox.view.automations");

@@ -25,13 +25,14 @@ const subject = 'T1';
 afterEach(() => { for (const offer of useUndoOffers.getState().offers) endSendGrace(offer.id); });
 function Surface({kind,data}:{kind:Kind;data:ReturnType<typeof screenData>}) {
   useDirectWriteRecovery();
-  useDialogStore(state=>state.dialog);
   const task=data.tasks[0]!;
   return <><SettingsHost />
     {kind==='move' && <MoveSection task={task}/>}
     {kind==='responsible' && <ResponsibleSection task={task}/>}
     <Toaster /></>;
 }
+/** What the forms are drawn in: an input's section, or the settings for a project. */
+const opened = () => { const { dialog, settings } = useDialogStore.getState(); return dialog ?? settings; };
 async function admitForm(kind:Kind) {
   window.__ALPACAWORK_WRITE_GRACE_MS__=5000;
   const fetcher=vi.spyOn(globalThis,'fetch').mockImplementation(async()=>refusal(503));
@@ -44,7 +45,7 @@ async function admitForm(kind:Kind) {
   const submit=await screen.findByRole('button',{name:({move:'Move',responsible:'Assign',project:'Create'})[kind]});
   await waitFor(()=>expect((submit as HTMLButtonElement).disabled).toBe(false));
   fireEvent.click(submit);
-  await waitFor(()=>expect(useDialogStore.getState().dialog).toBeNull());
+  await waitFor(()=>expect(opened()).toBeNull());
   const key=intentKey('/fixture',kind==='project'?'project/new':kind,kind==='project'?null:subject);
   const entry=useWriteIntentStore.getState().entries[key]!;
   expect(entry.status).toBe('waiting');
@@ -58,7 +59,7 @@ test.each(kinds)('%s closes at admission and exposes one global check for an unk
   const {key,entry,fetcher}=await admitForm(kind);
   await due();
   await waitFor(()=>expect(useWriteIntentStore.getState().entries[key]?.status).toBe('unconfirmed'));
-  expect(useDialogStore.getState().dialog).toBeNull();
+  expect(opened()).toBeNull();
   expect(errorToasts()).toHaveLength(1);
   const notice=document.querySelector<HTMLElement>('[data-toast][data-kind="error"]')!;
   fireEvent.click(within(notice).getByRole('button',{name:'Check'}));
@@ -89,11 +90,11 @@ test.each(kinds)('%s definite refusal after closing has one notice and a recover
   fetcher.mockImplementation(async()=>refusal(409));
   await due();
   expect(useWriteIntentStore.getState().entries[key]?.status).toBe('conflict');
-  expect(useDialogStore.getState().dialog).toBeNull();
+  expect(opened()).toBeNull();
   expect(errorToasts()).toHaveLength(1);
   const notice=document.querySelector<HTMLElement>('[data-toast][data-kind="error"]')!;
   fireEvent.click(within(notice).getByRole('button',{name:i18n.t('reader:recovery.latest')}));
-  expect(useDialogStore.getState().dialog).not.toBeNull();
+  expect(opened()).not.toBeNull();
   expect(useWriteIntentStore.getState().entries[key]?.operationId).toBe(entry.operationId);
 });
 
@@ -137,7 +138,7 @@ async function recoverForm(kind: typeof draftedKinds[number], path: 'initial' | 
   if (newer || refused) expect(result).toEqual(kept);
   else expect(result.status).toBe('saved');
   if (path !== 'initial') expect(useViewStore.getState().selected).toBe(viewBefore);
-  if (newer && path !== 'reload') expect(useDialogStore.getState().dialog).toMatchObject({ form: 'move', taskId: 'T2' });
+  if (newer && path !== 'reload') expect(opened()).toMatchObject({ form: 'move', taskId: 'T2' });
   expect(useUndoOffers.getState().offers).toHaveLength(0);
   return admitted;
 }
@@ -164,11 +165,11 @@ test.each(draftedKinds)('%s reopened while pending permits new input and saving 
   const name = await screen.findByRole('textbox', { name: { project: 'Name' }[kind] }) as HTMLInputElement;
   const original = name.value;
   expect(name.matches(':disabled') || name.readOnly).toBe(true);
-  const opened = useDialogStore.getState().dialog;
+  const before = opened();
   fetcher.mockImplementation(async () => written(dto({ id: 'T9', title: 'New task' })));
   await due();
   expect(useWriteIntentStore.getState().entries[key]?.status).toBe('confirmed');
-  expect(useDialogStore.getState().dialog).toBe(opened);
+  expect(opened()).toBe(before);
   expect(name.matches(':disabled')).toBe(false);
   expect(name.readOnly).toBe(false);
   expect(name.value).toBe(original);
@@ -181,7 +182,7 @@ test.each(draftedKinds)('%s reopened while pending permits new input and saving 
   const submit = screen.getByRole('button', { name: 'Create' }) as HTMLButtonElement;
   expect(submit.disabled).toBe(false);
   fireEvent.click(submit);
-  await waitFor(() => expect(useDialogStore.getState().dialog).toBeNull());
+  await waitFor(() => expect(opened()).toBeNull());
   expect(useWriteIntentStore.getState().entries[key]?.status).toBe('waiting');
   expect(typed(useWriteIntentStore.getState().entries[key]?.draft?.[field])).toBe('New words after confirmation');
   expect(fetcher.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(1);

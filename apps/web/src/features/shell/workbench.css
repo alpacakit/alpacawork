@@ -40,13 +40,14 @@
     container-type: inline-size;
     --layout-left-w: var(--layout-left-default);
     --layout-overview-w: var(--layout-overview-default);
-    --layout-stage-w: 100%;
+    /* The grid tracks and their resize bands share one gutter. */
+    --layout-stage-w: calc(100% - var(--desk-gutter) * (1 + var(--desk-second, 0) + var(--desk-side, 0)));
     --layout-mid-min: var(--layout-column-min);
     --layout-side-min: 0px;
     --layout-left-track: clamp(var(--layout-left-min), var(--layout-left-w), calc(var(--layout-stage-w) - var(--layout-side-min) - var(--layout-mid-min)));
     --layout-overview-track: clamp(var(--layout-overview-min), var(--layout-overview-w), calc(var(--layout-stage-w) - var(--layout-left-track) - var(--layout-mid-min)));
     --layout-cols: var(--layout-left-track) minmax(0, 1fr) var(--layout-desk-cols,) var(--layout-side-col,);
-    gap: 0;
+    gap: 0 var(--desk-gutter);
     padding: 0;
     padding-inline: var(--layout-gutter);
     grid-template-rows: minmax(0, 1fr);
@@ -73,29 +74,9 @@
     --layout-desk-cols: var(--layout-right-track);
     --desk-second: 1;
   }
-
-  /* The task desk has an outline per pane. The grid tracks and their resize bands share one gutter. */
-  [data-page][data-inbox="columns"] main#main[data-inbox-desk] {
-    --layout-stage-w: calc(100% - var(--desk-gutter) * (1 + var(--desk-second, 0) + var(--desk-side, 0)));
-    column-gap: var(--desk-gutter);
-  }
-  [data-inbox] [data-inbox-col] {
-    overflow: clip;
-  }
   /* The settings' own element, moved between the column and the phone's page, is no box of its own. */
   [data-settings-surface] {
     display: contents;
-  }
-  [data-inbox] main#main > [data-inbox-col] {
-    border-inline-start: 1px solid var(--line);
-  }
-  [data-inbox] [data-inbox-left] {
-    border-start-start-radius: var(--radius-surface);
-    border-end-start-radius: var(--radius-surface);
-  }
-  [data-inbox] main#main > [data-inbox-col]:last-child {
-    border-start-end-radius: var(--radius-surface);
-    border-end-end-radius: var(--radius-surface);
   }
   [data-inbox] [data-inbox-col] > section {
     flex: 1 1 0%;
@@ -124,7 +105,6 @@
      desk gutter from the list. Its head joins the header line as the list's does, and always while its page is read. */
   [data-inbox] [data-course-pane] {
     margin-block: var(--layout-gutter);
-    overflow: clip;
   }
   [data-inbox] :is([data-course-contents], [data-course-strip]) {
     margin-inline-start: var(--layout-gutter);
@@ -167,11 +147,8 @@
     transition-timing-function: var(--ease-in-out);
   }
 
-  /* Role: sheet. The list, the middle and the side column are one rounded surface inset from the top, end and bottom
-     edges: the list sets its leading corners, the last column its trailing ones, and a hairline parts the columns. */
   [data-inbox] :is([data-inbox-left], [data-inbox-col]) {
     position: relative;
-    background: var(--surface);
     margin-block: var(--layout-gutter);
   }
   /* While unpinned, the Overview slides out to the start side over the desk while staying clipped at the strip's end edge. */
@@ -179,38 +156,23 @@
     --layout-overview-w: inherit;
     --layout-peek-w: clamp(var(--layout-overview-min), var(--layout-overview-w), 50cqi);
     z-index: var(--layer-inbox-peek);
-    overflow: visible;
     clip-path: inset(0 0 0 calc(-1 * (var(--layout-peek-w) + var(--layout-strip-w) + --spacing(8))));
   }
 
-  @media (forced-colors: active) {
-    [data-inbox] :is([data-inbox-left], [data-inbox-col]) {
-      border-block: 1px solid CanvasText;
-    }
-    [data-inbox] [data-inbox-left] {
-      border-inline-start: 1px solid CanvasText;
-    }
-    [data-inbox] main#main > [data-inbox-col]:last-child {
-      border-inline-end: 1px solid CanvasText;
-    }
-  }
-  [data-inbox] [data-course-pane],
-  [data-inbox] main#main[data-inbox-desk] :is([data-inbox-left], [data-inbox-center-pane], [data-desk-slot], [data-inbox-right-strip], [data-inbox-right-surface]) {
-    background: var(--surface);
+  /* Role: frame. The list and each pane of the desk are surfaces of their own, inset from the window's edges. The line is
+     a border, which takes its own room, and what is inside is clipped at it: nothing a pane holds can cover it. */
+  [data-inbox="columns"] :is([data-course-pane], [data-inbox-left], [data-inbox-center-pane], [data-inbox-right-strip], [data-inbox-right-surface]) {
+    @apply surface-sheet;
+    border: 1px solid var(--line);
     border-radius: var(--radius-surface);
-    outline: 1px solid var(--line);
-    outline-offset: calc(-1 * 1px);
   }
-  [data-inbox] main#main[data-inbox-desk] [data-inbox-right]:has(> [data-inbox-right-panel]:is([data-state="peek"], [data-exiting])) [data-inbox-right-strip] {
+  /* The list's resize band stands outside its surface; its own rows provide their scroll boundary. */
+  [data-inbox="columns"] :is([data-course-pane], [data-inbox-center-pane], [data-inbox-right-strip], [data-inbox-right-surface]) {
+    overflow: clip;
+  }
+  [data-inbox="columns"] [data-inbox-right]:has(> [data-inbox-right-panel]:is([data-state="peek"], [data-exiting])) [data-inbox-right-strip] {
     border-start-start-radius: 0;
     border-end-start-radius: 0;
-  }
-  @media (forced-colors: active) {
-    [data-inbox] [data-course-pane],
-    [data-inbox] main#main[data-inbox-desk] :is([data-inbox-left], [data-inbox-center-pane], [data-desk-slot], [data-inbox-right-strip], [data-inbox-right-surface]) {
-      outline-color: CanvasText;
-    }
-    [data-inbox] main#main[data-inbox-desk] [data-inbox-left] { border: 0; }
   }
   /* The list's border handle stands at its end side; the other columns' at their start (parts.css). */
   [data-inbox] [data-inbox-col-edge="left"] {
@@ -225,20 +187,18 @@
     scrollbar-width: thin;
     scrollbar-color: var(--scroll-thumb) transparent;
   }
-  /* Leave the list's resize band outside its surface; its own rows provide their scroll boundary. */
-  [data-inbox] main#main[data-inbox-desk] [data-inbox-right-strip] {
+  [data-inbox="columns"] [data-inbox-right-strip] {
     /* Both the painted edge and the mouse targets stay above the sliding preview. */
     z-index: 1;
   }
   /* The open preview and the strip are one surface: the preview meets the strip's edge on the strip's own hairline,
      the corners where they meet go square, and the preview's shadow falls only away from the strip. */
-  [data-inbox] main#main[data-inbox-desk] [data-inbox-right-panel]:not([data-state="pinned"]) {
+  [data-inbox="columns"] [data-inbox-right-panel]:not([data-state="pinned"]) {
     z-index: 0;
     inset-inline-end: calc(var(--layout-strip-w) - 1px);
     clip-path: inset(calc(-1 * --spacing(8)) 0 calc(-1 * --spacing(8)) calc(-1 * --spacing(8)));
   }
-  [data-inbox] main#main[data-inbox-desk] [data-inbox-right-panel]:not([data-state="pinned"]) > [data-inbox-right-surface] {
-    border: 0;
+  [data-inbox="columns"] [data-inbox-right-panel]:not([data-state="pinned"]) > [data-inbox-right-surface] {
     border-start-end-radius: 0;
     border-end-end-radius: 0;
   }
@@ -252,14 +212,4 @@
   border: 0;
   border-radius: 0;
   @apply shadow-none;
-}
-/* The columns carry `surface-sheet`. */
-[data-inbox] main#main[data-inbox-desk] > [data-inbox-col] {
-  background: transparent;
-  border: 0;
-  overflow: visible;
-}
-/* The desk slot carries `overflow-hidden`. */
-[data-inbox] main#main[data-inbox-desk] :is([data-inbox-center-pane], [data-desk-slot], [data-inbox-right-strip], [data-inbox-right-surface]) {
-  overflow: clip;
 }

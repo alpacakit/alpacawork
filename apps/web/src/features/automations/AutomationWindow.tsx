@@ -113,7 +113,7 @@ export function AutomationWindow({ id, mode, tab, onDeleted }: {
   useLayoutEffect(() => { if (group && browsing) revealAutomationGroup(group); }, [id, group, browsing]);
   return <aside aria-label={t("window.label", { id })} data-reader-mode={mode} data-window="" data-automation-window={id}
     onKeyDown={sheet?.whole ? event => keepFocusInside(event, event.currentTarget) : undefined}
-    className={cn("pane-side", inTab ? "flex min-h-0 flex-1 flex-col bg-surface text-ink" : readerBox(mode))}>
+    className={cn("pane-side", inTab ? "flex min-h-0 flex-1 flex-col text-ink" : readerBox(mode))}>
     {!inTab && <StandingGrip />}
     {/* Beside a task, the tab's own bar stands above and the number stands with the status, so the name comes first. */}
     {!beside && <header ref={header} {...(!inTab ? sheet?.grip : undefined)} className={`${readerHeadBox(mode)} @container/reader border-transparent data-scrolled:border-line`}>

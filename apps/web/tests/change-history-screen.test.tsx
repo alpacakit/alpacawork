@@ -44,7 +44,7 @@ beforeEach(() => {
   sessionStorage.clear();
   history.replaceState(null, "", "/?face=changes");
   useViewStore.setState({ ...useViewStore.getInitialState(), changes: {} });
-  useDialogStore.setState({ dialog: null });
+  useDialogStore.setState(useDialogStore.getInitialState());
   const desk = deskModel("changes");
   desk.store.setState(desk.store.getInitialState(), true);
   desk.preferences.remove();
@@ -1456,7 +1456,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(modelDetail.querySelector('[data-change-diff-row="modelOrder"]')?.textContent).toContain("Models to use");
     expect(modelDetail.querySelector('[data-change-restore-undo="204"]')).toBeNull();
     fireEvent.click(modelDetail.querySelector('[data-change-open-target="204"]')!);
-    expect(useDialogStore.getState().dialog).toMatchObject({ kind: "project", project: "P1", tab: "models" });
+    expect(useDialogStore.getState().settings).toMatchObject({ kind: "project", project: "P1", tab: "models" });
 
     // A folder (target ID starting with /) opens in the check list and says why it is not undone here.
     openChange(206);

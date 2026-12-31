@@ -6,7 +6,8 @@ import { fileOpening } from "@/domain/task-files";
 import { viewerTarget } from "@/domain/viewer-target";
 import { keptDeskAddress, ownDeskHistory } from "@/features/inbox/desk-tabs";
 import { navigate, type Write } from "@/lib/history";
-import { openSettingsAddress, settingsMoved, settingsSurfaceKind, useDialogStore } from "./dialog-store";
+import { openSettingsAddress, settingsMoved, useDialogStore } from "./dialog-store";
+import { isNarrow } from "./narrow";
 import { markRead } from "./read-store";
 import { useHistoryEvent } from "./history-event";
 import { automationsHome, automationsMoved, automationsStepped, type AutomationsPlace, type AutomationView, automationResults, type OpenAutomation, sameView } from "@/features/automations/place";
@@ -22,6 +23,7 @@ import { changeHistoryHome, changeHistoryMoved, changeHistoryValues, changeScope
  * (`read-store.ts`), the open dialog (`dialog-store.ts`), and anything only
  * one component uses (its own useState).
  */
+export { isNarrow, NARROW_QUERY, subscribeNarrow, useNarrow } from "./narrow";
 /** A text search shows results in the list's place. */
 export const gathering = (state: { query: string }) => !!state.query;
 /** The search row stands while asked for and always while a search is set; pressing its button closes what stands. */
@@ -85,19 +87,8 @@ export const readerPlace = (navigation: Navigation): ReaderPlace | null => {
   return task ? { task, pane: navigation.pane, path: navigation.path } : null;
 };
 
-/** The narrow layout: at most 700px wide. */
-export const NARROW_QUERY = "(max-width: 700px)";
-export const isNarrow = () => typeof matchMedia === "function" && matchMedia(NARROW_QUERY).matches;
 /** Opening a file reads it in the phone resource panel. An explicit zoom within a document still uses the gallery. */
 export const fileOpeningInReader = (task: string, path: string) => fileOpening(task, path, isNarrow() ? "view" : "image");
-
-export const subscribeNarrow = (onChange: () => void) => {
-  const query = matchMedia(NARROW_QUERY);
-  query.addEventListener("change", onChange);
-  return () => query.removeEventListener("change", onChange);
-};
-/** Whether the screen is at the narrow (one column, touch) width. */
-export const useNarrow = () => useSyncExternalStore(subscribeNarrow, isNarrow);
 
 type ViewState = {
   /**
@@ -249,10 +240,9 @@ function visibleReader(state: FaceReader, covered: boolean): CurrentReader {
   return { task, address: task ?? awaitedTask(state), automation: state.automation };
 }
 
-/** The selection shown beside the current face. A covered reader keeps its own place in the store. */
+/** The selection shown beside the current face. A reader covered by a phone's settings keeps its own place in the store. */
 export function currentReader() {
-  const covered = settingsSurfaceKind(useDialogStore.getState().dialog) !== null;
-  return visibleReader(useViewStore.getState(), covered);
+  return visibleReader(useViewStore.getState(), isNarrow() && useDialogStore.getState().settingsShown);
 }
 
 /**
@@ -321,7 +311,7 @@ function intent<A extends unknown[]>(change: (...args: A) => void, bound: boolea
   return (...args: A) => navigate(() => change(...args), { bound: typeof bound === "boolean" ? bound : bound(...args), write });
 }
 
-/** Moving to another face or task leaves the settings, which ask first about unsaved changes. */
+/** Moving to another face or task leaves the settings. */
 export const leaveSettingsFace = (move: () => void) => useDialogStore.getState().leaveSettings(move);
 
 function faceIntent<A extends unknown[]>(change: (...args: A) => void, bound?: (...args: NoInfer<A>) => boolean, write?: Write) {

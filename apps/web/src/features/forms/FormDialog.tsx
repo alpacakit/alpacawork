@@ -33,11 +33,10 @@ type FormContentProps<T extends FieldValues> = {
 /** A form's fields, recovery and actions, used by both settings and the run confirmation. */
 export function FormContents<T extends FieldValues>({
   submitLabel, pendingLabel, form, onReread, checkRequired, checkMessage, checking, fieldsDisabled, rereadLabel,
-  disabled, children, formRef,
-}: FormContentProps<T> & { formRef?: Ref<HTMLFormElement> }) {
+  disabled, children, formRef, onCancel,
+}: FormContentProps<T> & { formRef?: Ref<HTMLFormElement>; onCancel: () => void }) {
   const { t } = useTranslation("forms");
   useCheckShownHere(checking, !!checkRequired);
-  const close = useDialogStore((state) => state.close);
   const writeDisabled = useWriteDisabled();
   const steady = useSteadySend(writeDisabled, () => JSON.stringify(form.getValues()));
   const { isSubmitting } = useFormState({ control: form.control });
@@ -45,7 +44,7 @@ export function FormContents<T extends FieldValues>({
     {children && <fieldset disabled={isSubmitting || fieldsDisabled} className="m-0 flex min-w-0 flex-col gap-4 border-0 p-0">{children}</fieldset>}
     <FormError form={form} onReread={onReread} checkRequired={checkRequired} checkMessage={checkMessage} rereadLabel={rereadLabel} />
     <DialogFooter>
-      <Button type="button" variant="outline" onClick={() => close()}>{t("formDialog.cancel")}</Button>
+      <Button type="button" variant="outline" onClick={onCancel}>{t("formDialog.cancel")}</Button>
       <SubmitButton form={form} label={submitLabel} pendingLabel={pendingLabel} type="submit" disabled={disabled || steady.disabled} onClick={steady.press()} />
     </DialogFooter>
   </form>;
@@ -74,7 +73,7 @@ export function FormDialog<T extends FieldValues>({ title, description, ...form 
       >
         <DialogHeading title={title} description={description} />
         <DialogBody>
-          <FormContents {...form} formRef={formRef} />
+          <FormContents {...form} formRef={formRef} onCancel={close} />
         </DialogBody>
       </DialogContent>
     </Dialog>

@@ -1,7 +1,7 @@
 import { issueText } from '@/features/forms/problem-text';
 import { canSendWrites, useConnection, workspaceWriteBasis } from '@/data/connection';
 import { openInput } from '@/state/open-input';
-import { useDialogStore } from '@/state/dialog-store';
+import { somethingOpened, useDialogStore } from '@/state/dialog-store';
 import { useEffect, type ReactNode } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { checkDirectIntent, resumeDirectIntents } from '@/data/direct-write';
@@ -275,7 +275,7 @@ export function useDirectWriteRecovery() {
             id, about: `saved ${recovery.label}`,
             ...(failure.issues?.length ? { detail: [recoverySubject(recovery), ...failure.issues.map(issueText)].join(' ') } : {}),
             action: { label: i18n.t('reader:recovery.latest'), run: () => {
-              if (useDialogStore.getState().dialog) return;
+              if (somethingOpened()) return;
               const { operation, about: task } = intentKeyParts(key);
               if (operation === 'project/new') useDialogStore.getState().openProject();
               else if (operation === 'task/archive' && task) useDialogStore.getState().openProject(task);

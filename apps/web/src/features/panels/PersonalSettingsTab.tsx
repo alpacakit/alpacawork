@@ -24,7 +24,6 @@ import { useConnection } from '@/data/connection';
 import { useNarrow } from '@/state/view-store';
 import { howItWorksShown, useHowItWorksShown } from '@/features/chrome/how-it-works';
 import { openCourse } from '@/features/course/course-state';
-import { leaveSettingsFace } from '@/state/view-store';
 import { useSteadySend } from '@/data/send-wait';
 import { desktopShell } from '@/lib/desktop-shell';
 
@@ -113,7 +112,7 @@ function GuideRow() {
   const { t } = useTranslation('panels');
   return <SettingRow id="setting-guide" group label={t('settings.personal.guide')} hint={t('settings.personal.guideHelp')}>
     {/* Named by its own words, the row's name said after it: the row's label names the setting, not the press. */}
-    <Button variant="outline" aria-describedby="setting-guide-label" onClick={() => leaveSettingsFace(() => openCourse())}>
+    <Button variant="outline" aria-describedby="setting-guide-label" onClick={() => openCourse()}>
       {t('settings.personal.guideShow')}</Button>
   </SettingRow>;
 }

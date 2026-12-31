@@ -26,9 +26,9 @@ test("the settings' foot says what is saved, and its buttons do what they say: d
   const settings = page.getByRole('region', { name: 'Settings', exact: true });
   const scroll = settings.locator('[data-settings-face-scroll]');
   await scroll.evaluate(element => element.scrollTo({ top: element.scrollHeight }));
-  // At the end of a long tab the head's close button and the tabs are still in reach.
+  // At the end of a long page the close of its tab and the tabs of the settings are still in reach.
   expect(await scroll.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
-  await expect(settings.getByRole('button', { name: 'Close', exact: true })).toBeInViewport();
+  await expect(page.locator('[data-desk-tab=settings]').getByRole('button')).toBeInViewport();
   await expect(page.getByRole('tab', { name: 'Notifications', exact: true })).toBeInViewport();
 
   const attachment = page.locator('#limit-attachment_mib');
@@ -151,4 +151,40 @@ test('departing from a dirty settings editor confirms and only an explicit disca
   await expect(ask).toBeVisible();
   await ask.getByRole('button', { name: 'Discard changes' }).click();
   await expect(settings.getByRole('tab', { name: 'General' })).toHaveAttribute('aria-selected', 'true');
+});
+
+test('on a wide screen the settings are a tab: read beside another, they keep the draft and the place, and ask only as they close', async ({ page, runtime }) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await open(page, runtime);
+  await openGeneral(page);
+  const settings = page.locator('[data-desk-tab=settings]'), changes = page.locator('[data-desk-tab=changes], [data-desk-tab=change-history]');
+  const scroll = page.locator('[data-settings-face-scroll]:visible'), attachment = page.locator('#limit-attachment_mib');
+  const ask = page.getByRole('dialog', { name: 'Discard unsaved changes?' });
+  await page.getByRole('tab', { name: 'Model assignment', exact: true }).click();
+  await page.locator('[data-model-change-history]').click();
+  await expect(changes.getByRole('tab')).toHaveAttribute('aria-selected', 'true');
+  await settings.getByRole('tab').click();
+  await expect(page.getByRole('tab', { name: 'Model assignment', exact: true })).toHaveAttribute('aria-selected', 'true');
+
+  await page.getByRole('tab', { name: 'General', exact: true }).click();
+  await attachment.fill('60');
+  await scroll.hover();
+  await page.mouse.wheel(0, 180);
+  await expect.poll(() => scroll.evaluate(element => element.scrollTop)).toBeGreaterThan(0);
+  await page.waitForTimeout(200);
+  const place = await scroll.evaluate(element => element.scrollTop);
+  await changes.getByRole('tab').click();
+  await expect(ask).toHaveCount(0);
+  await expect(attachment).toBeHidden();
+  await settings.getByRole('tab').click();
+  await expect(attachment).toHaveValue('60');
+  expect(await scroll.evaluate(element => element.scrollTop)).toBe(place);
+
+  await settings.getByRole('button').click();
+  await ask.getByRole('button', { name: 'Keep editing' }).click();
+  await expect(attachment).toHaveValue('60');
+  await settings.getByRole('button').click();
+  await ask.getByRole('button', { name: 'Discard changes' }).click();
+  await expect(settings).toHaveCount(0);
+  await expect(changes).toHaveCount(1);
 });

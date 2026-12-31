@@ -1,4 +1,4 @@
-import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { createContext, memo, useCallback, useContext, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useShallow } from "zustand/react/shallow";
 import { useTranslation } from "react-i18next";
 import { Icon } from "@/components/ui/icon";
@@ -14,7 +14,7 @@ import { TuckedTabs } from "./TuckedTabs";
 import { useDeskTabControls } from "./DeskTabControls";
 import { drawnDesk, emptyTabs, shownAt, tabsAt, visibleSlots, columnOf, slots, type DeskArrangement, type Entry, type TaskTabs } from "./desk-layout";
 import { activateDeskTab, closeDeskTab, deskModel, restoreDeskMaximize, toggleDeskMaximize, useAddressedDeskTab } from "./desk-tabs";
-import { isFaceDeskKind, isFixedKind, type Column, type Slot } from "./tab-kinds";
+import { isFaceDesk, isFixedKind, type Column, type Slot } from "./tab-kinds";
 import { usePageFlag } from "./inbox-page";
 import { inboxTip } from "./ui/tooltip";
 import { ColumnSlot } from "./column";
@@ -22,6 +22,9 @@ import { ColumnEdge } from "./column-width";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
 
 export const deskColumnClass = "relative flex min-h-0 min-w-0 flex-1 flex-col";
+
+/** Where the settings are drawn, on whichever desk their tab is: one element, so what is typed in them moves along. */
+export const SettingsPlace = createContext<((slot: HTMLElement | null) => void) | undefined>(undefined);
 
 /** An element of its own, marked `mark`, kept from `active` to its end so what it holds is moved rather than drawn anew. */
 function useOwnElement(active: boolean, mark: string, attach?: (element: HTMLElement) => void) {
@@ -130,12 +133,13 @@ export function DeskWorkspace({
     return true;
   });
   usePageFlag("data-page-inbox-tabbar", !!desk);
+  const settingsPlace = useContext(SettingsPlace);
   const paintSlot = (at: Slot) => {
     const active = shownAt(layout, tabs, at, entries[at]);
     if (!desk || !active) return null;
     return <DeskSlot key={at} at={at} entries={entries[at]} active={active} maximized={layout.maximized === at}
       desk={desk} words={words} historyHasNew={historyHasNew && layout.home.history === at}
-      tabBar={controls.tabBar} {...paint(active, at)} />;
+      tabBar={controls.tabBar} {...active.ref.kind === "settings" ? { body: <div className={deskColumnClass} ref={settingsPlace} /> } : paint(active, at)} />;
   };
 
   return <>
@@ -275,13 +279,13 @@ const DeskSlot = memo(function DeskSlot({
   const label = t(columnOf(at) === "right" ? "inbox.tabs.rightLabel" : "inbox.tabs.label");
   const maxLabel = t(maximized ? "inbox.tabs.restore" : "inbox.tabs.maximize");
   // The slot names the pane everything opened in it lays out on: the right column's, or the one read in.
-  return <section data-desk-slot={at} data-inbox-center-pane className={cn(deskColumnClass, "overflow-hidden", columnOf(at) === "right" ? "pane-side" : "pane-read")} aria-label={label}>
+  return <section data-desk-slot={at} data-inbox-center-pane className={cn(deskColumnClass, columnOf(at) === "right" ? "pane-side" : "pane-read")} aria-label={label}>
     <div ref={bar} data-inbox-tabbar role="tablist" aria-label={label} className="relative flex flex-none select-none" {...tabBar}>
       <TabMarker scope={desk} current={SHOWN_ITEM_TAB} />
       <OpenItemTabs task={desk} {...words} entries={stableEntries} selected={active.id}
         historyHasNew={historyHasNew} activate={activate} close={close} />
       <TuckedTabs entries={stableEntries.filter(entry => tucked.includes(entry.id))} describe={describe} activate={activate} />
-      {!isFaceDeskKind(desk) && <AddTab task={desk} at={at} />}
+      {!isFaceDesk(desk) && <AddTab task={desk} at={at} />}
       <div data-desk-tab-actions className={cn("ms-auto flex flex-none items-center", HEAD_MARK_GAP)}>
         {badge}
         <Button type="button" variant="quiet" size="icon" data-desk-maximize aria-label={maxLabel} aria-pressed={maximized}

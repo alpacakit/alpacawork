@@ -1,4 +1,4 @@
-import { captureDesk, changeDesk, deskSourceSlot, flashDeskChange, showDesk } from "@/features/inbox/desk-tabs";
+import { captureDesk, changeDesk, deskSourceSlot, flashDeskChange, showDesk, showSettingsLeft } from "@/features/inbox/desk-tabs";
 import { readBeside } from "@/features/inbox/beside-tab";
 import { tabFromView, type Slot } from "@/features/inbox/tab-kinds";
 import { readQuery, taskReadState } from '@/data/read-model';
@@ -381,9 +381,11 @@ export function useUrlBootstrap() {
     const change = (run: () => void, write?: Write, deskIntent?: DeskIntent) => {
       const view = useViewStore.getState();
       const before = { project: view.project, selected: view.selected };
-      const beforeScreen = screenNavigation();
+      // A move that leaves the settings hides them before it is given: until it is written, the URL still names them.
+      const beforeScreen = { ...screenNavigation(), settings: settingsAddress(settingsAt(urlValue("settings", new URL(location.href)))) };
       const beforeDesk = captureDesk(beforeScreen);
       run();
+      showSettingsLeft();
       // A link pressed: its own address is what its step is written from (its settings, what else it names).
       const base = linkTarget;
       linkTarget = null;
