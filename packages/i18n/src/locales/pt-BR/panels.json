@@ -475,11 +475,6 @@
         "research": "Use o Sonnet para pesquisa",
         "fallback": "Mude para o Codex ao atingir o limite de uso"
       },
-      "skills": {
-        "recommend": "Sugira skills para o meu jeito de trabalhar",
-        "browser": "Instale uma skill que opere o navegador",
-        "update": "Atualize as skills instaladas"
-      },
       "snippets": {
         "short": "Salve \"Responda curto, conclusão primeiro\" com a chave short",
         "review": "Crie um trecho para pedir revisões",

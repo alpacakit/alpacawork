@@ -404,6 +404,7 @@ test('attachment limit: default, invalid 501 and save 80 MiB', async () => {
   await openServer("general");
   const field = document.getElementById('limit-attachment_mib') as HTMLInputElement;
   expect(field.value).toBe('50');
+  expect(screen.getByRole('group', { name: 'Attachments' }).contains(field)).toBe(true);
   // Saved from the Agents tab, the refused limit is shown where it stands: General, the field focused.
   fireEvent.change(field, { target: { value: '501' } });
   showTab('Agents');

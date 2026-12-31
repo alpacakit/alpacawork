@@ -38,7 +38,6 @@ import { DisclosureBody, DisclosureChevron, TreeDisclosureChevron } from '@/comp
 import { Icon } from '@/components/ui/icon';
 import { FieldError, FieldHint } from '@/components/ui/field';
 import { ReadFailure } from '@/components/ui/loadable';
-import { SettingGroupLabel } from '@/components/settings/SettingGroupLabel';
 import { AddButton } from '@/components/settings/AddButton';
 import { HeldWords, SettingOrigin, SettingOriginRoom, useAboveWords, type OriginWords } from '@/components/settings/SettingOrigin';
 import { openChangeHistory } from '@/features/change-history/open';
@@ -181,7 +180,9 @@ function ModelChildren({ children, id, hidden, headed }: { children: ReactNode; 
   return <div hidden={hidden} className={SET_IN}>
     {/* Unfolds with what stands above it; the line under it is the one between rows. */}
     <DisclosureBody open={headed} release>
-      <SettingGroupLabel>{t('models.childRows')}</SettingGroupLabel>
+      <div className="row-inset flex min-h-9 items-end pt-2 pb-1">
+        <h3 className="m-0 min-w-0 text-sm font-semibold text-muted [overflow-wrap:anywhere]">{t('models.childRows')}</h3>
+      </div>
       <div className="mx-(--row-inset,0px) border-t border-line" />
     </DisclosureBody>
     <ul id={id} className="row-lines list-none p-0">{children}</ul>

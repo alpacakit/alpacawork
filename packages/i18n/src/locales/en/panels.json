@@ -469,11 +469,6 @@
         "research": "Use Sonnet for research",
         "fallback": "Switch to Codex when a usage limit is reached"
       },
-      "skills": {
-        "recommend": "Suggest skills that suit how I work",
-        "browser": "Install a skill that can operate a browser",
-        "update": "Update my installed skills"
-      },
       "snippets": {
         "short": "Save \"Answer briefly, conclusion first\" under the key short",
         "review": "Make a snippet for asking for a review",

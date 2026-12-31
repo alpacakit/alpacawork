@@ -21,7 +21,8 @@ const TAB_EXAMPLE_KEYS = {
   general: ["settings.ask.general.parallel", "settings.ask.general.runMinutes", "settings.ask.general.theme"],
   ai: ["settings.ask.ai.add", "settings.ask.ai.signIn", "settings.ask.ai.models"],
   models: ["settings.ask.models.coordinator", "settings.ask.models.research", "settings.ask.models.fallback"],
-  skills: ["settings.ask.skills.recommend", "settings.ask.skills.browser", "settings.ask.skills.update"],
+  // Each skill has its own button on the page.
+  skills: [],
   snippets: ["settings.ask.snippets.short", "settings.ask.snippets.review", "settings.ask.snippets.past"],
   checks: ["settings.ask.checks.links", "settings.ask.checks.phone", "settings.ask.checks.history"],
   policy: ["settings.ask.policy.publish", "settings.ask.policy.tidy", "settings.ask.policy.history"],
@@ -38,7 +39,7 @@ const CREATE_EXAMPLE_KEYS = ["settings.ask.create.blog", "settings.ask.create.ch
 /** A request shown whole on its row, and the same words put into the draft. */
 const example = (name: string, words: string): Example => ({ name, label: words, words });
 
-/** The settings' tabs share one placeholder; each page lists requests of its own, short enough to read on its row. */
+/** The settings' tabs share one placeholder; a page lists requests of its own, if any, short enough to read on its row. */
 export function settingsGuidance(t: TFunction<"panels">, dialog: OpenDialog | null,
   projects: readonly { id: string; title: string }[]): Guidance | null {
   const face = settingsSurfaceKind(dialog);

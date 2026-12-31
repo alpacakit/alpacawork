@@ -463,11 +463,6 @@
         "research": "请将调研使用的模型改为 Sonnet",
         "fallback": "达到用量上限时请切换到 Codex"
       },
-      "skills": {
-        "recommend": "请推荐适合我使用方式的技能",
-        "browser": "请安装能操作浏览器的技能",
-        "update": "请将已安装的技能更新到最新"
-      },
       "snippets": {
         "short": "请让我用 short 调用“先说结论，简短回答”",
         "review": "请创建一个用于请求审查的快捷短语",
