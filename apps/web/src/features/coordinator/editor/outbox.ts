@@ -10,7 +10,7 @@ import { expectedTaskWrites, readerResult, readerSubmissionKey, readerSubmission
 import { create } from 'zustand';
 import { z } from 'zod';
 import { coordinatorAnswersInputSchema, coordinatorIntentSchema, coordinatorMessageDigest } from '@alpacawork/contract/coordinator';
-import { commitDrafts, draftStorageUnavailable, draftIdentity, draftKey, restoredDraftKeys, useDraftStore, type DraftEntry } from '@/features/forms/draft-store';
+import { commitDrafts, draftStorageUnavailable, draftIdentity, draftKey, isOutgoing, outgoingSlot, restoredDraftKeys, useDraftStore, type DraftEntry } from '@/features/forms/draft-store';
 import type { CoordinatorConversation } from '@/data/coordinator';
 import type { Task } from '@/data/types';
 import { attachmentLocation, attachmentsOf, attachmentsToCopy } from '@/domain/attachments';
@@ -93,9 +93,7 @@ export function latestOutgoing<T extends OutgoingDisplay>(items: readonly T[]): 
 /** The fields this owner adds to the draft's own values; taken off again when the words go back to the input. */
 const OWN = [INPUT_PORTION, 'due', 'cancelled', 'last', 'submitted', 'stage', 'from', 'fresh', 'at', 'refusal', 'conflict', 'taken', 'reader', ...EDITABLE_INTENT_FIELDS, 'readerCopies', 'readerReturned', 'readerDraftTask', 'readerDraftTurn'] as const;
 
-const PREFIX = 'send:';
-export const outgoingKey = (root: string, requestId: string) => draftKey(root, 'coordinator', `${PREFIX}${requestId}`);
-const isOutgoing = (key: string) => draftIdentity(key)[2]?.startsWith(PREFIX) ?? false;
+export const outgoingKey = (root: string, requestId: string) => draftKey(root, 'coordinator', outgoingSlot(requestId));
 export const isOutgoingIn = (key: string, root: string) => draftIdentity(key)[0] === root && isOutgoing(key);
 
 /**

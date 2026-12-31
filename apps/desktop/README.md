@@ -51,12 +51,9 @@ On startup, the desktop app checks three conditions in order and opens the first
    - If the server cannot be reached, the app stays on the **Connecting to alpacawork** waiting screen, shows the server address, and retries automatically. Click **Change connection** to switch servers.
 2. **No remote server address is saved, and alpacawork is installed for your user**: The app checks for the installation record (`$XDG_CONFIG_HOME/alpacawork/installation.json`, default `~/.config/alpacawork/installation.json`) and probes the local server recorded inside it.
    - If the local server is running, the app opens the local alpacawork UI.
-   - If the local server is stopped, the app stays on the **Starting alpacawork** waiting screen until the server starts:
-     - If you installed alpacawork from a terminal (`alpacawork` is on your shell `PATH`), run `alpacawork start`.
-     - If the desktop app installed alpacawork (`$XDG_DATA_HOME/alpacawork/desktop-node/` exists, default `~/.local/share/alpacawork/desktop-node/`), `alpacawork` is not on your shell `PATH`. Start the server with its full path, replacing `<node folder>` with the `node-v…` folder in the `nodeExecutable` path of `installation.json`:
-       ```sh
-       "${XDG_DATA_HOME:-$HOME/.local/share}/alpacawork/desktop-node/<node folder>/bin/alpacawork" start
-       ```
+   - If the local server is stopped, the app shows the **Starting alpacawork** waiting screen. After 10 seconds without a server, it shows **alpacawork couldn't start** with **Try again**, for example because an earlier setup failed partway:
+     - If the desktop app installed alpacawork, **Try again** continues setup from where it stopped and starts the server.
+     - If you installed alpacawork from a terminal, the app leaves your installation untouched and asks you to run `alpacawork start`.
    - Once the local server starts, the desktop app opens the UI automatically.
 3. **No remote server address is saved, and alpacawork is not installed for your user**: The app opens the **Welcome to alpacawork** window with two choices:
    - **Run AI on this PC** — Before selecting **Run AI on this PC**, read [Before clicking "Run AI on this PC"](#before-clicking-run-ai-on-this-pc).
@@ -82,7 +79,7 @@ On startup, the desktop app checks three conditions in order and opens the first
 What clicking **Run AI on this PC** does depends on whether `$XDG_CONFIG_HOME/alpacawork/installation.json` (default `~/.config/alpacawork/installation.json`) exists:
 
 - **If `installation.json` exists and the local server is running**: Nothing is installed. The app clears any saved remote server address and opens your local alpacawork UI.
-- **If `installation.json` exists and the local server is stopped**: Nothing new is installed. If the desktop app installed alpacawork, the app starts that server and opens the UI. If you installed alpacawork from a terminal, the app leaves your installation untouched, clears any saved remote server address, and shows the **Starting alpacawork** waiting screen.
+- **If `installation.json` exists and the local server is stopped**: Nothing new is installed. If the desktop app installed alpacawork, the app starts that server and opens the UI. If you installed alpacawork from a terminal, the app leaves your installation untouched, clears any saved remote server address, and asks you to run `alpacawork start`.
 - **If `installation.json` does not exist** (because alpacawork is not installed for your user, or because a temporary `XDG_CONFIG_HOME` hides `installation.json`):
   - On any platform other than Linux x64 or Apple silicon Mac, nothing is installed and the window shows **Can’t run AI on this PC**.
   - On Linux x64 or Apple silicon Mac, the app runs [`installers/unix.sh`](installers/unix.sh), even when launched from source. Setup requires internet access and at least 512 MB of free disk space, and writes outside the desktop app's own folder:
@@ -102,8 +99,8 @@ What to expect if the installer runs:
 
 Important limitations:
 
-- **Real installation is not verified**: Running a real install through **Run AI on this PC** has not been verified on Linux x64 or Apple silicon Mac.
-- **No verified removal procedure**: There is no verified way to remove what **Run AI on this PC** installs. When `installation.json` is absent, click **Run AI on this PC** only in a disposable environment such as a virtual machine or a test user account.
+- **What is verified**: A real install through **Run AI on this PC** has been verified on an Apple silicon Mac. On Linux x64, the installer has been verified only with a stand-in for `systemctl`, not from the app with a real systemd user service.
+- **Removal**: To remove what **Run AI on this PC** installs, the app and its settings, follow [Uninstall](../../docs/manage.md#uninstall). Its commands have been verified on Linux x64, also with a stand-in for `systemctl`; they are not verified on a Mac.
 - To check installer behavior without changing your PC, run the unit tests in [Run the unit tests](#run-the-unit-tests). [`tests/installer.test.js`](tests/installer.test.js) tests [`installers/unix.sh`](installers/unix.sh) in a temporary directory with fake commands.
 
 ## Run the unit tests
@@ -242,6 +239,6 @@ During normal use (without running the installer from **Run AI on this PC**), th
 | `installation.json` | `$XDG_CONFIG_HOME/alpacawork/installation.json` (default `~/.config/alpacawork/installation.json`) | `$XDG_CONFIG_HOME/alpacawork/installation.json` (default `~/.config/alpacawork/installation.json`) | Read only |
 | `alpacawork-desktop` folder | `$XDG_CONFIG_HOME/alpacawork-desktop` (default `~/.config/alpacawork-desktop`) | `~/Library/Application Support/alpacawork-desktop` | Read and write |
 
-The `alpacawork-desktop` folder stores the saved remote server URL (`server-url`), the installer log (`install.log`), and Chromium browser data for the opened UI. Deleting the `alpacawork-desktop` folder resets the desktop app without affecting your alpacawork installation.
+The `alpacawork-desktop` folder stores the saved remote server URL (`server-url`), the installer log (`install.log`), and Chromium browser data for the opened UI, including text you have not sent yet. The folder stays when you delete the app, so a reinstalled app connects to the saved URL. Deleting the `alpacawork-desktop` folder resets the desktop app without affecting your alpacawork installation.
 
 Additional files created only when you click **Run AI on this PC** without an existing `installation.json` are listed in [Before clicking "Run AI on this PC"](#before-clicking-run-ai-on-this-pc).

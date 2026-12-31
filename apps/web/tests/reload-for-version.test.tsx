@@ -1,7 +1,7 @@
 import { afterEach, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
 import { WEB_BUILD_META } from "@alpacawork/contract/control";
-import { draftKey, draftStorageUnavailable, useDraftStore } from "@/features/forms/draft-store";
+import { draftKey, draftStorageUnavailable, outgoingSlot, useDraftStore } from "@/features/forms/draft-store";
 import { desktopWorkAtRisk, reloadByRequest, reloadForVersion, useReloadWhenUpdated } from "@/features/update/update-state";
 import { hasWorkAtRisk, useHoldRecentInput, useReloadHolds } from "@/features/update/reload-holds";
 import { useToasts } from "@/lib/notify";
@@ -121,13 +121,16 @@ test.each(["browser", "desktop"])("a manual reload in the %s checks current work
   expect(reload).toHaveBeenCalledTimes(2);
 });
 
-test("a stored draft survives reloading but triggers a warning before switching servers", () => {
+test("a message being sent survives reloading but triggers a warning before switching servers", () => {
   const reload = vi.fn();
   const confirm = vi.spyOn(window, "confirm");
   expect(desktopWorkAtRisk("switch")).toBe(false);
   useDraftStore.setState({
     entries: {
-      [draftKey("/fixture", "project", null)]: { status: "editing", values: { name: "Project draft", cwd: "", parent: "" } },
+      [draftKey("/fixture", "coordinator", outgoingSlot("request-1"))]: { status: "editing", values: {
+        doc: JSON.stringify({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "On its way" }] }] }),
+        requestId: "request-1", phase: "composing",
+      } },
     },
   });
   expect(desktopWorkAtRisk("switch")).toBe(true);

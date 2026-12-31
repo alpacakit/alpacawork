@@ -178,7 +178,7 @@ function onboardingWindow(parent, height = 480) {
   return window;
 }
 
-async function showSettings({ firstRun = false } = {}) {
+async function showSettings({ firstRun = false, retry = false } = {}) {
   const parent = current?.window;
   const source = windows.signalFor(parent);
   if (source.aborted) return;
@@ -193,6 +193,7 @@ async function showSettings({ firstRun = false } = {}) {
   window.on('closed', () => { settings = undefined; });
   const loaded = await loadWindow(window, pageUrl(settingsPage, {
     firstRun: firstRun ? '1' : '',
+    retry: retry ? '1' : '',
     ...(serverAppearance && { lang: serverAppearance.language, theme: serverAppearance.theme }),
   }), source);
   if (!loaded || loaded.signal.aborted) return;
@@ -426,7 +427,8 @@ async function checkConnection(window) {
   const target = preference;
   const result = target ? await verifyAddress(target.href, signal) : await discoverLocal();
   if (signal.aborted || window !== current?.window || preference !== target) return 'waiting';
-  if (!result.url) return result.state ?? 'waiting';
+  // While setup or a connection change runs, a silent server is not a failed start.
+  if (!result.url) return changingConnection ? 'busy' : result.state ?? 'waiting';
   return changeConnection(async () => {
     const restore = workspaceRestore(restoration.read(), result.url, screen.getAllDisplays(), screen.getPrimaryDisplay());
     let loaded = await openWorkspace(restore.url, signal, restore.bounds).catch(() => null);
@@ -503,7 +505,7 @@ function saveOnQuit() {
 
 function wireCommands() {
   wireUpdateCommands();
-  onboardingCommand(onboardingChannels.openSettings, waitingPage, (_window, firstRun) => showSettings({ firstRun }));
+  onboardingCommand(onboardingChannels.openSettings, waitingPage, (_window, options) => showSettings(options));
   onboardingCommand(onboardingChannels.checkConnection, waitingPage, checkConnection);
   onboardingCommand(onboardingChannels.readServer, settingsPage, () => preference?.href);
   onboardingCommand(onboardingChannels.closeSettings, settingsPage, window => window.close());
@@ -584,6 +586,8 @@ function wireCommands() {
 
 async function installLocal(window, language, signal) {
   try {
+    // A failure shown behind the settings window is out of date once setup runs again.
+    if (current && !current.server) requestWaitingCheck(current.window);
     let local = await discoverLocal();
     if (signal.aborted) return 'cancelled';
     if (local.state !== 'serving') {
@@ -602,9 +606,13 @@ async function installLocal(window, language, signal) {
     }
     if (!await leaveWorkspace(current?.window, 'switch', () => rememberConnection(null), signal)) return 'cancelled';
     if (signal.aborted) return 'cancelled';
-    if (current?.server) return await showWaiting(signal) ? 'done' : 'cancelled';
-    requestWaitingCheck(current.window);
-    return 'done';
+    if (current?.server) {
+      if (!await showWaiting(signal)) return 'cancelled';
+    } else {
+      requestWaitingCheck(current.window);
+    }
+    // The installer leaves alone an installation it did not make, so only its owner can start it.
+    return 'stopped';
   } catch (error) {
     if (signal.aborted) return 'cancelled';
     fault(error);
