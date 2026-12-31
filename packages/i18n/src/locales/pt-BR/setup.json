@@ -8,11 +8,9 @@
       "check": "Não foi possível verificar os agentes neste PC.",
       "save": "Não foi possível salvar as configurações dos agentes."
     },
-    "first": "IA padrão",
-    "firstHint": "Esta IA é usada tanto nas conversas com você quanto no trabalho das tarefas. Você pode mudá-la depois nas configurações.",
     "found": "Instalado. Funciona com login feito ou chave de API",
     "how": "Execute este comando em um terminal e siga as instruções para fazer login.",
-    "lead": "O alpacawork entrega o trabalho aos agentes de IA que já estão neste PC, como o Claude Code e o Codex. Os que você ativar serão as opções ao escolher a quem pedir.",
+    "lead": "Os agentes de IA que já estão neste PC, como o Claude Code e o Codex, trabalham nas suas tarefas. Ative os que você quiser usar.",
     "missing": "O comando {{command}} não foi encontrado. Instale-o para usar este agente",
     "noneOn": "Ative pelo menos um agente.",
     "noneOnTitle": "Nenhum agente está ativado",

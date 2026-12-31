@@ -2,10 +2,8 @@ import { useState } from "react";
 import { FormProvider, useFormState, useWatch } from "react-hook-form";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { ChangeReasonField } from "@/components/settings/ChangeReasonField";
 import { Message } from "@/components/ui/message";
 import { ReadFailure, ReadNote } from "@/components/ui/loadable";
-import { policyChanged as isPolicyChanged } from "@/data/policies";
 import { useWorkspaceInfo } from "@/data/queries";
 import type { WorkspaceInfo } from "@/data/types";
 import { problemText } from "@/features/forms/problem-text";
@@ -50,13 +48,11 @@ function ProjectForm({ project, projects, busy, failed, onBack, onFinish }: {
   onBack?: () => void; onFinish: (save?: () => Promise<boolean>) => Promise<void>;
 }) {
   const { t } = useTranslation("setup");
-  const { form, base, query, tasksSchema, policiesQuery, busy: saving, unconfirmed, unproven, blocked, writeDisabled, reread, reason, setReason, policyProblem, setPolicyProblem } = useProjectSave(project);
+  const { form, base, query, tasksSchema, policiesQuery, busy: saving, unconfirmed, unproven, blocked, writeDisabled, reread, policyProblem, setPolicyProblem } = useProjectSave(project);
   useShowPolicyProblem("project-policy", policyProblem);
   const { isDirty, isSubmitting } = useFormState({ control: form.control });
   const title = useWatch({ control: form.control, name: "title" }) ?? "";
-  const policy = useWatch({ control: form.control, name: "policy" }) ?? "";
   const hasDraft = base !== null;
-  const policyChanged = base !== null && isPolicyChanged(base.draft.policy, policy);
   const failedReads = hasDraft ? [] : [query, tasksSchema, policiesQuery].filter(read => read.isError);
   const loading = !hasDraft && failedReads.length === 0;
   const loadingText = t("loading", { ns: "ui" });
@@ -77,8 +73,6 @@ function ProjectForm({ project, projects, busy, failed, onBack, onFinish }: {
           problem={policyProblem} onProblemSettled={() => setPolicyProblem(null)}
           unread={hasDraft ? undefined : loading ? loadingText : "—"} />
       </fieldset>
-      {policyChanged && <ChangeReasonField id="setup-project-reason" className="mt-4"
-        value={reason} onChange={setReason} disabled={!hasDraft || working} />}
       {hasDraft && <SettingsSaveError form={form} reread={reread} rereadLabel={t("project.reread")} unconfirmed={unconfirmed} unproven={unproven} />}
       <StepButtons back={onBack && { onClick: onBack, disabled: working }}
         failure={failedReads.length > 0 ? <ReadFailure className="mb-3" what={t("project.title")} error={failedReads[0]!.error}

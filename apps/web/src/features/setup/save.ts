@@ -39,11 +39,11 @@ export function setupDraft(loaded: ServerSettings, drafts: AgentsDraft, rows: re
   return { draft, configChanged: !!chosen, changes: rootChanges(loaded, draft, before) };
 }
 
-export function setupSave({ draft, configChanged, changes }: ReturnType<typeof setupDraft>, expected: string, reason: string) {
+export function setupSave({ draft, configChanged, changes }: ReturnType<typeof setupDraft>, expected: string) {
   const yaml = serverAgentsYaml(draft);
   if (!yaml.ok) throw new Error('Invalid agent settings');
   return {
     ...(configChanged ? { config: { yaml: configYaml(draft), agents: yaml.value, expected } } : {}),
-    ...(changes.length ? { roots: { changes, reason } } : {}),
+    ...(changes.length ? { roots: { changes, reason: '' } } : {}),
   };
 }

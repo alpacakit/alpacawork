@@ -8,11 +8,9 @@
       "check": "No se pudieron comprobar los agentes de este PC.",
       "save": "No se pudo guardar la configuración de los agentes."
     },
-    "first": "IA predeterminada",
-    "firstHint": "Esta IA se usa tanto cuando hablas en el cuadro de texto como cuando se trabaja en las tareas. Puedes cambiarla más tarde en la configuración.",
     "found": "Instalado. Funciona con sesión o clave de API",
     "how": "Ejecuta este comando en una terminal y sigue las indicaciones para iniciar sesión.",
-    "lead": "alpacawork encarga el trabajo a los agentes de IA que ya hay en este PC, como Claude Code y Codex. Los que actives serán las opciones al elegir a quién pedírselo.",
+    "lead": "Los agentes de IA que ya hay en este PC, como Claude Code y Codex, trabajan en tus tareas. Activa los que quieras usar.",
     "missing": "No se encontró el comando {{command}}. Instálalo para usar este agente",
     "noneOn": "Activa al menos un agente.",
     "noneOnTitle": "No hay ningún agente activado",

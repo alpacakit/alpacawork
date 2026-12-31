@@ -117,7 +117,7 @@ test("the context's fields say what context is for, from the mark beside their h
   expect(await screen.findByText("Task owner")).toBeTruthy();
 });
 
-test("initial setup can save a project policy with a blank reason", async () => {
+test("initial setup saves a project policy without asking for a reason", async () => {
   const fetcher = serve([refusal(404)], () => goalView("", OPEN));
   const onFinish = vi.fn(async () => {});
   render(<TestWorkspace data={screenData(tree({ tasks: [dto(), goal("", OPEN)] }))}>
@@ -129,11 +129,8 @@ test("initial setup can save a project policy with a blank reason", async () => 
     expect(field?.matches(":disabled")).toBe(false);
     return field!;
   });
-  expect(document.getElementById("setup-project-reason")).toBeNull();
   fireEvent.change(typed, { target: { value: "# Setup policy\n" } });
-  const reason = document.getElementById("setup-project-reason") as HTMLInputElement;
   const finish = document.querySelector<HTMLButtonElement>("[data-setup-finish]")!;
-  expect(reason).not.toBeNull();
   expect(finish.disabled).toBe(false);
   fireEvent.click(finish);
   await waitFor(() => expect(fetcher.policies.sets).toEqual([{ project: PROJECT_TASK, text: "# Setup policy\n", expectedRevision: 0 }]));

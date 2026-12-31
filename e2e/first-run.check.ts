@@ -88,8 +88,6 @@ test("a new person goes through the setup steps and lands on the welcome of thei
     const next = setup.getByRole("button", { name: "Next", exact: true });
     await expect(next).toBeVisible();
     await expect(next).toBeDisabled();
-    // Only Codex is enabled in the saved config, so there is no first-AI choice to make room for.
-    await expect(agents.getByText("Default AI", { exact: true })).toHaveCount(0);
   } finally {
     releaseInspection();
   }
@@ -100,9 +98,6 @@ test("a new person goes through the setup steps and lands on the welcome of thei
   await expect(setup.locator("[data-setup-next]")).toBeDisabled();
   await expect(setup.locator('[data-setup-agent="grok"]')).toHaveAttribute("data-setup-agent-status", "found");
   await setup.locator('[data-setup-agent="grok"] [role=switch]').click();
-  await expect(setup.locator('[data-setup-panel="agents"]').getByRole("textbox", {
-    name: "Change reason (optional)", exact: true,
-  })).toHaveValue("");
   await expect(setup.locator("[data-setup-next]")).toBeEnabled();
   const consent = setup.locator("[data-setup-consent] input");
   if (await consent.count()) await expect(consent).toBeChecked();
@@ -147,7 +142,6 @@ test("a new person goes through the setup steps and lands on the welcome of thei
   await expect(project.locator("[data-setup-finish]")).toBeEnabled();
   await expect(project.locator("#project-policy")).toHaveValue("");
   await project.locator("#project-policy").fill("Use the repository guide.");
-  await expect(project.getByRole("textbox", { name: "Change reason (optional)", exact: true })).toHaveValue("");
   await expect(project.locator("[data-setup-finish]")).toBeEnabled();
   await project.locator("#project-name").fill("My project");
   await project.locator("[data-setup-finish]").click();
@@ -189,7 +183,6 @@ test("agent choices can be made while setup waits for the usage data decision", 
     await grok.click();
     await expect(agents.getByRole("status", { name: "Loading" })).toBeVisible();
     await expect(grok).toBeChecked();
-    await agents.getByRole("textbox").fill("Use the available agent");
     await expect(agents.getByRole("checkbox")).toHaveCount(0);
     await expect(next).toBeDisabled();
   } finally {

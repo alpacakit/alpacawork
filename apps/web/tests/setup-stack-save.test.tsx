@@ -66,17 +66,17 @@ function saveRoots(root: string, changes: ModelRuleEdit[], reason: string) {
 }
 
 /**
- * Leaves the setup's agents step with these switches and this first AI through the real config/set save. Answers the
+ * Leaves the setup's agents step with these switches through the real config/set save. Answers the
  * saved tasks' stack, the input's stack, the first choice a placement offers, and the agent and values the first message
  * of a new conversation is admitted with.
  */
-async function leaveSetup(root: string, on: Record<string, boolean>, picked: string | null) {
+async function leaveSetup(root: string, on: Record<string, boolean>) {
   const loaded = await readServerSettings(root);
   const drafts = readServerAgents(loaded.agentsText);
   if (!loaded.hash || !drafts.ok) throw new Error('unreadable');
   const rows = startAgents(drafts.value.agents, { availability: { claude: ready, codex: ready } }, false);
-  const first = firstAgentOf(usableAgents(rows, on), picked, loaded.aiStack.filter(row => row !== 'stop'));
-  const saving = setupSave(setupDraft(loaded, drafts.value, rows, on, first), loaded.hash, 'Pick the preferred agent');
+  const first = firstAgentOf(usableAgents(rows, on), loaded.aiStack.filter(row => row !== 'stop'));
+  const saving = setupSave(setupDraft(loaded, drafts.value, rows, on, first), loaded.hash);
   if (saving.config) await saveServerSettings(root, configSetInput.parse({ config: saving.config.yaml,
     agents: saving.config.agents, expectedConfigHash: saving.config.expected }));
   if (saving.roots) saveRoots(root, saving.roots.changes, saving.roots.reason);
@@ -97,27 +97,27 @@ async function leaveSetup(root: string, on: Record<string, boolean>, picked: str
 
 const codexRow = { agent: 'codex', values: { model: 'gpt-6.2-sol', effort: 'high', fast: null } };
 
-test('the first AI chosen in setup is row 1 of the tasks\' stack and the agent a new conversation is admitted to', async () => {
+test('the first saved AI left switched on is row 1 of the tasks\' stack and the agent a new conversation is admitted to', async () => {
   // With its own order unset, the coordinator inherits the saved default order.
-  expect(await leaveSetup(await workspace(), { claude: true, codex: true }, 'codex'))
+  expect(await leaveSetup(await workspace(['codex', 'claude']), { claude: true, codex: true }))
     .toEqual({ stack: ['codex', 'claude'], coordinator: [], offered: 'codex', admitted: codexRow });
   // Switching off the old first one leaves its saved choices dormant.
-  expect(await leaveSetup(await workspace(), { claude: false, codex: true }, 'codex'))
+  expect(await leaveSetup(await workspace(), { claude: false, codex: true }))
     .toMatchObject({ stack: ['codex', 'claude'], coordinator: [], offered: 'codex', admitted: { agent: 'codex' } });
   // No agent is offered while all profiles are switched off.
-  expect(await leaveSetup(await workspace(), { claude: false, codex: false }, null)).toEqual({ stack: ['claude', 'codex'], coordinator: [], offered: null, admitted: null });
+  expect(await leaveSetup(await workspace(), { claude: false, codex: false })).toEqual({ stack: ['claude', 'codex'], coordinator: [], offered: null, admitted: null });
 });
 
 test('setup adds to a default that names agents only the ones it switches on', async () => {
   // Codex was enabled and left out of the default: it stays out.
-  expect(await leaveSetup(await workspace(['claude']), { claude: true, codex: true }, 'claude')).toMatchObject({ stack: ['claude'] });
+  expect(await leaveSetup(await workspace(['claude']), { claude: true, codex: true })).toMatchObject({ stack: ['claude'] });
   // Codex was switched off: turning it on puts it after the ones already named.
-  expect(await leaveSetup(await workspace(['claude'], false), { claude: true, codex: true }, 'claude')).toMatchObject({ stack: ['claude', 'codex'] });
+  expect(await leaveSetup(await workspace(['claude'], false), { claude: true, codex: true })).toMatchObject({ stack: ['claude', 'codex'] });
 });
 
 test("the first message takes the saved default model at low effort when the coordinator order is unset", async () => {
   const root = await workspace(null);
-  const left = await leaveSetup(root, { claude: true, codex: true }, 'claude');
+  const left = await leaveSetup(root, { claude: true, codex: true });
   expect(left.stack).toEqual(['claude', 'codex']);
   expect(left.coordinator).toEqual([]);
   expect(left.admitted).toMatchObject({ agent: 'claude', values: { model: 'fable', effort: 'low' } });
@@ -155,8 +155,7 @@ test.each([
     expect(button?.disabled).toBe(false);
     return button!;
   });
-  fireEvent.click(screen.getByRole('radio', { name: 'Codex' }));
-  expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Change reason (optional)' }).value).toBe('');
+  fireEvent.click(screen.getByRole('switch', { name: 'Claude Code' }));
   expect(next.disabled).toBe(false);
   fireEvent.click(next);
 

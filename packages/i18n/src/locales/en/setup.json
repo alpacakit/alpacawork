@@ -8,11 +8,9 @@
       "check": "Could not check the agents on this PC.",
       "save": "Could not save the agent settings."
     },
-    "first": "Default AI",
-    "firstHint": "This AI is used both when you talk in the input box and when tasks are worked on. You can change it later in the settings.",
     "found": "Installed. Works with a sign-in or an API key",
     "how": "Run this command in a terminal and follow the prompts to sign in.",
-    "lead": "alpacawork hands work to the AI agents already on this PC, such as Claude Code and Codex. The ones you enable become available to assign.",
+    "lead": "AI agents already on this PC, such as Claude Code and Codex, work on your tasks. Enable the ones you want to use.",
     "missing": "The {{command}} command was not found. Install it to use this agent",
     "noneOn": "Enable at least one agent.",
     "noneOnTitle": "No agent is enabled",
