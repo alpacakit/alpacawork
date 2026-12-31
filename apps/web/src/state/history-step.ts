@@ -258,7 +258,9 @@ export function closeReaderStep() {
 export function closeAutomationRun() {
   navigate(() => {
     const depth = surfacesOf(location.search).length - 1, opened = currentEntry()?.opened, results = () => useViewStore.getState().setAutomationView(automationResults);
-    if (opened?.[depth]?.key === opened?.[depth - 1]?.key) results();
+    const run = opened?.[depth], window = opened?.[depth - 1];
+    // A URL opened straight on the results is the key of both too; there only the run was opened by a step of its own.
+    if (run?.key === window?.key && run?.here === window?.here) results();
     else closeSurface(depth, results);
   }, { bound: true, write: "over" });
 }

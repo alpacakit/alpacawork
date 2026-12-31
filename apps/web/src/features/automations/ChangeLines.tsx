@@ -1,3 +1,4 @@
+import { cn } from "@/lib/utils";
 import type { HistoryEntry, HistoryRestoreInput } from "@alpacawork/contract";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -104,11 +105,11 @@ export function ChangeLines({ lines, automation, target, task, whole = false }: 
   const rest = lines.length - FIRST, folds = !whole && rest > 1;
   const context = { onOpenView: openAsTab, shownAutomation: automation, shownTarget: target, inTask: task,
     onRequestRestore: (request: HistoryRestoreInput, anchor: HistoryEntry) => setRestore({ request, anchor }) };
-  const rows = (some: readonly HistoryLine[]) => <ul className={ROWS}>{some.map(line => isGit(line) ? <GitLine key={line.id} line={line} />
+  const rows = (some: readonly HistoryLine[], after = false) => <ul className={cn(ROWS, after && "border-t border-line")}>{some.map(line => isGit(line) ? <GitLine key={line.id} line={line} />
     : <ChangeLine key={line.id} line={line} shown={open[line.id]} reveal={revealing === line.id} dated={whole} onOpen={seq => openAt(line.id, seq)} onRevealed={() => setRevealing(null)} goTo={goTo} {...context} />)}</ul>;
   return <div ref={root} data-change-lines className="@container/changes">
     {rows(folds ? lines.slice(0, FIRST) : lines)}
-    {folds && <DisclosureBody open={all} release>{rows(lines.slice(FIRST))}</DisclosureBody>}
+    {folds && <DisclosureBody open={all} release>{rows(lines.slice(FIRST), true)}</DisclosureBody>}
     {folds && <MoreLine data-change-lines-rest label={all ? t("automations:runs.fewer") : t("card.more", { count: rest })} open={all} onClick={() => setAll(!all)} />}
     <RestoreDrawer request={restore?.request ?? null} anchorEntry={restore?.anchor ?? null} onClose={() => setRestore(null)} onOpenView={openAsTab} shownAutomation={automation} />
   </div>;

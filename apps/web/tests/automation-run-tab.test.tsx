@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { flushSync } from "react-dom";
 import { afterEach, beforeAll, expect, test, vi } from "vitest";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { automationAddress, viewerTarget } from "../src/domain/viewer-target";
 import { automation, listOf, result, run, runWhole, seedAutomations, seedResults, seedRunWhole, seedRunWork, version } from "./automation-fixture";
 import { dto, pointerCanHover, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
+import { fakeNavigation, sessionHistory } from "./navigation-fake";
 import { queryClient } from "../src/data/query-client";
 import { madeTasksKey } from "../src/features/automations/data";
 import { openAutomation, showAutomationsFace } from "../src/features/automations/open";
@@ -14,6 +16,7 @@ import { presentRunDetail } from "../src/features/automations/run-presentation";
 import type { Operation } from "../src/features/automations/shape";
 import { openInboxAutomationRun } from "../src/features/inbox/state";
 import { Workbench } from "../src/features/shell/Workbench";
+import { onPersonMove } from "../src/lib/history";
 import { useViewStore } from "../src/state/view-store";
 import type { ViewerPosition } from "../src/state/history-step";
 import { ViewerReadingScope } from "../src/features/reader/viewer/reading";
@@ -23,6 +26,7 @@ afterEach(() => {
   cleanup();
   queryClient.clear();
   useViewStore.setState(useViewStore.getInitialState());
+  vi.unstubAllGlobals();
 });
 
 test("automation addresses parse and round-trip", () => {
@@ -353,6 +357,34 @@ test("a run in the window over the page stands as it was left after Back", async
   await waitFor(() => expect(unfolded()).toBeUndefined());
   act(() => history.back());
   await waitFor(() => expect(unfolded()).toBe("true"));
+  asked.mockRestore();
+});
+
+test("the results stand where they were read, by Back and by the automation's name", async () => {
+  sessionHistory();
+  fakeNavigation();
+  // As a browser does between two listeners of one event, what the first changed is drawn before the next runs.
+  onPersonMove(() => {})();
+  const drawn = () => flushSync(() => {});
+  addEventListener("popstate", drawn);
+  history.replaceState(null, "", "/?automation=A1");
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  seedRun(data);
+  const asked = vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
+  const area = () => document.querySelector<HTMLElement>("[data-automation-content]")!, onRun = () => !!document.querySelector("[data-run-record]");
+  for (const back of [() => history.back(), () => pressed("[data-run-automation]")]) {
+    await waitFor(() => expect(document.querySelector('[data-automation-run="A1:42"] [data-result-open]')).toBeTruthy());
+    area().scrollTop = 120;
+    fireEvent.scroll(area());
+    pressed('[data-automation-run="A1:42"] [data-result-open]');
+    await waitFor(() => expect(onRun()).toBe(true));
+    expect(area().scrollTop).toBe(0);
+    await act(async () => { back(); await new Promise(resolve => setTimeout(resolve, 20)); });
+    await waitFor(() => expect(onRun()).toBe(false));
+    expect(area().scrollTop).toBe(120);
+  }
+  removeEventListener("popstate", drawn);
   asked.mockRestore();
 });
 
