@@ -9,7 +9,7 @@ import { readScheduler } from "@/data/read-scheduler";
 import { duration, easing, reducedMotion } from "@/lib/motion";
 import { afterFirstFrame, untilShown } from "./departure";
 import { useNarrow, useViewStore } from "@/state/view-store";
-import { NextSteps, useGuideEnding, useNextSteps } from "@/features/guide/learn";
+import { useGuideEnding } from "@/features/guide/learn";
 import { closeReaderStep } from "@/state/history-step";
 import { leaveAnsweredCard, moveOn, movingOn, submittedAnswers, takeCompletionAnimation, turnToCard, upNext, useSitting, type Answer, type Departure, type ReaderCard } from "./next-question";
 
@@ -144,7 +144,7 @@ const ROUND = 2 * Math.PI * RING.r;
 
 function AllAnswered({ taskId, answers }: { taskId: string; answers: Departure[] }) {
   const { t } = useTranslation("reader");
-  const next = useNextSteps(), ending = useGuideEnding(), narrow = useNarrow();
+  const ending = useGuideEnding(), narrow = useNarrow();
   const shelf = useSitting(state => state.shelf);
   const pieces = answers.length <= PIECES ? answers.length : 1;
   const gap = pieces > 1 ? 7 : 0, piece = ROUND / pieces - gap;
@@ -185,9 +185,8 @@ function AllAnswered({ taskId, answers }: { taskId: string; answers: Departure[]
           <p data-answered-count className="mt-type-close mb-0 text-sm text-muted tabular-nums">
             {counts.map(([kind, n]) => t("nextQuestion.countPart", { word: said[kind], n })).join(" · ")}</p>
         </div>
-        {/* One button leads at a time: the next steps' own, while they are offered, or a walkthrough's end. */}
-        <Button autoFocus variant={(next || ending) && !narrow ? "outline" : "primary"} className="min-h-control-lg px-8 narrow:min-h-11" onClick={closeReaderStep}>{t("nextQuestion.close")}</Button>
-        {next && !narrow && <NextSteps className="mt-4" />}
+        {/* One button leads at a time: a walkthrough's own, at its last words. */}
+        <Button autoFocus variant={ending && !narrow ? "outline" : "primary"} className="min-h-control-lg px-8 narrow:min-h-11" onClick={closeReaderStep}>{t("nextQuestion.close")}</Button>
       </div>
     </div>
   );

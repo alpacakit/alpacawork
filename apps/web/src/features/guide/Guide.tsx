@@ -27,9 +27,8 @@ import { endGuide, going, guideStage, pauseGuide, putAway, resumeGuide, type Goi
 import { useNextRow } from "./learn";
 import { PARTS, partSelector, showHome, stepsLeft, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
-import { useCloseCourse } from "@/features/course/close";
-import { courseState, openCourse, useCourse } from "@/features/course/course-state";
-import { useGuide, useGuideScreen } from "./use-guide";
+import { openCourse, useCourse } from "@/features/course/course-state";
+import { useGuide } from "./use-guide";
 
 export { bringInAt, frontPart, placeBalloon, roomUnder, seenPart };
 
@@ -86,13 +85,8 @@ export function GoingBalloon({ guide, stage }: { guide: GuideDefinition; stage: 
   const { entry, again, facts, closed } = useGuide(guide, stage, reads, shownStep, confirmExit || reading);
   const dialog = useDialogStore((state) => state.dialog);
   useEffect(() => { if (closed) showHome(); }, [closed]);
-  const last = !!entry?.last, screen = useGuideScreen();
-  // How to use comes up beside the app with the last words, so where to go on is seen before it is gone to; a page of it
-  // opened from there is going on.
-  useLayoutEffect(() => {
-    if (last && screen === "computer" && !courseState.get()) courseState.set({ page: null, reading: false, folded: false });
-  }, [last, screen]);
-  useEffect(() => { if (last && reading) endGuide(guide, entry!, facts); });
+  // A page of How to use opened by the person at the last words is going on from them.
+  useEffect(() => { if (entry?.last && reading) endGuide(guide, entry, facts); });
   const named = entry?.part ? partSelector(entry.part, facts.made) : null;
   // While settings (or another face) lie over the page, only what they hold is pointed at.
   const part = named && dialog && dialog.kind !== "input" ? `[data-settings-column] :is(${named})` : named;
@@ -170,10 +164,7 @@ function BalloonBody({ guide, entry, facts, again, placed, onExit }: { guide: Gu
   const leads = !!action && (!next || !!action.primary);
   // Read and put away, by "Got it" or by doing what the step offers: the guide goes on.
   const read = () => { putAway(guide, entry.id); };
-  const closeCourse = useCloseCourse();
   const end = () => { endGuide(guide, entry, facts); entry.leave?.(); };
-  // Done learning for now: How to use goes with it, saying where it is opened again.
-  const finish = () => { end(); if (courseState.get()) closeCourse(); };
   // Over with its last words, there is nothing left to put aside: the × ends it as Finish does.
   const exit = entry.last ? t("guide.finishTour") : guide.offer ? t("guide.pause") : t("guide.close");
   return <BalloonSurface placed={placed}>
@@ -188,9 +179,9 @@ function BalloonBody({ guide, entry, facts, again, placed, onExit }: { guide: Gu
         {entry.swipe && !again && <PhoneSwipePicture />}
       </div>
       <BalloonClose data-guide-close aria-haspopup={entry.last ? undefined : "dialog"} aria-label={exit} title={exit}
-        onClick={event => { if (entry.last) return finish(); event.currentTarget.focus({ preventScroll: true }); onExit(); }} />
+        onClick={event => { if (entry.last) return end(); event.currentTarget.focus({ preventScroll: true }); onExit(); }} />
     </div>
-    {entry.last && <Ending guide={guide} go={end} finish={finish} />}
+    {entry.last && <Ending guide={guide} end={end} />}
     {/* Its buttons side by side at the right, the leading one last; one under the other where they do not fit beside each
         other. */}
     {(next || action) && <div className="mt-1.5 flex flex-wrap items-center justify-end gap-2 pr-1">
@@ -203,12 +194,12 @@ function BalloonBody({ guide, entry, facts, again, placed, onExit }: { guide: Gu
   </BalloonSurface>;
 }
 
-/** Under a guide's last words: ending here, or going on to the next one, which How to use beside them shows. */
-function Ending({ guide, go, finish }: { guide: GuideDefinition; go: () => void; finish: () => void }) {
-  const { t } = useTranslation("tree");
-  const next = useNextRow(guide.id);
+/** Under a guide's last words: ending here, or going on in How to use, named as such while it is closed. */
+function Ending({ guide, end }: { guide: GuideDefinition; end: () => void }) {
+  const { t } = useTranslation(["tree", "chrome"]);
+  const next = useNextRow(guide.id), open = !!useCourse();
   return <div data-guide-ending className="mt-1.5 flex flex-wrap items-center justify-end gap-2 pr-1">
-    <Button variant="outline" data-guide-end className={next ? BALLOON_SECONDARY : BALLOON_PRIMARY} onClick={finish}>{t("guide.finishTour")}</Button>
-    {next && <Button variant="primary" data-guide-on className={BALLOON_PRIMARY} onClick={() => { go(); openCourse(next.key); }}>{t("guide.goOn")}</Button>}
+    <Button variant="outline" data-guide-end className={next ? BALLOON_SECONDARY : BALLOON_PRIMARY} onClick={end}>{t("guide.finishTour")}</Button>
+    {next && <Button variant="primary" data-guide-on className={BALLOON_PRIMARY} onClick={() => { end(); openCourse(next.key); }}>{open ? t("guide.goOn") : t("chrome:course.unfold")}</Button>}
   </div>;
 }

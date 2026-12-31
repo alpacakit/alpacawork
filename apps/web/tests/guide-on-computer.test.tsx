@@ -10,7 +10,7 @@ import { inputSetAside } from "../src/features/coordinator/editor/draft";
 import { draftKey, useDraftStore } from "../src/features/forms/draft-store";
 import { useGuideRows } from "../src/features/guide/learn";
 import { FIRST_GUIDE, firstRequest, GUIDES } from "../src/features/guide/guides";
-import { courseState, openCourse } from "../src/features/course/course-state";
+import { courseState, openCourse, type CourseState } from "../src/features/course/course-state";
 import { Welcome } from "../src/features/tree/Welcome";
 import { useSitting } from "../src/features/reader/next-question";
 import { NARROW_QUERY, useViewStore } from "../src/state/view-store";
@@ -210,23 +210,26 @@ test("a walkthrough's end closes the report Done was pressed on here, and nothin
   act(() => { useSitting.setState({ departures: {} }); useViewStore.getState().closeReader(); });
 });
 
-test("the last words bring up How to use beside the app: finishing closes it, going on from it ends the guide", { timeout: 20_000 }, async () => {
+test("at the last words How to use stays as it was: the button names it while closed, and a page of it opened ends the guide", { timeout: 20_000 }, async () => {
   await import("../src/features/guide/Guide");
   const guide = GUIDES.find(each => each.id === "snippet")!, stage = guideStage(guide), over = { stage: "done", read: true } as const;
-  const reach = async () => {
-    act(() => { courseState.set(null); stage.set({ stage: "started", at: 1, cursor: "snippet-end", sent: true, read: true, known: [],
+  const reach = async (course: CourseState | null) => {
+    act(() => { courseState.set(course); stage.set({ stage: "started", at: 1, cursor: "snippet-end", sent: true, read: true, known: [],
       seen: guide.steps.slice(0, -1).map(step => step.id), made: { snippet: { key: "S1", id: "S1" }, task: { key: "T1", id: "T1" } } }); });
     render(<TestWorkspace data={practice([taskFixture({ state: "done", projectId: "P100" })])}><GuideHost /></TestWorkspace>);
     openInput({ doc: JSON.stringify(emptyDocument()), phase: "composing" });
-    await waitFor(() => expect(courseState.get()).toEqual({ page: null, reading: false, folded: false }), { timeout: 3000 });
-    // It is there to be seen first: the guide has not ended by it.
-    expect(stage.get()).toMatchObject({ cursor: "snippet-end" });
+    await waitFor(() => expect(document.querySelector("[data-guide-end]")).not.toBeNull(), { timeout: 3000 });
+    expect(courseState.get()).toEqual(course);
+    return document.querySelector("[data-guide-on]")!.textContent;
   };
-  await reach();
-  act(() => document.querySelector<HTMLElement>("[data-guide-end]")!.click());
-  expect([stage.get(), courseState.get()]).toEqual([over, null]);
-  cleanup();
-  await reach();
+  const t = i18n.getFixedT("en"), beside = { page: "snippet", reading: false, folded: false };
+  for (const [course, name] of [[null, t("chrome:course.unfold")], [beside, t("tree:guide.goOn")]] as const) {
+    expect(await reach(course)).toBe(name);
+    act(() => document.querySelector<HTMLElement>("[data-guide-end]")!.click());
+    expect([stage.get(), courseState.get()]).toEqual([over, course]);
+    cleanup();
+  }
+  await reach(null);
   act(() => openCourse("checks"));
   await waitFor(() => expect(stage.get()).toEqual(over));
   expect(courseState.get()).toMatchObject({ page: "checks", reading: true });

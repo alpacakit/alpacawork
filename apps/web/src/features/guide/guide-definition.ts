@@ -88,10 +88,10 @@ export const PARTS = {
   /** The analysis face's figures, under its tabs. */
   figures: "[data-analysis-tab]",
   /**
-   * Where How to use goes on: its next walkthrough, its name once none is left, or the strip it is folded to; the input
-   * where there is no room for any of them (a window made small).
+   * Where How to use goes on: the place the person is at in its contents, or the strip they are folded to; closed, the
+   * project's name, whose menu opens it.
    */
-  goOn: "[data-course-next], [data-course-contents]:not(:has([data-course-next])) [data-course-head], [data-course-strip], body:not(:has([data-course-contents], [data-course-strip])) :is([data-coordinator-capsule], [data-composer-frame])",
+  howToUse: "[data-course-place], [data-course-strip], body:not(:has([data-course-contents], [data-course-strip])) [data-project-trigger]",
   /** In settings: the model order the request changed. */
   madeOrder: "[data-model-row]:has([data-model-order='{order}'])",
 } as const;
@@ -221,7 +221,7 @@ export type GuideStep = {
    * it, and these kinds are waited for anew (newRound).
    */
   begins?: readonly RecordKind[];
-  /** The guide ends here, beside How to use (atEnd), which the person can go on in. */
+  /** The guide ends here, beside where How to use goes on (atEnd). */
   last?: true;
   /**
    * The kind of thing whose Task this step has the person finish. Finished by Done pressed on this page, the page's own
@@ -318,9 +318,9 @@ export function partSelector(part: GuidePart, made: GuideFacts["made"]): string 
  */
 export const AT_INPUT = { clear: ["foot", "overInput", "panel", "detail", "choosing"], side: "top" } as const;
 
-/** A guide's last words stand beside where How to use goes on, which is put up with them (Guide.tsx). */
+/** A guide's last words stand beside where How to use goes on. */
 export const atEnd = (id: string, end: Pick<GuideStep, "say">) =>
-  ({ id, part: "goOn", side: "right", align: "start", when: () => true, last: true, anywhere: true, ...end }) as const satisfies GuideStep;
+  ({ id, part: "howToUse", side: "right", align: "start", when: () => true, last: true, anywhere: true, ...end }) as const satisfies GuideStep;
 
 /** Closes what lies over the page's own screen: settings, an open Task or automation, and a face other than the list. */
 export function showHome(then?: () => void) {
