@@ -445,7 +445,7 @@
   },
   "settings": {
     "ask": {
-      "label": "AI に頼むときの例",
+      "label": "AI で変更するときの例",
       "placeholder": "設定の質問・変更は、いつでもここで頼めます",
       "thisProject": "このプロジェクト",
       "general": {

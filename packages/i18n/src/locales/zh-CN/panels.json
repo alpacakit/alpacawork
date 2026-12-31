@@ -445,7 +445,7 @@
   },
   "settings": {
     "ask": {
-      "label": "可以这样对 AI 说",
+      "label": "可以这样让 AI 修改",
       "placeholder": "随时在这里询问或修改任何设置",
       "thisProject": "此项目",
       "general": {

@@ -451,7 +451,7 @@
   },
   "settings": {
     "ask": {
-      "label": "Examples of what to ask",
+      "label": "Examples of changes to ask AI for",
       "placeholder": "Ask about or change any setting here anytime",
       "thisProject": "this project",
       "general": {

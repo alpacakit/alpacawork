@@ -457,7 +457,7 @@
   },
   "settings": {
     "ask": {
-      "label": "Ejemplos para pedir a la IA",
+      "label": "Ejemplos de cambios para pedir a la IA",
       "placeholder": "Consulta la configuración o pide cambios aquí cuando quieras",
       "thisProject": "este proyecto",
       "general": {
