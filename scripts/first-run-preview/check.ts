@@ -87,14 +87,14 @@ export async function checkJourney(url: string, root: string, language: string, 
     await page.goto(`${url}?agent=1&project=${state.project}&task=${id}`);
     const question = page.locator('[data-question="1"]');
     await expect(question).toBeVisible();
-    await question.getByRole('button', { name: en ? /Table/ : /表/ }).click();
+    await question.getByRole('button', { name: en ? /Clean sans-serif/ : /ゴシック体/ }).click();
     await send();
     await expect.poll(async () => {
       const snapshot = await get(`/api/commands/task/get?task=${id}`);
       return { state: snapshot.task.state, question: snapshot.questions.some((question: { state: string }) => question.state === 'open') };
     }, { timeout: 30_000 }).toEqual({ state: 'waiting', question: false });
     // The result names the font that was picked, not the first one offered.
-    assert.match((await get(`/api/commands/task/get?task=${id}`)).task.values.conclusion, en ? /Table/ : /表/);
+    assert.match((await get(`/api/commands/task/get?task=${id}`)).task.values.conclusion, en ? /Clean sans-serif/ : /ゴシック体/);
     await expect(page.locator('[data-task-done]:visible').first()).toBeEnabled();
     // A press while the answered page is still leaving is ignored; a person reads the result first.
     await delay(1500);

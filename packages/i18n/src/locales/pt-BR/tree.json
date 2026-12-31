@@ -14,7 +14,7 @@
     "draftKept": "{{words}} Seu rascunho volta quando o tutorial terminar.",
     "draftAside": "Seu rascunho volta depois que você enviar isto.",
     "end": "Encerrar",
-    "example": "Esta é uma demonstração para experimentar o fluxo do alpacawork.\nQuero uma página que mostre a situação das tarefas deste projeto. Primeiro faça duas opções de visual, cada uma como uma imagem horizontal pequena com apenas três tarefas de exemplo, mostre as duas lado a lado em uma pergunta e me pergunte qual é melhor. Quando eu responder, coloque as tarefas atuais na opção escolhida e me entregue. É só para experimentar o fluxo, então faça algo simples; conferir uma vez já basta.",
+    "example": "Esta é uma demonstração para experimentar o fluxo do alpacawork.\nCrie um HTML que mostre “Hello” em duas fontes, mostre-o dentro da sua pergunta e me pergunte qual é melhor.",
     "next": "Avançar",
     "openNotifications": "Configurar notificações",
     "over": "Tutorial encerrado",

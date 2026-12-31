@@ -14,7 +14,7 @@
     "draftKept": "{{words}} Your draft comes back when the tutorial ends.",
     "draftAside": "Your draft comes back once you send this.",
     "end": "End",
-    "example": "This is a demo to try the alpacawork flow.\nI want a page that shows where the tasks in this project stand. First make two looks for it, each as a small landscape image with just three sample tasks, show them side by side in a question, and ask me which one is better. Once I answer, put the current tasks into the one I chose and hand it over. This is only to try the flow, so keep it simple; checking it once is enough.",
+    "example": "This is a demo to try the alpacawork flow.\nCreate an HTML page that shows \"Hello\" in two fonts, show it inside your question, and ask me which one is better.",
     "next": "Next",
     "openNotifications": "Open notification settings",
     "over": "Tutorial finished",

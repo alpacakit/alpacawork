@@ -14,7 +14,7 @@
     "draftKept": "{{words}} Tu borrador volverá cuando termine el tutorial.",
     "draftAside": "Tu borrador volverá cuando envíes esto.",
     "end": "Terminar",
-    "example": "Esta es una demostración para probar el recorrido de alpacawork.\nQuiero una página que muestre cómo van las tareas de este proyecto. Primero prepara dos diseños, cada uno como una imagen apaisada pequeña con solo tres tareas de ejemplo, muéstralos juntos en una pregunta y pregúntame cuál es mejor. Cuando responda, pon las tareas actuales en el que elija y entrégamelo. Es solo para probar el recorrido, así que hazlo sencillo; basta con comprobarlo una vez.",
+    "example": "Esta es una demostración para probar el recorrido de alpacawork.\nCrea un HTML que muestre \"Hello\" con dos fuentes, muéstralo dentro de tu pregunta y pregúntame cuál es mejor.",
     "next": "Siguiente",
     "openNotifications": "Configurar notificaciones",
     "over": "Tutorial terminado",
