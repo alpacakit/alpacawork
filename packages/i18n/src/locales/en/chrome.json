@@ -233,7 +233,7 @@
       "computer": "Send the sample request.\nAnswer the AI's question.\nRead the report and finish the task.",
       "snippet": "Save a request for a task overview under the name “Status”.\nChoose “Status” in the input box and send it.\nLook at the overview that arrives.",
       "policy": "Have “the first line of a report gives the task counts” registered in the policy.\nAsk for other work without mentioning the counts.\nSee that the report starts with the counts.",
-      "checks": "Have “the date and time are on the page” registered as a check.\nThe AI makes a page and checks it itself before handing it over.\nYou get the page with the date and time that were missing at first.",
+      "checks": "Have “the date and time it was made are on the page” registered as a check.\nThe AI makes a page and checks it itself before handing it over.\nYou get the page with the date and time that were missing at first.",
       "model": "Ask the AI to use a fast model for research only.\nSee what changed in the settings.",
       "review": "Have “a different model reviews the work before it is handed over” registered in the policy.\nAsk for one page without mentioning a review.\nRead in the report what the review fixed.",
       "conversations": "Have the AI look through the last 30 days of Claude Code and Codex conversations for fixes you keep asking for.\nFrom the candidates it finds, choose what to register as checks.\nSee that the ones you chose are registered.",

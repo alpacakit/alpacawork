@@ -76,7 +76,7 @@ Once sent, the start of the reply from the front-desk AI (the coordinator) appea
 
 <img src="images/input-reply.png" alt="The input box, with the start of the coordinator's reply above it" width="560">
 
-A request you hand over as a job shows up after a moment as a task, with a row under "In progress" in the list. A request that only needs a reply doesn't become a task. If the reply in the repository example has suggestions, send the one you want in the input box, like "Go ahead with 1", and it becomes a task. If you send the repository request first, “Learn how to use it” goes away; to try it later, show the tutorial again (at the end of "5. Check when it's your turn").
+A request you hand over as a job shows up after a moment as a task, with a row under "In progress" in the list. A request that only needs a reply doesn't become a task. If the reply in the repository example has suggestions, send the one you want in the input box, like "Go ahead with 1", and it becomes a task. If you send the repository request first, "Learn how to use it" goes away; to try it later, show the tutorial again (at the end of "5. Check when it's your turn").
 
 While the AI works on a task, you don't need to watch the screen.
 

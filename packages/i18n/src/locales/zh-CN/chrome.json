@@ -52,7 +52,7 @@
     "again": "再试一次",
     "phone": "在手机上使用",
     "own": "把试过的设置用到自己的工作中",
-    "ownFirst": "新建自己的项目",
+    "ownFirst": "创建自己的项目",
     "level": {
       "first": "初级",
       "rules": "中级",
@@ -61,7 +61,7 @@
     "levelLead": {
       "first": "委托并收到结果",
       "rules": "调成适合自己的方式",
-      "hands-off": "交给 AI 更多"
+      "hands-off": "多交给 AI 一些"
     },
     "practice": "在练习用的“{{project}}”中进行。真实的 AI 会工作，因此会消耗你当前套餐的用量。",
     "tips": "还可以这样委托",
@@ -77,7 +77,7 @@
     "reviewCleared": "在这个项目里，交付前会由另一个模型审查。",
     "twoModels": "让两个模型分别思考，再合成一个方案（用量约为 2 倍）",
     "conversations": "不知道该登记什么检查？",
-    "conversationsLead": "从这台电脑上的 Claude Code 和 Codex 对话中找出检查的候选。",
+    "conversationsLead": "从这台电脑上的 Claude Code 和 Codex 对话中找出候选检查。",
     "conversationsCleared": "对话多了以后，可以再找。",
     "automationCleared": "开启自动化后，不用开口，到了设定的时间就会收到汇总。",
     "failures": "任务失败时通知我",
@@ -296,7 +296,7 @@
         "table": "做成表格",
         "third": "日期和时间也要写",
         "repeated": "同样的修改 3 次",
-        "candidate": "检查的候选",
+        "candidate": "候选检查",
         "rule": "有制作日期和时间",
         "choose": "是否登记由你决定",
         "finds": "AI 发现"
@@ -322,7 +322,7 @@
       },
       "roles": {
         "asks": "委托",
-        "hands": "分成任务交给负责人",
+        "hands": "整理成任务交给负责人",
         "task": "任务 {{number}}",
         "helps": "请求协助",
         "back": "提问和报告"

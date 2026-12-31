@@ -128,7 +128,7 @@
       "going": "Removendo o Sample Project…",
       "gone": "O Sample Project foi removido",
       "keep": "Manter",
-      "pauseDescription": "Se pausar, você pode continuar o tutorial em “Como usar”. Se remover o Sample Project, as tarefas não concluídas serão interrompidas e o tutorial começará do início na próxima vez.",
+      "pauseDescription": "Se pausar, você pode continuar o tutorial em “Como usar”. Se remover o Sample Project, as tarefas não concluídas serão paradas e o tutorial começará do início na próxima vez.",
       "restoreFailed": "Não foi possível restaurar o Sample Project",
       "stop": "Remover e encerrar",
       "title": "Remover o Sample Project?",

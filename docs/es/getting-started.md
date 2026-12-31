@@ -52,7 +52,7 @@ Sigue en orden los tres pasos de la pantalla.
 2. Comprueba que las IA que vas a usar estén en “Activado” y pulsa “Siguiente”. Aquí también puedes elegir si enviar datos de uso a los desarrolladores ([qué se envía](telemetry.md)).
 3. En el paso siguiente, deja la selección como está y pulsa “Instalar (número) skills”. Cuando terminan de instalarse, la configuración está completa. Para que la IA use un navegador o apps de escritorio, marca también “Dejar que la IA maneje el navegador” o “Dejar que la IA maneje apps del PC” antes de pulsarlo ([detalles](browser-and-desktop.md)).
 
-Antes de activar Antigravity, sigue los pasos de [Las IA que usas](projects.md#las-ia-que-usas) para iniciar sesión y configurar las habilidades.
+Antes de activar Antigravity, sigue los pasos de [Las IA que usas](projects.md#las-ia-que-usas) para iniciar sesión y configurar las skills.
 
 Un proyecto agrupa tus tareas. La configuración crea uno para probar, “Sample Project”, así que no tienes que decidir nada antes. Para usar un repositorio existente, pulsa “Crear mi propio proyecto” en la primera pantalla y elige la carpeta del repositorio como carpeta de trabajo. Si no usaste Sample Project, se quita solo en ese momento. Puedes cambiar o eliminar un proyecto más adelante. Las instrucciones solo para él, como lo que no quieres que haga la IA, se escriben en la política del proyecto ([cómo escribirla](projects.md#política-del-proyecto)).
 

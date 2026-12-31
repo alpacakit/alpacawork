@@ -54,7 +54,7 @@
     "again": "Testar de novo",
     "phone": "Usar no celular",
     "own": "Levar o que testou ao trabalho",
-    "ownFirst": "Criar seu próprio projeto",
+    "ownFirst": "Criar meu próprio projeto",
     "level": {
       "first": "Iniciante",
       "rules": "Intermediário",
@@ -338,7 +338,7 @@
       },
       "roles": {
         "asks": "Você pede",
-        "hands": "Divide em tarefas",
+        "hands": "Passa como tarefas",
         "task": "Tarefa {{number}}",
         "helps": "Pede ajuda",
         "back": "Perguntas e relatórios"

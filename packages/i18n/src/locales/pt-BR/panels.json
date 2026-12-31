@@ -1285,7 +1285,7 @@
     "saved": "Modelos salvos",
     "onlyRow": "Trabalho só deste projeto",
     "onlyTarget": "Atribuição só deste projeto",
-    "otherwiseDiffers": "{{value}} (outros ajustes são diferentes)",
+    "otherwiseDiffers": "{{value}} (outras configurações são diferentes)",
     "withFallback": "{{first}}; se não estiver disponível: {{models}}",
     "withoutFallback": "{{first}}, sem alternativa definida",
     "defaultShort": "Padrão",
