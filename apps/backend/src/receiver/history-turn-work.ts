@@ -171,8 +171,8 @@ function runEnding(index: HistoryTurnRecords, run: TurnRun): RunEnding | null {
   if (run.state === 'cancelled') return { kind: 'cancelled' };
   if (run.state !== 'failed') return null;
   if (run.reason === 'timeout' || run.reason === 'launch' || run.reason === 'unconfirmed') return { kind: run.reason };
-  const cause = runErrorCause(run.availability, bundle?.runFiles?.get(run.id)?.errorCause)?.cause;
-  return cause ? { kind: runFailureKind(cause), cause } : { kind: 'failed', reason: run.reason ?? run.state };
+  const errorCause = runErrorCause(run.availability, bundle?.runFiles?.get(run.id)?.errorCause);
+  return errorCause ? { kind: runFailureKind(errorCause.cause), ...errorCause } : { kind: 'failed', reason: run.reason ?? run.state };
 }
 
 const duration = (run: TurnRun) => run.ended_at ?? run.started_at ?? run.created_at;

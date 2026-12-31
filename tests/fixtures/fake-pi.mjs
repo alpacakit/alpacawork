@@ -26,7 +26,7 @@ function finish() {
  if (mode === 'retry') send({ type: 'message_end', message: { role: 'assistant', stopReason: 'error', content: [{ type: 'text', text: 'intermediate error' }] } });
  if (mode === 'retry') send({ type: 'agent_end', willRetry: true });
  if (mode === 'cancel') send({ type: 'queue_update', steering: [], followUp: [] });
- const stop = ['error', 'length', 'aborted', 'toolUse', 'pending', 'deferred'].includes(mode) ? mode : 'stop';
+ const stop = mode === 'signed-out' ? 'error' : ['error', 'length', 'aborted', 'toolUse', 'pending', 'deferred'].includes(mode) ? mode : 'stop';
  const end = () => {
   header();
   if (mode === 'normal') {
@@ -43,6 +43,7 @@ function finish() {
   const rows = [{ type: 'message_end', message: { role: 'assistant', stopReason: stop,
    content: mode === 'no-text' ? [{ type: 'thinking', thinking: 'private thought' }] : [
     { type: 'thinking', thinking: 'never in final output' }, { type: 'text', text: `synthetic reply ${turn}\n\u2028\u2029😀` }],
+   ...(mode === 'signed-out' ? { errorMessage: 'No API key found for synthetic.' } : {}),
    ...(mode === 'error' ? { errorMessage: 'structured synthetic failure; Authorization: Bearer synthetic-secret-value\n' + 'x'.repeat(3000) } : {}),
    usage: { input: 99999, output: 99999, cacheRead: 99999, cacheWrite: 99999 } } },
    { type: 'agent_end', willRetry: false }, ...(mode === 'agent-end-only' ? [] : [{ type: 'agent_settled', aborted: mode === 'abort' }])];

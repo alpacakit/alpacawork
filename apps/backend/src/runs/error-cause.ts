@@ -16,7 +16,8 @@ export function runErrorCause(recorded: RunAvailability | undefined, read: RunAv
 
 /** The recognized part of a failure, without its diagnostic message. */
 export const failureAvailability = (failure: RunFailure | undefined): RunAvailability | undefined =>
-  failure?.cause ? { cause: failure.cause, ...failure.resetsAt ? { resetsAt: failure.resetsAt } : {} } : undefined;
+  failure?.cause ? { cause: failure.cause, ...failure.resetsAt ? { resetsAt: failure.resetsAt } : {},
+    ...failure.signIn ? { signIn: failure.signIn } : {} } : undefined;
 
 /** Optional display enrichment only; never changes the stored Run or its outcome. */
 export function readRunFailure(root: string, run: Pick<ReadRunRecord, 'id' | 'state' | 'reason' | 'session' | 'launch' | 'resumes'>): RunFailure | undefined {
@@ -35,7 +36,7 @@ export function readRunFailure(root: string, run: Pick<ReadRunRecord, 'id' | 'st
   const read = adapter.read({ mode: run.resumes === null ? 'start' : 'resume', session, compaction: null }, folder,
     { code: null, signal: null });
   // A conversation's diagnostic is the explanation when it owns one. Without a conversation, only the Run's own cut-off
-  // may explain it: another conversation's diagnostic is not this Run's.
+  // or refusal may explain it: another conversation's diagnostic is not this Run's.
   const failure = session === null ? read.runFailure : read.failure ?? read.runFailure;
   observed.delete(key);
   observed.set(key, { file, failure });

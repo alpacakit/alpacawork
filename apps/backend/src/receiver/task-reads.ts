@@ -217,7 +217,7 @@ function* recordEventSteps(context: ReturnType<typeof prepareHistory>, task: His
     // The Run that stopped is the row's writer.
     const successor = run.supersededBy ? allRuns.get(run.supersededBy) : undefined;
     if (kind) events.push({ ...event(run.id, kind, run.endedAt ?? run.startedAt ?? run.createdAt, historyRunReason(run), ''),
-      ...(kind === 'error' && run.errorCause ? { cause: run.errorCause.cause } : {}),
+      ...(kind === 'error' && run.errorCause ? { errorCause: run.errorCause } : {}),
       ...(successor ? { carriedOn: true, recipient: { role: roleOf(successor), profileKey: successor.agent, ...choices(successor) } } : {}),
       ...ranHere(run) });
   }

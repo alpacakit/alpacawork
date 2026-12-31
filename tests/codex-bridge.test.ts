@@ -277,6 +277,17 @@ test('default isolation refuses unsupported auth and missing accounts before ope
   }
 });
 
+test('a missing Codex sign-in is told as the failed turn before any thread opens', async t => {
+  const h = setup(t);
+  const b = h.start([], { HOME: h.area, CODEX_HOME: undefined });
+  b.child.stdin.end();
+  assert.equal(await b.exited, 1);
+  const failed = b.events().filter(event => event.type === 'turn.failed');
+  assert.equal(failed.length, 1);
+  const { cause, signIn } = failed[0]!.error as Record<string, unknown>;
+  assert.deepEqual([cause, signIn], ['signed_out', 'codex login']);
+});
+
 test('a specifically requested pre-isolation rollout is resumed in place, without a new thread', async t => {
   const h = setup(t), source = join(h.area, '.codex');
   mkdirSync(join(source, 'sessions'), { recursive: true });

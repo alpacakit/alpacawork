@@ -189,6 +189,7 @@ test('Antigravity keeps failed exits, foreign conversations and signed-out start
     assertInputOutcomes(h.events(), { one: prompt === 'bad-exit' ? 'taken' : 'uncertain' });
     assert.equal(h.events().some(event => event.type === 'turn.completed'), false);
     assert.equal(h.events().some(event => event.type === 'thread.started'), prompt === 'bad-exit');
+    assert.equal(diagnose(h, `R-${prompt}`, null)?.signIn, prompt === 'auth' ? 'agy login' : undefined);
     assert.equal(existsSync(join(h.area, RUN_FILES.resultTemp)), false);
   }
 });

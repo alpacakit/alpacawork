@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, readlinkSync, unlinkSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { hasCode, platform } from '@alpacawork/core';
+import { signedOutAvailability } from '@alpacawork/contract/agent-adapters';
+import { StartRefused } from './start-refused.js';
 
 export type CodexHome = { source: string; target: string };
 const guidance = 'Set CODEX_HOME to an independently configured dedicated Codex home to use other authentication or storage settings.';
@@ -48,7 +50,8 @@ export function defaultCodexHome(env: NodeJS.ProcessEnv = process.env, home = pl
     return null;
   }
   const source = join(home, '.codex'), target = join(home, '.codex-alpacawork');
-  if (!existsSync(join(source, 'auth.json'))) throw new Error(`Default Codex isolation requires ~/.codex/auth.json. ${guidance}`);
+  if (!existsSync(join(source, 'auth.json')))
+    throw new StartRefused(`Default Codex isolation requires ~/.codex/auth.json. ${guidance}`, signedOutAvailability('codex'));
   return { source, target };
 }
 

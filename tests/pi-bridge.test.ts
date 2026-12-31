@@ -142,6 +142,12 @@ for (const mode of ['response-only', 'agent-end-only', 'error', 'length', 'abort
    assert.doesNotMatch(read.failure!.message, /synthetic reply|synthetic-secret-value/);
   }
  });
+test('Pi tells a missing key as a sign-in failure with its command', async t => {
+ const h = setup(t, 'signed-out'), b = h.start(); b.send('one', 'original input');
+ await b.until(rows => rows.some(row => row.type === 'turn.failed')); b.child.stdin.end(); await b.exited;
+ assert.deepEqual(b.events().find(row => row.type === 'turn.failed')?.error,
+  { message: 'No API key found for synthetic.', cause: 'signed_out', signIn: 'pi' });
+});
 test('Pi waits beyond agent_end/retry and takes only final settled normal text', async t => {
  const h = setup(t, 'retry'), b = h.start(); b.send('one', 'retry synthetic input');
  await b.until(rows => rows.some(row => row.type === 'turn.completed')); b.child.stdin.end(); assert.equal(await b.exited, 0, b.stderr());

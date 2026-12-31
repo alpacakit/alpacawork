@@ -387,6 +387,37 @@ test('Codex classifies an exhausted window only after a usageLimitExceeded error
   assert.equal(read({ ...quota, codexErrorInfo: 'serverOverloaded' }, {}).cause, 'model_capacity');
 });
 
+test('a missing or refused sign-in is one cause for every agent, with its own sign-in command', t => {
+  const f = fixture(t), message = 'Refused';
+  const codex = { message, cause: 'signed_out', signIn: 'codex login' };
+  assert.deepEqual(codexFailure({ message, codexErrorInfo: 'unauthorized' }, {}, 'Unknown'), codex);
+  assert.deepEqual(codexFailure({ message, codexErrorInfo: { httpConnectionFailed: { httpStatusCode: 401 } } }, {}, 'Unknown'), codex);
+  assert.deepEqual(codexFailure({ message, codexErrorInfo: { httpConnectionFailed: { httpStatusCode: 503 } } }, {}, 'Unknown'), { message });
+  assert.deepEqual(copilotFailure({ message, errorType: 'authentication' }), { message, cause: 'signed_out', signIn: 'gh auth login' });
+  const words = 'Not logged in · Please run /login';
+  f.stream({ type: 'system', subtype: 'init', session_id: 'session' },
+    { type: 'assistant', session_id: 'session', is_api_error_message: true, error: 'authentication_failed', api_error: 'no_credential',
+      message: { model: '<synthetic>', content: [{ type: 'text', text: words }] } },
+    { type: 'result', session_id: 'session', is_error: true, result: words });
+  assert.deepEqual(adapters.claude.read(resume, f.folder, exit).failure, { message: words, cause: 'signed_out', signIn: 'claude auth login' });
+});
+
+test('an agent refused before its conversation opened keeps the recognized cause, and passes the request on', t => {
+  const f = fixture(t), exit = { code: 1, signal: null };
+  const refused = { message: 'authentication failed or timed out', cause: 'signed_out', signIn: 'agy login' };
+  const read = (error: object) => {
+    f.stream({ type: 'turn.failed', error });
+    const observed = adapters.agy.read(start, f.folder, exit);
+    return { observed, end: readEnd({ observed, outcome: observed.outcome, exit, measured: true }) };
+  };
+  const { observed, end } = read(refused);
+  assert.deepEqual([observed.failure, observed.runFailure], [undefined, refused]);
+  assert.deepEqual(end.availability, { cause: 'signed_out', signIn: 'agy login' });
+  assert.equal(end.handoffSafe, true);
+  // Words without a recognized cause are still not said for a Run whose conversation is unknown.
+  assert.equal(read({ message: 'something else' }).observed.runFailure, undefined);
+});
+
 test('Copilot distinguishes quota and weekly limits from general rate limits', () => {
   const message = 'Request refused';
   assert.deepEqual(copilotFailure({ message, errorType: 'quota', errorCode: 'additional_spend_limit_reached' }), { message, cause: 'usage_limit' });

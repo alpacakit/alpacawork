@@ -7,6 +7,7 @@ import { z } from 'zod';
 import type { SystemVariableName } from './agent-variables.js';
 import { fingerprintOptions } from './options-base.js';
 import type { ModelContext } from './agent-context.js';
+import type { RunAvailability } from './run-failure.js';
 
 export const BUILTIN_ADAPTER_IDS = ['claude', 'codex', 'agy', 'grok', 'copilot', 'pi', 'opencode'] as const;
 
@@ -46,7 +47,9 @@ export type AdapterDescription = {
   defaultEnv: readonly string[];
   /** Executable on the server PATH; null means the runtime is bundled. */
   command: string | null;
-  auth: { args: readonly string[]; ready: number; signedOut: number; nextAction: string } | null;
+  /** How to ask its CLI, without a conversation, whether it is signed in, and the command that signs it in. `signedOut` is
+   * the exit code or the words that say it is not; exit code 0 otherwise means it is. Null: it has no sign-in to ask about. */
+  auth: { args: readonly string[]; signedOut: number | string; nextAction: string } | null;
   /** Whether it reports its account's plan limits without a conversation (the backend adapter's `limits`; a bridge's `--limits`). */
   limits: boolean;
   /** The model prefix of the plan those limits belong to, when they cover only its models: they hold no stack row that
@@ -79,7 +82,7 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
       opus: { window: 1_000_000 }, fable: { window: 1_000_000 },
       sonnet: { window: 1_000_000 }, haiku: { window: 1_000_000 },
     },
-    auth: { args: ['auth', 'status'], ready: 0, signedOut: 1, nextAction: 'claude auth login' },
+    auth: { args: ['auth', 'status'], signedOut: 1, nextAction: 'claude auth login' },
     defaultParams: {}, modelDiscovery: { keys: ['model', 'effort'], recommendedEffort: 'medium' },
     prefix: ['claude'], fixedEnv: ['CLAUDE_CONFIG_DIR'], defaultEnv: ['ANTHROPIC_API_KEY'],
     system: { start: ['session'], resume: ['session'] },
@@ -94,7 +97,7 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
   '[-m {model}] [-c model_reasoning_effort={effort}] [-c service_tier={fast}] -c agents.enabled=false -s danger-full-access resume -o {result} -- {session}',
   'https://learn.chatgpt.com/docs/cli/reference', ['OPENAI_API_KEY'], ['CODEX_HOME'],
   { modelDiscovery: { keys: ['model', 'effort', 'fast'], recommendedEffort: 'high' },
-    auth: { args: ['login', 'status'], ready: 0, signedOut: 1, nextAction: 'codex login' }, limits: true,
+    auth: { args: ['login', 'status'], signedOut: 1, nextAction: 'codex login' }, limits: true,
     compaction: { instructions: false, needsModel: false },
     // The usable context windows in Codex 0.177.3, after reserved headroom (`modelContextWindow`).
     contextDefaults: {
@@ -105,22 +108,26 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
   grok: bridge('grok', {},
     `${me} ${result}`, `${me} ${result} --session {session}`, 'https://docs.x.ai/build/cli/reference', ['XAI_API_KEY'], ['GROK_HOME'],
     { modelDiscovery: { keys: ['model', 'effort'], recommendedEffort: null },
+      auth: { args: ['models'], signedOut: 'You are not authenticated', nextAction: 'grok login' },
       limits: true, compaction: { instructions: false, needsModel: false } }),
   agy: bridge('agy', {}, `${me} ${result}`, `${me} ${result} --conversation {session}`, 'https://antigravity.google/docs/cli/headless', [], [],
   { modelDiscovery: { keys: ['model', 'effort'], recommendedEffort: 'medium' },
+    auth: { args: ['login', '--status'], signedOut: 'not signed in', nextAction: 'agy login' },
     limits: true, compaction: { instructions: false, needsModel: false },
     contextDefaults: { 'gemini-4-neon': { window: 512_000 }, 'gemini-helium': { window: 512_000 } } }),
   // Leave model and reasoning effort to the SDK so account and organization settings apply.
   copilot: bridge('copilot', { model: [] }, `[-m {model}] ${result}`, `[-m {model}] ${result} resume {session}`,
     'https://docs.github.com/en/copilot/reference/copilot-cli-reference', [], [],
     // On Auto, Copilot has no model to compact with until a turn of the process picks one, and compaction comes first.
-    { command: null, auth: { args: ['--auth-status'], ready: 0, signedOut: 1, nextAction: 'gh auth login' }, limits: true,
+    { command: null, auth: { args: ['--auth-status'], signedOut: 1, nextAction: 'gh auth login' }, limits: true,
       compaction: { instructions: true, needsModel: true } }),
   // Pi resolves a model from the user's providers and defaults to medium thinking when supported.
   pi: bridge('pi', { model: [], effort: ['-', 'high', 'low', 'medium', 'xhigh', 'max', 'minimal', 'off'] },
     '[--model {model}] [--thinking {effort}] -o {result}',
     '[--model {model}] [--thinking {effort}] -o {result} --session {session}',
-    'https://docs.pi.dev/latest/cli', [], ['PI_CODING_AGENT_DIR', 'PI_CODING_AGENT_SESSION_DIR']),
+    'https://docs.pi.dev/latest/cli', [], ['PI_CODING_AGENT_DIR', 'PI_CODING_AGENT_SESSION_DIR'],
+    // Pi signs in from inside: started without a usable model, it says to use `/login`.
+    { auth: { args: ['--list-models'], signedOut: 'No models available', nextAction: 'pi' } }),
   // OpenCode resolves the model and its variants from its providers and project configuration.
   opencode: bridge('opencode', { model: [] }, `[--model {model}] ${result}`, `[--model {model}] ${result} --session {session}`,
     'https://opencode.ai/docs/cli/commands/#run', [],
@@ -133,6 +140,11 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
 };
 // Keep descriptors immutable even when imported by a mutable form draft.
 deepFreeze(AGENT_ADAPTERS);
+/** The failure of an agent that is not signed in, or whose sign-in its provider refused. */
+export const signedOutAvailability = (id: BuiltinAdapterId): RunAvailability => {
+  const signIn = AGENT_ADAPTERS[id].auth?.nextAction;
+  return { cause: 'signed_out', ...(signIn ? { signIn } : {}) };
+};
 export const defaultParamKeys = (id: BuiltinAdapterId): string[] => [...(AGENT_ADAPTERS[id].modelDiscovery?.keys ?? Object.keys(AGENT_ADAPTERS[id].defaultParams))];
 
 /** Display facts derived from a launch snapshot, without changing the choices sent to the agent. */

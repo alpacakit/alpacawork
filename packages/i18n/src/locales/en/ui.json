@@ -422,15 +422,18 @@
       "modelCapacity": "The model is at capacity",
       "modelLimit": "Model usage limit reached",
       "sessionLimit": "5-hour usage limit reached",
+      "signedOut": "Not signed in",
       "usageLimit": "Usage limit reached",
       "weeklyLimit": "Weekly usage limit reached"
     },
     "causeWithReset": "{{reason}} ({{reset}}). Continue with the same AI after the limit resets, continue with another AI, or stop",
+    "causeWithSignIn": "{{reason}}. To sign in, run {{command}} on the server's PC",
     "limitName": {
       "agentUnavailable": "a launch failure",
       "modelCapacity": "model capacity",
       "modelLimit": "the model's usage limit",
       "sessionLimit": "the 5-hour usage limit",
+      "signedOut": "a missing sign-in",
       "usageLimit": "the usage limit",
       "weeklyLimit": "the weekly usage limit"
     }

@@ -183,6 +183,7 @@
       "modelCapacity": "Model busy",
       "modelLimit": "Model limit",
       "sessionLimit": "5-hour limit",
+      "signedOut": "Not signed in",
       "usageLimit": "Usage limit",
       "weeklyLimit": "Weekly limit"
     },

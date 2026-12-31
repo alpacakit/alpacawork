@@ -202,13 +202,14 @@ function Failure({ turn, retry, begun, className, ref }: { turn: CoordinatorTurn
   const [open, setOpen] = useState(false), detail = useId();
   const again = turn.status === "failed" && !turn.attachments.length && !turn.sentAgain;
   // With a known cause the Run's own words are the provider's to the person, and carry details such as when a limit
-  // resets. Without one they are a program's, kept behind a press.
+  // resets. Without one they are a program's, kept behind a press; so are those on a missing sign-in, which the line
+  // above says how to put right and they may say otherwise.
   const words = turn.failure && <span data-coordinator-failure-message className="mt-type-close block whitespace-pre-wrap text-xs [overflow-wrap:anywhere]">{turn.failure.message}</span>;
   return <div ref={ref} role="alert" data-coordinator-reply-words className={cn(className, "text-error")}>{t("coordinatorCard.failed", { reason: coordinatorErrorReason(turn) })}
     {again && <button type="button" disabled={steady.disabled} className={LINE_ACTION}
       onClick={steady.press(() => retry(turn))}>{t("coordinatorCard.retry")}</button>}
     {again && begun && <p data-coordinator-failure-begun className="mt-type-close mb-0 text-ink">{t("coordinatorCard.begun")}</p>}
-    {turn.errorCause ? words : words && <div className="mt-type-close text-muted">
+    {turn.errorCause && turn.errorCause.cause !== "signed_out" ? words : words && <div className="mt-type-close text-muted">
       <button type="button" aria-expanded={open} aria-controls={detail} className="inline-flex items-center gap-1 text-xs hover:text-ink narrow:min-h-11" onClick={() => setOpen(!open)}>
         <DisclosureChevron open={open} />{t("coordinatorCard.failureDetail")}</button>
       <DisclosureBody id={detail} open={open}>{words}</DisclosureBody>

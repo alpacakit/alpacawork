@@ -42,7 +42,7 @@ A política é um combinado com a IA, não um mecanismo que a impede. Para limit
 | --- | --- |
 | Claude Code, Codex | Login pela própria CLI |
 | GitHub Copilot | Login na GitHub CLI (`gh auth login`). O próprio Copilot já vem incluído |
-| Antigravity (`agy`) | Faça login ao executar `agy` no terminal |
+| Antigravity (`agy`) | Login (`agy login`) |
 | Grok Build, pi | Login ou uma chave de API |
 | OpenCode (`opencode`) | Um provedor do [OpenCode 2](https://opencode.ai/docs/) configurado na máquina do servidor |
 

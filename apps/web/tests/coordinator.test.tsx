@@ -102,7 +102,7 @@ test("a resolved cause replaces the general failure reason in both languages", a
   expect(coordinatorErrorReason(general)).toBe("The agent exited before finishing");
 });
 
-test("a failed turn says its cause; the Run's error words stand under a known cause, and are opened where the cause is not known", async () => {
+test("a failed turn says its cause; the Run's error words stand under a known cause, and are opened where the cause is not known or says what to do itself", async () => {
   await i18n.changeLanguage("en");
   const weekly = "You've hit your weekly limit · resets Nov 8, 8pm (Asia/Tokyo)";
   const long = `API Error: 500 ${"x".repeat(1500)}\nend`;
@@ -113,13 +113,15 @@ test("a failed turn says its cause; the Run's error words stand under a known ca
     [failed("weekly", { errorCause: { cause: "weekly_limit" }, failure: { message: weekly } }), "Weekly usage limit reached", weekly],
     [failed("general", { failure: { message: long } }), "The agent exited before finishing", long],
     [failed("plain"), "The agent exited before finishing", null],
+    [failed("signedOut", { errorCause: { cause: "signed_out", signIn: "claude auth login" }, failure: { message: "Please run /login" } }),
+      "Not signed in. To sign in, run claude auth login on the server's PC", "Please run /login"],
   ] as const) {
     setConversationState({ conversation: { ...empty, turns: [shown] }, open: true, expanded: true, read: true });
     const { unmount } = render(<TestWorkspace data={screenData(tree({ tasks: [dto(), dto({ id: "T13" })] }))}><TestCoordinatorCard /></TestWorkspace>);
     const alert = await screen.findByRole("alert");
     expect(alert.firstChild?.textContent).toBe(`Did not receive a reply: ${reason}`);
     const detail = within(alert).queryByRole("button", { name: "Error details" });
-    expect(!!detail).toBe(shown.id === "general");
+    expect(!!detail).toBe(shown.id === "general" || shown.id === "signedOut");
     if (detail) { expect(detail.getAttribute("aria-expanded")).toBe("false"); fireEvent.click(detail); }
     expect(alert.querySelector("[data-coordinator-failure-message]")?.textContent ?? null).toBe(words);
     expect(screen.getByRole("button", { name: "Send again" })).toBeTruthy();

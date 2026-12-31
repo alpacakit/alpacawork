@@ -3,6 +3,7 @@ import { beforeAll, expect, test, vi } from "vitest";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import type { ControlRunDTO } from "@alpacawork/contract/control";
 import { failureCause, titleTurn, reasonedTurn } from "../src/domain/lead";
+import { coordinatorErrorReason } from "../src/features/coordinator/parts";
 import { TurnReason } from "../src/features/reader/TurnReason";
 import { RowKindWord } from "../src/features/tree/RowStatus";
 import { at, logEntry, run, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
@@ -36,6 +37,19 @@ test("a diagnosed failure shows its cause with both ways to continue and the opt
     expect([...reason.querySelectorAll<HTMLElement>("[data-turn-action]")].map(button => button.dataset.turnAction)).toEqual(["retry", "switch", "stop"]);
     cleanup();
   }
+});
+
+test("a missing sign-in says the command that signs in, on the opened task, its row's hover and the coordinator", () => {
+  const errorCause = { cause: "signed_out" as const, signIn: "agy login" };
+  const { data, task } = failedTask([failedRun("R2", { errorCause })]);
+  const head = render(<TestWorkspace data={data}><TurnReason turn={reasonedTurn(task.ball)!} task={task} cause={failureCause(task, data.people)} /></TestWorkspace>);
+  const words = head.container.querySelector<HTMLElement>('[data-turn-reason="failed"]')!.firstChild!.textContent!;
+  expect(words).toBe("Not signed in. To sign in, run agy login on the server's PC");
+  expect(coordinatorErrorReason({ error: "exit", errorCause })).toBe(words);
+  cleanup();
+  const stopped = { ...task, rowFacts: { ...task.rowFacts, kind: { kind: "stopped" as const, failure: "exit", errorCause } } };
+  const word = render(<TestWorkspace data={data}><RowKindWord task={stopped} /></TestWorkspace>).container.querySelector<HTMLElement>('[data-row-kind="stopped"]')!;
+  expect([word.textContent, word.title]).toEqual(["Not signed in", words]);
 });
 
 test("a limit whose reset is still ahead says when it lifts, on the opened task and on its row", () => {

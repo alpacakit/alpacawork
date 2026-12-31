@@ -22,7 +22,7 @@ export type ReportEvent = {
   /** The record that finished the task while it is still done (finishedBy): a quiet row with FINISH_MARK on the rail. */
   finish?: boolean;
   /** On a failed Run's row, the cause the backend read in its error words. */
-  cause?: HistoryEvent["cause"];
+  errorCause?: HistoryEvent["errorCause"];
   carriedOn?: true;
   /** Its turn and what part of it this is, as the server says. */
   turn?: HistoryEvent["turn"];
@@ -112,7 +112,7 @@ export function reportEvent(event: HistoryEvent, turn: (taskId: string) => strin
     ...(event.note ? { note: event.note } : {}),
     ...(event.answerFiles ? { answerFiles: event.answerFiles } : {}),
     ...(event.picks ? { picks: event.picks } : {}),
-    ...(event.cause ? { cause: event.cause } : {}),
+    ...(event.errorCause ? { errorCause: event.errorCause } : {}),
     ...(event.carriedOn ? { carriedOn: true } : {}),
     ...(event.turn ? { turn: event.turn } : {}),
     mark: mark && (yours || closed) ? { ...mark, tone: yours ? "turn" : "quiet" } : mark,
