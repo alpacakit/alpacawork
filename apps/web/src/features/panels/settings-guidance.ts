@@ -24,7 +24,7 @@ const TAB_EXAMPLE_KEYS = {
   // Each skill has its own button on the page.
   skills: [],
   snippets: ["settings.ask.snippets.register", "settings.ask.snippets.sort", "settings.ask.snippets.unused"],
-  checks: ["settings.ask.checks.links", "settings.ask.checks.phone", "settings.ask.checks.history"],
+  checks: ["settings.ask.checks.fixes", "settings.ask.checks.merge", "settings.ask.checks.script"],
   policy: ["settings.ask.policy.publish", "settings.ask.policy.tidy", "settings.ask.policy.history"],
   projects: ["settings.ask.projects.create", "settings.ask.projects.folder", "settings.ask.projects.rename"],
   notifications: ["settings.ask.notifications.night", "settings.ask.notifications.load", "settings.ask.notifications.done"],

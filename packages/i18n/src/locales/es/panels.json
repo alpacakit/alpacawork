@@ -481,9 +481,9 @@
         "unused": "Elimina los fragmentos que no uso"
       },
       "checks": {
-        "links": "Añade «Sin enlaces rotos» a las comprobaciones",
-        "phone": "Añade «No se descuadra en el teléfono» a las comprobaciones",
-        "history": "Revisa el historial de trabajo y añade a las comprobaciones lo que suelo pedirte que verifiques"
+        "fixes": "Busca todo lo que a menudo hubo que corregir en tareas anteriores y añádelo a las comprobaciones con un nivel de detalle adecuado",
+        "merge": "Fusiona o elimina las comprobaciones que se solapan",
+        "script": "Crea un script que detecte enlaces rotos y añade una comprobación que lo ejecute"
       },
       "policy": {
         "publish": "Añade «Consúltame antes de publicar» a la política",

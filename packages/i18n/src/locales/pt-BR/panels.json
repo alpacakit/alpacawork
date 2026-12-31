@@ -481,9 +481,9 @@
         "unused": "Exclua os trechos que não uso"
       },
       "checks": {
-        "links": "Adicione \"Sem links quebrados\" às verificações",
-        "phone": "Adicione \"Não quebra no celular\" às verificações",
-        "history": "Veja o histórico de trabalho e adicione às verificações o que costumo pedir para conferir"
+        "fixes": "Encontre tudo o que costumou precisar de correção em tarefas anteriores e adicione às verificações com um nível de detalhe adequado",
+        "merge": "Una ou exclua as verificações que se sobrepõem",
+        "script": "Crie um script que encontre links quebrados e adicione uma verificação que o execute"
       },
       "policy": {
         "publish": "Adicione \"Consulte-me antes de publicar\" à política",

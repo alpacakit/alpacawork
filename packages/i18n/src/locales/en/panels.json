@@ -475,9 +475,9 @@
         "unused": "Delete the snippets I don't use"
       },
       "checks": {
-        "links": "Add \"No broken links\" to the checks",
-        "phone": "Add a check that layouts hold at phone width",
-        "history": "Look through the work history and add what I often ask you to verify to the checks"
+        "fixes": "Find everything that often needed fixing in past tasks and add checks for it at a sensible level of detail",
+        "merge": "Merge or delete checks that overlap",
+        "script": "Write a script that finds broken links and add a check that runs it"
       },
       "policy": {
         "publish": "Add \"Ask me before publishing\" to the policy",
