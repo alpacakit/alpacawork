@@ -4,7 +4,7 @@ import { basename } from 'node:path';
 import type { DatabaseSync, SQLOutputValue, StatementSync } from 'node:sqlite';
 import { Problem, PROBLEM_CODE, parseInput } from '@alpacawork/core';
 import {
-  FILE_CHANGE_KINDS, gitLineKey, isCommitRef, changeCursor, modelRuleKeySchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema, historyUnreadInputSchema,
+  FILE_CHANGE_KINDS, HISTORY_VALUE_LABELS, gitLineKey, isCommitRef, changeCursor, modelRuleKeySchema, historyListInputSchema, historyRestoreApplySchema, historyRestoreInputSchema, historySummaryInputSchema, historyUnreadInputSchema,
   type ChangeHistoryKind, type ChangeHistoryScope, type HistoryDetail, type HistoryEntry, type HistoryList, type HistoryListInput, type HistoryMaker, type HistoryRead, type HistoryReadInput,
   type HistorySummary, type HistorySummaryInput, type HistoryUnreadInput, type ModelRuleEdit, type ModelRuleKey, type HistoryRestoreApply, type HistoryRestoreInput, type HistoryRestorePlan, type HistoryRestoreResult, type HistoryUndoState, type HistoryValue,
 } from '@alpacawork/contract';
@@ -320,13 +320,15 @@ function automationVersionChange(label: 'savedVersion' | 'liveVersion',
   };
 }
 
+/** What an automation holds, by history field. Each one given is compared, in the order the fields are shown. */
+type AutomationValues = Partial<Record<HistoryValue['label'], string | null>>;
+
 /**
- * What a saved version's code declares, one value per history field, in the order the automation's own
- * page has them. Structured values are JSON that the screen words.
+ * What a saved version's code declares, one value per history field. Structured values are JSON that the screen words.
  * A version whose code names no time zone shows the workspace's, as it runs.
  * It reads only these, since a version saved under an earlier contract can lack what running one needs.
  */
-function automationVersionValues(db: DatabaseSync, root: string, uuid: string, digest: string) {
+function automationVersionValues(db: DatabaseSync, root: string, uuid: string, digest: string): AutomationValues {
   const row = db.prepare('SELECT config,docs FROM automation_versions WHERE automation_id=? AND digest=?').get(uuid, digest);
   if (!row) throw new Error(`Automation version is missing: ${digest}`);
   const config = runnableConfig(root, JSON.parse(String(row.config)) as SavedVersion['config']);
@@ -341,7 +343,7 @@ function automationVersionValues(db: DatabaseSync, root: string, uuid: string, d
     destinations: destinations.length ? destinations.join('\n') : null,
     coordinator: coordinator ? 'true' : null,
     limits: JSON.stringify(bundleLimits(config)),
-  } satisfies Partial<Record<HistoryValue['label'], string | null>>;
+  };
 }
 
 const automationCode = (db: DatabaseSync, digest: string) =>
@@ -361,24 +363,22 @@ function automationChanges(db: DatabaseSync, root: string, uuid: string, version
   beforeState: AutomationStateVersion | null, afterState: AutomationStateVersion | null, told: { live: boolean; code: boolean }): HistoryValue[] {
   const effective = (state: AutomationStateVersion | null) => state && !state.deleted ? state : null;
   const before = effective(beforeState), after = effective(afterState);
-  const beforeValues = before && automationVersionValues(db, root, uuid, before.latest);
-  const afterValues = after && automationVersionValues(db, root, uuid, after.latest);
-  const changes: HistoryValue[] = [];
-  const push = (label: HistoryValue['label'], oldValue: string | null, newValue: string | null) => {
-    if (oldValue !== newValue) changes.push({ label, before: oldValue, after: newValue });
+  const withCode = told.code && before?.latest !== after?.latest;
+  const values = (state: AutomationStateVersion | null): AutomationValues => {
+    if (!state) return {};
+    const saved = { name: state.name, ...automationVersionValues(db, root, uuid, state.latest) };
+    if (!withCode) return saved;
+    const code = automationCode(db, state.latest);
+    return { ...saved, instructions: automationInstructions(code), code };
   };
-  push('name', before?.name ?? null, after?.name ?? null);
-  const code = told.code && before?.latest !== after?.latest
-    ? { before: before && automationCode(db, before.latest), after: after && automationCode(db, after.latest) } : null;
-  for (const label of ['trigger', 'condition', 'run'] as const) push(label, beforeValues?.[label] ?? null, afterValues?.[label] ?? null);
-  if (code) push('instructions', code.before && automationInstructions(code.before), code.after && automationInstructions(code.after));
-  for (const label of ['ai', 'destinations', 'coordinator', 'limits'] as const)
-    push(label, beforeValues?.[label] ?? null, afterValues?.[label] ?? null);
-  if (code) push('code', code.before, code.after);
+  const beforeValues = values(before), afterValues = values(after);
+  const changed = (label: HistoryValue['label'], oldValue: string | null, newValue: string | null): HistoryValue[] =>
+    oldValue === newValue ? [] : [{ label, before: oldValue, after: newValue }];
+  const changes = HISTORY_VALUE_LABELS.flatMap(label => changed(label, beforeValues[label] ?? null, afterValues[label] ?? null));
   const saved = automationVersionChange('savedVersion', versions(before?.latest), versions(after?.latest));
   if (saved) changes.push(saved);
   if (told.live) {
-    push('editApproval', before?.editApproval ?? null, after?.editApproval ?? null);
+    changes.push(...changed('editApproval', before?.editApproval ?? null, after?.editApproval ?? null));
     const live = automationVersionChange('liveVersion', versions(before?.live), versions(after?.live));
     if (live) changes.push(live);
   }
