@@ -1,6 +1,5 @@
 import { createContext, useCallback, useContext, useLayoutEffect, useMemo, useSyncExternalStore } from "react";
 import { create } from "zustand";
-import { useShallow } from "zustand/react/shallow";
 import { viewerTarget } from "@/domain/viewer-target";
 import { navigate, type DeskIntent, type Write } from "@/lib/history";
 import { forgetLayer } from "@/features/analysis/kept";
@@ -656,23 +655,31 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
   }
 }
 
+const HISTORY: TabRef = { kind: "history" };
 /** Use the selected desk tabs, or the URL for content drawn by the reader itself. */
 export function useVisibleTaskTab<T>(task: string | null | undefined, select: (ref: TabRef) => T | undefined) {
   const desk = useContext(DeskTabsContext);
   const { store, preferences } = deskModel(desk);
-  const reader = useViewStore(useShallow((state): { value?: T; host?: "files" | "history" } => {
-    if (isFaceDesk(desk) || !task || state.selected !== task) return {};
-    const tab = tabFromView(task, state.reader.pane, state.view);
-    const target = state.view && viewerTarget(state.view);
-    const file = target && target.kind === "file" && target.owner === task
-      ? select({ kind: "file", path: target.path }) : undefined;
-    if (!desk) return { value: file ?? select(tab ?? { kind: "history" }) };
+  const read = !isFaceDesk(desk) && !!task;
+  const pane = useViewStore(state => read && state.selected === task ? state.reader.pane : undefined);
+  const view = useViewStore(state => read && state.selected === task ? state.view : null);
+  // Kept while the address stands: `select` may hand the tab itself on.
+  const { tab, opened } = useMemo((): { tab?: TabRef; opened?: TabRef } => {
+    if (!task || !pane) return {};
+    const target = view && viewerTarget(view);
+    return {
+      tab: tabFromView(task, pane, view) ?? undefined,
+      opened: target && target.kind === "file" && target.owner === task ? { kind: "file", path: target.path } : undefined,
+    };
+  }, [task, pane, view]);
+  const readHere = (): { value?: T; host?: "files" | "history" } => {
+    if (!pane) return {};
+    const file = opened && select(opened);
+    if (!desk) return { value: file ?? select(tab ?? HISTORY) };
     // A patch or a link directly into Files can open a reader overlay without creating a file tab.
-    if (file !== undefined && (!tab || tab.kind === "files")) {
-      return { value: file, host: tab ? "files" : "history" };
-    }
-    return {};
-  }));
+    return file !== undefined && (!tab || tab.kind === "files") ? { value: file, host: tab ? "files" : "history" } : {};
+  };
+  const reader = readHere();
   const shown = (matches: (ref: TabRef) => boolean) => {
     if (!desk || !task) return undefined;
     const view = deskInView(desk);

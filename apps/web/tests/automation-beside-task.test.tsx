@@ -1,6 +1,6 @@
 import { startI18n } from "@alpacawork/i18n";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { automationAddress } from "@/domain/viewer-target";
 import { closeDeskTabById, deskModel } from "@/features/inbox/desk-tabs";
 import { openAutomationBeside, openAutomations } from "@/features/inbox/state";
@@ -8,7 +8,7 @@ import { Workbench } from "@/features/shell/Workbench";
 import { queryClient } from "@/data/query-client";
 import { useViewStore } from "@/state/view-store";
 import { automation, listOf, seedAutomations, seedOne } from "./automation-fixture";
-import { dto, screenData, TestWorkspace, tree } from "./fixtures";
+import { dto, narrowScreen, screenData, TestWorkspace, tree } from "./fixtures";
 
 afterEach(() => {
   cleanup();
@@ -95,4 +95,17 @@ test("an automation leads back to the automations while their tab is open, and t
   await waitFor(() => expect(bar().querySelector("[data-automations-open-screen]")).toBeTruthy());
   fireEvent.click(bar().querySelector("[data-detail-back]")!);
   expect(open()).toContain("app-automations");
+});
+
+test("on a phone an automation opens from the automations' tab", async () => {
+  startI18n();
+  onTestFinished(narrowScreen(true).restore);
+  const data = screenData(tree({ tasks: [dto({ id: "T1", title: "Review work" })] })), one = automation({ id: "A2", name: "Morning" });
+  seedAutomations(data, listOf([one]));
+  seedOne(data, one);
+  history.replaceState(null, "", "/?task=T1&view=automation-list&agent=1");
+  render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
+  await waitFor(() => expect(find('[data-automation-open="A2"]')).toBeTruthy());
+  fireEvent.click(find('[data-automation-open="A2"]')!);
+  await waitFor(() => expect(find('[data-automation-window="A2"] [data-automation-toggle]')).toBeTruthy());
 });
