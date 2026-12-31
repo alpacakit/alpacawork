@@ -186,7 +186,7 @@ function Lesson({ row, rows }: { row: LearnRow; rows: readonly LearnRow[] }) {
         <span aria-hidden="true" className="flex size-6 flex-none items-center justify-center rounded-full border border-line text-xs font-semibold tabular-nums">{index + 1}</span>
         <span><Sentences words={step} /></span></li>)}</ol>
     </section>
-    {extra && <Setting setting={extra.setting(all)} />}
+    {extra?.setting && <Setting setting={extra.setting(all)} />}
     {row.tips.length > 0 && <section data-how-to-tips>
       <h2 className="m-0 text-base font-semibold">{t("howItWorks.tips")}</h2>
       <p className="m-0 mt-1 mb-2 text-sm text-muted"><Sentences words={t("course.tipsHint")} /></p>
