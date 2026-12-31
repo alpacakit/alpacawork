@@ -14,16 +14,16 @@ function Frame({ id, children }: { id: string; children: ReactNode }) {
   return <figure data-lesson-picture={id} className="m-0 rounded-box border border-line bg-well p-5 text-sm">{children}</figure>;
 }
 
-/** `you`: the person's, in the colour of their turn; `set`: what was set once. */
+/** `you`: the person's, with the dot their turn has in the app's lists; `set`: what was set once. */
 const TONE = {
   plain: { box: "border-line bg-raised", name: "text-muted" },
-  you: { box: "border-turn bg-turn-wash", name: "text-muted" },
+  you: { box: "border-lit-line bg-raised", name: "text-muted" },
   set: { box: "border-transparent bg-ink text-raised", name: "opacity-70" },
 };
 function Card({ name, words, tone = "plain", className, children }: { name?: string; words: string; tone?: keyof typeof TONE; className?: string; children?: ReactNode }) {
   return <div className={cn("flex min-w-0 flex-col justify-center gap-0.5 rounded-control border px-3 py-2", TONE[tone].box, className)}>
     {name && <span className={cn("text-xs", TONE[tone].name)}><Sentences words={name} /></span>}
-    <span><Sentences words={words} /></span>
+    <span>{tone === "you" && <span aria-hidden="true" className="me-1.5 inline-block size-1.5 rounded-full bg-turn align-middle" />}<Sentences words={words} /></span>
     {children}
   </div>;
 }
@@ -105,12 +105,9 @@ export function ChecksPicture() {
 /** Which model does which work, and how much of the plan's allowance it takes: a table. */
 export function ModelPicture() {
   const { t } = useTranslation("chrome");
-  const much = t("course.picture.model.much"), little = t("course.picture.model.little");
-  const strong = { share: "w-4/5", says: much };
   const rows = [
-    { work: t("course.picture.model.roles"), model: t("course.picture.model.strong"), use: strong },
-    { work: t("course.picture.model.research"), model: t("course.picture.model.fast"), use: { share: "w-1/5", says: little }, set: true },
-    { work: t("course.picture.model.thinking"), model: t("course.picture.model.same"), use: strong, muted: true },
+    { work: t("course.picture.model.others"), model: t("course.picture.model.strong"), share: "w-4/5", use: t("course.picture.model.much") },
+    { work: t("course.picture.model.research"), model: t("course.picture.model.fast"), share: "w-1/5", use: t("course.picture.model.little"), set: true },
   ];
   const cell = "border-t border-line px-3 py-2";
   return <Frame id="model">
@@ -118,12 +115,12 @@ export function ModelPicture() {
       <table className="w-full border-collapse text-left">
         <thead><tr className="text-xs text-muted">{[t("course.picture.model.work"), t("course.picture.model.model"), t("course.picture.model.use")].map(head =>
           <th key={head} scope="col" className="px-3 py-2 font-normal">{head}</th>)}</tr></thead>
-        <tbody>{rows.map(({ work, model, use, set, muted }) => <tr key={work} className={cn(set && "bg-ink text-raised")}>
+        <tbody>{rows.map(({ work, model, share, use, set }) => <tr key={work} className={cn(set && "bg-ink text-raised")}>
           <th scope="row" className={cn(cell, "w-2/5 font-semibold")}><Sentences words={work} /></th>
-          <td className={cn(cell, muted && "text-muted")}><Sentences words={model} /></td>
+          <td className={cell}><Sentences words={model} /></td>
           <td className={cn(cell, "w-1/4")}>
-            <span aria-hidden="true" className="block h-2 rounded-full bg-current/15"><span className={cn("block h-full rounded-full bg-current/60", use.share)} /></span>
-            <span className="sr-only">{use.says}</span>
+            <span className="text-xs">{use}</span>
+            <span aria-hidden="true" className={cn("mt-1 block h-2 rounded-full bg-current/60", share)} />
           </td>
         </tr>)}</tbody>
       </table>
@@ -164,7 +161,7 @@ export function ConversationsPicture() {
     <div className="grid grid-cols-[minmax(0,1fr)_7rem_minmax(0,1.2fr)] items-center gap-x-2">
       <div className="flex flex-col gap-1.5">
         <span className="text-xs text-muted">{t("course.picture.conversations.past")}</span>
-        {said.map(({ words, dated }) => <Card key={words} words={words} tone={dated ? "you" : "plain"} className={cn("py-1", !dated && "text-muted")} />)}
+        {said.map(({ words, dated }) => <Card key={words} words={words} className={cn("py-1", dated ? "border-ink" : "text-muted")} />)}
       </div>
       <Arrow dir="right" label={<Sentences words={t("course.picture.conversations.repeated")} />} />
       <div className="flex min-w-0 flex-col gap-2">
@@ -187,7 +184,7 @@ export function AutomationPicture() {
         <span className="absolute -inset-x-1 top-1/2 h-px bg-soft" />
         <span className="absolute top-1 bottom-0 left-1/2 w-px bg-soft" />
       </span>
-      <Card tone="you" words={t("course.picture.automation.arrives")} />
+      <Card tone="you" name={t("course.picture.automation.arrives")} words={t("course.picture.automation.summary")} />
     </li>)}</ol>
   </Frame>;
 }
@@ -221,21 +218,23 @@ export function RolesPicture() {
   const you = t("reader:reportFeed.row.tag.you"), coordinator = t("reader:reportFeed.row.tag.coordinator");
   const owner = t("reader:reportFeed.row.tag.self"), member = t("reader:reportFeed.row.tag.member");
   const said = (words: string) => <Sentences words={words} />;
+  const back = (dir: "left" | "right") => <span className={cn("relative flex h-full items-center", dir === "right" && "flex-row-reverse")}>
+    <Icon name={dir} className={cn("size-3 flex-none stroke-2 text-soft", dir === "left" ? "-me-2" : "-ms-2")} />
+    <span aria-hidden="true" className="h-px flex-1 bg-soft" />
+    <span className="absolute inset-x-0 bottom-1/2 pb-0.5 text-xs text-muted">{said(t("course.picture.roles.back"))}</span>
+  </span>;
   const task = "row-start-5 mx-1.5 rounded-box border border-line";
   return <Frame id="roles">
-    {/* Two columns for the tasks, and a rail at the end for what comes back up from their owners. */}
-    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_1rem] text-center">
-      <div className="col-span-2 col-start-1 row-start-1 grid h-10 grid-cols-[minmax(0,1fr)_9rem_minmax(0,1fr)] items-center">
-        <Card tone="you" words={you} className="col-start-2 h-full" />
-        <span className="relative flex h-full items-center">
-          <Icon name="left" className="-me-2 size-3 flex-none stroke-2 text-soft" />
-          <span aria-hidden="true" className="h-px flex-1 bg-soft" />
-          <span className="absolute inset-x-0 bottom-1/2 pb-0.5 text-xs text-muted">{said(t("course.picture.roles.back"))}</span>
-        </span>
+    {/* Two columns for the tasks, and a rail on each side for what comes back up from their owners. */}
+    <div className="grid grid-cols-[1rem_minmax(0,1fr)_minmax(0,1fr)_1rem] text-center">
+      <div className="col-span-2 col-start-2 row-start-1 grid h-10 grid-cols-[minmax(0,1fr)_9rem_minmax(0,1fr)] items-center">
+        {back("right")}
+        <Card tone="you" words={you} className="h-full" />
+        {back("left")}
       </div>
-      <div className="col-span-2 col-start-1 row-start-2"><Arrow dir="down" label={said(t("course.picture.roles.asks"))} /></div>
-      <Card words={coordinator} className="col-span-2 col-start-1 row-start-3 w-36 justify-self-center" />
-      <div className="col-span-2 col-start-1 row-start-4">
+      <div className="col-span-2 col-start-2 row-start-2"><Arrow dir="down" label={said(t("course.picture.roles.asks"))} /></div>
+      <Card words={coordinator} className="col-span-2 col-start-2 row-start-3 w-36 justify-self-center" />
+      <div className="col-span-2 col-start-2 row-start-4">
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] gap-x-2">
           <span aria-hidden="true" className="col-start-2 h-6 w-px bg-soft" />
           <span className="self-center text-left text-xs text-muted">{said(t("course.picture.roles.hands"))}</span>
@@ -245,17 +244,17 @@ export function RolesPicture() {
           <Icon name="down" className="absolute right-[-6.5px] -bottom-1 size-3 stroke-2 text-soft" />
         </div>
       </div>
-      <div aria-hidden="true" className={cn(task, "col-start-1 row-end-9")} />
       <div aria-hidden="true" className={cn(task, "col-start-2 row-end-9")} />
-      {[1, 2].map(number => <span key={number} className={cn("row-start-5 py-1.5 text-xs text-muted", number === 1 ? "col-start-1" : "col-start-2")}>{t("course.picture.roles.task", { number })}</span>)}
-      <div className="col-start-1 row-start-6 flex h-10 px-4"><Card words={owner} className="flex-1" /></div>
-      <div className="relative col-start-2 row-start-6 flex h-10 px-4">
+      <div aria-hidden="true" className={cn(task, "col-start-3 row-end-9")} />
+      {[1, 2].map(number => <span key={number} className={cn("row-start-5 py-1.5 text-xs text-muted", number === 1 ? "col-start-2" : "col-start-3")}>{t("course.picture.roles.task", { number })}</span>)}
+      {[1, 2].map(number => <div key={number} className={cn("relative row-start-6 flex h-10 px-4", number === 1 ? "col-start-2" : "col-start-3")}>
         <Card words={owner} className="flex-1" />
-        <span aria-hidden="true" className="absolute top-1/2 right-0 h-px w-4 -translate-y-px bg-soft" />
-      </div>
-      <div className="col-start-1 row-start-7"><Arrow dir="down" label={said(t("course.picture.roles.helps"))} /></div>
-      <div className="col-start-1 row-start-8 flex px-4 pb-4"><Card words={member} className="flex-1" /></div>
-      <div aria-hidden="true" className="col-start-3 row-start-1 row-end-7 my-5 border-y border-r border-soft" />
+        <span aria-hidden="true" className={cn("absolute top-1/2 h-px w-4 -translate-y-px bg-soft", number === 1 ? "left-0" : "right-0")} />
+      </div>)}
+      <div className="col-start-2 row-start-7"><Arrow dir="down" label={said(t("course.picture.roles.helps"))} /></div>
+      <div className="col-start-2 row-start-8 flex px-4 pb-4"><Card words={member} className="flex-1" /></div>
+      <div aria-hidden="true" className="col-start-1 row-start-1 row-end-7 my-5 border-y border-l border-soft" />
+      <div aria-hidden="true" className="col-start-4 row-start-1 row-end-7 my-5 border-y border-r border-soft" />
     </div>
   </Frame>;
 }
