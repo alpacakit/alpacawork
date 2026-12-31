@@ -321,7 +321,7 @@
         "monday": "Seg 9h",
         "tuesday": "Ter 9h",
         "wednesday": "Qua 9h",
-        "arrives": "Chega em “Aguardando revisão”",
+        "arrives": "Chega em “Revisar”",
         "summary": "Resumo de hoje"
       },
       "analysis": {
@@ -346,7 +346,7 @@
       "title": "Onde configurar",
       "place": "Configurações › {{tab}}",
       "open": "Abrir",
-      "ask": "Exemplos de mudanças para pedir à IA",
+      "ask": "Exemplo de mudança para pedir à IA",
       "hint": "Mude na tela ou peça a mudança à IA pelo campo de mensagem.",
       "snippet": "Registre um nome e o texto.",
       "policy": "Escreva aqui tanto as regras de todos os projetos quanto as de cada um.",

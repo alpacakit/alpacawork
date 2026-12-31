@@ -313,7 +313,7 @@
         "monday": "Mon 9:00",
         "tuesday": "Tue 9:00",
         "wednesday": "Wed 9:00",
-        "arrives": "Arrives under “Awaiting review”",
+        "arrives": "Arrives under “Review”",
         "summary": "This morning's summary"
       },
       "analysis": {
@@ -338,7 +338,7 @@
       "title": "Where to set it",
       "place": "Settings › {{tab}}",
       "open": "Open",
-      "ask": "Examples of changes to ask AI for",
+      "ask": "Example of a change to ask AI for",
       "hint": "Change it on the screen, or ask the AI to change it from the input box.",
       "snippet": "Register a name and the text.",
       "policy": "Write both the rules for every project and the rules for a single project here.",
