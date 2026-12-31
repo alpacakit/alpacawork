@@ -592,7 +592,7 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: {
   const { t } = useTranslation("automations");
   const version = automation.live ?? automation.latest;
   const { facts, docs } = version;
-  const [senders, setSenders] = useState(false), listed = useAutomationFacts().facts.find(each => each.automation.id === automation.id);
+  const [senders, setSenders] = useState(false), sending = useOpening(senders), listed = useAutomationFacts().facts.find(each => each.automation.id === automation.id);
   const notes = whenNotes(t, facts.when);
   const isSignal = facts.when.on[0]?.event === "signal";
   const busiest = automation.enabled && !automation.awaitingEnable ? automation.week.busiestDay : 0;
@@ -609,11 +609,11 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: {
             onClick={() => openAutomationCalendar({ id: automation.id, day: localDay(Date.parse(next)), holds: (place, query) => !!listed && matchesAutomation(listed, place, query) })}>{t("about.seeCalendar")}</Button>
         </p>}
         {notes.length > 0 && <p className="m-0 text-xs text-muted">{notes.join(t("join"))}</p>}
-        {isSignal && <Button variant="ref" size="note" data-automation-senders aria-expanded={senders} className="touch-target items-baseline [--touch-room-y:--spacing(4)]"
-          onClick={() => setSenders(!senders)}>{t(automation.hook.exists ? "about.hookDetails" : "about.cliDetails")}<InlineDisclosureMark open={senders} /></Button>}
+        {isSignal && <Button variant="ref" size="note" data-automation-senders aria-expanded={senders} aria-busy={sending.busy || undefined} className="touch-target items-baseline [--touch-room-y:--spacing(4)]"
+          onClick={() => setSenders(!senders)}>{t(automation.hook.exists ? "about.hookDetails" : "about.cliDetails")}<InlineDisclosureMark open={senders} busy={sending.waited} /></Button>}
       </>,
       // Its commands need the whole width.
-      below: isSignal && <DisclosureBody open={senders} release><div className="pt-2"><Sender automation={automation} /></div></DisclosureBody> },
+      below: isSignal && <OpeningBody opening={sending}><div className="pt-2"><Sender automation={automation} /></div></OpeningBody> },
     ...(docs.condition || ai.condition.length > 0 ? [{ key: "condition", title: t("about.condition"),
       content: docs.condition && <ProgramText doc={docs.condition} />, ai: ai.condition }] : []),
     { key: "run", title: t("about.run"), content: <ProgramText doc={docs.run} />, ai: ai.run },

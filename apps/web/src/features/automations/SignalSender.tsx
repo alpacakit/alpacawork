@@ -6,6 +6,7 @@ import { CopyButton } from "@/components/ui/copy-button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import { Message } from "@/components/ui/message";
 import { ReadFailure } from "@/components/ui/loadable";
+import { useHoldsOpening } from "@/components/ui/skeleton";
 import { useSendDisabled } from "@/data/send-wait";
 import { errorText } from "@/data/client";
 import { formatLogTime } from "@/domain/time";
@@ -53,6 +54,7 @@ function CliWay({ automation }: { automation: Automation }) {
 function HookWay({ automation }: { automation: Automation }) {
   const { t } = useTranslation("automations");
   const url = useHookUrl(automation);
+  useHoldsOpening(url.isLoading);
   const [shown, setShown] = useState(false);
   const [remaking, setRemaking] = useState(false);
   const [remade, setRemade] = useState(false);
