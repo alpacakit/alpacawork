@@ -169,7 +169,7 @@ test('closing and reopening during answer delivery retains both immutable submis
   await field(page).press('ControlOrMeta+Enter'); await checking;
   try {
     // Folding and reopening retains the original until admission: it stands as its own message at the conversation's end
-    // with its Task and answer, and nothing of it is in the input, where only the added words form the next send.
+    // with its Task and answer. The input keeps only its Task's label, for the next message.
     await foldConversation(page);
     await launch(page);
     await expect(field(page)).toHaveAttribute('contenteditable', 'true');
@@ -177,7 +177,7 @@ test('closing and reopening during answer delivery retains both immutable submis
     await expect(first.locator('[data-label=task]')).toHaveAttribute('title', /^T112/);
     await expect(first).toContainText(/1\s*Option1/);
     const inInput = (await field(page).evaluate((el: any) => JSON.stringify(el.editor.getJSON())));
-    expect(inInput).not.toContain('answerLabel'); expect(inInput).not.toContain('"T112"');
+    expect(inInput).not.toContain('answerLabel'); expect(inInput).toContain('"T112"');
     // This second message is general conversation. The same unadmitted question turn cannot be submitted twice.
     await field(page).press('ControlOrMeta+a'); await field(page).press('Backspace');
     await page.keyboard.insertText('Added');
@@ -286,7 +286,8 @@ test('on a phone, answering leaves the input down and unfocused; brought up, it 
   // Up and focused, a choice keeps it up with the person's focus, and goes in.
   await choice('2', 'Option1').tap();
   await expect(labelLayer(field(page)).locator('[data-label=answer]')).toHaveText(['1Option2', '2Option1']);
-  await settleMotion(page);
+  // With every question answered, the first swipe's guide comes up over the input, its picture never at rest.
+  await settleMotion(page, page.locator('[data-coordinator-card]'));
   await expect(field(page)).toBeVisible(); await expect(field(page)).toBeFocused();
   await context.close();
 });
