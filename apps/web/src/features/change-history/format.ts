@@ -126,6 +126,8 @@ const lineDeeds = (entries: readonly HistoryEntry[]): Deed[] => entries.flatMap(
 export type LineEffect = {
   /** The kind of thing and what became of it, read on from its name ("alpacawork", "Skill updated"). */
   did: string;
+  /** What became of a setting, by itself; not given for Git work. */
+  state?: string;
   /** What else a Git line stands for: its other references, and how many files. */
   beside?: string;
   tone: "added" | "removed" | "changed" | "plain";
@@ -158,10 +160,18 @@ export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "ent
   const makers = deeds.flatMap((deed) => apart || deed.action === action ? [deed.maker] : []), by = makers.find(({ madeBy }) => madeBy) ?? makers[0]!;
   const deed = apart ? "updated" : action;
   return {
-    did: t(`line.what.${deed}`, { thing: thingName(t, entry) }), by,
+    did: t(`line.what.${deed}`, { thing: thingName(t, entry) }), state: deedState(t, deed), by,
     tone: deed === "removed" ? "removed" : deed === "created" ? "added" : "changed",
     from: deed === "created" || deed === "updated" || deed === "removed" ? deed : "changed",
   };
+}
+
+/** Whether a setting is new or was changed, in a word. */
+function deedState(t: TFunction<"changes">, deed: HistoryEntry["action"]): string {
+  switch (deed) {
+    case "created": case "removed": case "restored": case "activated": case "deactivated": return t(`state.${deed}`);
+    default: return t("state.updated");
+  }
 }
 
 /** A value longer than this is read where the change is opened. */

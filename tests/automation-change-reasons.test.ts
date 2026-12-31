@@ -279,7 +279,7 @@ test('what a change says can be restored matches the restore plan across approva
   const listed = async (query: string) => historyListSchema.parse(await (await fetch(new URL(`/api/change-history?${query}`, f.server.url))).json()).entries;
   const [renamed, savedV3] = await listed(`kind=automation&target=${id}`);
   assert.deepEqual(renamed!.changes, [{ label: 'name', before: 'Restore rule check', after: 'Renamed rule check' }]);
-  assert.deepEqual(savedV3!.changes!.map(({ label }) => label), ['savedVersion']);
+  assert.deepEqual(savedV3!.changes!.map(({ label }) => label), ['run', 'savedVersion']);
   assert.ok((await listed('kind=automation')).every(({ changes }) => changes === null));
 });
 

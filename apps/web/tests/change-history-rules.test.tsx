@@ -277,7 +277,7 @@ describe("change history grouping, folding, and pagination", () => {
       { changes: [change("when", "a", "b"), change("pass", "x", "y")] },
       { changes: [change("when", "b", "c"), change("text", null, "new")] },
       { changes: [change("pass", "y", "x")] },
-    ])).toEqual([change("when", "a", "c"), change("text", null, "new")]);
+    ]), "in their own order, whichever changed first").toEqual([change("text", null, "new"), change("when", "a", "c")]);
   });
 
   test("folds consecutive minor entries only when foldMinor is enabled", () => {
@@ -373,6 +373,9 @@ describe("change history formatting, Git labels, code diffs, and restore effects
     expect(said({ action: "restored", actor: "human" }, { actor: "human" })[1]).toBe("チェックの変更の取り消し");
     expect(said({ action: "restored", actor: "human" }, { actor: "run", task: "T5" })[1], "one undid what another changed").toBe("チェックの更新");
     expect(said({ target: { kind: "policy", id: "P1" }, title: "サンプル" })).toEqual(["サンプル", "方針の更新", "changed"]);
+    const state = (...actions: HistoryEntry["action"][]) =>
+      lineEffect(t, historyLines(actions.map((action, index) => makeEntry({ seq: 9 - index, at: 9 - index, target: { kind: "automation", id: "A1" }, action })), true)[0]!).state;
+    expect([state("created"), state("updated"), state("updated", "created"), state("activated"), state("removed")]).toEqual(["新規", "変更", "新規", "有効化", "削除"]);
   });
 
   test("a line of Git work says what became of what its name stands for", async () => {

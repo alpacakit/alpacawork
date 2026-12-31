@@ -525,6 +525,51 @@ test('automation history names the AI, destinations and coordinator access its c
   assert.deepEqual([zones.before, zones.after].map(value => JSON.parse(value!).timezone), ['America/New_York', 'Asia/Tokyo']);
 });
 
+test('automation history compares what an automation does and what it tells AI, wherever its code keeps the words', async t => {
+  const { root, project } = workspace(t);
+  writeFileSync(join(root, 'config.yaml'), stringify({ agents: { claude: fixtureAgentSetting('claude') } }));
+  const bundle = ({ run, sort, close }: { run: string; sort: string; close: string }) => prepareAutomationVersion(root, [
+    { path: 'main.ts', source: `import { closing, REPOSITORY, sorting } from './words.ts';
+export const config = { on: { event: 'signal' }, limits: { perDay: 1 }, uses: { ai: { judge: { agent: 'claude', model: 'haiku', effort: 'low' } } } };
+/**
+ * ${run}
+ *
+ * Reads ${run.length} letters.
+ */
+export async function run(event, ctx) {
+  const note = String(event);
+  await ctx.agent.run({ ai: 'judge', purpose: 'Sort the alerts', instruction: sorting(note) });
+  await ctx.agent.run({ ai: 'judge', purpose: 'Close the alerts', instruction: closing.prompt });
+  return { summary: 'ok' };
+}
+` },
+    { path: 'words.ts', source: `export const REPOSITORY = 'sample/shop';
+export const sorting = (note: string) => \`${sort} in \${REPOSITORY}.\\nNote: \${note}\`;
+export const closing = { prompt: \`${close}\` };
+` },
+  ]);
+  const store = new ControlStore(root);
+  t.after(() => store.close());
+  const first = { run: 'Sort new alerts.', sort: 'Sort alerts', close: 'Close them' };
+  const { automation } = store.write(db => createBundleAutomation(db, project, 'Alerts', bundle(first), human,
+    '2026-12-19T01:00:00.000Z', 'Synthetic setup'));
+  const latest = () => {
+    const { seq } = store.read(db => listChangeHistory(db, { project, kind: 'automation', limit: 1 })).entries[0]!;
+    return store.read(db => readChangeHistory(db, root, seq, () => true)).changes;
+  };
+  const told = (sort: string, close = first.close) =>
+    `[Sort the alerts]\n${sort} in sample/shop.\nNote: \${note}\n\n[Close the alerts]\n${close}`;
+  const change = (label: string) => latest().find(row => row.label === label);
+  assert.deepEqual(change('instructions'), { label: 'instructions', before: null, after: told('Sort alerts') });
+  assert.deepEqual(change('run'), { label: 'run', before: null, after: 'Sort new alerts.\n\nReads 16 letters.' });
+
+  store.write(db => saveBundleAutomation(db, root, readBundleAutomation(db, automation.id), bundle({ ...first, sort: 'Rank alerts' }), human,
+    new Date('2026-12-19T02:00:00.000Z'), 'Synthetic save'));
+  // Only the words changed, so no other setting is listed as changed.
+  assert.deepEqual(latest().map(row => row.label), ['instructions', 'code', 'savedVersion']);
+  assert.deepEqual(change('instructions'), { label: 'instructions', before: told('Sort alerts'), after: told('Rank alerts') });
+});
+
 test('deleted automation restores stopped and the shared timeline filters and searches', async t => {
   const { root, project } = workspace(t);
   const v1 = prepareAutomationVersion(root, [{ path: 'main.ts',
