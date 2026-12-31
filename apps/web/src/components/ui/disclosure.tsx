@@ -1,7 +1,8 @@
 import { Icon } from "./icon";
 import { readInk } from "./new-mark";
+import { OpeningWait, useWaited } from "./skeleton";
 import { TextMark } from "./text-mark";
-import { useEffect, useId, useImperativeHandle, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode, type Ref } from "react";
+import { useCallback, useContext, useEffect, useId, useImperativeHandle, useLayoutEffect, useReducer, useRef, useState, type ComponentProps, type ReactNode, type Ref } from "react";
 import {
   cancelFold,
   currentFoldHeight,
@@ -292,6 +293,45 @@ export function DisclosureBody({ open, least, swap, swapStep, unclipped, release
   </div>;
 }
 
+/**
+ * Opened, a line unfolds once what it holds is read (or could not be), moving once to its whole height rather than to a
+ * placeholder and on again when the words arrive. Its chevron turns at once; a read that goes past the unseen wait shows
+ * as the turning ring in the chevron's place (`waited`, for a mark drawn otherwise), so the press is seen to be taken.
+ */
+export function useReadLine(open: boolean, waiting: boolean) {
+  const busy = open && waiting, waited = useWaited(busy);
+  return { shown: open && !waiting, busy, waited, mark: <DisclosureChevron open={open} busy={waited} /> };
+}
+
+/**
+ * A `useReadLine` whose body (`OpeningBody`) reads for itself: it waits as long as anything drawn in the body says it is
+ * waited for (`useHoldsOpening`; every placeholder does), one read after another. Nothing waited for, it unfolds with the
+ * press. Unfolded, it stays so until it is closed: what is asked again there is its own to show, and what is open from
+ * the start is drawn as it comes.
+ */
+export function useOpening(open: boolean) {
+  const outer = useContext(OpeningWait);
+  const [whole, setWhole] = useState(open), waits = useRef(0);
+  const [, look] = useReducer((count: number) => count + 1, 0);
+  if (!open && whole) setWhole(false);
+  const wait = useCallback(() => {
+    waits.current++;
+    const outerOver = outer?.();
+    // Looked at once the drawing that ended this wait is on the page, since that may have begun the next one.
+    return () => { waits.current--; outerOver?.(); look(); };
+  }, [outer]);
+  useLayoutEffect(() => { if (open && !waits.current) setWhole(true); });
+  return { ...useReadLine(open, !whole), open, wait };
+}
+
+/** The body of a `useOpening`: drawn from the press on, closed and out of reach until it unfolds; released once folded away. */
+export function OpeningBody({ opening, children, ...body }: { opening: ReturnType<typeof useOpening> }
+  & Omit<ComponentProps<typeof DisclosureBody>, "open" | "eager" | "release">) {
+  return <DisclosureBody {...body} open={opening.shown} eager={opening.open} release>
+    <OpeningWait value={opening.wait}>{children}</OpeningWait>
+  </DisclosureBody>;
+}
+
 export type SwapBodyHandle = { hold: () => void };
 /**
  * One thing taking another's place, moved as a disclosure's height: `hold()` before the change keeps the height it stands
@@ -387,8 +427,8 @@ export function DisclosureChevron({ open, busy = false }: { open: boolean; busy?
 }
 
 /** The mark at the end of a disclosure that is words in a sentence (a `ref` button, an `inline-link`): centred on them. */
-export function InlineDisclosureMark({ open }: { open: boolean }) {
-  return <TextMark className="ms-1"><DisclosureChevron open={open} /></TextMark>;
+export function InlineDisclosureMark({ open, busy }: { open: boolean; busy?: boolean }) {
+  return <TextMark className="ms-1"><DisclosureChevron open={open} busy={busy} /></TextMark>;
 }
 
 /**
@@ -398,21 +438,21 @@ export function InlineDisclosureMark({ open }: { open: boolean }) {
  * in a sentence or a band ends with its mark inside itself (`InlineDisclosureMark` in words). Opening changes no ground.
  * What stands against the mark at the far end takes the room before it (`flex-1` on what precedes), not an auto margin of
  * its own, which would share the free room with the mark's and leave it in the middle. `markBox`: the width of the icon
- * buttons the row stands under, in whose column its mark is centred.
+ * buttons the row stands under, in whose column its mark is centred. `busy`: as `DisclosureChevron`'s.
  */
-export function DisclosureRow({ open, count, markBox, className, children, ...button }: { open: boolean; count?: ReactNode; markBox?: string }
+export function DisclosureRow({ open, busy, count, markBox, className, children, ...button }: { open: boolean; busy?: boolean; count?: ReactNode; markBox?: string }
   & Omit<ComponentProps<"button">, "type" | "aria-expanded">) {
   return <button type="button" aria-expanded={open} {...button}
     className={cn("focus-inset flex cursor-pointer items-center gap-2 rounded-control text-start", className)}>
     {children}
     {count !== undefined && <span className="flex-none font-normal text-muted tabular-nums">{count}</span>}
-    <span className={cn("ms-auto flex flex-none", markBox && `justify-center *:me-0 ${markBox}`)}><DisclosureChevron open={open} /></span>
+    <span className={cn("ms-auto flex flex-none", markBox && `justify-center *:me-0 ${markBox}`)}><DisclosureChevron open={open} busy={busy} /></span>
   </button>;
 }
 
 /**
- * A `DisclosureRow` over what it opens. What is held is mounted while open and released once folded away; with `eager`
- * it stays mounted throughout. It keeps its own state unless `open` is given.
+ * A `DisclosureRow` over what it opens. What is held is mounted while open and released once folded away, and unfolds
+ * once it is read (`useOpening`); with `eager` it stays mounted throughout. It keeps its own state unless `open` is given.
  */
 export function Disclosure({ summary, count, open, onOpenChange, eager, swap, rowClassName, bodyClassName, children, ...box }: {
   summary: ReactNode;
@@ -426,14 +466,12 @@ export function Disclosure({ summary, count, open, onOpenChange, eager, swap, ro
   bodyClassName?: string;
 } & Omit<ComponentProps<"div">, "onToggle">) {
   const [own, setOwn] = useState(false);
-  const shown = open ?? own;
-  const id = useId();
+  const pressed = open ?? own, opening = useOpening(pressed);
+  const id = useId(), body = { id, swap, children: <div className={bodyClassName}>{children}</div> };
   return <div {...box}>
-    <DisclosureRow open={shown} count={count} aria-controls={id} className={cn("hang min-h-6 narrow:min-h-8", rowClassName)}
-      onClick={() => { setOwn(!shown); onOpenChange?.(!shown); }}>{summary}</DisclosureRow>
-    <DisclosureBody id={id} open={shown} eager={eager} release={!eager} swap={swap}>
-      <div className={bodyClassName}>{children}</div>
-    </DisclosureBody>
+    <DisclosureRow open={pressed} busy={opening.waited} aria-busy={opening.busy || undefined} count={count} aria-controls={id} className={cn("hang min-h-6 narrow:min-h-8", rowClassName)}
+      onClick={() => { setOwn(!pressed); onOpenChange?.(!pressed); }}>{summary}</DisclosureRow>
+    {eager ? <DisclosureBody {...body} open={pressed} eager /> : <OpeningBody {...body} opening={opening} />}
   </div>;
 }
 

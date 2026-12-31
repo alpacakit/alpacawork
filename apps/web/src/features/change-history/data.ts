@@ -244,6 +244,9 @@ export function useTaskChangeVersion(task: string) {
   return useHeldHistoryMarks(root, task).history;
 }
 
+/** How long what an opened row read is held after it closes: opened again, it stands on that at once while it is read anew. */
+const HELD_AFTER_CLOSE_MS = 60_000;
+
 /**
  * Reads the diff, affected projects, live version, and Git reference of each entry an expanded timeline row shows, in
  * the order asked and as one read: they arrive, fail and are read again together. What is shown stands while the row
@@ -256,7 +259,7 @@ export function useChangeHistoryDetails(seqs: readonly number[]) {
     enabled: Boolean(root),
     // Whoever looked an entry up to place it hands it to the detail, which asks for the same.
     staleTime: 1000,
-    gcTime: 0,
+    gcTime: HELD_AFTER_CLOSE_MS,
     placeholderData: keepPreviousData,
     queryFn: ({ signal }) => Promise.all(seqs.map((seq) => api.request(`change-history/${seq}`, historyDetailSchema, signal))),
   });
@@ -269,7 +272,7 @@ export function useChangeFiles(seq: number, group: number | undefined) {
     queryKey: [...changeFilesKey, root, seq, group ?? null] as const,
     enabled: Boolean(root),
     staleTime: 0,
-    gcTime: 0,
+    gcTime: HELD_AFTER_CLOSE_MS,
     queryFn: ({ signal }) =>
       api.request(`change-history/${seq}/files${group === undefined ? "" : `?group=${group}`}`, historyFilesSchema, signal),
   });

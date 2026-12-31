@@ -8,8 +8,7 @@ import { cn } from "@/lib/utils";
 import { DisclosureBody, DisclosureRow, isDisclosureMoving, onArrival } from "@/components/ui/disclosure";
 import { closingFoldSummary } from "@/components/ui/fold-motion";
 import { PassingLight } from "@/components/ui/passing-light";
-import { RegionSkeleton } from "@/components/ui/skeleton";
-import { useWaited } from "@/components/ui/loadable";
+import { RegionSkeleton, useWaited } from "@/components/ui/skeleton";
 import { cancelFramedBox, duration, easing, glideFramedBox, isFramedBoxMoving, reducedMotion } from "@/lib/motion";
 import { keepPressedRow } from "@/features/reader/reading-position";
 

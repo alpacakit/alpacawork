@@ -1,7 +1,7 @@
 import type { AnalysisCostTag, AnalysisQualityTag } from "@alpacawork/contract/analysis-compare";
-import { useId, useRef, type CSSProperties, type ReactNode } from "react";
+import { useId, useRef, type ComponentProps, type CSSProperties, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
+import { DisclosureChevron, OpeningBody, PRESS, useOpening } from "@/components/ui/disclosure";
 import { Tag } from "@/components/ui/tag";
 import { TextMark } from "@/components/ui/text-mark";
 import { useWidthBucket } from "@/lib/element-width";
@@ -9,7 +9,6 @@ import { cn } from "@/lib/utils";
 import { decimalText, format, share } from "./format";
 import { KeptIn, useKept } from "./kept";
 import { ModelName, OpenMark, LINED_ROW, TIP_NEAREST, tipOpens } from "./parts";
-import { PRESS } from "@/components/ui/disclosure";
 import { TaskLink } from "./DetailRows";
 import type { CompareView, CompareWork } from "./contract";
 import { BlockTitle } from "./OverviewParts";
@@ -104,7 +103,7 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
   const [open, setOpen] = useOpenRows(label);
   const turn = (key: string) => setOpen(open.includes(key) ? open.filter(each => each !== key) : [...open, key]);
   const marked = !!(detail || go);
-  const id = useId(), grid = cn(COLUMNS, inline && INLINE, marked && MARKED, marked && inline && MARKED_INLINE), nameRoom = inline ? "min-w-0" : NAME;
+  const grid = cn(COLUMNS, inline && INLINE, marked && MARKED, marked && inline && MARKED_INLINE), nameRoom = inline ? "min-w-0" : NAME;
   const headOf = (column: Column<T>) => <span key={column.key} role="columnheader" aria-sort={sort.key !== column.key ? undefined : sort.down ? "descending" : "ascending"} className="min-h-7 content-center text-end pointer-coarse:min-h-9">
     {column.group && <span className="sr-only">{column.group} </span>}
     <ColumnName label={column.label} order={sort.key !== column.key ? undefined : sort.down ? "down" : "up"} onPress={column.sort && (() => press(column.key))} />
@@ -131,23 +130,32 @@ export function CompareTable<T>({ label, heading, columns, rows, rowKey, name, n
         </span>)}
     </div>
     {ordered.map(row => {
-      const key = rowKey(row), opened = open.includes(key), act = detail ? () => turn(key) : go && (() => go(row));
-      const cells = <>
+      const key = rowKey(row), act = detail ? () => turn(key) : go && (() => go(row));
+      const cells = (mark: ReactNode) => <>
         <span role="cell" className={cn(nameRoom, marked && !inline && cn(NAME_LINE, "@max-pane-md/analysis:pe-6"))}>
           <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1 font-medium [overflow-wrap:anywhere]">{name(row)}</span>
           {note && <span className="block text-xs text-soft">{note(row)}</span>}
         </span>
         {columns.map(column => <span key={column.key} role="cell" className="text-end tabular-nums">{column.cell(row)}</span>)}
-        {marked && <span aria-hidden className={cn("text-end", !inline && NAME_LINE)}>{detail ? <TextMark><DisclosureChevron open={opened} /></TextMark> : <OpenMark />}</span>}
+        {marked && <span aria-hidden className={cn("text-end", !inline && NAME_LINE)}>{mark}</span>}
       </>;
       const look = cn(grid, "items-baseline gap-y-1 py-2 text-start", faint?.(row) && "text-soft");
+      const pressed = { type: "button", role: "row", "data-compare-row": key, onClick: act, className: cn(look, "narrow:min-h-11", LINED_ROW) } as const;
       return <div key={key} role="rowgroup" className="border-b border-line">
-        {act ? <button type="button" role="row" data-compare-row={key} aria-expanded={detail ? opened : undefined} aria-controls={detail ? `${id}-${key}` : undefined}
-          onClick={act} className={cn(look, "narrow:min-h-11", LINED_ROW)}>{cells}</button> : <div role="row" className={look}>{cells}</div>}
-        {detail && <DisclosureBody id={`${id}-${key}`} open={opened} release swap=""><div className="relative z-2 border-s-2 border-line bg-surface ps-3 pb-3"><KeptIn name={key}>{detail(row)}</KeptIn></div></DisclosureBody>}
+        {detail ? <OpeningRow open={open.includes(key)} name={key} press={pressed} cells={cells} detail={() => detail(row)} />
+          : go ? <button {...pressed}>{cells(<OpenMark />)}</button> : <div role="row" className={look}>{cells(null)}</div>}
       </div>;
     })}
   </div>;
+}
+
+/** A row of a table and what a press on it opens. */
+function OpeningRow({ open, name, press, cells, detail }: { open: boolean; name: string; press: ComponentProps<"button">; cells: (mark: ReactNode) => ReactNode; detail: () => ReactNode }) {
+  const id = useId(), opening = useOpening(open);
+  return <>
+    <button {...press} aria-expanded={open} aria-busy={opening.busy || undefined} aria-controls={id}>{cells(<TextMark><DisclosureChevron open={open} busy={opening.waited} /></TextMark>)}</button>
+    <OpeningBody id={id} opening={opening} swap=""><div className="relative z-2 border-s-2 border-line bg-surface ps-3 pb-3"><KeptIn name={name}>{detail()}</KeptIn></div></OpeningBody>
+  </>;
 }
 
 /** Words about the numbers beside them: quiet, breaking between phrases. */

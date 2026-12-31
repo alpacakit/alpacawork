@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { DisclosureBody } from "@/components/ui/disclosure";
+import { OpeningBody, useOpening } from "@/components/ui/disclosure";
 import { ProjectTile } from "@/components/ui/project-tile";
 import { SectionHead } from "./SectionHead";
 import { useClosedCounts, useReadState, useWorkspaceInfo, useWriteDisabled } from "@/data/queries";
@@ -28,7 +28,7 @@ export function ShelvedRow() {
   // Of the project in view (its nested projects' included) or of every project, as the index counts them.
   const project = useViewStore((state) => state.project);
   const counts = useClosedCounts();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false), opening = useOpening(open);
   const options = resources.shelved(root, project);
   const page = useInfiniteQuery({ ...options, enabled: open });
   // A list kept as of an earlier time (its Query obsolete while shown) lists its own rows under its time; none can be
@@ -47,7 +47,7 @@ export function ShelvedRow() {
   return (
     <section data-shelved>
       <SectionHead id="shelved" variant="quiet" name={t("shelved.name")} count={counts.shelved} open={open} onToggle={() => setOpen(!open)} />
-      <DisclosureBody open={open} release swap="">
+      <OpeningBody opening={opening} swap="">
       <ul className="m-0 list-none px-pane py-0 text-sm text-muted">
         {rows.map((task) => (
           <li key={task.id} className="flex items-center gap-2 py-1" data-dated={dated || undefined}>
@@ -62,7 +62,7 @@ export function ShelvedRow() {
           <PageReadFailure page={page} read={read} className="py-1" />
         </li>
       </ul>
-      </DisclosureBody>
+      </OpeningBody>
     </section>
   );
 }

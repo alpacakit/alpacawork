@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { heaviestText, memoryFreePercent, type HostEpisode, type HostKind, type HostStatus } from "@alpacawork/contract";
 import { formatAutomationRunTitle, isAutomationRun, isCoordinatorRun, type RunRole } from "@alpacawork/contract/run";
 import { Icon } from "@/components/ui/icon";
-import { DisclosureBody } from "@/components/ui/disclosure";
+import { DisclosureBody, OpeningBody, useOpening } from "@/components/ui/disclosure";
 import { SettingList } from "@/components/settings/SettingList";
 import { SETTING_HEADING, SettingSection } from "@/components/settings/SettingSection";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
@@ -19,7 +19,7 @@ import { episodeReasons, episodeWork, formatGigabytes, formatPercent, formatVram
 import { calendarDayOffset, formatCalendarDate, formatClock } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
-import { RegionSkeleton } from "@/components/ui/skeleton";
+import { RegionSkeleton, useHoldsOpening } from "@/components/ui/skeleton";
 import { SettingFailure } from "@/components/settings/SettingReadFailure";
 import { Message } from "@/components/ui/message";
 import { NewsList } from "@/components/ui/news-list";
@@ -358,7 +358,7 @@ function Episodes({ episodes, now, limits, models, open, setOpen }: { episodes: 
 
 function Episode({ episode, now, limits, models, open, onToggle }: { episode: HostEpisode; now: number; limits: Limits; models: readonly string[]; open: boolean; onToggle: () => void }) {
   const { t, i18n } = useTranslation("panels");
-  const when = useWhen(), id = useId();
+  const when = useWhen(), id = useId(), opening = useOpening(open);
   const span = episode.end === null ? t("host.ongoing", { from: when(episode.start, now) })
     : t("host.span", { from: when(episode.start, now), to: formatClock(iso(episode.end)), minutes: spanMinutes(episode.start, episode.end) });
   const reasons = episodeReasons(episode, i18n.language).map((reason) => reason.kind === "cpu" ? t("host.reasonCpu", { value: reason.value })
@@ -367,14 +367,14 @@ function Episode({ episode, now, limits, models, open, onToggle }: { episode: Ho
     ...episodeWork(episode, episode.end ?? now).slice(0, 3).map((run) => [run.taskId ?? runName(run, t), run.heaviest].filter(Boolean).join(" "))].join(" · ");
   return (
     <div data-host-episode={episode.id} data-motion-key={episode.id} data-motion-row="" className={cn(open && "pb-3")}>
-      <SettingOpenRow toggle={{ open, onToggle, controls: id, label: span }}
+      <SettingOpenRow toggle={{ open, onToggle, controls: id, label: span, opening }}
         note={<div className="mt-type-close truncate text-sm text-muted">
           <span className={episode.end === null ? "text-warn" : "text-ink"}>{reasons}</span> · {who}</div>}>
         <span className="truncate whitespace-nowrap tabular-nums">{span}</span>
       </SettingOpenRow>
-      <DisclosureBody id={id} open={open} release swap="">
+      <OpeningBody id={id} opening={opening} swap="">
         <EpisodeDetail episode={episode} now={now} limits={limits} models={models} />
-      </DisclosureBody>
+      </OpeningBody>
     </div>
   );
 }
@@ -384,10 +384,11 @@ const EPISODE_ROWS = 10;
 function EpisodeDetail({ episode, now, limits, models }: { episode: HostEpisode; now: number; limits: Limits; models: readonly string[] }) {
   const { t } = useTranslation("panels");
   const root = useWorkspaceInfo((info) => info.root);
-  // Id 0 is an open episode the server could not record; it has no minute values.
-  const minutes = useQuery({ ...resources.hostEpisode(root, episode.id, episode.end), enabled: !!root && episode.id > 0 });
   // The line follows the first measure that was tight: CPU at its minute peaks, memory at its minute peaks too.
   const kind = episode.kinds[0]!;
+  // A disk has no line to read for. Id 0 is an open episode the server could not record; it has no minute values.
+  const minutes = useQuery({ ...resources.hostEpisode(root, episode.id, episode.end), enabled: !!root && episode.id > 0 && kind !== "disk" });
+  useHoldsOpening(minutes.isLoading);
   const points: SparkPoint[] = (minutes.data?.minutes ?? []).map((row) => ({ at: row.at,
     value: kind === "cpu" ? row.cpuMax : usedPercent(row.memoryFreeMin) }));
   const end = episode.end ?? now;

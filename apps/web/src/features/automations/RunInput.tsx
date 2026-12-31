@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { DisclosureBody, InlineDisclosureMark } from "@/components/ui/disclosure";
+import { InlineDisclosureMark, OpeningBody, useOpening } from "@/components/ui/disclosure";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
 import { useRunInput } from "./home-data";
 
@@ -26,11 +26,11 @@ export function RunInput({ task, request }: { task: string; request?: string | n
  */
 export function HandedInput({ task, request }: { task: string; request?: string | null }) {
   const { t } = useTranslation("automations");
-  const [reading, setReading] = useState(false);
+  const [reading, setReading] = useState(false), opening = useOpening(reading);
   return <div data-handed-input className="mt-2 flex flex-wrap items-baseline gap-x-2 text-sm text-muted">
     <span>{t("runs.input.handed")}</span>
-    <Button variant="ref" className="items-baseline" aria-expanded={reading} onClick={() => setReading(!reading)}>
-      {t(reading ? "runs.input.hide" : "runs.input.show")}<InlineDisclosureMark open={reading} /></Button>
-    <DisclosureBody open={reading} release swap="" className="basis-full"><RunInput task={task} request={request} /></DisclosureBody>
+    <Button variant="ref" className="items-baseline" aria-expanded={reading} aria-busy={opening.busy || undefined} onClick={() => setReading(!reading)}>
+      {t(reading ? "runs.input.hide" : "runs.input.show")}<InlineDisclosureMark open={reading} busy={opening.waited} /></Button>
+    <OpeningBody opening={opening} swap="" className="basis-full"><RunInput task={task} request={request} /></OpeningBody>
   </div>;
 }

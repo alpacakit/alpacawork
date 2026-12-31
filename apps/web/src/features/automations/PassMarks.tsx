@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from "
 import { useTranslation } from "react-i18next";
 import type { AutomationPassMark } from "@alpacawork/contract/automation";
 import { Button } from "@/components/ui/button";
-import { DisclosureBody, InlineDisclosureMark } from "@/components/ui/disclosure";
+import { InlineDisclosureMark, OpeningBody, useOpening } from "@/components/ui/disclosure";
 import { useSendDisabled } from "@/data/send-wait";
 import { makeRoomForTarget } from "@/features/coordinator/follow-task";
 import { WorkSeconds } from "@/features/coordinator/parts";
@@ -56,14 +56,14 @@ function Passing({ pass }: { pass: AutomationPassMark }) {
 /** Who changed the words, opening onto what changed; and each automation left out, opening its run, which says why. */
 function Passed({ pass }: { pass: AutomationPassMark }) {
   const { t } = useTranslation("automations");
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false), opening = useOpening(open);
   const changers = pass.changed ? pass.steps.filter(({ outcome }) => outcome === "changed") : [];
   const left = pass.steps.filter(({ outcome, reasonKind }) => (outcome === "failed" || outcome === "skipped") && reasonKind !== "passed_as_written");
   return <>
     {changers.length > 0 && <div data-pass="changed">
-      <Button variant="ref" size="note" data-pass-compare aria-expanded={open} className="touch-target-y text-start whitespace-normal [--touch-room-y:--spacing(3)]"
-        onClick={() => setOpen(!open)}>{t("pass.changed", { name: changers.map(named).join(t("listJoin")) })}<InlineDisclosureMark open={open} /></Button>
-      <DisclosureBody open={open}><div className="pt-1.5"><LazyPassCompare pass={pass.id} /></div></DisclosureBody>
+      <Button variant="ref" size="note" data-pass-compare aria-expanded={open} aria-busy={opening.busy || undefined} className="touch-target-y text-start whitespace-normal [--touch-room-y:--spacing(3)]"
+        onClick={() => setOpen(!open)}>{t("pass.changed", { name: changers.map(named).join(t("listJoin")) })}<InlineDisclosureMark open={open} busy={opening.waited} /></Button>
+      <OpeningBody opening={opening} swap=""><div className="pt-1.5"><LazyPassCompare pass={pass.id} /></div></OpeningBody>
     </div>}
     {left.map(step => <div key={step.automation.id} data-pass="skipped"><Button variant="ref" size="note" className="touch-target-y text-start whitespace-normal [--touch-room-y:--spacing(3)]"
       onClick={() => { makeRoomForTarget(); openAutomationBeside(step.automation.id, step.run === null ? {} : { view: { pane: "log", run: step.run } }); }}>

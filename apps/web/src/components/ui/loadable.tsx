@@ -1,5 +1,5 @@
 import { i18n } from "@alpacawork/i18n";
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { useOfflineShown } from "@/data/reach";
 import { Message, type MessageSize } from "./message";
@@ -7,25 +7,9 @@ import { describeProblem, issueText, problemText } from "@/features/forms/proble
 import { ApiError } from "@/data/client";
 import { lazyModuleFailure, reloadPage } from "@/lib/lazy-module";
 import { LazyFailureView } from "@/lib/lazy-surface";
-import { PLACEHOLDER_WAIT_MS, RegionSkeleton, useHoldsOpening, WaitFrom, type SkeletonShape } from "./skeleton";
+import { RegionSkeleton, useHoldsOpening, useWaited, WaitFrom, type SkeletonShape } from "./skeleton";
 import { useSurfaceReveal } from "./preserved-surface";
 import { cn } from "@/lib/utils";
-
-/**
- * One wait policy for an initial resource or a missing part: fast reads never flash a placeholder. `pending` may name
- * what is waited for: the wait then counts afresh when another thing is waited for, unless it has already run out.
- * `began`: when the wait this one is the rest of began, asked as this one starts (nothing: it starts now).
- */
-export function useWaited(pending: boolean | string, wait = PLACEHOLDER_WAIT_MS, began?: () => number | undefined) {
-  const [waited, setWaited] = useState(false);
-  useEffect(() => {
-    if (!pending) { setWaited(false); return; }
-    const from = began?.();
-    const timer = setTimeout(() => setWaited(true), from === undefined ? wait : Math.max(0, from + wait - performance.now()));
-    return () => clearTimeout(timer);
-  }, [pending, wait, began]);
-  return !!pending && waited;
-}
 
 /** How long the last answer stands as it was while another is read, before it is dimmed. */
 const DIM_WAIT_MS = 200;

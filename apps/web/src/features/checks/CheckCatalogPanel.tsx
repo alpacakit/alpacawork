@@ -5,12 +5,12 @@ import { foldSnippet, type checkListResultSchema } from "@alpacawork/contract";
 import { originalTextIndex, textExcerpt } from "@alpacawork/core/text-excerpt";
 import { AiAddedMark, AiAddedNote } from "@/components/ui/ai-added-mark";
 import { Button } from "@/components/ui/button";
-import { DisclosureBody, DisclosureChevron } from "@/components/ui/disclosure";
+import { DisclosureBody, useReadLine } from "@/components/ui/disclosure";
 import { ProjectTile } from "@/components/ui/project-tile";
 import { Seg } from "@/components/ui/tabs";
 import { SearchInput } from "@/components/ui/search-input";
 import { Icon } from "@/components/ui/icon";
-import { ReadFailure, TAB_WAIT_MS, useDimmed, useKeptWhileWaiting, useReadAppearance, useReadFailure, useTabWaited, useWaited } from "@/components/ui/loadable";
+import { ReadFailure, TAB_WAIT_MS, useDimmed, useKeptWhileWaiting, useReadAppearance, useReadFailure, useTabWaited } from "@/components/ui/loadable";
 import { useOpeningState } from "@/components/ui/opened-place";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { TaskId } from "@/components/ui/task-id";
@@ -160,16 +160,6 @@ const CheckFolder = memo(function CheckFolder({ project, path, text, scope, stat
   return <FolderContents read={read} failure={useReadFailure(read, readKey(project, scope, text))}
     {...{ project, scope, state, top }} shown />;
 });
-
-/**
- * Opened, a line unfolds once what it holds is read (or could not be), moving once to its whole height rather than to a
- * placeholder and on again when the words arrive. Its chevron turns at once; a read that goes past the unseen wait shows
- * as the turning ring in the chevron's place, so the press is seen to be taken.
- */
-function useReadLine(open: boolean, waiting: boolean) {
-  const busy = open && waiting;
-  return { shown: open && !waiting, busy, mark: <DisclosureChevron open={open} busy={useWaited(busy)} /> };
-}
 
 /** A read's failure, kept while it is asked again (useReadFailure), so an opened line stays open over it. */
 type Failure = ReturnType<typeof useReadFailure>;

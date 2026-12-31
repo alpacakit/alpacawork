@@ -1103,8 +1103,12 @@ export function useReaderReportPosition(content: RefObject<HTMLElement | null>, 
   }, [content, place, placing, foldFlow]);
 }
 
-/** What was opened under a press comes into view once it has opened: the pressed thing goes up by as much as what it opened lies below the column's end, and no further than half of what is seen of the column, whose foot the input stands over on a phone. */
-export const revealOpened = (row: HTMLElement) => onArrival(row.nextElementSibling, () => {
+/**
+ * What a press opens under `row` comes into view: the pressed thing goes up by as much as what it opened lies below the
+ * column's end, and no further than half of what is seen of the column, whose foot the input stands over on a phone.
+ * Called as it starts to unfold, what is whole by then (it is laid out at its full height) comes in one move with it.
+ */
+export function revealUnfolding(row: HTMLElement) {
   const area = row.closest<HTMLElement>("[data-reader-content]"), opened = row.nextElementSibling;
   if (!area || !opened) return;
   const { top, bottom } = area.getBoundingClientRect(), end = bottom - Math.max(24, Number.parseFloat(getComputedStyle(area).scrollPaddingBottom) || 0);
@@ -1113,4 +1117,7 @@ export const revealOpened = (row: HTMLElement) => onArrival(row.nextElementSibli
     noteExplicitScroll(area);
     area.scrollBy({ top: below, behavior: reducedMotion() ? "auto" : "smooth" });
   }
-});
+}
+
+/** The same, once it has opened: for what still fills in as it unfolds. */
+export const revealOpened = (row: HTMLElement) => onArrival(row.nextElementSibling, () => revealUnfolding(row));

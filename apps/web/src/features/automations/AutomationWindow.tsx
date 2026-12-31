@@ -9,7 +9,7 @@ import { HeadLine, HeadLined } from "@/components/ui/head-line";
 import { Icon } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
 import { NativeSelect } from "@/components/ui/native-select";
-import { DisclosureBody, DisclosureChevron, DisclosureRow, InlineDisclosureMark } from "@/components/ui/disclosure";
+import { DisclosureBody, DisclosureChevron, DisclosureRow, InlineDisclosureMark, OpeningBody, useOpening } from "@/components/ui/disclosure";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { TaskId } from "@/components/ui/task-id";
 import { HelpTip } from "@/components/ui/tip";
@@ -399,16 +399,16 @@ function BandActs({ reason, children }: { reason?: Omit<ComponentProps<typeof Ch
 /** The way into what changed in the program, after the words that say what changed; it opens on the ordinary ground. */
 function VersionDiffEntry({ id, before, after, children }: { id: string; before: string; after: string; children?: ReactNode }) {
   const { t } = useTranslation("automations");
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false), opening = useOpening(open);
   return <div className="mb-1">
     <p dir="auto" className="m-0 text-sm">
       {children}{children ? " " : null}
-      <Button variant="ref" data-automation-diff aria-expanded={open} className="touch-target inline-flex items-center gap-1 align-baseline text-sm [--touch-room-x:--spacing(2)] [--touch-room-y:--spacing(3)]"
-        onClick={() => setOpen(!open)}>{t("band.diff")}<DisclosureChevron open={open} /></Button>
+      <Button variant="ref" data-automation-diff aria-expanded={open} aria-busy={opening.busy || undefined} className="touch-target inline-flex items-center gap-1 align-baseline text-sm [--touch-room-x:--spacing(2)] [--touch-room-y:--spacing(3)]"
+        onClick={() => setOpen(!open)}>{t("band.diff")}{opening.mark}</Button>
     </p>
-    <DisclosureBody open={open} release>
+    <OpeningBody opening={opening}>
       <div className="mt-1"><VersionDiff id={id} before={before} after={after} /></div>
-    </DisclosureBody>
+    </OpeningBody>
   </div>;
 }
 
@@ -592,7 +592,7 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: {
   const { t } = useTranslation("automations");
   const version = automation.live ?? automation.latest;
   const { facts, docs } = version;
-  const [senders, setSenders] = useState(false), listed = useAutomationFacts().facts.find(each => each.automation.id === automation.id);
+  const [senders, setSenders] = useState(false), sending = useOpening(senders), listed = useAutomationFacts().facts.find(each => each.automation.id === automation.id);
   const notes = whenNotes(t, facts.when);
   const isSignal = facts.when.on[0]?.event === "signal";
   const busiest = automation.enabled && !automation.awaitingEnable ? automation.week.busiestDay : 0;
@@ -609,11 +609,11 @@ function AboutPane({ automation, destinationsAbove, onDeleted }: {
             onClick={() => openAutomationCalendar({ id: automation.id, day: localDay(Date.parse(next)), holds: (place, query) => !!listed && matchesAutomation(listed, place, query) })}>{t("about.seeCalendar")}</Button>
         </p>}
         {notes.length > 0 && <p className="m-0 text-xs text-muted">{notes.join(t("join"))}</p>}
-        {isSignal && <Button variant="ref" size="note" data-automation-senders aria-expanded={senders} className="touch-target items-baseline [--touch-room-y:--spacing(4)]"
-          onClick={() => setSenders(!senders)}>{t(automation.hook.exists ? "about.hookDetails" : "about.cliDetails")}<InlineDisclosureMark open={senders} /></Button>}
+        {isSignal && <Button variant="ref" size="note" data-automation-senders aria-expanded={senders} aria-busy={sending.busy || undefined} className="touch-target items-baseline [--touch-room-y:--spacing(4)]"
+          onClick={() => setSenders(!senders)}>{t(automation.hook.exists ? "about.hookDetails" : "about.cliDetails")}<InlineDisclosureMark open={senders} busy={sending.waited} /></Button>}
       </>,
       // Its commands need the whole width.
-      below: isSignal && <DisclosureBody open={senders} release><div className="pt-2"><Sender automation={automation} /></div></DisclosureBody> },
+      below: isSignal && <OpeningBody opening={sending}><div className="pt-2"><Sender automation={automation} /></div></OpeningBody> },
     ...(docs.condition || ai.condition.length > 0 ? [{ key: "condition", title: t("about.condition"),
       content: docs.condition && <ProgramText doc={docs.condition} />, ai: ai.condition }] : []),
     { key: "run", title: t("about.run"), content: <ProgramText doc={docs.run} />, ai: ai.run },
@@ -775,7 +775,7 @@ function CodePane({ automation }: { automation: Automation }) {
   const { latest, live } = automation;
   const [version, setVersion] = useState<string | null>(null);
   const [file, setFile] = useState("main.ts");
-  const [compare, setCompare] = useState(false);
+  const [compare, setCompare] = useState(false), comparing = useOpening(compare);
   const versions = useAutomationVersions(automation);
   const shown = versions.data?.find(each => each.digest === version)
     ?? versions.data?.find(each => each.digest === latest.digest);
@@ -810,8 +810,8 @@ function CodePane({ automation }: { automation: Automation }) {
           {`${formatCalendarDate(Date.parse(shown.savedAt), now, i18n.language)} ${formatClock(shown.savedAt)}`}
         </span>}
         {(baseline || switchable) && <div className="ml-auto flex flex-none gap-2">
-          {baseline && <Button variant="outline" data-automation-compare aria-expanded={compare} aria-label={t("code.compareLive")} title={t("code.compareLive")}
-            onClick={() => setCompare(!compare)}>{t("code.compare")}<DisclosureChevron open={compare} /></Button>}
+          {baseline && <Button variant="outline" data-automation-compare aria-expanded={compare} aria-busy={comparing.busy || undefined} aria-label={t("code.compareLive")} title={t("code.compareLive")}
+            onClick={() => setCompare(!compare)}>{t("code.compare")}{comparing.mark}</Button>}
           {switchable && <Button variant="outline" data-automation-switch
             disabled={writeDisabled || busy} onClick={() => { act.reset(); setSwitching(true); }}>{t("code.switchTo")}</Button>}
         </div>}
@@ -820,9 +820,9 @@ function CodePane({ automation }: { automation: Automation }) {
           confirmData={{ "data-automation-switch-yes": "" }} onCancel={() => setSwitching(false)}
           onConfirm={reason => act.mutate({ act: "switch", automation, version: digest, reason }, { onSuccess: () => setSwitching(false) })} />}
       </div>}
-    {baseline && <DisclosureBody open={compare} release>
+    {baseline && <OpeningBody opening={comparing}>
       <div className="mb-3"><VersionDiff id={automation.id} before={baseline} after={digest} /></div>
-    </DisclosureBody>}
+    </OpeningBody>}
     {files.error ? <ReadFailure what={t("code.failed")} error={files.error} retry={() => files.refetch()} />
       : !files.data ? <PendingRegion pending shape="rows" />
       : text !== undefined && <div data-automation-source>
