@@ -163,10 +163,16 @@ export function queuedInputReservations(store: RunStore, runIds?: readonly strin
       AND (i.state NOT IN ('not_sent','resolved') OR a.completed_digest IS NULL)`)
     .all(...runIds ? [JSON.stringify(runIds.map(runNumber))] : []).map(r => Number(r.instruction_run_no)));
 }
+/**
+ * Runs whose invocation may still act on an input: its record is at fault, or it has not completed and a receipt is
+ * missing. A completed one holds nothing: its own instruction ended with its Run, which its requester was told, and a
+ * queued Run it was fed keeps its own reservation (`queuedInputReservations`).
+ */
 export function blockedInvocations(store: RunStore, runIds: readonly string[]): Set<number> {
   if (!runIds.length) return new Set();
   return new Set(store.connection.prepare(`SELECT DISTINCT a.run_no FROM run_attempts a LEFT JOIN run_inputs i USING(attempt_id)
-    WHERE a.run_no IN (SELECT value FROM json_each(?)) AND ((a.diagnostic IS NOT NULL AND json_extract(a.diagnostic,'$.kind')<>'launch_aborted') OR i.state IN (${AWAITING_RECEIPT_SQL}) OR (a.completed_digest IS NOT NULL AND i.state='reserved'))`).all(JSON.stringify(runIds.map(runNumber))).map(r => Number(r.run_no)));
+    WHERE a.run_no IN (SELECT value FROM json_each(?)) AND ((a.diagnostic IS NOT NULL AND json_extract(a.diagnostic,'$.kind')<>'launch_aborted')
+      OR (a.completed_digest IS NULL AND i.state IN (${AWAITING_RECEIPT_SQL})))`).all(JSON.stringify(runIds.map(runNumber))).map(r => Number(r.run_no)));
 }
 /**
  * The placement has ended or a person's replacement Request takes over its uncertain inputs

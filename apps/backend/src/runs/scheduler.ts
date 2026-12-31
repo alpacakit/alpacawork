@@ -29,7 +29,7 @@ import { dirname, join } from 'node:path';
 import { releaseForEntry } from '@alpacawork/core';
 import { settleCompaction } from './compactions.js';
 import { bindCoordinatorLaunch } from '../coordinator/continuation.js';
-import { bindUnheldAi } from './ai-fallback.js';
+import { bindUnheldAi, startWithoutPredecessor } from './ai-fallback.js';
 import { aiHolds, type AiHold } from './ai-holds.js';
 import { finishUnrecoverableAutomationRun, settleStoppedOrExpiredQueuedAutomation } from './automation-lifetime.js';
 import { acceptDueResume } from '../control/auto-resume.js';
@@ -231,11 +231,21 @@ export function decide(tx: RunTransaction, context: SettleContext): SettleSummar
     // different session. A queued reply waits for its predecessor to finish.
     if (laneAhead(runs, run, blocked, reservations)) continue;
     if (isTaskRun(run) && run.resumes) {
-      const predecessor = runs.find(other => other.id === run.resumes);
+      const predecessor = tx.get(run.resumes);
       if (!predecessor || predecessor.state === 'queued' || usesSlot(predecessor)) continue;
-      const session = predecessor.session;
-      if (!session) continue;
-      if (!run.session) {
+      const { session } = predecessor;
+      if (!session) {
+        // An ended Run never gets a session. What waits for one starts its own conversation, or ends so its requester is told.
+        if (!isEnded(predecessor)) continue;
+        if (!startWithoutPredecessor(store, tx, settings.config, predecessor)) {
+          tx.update({ ...run, state: 'failed', reason: 'launch', ended_at: new Date().toISOString() });
+          runs = tx.forSettle();
+          result.failed.push(run.id);
+          continue;
+        }
+        runs = tx.forSettle();
+        run = tx.get(run.id)!;
+      } else if (!run.session) {
         const bound = { ...run, session };
         tx.update(bound);
         runs = runs.map(other => other.id === run.id ? bound : other);

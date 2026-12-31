@@ -97,45 +97,48 @@ function taskBindingLaunch(config: AgentsSettings, path: string, row: AiRow, pre
     { snapshot: launchSnapshot(config, row.agent, 'start', path, row.values), resumes: false };
 }
 
-/** Rebind an undelivered continuation, preserving the next request's own admissible selections. */
+/**
+ * Rebind an undelivered continuation, preserving the next request's own admissible selections. `replacement` is what
+ * `previous` moved to; null when it ended without a conversation, so its continuation starts its own.
+ */
 function rebindPending(db: DatabaseSync, config: AgentsSettings, lane: readonly RunRecord[], previous: RunRecord,
-  replacement: SessionBinding): Rebinding[] | undefined {
-  const changed = new Map([[previous.id, replacement]]), bindings: Rebinding[] = [];
+  replacement: SessionBinding | null): Rebinding[] | undefined {
+  const changed = new Map<string, SessionBinding | null>([[previous.id, replacement]]), bindings: Rebinding[] = [];
   const pending = lane.filter(run => run.state === 'queued').sort(compareRequestOrder);
   for (const run of pending) {
     const predecessor = run.resumes ? changed.get(run.resumes) : undefined;
-    if (!predecessor) continue;
+    if (predecessor === undefined) continue;
     const row = db.prepare('SELECT q.ai_stack,q.ai_explicit,r.prompt FROM runs r JOIN requests q ON q.id=r.request_id WHERE r.id=?')
       .get(runNumber(run.id));
     if (!row || db.prepare("SELECT 1 FROM run_inputs WHERE instruction_run_no=? AND state<>'not_sent'").get(runNumber(run.id)))
       return undefined;
     const saved = typeof row.ai_stack === 'string' ? aiStackSchema.parse(JSON.parse(row.ai_stack)) : undefined;
-    const position = saved?.findIndex(item => item.agent === predecessor.agent && isDeepStrictEqual(item.values, predecessor.values)) ?? -1;
-    const matched = run.agent === predecessor.agent && isDeepStrictEqual(run.launch.values, predecessor.values);
-    const adoptsRow = !matched && row.ai_explicit !== 1 && position >= 0;
-    const { agent } = adoptsRow ? predecessor : run;
-    const values = adoptsRow ? predecessor.values : run.launch.values;
-    const sameAgent = isConversationAgent(predecessor, agent);
+    const position = predecessor && saved
+      ? saved.findIndex(item => item.agent === predecessor.agent && isDeepStrictEqual(item.values, predecessor.values)) : -1;
+    const matched = predecessor && run.agent === predecessor.agent && isDeepStrictEqual(run.launch.values, predecessor.values);
+    const adopted = !matched && row.ai_explicit !== 1 && position >= 0 ? predecessor : null;
+    const agent = adopted?.agent ?? run.agent, values = adopted?.values ?? run.launch.values;
+    const resumable = predecessor && isConversationAgent(predecessor, agent) ? predecessor : undefined;
     let updated: RunRecord;
     let resumes: boolean;
     let newConversation: RunRecord['newConversation'];
     let changedReason: LaunchChangeReason | undefined;
     try {
       const path = run.launch.path;
-      const prepared = taskBindingLaunch(config, path, { agent, values }, sameAgent ? predecessor : undefined);
+      const prepared = taskBindingLaunch(config, path, { agent, values }, resumable);
       const { snapshot } = prepared;
       if (snapshot.ok === false) return undefined;
       const launch = snapshot.launch;
       resumes = prepared.resumes;
-      const session = resumes ? predecessor.session : assignedSession(launch, agent);
+      const session = resumes ? resumable!.session : assignedSession(launch, agent);
       const resumeFrom = resumes ? run.resumes : null;
       if (resumes) newConversation = run.newConversation;
-      else newConversation = { because: changedReason = unresumableLaunchReason({ agent: predecessor.agent,
-        values: predecessor.values }, { agent, values: launch.values }) };
+      else newConversation = { because: changedReason = predecessor ? unresumableLaunchReason({ agent: predecessor.agent,
+        values: predecessor.values }, { agent, values: launch.values }) : 'unresumable' };
       const opened = newConversation ? { newConversation } : {};
       updated = { ...run, agent, launch, resumes: resumeFrom, session, ...opened };
       changed.set(run.id, { agent, values: launch.values, session, adapter: launch.adapter,
-        applied: appliedSessionValues(launch, resumes ? predecessor : undefined) });
+        applied: appliedSessionValues(launch, resumes ? resumable : undefined) });
     } catch (error) {
       if (error instanceof Problem) return undefined;
       throw error;
@@ -148,9 +151,19 @@ function rebindPending(db: DatabaseSync, config: AgentsSettings, lane: readonly 
       ? withEarlierConversation(db, run, runNumber(run.id), header(newConversationInstruction(changedReason)),
         newConversationText(row.prompt), header(longestNewConversationInstruction())) : undefined;
     if (!resumes && prompt === undefined) return undefined;
-    bindings.push({ run: updated, rows: adoptsRow ? saved?.slice(position) : undefined, prompt });
+    bindings.push({ run: updated, rows: adopted ? saved?.slice(position) : undefined, prompt });
   }
   return bindings;
+}
+
+/**
+ * What waits to go on from `previous`, which ended before it had a conversation, starts its own instead. False when
+ * that launch cannot be prepared.
+ */
+export function startWithoutPredecessor(store: RunStore, tx: RunTransaction, config: AgentsSettings, previous: RunRecord): boolean {
+  const bindings = rebindPending(store.connection, config, tx.conversationRuns(previous.placementId), previous, null);
+  for (const binding of bindings ?? []) tx.rebindQueued(binding.run, { aiStack: binding.rows, prompt: binding.prompt });
+  return bindings !== undefined;
 }
 
 /** Called only by the importer, in the transaction that commits the previous Run's terminal result. */
