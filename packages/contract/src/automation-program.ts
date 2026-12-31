@@ -872,7 +872,7 @@ const automationLimitsSchema = namedSchema('AutomationLimits', z.strictObject({
   cooldownMinutes: z.number().int().min(0).max(1440).optional()
     .describe('Minimum minutes between live runs (0 to 1440; defaults to 0; not with on.before).'),
   waitForPrevious: z.boolean().optional()
-    .describe('Whether to wait while a task requested by the previous live run is held or in todo, doing, or error (defaults to true; unheld waiting tasks do not block; not with on.before).'),
+    .describe('Whether to skip a run while a task requested by the last live run that requested any is not over: held, in todo, doing, or error, or with its owner still working (defaults to true; tasks awaiting review do not block; signals wait instead; not with on.before).'),
   valueWithinSeconds: z.number().int().min(1).max(300).optional()
     .describe(`With on.before, how many seconds run() may take to return the value, waiting for a free slot or an AI included (1 to 300; defaults to ${AUTOMATION_VALUE_SECONDS}). Past it, the value goes on without this automation.`),
   until: z.iso.date().optional()
@@ -1607,7 +1607,7 @@ export const automationAiUseSchema = z.enum(['agent.run', 'condition.agent.run',
 export const automationProgramLimitsSchema = z.strictObject({
   perDay: positive.describe('Maximum live runs per day in the automation timezone.'),
   cooldownMinutes: count.describe('Minimum minutes between live runs.'),
-  waitForPrevious: z.boolean().describe('Whether to wait while a task requested by the previous live run is still active.'),
+  waitForPrevious: z.boolean().describe('Whether a run is skipped (a signal waits) while a task requested by the last live run that requested any is not over.'),
   until: z.iso.date().nullable().describe('Inclusive last date for live runs, or null if none.'),
   timeoutMinutes: positive.describe('Maximum minutes allowed for run().'),
   valueWithinSeconds: positive.nullable().describe('How many seconds a value waits for this automation, or null when it runs after its events.'),

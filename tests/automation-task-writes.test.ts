@@ -462,10 +462,13 @@ test('limits.tasksPerRun counts distinct tasks across create/request and limits.
   const checkWait = () => env.flow.store(s =>
     bundleLimit(s.connection, readBundleAutomation(s.connection, auto.id), { ...limit1Config, timezone: 'UTC' }, new Date()),
   );
-  assert.equal(checkWait()?.kind, 'previous_task_active');
+  assert.deepEqual(checkWait(), { kind: 'previous_task_active', reason: created.taskId });
   env.flow.store(s => s.write(() => s.connection.prepare("UPDATE tasks SET base_state='error' WHERE external_id=?").run(created.taskId)));
   assert.equal(checkWait()?.kind, 'previous_task_failed');
+  // Reported done, the task is over only once its owner's Run has ended too.
   env.flow.store(s => s.write(() => s.connection.prepare("UPDATE tasks SET base_state='done' WHERE external_id=?").run(created.taskId)));
+  assert.deepEqual(checkWait(), { kind: 'previous_task_active', reason: created.taskId });
+  env.flow.store(s => s.write(() => s.connection.prepare("UPDATE runs SET record=json_set(record,'$.state','succeeded','$.ended_at',?) WHERE task_id=?").run(new Date().toISOString(), created.taskId)));
   assert.equal(checkWait(), null);
 
   // 4. Bare tasks.create (no request) in the previous live run does NOT block waitForPrevious.
@@ -475,6 +478,10 @@ test('limits.tasksPerRun counts distinct tasks across create/request and limits.
     settleBundleRun(s.connection, env.flow.root, readBundleAutomation(s.connection, auto.id), run3.run.number, new Date(), { state: 'done', summary: 'r3' });
   }));
   assert.equal(checkWait(), null);
+  // Nor does it hide the task an earlier run asked, once that one is under way again.
+  env.flow.store(s => s.write(() => s.connection.prepare("UPDATE tasks SET base_state='doing' WHERE external_id=?").run(created.taskId)));
+  assert.deepEqual(checkWait(), { kind: 'previous_task_active', reason: created.taskId });
+  env.flow.store(s => s.write(() => s.connection.prepare("UPDATE tasks SET base_state='done' WHERE external_id=?").run(created.taskId)));
 
   // 5. tasksPerRun: 0 (default) blocks even tasks.request on an existing task.
   const zeroConfig: AutomationConfig = {

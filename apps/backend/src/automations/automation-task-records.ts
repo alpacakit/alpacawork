@@ -3,6 +3,7 @@ import { PROBLEM_CODE } from '@alpacawork/core';
 import { touch } from '@alpacawork/db';
 import { effectiveTaskState, type TaskBaseState } from '@alpacawork/raw';
 import type { AutomationOrigin } from '@alpacawork/raw/automation';
+import { UNFINISHED_SQL } from '@alpacawork/runs';
 import { CommittedRefusal, withControlWrite, type ControlTx } from '../control/task-transition.js';
 import type { RunScope } from './bundle-run-scope.js';
 import { bundleVersion } from './bundle-store.js';
@@ -120,13 +121,22 @@ export function automationRunTouchedTaskIds(db: DatabaseSync, automationId: stri
 }
 
 /**
- * Single authoritative list of distinct tasks requested during one automation run
- * (both code SDK requests and `coordinator.run` CLI requests). Used for `limits.waitForPrevious`.
+ * A task that is not over from the last live run that asked any for work (code SDK requests and `coordinator.run` CLI
+ * requests alike), a failed one first; runs since that asked for nothing do not hide it. A task whose owner still works
+ * is not over, whatever its state: its last reply is yet to come. Single authority for `limits.waitForPrevious`.
  */
-export function automationRunRequestedTaskIds(db: DatabaseSync, automationId: string, runNumber: number): Set<string> {
-  const rows = db.prepare(`SELECT DISTINCT q.task_id FROM requests q
-    WHERE ${taskRequestForRun('q', '?', '?')}`).all(automationId, runNumber);
-  return new Set(rows.map(row => String(row.task_id)));
+export function previousTaskNotOver(db: DatabaseSync, automation: { uuid: string; id: string }): { task: string; failed: boolean } | null {
+  const last = db.prepare(`SELECT r.number FROM requests q JOIN automation_runs r
+      ON r.automation_id=? AND r.mode='live' AND r.number=json_extract(q.author,'$.runNumber')
+    WHERE q.task_id IS NOT NULL AND json_extract(q.author,'$.kind')='automation' AND json_extract(q.author,'$.automationId')=?
+    ORDER BY json_extract(q.author,'$.runNumber') DESC LIMIT 1`).get(automation.uuid, automation.id);
+  if (!last) return null;
+  const row = db.prepare(`SELECT t.external_id AS task,t.base_state='error' AS failed FROM tasks t
+    WHERE t.external_id IN (SELECT q.task_id FROM requests q WHERE ${taskRequestForRun('q', '?', '?')})
+      AND t.lifecycle='active' AND (t.hold=1 OR t.base_state IN ('todo','doing','error') OR EXISTS(SELECT 1 FROM runs o
+        WHERE o.task_id=t.external_id AND o.state IN (${UNFINISHED_SQL}) AND json_extract(o.record,'$.role')='owner'))
+    ORDER BY failed DESC,t.number LIMIT 1`).get(automation.id, last.number!);
+  return row ? { task: String(row.task), failed: Boolean(row.failed) } : null;
 }
 
 /** Distinct task IDs created or requested by one `coordinator.run` call across its Run attempt(s), in chronological order. */

@@ -246,7 +246,7 @@
     "label": {
       "aiCallsPerDay": "AI 呼び出し",
       "cooldown": "実行間隔",
-      "overlap": "前回のタスク",
+      "overlap": "前回のタスクが残っている時",
       "perDay": "実行回数",
       "tasksPerRun": "タスク作成",
       "timeout": "時間上限",
@@ -258,7 +258,9 @@
     "tasksPerRun_other": "1回{{count}}件まで",
     "tasksPerRunZero": "作成しない（0件）",
     "until": "{{date}} まで",
-    "waitsForPrevious": "完了まで待機",
+    "runsAnyway": "待たずに動かす",
+    "skipsForPrevious": "スキップする",
+    "waitsForPrevious": "終わるまで待つ",
     "valueWithin_other": "{{count, number}}秒まで"
   },
   "list": {
@@ -426,8 +428,8 @@
       "off": "実行前に無効になりました",
       "other": "実行できませんでした",
       "previous_run_active": "前回の実行がまだ進行中でした",
-      "previous_task_active": "前回のタスクが作業中でした",
-      "previous_task_failed": "前回のタスクが失敗状態でした",
+      "previous_task_active": "前回のタスク {{reason}} が終わっていませんでした",
+      "previous_task_failed": "前回のタスク {{reason}} が失敗したままでした",
       "program_contract_changed": "alpacawork のアップデートにより実行できなくなりました",
       "program_failed": "プログラムがエラーで終了しました",
       "program_no_result": "プログラムが結果を返さずに終了しました",

@@ -72,7 +72,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 | --- | --- | --- | --- | --- |
 | `perDay` | `number` | 必須 | — | 1 日の実行回数上限（整数 `1`〜`200`。`before` では `5000` まで）。`agent.run`・`coordinator.run` を使う場合は `aiCallsPerDay` もあわせて調整する |
 | `cooldownMinutes` | `number` | 任意 | `0` | 次の実行まで空ける間隔（整数 `0`〜`1440` 分） |
-| `waitForPrevious` | `boolean` | 任意 | `true` | 前の回が依頼したタスク（`tasks.createAndRequest`・`tasks.request`、`coordinator.run` で依頼したタスクを含む）が `todo`・`doing`・`error`・保留の間、次の回を見合わせるか |
+| `waitForPrevious` | `boolean` | 任意 | `true` | タスクを依頼した最後の回のタスク（`tasks.createAndRequest`・`tasks.request`、`coordinator.run` で依頼したタスクを含む）が残っている間、次の回をスキップするか。`false` なら待たずに動かす。残っているとは、`todo`・`doing`・`error`・保留のほか、完了の報告の後に責任者がまだ動いている間も含む。確認待ちは含まない |
 | `until` | `string` | 任意 | 期限なし | この日まで実行する（`YYYY-MM-DD`） |
 | `timeoutMinutes` | `number` | 任意 | `10` | `run` と、返した後も続く処理を合わせた時間の上限（整数 `1`〜`60` 分） |
 | `valueWithinSeconds` | `number` | 任意 | `30` | `before` だけ。値を返すまでの時間の上限（整数 `1`〜`300` 秒、枠や AI の空き待ちを含む）。AI の報告・質問・コメントは、長く書いても[合計 60 秒](triggers.md#うまく返らなかったとき)まで。過ぎるとこの自動化を飛ばして渡す |
@@ -83,7 +83,7 @@ export const run: RunHandler<typeof config> = async (event, aw) => {
 - `where.includeAutomated: true` を指定する場合、`tasksPerRun` は `0` のみ許可されます（無限ループ防止）。`comment` のトリガーに書いた場合は、`tasks.comment` も使えません。
 - 既存タスクへ `tasks.request` で依頼するだけの自動化や、`coordinator.run` でタスクを作らせる自動化でも `tasksPerRun` に `1` 以上が必要です。
 - 前の仕事と無関係に毎回処理する自動化や、コード自身で既存タスクの状態を確認して分岐する自動化では `waitForPrevious: false` を指定します。
-- 前の回の待機中や `cooldownMinutes` の間隔中に起きたイベントはスキップされます。外部呼び出し（`signal`）は待機中に受け付けた分をまとめ、実行可能になった時点で 1 回として実行します（待機中の `signal` は 7 日で期限切れになり、有効な版の切り替え時にもスキップされます）。`perDay` の上限に達したときや `until` を過ぎたときは `signal` もスキップされます。
+- 前の回のタスクが残っている間や `cooldownMinutes` の間隔中に起きたイベントはスキップされます。外部呼び出し（`signal`）は待機中に受け付けた分をまとめ、実行可能になった時点で 1 回として実行します（待機中の `signal` は 7 日で期限切れになり、有効な版の切り替え時にもスキップされます）。`perDay` の上限に達したときや `until` を過ぎたときは `signal` もスキップされます。
 
 AI 呼び出し（`agent.run`・`coordinator.run`）には、自動化ごとの `aiCallsPerDay` に加えて次の日次上限があります。
 

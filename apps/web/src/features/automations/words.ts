@@ -200,8 +200,7 @@ export type LimitItem = { key: string; label: string; value: string };
  * Every limit declared in `config.limits` (plus `config.timezone`), separated into named rows so per-day run limits
  * and AI call limits are immediately distinguishable; one that changes nothing (no wait, the screen's own zone) is left out.
  */
-export function limitItems(t: T, facts: Pick<Facts, "limits">): LimitItem[] {
-  const { limits } = facts;
+export function limitItems(t: T, { limits, when }: Pick<Facts, "limits"> & Partial<Pick<Facts, "when">>): LimitItem[] {
   const items: LimitItem[] = [
     { key: "perDay", label: t("limits.label.perDay"), value: t("limits.perDay", { count: limits.perDay }) },
     // The configured value is said as it is, whichever stage asks an AI (condition, run, or only `tasks.create`):
@@ -213,8 +212,10 @@ export function limitItems(t: T, facts: Pick<Facts, "limits">): LimitItem[] {
   items.push({ key: "timeoutMinutes", label: t("limits.label.timeout"), value: minutesText(t, limits.timeoutMinutes) });
   if (limits.valueWithinSeconds !== null)
     items.push({ key: "valueWithinSeconds", label: t("limits.label.valueWithin"), value: t("limits.valueWithin", { count: limits.valueWithinSeconds }) });
-  if (limits.waitForPrevious)
-    items.push({ key: "waitForPrevious", label: t("limits.label.overlap"), value: t("limits.waitsForPrevious") });
+  // A run that asks no task for work, or handles a value on its way, leaves none behind.
+  if (limits.tasksPerRun > 0 && limits.valueWithinSeconds === null)
+    items.push({ key: "waitForPrevious", label: t("limits.label.overlap"), value: !limits.waitForPrevious ? t("limits.runsAnyway")
+      : when?.on.some(({ event }) => event === "signal") ? t("limits.waitsForPrevious") : t("limits.skipsForPrevious") });
   if (limits.cooldownMinutes > 0)
     items.push({ key: "cooldownMinutes", label: t("limits.label.cooldown"), value: t("limits.cooldown", { span: minutesText(t, limits.cooldownMinutes) }) });
   if (limits.until)
@@ -292,7 +293,7 @@ export function reasonText(t: T, run: Pick<Run, "reasonKind" | "reasonText"> & {
   // the run's reason); a failure the server names (the AI unavailable, the time limit) is said in the screen's words.
   if (programFailed(run)) return run.error?.message || run.reasonText || t("runs.reason.other");
   const code = run.error?.code;
-  return (run.reasonKind && reasonWords(t, run.reasonKind)) || (code && reasonWords(t, code)) || run.reasonText || run.error?.message || (run.reasonKind ? t("runs.reason.other") : null);
+  return (run.reasonKind && reasonWords(t, run.reasonKind, run.reasonText)) || (code && reasonWords(t, code)) || run.reasonText || run.error?.message || (run.reasonKind ? t("runs.reason.other") : null);
 }
 const GENERAL_FAILURES = new Set(["program_failed", "error", "failed"]);
 /** Whether the program itself failed, so its reason is what it wrote rather than words of the screen's. */

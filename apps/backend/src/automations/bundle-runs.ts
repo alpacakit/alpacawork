@@ -25,7 +25,7 @@ import {
 import {
   automationRunHasActiveTaskSql,
   automationRunListTasks,
-  automationRunRequestedTaskIds,
+  previousTaskNotOver,
   automationRunsOnTasks,
   runListTaskState,
 } from './automation-task-records.js';
@@ -93,22 +93,15 @@ export function bundleLimit(db: DatabaseSync, automation: BundleAutomation, conf
   if (bundleDailyLimitReached(db, automation.uuid, config, now))
     return { kind: 'daily_limit', reason: 'The daily run limit has been reached' };
   // A value never waits its turn: every one of them goes through.
-  if (automationRunsBefore(config.on) || !limits.cooldownMinutes && limits.waitForPrevious === false) return null;
-  const previous = db.prepare(`SELECT number,run_started_at FROM automation_runs WHERE automation_id=? AND mode='live'
-    AND run_started_at IS NOT NULL ORDER BY run_started_at DESC,number DESC LIMIT 1`).get(automation.uuid);
-  if (!previous) return null;
-  if (now.getTime() - Date.parse(String(previous.run_started_at)) < (limits.cooldownMinutes ?? 0) * 60_000)
-    return { kind: 'cooldown', reason: 'The minimum time between runs has not elapsed' };
-  if (limits.waitForPrevious === false) return null;
-  const requested = [...automationRunRequestedTaskIds(db, automation.id, Number(previous.number))];
-  if (!requested.length) return null;
-  const placeholders = requested.map(() => '?').join(',');
-  const unfinished = db.prepare(`SELECT base_state AS state FROM tasks
-    WHERE external_id IN (${placeholders})
-      AND lifecycle='active' AND (hold=1 OR base_state IN ('todo','doing','error'))
-    ORDER BY (base_state='error') DESC LIMIT 1`).get(...requested);
-  return unfinished ? unfinished.state === 'error' ? { kind: 'previous_task_failed', reason: 'A task from the previous run is still failed' }
-    : { kind: 'previous_task_active', reason: 'A task from the previous run is still in progress' } : null;
+  if (automationRunsBefore(config.on)) return null;
+  if (limits.cooldownMinutes) {
+    const previous = db.prepare(`SELECT max(run_started_at) AS at FROM automation_runs WHERE automation_id=? AND mode='live'`).get(automation.uuid)!;
+    if (previous.at !== null && now.getTime() - Date.parse(String(previous.at)) < limits.cooldownMinutes * 60_000)
+      return { kind: 'cooldown', reason: 'The minimum time between runs has not elapsed' };
+  }
+  const left = limits.waitForPrevious === false ? null : previousTaskNotOver(db, automation);
+  // The reason is the task itself: the kind says the rest, in the reader's language on the screen.
+  return left && { kind: left.failed ? 'previous_task_failed' : 'previous_task_active', reason: left.task };
 }
 
 export function touchBundleRun(db: DatabaseSync, automation: Pick<BundleAutomation, 'id'>, number: number): void {
