@@ -34,6 +34,7 @@ async function inspect<T>(environment: InspectionEnvironment, timeoutMs: number,
     const paths = adapter.command === null ? [] : executableCandidates(adapter.command, platform.commands.path(environment.env), environment.cwd);
     const command = setting?.command ?? paths[0] ?? null;
     const issue = adapter.command === null ? null : command ? executableIssue(command) : 'not_found';
+    const auth = issue || versionOnly || adapter.auth?.onlyFromPath && !paths.includes(command!) ? null : adapter.auth;
     const versions = (versionOnly ? [] : paths).map(async path => {
       const result = await check(id, path, ['--version'], names);
       return { path, version: !result.failed && result.status === 0 ? result.stdout.trim().split('\n')[0]!.slice(0, 300) || null : null };
@@ -41,11 +42,11 @@ async function inspect<T>(environment: InspectionEnvironment, timeoutMs: number,
     const [candidates, versionResult, authResult] = await Promise.all([
       Promise.all(versions),
       issue ? null : check(id, command, ['--version'], names),
-      !issue && adapter.auth && !versionOnly ? check(id, command, adapter.auth.args, names, true) : null,
+      auth && check(id, command, auth.args, names, true),
     ]);
     const version = versionResult && !versionResult.failed && versionResult.status === 0 ? versionResult.stdout.trim().split('\n')[0]!.slice(0, 300) || null : null;
     let status: AgentAvailability['status'] = issue ? 'not_found' : 'unknown';
-    if (authResult && !versionResult?.failed && adapter.auth) status = signInStatus(adapter.auth, authResult);
+    if (auth && authResult && !versionResult?.failed) status = signInStatus(auth, authResult);
     return { command, version, candidates, status, nextAction: adapter.auth?.nextAction ?? null, issue };
   };
   try { return await operation(observe); }

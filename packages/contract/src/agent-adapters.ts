@@ -49,7 +49,10 @@ export type AdapterDescription = {
   command: string | null;
   /** How to ask its CLI, without a conversation, whether it is signed in, and the command that signs it in. `signedOut` is
    * the exit code or the words that say it is not; exit code 0 otherwise means it is. Null: it has no sign-in to ask about. */
-  auth: { args: readonly string[]; signedOut: number | string; nextAction: string } | null;
+  auth: { args: readonly string[]; signedOut: number | string; nextAction: string;
+    /** Set when those arguments start the CLI itself rather than a sign-in command of its own. A program the user wrote
+     * around the CLI then gets everything ready for work (a local model server, say), so only a CLI on the PATH is asked. */
+    onlyFromPath?: true } | null;
   /** Whether it reports its account's plan limits without a conversation (the backend adapter's `limits`; a bridge's `--limits`). */
   limits: boolean;
   /** The model prefix of the plan those limits belong to, when they cover only its models: they hold no stack row that
@@ -127,7 +130,7 @@ export const AGENT_ADAPTERS: Readonly<{ [Id in BuiltinAdapterId]: AdapterDescrip
     '[--model {model}] [--thinking {effort}] -o {result} --session {session}',
     'https://docs.pi.dev/latest/cli', [], ['PI_CODING_AGENT_DIR', 'PI_CODING_AGENT_SESSION_DIR'],
     // Pi signs in from inside: started without a usable model, it says to use `/login`.
-    { auth: { args: ['--list-models'], signedOut: 'No models available', nextAction: 'pi' } }),
+    { auth: { args: ['--list-models'], signedOut: 'No models available', nextAction: 'pi', onlyFromPath: true } }),
   // OpenCode resolves the model and its variants from its providers and project configuration.
   opencode: bridge('opencode', { model: [] }, `[--model {model}] ${result}`, `[--model {model}] ${result} --session {session}`,
     'https://opencode.ai/docs/cli/commands/#run', [],

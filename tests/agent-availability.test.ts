@@ -63,6 +63,19 @@ else process.exitCode = 99;\n`, { mode: 0o700 });
   const openCode = await inspectAgent('opencode', undefined, f.environment);
   assert.deepEqual([openCode.status, openCode.nextAction], ['unknown', null], 'OpenCode works without a sign-in, so it has none to report');
 });
+test("a sign-in check never starts a program the user wrote around pi, only the pi on the PATH", async t => {
+  const f = fixture(t), log = join(f.root, 'asked'), wrapper = join(f.root, 'pi-local');
+  const pi = (path: string) => writeFileSync(path, `#!${process.execPath}
+require('node:fs').appendFileSync(${JSON.stringify(log)}, [process.argv[1], ...process.argv.slice(2)].join(' ') + '\\n');
+console.log(process.argv[2] === '--version' ? 'synthetic 1' : 'provider  model');\n`, { mode: 0o700 });
+  pi(wrapper); pi(join(f.bin, 'pi'));
+  const wrapped = { ...defaultAgentSetting('pi'), command: wrapper };
+  const { detected, availability } = await inspectAgents({ wrapped: { ...wrapped, adapter: 'pi' },
+    pinned: { ...defaultAgentSetting('pi'), adapter: 'pi', command: join(f.bin, 'pi') } }, f.environment);
+  assert.deepEqual([detected.pi.status, availability.pinned!.status], ['ready', 'ready']);
+  assert.deepEqual([availability.wrapped!.status, availability.wrapped!.version], ['unknown', 'synthetic 1']);
+  assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n').filter(line => line.startsWith(wrapper)), [`${wrapper} --version`]);
+});
 test('admission fixes native and bridge paths including restart; a missing explicit target cannot fall back', async t => {
   const f = fixture(t), native = f.script('claude', 0), external = f.script('codex', 0);
   const settings = parseAgentsSettings(initialAgentsTemplate(await inspectSetupAgents(f.environment)));
