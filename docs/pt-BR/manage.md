@@ -145,7 +145,7 @@ Siga estes passos em ordem no PC de onde quer remover o alpacawork.
    Remove-Item -Recurse -Force "$env:USERPROFILE\alpacawork"
    ```
 
-6. Se você marcou “Deixar a IA operar o navegador” ou “Deixar a IA operar apps do PC” na configuração inicial ou em Configurações e também não precisa deles, remova-os como descrito em [Remover](browser-and-desktop.md#remover). Eles ficam porque agentes de IA fora do alpacawork também podem usá-los. Se uma linha falhar porque o `npm` não foi encontrado, pule-a.
+6. Se você marcou “Deixar a IA operar o navegador” ou “Deixar a IA operar apps do PC” na configuração inicial ou em Configurações e também não precisa deles, remova-os como descrito em [Remover](browser-and-desktop.md#remover). Eles ficam porque agentes de IA fora do alpacawork também podem usá-los. Se uma linha falhar porque o `npm` não foi encontrado ou reconhecido, pule-a.
 
 O passo 2 também remove os arquivos de configuração e de chaves de API e todas as outras skills instaladas na configuração inicial ou em Configurações.
 

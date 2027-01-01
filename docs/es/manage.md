@@ -74,7 +74,7 @@ Sigue estos pasos en orden en el PC del que quieras quitar alpacawork.
 
    - Con **Ejecutar la IA en este PC** en la app de escritorio:
 
-     1. Cierra la app. Se cierra al cerrar la ventana.
+     1. Cierra la app. Basta con cerrar la ventana.
      2. Ejecuta esto en una terminal. Cuando aparezca la lista de lo que se va a quitar, pulsa Enter.
 
         ```sh
@@ -145,7 +145,7 @@ Sigue estos pasos en orden en el PC del que quieras quitar alpacawork.
    Remove-Item -Recurse -Force "$env:USERPROFILE\alpacawork"
    ```
 
-6. Si en la configuración inicial o en Configuración marcaste “Dejar que la IA maneje el navegador” o “Dejar que la IA maneje apps del PC” y tampoco los necesitas, quítalos como se indica en [Quitar](browser-and-desktop.md#quitar). Se conservan porque también pueden usarlos agentes de IA fuera de alpacawork. Si una línea falla porque no se encuentra `npm`, omítela.
+6. Si en la configuración inicial o en Configuración marcaste “Dejar que la IA maneje el navegador” o “Dejar que la IA maneje apps del PC” y tampoco los necesitas, quítalos como se indica en [Quitar](browser-and-desktop.md#quitar). Se conservan porque también pueden usarlos agentes de IA fuera de alpacawork. Si una línea falla porque `npm` no se encuentra o no se reconoce, omítela.
 
 El paso 2 también elimina los archivos de configuración y de claves de API, y todas las demás skills instaladas desde la configuración inicial o desde Configuración.
 

@@ -59,7 +59,7 @@ rm -rf ~/.agents/skills/agent-desktop
 rm -f ~/.claude/skills/agent-desktop
 ```
 
-On Windows, run its lines in PowerShell instead. If you installed alpacawork with the desktop app, first run the PowerShell line in [Stop and start](manage.md#stop-and-start). Skip a line that fails because something is not found.
+On Windows, run its lines in PowerShell instead. If you installed alpacawork with the desktop app, first run the PowerShell line in [Stop and start](manage.md#stop-and-start). Skip a line that fails because something is not found or not recognized.
 
 ```powershell
 # agent-browser
