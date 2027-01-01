@@ -16,15 +16,15 @@ import { keepFocusInSurface, ModalSurface, SurfaceScrim, useIsolatedSurface } fr
 
 /**
  * shadcn's Dialog (Radix): a flat
- * box with no shadow, rising into place over a dark scrim that fades in, 460px wide (`size="large"`:
- * 790px), with a title row, description, body and footer. The head stays where it is: only the body scrolls, inside
+ * box with no shadow, rising into place over a dark scrim that fades in, 460px wide, with a title row, description,
+ * body and footer. The head stays where it is: only the body scrolls, inside
  * the box, so the close button is in reach at any place in a long body.
  * Centred as the native modal `<dialog>` is (inset 0, margin auto, fit-content
  * height), not with a translate: a half-pixel translate moves the text off
  * the pixel grid.
  *
  *   <Dialog open onOpenChange={...}>
- *     <DialogContent size="large">
+ *     <DialogContent>
  *       <DialogHeading title="Usage data history" description="..." />
  *       <DialogBody>... <DialogFooter>...</DialogFooter></DialogBody>
  *     </DialogContent>
@@ -217,22 +217,14 @@ function DialogSurface({
 
 function DialogContent({
   className,
-  size = "default",
   ...props
-}: React.ComponentProps<typeof DialogPrimitive.Content> & {
-  size?: "default" | "large";
-}) {
+}: React.ComponentProps<typeof DialogPrimitive.Content>) {
   return (
     <DialogSurface
       surfaceSlot="dialog-content"
       overlay={<DialogOverlay />}
-      data-size={size}
       className={cn(
         "pane-dialog fixed inset-x-0 top-(--screen-top) bottom-(--screen-foot) z-(--layer-dialog) m-auto flex h-fit animate-rise max-h-[calc(var(--screen-height)-56px)] w-dialog max-w-[calc(var(--screen-width)-32px)] flex-col overflow-hidden rounded-surface border border-lit-line surface-raised p-0 text-ink outline-none",
-        // A large one keeps one height whatever it holds, so moving among its pages or tabs never moves its edges.
-        "data-[size=large]:h-[min(50rem,calc(var(--screen-height)-56px))] data-[size=large]:w-dialog-wide narrow:data-[size=large]:h-[calc(var(--screen-height)-28px)]",
-        // It also stands at one height from the top, so its head stays where it was whatever the page below holds.
-        "data-[size=large]:mt-7 narrow:data-[size=large]:mt-3.5",
         "narrow:max-h-[calc(var(--screen-height)-28px)] narrow:max-w-[calc(var(--screen-width)-24px)]",
         className,
       )}
@@ -353,6 +345,9 @@ function DialogBody({ className, ref, ...props }: React.ComponentProps<"div">) {
   );
 }
 
+/** The heading of one part of a dialog read as a page (the sent records, the diagnostics). */
+const DIALOG_SECTION_TITLE = "m-0 text-md font-semibold";
+
 /** The buttons row under a rule, inside the body. */
 function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
   return (
@@ -370,6 +365,7 @@ function DialogFooter({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 export {
+  DIALOG_SECTION_TITLE,
   Dialog,
   DialogBody,
   DialogClose,

@@ -115,10 +115,10 @@ function ReplaceDialog({ press, folder, name, onClose, onConfirm }: { press: Rep
   const tool = press === "remove" ? skillTool(name) : undefined;
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent data-skill-replace={press}>
-      <DialogHeading title={<span className="[word-break:auto-phrase]">{t(`settings.skills.replace.${press}.title`, { name })}</span>} />
+      <DialogHeading title={<span className="[word-break:auto-phrase]">{t(`settings.skills.replace.${press}.title`, { name })}</span>}
+        description={<>{t(`settings.skills.replace.${press}.body`)}
+          {tool && <> {t("settings.skills.replace.remove.commandStays", { command: tool.command })}</>}</>} />
       <DialogBody>
-        <p className="m-0 text-sm text-muted [word-break:auto-phrase]">{t(`settings.skills.replace.${press}.body`)}
-          {tool && <> {t("settings.skills.replace.remove.commandStays", { command: tool.command })}</>}</p>
         <ConsequenceNote><Trans t={t} i18nKey={`settings.skills.replace.${press}.replaces`} values={{ folder }}
           components={{ folder: <code className="font-mono [overflow-wrap:anywhere]" /> }} /></ConsequenceNote>
         <DialogFooter>
@@ -151,17 +151,18 @@ function SkillRow({ row, checking, busy, missed, onPress, onRemove, onRecheck }:
   const title = setup(`skills.items.${offer.name}.title`), body = `skill-${offer.name}-details`;
   const reason = failed && (failed.press !== "install" && (failed.reason === "npm" || failed.reason === "other" || failed.reason === "timeout")
     ? t(`settings.skills.updateReason.${failed.reason}`) : setup(`skills.reason.${failed.reason}`));
+  const details = hasDetails(row);
   return <div data-settings-skill={offer.name} data-skill-state={state}>
     <SettingOpenRow drop control={<RowControl row={row} busy={busy} onPress={onPress} onRecheck={onRecheck} />}
-      toggle={{ open, onToggle: () => setOpen(value => !value), controls: body,
-        label: t(open ? "settings.skills.details.close" : "settings.skills.details.open", { name: title }) }}
+      toggle={details ? { open, onToggle: () => setOpen(value => !value), controls: body,
+        label: t(open ? "settings.skills.details.close" : "settings.skills.details.open", { name: title }) } : undefined}
       note={<>
+        <FieldHint className="mt-type-close">{setup(`skills.items.${offer.name}.what`)}</FieldHint>
         <FieldHint className="mt-type-close"><span className={PARTS}>
           {/* In a line of the words' own type, so it is as high with how it stands beside it as without. */}
           <span><code className="font-mono [overflow-wrap:anywhere]">{offer.name}</code></span>
           {stood && <Standing row={stood} checking={checking} settled={spoke.current} />}
         </span></FieldHint>
-        <FieldHint className="mt-type-close">{setup(`skills.items.${offer.name}.what`)}</FieldHint>
         {/* Installing runs at once, so what else it puts on the PC is said before the press. */}
         {"tool" in offer && <FieldHint className="mt-type-close"><SkillToolNote offer={offer} /></FieldHint>}
         {failed && <FieldError className="mt-type-close"><span className={cn("block [overflow-wrap:anywhere] [word-break:auto-phrase]", active && "text-soft")}>
@@ -176,11 +177,15 @@ function SkillRow({ row, checking, busy, missed, onPress, onRemove, onRecheck }:
       </>}>
       <SkillOfferTitle offer={offer} />
     </SettingOpenRow>
-    <DisclosureBody id={body} open={open} release>
+    {details && <DisclosureBody id={body} open={open} release>
       <SkillDetails row={row} busy={busy} onRemove={onRemove} />
-    </DisclosureBody>
+    </DisclosureBody>}
   </div>;
 }
+
+/** Whether an opened skill has anything to say (SkillDetails); a row without does not open. */
+const hasDetails = ({ offer, status }: SkillRowView) =>
+  hasMore(offer.name) || offer.from.kind === "repo" || !!offer.beta || status.installed;
 
 /** What an opened skill says beyond its row: the rest of what it does, then where from, its version and the press that removes it. */
 function SkillDetails({ row: { offer, status, state, latestAt }, busy, onRemove }: { row: SkillRowView; busy: boolean; onRemove: () => void }) {
