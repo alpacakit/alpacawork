@@ -72,7 +72,7 @@ Their state appears under "Settings → Agents".
 
   1. In a terminal, run a command like `command -v claude`, and note the location it prints. In PowerShell on Windows, run `(Get-Command claude -CommandType Application | Select-Object -First 1).Source` instead. Replace `claude` with the command name of the AI you use (`codex` for Codex, `agy` for Antigravity). If nothing is found, look where the AI's installer put it. The installer of Claude Code uses `~/.local/bin/claude` (`%USERPROFILE%\.local\bin\claude.exe` on Windows).
   2. Press the project name at the top left of the screen → "Settings" → "Agents", and open that AI's row.
-  3. Under "Launch settings", in "Executable", enter into "Other location" the location you noted, and press "Save".
+  3. Under "Launch settings", in "Executable", enter the location you noted under "Other location", and press "Save".
 
 - "No agents are enabled": Turn on the agents to use.
 
@@ -85,7 +85,7 @@ Fix the cause shown, and run the same command again; it carries on from where it
 - `requires Node >=24.16.0`: Install Node.js 24.24 or later, then run it.
 - `command not found`, or PowerShell says the command is not recognized: Open the terminal again. If you installed alpacawork with the desktop app, see [Stop and start](manage.md#stop-and-start).
 - An error saying it can't write, or `does not run as root`: Run it without `sudo`, with a Node.js installed through nvm or similar.
-- `User service manager is unavailable`: On Linux, log in to the PC as the user who uses alpacawork, and run it again. Logging in with `su` or `sudo` is not enough.
+- `User service manager is unavailable`: On Linux, log in to the PC again as the user who uses alpacawork, then run it. Logging in with `su` or `sudo` is not enough.
 
 For any other message, paste the text as it is to an AI and ask for help.
 

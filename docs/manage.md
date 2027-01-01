@@ -89,9 +89,9 @@ Do these in order on the PC you are removing alpacawork from.
         alpacawork.cmd uninstall
         ```
 
-        If `alpacawork` is not found or not recognized, setup stopped before installing it. Go on to delete the Node.js just below.
+        If `alpacawork` is not found or not recognized, the installation stopped before alpacawork was installed. Go on to delete the Node.js just below.
 
-     3. When you see "alpacawork was removed from this PC", or if setup had stopped before installing alpacawork, run this to delete the Node.js the app installed. You don't need the `npm uninstall -g alpacawork` shown with that message.
+     3. When you see "alpacawork was removed from this PC", or if the installation had stopped before alpacawork was installed, run this to delete the Node.js the app installed. You don't need the `npm uninstall -g alpacawork` shown with that message.
 
         ```sh
         rm -r ~/.local/share/alpacawork/desktop-node
@@ -145,7 +145,7 @@ Do these in order on the PC you are removing alpacawork from.
    Remove-Item -Recurse -Force "$env:USERPROFILE\alpacawork"
    ```
 
-6. If you ticked "Let the AI operate a browser" or "Let the AI operate PC apps" in setup or Settings and don't need them either, remove them as described in [Remove](browser-and-desktop.md#remove). They stay because agents outside alpacawork can use them too. If a line fails because `npm` is not found, skip it.
+6. If you ticked "Let the AI operate a browser" or "Let the AI operate PC apps" in setup or Settings and don't need them either, remove them as described in [Remove](browser-and-desktop.md#remove). They stay because agents outside alpacawork can use them too. If a line fails because `npm` is not found or not recognized, skip it.
 
 Step 2 also removes the settings and API key files, and every other skill installed from setup or Settings.
 

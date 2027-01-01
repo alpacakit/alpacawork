@@ -91,4 +91,4 @@ No escribas las claves en el cuadro de texto ni en la pantalla; escríbelas tú 
 
 ## Cuántas se ejecutan a la vez
 
-Al principio se ejecutan hasta 8 IA a la vez. Si consumes demasiado de tu cuota de uso, reduce “Máximo de ejecuciones simultáneas” en “Configuración → General” → “Opciones avanzadas” y pulsa “Guardar”.
+Al principio se ejecutan hasta 8 IA a la vez. Si consumes demasiado de tu límite de uso, reduce “Máximo de ejecuciones simultáneas” en “Configuración → General” → “Opciones avanzadas” y pulsa “Guardar”.

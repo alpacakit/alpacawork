@@ -2,7 +2,7 @@
 
 Lo que harás cada día, después de los [primeros pasos](getting-started.md).
 
-Puedes aprender a usar las políticas, las comprobaciones (condiciones con las que la IA revisa su trabajo terminado), las automatizaciones y otras funciones probándolas en un proyecto de práctica. Trabaja una IA real, así que se consume la cuota de uso de tu plan actual.
+Puedes aprender a usar las políticas, las comprobaciones (condiciones con las que la IA revisa su trabajo terminado), las automatizaciones y otras funciones probándolas en un proyecto de práctica. Trabaja una IA real, así que consume parte del límite de uso de tu plan actual.
 
 1. En la pantalla del PC, pulsa el nombre del proyecto, arriba a la izquierda, y elige “Cómo usarlo”.
 2. Elige uno de los elementos de la lista, lee su descripción y pulsa “Probar”. Después, sigue las indicaciones de la pantalla.

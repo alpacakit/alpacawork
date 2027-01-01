@@ -89,9 +89,9 @@ $env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\nod
         alpacawork.cmd uninstall
         ```
 
-        如果提示找不到或无法识别 `alpacawork`，说明安装在装好它之前就停住了。请直接执行紧接着的删除 Node.js 的命令。
+        如果提示找不到或无法识别 `alpacawork`，说明安装在 alpacawork 装好之前就中断了。请直接执行紧接着的删除 Node.js 的命令。
 
-     3. 看到“已从这台电脑移除 alpacawork”后（如果安装在装好 alpacawork 之前就停住了，则直接进行），执行下面的命令，删除应用一并安装的 Node.js。不需要执行提示中的 `npm uninstall -g alpacawork`。
+     3. 看到“已从这台电脑移除 alpacawork”后（如果安装在 alpacawork 装好之前就中断了，则直接进行这一步），执行下面的命令，删除应用一并安装的 Node.js。不需要执行提示中的 `npm uninstall -g alpacawork`。
 
         ```sh
         rm -r ~/.local/share/alpacawork/desktop-node

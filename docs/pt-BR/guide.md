@@ -2,7 +2,7 @@
 
 As operações do dia a dia, depois dos [primeiros passos](getting-started.md).
 
-Você pode aprender a usar políticas, verificações (condições com as quais a IA confere o trabalho pronto), automações e outros recursos testando-os em um projeto de prática. Uma IA real faz o trabalho, então os limites de uso do seu plano atual são consumidos.
+Você pode aprender a usar políticas, verificações (condições com as quais a IA confere o trabalho pronto), automações e outros recursos testando-os em um projeto de prática. Uma IA real faz o trabalho, então consome parte do limite de uso do seu plano atual.
 
 1. Na tela do PC, pressione o nome do projeto, no canto superior esquerdo, e escolha “Como usar”.
 2. Escolha um dos itens da lista, leia a descrição e pressione “Testar”. Depois, siga as instruções da tela.
