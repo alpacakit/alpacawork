@@ -68,7 +68,7 @@
   | Grok Build | `grok login` |
   | pi | 启动 `pi`，输入 `/login` |
 
-- “找不到可执行文件”：没安装这个 AI 的话就安装。已经安装的话，指定它的位置。
+- “找不到可执行文件”：没安装这个 AI 的话就安装。安装后先关闭设置，再重新打开“设置”→“智能体”，无需重启 alpacawork 就能找到它。如果仍然显示，请指定它的位置。
 
   1. 在终端中执行 `command -v claude` 这样的命令，记下显示的位置。在 Windows 的 PowerShell 中，改为执行 `(Get-Command claude -CommandType Application | Select-Object -First 1).Source`。请把 `claude` 换成你使用的 AI 的命令名（Codex 是 `codex`，Antigravity 是 `agy`）。如果什么都没找到，请查看 AI 的安装程序放置的位置。Claude Code 的安装程序使用 `~/.local/bin/claude`（Windows 上是 `%USERPROFILE%\.local\bin\claude.exe`）。
   2. 按界面左上角的项目名称 →“设置”→“智能体”，打开那个 AI 的行。
