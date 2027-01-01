@@ -264,6 +264,13 @@ test('HOME and the folders above it are refused as a data folder, and ordinary s
   assert.equal(ordinary.status, 0, ordinary.stderr);
 });
 
+test('naming HOME as the data folder to serve never advises moving HOME aside', t => {
+  const h = fixture(t); mkdirSync(join(h.home, '.alpacawork/desktop'), { recursive: true });
+  const refused = run(h.env, h.area, ['--workspace', h.home, 'workspace', 'serve']);
+  assert.notEqual(refused.status, 0); assert.match(refused.stderr, /No initialized workspace at/);
+  assert.doesNotMatch(refused.stderr, /move this directory/);
+});
+
 test('relative explicit override creates missing parents with spaces/Japanese and ignores Run/XDG workspace inputs', async t => {
   const h = fixture(t), target = '別の parent/new root';
   const result = run(h.env, h.area, ['--workspace', target, 'workspace', 'init']);

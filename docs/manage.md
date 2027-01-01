@@ -127,8 +127,7 @@ Do these in order on the PC you are removing alpacawork from.
 
 4. Remove the desktop app's settings.
 
-   - Mac: run `rm -r ~/.alpacawork/desktop`.
-   - Linux: run `rm -r ~/.alpacawork/desktop`.
+   - Mac and Linux: run `rm -r ~/.alpacawork/desktop`.
    - Windows: in PowerShell, run `Remove-Item -Recurse "$env:USERPROFILE\.alpacawork\desktop"`.
 
    They hold the address the app connects to and the text you had not sent yet. If you leave them, the app connects to the same address when you install it again.

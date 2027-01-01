@@ -9,9 +9,13 @@ import { controlDatabasePath } from '@alpacawork/db';
 import { assertProductDirectory } from './installation/files.js';
 import { assertInstallationIdentity, type Installation } from './installation/store.js';
 
-type WorkspaceState = { root: string; state: 'missing' | 'empty' | 'occupied' | 'legacy' | 'initialized' };
+type WorkspaceState = { root: string; state: 'missing' | 'empty' | 'occupied' | 'incomplete' | 'legacy' | 'initialized' };
 
-/** Recognize the current DB and the older marker. The DB Owner validates schema on open. */
+/**
+ * Recognize the current DB and the older marker. The DB Owner validates schema on open.
+ * `incomplete` has the metadata folder without either: an interrupted init, or HOME, where the installation's own
+ * folder has the same name.
+ */
 export function inspectWorkspace(root: string): WorkspaceState {
   let names: string[];
   try { names = readdirSync(root); } catch (error) { if (hasCode(error, 'ENOENT')) return { root, state: 'missing' }; throw error; }
@@ -28,6 +32,12 @@ export function inspectWorkspace(root: string): WorkspaceState {
     return { root, state: 'initialized' };
   }
   if (existsSync(join(root, META_DIRECTORY, WORKSPACE_MARKER))) return { root, state: 'legacy' };
+  return { root, state: 'incomplete' };
+}
+
+/** For a folder that setup or init would fill, so never HOME: the advice is to move it aside. */
+function refuseIncomplete({ root, state }: WorkspaceState): void {
+  if (state !== 'incomplete') return;
   throw new Problem(PROBLEM_CODE.invalidRoot, `Incomplete workspace: ${root}; files are unchanged. Inspect existing data with ${workspaceCommand(root, "maintenance --mode inspect")}. If first init was interrupted, stop serve and all agents, move this directory to an unused backup path and retry ${workspaceCommand(root, "init")}; see skills/alpacawork/references/troubleshoot.md#interrupted-init`);
 }
 
@@ -38,8 +48,8 @@ function workspaceCommand(root: string, command: string): string {
 function ancestors(cwd: string): string[] {
   const result: string[] = [];
   for (let directory = resolve(cwd); dirname(directory) !== directory; directory = dirname(directory)) {
-    // Only a data folder's own records tell it apart: HOME has a folder of the same name for the installation itself.
-    if (![controlDatabasePath(directory), join(directory, META_DIRECTORY, WORKSPACE_MARKER)].some(path => existsSync(path))) continue;
+    // Inspect metadata only; ordinary nonempty code directories are not workspaces.
+    if (!existsSync(join(directory, META_DIRECTORY))) continue;
     if (['initialized', 'legacy'].includes(inspectWorkspace(directory).state)) result.push(directory);
   }
   return result;
@@ -129,9 +139,11 @@ function resolveWorkspaceSelection(request: WorkspaceRequest): WorkspaceSelectio
     if (intent === 'inspect') {
       return { root: explicit, source: 'explicit' };
     }
-    // HOME holds the installation's own folder, which must not be taken for an interrupted data folder.
-    if (intent !== 'existing') assertProductDirectory(explicit, home);
     const selected = inspectWorkspace(explicit);
+    if (intent !== 'existing') {
+      assertProductDirectory(explicit, home);
+      refuseIncomplete(selected);
+    }
     if (intent === 'setup' && !['initialized', 'missing', 'empty'].includes(selected.state))
       throw new Problem(PROBLEM_CODE.invalidRoot, `Workspace is ${selected.state}: ${explicit}. ${SETUP_PATH_ADVICE}`);
     if (intent === 'existing' && selected.state !== 'initialized')
@@ -142,6 +154,7 @@ function resolveWorkspaceSelection(request: WorkspaceRequest): WorkspaceSelectio
   }
   const fallback = defaultWorkspace(home);
   const defaultState = inspectWorkspace(fallback);
+  refuseIncomplete(defaultState);
   const roots: string[] = [];
   for (const candidate of [...(record ? [record.workspace] : []), ...ancestors(cwd),
     ...(['initialized', 'legacy'].includes(defaultState.state) ? [fallback] : [])]) {

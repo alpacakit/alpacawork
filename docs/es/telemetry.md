@@ -70,7 +70,7 @@ Los tipos de operación son solo nombres definidos de antemano. Nunca se incluye
 - Es un UUID aleatorio (versión 4), creado con un generador aleatorio criptográficamente seguro la primera vez que eliges enviar. No se genera a partir de nombres, cuentas ni datos del PC o del usuario
 - Sirve para contar cuántos días seguidos se usa el mismo PC y para poder eliminar después los datos enviados
 - Si dejas de enviar y vuelves a empezar, o eliminas los datos enviados, se usa el mismo ID, mientras se conserve el archivo que lo guarda
-- Hay un ID por cada cuenta de usuario del PC, y se guarda, por defecto, en `~/.alpacawork/config/telemetry.json`
+- Hay un ID por cada cuenta de usuario del PC, y se guarda en `~/.alpacawork/config/telemetry.json`
 
 ## Qué no se envía
 

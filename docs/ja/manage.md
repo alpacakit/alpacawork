@@ -127,8 +127,7 @@ alpacawork を消す PC で、上から順に行います。
 
 4. デスクトップアプリの設定を消します。
 
-   - Mac: `rm -r ~/.alpacawork/desktop` を実行します。
-   - Linux: `rm -r ~/.alpacawork/desktop` を実行します。
+   - Mac・Linux: `rm -r ~/.alpacawork/desktop` を実行します。
    - Windows: PowerShell で `Remove-Item -Recurse "$env:USERPROFILE\.alpacawork\desktop"` を実行します。
 
    アプリの接続先と、まだ送っていない書きかけの文が入っています。残すと、アプリを入れ直したときに前と同じ接続先につながります。

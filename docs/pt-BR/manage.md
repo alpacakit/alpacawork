@@ -127,8 +127,7 @@ Siga estes passos em ordem no PC de onde quer remover o alpacawork.
 
 4. Apague as configurações do app de desktop.
 
-   - Mac: execute `rm -r ~/.alpacawork/desktop`.
-   - Linux: execute `rm -r ~/.alpacawork/desktop`.
+   - Mac e Linux: execute `rm -r ~/.alpacawork/desktop`.
    - Windows: no PowerShell, execute `Remove-Item -Recurse "$env:USERPROFILE\.alpacawork\desktop"`.
 
    Elas guardam o endereço a que o app se conecta e o texto que você ainda não enviou. Se ficarem, o app se conecta ao mesmo endereço quando for instalado de novo.

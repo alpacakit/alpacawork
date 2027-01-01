@@ -127,8 +127,7 @@ $env:Path = (Get-Item "$env:USERPROFILE\.alpacawork\desktop-node\node-*" | Selec
 
 4. 删除桌面应用的设置。
 
-   - Mac：执行 `rm -r ~/.alpacawork/desktop`。
-   - Linux：执行 `rm -r ~/.alpacawork/desktop`。
+   - Mac 和 Linux：执行 `rm -r ~/.alpacawork/desktop`。
    - Windows：在 PowerShell 中执行 `Remove-Item -Recurse "$env:USERPROFILE\.alpacawork\desktop"`。
 
    其中保存着应用的连接地址和尚未发送的文字。如果保留，重新安装应用后会连接到之前的地址。

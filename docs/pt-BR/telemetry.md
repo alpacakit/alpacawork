@@ -70,7 +70,7 @@ Cada tipo de ação tem um nome fixo. O texto que você digita e os títulos das
 - É um UUID aleatório (versão 4), criado com um gerador aleatório criptograficamente seguro quando você escolhe enviar pela primeira vez. Ele não é gerado a partir de nomes, contas ou qualquer informação sobre o PC ou o usuário
 - É usado para contar por quantos dias o mesmo PC continua em uso e para permitir que você exclua depois os dados enviados
 - Se você parar de enviar e começar de novo, ou excluir o que foi enviado, o mesmo ID é usado, enquanto o arquivo que o guarda for mantido
-- Há um ID por conta de usuário do PC, guardado, por padrão, em `~/.alpacawork/config/telemetry.json`
+- Há um ID por conta de usuário do PC, guardado em `~/.alpacawork/config/telemetry.json`
 
 ## O que não é enviado
 

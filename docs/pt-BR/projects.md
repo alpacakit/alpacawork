@@ -76,8 +76,7 @@ Os modelos e opções disponíveis são configurados em “Configurações → A
 
 Não escreva a chave no campo de mensagem nem na tela; escreva-a você mesmo em um arquivo. Esse método não serve para o Codex: faça login com `codex login`.
 
-1. Pressione o nome do projeto, no canto superior esquerdo da tela → “Configurações” → “Geral” e veja o local em “Arquivo de ambiente”, dentro de “Outros” (normalmente `~/.alpacawork/config/env`).
-2. Execute isto no terminal para preparar um arquivo que só você possa ler. Se o local do passo 1 for diferente, troque `~/.alpacawork/config` por essa pasta nas três linhas.
+1. Execute isto no terminal para preparar um arquivo que só você possa ler.
 
    ```sh
    mkdir -p ~/.alpacawork/config
@@ -85,9 +84,9 @@ Não escreva a chave no campo de mensagem nem na tela; escreva-a você mesmo em 
    chmod 600 ~/.alpacawork/config/env
    ```
 
-3. Abra o arquivo e escreva um `NOME=chave` por linha: `ANTHROPIC_API_KEY=...` para o Claude Code ou `XAI_API_KEY=...` para o Grok Build.
-4. Abra a linha da IA em “Configurações” → “Agentes” e confira se o nome está em “Variáveis de ambiente a passar”, dentro de “Configurações de inicialização”. Se não estiver, acrescente e pressione “Salvar”.
-5. Reinicie o alpacawork ([Parar e iniciar](manage.md#parar-e-iniciar)). Se “Arquivo de ambiente” mostrar “(número) variáveis definidas”, o arquivo foi lido.
+2. Abra o arquivo e escreva um `NOME=chave` por linha: `ANTHROPIC_API_KEY=...` para o Claude Code ou `XAI_API_KEY=...` para o Grok Build.
+3. Abra a linha da IA em “Configurações” → “Agentes” e confira se o nome está em “Variáveis de ambiente a passar”, dentro de “Configurações de inicialização”. Se não estiver, acrescente e pressione “Salvar”.
+4. Reinicie o alpacawork ([Parar e iniciar](manage.md#parar-e-iniciar)). Se “Arquivo de ambiente”, em “Configurações → Geral” → “Outros”, mostrar “(número) variáveis definidas”, o arquivo foi lido.
 
 ## Quantas rodam ao mesmo tempo
 
