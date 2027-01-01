@@ -903,9 +903,9 @@
     "choice": {
       "label": "Como os resultados chegam a você",
       "urgent": "Só urgentes",
-      "urgentHint": "Resultados urgentes vão para o celular; os demais ficam na aba Automações",
+      "urgentHint": "Resultados urgentes vão para o celular; os demais ficam na lista, em Automações",
       "list": "Não avisar",
-      "listHint": "Os resultados urgentes também ficam só na aba Automações",
+      "listHint": "Os resultados urgentes também ficam só na lista, em Automações",
       "history": "Fora da lista",
       "historyHint": "Ficam guardados só nos resultados das execuções",
       "always": "Falhas e tarefas aguardando sua revisão avisam você em qualquer opção",

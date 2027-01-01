@@ -866,9 +866,9 @@
     "choice": {
       "label": "How results reach you",
       "urgent": "Urgent only",
-      "urgentHint": "Urgent results are sent to your phone; the rest wait in the Automations tab",
+      "urgentHint": "Urgent results are sent to your phone; the rest wait in the list, under Automations",
       "list": "Don't notify",
-      "listHint": "Urgent results wait in the Automations tab too",
+      "listHint": "Urgent results wait in the list too, under Automations",
       "history": "Off the list",
       "historyHint": "Results stay in the run results only",
       "always": "Failures and tasks awaiting your review notify you whichever you choose",

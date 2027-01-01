@@ -903,9 +903,9 @@
     "choice": {
       "label": "Cómo te llegan los resultados",
       "urgent": "Solo urgentes",
-      "urgentHint": "Los resultados urgentes llegan al teléfono; los demás esperan en la pestaña Automatizaciones",
+      "urgentHint": "Los resultados urgentes llegan al teléfono; los demás esperan en la lista, en Automatizaciones",
       "list": "No avisar",
-      "listHint": "Los resultados urgentes también esperan en la pestaña Automatizaciones",
+      "listHint": "Los resultados urgentes también esperan en la lista, en Automatizaciones",
       "history": "Fuera de la lista",
       "historyHint": "Solo se guardan en los resultados de las ejecuciones",
       "always": "Los fallos y las tareas pendientes de tu revisión te avisan elijas lo que elijas",

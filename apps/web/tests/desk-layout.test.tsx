@@ -1,4 +1,4 @@
-import { act, cleanup, render, renderHook } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, renderHook } from "@testing-library/react";
 import { useRef } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { closeTab, defaultAnalysisLayout, defaultLayout, deskFromStep, deskStepOf, drawnDesk, emptyTabs, moveTab, openTab, placeFor, planSplit, resetLayout, restoreMaximize, settleMaximize, showingTab, shownAt, switchTask, tabsAt, toggleMaximize, trimSplits, visibleSlots } from "@/features/inbox/desk-layout";
@@ -8,11 +8,13 @@ import { ANALYSIS_DESK } from "@/features/inbox/analysis-desk-address";
 import { tabsToTuck, useDeskTabFit } from "@/features/inbox/DeskWorkspace";
 import { startI18n } from "@alpacawork/i18n";
 import { useTabPresentation } from "@/features/inbox/TaskTabs";
+import { TuckedTabs } from "@/features/inbox/TuckedTabs";
 import { analysisHome, normalizeDrill } from "@/features/analysis/place";
 import { openDeliverableFromCheck, openInboxCheck, openInboxDeliverable, openInboxDeliverableDiff, openInboxOverview, openReaderFile } from "@/features/inbox/state";
 import { openListedTask } from "@/features/tree/listed-tasks";
 import { openScreenLink, useUrlBootstrap } from "@/state/bootstrap";
 import { screenNavigation, useViewStore } from "@/state/view-store";
+import { automation, listOf, seedAutomations } from "./automation-fixture";
 import { dto, narrowScreen, screenData, TestWorkspace, tree } from "./fixtures";
 import { fakeNavigation, sessionHistory } from "./navigation-fake";
 
@@ -961,6 +963,22 @@ test("choosing another tab changes neither the width a tab keeps nor which tabs 
   // All of the names need 530; shortened, the four tabs fit.
   expect(row("history")).toEqual([["history", "70px", false], ["automations", "100px", false], ["turns", "100px", false], ["checks", "100px", false]]);
   for (const selected of ["automations", "turns", "checks"]) expect(row(selected)).toEqual(row("history"));
+});
+
+test("the automation tab behind +N still tells whose run it is", () => {
+  startI18n();
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  seedAutomations(data, listOf([automation({ id: "A1", name: "Morning report" })]));
+  const entry = { ref: { kind: "automation", automationId: "A1", pane: "log", run: 11 }, id: "automation", at: "right.top", lastUsed: 0 } as const;
+  function Menu() {
+    return <TuckedTabs entries={[entry]} describe={useTabPresentation("T1", undefined, [], [])} activate={() => {}} />;
+  }
+  render(<TestWorkspace data={data}><Menu /></TestWorkspace>);
+  fireEvent.click(document.querySelector("[data-desk-more]")!);
+  const row = document.querySelector<HTMLElement>("[data-tucked-tab]")!;
+  expect(row.textContent).toBe("Automation");
+  expect(row.title).toBe("Run #11 · Morning report");
+  expect(row.getAttribute("aria-label")).toBe("Automation · Run #11 · Morning report");
 });
 
 test("a crowded row tucks tabs away from its end and keeps the selected one", () => {
