@@ -70,7 +70,7 @@ Their state appears under "Settings → Agents".
 
 - "Executable not found": Install the AI if you haven't. If it is installed, set where it is.
 
-  1. In a terminal, run a command like `command -v claude`, and note the location it prints (text that starts with `/`). In PowerShell on Windows, run `(Get-Command claude).Source` instead. Replace `claude` with the command name of the AI you use (`codex` for Codex, `agy` for Antigravity).
+  1. In a terminal, run a command like `command -v claude`, and note the location it prints (text that starts with `/`). In PowerShell on Windows, run `(Get-Command claude -CommandType Application | Select-Object -First 1).Source` instead. Replace `claude` with the command name of the AI you use (`codex` for Codex, `agy` for Antigravity).
   2. Press the project name at the top left of the screen → "Settings" → "Agents", and open that AI's row.
   3. Under "Launch settings", in "Executable", enter into "Other location" the location you noted, and press "Save".
 

@@ -70,7 +70,7 @@ Node.js を更新したあとから起動しないときは、`alpacawork setup`
 
 - 「実行ファイルが見つかりません」: その AI を入れていなければ入れます。入れてあるなら、場所を指定します。
 
-  1. ターミナルで `command -v claude` のように打ち、出た場所（`/` で始まる文字列）を控えます。Windows の PowerShell では、代わりに `(Get-Command claude).Source` と打ちます。`claude` は、使う AI のコマンド名に替えます（Codex なら `codex`、Antigravity なら `agy`）。
+  1. ターミナルで `command -v claude` のように打ち、出た場所（`/` で始まる文字列）を控えます。Windows の PowerShell では、代わりに `(Get-Command claude -CommandType Application | Select-Object -First 1).Source` と打ちます。`claude` は、使う AI のコマンド名に替えます（Codex なら `codex`、Antigravity なら `agy`）。
   2. 画面の左上のプロジェクト名 →「設定」→「エージェント」で、その AI の行を開きます。
   3. 「起動の設定」の「実行ファイル」で「その他の場所」に控えた場所を入れ、「保存」を押します。
 

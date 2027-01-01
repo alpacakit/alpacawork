@@ -70,7 +70,7 @@ O estado aparece em “Configurações → Agentes”.
 
 - “Executável não encontrado”: se a IA não estiver instalada, instale. Se já estiver, indique o local.
 
-  1. Em um terminal, execute um comando como `command -v claude` e anote o local que aparece (um texto que começa com `/`). No PowerShell do Windows, execute `(Get-Command claude).Source` no lugar. Troque `claude` pelo nome do comando da IA que você usa (`codex` para o Codex, `agy` para o Antigravity).
+  1. Em um terminal, execute um comando como `command -v claude` e anote o local que aparece (um texto que começa com `/`). No PowerShell do Windows, execute `(Get-Command claude -CommandType Application | Select-Object -First 1).Source` no lugar. Troque `claude` pelo nome do comando da IA que você usa (`codex` para o Codex, `agy` para o Antigravity).
   2. Pressione o nome do projeto, no canto superior esquerdo da tela → “Configurações” → “Agentes” e abra a linha dessa IA.
   3. Em “Executável”, dentro de “Configurações de inicialização”, digite em “Outro local” o local que você anotou e pressione “Salvar”.
 

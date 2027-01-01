@@ -70,7 +70,7 @@
 
 - “找不到可执行文件”：没安装这个 AI 的话就安装。已经安装的话，指定它的位置。
 
-  1. 在终端中执行 `command -v claude` 这样的命令，记下显示的位置（以 `/` 开头的文字）。在 Windows 的 PowerShell 中，改为执行 `(Get-Command claude).Source`。请把 `claude` 换成你使用的 AI 的命令名（Codex 是 `codex`，Antigravity 是 `agy`）。
+  1. 在终端中执行 `command -v claude` 这样的命令，记下显示的位置（以 `/` 开头的文字）。在 Windows 的 PowerShell 中，改为执行 `(Get-Command claude -CommandType Application | Select-Object -First 1).Source`。请把 `claude` 换成你使用的 AI 的命令名（Codex 是 `codex`，Antigravity 是 `agy`）。
   2. 按界面左上角的项目名称 →“设置”→“智能体”，打开那个 AI 的行。
   3. 在“启动设置”的“可执行文件”中，把记下的位置填入“其他位置”，然后按“保存”。
 
