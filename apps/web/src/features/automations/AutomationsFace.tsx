@@ -47,7 +47,6 @@ import { measureScrollGutter } from "@/lib/scroll-gutter";
 type Layout = ReturnType<typeof useAutomationListLayout>;
 /** The mark column every row and heading starts with, and the room between it and the words. */
 const ROW_GRID = "grid min-w-0 flex-1 grid-cols-[var(--lead)_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5";
-/** The room over what the face shows. Each view holds its own, so that the calendar's heading keeps it while it stands still. */
 const ROW_NAME = "min-w-0 text-start text-base text-ink";
 
 const moveFace: AutomationsStand["move"] = (place, query) => {

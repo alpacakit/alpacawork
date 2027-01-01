@@ -4,7 +4,7 @@ import { panelBar } from "@/lib/panel-bar";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 
-/** The room over a face's head (its switches and what narrows it), where that stands in what scrolls. */
+/** The room over a face's head (its switches and what narrows it). Each view holds its own inside what scrolls, so that a heading which stands still keeps it. */
 export const FACE_TOP = "pt-3 narrow:pt-2";
 
 /** The band over a list or over what was opened from it, in line with what scrolls under it. */
