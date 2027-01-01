@@ -546,14 +546,14 @@ export function ModelSettings({ project, actions, focus, request }: {
         void query.refetch();
         void server.refetch();
       }} />;
-  // The frames the tab opens with: the workspace's coordinator row, then the works under their heading. The row stands
-  // with its words, its values still to come, so the heading under it stays where it is.
   // Drawn before anything is read, so it holds its room from the start.
   const historyLink = <Button type="button" variant="ref" data-model-change-history className="touch-target-y gap-1.5 justify-self-end text-sm [--touch-room-y:--spacing(3)]"
     onClick={() => openChanges({ kind: 'model-rule' })}>
     <Icon name="changeHistory" className="size-3.5" />
     <span>{t('models.openHistory')}</span>
   </Button>;
+  // The frames the tab opens with: the workspace's coordinator row, then the works under their heading. The row stands
+  // with its words, its values still to come, so the heading under it stays where it is.
   if (!editor || !profiles) return <div className="grid min-w-0 gap-6 [--model-value-width:max(10.5rem,40cqi)] @container/model-table">
     <div className="grid min-w-0 gap-6">
       {historyLink}
