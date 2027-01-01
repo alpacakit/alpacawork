@@ -192,6 +192,6 @@ export function NoRecord({ filtered, span, children }: { filtered?: boolean; spa
   const longer = filtered || days === null ? [] : PERIODS.filter(period => (analysisPeriodDays[period] ?? Infinity) > days);
   return <div className="mb-5 flex flex-wrap items-center gap-x-2 gap-y-1">
     <p className="me-1 text-sm text-muted"><Words className="block">{filtered ? t("empty.filtered") : children ?? t("empty.period")}</Words></p>
-    {longer.map(period => <Button key={period} type="button" variant="outline" size="small" onClick={() => showFace({ span: { period } })}>{t("empty.see", { period: t(`period.${period}`) })}</Button>)}
+    {longer.map(period => <Button key={period} type="button" variant="outline" onClick={() => showFace({ span: { period } })}>{t("empty.see", { period: t(`period.${period}`) })}</Button>)}
   </div>;
 }

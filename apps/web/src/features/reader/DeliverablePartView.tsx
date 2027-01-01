@@ -104,13 +104,16 @@ function PairTagView({ tag }: { tag: PairTag }) {
   return <span className={cn("inline-flex items-center gap-1.5 text-micro whitespace-nowrap", CHANGE_INK[mark])}><PartMark mark={mark} />{text}</span>;
 }
 
-function AbsentBox({ content, onShowBeside }: {
+/** Where one side has no such part. `framed` where the other side stands in no box of its own (a picture, or nothing beside it). */
+function AbsentBox({ content, framed, onShowBeside }: {
   content: Extract<PairContent<StoredPart>, { kind: "absent" }>;
+  framed: boolean;
   onShowBeside?: () => void;
 }) {
   const { t } = useTranslation("reader");
   return (
-    <div data-pair-absent="" className="flex min-h-[180px] flex-col items-center justify-center gap-2 rounded-control border border-dashed border-lit-line p-4 text-center text-xs text-muted @max-[30rem]/comparison:min-h-0 @max-[30rem]/comparison:flex-row @max-[30rem]/comparison:flex-wrap @max-[30rem]/comparison:py-3">
+    <div data-pair-absent="" className={cn("flex min-h-[180px] flex-col items-center justify-center gap-2 text-center text-xs text-muted @max-[30rem]/comparison:min-h-0 @max-[30rem]/comparison:flex-row @max-[30rem]/comparison:flex-wrap",
+      framed ? "rounded-control border border-dashed border-lit-line p-4 @max-[30rem]/comparison:py-3" : "flex-1")}>
       <span>{t("deliverable.absentIn", { n: content.version })}</span>
       {content.sameAs != null && (
         <span className="inline-flex items-center gap-1.5 text-muted">
@@ -543,21 +546,25 @@ export function DeliverablePartCompare({
       .replace(/^\+\+\+ (?:b\/)?after\b/m, `+++ ${targetPath}`);
   }, [diff, sample?.path, sample?.label]);
 
+  // A picture has its own frame; a second box around it only takes width from it. A side without the part takes its
+  // neighbor's box, so the two line up.
+  const boxed = (column: PairColumn<StoredPart> | null) => column?.content.kind === "part" && classifyDeliverablePart(column.content.part) !== "image";
+  const anyBoxed = !look.single && (boxed(look.left) || boxed(look.right));
+
   const renderColumn = (side: "from" | "to", column: PairColumn<StoredPart>, verdictBadge?: "ng" | "ok") => {
     const content = column.content;
     const part = content.kind === "part" ? content.part : null;
     const partVersion = content.kind === "part" ? content.version : column.version;
-    const partKind = part ? classifyDeliverablePart(part) : null;
     const earlier = side === "from" && look.leftEarlier;
-    const useCard = !!part && partKind !== "image";
+    const useCard = content.kind === "absent" ? anyBoxed : boxed(column);
     const slideKey = side === "to" && look.single ? `compare:to:${part?.label ?? ""}` : `compare:${side}:${part?.label ?? ""}`;
     return (
       <div
         key={side}
         className={cn(
           "flex min-w-0 flex-col gap-1",
-          // A picture has its own frame; a second box around it only takes width from it.
           useCard && "rounded-control border border-line bg-well p-3",
+          useCard && content.kind === "absent" && "border-dashed border-lit-line",
         )}
       >
         <div className="flex min-h-[18px] flex-wrap items-center gap-x-2 gap-y-1">
@@ -599,7 +606,7 @@ export function DeliverablePartCompare({
             showSource={showSource}
           />
         ) : content.kind === "absent" ? (
-          <AbsentBox content={content} onShowBeside={content.showBeside != null ? () => setBesideLabel(pair.label) : undefined} />
+          <AbsentBox content={content} framed={!useCard} onShowBeside={content.showBeside != null ? () => setBesideLabel(pair.label) : undefined} />
         ) : null}
         {side === "from" && fromNote && (
           <p className={cn(NG_NOTE, "m-0 mt-1")}>

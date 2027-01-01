@@ -1,5 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { VERDICT_NOTE } from "@/components/ui/check-look";
 import { ReadFailure } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { Tag } from "@/components/ui/tag";
@@ -364,12 +365,8 @@ export function AnnotatedDocument({
             key={idx}
             data-annotated-line={hit ? tone : undefined}
             className={cn(
-              "flex flex-wrap items-start justify-between gap-x-2 gap-y-1 rounded-r-control px-2 py-1",
-              hit
-                ? tone === "ng"
-                  ? "border-l-2 border-(--sent-back) bg-verdict-ng-wash text-ink"
-                  : "border-l-2 border-done bg-verdict-ok-wash text-ink"
-                : "border-l-2 border-transparent text-ink",
+              "flex flex-wrap items-start justify-between gap-x-2 gap-y-1 px-2 py-1 text-ink",
+              hit ? VERDICT_NOTE[tone] : "border-s-2 border-transparent",
             )}
           >
             <div className="min-w-0 flex-1 basis-40">

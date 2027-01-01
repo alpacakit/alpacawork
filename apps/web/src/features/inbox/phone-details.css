@@ -59,7 +59,7 @@
   }
 
   /* The reader already pads the column to the words. Hang each card outside that line. */
-  [data-phone-details] :is([data-inbox-widget], [data-phone-link], [data-phone-skeleton]) {
+  [data-phone-details] :is([data-inbox-widget], [data-phone-link], [data-phone-skeleton], [data-overview-choose]) {
     --hang: --spacing(2.5);
     @apply hang;
     padding-block: --spacing(3);
