@@ -89,9 +89,9 @@ $env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\nod
         alpacawork.cmd uninstall
         ```
 
-     如果提示找不到文件或 `alpacawork`，说明安装在装好 alpacawork 之前就停住了。请直接进行第 3 项。
+        如果提示找不到或无法识别 `alpacawork`，说明安装在装好它之前就停住了。请跳过这一步，在第 3 步删除 Node.js。
 
-     3. 看到“已从这台电脑移除 alpacawork”后，执行下面的命令，删除应用一并安装的 Node.js。不需要执行提示中的 `npm uninstall -g alpacawork`。
+     3. 看到“已从这台电脑移除 alpacawork”后（如果跳过了第 2 步，则直接进行），执行下面的命令，删除应用一并安装的 Node.js。不需要执行提示中的 `npm uninstall -g alpacawork`。
 
         ```sh
         rm -r ~/.local/share/alpacawork/desktop-node
@@ -153,7 +153,7 @@ $env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\nod
 
 1. 确认任务列表的“进行中”里没有任务。
 2. 在终端执行 `alpacawork stop`（[停止与启动](#停止与启动)）。
-3. 复制整个数据存放位置。如果在初始设置时选了其他位置，请替换命令中的位置。
+3. 把整个数据存放位置复制到一个新文件夹。如果在初始设置时选了其他位置，请替换命令中的位置。
 
    - Mac、Linux：`cp -a ~/alpacawork <复制目标>`
    - Windows (PowerShell)：`robocopy "$env:USERPROFILE\alpacawork" <复制目标> /E`

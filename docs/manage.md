@@ -89,9 +89,9 @@ Do these in order on the PC you are removing alpacawork from.
         alpacawork.cmd uninstall
         ```
 
-     If a command says that the file or `alpacawork` is not found, setup stopped before installing alpacawork. Go to 3.
+        If `alpacawork` is not found or not recognized, setup stopped before installing it. Skip this step and delete the Node.js in step 3.
 
-     3. When you see "alpacawork was removed from this PC", run this to delete the Node.js the app installed. You don't need the `npm uninstall -g alpacawork` shown with that message.
+     3. When you see "alpacawork was removed from this PC", or if you skipped step 2, run this to delete the Node.js the app installed. You don't need the `npm uninstall -g alpacawork` shown with that message.
 
         ```sh
         rm -r ~/.local/share/alpacawork/desktop-node
@@ -153,7 +153,7 @@ Step 2 also removes the settings and API key files, and every other skill instal
 
 1. Check that nothing is under "In progress" in the task list.
 2. Run `alpacawork stop` in a terminal ([Stop and start](#stop-and-start)).
-3. Copy the whole data folder. If you chose another folder at setup, put its location in place of the one in the command.
+3. Copy the whole data folder into a new folder. If you chose another folder at setup, put its location in place of the one in the command.
 
    - Mac and Linux: `cp -a ~/alpacawork <destination>`
    - Windows (PowerShell): `robocopy "$env:USERPROFILE\alpacawork" <destination> /E`

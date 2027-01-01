@@ -107,7 +107,7 @@ Download the guide below, read all of it, and follow it to install alpacawork on
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
 
-To install with commands, install Node.js 24.24 or later, then run these two lines in a terminal, in order. Setup lists what it will set up and starts when you press Enter.
+To install with commands, install [Node.js](https://nodejs.org/en/download) 24.24 or later, then run these two lines in a terminal, in order. Setup lists what it will set up and starts when you press Enter. On Windows, read [On Windows](https://github.com/alpacakit/alpacawork/blob/main/docs/manage.md#on-windows) first.
 
 ```sh
 npm install -g alpacawork
@@ -133,7 +133,7 @@ The desktop app opens alpacawork in its own window. If alpacawork is not on this
      sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-*-linux-amd64.deb
      ```
 
-   - Windows: run the downloaded file. If Windows shows **Windows protected your PC**, select **More info** and then **Run anyway**.
+   - Windows: run the downloaded file. If Windows shows **Windows protected your PC**, select **More info** and then **Run anyway**. Then open alpacawork from the Start menu.
 
 4. Choose which PC runs the AI.
    - This PC: choose **Run AI on this PC**. When the setup screen opens, continue from [Finish the setup screen](https://github.com/alpacakit/alpacawork/blob/main/docs/getting-started.md#3-finish-the-setup-screen) in Getting started.

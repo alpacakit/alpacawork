@@ -89,9 +89,9 @@ Siga estes passos em ordem no PC de onde quer remover o alpacawork.
         alpacawork.cmd uninstall
         ```
 
-     Se aparecer que o arquivo ou o `alpacawork` não foi encontrado, a instalação parou antes de instalar o alpacawork. Vá para o item 3.
+        Se o `alpacawork` não for encontrado ou reconhecido, a instalação parou antes de instalá-lo. Pule este passo e apague o Node.js no passo 3.
 
-     3. Quando aparecer “O alpacawork foi removido deste PC”, execute isto para apagar o Node.js que o app instalou. O `npm uninstall -g alpacawork` sugerido não é necessário.
+     3. Quando aparecer “O alpacawork foi removido deste PC”, ou se você pulou o passo 2, execute isto para apagar o Node.js que o app instalou. O `npm uninstall -g alpacawork` sugerido não é necessário.
 
         ```sh
         rm -r ~/.local/share/alpacawork/desktop-node
@@ -153,7 +153,7 @@ O passo 2 também remove os arquivos de configuração e de chaves de API e toda
 
 1. Confira se não há nada em “Em andamento” na lista de tarefas.
 2. Execute `alpacawork stop` no terminal ([Parar e iniciar](#parar-e-iniciar)).
-3. Copie a pasta de dados inteira. Se você escolheu outra pasta na configuração, coloque o local dela no lugar do que está no comando.
+3. Copie a pasta de dados inteira para uma pasta nova. Se você escolheu outra pasta na configuração, coloque o local dela no lugar do que está no comando.
 
    - Mac e Linux: `cp -a ~/alpacawork <destino>`
    - Windows (PowerShell): `robocopy "$env:USERPROFILE\alpacawork" <destino> /E`

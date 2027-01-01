@@ -59,7 +59,7 @@ rm -rf ~/.agents/skills/agent-desktop
 rm -f ~/.claude/skills/agent-desktop
 ```
 
-En Windows, ejecuta sus líneas en PowerShell. Si solo instalaste alpacawork con la app de escritorio, omite las líneas de `npm.cmd`.
+En Windows, ejecuta sus líneas en PowerShell. Si instalaste alpacawork con la app de escritorio, ejecuta antes la línea de PowerShell de [Detener e iniciar](manage.md#detener-e-iniciar). Omite las líneas que fallen porque no se encuentra algo.
 
 ```powershell
 # agent-browser

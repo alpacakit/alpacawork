@@ -70,7 +70,7 @@ Their state appears under "Settings → Agents".
 
 - "Executable not found": Install the AI if you haven't. If it is installed, set where it is.
 
-  1. In a terminal, run a command like `command -v claude`, and note the location it prints. In PowerShell on Windows, run `(Get-Command claude -CommandType Application | Select-Object -First 1).Source` instead. Replace `claude` with the command name of the AI you use (`codex` for Codex, `agy` for Antigravity).
+  1. In a terminal, run a command like `command -v claude`, and note the location it prints. In PowerShell on Windows, run `(Get-Command claude -CommandType Application | Select-Object -First 1).Source` instead. Replace `claude` with the command name of the AI you use (`codex` for Codex, `agy` for Antigravity). If nothing is found, look where the AI's installer put it. The installer of Claude Code uses `~/.local/bin/claude` (`%USERPROFILE%\.local\bin\claude.exe` on Windows).
   2. Press the project name at the top left of the screen → "Settings" → "Agents", and open that AI's row.
   3. Under "Launch settings", in "Executable", enter into "Other location" the location you noted, and press "Save".
 
@@ -82,7 +82,7 @@ After fixing it, use "Continue with the same AI" to move the tasks that had stop
 
 Fix the cause shown, and run the same command again; it carries on from where it stopped.
 
-- `requires Node >=24.16.0`: Install Node.js 24, then run it.
+- `requires Node >=24.16.0`: Install Node.js 24.24 or later, then run it.
 - `command not found`, or PowerShell says the command is not recognized: Open the terminal again. If you installed alpacawork with the desktop app, see [Stop and start](manage.md#stop-and-start).
 - An error saying it can't write, or `does not run as root`: Run it without `sudo`, with a Node.js installed through nvm or similar.
 - `User service manager is unavailable`: On Linux, log in to the PC as the user who uses alpacawork, and run it again. Logging in with `su` or `sudo` is not enough.

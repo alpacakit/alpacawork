@@ -89,9 +89,9 @@ alpacawork を消す PC で、上から順に行います。
         alpacawork.cmd uninstall
         ```
 
-     ファイルや `alpacawork` が見つからないと出たら、alpacawork が入る前に導入が止まっています。3 へ進みます。
+        `alpacawork` が見つからない、または認識されないと出たら、alpacawork が入る前に導入が止まっています。この手順を飛ばし、次の手順 3 で Node.js を消します。
 
-     3. 「alpacawork をこの PC から外しました」と出たら、次を実行して、アプリが一緒に入れた Node.js を消します。案内される `npm uninstall -g alpacawork` は要りません。
+     3. 「alpacawork をこの PC から外しました」と出たら（手順 2 を飛ばしたときは、そのまま）、次を実行して、アプリが一緒に入れた Node.js を消します。案内される `npm uninstall -g alpacawork` は要りません。
 
         ```sh
         rm -r ~/.local/share/alpacawork/desktop-node
@@ -153,7 +153,7 @@ alpacawork を消す PC で、上から順に行います。
 
 1. タスクの一覧の「作業中」に何も無いことを確かめます。
 2. ターミナルで `alpacawork stop` を実行します（[止める・起動する](#止める起動する)）。
-3. データの置き場をフォルダごとコピーします。セットアップで別の場所を選んだ場合は、コマンドの中の場所を置き換えます。
+3. データの置き場をフォルダごと、新しいフォルダへコピーします。セットアップで別の場所を選んだ場合は、コマンドの中の場所を置き換えます。
 
    - Mac、Linux: `cp -a ~/alpacawork <コピー先>`
    - Windows (PowerShell): `robocopy "$env:USERPROFILE\alpacawork" <コピー先> /E`

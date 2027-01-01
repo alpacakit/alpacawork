@@ -74,7 +74,7 @@ PC の Claude Code や Codex に、次の文を貼り付けます。AI が alpac
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
 
-コマンドで入れるときは、Node.js 24.24 以降を入れてから、ターミナルで次の2行を順に実行します。セットアップは、設定する内容を表示し、Enter を押すと始まります。
+コマンドで入れるときは、[Node.js](https://nodejs.org/ja/download) 24.24 以降を入れてから、ターミナルで次の2行を順に実行します。セットアップは、設定する内容を表示し、Enter を押すと始まります。Windows では、先に [Windows で使うとき](docs/ja/manage.md#windows-で使うとき) を読みます。
 
 ```sh
 npm install -g alpacawork
@@ -87,7 +87,7 @@ alpacawork setup
 
 デスクトップアプリは、alpacawork を専用のウィンドウで開きます。この PC に alpacawork がまだ無ければ、アプリがインストールします。別の PC の alpacawork にも接続できます。
 
-1. この PC で AI を動かすなら、先に Claude Code や Codex などの AI エージェントを使える状態にしておきます。 Windows では [Windows で使うとき](docs/ja/manage.md#windows-で使うとき) も読みます。alpacawork に要る Node.js は、アプリが入れます。
+1. この PC で AI を動かすなら、先に Claude Code や Codex などの AI エージェントを使える状態にしておきます。Windows では [Windows で使うとき](docs/ja/manage.md#windows-で使うとき) も読みます。alpacawork に要る Node.js は、アプリが入れます。
 2. [Releases](https://github.com/alpacakit/alpacawork/releases) を開き、一番新しいバージョンの「Assets」から、PC に合うファイルをダウンロードします。アプリはバージョン 0.2.0 以降に付いています。
    - Mac（Apple シリコン）: `alpacawork-<バージョン>-mac-arm64.zip`
    - Ubuntu、Debian（x64）: `alpacawork-<バージョン>-linux-amd64.deb`
@@ -100,7 +100,7 @@ alpacawork setup
      sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-*-linux-amd64.deb
      ```
 
-   - Windows: ダウンロードしたファイルを実行します。「Windows によって PC が保護されました」と出たら、「詳細情報」→「実行」を選びます。
+   - Windows: ダウンロードしたファイルを実行します。「Windows によって PC が保護されました」と出たら、「詳細情報」→「実行」を選びます。その後、スタートメニューから alpacawork を開きます。
 
 4. AI をどの PC で動かすかを選びます。
    - この PC: 「この PC で AI を動かす」を選びます。セットアップの画面が開いたら、はじめかたの [セットアップの画面を進める](docs/ja/getting-started.md#3-セットアップの画面を進める) から続けます。

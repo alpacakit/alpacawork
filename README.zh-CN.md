@@ -74,7 +74,7 @@ alpacawork 是一个以任务为单位的 AI 编排工具，让多个 AI 协作�
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
 
-如需用命令安装，请先安装 Node.js 24.24 或更高版本，再在终端依次执行以下两行。初始设置会列出要设置的内容，按 Enter 后开始。
+如需用命令安装，请先安装 [Node.js](https://nodejs.org/zh-cn/download) 24.24 或更高版本，再在终端依次执行以下两行。初始设置会列出要设置的内容，按 Enter 后开始。在 Windows 上，请先阅读[在 Windows 上使用](docs/zh-CN/manage.md#在-windows-上使用)。
 
 ```sh
 npm install -g alpacawork
@@ -100,7 +100,7 @@ alpacawork setup
      sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-*-linux-amd64.deb
      ```
 
-   - Windows：运行下载的文件。如果出现“Windows 已保护你的电脑”，请依次选择“更多信息”和“仍要运行”。
+   - Windows：运行下载的文件。如果出现“Windows 已保护你的电脑”，请依次选择“更多信息”和“仍要运行”。然后从开始菜单打开 alpacawork。
 
 4. 选择在哪台电脑上运行 AI。
    - 这台电脑：选择“在这台电脑上运行 AI”。初始设置界面打开后，从入门指南的[完成初始设置](docs/zh-CN/getting-started.md#3-完成初始设置)继续。
