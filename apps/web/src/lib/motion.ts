@@ -1708,6 +1708,13 @@ function stripCopyAttributes(root: Element, drawing: ReadonlySet<string>) {
     for (let child = node.firstElementChild; child; child = child.nextElementSibling) strip(child);
   };
   strip(root);
+  // A picture's labels name nothing, and a label that names no control is a fault in a page: their words stand in spans.
+  for (const label of root.querySelectorAll("label[for]")) {
+    const words = document.createElement("span");
+    for (const { name, value } of label.attributes) if (name !== "for") words.setAttribute(name, value);
+    words.append(...label.childNodes);
+    label.replaceWith(words);
+  }
 }
 /**
  * What the scrollers among `elements` hold wholly a screen or more past where they are scrolled to, outermost first, each
