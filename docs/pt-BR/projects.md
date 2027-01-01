@@ -74,7 +74,7 @@ Os modelos e opções disponíveis são configurados em “Configurações → A
 
 ## Passar uma chave de API
 
-Não escreva a chave no campo de mensagem nem na tela; escreva-a você mesmo em um arquivo. O Codex não funciona dessa forma: faça login com `codex login`.
+Não escreva a chave no campo de mensagem nem na tela; escreva-a você mesmo em um arquivo. Esse método não serve para o Codex: faça login com `codex login`.
 
 1. Pressione o nome do projeto, no canto superior esquerdo da tela → “Configurações” → “Geral” e veja o local em “Arquivo de ambiente”, dentro de “Outros” (normalmente `~/.config/alpacawork/env`).
 2. Execute isto no terminal para preparar um arquivo que só você possa ler. Se o local do passo 1 for diferente, troque `~/.config/alpacawork` por essa pasta nas três linhas.

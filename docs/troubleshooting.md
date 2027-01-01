@@ -73,7 +73,7 @@ Their state appears under "Settings → Agents".
 
   1. In a terminal, run a command like `command -v claude`, and note the location it prints (text that starts with `/`). Replace `claude` with the command name of the AI you use (`codex` for Codex, `agy` for Antigravity).
   2. Press the project name at the top left of the screen → "Settings" → "Agents", and open that AI's row.
-  3. In "Executable" under "Launch settings", enter the location you noted in "Other location", and press "Save".
+  3. Under "Launch settings", in "Executable", enter into "Other location" the location you noted, and press "Save".
 
 - "No agents are enabled": Turn on the agents to use.
 

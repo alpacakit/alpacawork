@@ -73,7 +73,7 @@ El estado aparece en “Configuración → Agentes”.
 
   1. En una terminal, ejecuta un comando como `command -v claude` y anota la ruta que aparece (un texto que empieza por `/`). Sustituye `claude` por el nombre del comando de la IA que usas (`codex` para Codex, `agy` para Antigravity).
   2. Pulsa el nombre del proyecto, arriba a la izquierda de la pantalla → “Configuración” → “Agentes”, y abre la fila de esa IA.
-  3. En “Ejecutable”, dentro de “Configuración de inicio”, escribe la ruta que anotaste en “Otra ubicación” y pulsa “Guardar”.
+  3. En “Ejecutable”, dentro de “Configuración de inicio”, escribe en “Otra ubicación” la ruta que anotaste y pulsa “Guardar”.
 
 - “No hay ningún agente activado”: activa los agentes que vas a usar.
 

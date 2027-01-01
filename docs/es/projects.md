@@ -74,7 +74,7 @@ Qué modelos y opciones están disponibles se configura en “Configuración →
 
 ## Pasar claves de API
 
-No escribas las claves en el cuadro de texto ni en la pantalla; escríbelas tú en un archivo. Codex no funciona de esta forma: inicia sesión con `codex login`.
+No escribas las claves en el cuadro de texto ni en la pantalla; escríbelas tú en un archivo. Este método no sirve para Codex: inicia sesión con `codex login`.
 
 1. Pulsa el nombre del proyecto, arriba a la izquierda de la pantalla → “Configuración” → “General”, y comprueba la ruta en “Archivo de entorno”, dentro de “Otros” (normalmente `~/.config/alpacawork/env`).
 2. Ejecuta esto en una terminal para preparar un archivo que solo tú puedas leer. Si la ruta del paso 1 es distinta, sustituye `~/.config/alpacawork` por esa carpeta en las tres líneas.
