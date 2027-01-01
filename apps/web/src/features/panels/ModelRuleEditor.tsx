@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { modelRuleId, modelOrderKey, type ModelOrderKey, type ModelRuleState } from '@alpacawork/contract';
 import { Button } from '@/components/ui/button';
 import { Disclosure, DisclosureBody } from '@/components/ui/disclosure';
+import { Field, FieldSet } from '@/components/ui/field';
 import { Message } from '@/components/ui/message';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Input } from '@/components/ui/input';
@@ -73,22 +74,23 @@ export function DefinitionFold({ open, toggle, children }: { open: boolean; togg
 
 export function Description({ value, update }: { value: string; update: (text: string) => void }) {
   const { t } = useTranslation('panels');
+  const id = useId();
   return (
-    <label className="grid min-w-0 gap-1 text-sm text-muted">
-      <span className="flex flex-wrap justify-between gap-1">
-        {t('models.description')}
-        <span className={value.length > 100 ? 'text-warn' : undefined}>
-          {value.length} / {t('models.guide')}
-        </span>
+    <Field size="small" htmlFor={id} className="min-w-0" label={<span className="flex flex-1 flex-wrap justify-between gap-1">
+      {t('models.description')}
+      <span className={value.length > 100 ? 'text-warn' : undefined}>
+        {value.length} / {t('models.guide')}
       </span>
+    </span>}>
       <Textarea
-        className="min-h-0 text-ink"
+        id={id}
+        className="min-h-0"
         rows={2}
         value={value}
         maxLength={400}
         onChange={(event) => update(event.target.value)}
       />
-    </label>
+    </Field>
   );
 }
 
@@ -151,14 +153,13 @@ function PreferTo({ row, context }: { row: OrderDraft; context: EditorContext })
   const preferable = key.project && key.work && !key.target ? scopes.filter(scope => scope !== null) : [];
   if (!preferable.length) return null;
   return <Fold title={t('models.preferTitle')} note={order.preferTo.length ? order.preferTo.map(name).join(', ') : undefined}>
-    <fieldset className="row-inset grid gap-1 pb-2">
-      <legend className="pb-1 text-sm text-muted">{t('models.prefer')}</legend>
+    <FieldSet size="small" legend={t('models.prefer')} className="row-inset pb-2">
       {preferable.map(scope => <label key={scope} className="flex min-h-8 items-center gap-2 text-base narrow:min-h-11">
         <input type="checkbox" name="prefer-to" className="size-4 flex-none accent-ink" checked={order.preferTo.includes(scope)} onChange={(event) => change({ ...row, order: { ...order,
           preferTo: event.target.checked ? [...order.preferTo, scope] : order.preferTo.filter((item) => item !== scope) } })} />
         {name(scope)}
       </label>)}
-    </fieldset>
+    </FieldSet>
   </Fold>;
 }
 

@@ -37,7 +37,7 @@ import { Words } from '@/components/ui/words';
 import { useOpeningState } from '@/components/ui/opened-place';
 import { DisclosureBody, DisclosureChevron, TreeDisclosureChevron } from '@/components/ui/disclosure';
 import { Icon } from '@/components/ui/icon';
-import { FieldError, FieldHint } from '@/components/ui/field';
+import { Field, FieldError, FieldHint } from '@/components/ui/field';
 import { ReadFailure } from '@/components/ui/loadable';
 import { AddButton } from '@/components/settings/AddButton';
 import { HeldWords, SettingOrigin, SettingOriginRoom, useAboveWords, type OriginWords } from '@/components/settings/SettingOrigin';
@@ -109,13 +109,12 @@ function ModelRowNameField({ value, onChange, duplicate, autoFocus }: {
   const { t } = useTranslation('panels');
   const input = useId();
   const error = `${input}-error`;
-  return <div className="grid min-w-32 flex-1 gap-1">
-    <label htmlFor={input} className="text-sm text-muted">{t('models.name')}</label>
+  return <Field size="small" label={t('models.name')} htmlFor={input} className="min-w-32 flex-1">
     <Input id={input} autoFocus={autoFocus} maxLength={200} value={value}
       aria-invalid={duplicate || undefined} aria-describedby={duplicate ? error : undefined}
       onChange={event => onChange(event.target.value)} />
-    {duplicate && <FieldError id={error}>{t('models.duplicateName')}</FieldError>}
-  </div>;
+    {duplicate && <FieldError id={error} className="mt-0">{t('models.duplicateName')}</FieldError>}
+  </Field>;
 }
 
 /** How far what a row holds is set in under its name: as on the other tabs, and a small step where the list is so
@@ -129,7 +128,7 @@ const SET_IN = 'ms-2 @sm/model-table:ms-6';
 function ModelRow({ title, description, origin, order, toggle, tag, status, removal, open = false, children }: {
   title: string;
   description?: string;
-  /** Whose order the row runs on, in a project's settings (a SettingOrigin). */
+  /** Whose order the row runs on, in a project's settings (a SettingOrigin; null keeps its line's room, as in a SettingRow). */
   origin?: ReactNode;
   order: ReactNode;
   toggle?: ReactNode;
@@ -145,9 +144,10 @@ function ModelRow({ title, description, origin, order, toggle, tag, status, remo
   const gone = removed && removal.gone;
   return (
     <section className="min-w-0">
-      <div data-model-row className={cn('row-inset row-ground grid min-w-0 items-start gap-x-4 @sm/model-table:items-center pointer-fine:has-[[data-model-order]:hover]:[--row-ground:var(--hover)] @max-sm/model-table:pb-1 @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)] @sm/model-table:py-1', removed && '[--row-ground:var(--hover)]')}>
+      <div data-model-row className={cn('row-inset row-ground grid min-w-0 items-start gap-x-4 pointer-fine:has-[[data-model-order]:hover]:[--row-ground:var(--hover)] @max-sm/model-table:pb-1 @sm/model-table:grid-cols-[minmax(0,1fr)_min(var(--model-value-width),100%)] @sm/model-table:py-1', removed && '[--row-ground:var(--well)]')}>
         {/* Stacked, a lone name sits at the bottom of its touch height, next to its model, unless a fold needs the room below it. */}
         <div className={cn('grid min-w-0 grid-cols-[minmax(0,1fr)] content-start py-2 narrow:min-h-11 @max-sm/model-table:pb-1', !toggle && '@max-sm/model-table:content-end')}>
+          {origin === null && <SettingOriginRoom />}
           <div className="flex min-w-0 items-start gap-x-1.5 text-base">
             <h3 tabIndex={-1} className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-base font-normal" aria-label={tag ? undefined : title}>
               <span className={cn('min-w-0 max-w-full wrap-anywhere', gone && 'text-muted line-through')}>{title}</span>
@@ -158,12 +158,17 @@ function ModelRow({ title, description, origin, order, toggle, tag, status, remo
           {description && <FieldHint className={cn('mt-type-close text-pretty', gone && 'line-through')}>{description}</FieldHint>}
           {origin && <div className={cn(removed && 'invisible')} inert={removed}>{origin}</div>}
           {status && <FieldHint className={cn('mt-type-close', removed && 'invisible')}>{status}</FieldHint>}
+          {origin === null && <SettingOriginRoom />}
         </div>
-        {/* Both states size the same grid track, including any wrapped notice. */}
-        <div className="grid min-w-0">
-          <div className={cn('col-start-1 row-start-1 min-w-0', removed && 'invisible')} aria-hidden={removed} inert={removed}>{order}</div>
-          {removal && <div className={cn('col-start-1 row-start-1 min-w-0 self-center', !removed && 'invisible')}
-            aria-hidden={!removed} inert={!removed}>{removal.note}</div>}
+        <div className="min-w-0">
+          {/* Beside the words, the value starts where the name does, which the room above it sets lower. */}
+          {origin === null && <div className="hidden @sm/model-table:block"><SettingOriginRoom /></div>}
+          {/* Both states size the same grid track, including any wrapped notice. */}
+          <div className="grid min-w-0">
+            <div className={cn('col-start-1 row-start-1 min-w-0', removed && 'invisible')} aria-hidden={removed} inert={removed}>{order}</div>
+            {removal && <div className={cn('col-start-1 row-start-1 min-w-0 self-center', !removed && 'invisible')}
+              aria-hidden={!removed} inert={!removed}>{removal.note}</div>}
+          </div>
         </div>
       </div>
       {/* Set in under the name; its lines start where its words do. */}
@@ -215,7 +220,7 @@ function ModelOrderButton({ label, open, onClick, preview, follows, status, note
     <button type="button" data-model-order={ruleKey}
       className={cn('flex w-full min-w-0 items-center justify-between gap-2 py-2 text-start focus-cover enabled:cursor-pointer', saved !== undefined ? 'narrow:min-h-15' : 'narrow:min-h-11')}
       aria-label={label} aria-describedby={description} aria-expanded={open} onClick={onClick}>
-      <span id={description} className="flex min-w-0 flex-wrap items-center gap-x-2">
+      <span id={description} className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-type-close">
         <span className={cn('flex min-h-[1lh] min-w-0 items-center text-base', follows ? 'text-muted' : 'font-medium')}>
           {preview ? <AgentLabel agent={preview.agent} label={preview.model} wrap /> : t('models.unavailable')}
         </span>
@@ -543,12 +548,25 @@ export function ModelSettings({ project, actions, focus, request }: {
       }} />;
   // The frames the tab opens with: the workspace's coordinator row, then the works under their heading. The row stands
   // with its words, its values still to come, so the heading under it stays where it is.
-  if (!editor || !profiles) return <div className="grid min-w-0 gap-8 [--model-value-width:max(10.5rem,40cqi)] @container/model-table">
-    <SettingList>
-      {[...(!scope ? [[t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint')] as const] : []),
-        [t('models.default'), t('models.defaultHint')] as const].map(([title, description]) => <ModelRow key={title} title={title} description={description}
-        order={<div className="py-2 text-sm" aria-busy="true"><Bar className="h-lh w-40 max-w-full" /><Bar className="h-lh w-28 max-w-full" /></div>} />)}
-    </SettingList>
+  // Drawn before anything is read, so it holds its room from the start.
+  const historyLink = <Button type="button" variant="ref" data-model-change-history className="touch-target-y gap-1.5 justify-self-end text-sm [--touch-room-y:--spacing(3)]"
+    onClick={() => openChanges({ kind: 'model-rule' })}>
+    <Icon name="changeHistory" className="size-3.5" />
+    <span>{t('models.openHistory')}</span>
+  </Button>;
+  if (!editor || !profiles) return <div className="grid min-w-0 gap-6 [--model-value-width:max(10.5rem,40cqi)] @container/model-table">
+    <div className="grid min-w-0 gap-6">
+      {historyLink}
+      <SettingList>
+        {[...(!scope ? [[t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint')] as const] : []),
+          [t('models.default'), t('models.defaultHint')] as const].map(([title, description]) => <ModelRow key={title} title={title} description={description}
+          origin={scope ? null : undefined}
+          order={<div className="grid gap-type-close py-2" aria-busy="true">
+            <span className="flex h-lh items-center text-base"><Bar className="h-4 w-40 max-w-full" /></span>
+            <span className="flex h-lh items-center text-sm"><Bar className="h-3 w-28 max-w-full" /></span>
+          </div>} />)}
+      </SettingList>
+    </div>
     <div>
       <h2 className={cn('m-0', SETTING_HEADING)}>{t('models.works')}</h2>
       <FieldHint className="mt-type-close">{t('models.worksHint')}</FieldHint>
@@ -684,11 +702,11 @@ export function ModelSettings({ project, actions, focus, request }: {
     if (!scope) return;
     const id = modelRuleId(key);
     // A check just picked has no order yet, so nothing of it is the project's.
-    if (onlyHere(key, ownRow)) return ownRow && !key.target || isLocal(key) ? <SettingOrigin kind="only" text={t(key.target ? 'models.onlyTarget' : 'models.onlyRow')} /> : <SettingOriginRoom whole />;
+    if (onlyHere(key, ownRow)) return ownRow && !key.target || isLocal(key) ? <SettingOrigin kind="only" text={t(key.target ? 'models.onlyTarget' : 'models.onlyRow')} /> : null;
     const saved = originWords(key, ownRow, savedTable);
     if (resets(key, ownRow)) return <SettingOrigin kind="reset" undoKey={id} saved={saved} onUndo={removals.has(id) ? () => undoRemoval(key) : undefined} />;
     const words = originWords(key, ownRow);
-    if (!words) return <SettingOriginRoom whole />;
+    if (!words) return null;
     return 'above' in words ? <SettingOrigin kind="own" name={title} saved={saved} onReset={() => stageRemoval(key)} {...words} />
       : <SettingOrigin kind="inherited" saved={saved} {...words} />;
   };
@@ -770,8 +788,8 @@ export function ModelSettings({ project, actions, focus, request }: {
       }}>
         <ModelRowNameField autoFocus value={workName} duplicate={duplicate} onChange={setName} />
         <div className="flex gap-2">
-          <Button type="submit" variant="outline" disabled={invalidName}>{t('models.confirmAdd')}</Button>
           <Button type="button" variant="quiet" onClick={() => { add(null); setName(''); }}>{t('models.cancel')}</Button>
+          <Button type="submit" variant="outline" disabled={invalidName}>{t('models.confirmAdd')}</Button>
         </div>
       </form>
     );
@@ -800,7 +818,7 @@ export function ModelSettings({ project, actions, focus, request }: {
     const undoAvailable = canUndo && removals.has(id);
     return <div className="flex items-center justify-between gap-x-2 text-xs text-muted">
       <span className="min-w-0">{t(definitionDeleted ? 'models.willDelete' : 'models.willClear')}</span>
-      <Button variant="quiet" size="note" className={cn('touch-target -my-1.5 -me-2 shrink-0 [--touch-room-y:--spacing(4)]', !undoAvailable && 'invisible')} aria-hidden={!undoAvailable} disabled={!undoAvailable}
+      <Button variant="outline" size="small" className={cn('touch-target shrink-0 [--touch-room-y:--spacing(4)]', !undoAvailable && 'invisible')} aria-hidden={!undoAvailable} disabled={!undoAvailable}
         data-model-undo={undoAvailable ? id : undefined}
         onClick={() => undoRemoval(key)}>{t('models.undoDelete')}</Button>
     </div>;
@@ -952,14 +970,10 @@ export function ModelSettings({ project, actions, focus, request }: {
   const worksHeading = `${deletedHeading}-works`;
   return (
     <div ref={top} className="@container/model-table min-w-0 wrap-anywhere">
-      <fieldset disabled={pending || uncertain || !writable || !!restoring} className="grid min-w-0 gap-8 border-0 p-0 [--model-value-width:max(10.5rem,40cqi)]">
+      <fieldset disabled={pending || uncertain || !writable || !!restoring} className="grid min-w-0 gap-6 border-0 p-0 [--model-value-width:max(10.5rem,40cqi)]">
         {/* The link stands midway between what the page opens with (24px over it) and the list. */}
         <div className="grid min-w-0 gap-6">
-          <Button type="button" variant="ref" data-model-change-history className="touch-target-y gap-1.5 justify-self-end text-sm [--touch-room-y:--spacing(3)]"
-            onClick={() => openChanges({ kind: 'model-rule' })}>
-            <Icon name="changeHistory" className="size-3.5" />
-            <span>{t('models.openHistory')}</span>
-          </Button>
+          {historyLink}
           <SettingList>
             {!scope && stack(modelOrderKey(null, null, null, true), t('agentSettings.coordinatorStack.title'), t('models.coordinatorHint'))}
             {stack(modelOrderKey(scope), t('models.default'), t('models.defaultHint'))}
