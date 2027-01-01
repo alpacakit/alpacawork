@@ -469,33 +469,6 @@ const SHAPES = {
     <RunHead /><div className="space-y-3 pt-4"><Bar className="h-4 w-full" /><Bar className="h-4 w-11/12" /><Bar className="h-4 w-4/6" /></div></div>,
   // A list of settings (General, Notifications, Advanced options): rows of a name over its hint, the control at the right.
   settingRows: (rows = 4) => <div>{Array.from({ length: rows }, (_, row) => <SettingLine key={row} row={row} />)}</div>,
-  // AI: the two stacks in their boxes (a title, what it does, an add button), then the agents' heading and one agent.
-  settingsAi: () => <div className="space-y-6">
-    {[0, 1].map(box => <div key={box} className="rounded-box border border-line">
-      <div className="space-y-2.5 px-5 pt-5 pb-4"><Bar className="h-4.5 w-40" /><Bar className={cn("h-3.5", length(box + 1))} /></div>
-      <div className="border-t border-line px-5 py-4"><Bar className="h-8 w-36 rounded-control" /></div>
-    </div>)}
-    <div className="space-y-2.5"><Bar className="h-4.5 w-44" /><Bar className="h-3.5 w-2/3" /></div>
-    <div className="flex h-17 items-center gap-3 rounded-box border border-line px-5"><Bar className="h-4 w-20" /><Bar className="h-3.5 w-24" /><Bar className="ms-auto h-6 w-11 rounded-full" /></div>
-  </div>,
-  // The offered skills, as setup and Settings list them: what it changes, how, its name; its action at the right.
-  skills: () => <div>{[0, 1, 2].map(row => <div key={row} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 border-b border-line py-5 last:border-b-0 narrow:grid-cols-1">
-    <div className="space-y-2.5"><Bar className={cn("h-4.5", ["w-56", "w-48", "w-64"][row])} /><Bar className="h-3.5 w-full" /><Bar className={cn("h-3.5", length(row))} /><Bar className="h-3 w-32" /></div>
-    <Bar className="h-9 w-24 rounded-control narrow:hidden" />
-  </div>)}</div>,
-  // Settings' Resources (HostTab): whether the PC keeps up and what it is, its numbers in small frames (three across, two
-  // where the page is narrow; the last widens over what its row leaves), then what is heavy now and when it was tight before.
-  host: () => <div>
-    <Bar className="mt-1 h-5 w-24" /><Bar className="mt-2.5 mb-3 h-3 w-64 max-w-full" />
-    <div className="@container/host-tiles"><div className="grid grid-cols-3 gap-2 @max-[36rem]/host-tiles:grid-cols-2">
-      {[0, 1, 2, 3].map(tile => <div key={tile} className={cn("h-32 space-y-2.5 rounded-box border border-line px-3 pt-3", tile === 3 && "col-span-3 @max-[36rem]/host-tiles:col-span-1")}>
-        <Bar className="h-3 w-12" /><Bar className="h-6 w-20" /><Bar className="h-1.5 w-full" /></div>)}
-    </div></div>
-    <Bar className="mt-8 mb-3 h-4 w-28" />
-    {[0, 1].map(row => <div key={row} className="flex h-13 items-center gap-6 border-t border-line"><Bar className={cn("h-3.5", length(row))} /><Bar className="ms-auto h-3.5 w-10" /></div>)}
-    <Bar className="mt-8 mb-3 h-4 w-28" />
-    <div className="flex h-13 items-center border-t border-line"><Bar className="h-3.5 w-3/4" /></div>
-  </div>,
   // The Task's files: the deliverables' heading (a phone's tab names it), then a row each: its thumbnail and two lines,
   // which keep a row at the thumbnail's height as most rows are.
   files: () => <div className="pt-2">

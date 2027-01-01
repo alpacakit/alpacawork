@@ -510,6 +510,7 @@ function AwaitedSurface({ address, mode }: { address: string; mode: ReaderMode }
         <FrameButtons />
       </div>
     </header>
+    {/* A message standing for the whole column brings its own room above. */}
     <div ref={measureScrollGutter} data-sheet-scroll className="min-h-0 flex-1 overflow-auto py-2 scroll-gutter has-[>[data-reading-column]>[data-message-size=region]]:pt-0">
       <div data-reading-column className={COLUMN.body}>{!offline ? <AwaitedLookup address={address} reason={{ kind: "task_lookup_unavailable" }} skeleton={<RegionSkeleton shape="reports" />} />
         : <ReadNote kind="absent" />}</div>
