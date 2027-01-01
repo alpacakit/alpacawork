@@ -349,8 +349,8 @@ function ReaderSurface({
         onPointerDownCapture={() => cancelWorkAfterSend()} onClickCapture={() => cancelWorkAfterSend()}
         className="min-h-0 flex-1 overflow-auto py-2 text-base scroll-gutter [overflow-wrap:anywhere] narrow:pt-[calc(var(--reader-header-h,0px)+--spacing(2))]">
         {/* The title scrolls with what the reader shows. */}
-        {/* In a desk pane the title has more room under it. */}
-        <div data-head-title className={`relative -mt-2 mb-2 narrow:mt-0 border-b border-line pb-1 in-data-inbox-center-pane:pb-3 ${COLUMN.title}`}>
+        {/* In a desk pane the title has more room under it. A failed read standing for the whole column brings its own room. */}
+        <div data-head-title className={`relative -mt-2 mb-2 narrow:mt-0 border-b border-line pb-1 has-[+[data-reading-column]>[data-message-size=region]]:mb-0 in-data-inbox-center-pane:pb-3 ${COLUMN.title}`}>
           <ReaderTitle id={task.id} title={task.title} titleRef={titleRef} /><OriginLine task={task} detail={detail} />
           {inline?.render(task, inlinePlace && reading, inlineHead)}
           {!inlinePlace && notes}
@@ -510,7 +510,7 @@ function AwaitedSurface({ address, mode }: { address: string; mode: ReaderMode }
         <FrameButtons />
       </div>
     </header>
-    <div ref={measureScrollGutter} data-sheet-scroll className="min-h-0 flex-1 overflow-auto py-2 scroll-gutter">
+    <div ref={measureScrollGutter} data-sheet-scroll className="min-h-0 flex-1 overflow-auto py-2 scroll-gutter has-[>[data-reading-column]>[data-message-size=region]]:pt-0">
       <div data-reading-column className={COLUMN.body}>{!offline ? <AwaitedLookup address={address} reason={{ kind: "task_lookup_unavailable" }} skeleton={<RegionSkeleton shape="reports" />} />
         : <ReadNote kind="absent" />}</div>
       <SheetScrollRoom />

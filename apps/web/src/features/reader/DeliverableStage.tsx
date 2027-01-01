@@ -302,7 +302,7 @@ export function DeliverableStage(props: DeliverableStageProps) {
   if (read.isPending && !data) {
     return (
       <StageFallbackShell id={id} presentation={presentation}>
-        <RegionSkeleton shape="text" />
+        <RegionSkeleton shape="text" className={presentation === "embedded" ? undefined : "py-4"} />
       </StageFallbackShell>
     );
   }
@@ -692,7 +692,7 @@ function StageFallbackShell({
         isEmbedded ? "rounded-box border border-line p-3" : "flex-1",
       )}
     >
-      <div className={cn("flex min-h-0 flex-1 flex-col", !isEmbedded && "p-4")}>
+      <div className={cn("flex min-h-0 flex-1 flex-col", !isEmbedded && "px-pane")}>
         {children}
       </div>
     </div>

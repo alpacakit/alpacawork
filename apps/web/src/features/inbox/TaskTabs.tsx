@@ -708,11 +708,11 @@ function OpenTaskChecklistBody({ taskId, itemId, seq, inPanel, showTitle, gear }
 
   return <>
     {gear && <CheckHead showTitle={showTitle}><span className="ms-auto flex">{gear}</span></CheckHead>}
-    {checklist.state === "failed" ? <div className="flex min-h-0 flex-1 flex-col p-4">
+    {checklist.state === "failed" ? <div className="px-pane">
       <ReadFailure error={checklist.error} what={t("reader:turns.checklist.unread")} retry={checklist.retry} size="region" />
     </div>
       : checklist.state === "pending" ? <div className="p-6"><RegionSkeleton shape="checklist" /></div>
-      : <div className="flex flex-1 items-center justify-center p-8"><Message tone="empty" title={t("inbox.tabs.emptyCheck")} /></div>}
+      : <Message tone="empty" title={t("inbox.tabs.emptyCheck")} />}
   </>;
 }
 
