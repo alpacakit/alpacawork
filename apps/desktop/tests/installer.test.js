@@ -68,6 +68,12 @@ test('a stopped installation this app made starts with its own Node after the ap
   assert.deepEqual(await readdir(runtimes), ['node-v24.0.0-earlier']);
 });
 
+test('every installer downloads the same Node version', async () => {
+  const scripts = await Promise.all(['unix.sh', 'windows.ps1'].map(name => readFile(new URL(`../installers/${name}`, import.meta.url), 'utf8')));
+  const [unix, windows] = scripts.map(script => /^\$?version ?= ?'?(v[\d.]+)'?$/m.exec(script)[1]);
+  assert.equal(windows, unix);
+});
+
 test('the app records installer diagnostics and delivers progress separately', { skip }, async context => {
   const root = await mkdtemp(join(tmpdir(), 'alpacawork-desktop-log-'));
   context.after(() => rm(root, { recursive: true, force: true }));

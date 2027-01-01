@@ -12,7 +12,6 @@ const stages = new Map([
 const outcomes = new Map([
   ['fail network', 'network'],
   ['fail disk', 'disk'],
-  ['fail unsupported', 'unsupported'],
 ]);
 
 /** Runs this OS's installer from `directory`, reports each step it starts, and returns how it ended. */
@@ -26,7 +25,9 @@ export async function runInstaller(directory, language, logPath, recordPath, sig
       stdio: ['ignore', 'pipe', log.fd],
     });
     function cancel() {
-      if (child.pid) installerHost.stop(child.pid).catch(error => console.error('Stop the server installer:', error));
+      if (!child.pid) return;
+      try { installerHost.stop(child.pid); }
+      catch (error) { console.error('Stop the server installer:', error); }
     }
     signal.addEventListener('abort', cancel, { once: true });
     let terminal;

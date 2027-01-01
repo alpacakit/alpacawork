@@ -1,5 +1,4 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
+import { execFileSync } from 'node:child_process';
 import { platform } from '@alpacawork/core/platform';
 import { signalGroup } from '@alpacawork/core/posix-process';
 import { powerShellExecutable, systemExecutable, windowless } from '@alpacawork/core/windows-native';
@@ -9,24 +8,24 @@ import { powerShellExecutable, systemExecutable, windowless } from '@alpacawork/
  * - `script`: the file in `installers/` to run. Every script keeps the contract at the top of `unix.sh`.
  * - `command(path)`: the command that runs the script at `path`, before the script's own arguments.
  * - `options`: spawn options that keep the script out of sight and let `stop` reach its commands.
- * - `stop(pid)`: end the script and every command it started.
+ * - `stop(pid)`: end the script and every command it started before returning, since the app may be quitting.
  */
 const posix = {
   script: 'unix.sh',
   command: path => ['/bin/sh', path],
   options: { detached: true },
-  async stop(pid) { signalGroup(pid, 'SIGKILL'); },
+  stop(pid) { signalGroup(pid, 'SIGKILL'); },
 };
 
 const windows = {
   script: 'windows.ps1',
   command: path => [powerShellExecutable(), '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path],
   options: windowless,
-  async stop(pid) {
+  stop(pid) {
     try {
-      await promisify(execFile)(systemExecutable('taskkill.exe'), ['/T', '/F', '/PID', String(pid)], windowless);
+      execFileSync(systemExecutable('taskkill.exe'), ['/T', '/F', '/PID', String(pid)], { ...windowless, stdio: 'ignore' });
     } catch (error) {
-      if (error.code !== 128) throw error; // The script has already ended.
+      if (error.status !== 128) throw error; // The script has already ended.
     }
   },
 };

@@ -6,6 +6,8 @@ param([Parameter(Mandatory)][string]$Language, [Parameter(Mandatory)][string]$Co
 $ErrorActionPreference = 'Stop'
 # The output of the commands below, and this script's own, is UTF-8.
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
+# An app started from PowerShell 7 passes on its module path, which hides the modules of this version.
+$env:PSModulePath = "$PSHOME\Modules"
 
 function Write-Log([string]$Text) { [Console]::Error.WriteLine($Text) }
 
@@ -23,6 +25,7 @@ function Enter-Step([string]$Name) {
 function Invoke-Logged([string]$File, [string[]]$Arguments) {
     # Windows PowerShell turns each redirected stderr line into an error record, which must not stop the script.
     $ErrorActionPreference = 'Continue'
+    $global:LASTEXITCODE = 1 # A command that can't start sets no exit code of its own.
     & $File @Arguments 2>&1 | ForEach-Object {
         if ($_ -is [Management.Automation.ErrorRecord]) { Write-Log $_.Exception.Message } else { Write-Log $_ }
     }
@@ -60,7 +63,8 @@ $package = if ($env:ALPACAWORK_DESKTOP_PACKAGE) { $env:ALPACAWORK_DESKTOP_PACKAG
 
 # The recorded Node identifies an installation we can resume, even if setup stopped before writing our
 # completion checkpoint. It keeps the Node version it was made with, so continue there when this app
-# would download a newer one. Returns the folder of the Node to use.
+# would download a newer one. Returns the folder of the Node to use, or ends the script when the
+# installation was made from a terminal.
 function Resolve-Node {
     if (!(Test-Path -LiteralPath $Config)) { return "$data\$archive" }
     $recorded = try { (Get-Content -Raw -Encoding UTF8 -LiteralPath $Config | ConvertFrom-Json).nodeExecutable } catch { Write-Log $_ }
@@ -83,16 +87,19 @@ if (!(Test-Path -LiteralPath "$node\node.exe")) {
     Enter-Step 'download'
     Assert-Space $data
     New-Item -ItemType Directory -Path $staging | Out-Null
+    # curl.exe and tar.exe can't open a path with characters outside the PC's code page, so give them names in this folder.
+    Push-Location -LiteralPath $staging
     try {
-        $zip = "$staging\$archive.zip"
+        $zip = "$archive.zip"
         $code = Invoke-Logged "$system\curl.exe" @('--fail', '--show-error', '--silent', '--location', '--proto', '=https', '--proto-redir', '=https',
             '--connect-timeout', '15', '--max-time', '300', "https://nodejs.org/dist/$version/$archive.zip", '-o', $zip)
         if ($code -in 5, 6, 7, 18, 22, 28, 35, 47, 51, 52, 55, 56, 60) { Stop-WithCause 'network' }
         if ($code -ne 0) { throw "curl exited with code $code" }
         if ((Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash -ne $sha256) { throw "The downloaded $archive.zip does not match its checksum" }
-        Assert-Command "$system\tar.exe" @('-xf', $zip, '-C', $staging)
+        Assert-Command "$system\tar.exe" @('-xf', $zip)
         Move-Item -LiteralPath "$staging\$archive" -Destination $node
     } finally {
+        Pop-Location
         Remove-Item -Recurse -Force -LiteralPath $staging
     }
 }
