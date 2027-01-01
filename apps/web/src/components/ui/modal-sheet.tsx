@@ -94,7 +94,7 @@ function SheetContent({ onOpenChange, label, heading, returnTo, takeFocus, onInt
             </DialogPrimitive.Close>
           </div>
           <div className="relative flex min-h-0 flex-1 flex-col">
-            <div ref={measureScrollGutter} data-sheet-scroll className="min-h-0 overflow-auto overscroll-contain pb-6 scroll-gutter">
+            <div ref={measureScrollGutter} data-sheet-scroll className="min-h-0 overflow-auto overscroll-contain pb-6 scroll-gutter [--menu-hang:var(--hang)]">
               {children}<SheetScrollRoom />
             </div>
           </div>

@@ -63,7 +63,7 @@ export function CardChooser(props: ChoiceProps) {
   return <>
     <button ref={button} type="button" data-overview-choose data-motion-key="choose" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}
       className="flex cursor-pointer items-center justify-center text-sm text-muted">{label}</button>
-    {open && <Popup open onOpenChange={setOpen} label={label} heading={label} anchorRef={button} className="w-72"><CardChoices {...props} /></Popup>}
+    {open && <Popup open onOpenChange={setOpen} label={label} heading={label} anchorRef={button} pad="menu" className="w-72"><CardChoices {...props} /></Popup>}
   </>;
 }
 
@@ -90,7 +90,7 @@ function CardChoices({ cards, shown, onShow }: ChoiceProps) {
       {cards.map((card, index) => {
         const on = shown.has(card.key), move = t("inbox.widgets.move", { name: card.label });
         return <li key={card.key} data-motion-key={card.key} {...drag.row(card.key, index)}
-          className="relative flex items-center rounded-inner data-dragged:z-10 data-dragged:bg-surface data-dragged:shadow-float data-dragged:outline data-dragged:outline-lit-line">
+          className="menu-hang relative flex items-center rounded-inner data-dragged:z-10 data-dragged:bg-surface data-dragged:shadow-float data-dragged:outline data-dragged:outline-lit-line">
           <button type="button" role="checkbox" aria-checked={on} data-overview-choice={card.key} className={cn(menuRow(false), "min-w-0 flex-1")}
             onClick={() => onShow(card.key, !on)}>
             <MenuTick checked={on} /><span className="min-w-0 truncate">{card.label}</span>
