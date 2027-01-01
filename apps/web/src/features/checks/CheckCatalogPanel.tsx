@@ -178,7 +178,7 @@ function FolderContents({ read, failure, project, scope, state, when, top = fals
 }) {
   const { t } = useTranslation("reader");
   const face = folderFace(read, failure);
-  if (face === "failed") return <ReadFailure what={t("checkCatalog.unread")} error={failure.error} retry={failure.retry} />;
+  if (face === "failed") return <ReadFailure size="region" what={t("checkCatalog.unread")} error={failure.error} retry={failure.retry} />;
   if (face === "wait") return <RegionSkeleton shape="text" />;
   const { folders, checks } = read.data!;
   // Drawn for the conditions it was found for: a list kept while new words are read changes all at once when they arrive.

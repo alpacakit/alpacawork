@@ -55,7 +55,7 @@ function Setup() {
   }, [read.data, appearance, resume]);
   // A step opens at its heading: its buttons are at the end of a long page, whose scroll the next step would keep.
   useLayoutEffect(() => { if (step) window.scrollTo(0, 0); }, [step]);
-  if (read.isError) return <Frame><ReadFailure what={t("title")} error={read.error} retry={() => void read.refetch()} /></Frame>;
+  if (read.isError) return <Frame><ReadFailure size="region" what={t("title")} error={read.error} retry={() => void read.refetch()} /></Frame>;
   if (!step && appearance) return <SaveAppearance appearance={appearance} onSaved={async () => {
     await change.mutateAsync({ kind: "step", step: resume });
     setStep(resume);

@@ -115,7 +115,7 @@ function ViewFrame({ view, count, pending, className, children, ...rest }: Compo
   return <div {...rest} className={cn(FACE_TOP, className)}>
     {!empty && <ViewFilters view={view} count={count} />}
     <AiLimitNotice />
-    {failed && !automations ? <ReadFailure size="pane" what={t("list.failed")} error={failed} retry={retry} />
+    {failed && !automations ? <ReadFailure size="region" what={t("list.failed")} error={failed} retry={retry} />
       : !automations && pending ? <PendingRegion pending shape={pending} />
       : empty ? <NoAutomations />
       : children}
@@ -126,7 +126,7 @@ function ViewFrame({ view, count, pending, className, children, ...rest }: Compo
 function NothingShown({ view: { stand }, narrowed, otherwise }: { view: View; narrowed: string; otherwise: string }) {
   const { t } = useTranslation("automations");
   const filtering = isFiltering(stand);
-  return <Message tone="empty" size="region" title={filtering ? narrowed : otherwise}
+  return <Message tone="empty" icon="automation" size="region" title={filtering ? narrowed : otherwise}
     secondary={filtering ? { label: t("list.clearFilters"), run: () => clearFilters(stand) } : undefined} />;
 }
 
@@ -207,7 +207,7 @@ function NoAutomations() {
 function AiLimitNotice() {
   const { t } = useTranslation("automations");
   const limit = useAiLimit(), time = useLimitUntil(limit);
-  return limit && <Message data-automation-ai-limit tone="caution" size="band" className="my-2 rounded-box"
+  return limit && <Message data-automation-ai-limit tone="caution" size="band" className="my-2"
     title={t("aiLimit.title", { count: limit.calls })}
     description={t("aiLimit.body", { time })} />;
 }

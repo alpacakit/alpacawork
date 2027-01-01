@@ -72,6 +72,6 @@ export function TaskList<Row extends TaskRow>({ query, rows, total, zone, days, 
         </li>)}</ul></Shown>
       </div>
       <PageTail query={query} total={total} shown={rows.length} />
-    </> : <p className="mt-4 text-soft">{t(text ? "compare.noChoice" : "list.empty")}</p>}
+    </> : <p className="mt-4 text-sm text-muted">{t(text ? "compare.noChoice" : "list.empty")}</p>}
   </div>;
 }

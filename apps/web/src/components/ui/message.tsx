@@ -27,7 +27,7 @@ const LOOK: Record<MessageTone, { icon: IconName; color: string }> = {
  *   region  in place of a panel's or a list's content, centred in it (nothing found, a panel that could not be read)
  *   pane    a panel with its own gutters, with the action below the words on their leading edge
  *   line    one row among other content (the end of a list whose next page failed, what is not kept on this device)
- *   band    a note set apart in a square-cornered box beside what it is about (what a final button will do, a notice over the list)
+ *   band    a note set apart in a well beside what it is about (what a final button will do, a notice over the list)
  */
 export type MessageSize = "page" | "region" | "pane" | "line" | "band";
 /** A press; what it returns, if a promise, keeps the button turning until it settles (else a moment, so the press is felt). */
@@ -96,7 +96,7 @@ export function Message({ tone, size = "region", title, description, action, sec
   </div>;
   // The mark stands on the words' first line. On wide viewports (and line messages), presses sit beside and centered on the words; on narrow bands they stack below the text.
   if (!block) return <div {...common} className={cn("flex min-w-0 flex-wrap items-center gap-x-2 gap-y-2 text-sm",
-      size === "band" && "border border-line bg-[color:color-mix(in_oklab,var(--ink)_4%,transparent)] px-3 py-2 narrow:flex-col narrow:items-stretch", className)}>
+      size === "band" && "rounded-box border border-line bg-well px-3 py-2 narrow:flex-col narrow:items-stretch", className)}>
     <div className={cn("flex min-w-0 flex-1 basis-54 items-baseline gap-x-2", size === "band" && "narrow:basis-auto")}>
       <TextMark>{mark}</TextMark>
       <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">

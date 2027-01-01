@@ -203,11 +203,11 @@ export function useTaskFile(target: TaskReadTarget, enabled: boolean): Read {
   const original = file && <FileLinkAnchor link={taskFileLink(target.owner, file, maxBytes)} />;
   // Missing as the list read says (listedFile); a list that could not be read says so and is read again.
   const failure = listing?.state === "missing" ? <Message tone="caution" icon="file" title={t("viewer.missing")} />
-    : listing?.state === "failed" ? <ReadFailure what={t("viewer.cannotOpen")} error={listing.error} retry={listing.retry} />
-    : file?.readable === false ? <ReadFailure what={t("ruleTab.readFailed")} note={t("ruleTab.readFailedHelp")} />
+    : listing?.state === "failed" ? <ReadFailure size="region" what={t("viewer.cannotOpen")} error={listing.error} retry={listing.retry} />
+    : file?.readable === false ? <ReadFailure size="region" what={t("ruleTab.readFailed")} note={t("ruleTab.readFailedHelp")} />
     : file && !readable ? <Message tone="caution" icon="file" title={t("viewer.tooLarge")} description={original} />
     : fromText && text.data === null && file ? <NotText link={savedFileLink(taskFileUrl(target.owner, file.name, file.revision))} />
-    : fromText && text.isError ? <ReadFailure what={t("viewer.cannotOpen")} error={text.error} retry={() => void text.refetch()} /> : null;
+    : fromText && text.isError ? <ReadFailure size="region" what={t("viewer.cannotOpen")} error={text.error} retry={() => void text.refetch()} /> : null;
   // Its original is there to save wherever it is there to read, opened here or not (too large, not text).
   return { text: failure ? undefined : readable && !fromText ? null : text.data ?? undefined, failure, range, file: drawn,
     letters: typeof whole.data === "string" ? whole.data : null,
@@ -221,7 +221,7 @@ function useCodeFile(target: FileViewerTarget, enabled: boolean): Read {
   // Why it cannot be opened, in a few words (its path to copy is in the head above).
   const why = text.error instanceof ApiError ? CODE_REFUSAL[text.error.reason?.kind ?? ""] : undefined;
   const failure = text.isError ? <div data-viewer-refused="">
-    {why ? <Message tone="caution" icon="file" title={why(t)} /> : <ReadFailure what={t("viewer.cannotOpen")} error={text.error} retry={() => void text.refetch()} />}
+    {why ? <Message tone="caution" icon="file" title={why(t)} /> : <ReadFailure size="region" what={t("viewer.cannotOpen")} error={text.error} retry={() => void text.refetch()} />}
   </div> : null;
   // Saved where it is read (the server refuses the same files either way).
   return { text: text.data, failure, range: null, letters: text.data ?? null,

@@ -50,7 +50,7 @@ export const TrendTab = memo(function TrendTab({ core, cost, rework, settings, s
   const perTask = (value: number | null, write: (value: number) => string) => value === null ? <Uncounted /> : write(value);
   return <>
     <WorkBand work={core.activeWork} />
-    {head.firstDay === null ? <p className="mb-5 text-soft">{t("face.empty")}</p> : !value.accepted && <NoRecord span={span}>{t("empty.accepted")}</NoRecord>}
+    {head.firstDay === null ? <p className="mb-5 text-sm text-muted">{t("face.empty")}</p> : !value.accepted && <NoRecord span={span}>{t("empty.accepted")}</NoRecord>}
     <LeadFigures core={core} cost={cost} open={open} />
     <WorkTrend {...detail} cost={cost} root={root} />
     <LayerTitle name="quality" />
