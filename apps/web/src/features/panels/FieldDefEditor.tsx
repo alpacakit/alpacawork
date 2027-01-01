@@ -4,6 +4,7 @@ import { fieldDefSchema, fieldIdSchema, FIELD_LIMITS, hardLimit, type FieldDef }
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldHint } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Switch } from "@/components/ui/switch";
 import { SummaryGrid } from "@/components/ui/summary-grid";
@@ -130,18 +131,19 @@ export function FieldDefEditor({ view, onSaved, onCancel }: { view: FieldView | 
         </Field>
       </>}
       {/* Whether finishing waits for this field: the server refuses a done report while it is empty. */}
-      <div className="flex items-start justify-between gap-3">
+      {/* Worded and spaced as a settings row, inside the room this editor already has. */}
+      <div className="flex items-center justify-between gap-6 narrow:gap-4">
         <div className="min-w-0">
-          <label htmlFor={id("required")} className="text-sm font-medium">{t("fields.def.required")}</label>
-          <FieldHint className="mt-0.5">{t("fields.def.requiredHelp")}</FieldHint>
+          <Label htmlFor={id("required")} className="block font-normal">{t("fields.def.required")}</Label>
+          <FieldHint className="mt-type-close">{t("fields.def.requiredHelp")}</FieldHint>
         </div>
         <Switch id={id("required")} checked={draft.required} onCheckedChange={required => setDraft({ ...draft, required })} />
       </div>
     </fieldset>
     {problem && <FieldError>{problem}</FieldError>}
     {<div className="mt-2 flex flex-wrap justify-end gap-2">
-      {onCancel && <Button size="small" type="button" variant="outline" disabled={save.isPending} onClick={onCancel}>{t("fields.def.cancel")}</Button>}
-      <Button size="small" type="button" disabled={save.isPending || !draft.title.trim() || (creating && !draft.id)} onClick={submit}>
+      {onCancel && <Button type="button" variant="outline" disabled={save.isPending} onClick={onCancel}>{t("fields.def.cancel")}</Button>}
+      <Button type="button" disabled={save.isPending || !draft.title.trim() || (creating && !draft.id)} onClick={submit}>
         {creating ? t("fields.def.create") : t("fields.def.save")}
       </Button>
     </div>}

@@ -44,7 +44,7 @@ function ParamRows({ agent, onChange, issues, nextId }: {
   const rowErrors = (row: ParamRowDraft, field: 'key' | 'values') => issues.filter(issue => issue.rowId === row.id && issue.field === field).map(issue => agentDraftIssueText(issue, t, agent)).join('\n');
   return <SettingRow id={id} group label={t('agentSettings.choices')} hint={t('agentSettings.choicesHint')} layout="editor">
     <div role="group" aria-labelledby={`${id}-label`} className="min-w-0">
-      <div className="grid grid-cols-[8rem_minmax(0,1fr)_2rem] gap-2 narrow:grid-cols-[fit-content(5.5rem)_minmax(0,1fr)_2rem]">
+      <div className="grid grid-cols-[8rem_minmax(0,1fr)_2rem] gap-2 narrow:grid-cols-[fit-content(6rem)_minmax(0,1fr)_2rem]">
         <div className="col-span-full grid grid-cols-subgrid text-sm text-muted">
           <span>{t('agentSettings.key')}</span><span className="col-span-2">{t('agentSettings.values')}</span>
         </div>
@@ -57,7 +57,7 @@ function ParamRows({ agent, onChange, issues, nextId }: {
         return <div key={row.id} className="col-span-full grid grid-cols-subgrid items-start">
           <div className="min-w-0">
             {fixed ? <label htmlFor={`${rowId}-values`} className="block px-2 py-2 font-mono">{row.key}</label>
-              : <Input id={`${rowId}-key`} aria-label={t('agentSettings.key')} className="font-mono narrow:px-1 narrow:text-sm" aria-invalid={!!rowErrors(row, 'key')}
+              : <Input id={`${rowId}-key`} aria-label={t('agentSettings.key')} className="font-mono" aria-invalid={!!rowErrors(row, 'key')}
                 aria-describedby={rowErrors(row, 'key') ? `${rowId}-key-error` : undefined} value={row.key} onChange={event => update(editDraftParam(row, { key: event.target.value }))} />}
             {rowErrors(row, 'key') && <FieldError id={`${rowId}-key-error`}>{rowErrors(row, 'key')}</FieldError>}
           </div>
