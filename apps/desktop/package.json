@@ -41,6 +41,7 @@
     "vite": "8.3.7"
   },
   "dependencies": {
-    "electron-updater": "^6.8.11"
+    "electron-updater": "^6.8.11",
+    "koffi": "3.3.1"
   }
 }

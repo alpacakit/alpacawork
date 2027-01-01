@@ -158,13 +158,13 @@ export const windowsRun: HostAdapter['run'] = {
   environment: [],
   processes() {
     const own = currentUserSid();
-    return processSnapshot().flatMap(({ pid }): HostProcess[] => {
+    return processSnapshot().flatMap(({ pid, parent }): HostProcess[] => {
       try {
         return withProcess(pid, QUERY_LIMITED, (handle): HostProcess[] => {
           if (ownedByOther(handle, own)) return [];
           const command = readableCommand(handle);
           if (hasExited(handle)) return [];
-          return [command === null ? { pid, command: '', unreadable: true } : { pid, command }];
+          return [command === null ? { pid, parent, command: '', unreadable: true } : { pid, parent, command }];
         }) ?? [];
       } catch (error) {
         // The release tree is accessible only to its owner and SYSTEM.

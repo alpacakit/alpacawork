@@ -133,8 +133,8 @@ function fixture(t: TestContext, lang = 'en') {
     };
   }
   /** Stands for a Run manager, or for another `entry`: a process started from a release folder, as serve starts them. */
-  async function agent(release: string, entry = 'run-manager') {
-    const child = spawn(process.execPath, ['-e', 'console.log("started"); setInterval(() => {}, 1000)', join(release, 'apps/backend/dist', `${entry}.js`)], { stdio: ['ignore', 'pipe', 'inherit'] });
+  async function agent(release: string, entry = 'run-manager', script = 'console.log("started"); setInterval(() => {}, 1000)') {
+    const child = spawn(process.execPath, ['-e', script, join(release, 'apps/backend/dist', `${entry}.js`)], { stdio: ['ignore', 'pipe', 'inherit'] });
     const end = async () => { if (child.exitCode === null && child.signalCode === null) { child.kill('SIGKILL'); await once(child, 'close'); } };
     t.after(end); await once(child.stdout!, 'data');
     return { pid: child.pid!, end };
@@ -502,9 +502,13 @@ test('with the desktop app gone, what it left goes too, its Node.js included, an
   assert.equal(existsSync(f.paths.product), false); assert.equal(existsSync(cache), false); assert(existsSync(other)); assert(existsSync(f.paths.workspace));
 });
 
-test('the process serve keeps for checking the agents does not hold uninstall back', async t => {
+test('the process serve keeps for checking the agents does not hold uninstall back, nor does a check it runs', async t => {
   const f = fixture(t), { release } = await f.install();
-  await f.agent(release, 'agents/probe-process');
+  // The bundled bridge runs from the release too. It is asked for its version and ends by itself.
+  const bridge = ['-e', 'console.log("started"); setTimeout(() => {}, 4_000)', join(release, 'apps/agent-cli/dist/cli.js'), 'copilot', '--version'];
+  await f.agent(release, 'agents/probe-process', `require('node:child_process').spawn(process.execPath, ${JSON.stringify(bridge)}, { stdio: ['ignore', 'inherit', 'inherit'] }); setInterval(() => {}, 1000)`);
+  const working = await f.agent(release), refused = await f.uninstall();
+  assert.match(refused.said, new RegExp(`\\(1 process(?:es)? started from .*pid ${working.pid}\\)`)); await working.end();
   assert.deepEqual((await f.uninstall()).result, { uninstalled: true });
 });
 

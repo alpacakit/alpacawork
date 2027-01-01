@@ -13,7 +13,7 @@ export type SpawnedGroup = { child: ChildProcess; group: ProcessGroup | null };
 export type GroupEntry = { unit?: string; withinParent?: boolean } &
   ({ kind: 'external'; bootstrap: string } | { kind: 'owned'; nodeEntry?: string });
 export type StopRequest = 'requested' | 'unavailable' | 'gone';
-export type HostProcess = { pid: number; command: string; unreadable?: true };
+export type HostProcess = { pid: number; parent: number; command: string; unreadable?: true };
 
 /** One live process incarnation; age is measured by the host, never by wall-clock subtraction in the manager. */
 export type RunProcess = { pid: number; parent: number; session: number; started: string; ageMs: number };

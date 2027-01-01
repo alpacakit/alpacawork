@@ -13,6 +13,7 @@ import { dirname, join, resolve } from 'node:path';
 import { localCaller } from '@alpacawork/contract/access-boundaries';
 import { hasCode, platform, Problem, PROBLEM_CODE, productFolders, redactSecrets, serviceForHost, type ProblemReason, type ServiceDefinition, type ServiceObservation } from '@alpacawork/core';
 import { removeDesktopAppFiles } from '@alpacawork/core/desktop-app';
+import { processDescendants } from '@alpacawork/core/posix-process';
 import { installationPath } from '@alpacawork/core/installation-path';
 import { InstalledSkillsStore, SkillsRefused, skillsReceiptDirectory } from '@alpacawork/core/installed-skills';
 import { serverText, type ServerText } from '@alpacawork/i18n/server';
@@ -203,22 +204,22 @@ function inspectUninstall({ env, deleteData, stopAgents }: UninstallRequest, t: 
 /**
  * Agents and updates started from a release. The service adapter can identify a serve that names the real release
  * in its arguments. A Run's real path may differ from how a HOME reached through a link spells it.
- * The process that starts the agents' checks and the shell (agents/probe.ts) is not work to wait for: serve keeps it, and it ends with serve.
+ * The process that starts the agents' checks and the shell (agents/probe.ts) is not work to wait for, nor is anything
+ * it started: serve keeps it, and they end with serve.
  */
 function runningFrom(releases: string, service: ServiceDefinition | null): { agents: number[]; updates: number[] } {
   const snapshot = platform.run.processes();
   const serve = service && platform.service.activeProcess?.(service);
   const processes = snapshot.filter(row => row.pid !== process.pid && row.pid !== serve);
-  const agents = new Set<number>(), updates = new Set<number>();
+  const agents = new Set<number>(), updates = new Set<number>(), checks = new Set<number>();
   for (const folder of [...new Set([releases, real(releases)])].filter(isFolder))
     for (const entry of readdirSync(folder, { withFileTypes: true }).filter(entry => entry.isDirectory())) {
       const release = join(folder, entry.name), starter = backendEntry('agents/probe-process', release);
       const controller = backendEntry('release/update-controller', release);
-      for (const { pid, command } of users(release, processes, false)) {
-        if (platform.commands.containsPath(command, starter)) continue;
-        (platform.commands.containsPath(command, controller) ? updates : agents).add(pid);
-      }
+      for (const { pid, command } of users(release, processes, false))
+        (platform.commands.containsPath(command, starter) ? checks : platform.commands.containsPath(command, controller) ? updates : agents).add(pid);
     }
+  for (const starter of checks) for (const { pid } of processDescendants(snapshot, starter)) agents.delete(pid);
   return { agents: [...agents], updates: [...updates] };
 }
 
