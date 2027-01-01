@@ -125,7 +125,7 @@ export function AutomationWindow({ id, mode, tab, gear, onDeleted }: {
   const beside = inTab && !tab.headed, browsing = !beside;
   useLayoutEffect(() => { if (group && browsing) revealAutomationGroup(group); }, [id, group, browsing]);
   const onResults = inTab ? () => navigate(() => show(automationResults), { write: "close" }) : closeAutomationRun;
-  const waiting = view.run !== undefined ? <RunWaiting automation={known} number={view.run} numbered={!beside} onResults={onResults} /> : <RegionSkeleton shape="reports" />;
+  const waiting = view.run !== undefined ? <RunWaiting automation={known} number={view.run} numbered={!beside} onResults={onResults} /> : <PageWaiting titled={!beside} />;
   return <aside aria-label={t("window.label", { id })} data-reader-mode={mode} data-window="" data-automation-window={id}
     onKeyDown={sheet?.whole ? event => keepFocusInside(event, event.currentTarget) : undefined}
     className={cn("pane-side", inTab ? "flex min-h-0 flex-1 flex-col text-ink" : readerBox(mode))}>
@@ -158,6 +158,17 @@ export function AutomationWindow({ id, mode, tab, gear, onDeleted }: {
     </div>
     </HeadLined>
   </aside>;
+}
+
+/** The band an automation's name, its standing and its tabs stand in. */
+const TITLE_BAND = cn("mb-3 border-b border-line pb-1", COLUMN.title);
+
+/** An automation's page while it is read, laid out as it will stand. */
+function PageWaiting({ titled }: { titled: boolean }) {
+  return <>
+    <div className={TITLE_BAND}><RegionSkeleton shape="automationHead" rows={titled ? 1 : 0} /></div>
+    <div className={COLUMN.body}><RegionSkeleton shape="automationRuns" /></div>
+  </>;
 }
 
 /** Whose automation it is, its number, and the way to put it in a message. */
@@ -234,7 +245,7 @@ function Opened({ automation, view, show, places, onShown, inTab, onResults, onD
   const awaitingBand = !beforeOn && automation.awaitingEnable && automation.live && <AwaitingBand automation={automation} live={automation.live} onRead={read} />;
   return <div ref={frame}><OpenedPlace id={place} within={automation.id} onShown={() => { onShown(place); onRow(); }}><ViewerReadingScope value={scope}>
     {run !== undefined ? <RunPages automation={automation} number={run} show={show} numbered={!inTab} onResults={onResults} /> : <>
-      <div data-head-title className={`relative mb-3 border-b border-line pb-1 ${COLUMN.title}`}>
+      <div data-head-title className={cn("relative", TITLE_BAND)}>
         {/* A tab without a bar over it is a phone's, whose sheet is headed by the name already. */}
         <HeadLine className={inTab ? "hidden" : undefined}><ReaderTitle id={automation.id} title={automation.name} titleRef={title} /></HeadLine>
         <Standing automation={automation} numbered={inTab} draft={draft} onRead={read} banded={beforeOn || !!automation.live} />

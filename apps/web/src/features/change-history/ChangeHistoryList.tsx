@@ -149,8 +149,8 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
       {openSeq !== null && !listQuery.isPending ? <OpenedChange seq={openSeq} lines={lines} entries={listQuery.entries} group={groupId}
           onOpen={onOpen} onRequestRestore={requestRestore} inTask={inTask} taskChoice={taskChoice} onOpenView={onOpenView} shownTarget={shownTarget} />
         : listQuery.isError ? <ReadFailure what={t("list.failed")} error={listQuery.error} retry={() => void listQuery.refetch()} />
-        : listQuery.isPending ? <RegionSkeleton shape="rows" />
-        : dayGroups.length === 0 ? <div className="py-8"><Message tone="empty" icon="changeHistory" {...empty} /></div>
+        : listQuery.isPending ? <RegionSkeleton shape="changes" />
+        : dayGroups.length === 0 ? <Message tone="empty" icon="changeHistory" {...empty} />
         : days()}
       <RestoreDrawer
         request={restore?.request ?? null}

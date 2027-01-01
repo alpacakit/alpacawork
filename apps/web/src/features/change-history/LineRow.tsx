@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { readInk } from "@/components/ui/new-mark";
+import { LINE_GRID, LINE_NAME_OVER, LINE_TIME, LINE_UNDER } from "@/components/ui/skeleton";
 import { Tag } from "@/components/ui/tag";
 import { CHANGE_INK } from "@/components/ui/tone";
 import { capitalized } from "@/domain/day-clock";
@@ -101,13 +102,9 @@ export function Makers({ line, linked = false, brief = false, listedFor, times }
 const madeBy = (t: TFunction<"changes">, line: HistoryLine, listedFor: ListedFor) =>
   lineMakers(line, lineEffect(t, line).by, listedFor);
 
-/** The columns of a line: its mark, what changed, who made it so (under what changed, or beside it where the list is wide), when. */
-export const LINE_GRID = "grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-0.5 py-2 @2xl/changes:grid-cols-[auto_minmax(0,3fr)_minmax(0,2fr)_auto]";
 /** With a column after them for what a press does (`LineEnd`). */
 export const LINE_GRID_ENDED = "grid-cols-[auto_minmax(0,1fr)_auto_--spacing(3.5)] @2xl/changes:grid-cols-[auto_minmax(0,3fr)_minmax(0,2fr)_auto_--spacing(3.5)]";
-const LINE_NAME = "flex min-w-0 items-baseline gap-2 text-sm", LINE_NAME_OVER = "col-span-2 @2xl/changes:col-span-1";
-export const LINE_UNDER = "col-start-2 row-start-2 flex min-w-0 items-baseline gap-2 text-xs text-soft @2xl/changes:col-start-3 @2xl/changes:row-start-1 @2xl/changes:ps-4";
-const LINE_TIME = "col-start-3 text-xs text-soft tabular-nums @2xl/changes:col-start-4 @2xl/changes:row-start-1";
+const LINE_NAME = "flex min-w-0 items-baseline gap-2 text-sm";
 /** `under`: something stands under what changed, and the time beside that. */
 export const lineName = (under: boolean) => cn(LINE_NAME, under && LINE_NAME_OVER);
 export const lineTime = (under: boolean) => cn(LINE_TIME, under ? "row-start-2" : "row-start-1");

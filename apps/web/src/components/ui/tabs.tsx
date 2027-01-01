@@ -1,6 +1,7 @@
 import * as React from "react";
 import { isHan } from "./words";
 import { cn } from "@/lib/utils";
+import { SEG_BAND, SEG_BAND_CHOICE } from "./skeleton";
 import { duration, easing, reducedMotion } from "@/lib/motion";
 import { scheduleFrame } from "@/lib/scroll-hub";
 import { Tabs as TabsPrimitive } from "radix-ui";
@@ -244,7 +245,7 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
   // go on to the next, and the chosen one's ground follows (TabMarker places it by its line too). Nothing scrolls sideways.
   return <div role="group" aria-label={label} className={cn("relative flex max-w-full min-w-0 flex-none flex-wrap items-center",
     track ? "frame-control-0.5 gap-0.5 bg-well [--touch-room-x:1px]" : "gap-x-0.5 gap-y-1 [--touch-room-y:--spacing(1)] narrow:gap-y-2 pointer-coarse:gap-y-2 pointer-coarse:[--touch-room-y:--spacing(2)]",
-    iconBand && "frame-box-0.5 frame-lined flex-nowrap border-line bg-well [&>[data-tab-marker]]:rounded-inner", iconBand && !hug && "w-full", className)}>
+    iconBand && [SEG_BAND, "flex-nowrap [&>[data-tab-marker]]:rounded-inner"], iconBand && !hug && "w-full", className)}>
     {!track && <TabMarker current='[aria-current="true"]' />}
     {items.map(([key, name, count]) => <button key={key} type="button" data-seg={key} aria-current={key === value ? "true" : undefined}
       disabled={disabled?.includes(key)} title={singleLine ? name : undefined}
@@ -255,7 +256,7 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
           : height === "control" ? "min-h-(--control)" : "min-h-7 narrow:min-h-9",
         place && "group px-3 not-aria-[current=true]:hover:bg-hover not-aria-[current=true]:active:bg-press not-aria-[current=true]:data-touch-press:bg-press",
         iconBand && [
-          "justify-center rounded-inner narrow:min-h-8 pointer-coarse:min-h-8",
+          SEG_BAND_CHOICE,
           hug ? "flex-none px-2.5" : [
             "flex-auto px-1.5 @min-[21.25rem]/band:min-w-max @min-[21.25rem]/band:basis-0",
             "@max-[21rem]/band:gap-1 @max-[21rem]/band:px-0",

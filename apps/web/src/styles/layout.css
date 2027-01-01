@@ -148,6 +148,22 @@
   width: var(--lead);
 }
 
+/* History's rail: its rows start past the marks' column (--gutter), and its line runs down the middle of it (--rail). */
+@utility history-rail {
+  --gutter: var(--lead);
+  --rail: calc(var(--lead) / 2);
+  position: relative;
+  &::before {
+    content: "";
+    position: absolute;
+    inset-block: 0;
+    left: var(--rail);
+    width: 1px;
+    translate: -50% 0;
+    background-color: var(--line);
+  }
+}
+
 /* What has no mark of its own among rows that have one starts on their words' line, not in the marks' column. A part that
    is shared with other places reads the line as --words, which only a list with marks sets. */
 @utility on-words {

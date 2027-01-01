@@ -491,11 +491,11 @@ const TabBody = memo(function TabBody({
   }
 
   if (activeTab.kind === "files") {
-    return files ? <FilesPane inPanel={inPanel} key={task} task={files} project={project} path={filesPath ?? activeTab.path ?? ""} view={inPanel ? null : filesView} entry={fileEntry} /> : <RegionSkeleton shape="reports" />;
+    return files ? <FilesPane inPanel={inPanel} key={task} task={files} project={project} path={filesPath ?? activeTab.path ?? ""} view={inPanel ? null : filesView} entry={fileEntry} /> : <PageWaiting page="files" />;
   }
 
   if (activeTab.kind === "context") {
-    return context ? <ContextTab key={task} task={context} /> : <RegionSkeleton shape="reports" />;
+    return context ? <ContextTab key={task} task={context} /> : <PageWaiting page="context" />;
   }
 
   if (activeTab.kind === "stats") {
@@ -616,6 +616,13 @@ function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTur
       </div>
     </div>
   );
+}
+
+/** A tab's page before its task is read, its shape where its words will stand. */
+function PageWaiting({ page }: { page: "files" | "context" }) {
+  return <div ref={measureScrollGutter} data-sheet-scroll data-widget-page={page} className="min-h-0 flex-1 overflow-auto scroll-gutter">
+    <div data-reading-column="" className={COLUMN.body}><RegionSkeleton shape={page === "files" ? "files" : "text"} /></div>
+  </div>;
 }
 
 /** The list of the deliverables and the other files, and the file the URL opens over it. */

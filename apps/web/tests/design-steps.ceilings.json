@@ -39,7 +39,7 @@
   "components/ui/skeleton.tsx": {
     "why": "Loading shapes measured to stand where the real lines and marks stand.",
     "counts": {
-      "off-scale-spacing": 27
+      "off-scale-spacing": 26
     }
   },
   "components/ui/tabs.tsx": {

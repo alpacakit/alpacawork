@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { SummaryGrid } from "./summary-grid";
+import { CHECK_LINE } from "./check-look";
+import { LIST_BOX } from "./list-row";
 
 export function Bar({ className }: { className?: string }) {
   // Placeholder containers own the single fade-in animation; individual bars stay static to avoid per-bar animation work.
@@ -48,6 +50,10 @@ function InboxListRow({ row }: { row: number }) {
   );
 }
 
+/** The frame of a segmented band with icons (Seg's `iconBand`) and of its choices, shared with its placeholder. */
+export const SEG_BAND = "frame-box-0.5 frame-lined border-line bg-well";
+export const SEG_BAND_CHOICE = "justify-center rounded-inner narrow:min-h-8 pointer-coarse:min-h-8";
+
 /**
  * The waiting-first home task list placeholder: folded In progress telemetry bar,
  * shared Seg mode switcher, then the day heading and single-rail two-line rows.
@@ -71,9 +77,12 @@ function InboxListFace() {
             </div>
           </div>
         </section>
-        <div data-inbox-mode-bar className="mb-3 flex items-center gap-1">
-          <Bar className="h-7 w-22 rounded-control narrow:h-9" />
-          <Bar className="h-7 w-24 rounded-control narrow:h-9" />
+        <div data-inbox-mode-bar className="mb-3 flex">
+          <div className={cn("flex min-w-0 flex-1 gap-x-0.5", SEG_BAND)}>
+            {[0, 1, 2].map(choice => <div key={choice} className={cn("flex min-h-7 flex-1 items-center gap-1.5", SEG_BAND_CHOICE)}>
+              <Bar className="size-3.5 flex-none rounded-mark" /><Bar className="h-3 w-12" />
+            </div>)}
+          </div>
         </div>
         <section data-inbox-section="review">
           <div data-inbox-day-line className="mx-pane mb-0.5 box-content flex h-lh items-center gap-2 border-b border-line/75 pb-1 text-xs">
@@ -134,11 +143,43 @@ function ListRow({ row }: { row: number }) {
   </div>;
 }
 
-/** A group's heading: its coloured square and its name (on a computer it sits low, over the rows, and groups stand apart). */
-function GroupHead({ first }: { first: boolean }) {
-  return <div className={cn("flex h-8 items-end border-b border-line pb-2 pl-2 narrow:h-11 narrow:items-center narrow:pb-0", !first && "mt-3 narrow:mt-0")}>
-    <div className="flex items-center gap-1.5"><Bar className="size-2 rounded-mark" /><Bar className="h-3.5 w-14" /></div>
-  </div>;
+/** A group's heading band (SectionHead), shared with its placeholder: the first, a later one, and what is pressed in
+ *  it. A phone's heading is pressed on room that reaches up, so its words sit under the middle. */
+export const SECTION_BAND = "flex h-8 items-baseline-last pb-1.5 narrow:h-11 narrow:items-center narrow:pb-0";
+export const SECTION_BAND_LATER = "h-12 pt-4 narrow:h-13 narrow:pt-2";
+export const SECTION_PRESS = "narrow:min-h-11 narrow:pt-3 narrow:pb-0.5";
+
+/** An automation's row in the list, shared with its placeholder: the row, and its project's mark beside its lines. */
+export const AUTOMATION_ROW = "flex items-center gap-3 py-2 narrow:gap-2";
+export const AUTOMATION_ROW_GRID = "grid min-w-0 flex-1 grid-cols-[var(--lead)_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5";
+
+/** AutomationRow's placeholder: its name over what it does, and its switch. On a phone the day's counts take a line. */
+function AutomationLine({ row }: { row: number }) {
+  return <li data-skeleton-row className={cn(LIST_BOX, AUTOMATION_ROW)}>
+    <div className={AUTOMATION_ROW_GRID}>
+      <div className="flex h-lh items-center text-base"><Bar className="size-4 rounded-mark" /></div>
+      <div className="flex h-lh items-center justify-between gap-4 text-base"><Bar className={cn("h-3.5 max-w-80", length(row))} /><Bar className="h-3 w-10 flex-none narrow:hidden" /></div>
+      <div className="col-start-2 hidden h-lh items-center text-xs narrow:flex"><Bar className="h-3 w-12" /></div>
+      <div className="col-start-2 flex h-lh items-center justify-between gap-4 text-xs"><Bar className={cn("h-3 max-w-96", length(row + 2))} /><Bar className="h-3 w-16 flex-none narrow:hidden" /></div>
+    </div>
+    <Bar className="h-5 w-8.5 flex-none rounded-full" />
+  </li>;
+}
+
+/** The columns of a change's line (LineRow), shared with its placeholder: its mark, what changed, who made it so
+ *  (under what changed, or beside it where the list is wide), when. */
+export const LINE_GRID = "grid grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-x-2 gap-y-0.5 py-2 @2xl/changes:grid-cols-[auto_minmax(0,3fr)_minmax(0,2fr)_auto]";
+export const LINE_NAME_OVER = "col-span-2 @2xl/changes:col-span-1";
+export const LINE_UNDER = "col-start-2 row-start-2 flex min-w-0 items-baseline gap-2 text-xs text-soft @2xl/changes:col-start-3 @2xl/changes:row-start-1 @2xl/changes:ps-4";
+export const LINE_TIME = "col-start-3 text-xs text-soft tabular-nums @2xl/changes:col-start-4 @2xl/changes:row-start-1";
+
+function ChangeLine({ row }: { row: number }) {
+  return <li data-skeleton-row className={cn(LIST_BOX, LINE_GRID)}>
+    <div className="lead h-lh self-start text-sm"><Bar className="size-3.5 rounded-mark" /></div>
+    <div className={cn("flex h-lh items-center text-sm", LINE_NAME_OVER)}><Bar className={cn("h-3.5 max-w-80", length(row))} /></div>
+    <div className={LINE_UNDER}><div className="flex h-lh items-center"><Bar className="h-3 w-24" /></div></div>
+    <div className={cn(LINE_TIME, "row-start-2 flex h-lh items-center")}><Bar className="h-3 w-8" /></div>
+  </li>;
 }
 
 /** A setting's row: its name and hint, and its control at the right, as SettingRow lays them out. */
@@ -154,10 +195,10 @@ function SettingLine({ row }: { row: number }) {
  * it holds (`children`), its words inset from the rail as the row's are. Rows stand one under another with no rule between.
  */
 function HistoryRow({ children, words = true }: { children: ReactNode; /** Whether what it holds is inset as words are (a work's box is not). */ words?: boolean }) {
-  return <li className="relative pb-1 pl-4">
-    <Bar className="absolute top-3.75 -left-1.5 size-2.5 rounded-full" />
-    <div className="mt-2.75 flex h-4.5 items-center gap-2 px-4 narrow:px-3"><Bar className="h-3 w-7.5" /><Bar className="h-3 w-6" /><Bar className="h-3 w-20" /></div>
-    {words ? <div className="px-4 narrow:px-3">{children}</div> : children}
+  return <li className="relative pb-1 pl-(--gutter)">
+    <Bar className="absolute top-3.75 left-(--rail) size-2.5 -translate-x-1/2 rounded-full" />
+    <div className="mt-2.75 flex h-4.5 items-center gap-2 px-(--history-inset)"><Bar className="h-3 w-7.5" /><Bar className="h-3 w-6" /><Bar className="h-3 w-20" /></div>
+    {words ? <div className="px-(--history-inset)">{children}</div> : children}
   </li>;
 }
 
@@ -173,7 +214,7 @@ const QuietRow = ({ row }: { row: number }) => <HistoryRow><div className="mt-1 
 
 /** A turn's work, folded: its head over the one line of its box (WorkRow). */
 const WorkRow = () => <HistoryRow words={false}>
-  <div className="mt-2.25 flex h-10 items-center rounded-box bg-well px-4 narrow:px-3"><Bar className="h-3 w-16" /><Bar className="ml-auto size-3" /></div>
+  <div className="mt-2.25 flex h-10 items-center rounded-box bg-well px-(--history-inset)"><Bar className="h-3 w-16" /><Bar className="ml-auto size-3" /></div>
 </HistoryRow>;
 
 /**
@@ -279,17 +320,45 @@ const SHAPES = {
       </div>)}
     </div>
   </div>,
-  // Automations: group headings and names alongside the schedule.
-  automations: () => <div className="@container/calendar relative min-h-75 flex-1 basis-0 overflow-hidden narrow:min-h-67.5">
-    <div className="flex h-7.5 border-b border-line narrow:hidden"><div className="w-90 border-r border-line @max-[900px]/calendar:w-82.5" /></div>
-    {[2, 5, 3].map((count, group) => <div key={group}>
-      <GroupHead first={group === 0} />
-      {Array.from({ length: count }, (_, at) => <div key={at} className="flex">
-        <div className="w-90 flex-none border-r border-line @max-[900px]/calendar:w-82.5 narrow:w-full narrow:border-r-0"><ListRow row={group + at} /></div>
-        <div className="flex flex-1 items-center justify-end border-b border-line pr-12 narrow:hidden"><Bar className={cn("h-0.5", length(group * 2 + at + 1))} /></div>
-      </div>)}
+  // The automations' list: each group's heading, then its rows.
+  automations: () => <div className="mt-2 narrow:mt-0">
+    {[3, 2].map((count, group) => <div key={group}>
+      <div className={cn(SECTION_BAND, group > 0 && SECTION_BAND_LATER)}>
+        <div className={cn("flex items-center", SECTION_PRESS)}>
+          <div className="flex h-lh items-center gap-3 ps-1 text-base"><Bar className="size-2 rounded-mark" /><Bar className="h-3.5 w-14" /></div>
+        </div>
+      </div>
+      <ul className="m-0 list-none p-0">{Array.from({ length: count }, (_, at) => <AutomationLine key={at} row={group + at} />)}</ul>
     </div>)}
   </div>,
+  // An automation's page down to its tabs, in the band they stand in. `rows`: the lines of its name (none where a tab names it).
+  automationHead: (rows = 1) => <div>
+    {rows > 0 && <div className="mb-1 flex h-lh items-center text-xl narrow:text-lg"><Bar className="h-5 w-1/2" /></div>}
+    <div className="mb-1 flex min-h-control-sm items-center gap-3 text-sm"><Bar className="h-3.5 w-24" /><Bar className="h-3.5 w-32" /><Bar className="ms-auto h-5 w-8.5 rounded-full" /></div>
+    <div className="-mx-1 flex items-center gap-1 px-1 py-2">{[0, 1, 2, 3, 4].map(tab => <div key={tab} className="flex h-7 items-center px-2 narrow:h-9"><Bar className="h-3.5 w-10" /></div>)}</div>
+  </div>,
+  // What stands under it: which results are shown, then the runs.
+  automationRuns: () => <div><Bar className="mb-3 h-(--control) w-52" />{SHAPES.runs()}</div>,
+  // What runs came to, by day (RunResults): the day's line, then a line each.
+  runs: () => <div><RunHead first />{[0, 1, 2].map(row => <RunRow key={row} row={row} />)}</div>,
+  // The change history's days (ChangeHistoryList): the day's line, then a line for each thing changed.
+  changes: () => <div className="@container/changes"><div className="mx-auto flex max-w-6xl flex-col gap-3">
+    {[4, 3].map((count, day) => <div key={day}>
+      <div className="flex h-8 items-center border-b border-line text-xs"><Bar className="h-3 w-24" /><Bar className="ms-auto h-3 w-8" /></div>
+      <ul className="m-0 mt-1 flex list-none flex-col gap-0.5 p-0">{Array.from({ length: count }, (_, at) => <ChangeLine key={at} row={day + at} />)}</ul>
+    </div>)}
+  </div></div>,
+  // The check catalog's top folders: each name over when its checks are needed.
+  checkFolders: () => <div className="row-lines">{[0, 1].map(row => <div key={row} data-skeleton-row className={CHECK_LINE}>
+    <div className="min-w-0 flex-1">
+      <div className="flex h-lh items-center text-read"><Bar className={cn("h-4", ["w-24", "w-16"][row])} /></div>
+      <div className="flex h-lh items-center text-xs"><Bar className={cn("h-3", length(row))} /></div>
+    </div>
+  </div>)}</div>,
+  // The checks of an opened folder: a line each, with its ID.
+  checkLines: () => <div className="row-lines">{[0, 1, 2].map(row => <div key={row} data-skeleton-row className={CHECK_LINE}>
+    <div className="flex h-lh min-w-0 flex-1 items-center gap-2"><Bar className={cn("h-3.5", length(row))} /><Bar className="ms-auto h-3 w-8 flex-none" /></div>
+  </div>)}</div>,
   // The app bar's project name.
   title: () => <Bar className="h-5 w-32 narrow:w-24" />,
   // The waiting-first inbox task list (unified two-line rows across desktop and phone).
@@ -364,11 +433,11 @@ const SHAPES = {
     <div className="min-h-0 flex-1 overflow-hidden px-3 py-2">{SHAPES.reports()}</div>
   </>,
   // A task's History along its rail: the latest report open, a turn's work folded, then quiet rows.
-  reports: () => <ol className="m-0 ml-2 flex list-none flex-col border-l border-line p-0 pt-4">
+  reports: () => <ol className="history-rail m-0 flex list-none flex-col p-0 pt-4">
     <ReportRow /><WorkRow /><QuietRow row={1} /><QuietRow row={3} />
   </ol>,
   // Only the unread History range, below the latest report or at the end of the pages already read: a turn's end, its work and what was asked.
-  reportLines: () => <ol className="m-0 ml-2 flex list-none flex-col border-l border-line p-0">
+  reportLines: () => <ol className="history-rail m-0 flex list-none flex-col p-0">
     <QuietRow row={0} /><WorkRow /><QuietRow row={1} /><QuietRow row={2} />
   </ol>,
   // A turn's work being read, with as many rows as it lists; and one that is a line until it is opened.
@@ -443,6 +512,18 @@ const SHAPES = {
     {[0, 1].map(row => <div key={row} className="flex h-13 items-center gap-6 border-t border-line"><Bar className={cn("h-3.5", length(row))} /><Bar className="ms-auto h-3.5 w-10" /></div>)}
     <Bar className="mt-8 mb-3 h-4 w-28" />
     <div className="flex h-13 items-center border-t border-line"><Bar className="h-3.5 w-3/4" /></div>
+  </div>,
+  // The Task's files: the deliverables' heading (a phone's tab names it), then a row each: its thumbnail and two lines,
+  // which keep a row at the thumbnail's height as most rows are.
+  files: () => <div className="pt-2">
+    <div className="flex h-lh items-center border-b border-line box-content pb-2 text-sm narrow:hidden"><Bar className="h-3.5 w-16" /></div>
+    {[0, 1, 2].map(row => <div key={row} className="flex items-center gap-3 border-b border-line py-3">
+      <Bar className="aspect-[4/3] w-[4.5rem] flex-none" />
+      <div className="min-w-0 flex-1">
+        <div className="mb-1 flex h-lh items-center text-xs"><Bar className="h-3 w-24" /></div>
+        <div className="flex h-lh items-center text-base"><Bar className={cn("h-3.5", length(row))} /></div>
+      </div>
+    </div>)}
   </div>,
   // A written body (a request's text).
   // A picture not yet read: one block about as tall as a screenshot is shown, so what follows it moves little when it comes.
