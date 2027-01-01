@@ -100,7 +100,12 @@ What to expect if the installer runs:
 Important limitations:
 
 - **What is verified**: A real install through **Run AI on this PC** has been verified on an Apple silicon Mac. On Linux x64, the installer has been verified only with a stand-in for `systemctl`, not from the app with a real systemd user service. On Windows x64, the **Windows host** workflow runs the installer code of the app with a package built from the branch, from the first install to a server that answers.
-- **Removal**: To remove what **Run AI on this PC** installs, the app and its settings, follow [Uninstall](../../docs/manage.md#uninstall). Its commands have been verified on Linux x64, also with a stand-in for `systemctl`; they are not verified on a Mac. That guide does not cover Windows yet.
+- **Removal**: To remove what **Run AI on this PC** installs, the app and its settings, follow [Uninstall](../../docs/manage.md#uninstall). Its commands have been verified on Linux x64, also with a stand-in for `systemctl`; they are not verified on a Mac. On Windows, which that guide does not cover yet, quit the app and run these in PowerShell:
+  ```powershell
+  & (Resolve-Path "$HOME\.local\share\alpacawork\desktop-node\node-*\alpacawork.cmd") uninstall
+  Remove-Item -Recurse "$HOME\.local\share\alpacawork\desktop-node"
+  ```
+  Then uninstall **alpacawork** in **Settings → Apps → Installed apps**, and delete `%APPDATA%\alpacawork-desktop`.
 - To check installer behavior without changing your PC, run the unit tests in [Run the unit tests](#run-the-unit-tests). [`tests/installer.test.js`](tests/installer.test.js) tests [`installers/unix.sh`](installers/unix.sh) in a temporary directory with fake commands. [`desktop-installer.test.mjs`](../../scripts/testing/windows/desktop-installer.test.mjs) tests [`installers/windows.ps1`](installers/windows.ps1) with a real installation, so it runs only on GitHub.
 
 ## Run the unit tests

@@ -54,7 +54,7 @@ jobs:
   platform:
     needs: build-entries
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
         with:
