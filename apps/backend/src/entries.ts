@@ -84,6 +84,7 @@ import { selectWorkspace } from './workspace.js';
 
 export interface Context {
   agentInspection?: import('./agents/availability.js').InspectionEnvironment;
+  refreshPath?: () => Promise<void>;
   automationLanguage?: () => UiLocale;
   /** Every change to the person's settings: saves them, then lets what depends on them follow. */
   saveSettings?: ReturnType<typeof createPersonSettings>['save'];
@@ -1133,7 +1134,11 @@ export const taskCommands = {
   },
   'config/inspect': {
     act: () => ({ action: { name: 'config.inspect' }, task: null }),
-    run: (root, input, context) => inspectServerSettings(root, input, context.agentInspection),
+    run: async (root, input, context) => {
+      // A check of one typed location looks for nothing on the PATH.
+      if (!input.adapter) await context.refreshPath?.();
+      return inspectServerSettings(root, input, context.agentInspection);
+    },
   },
   'task/attachment/remove': {
     journaled: true,

@@ -1,7 +1,8 @@
 /**
- * The environment file through the real `serve` process, started as the installed service starts it: a HOME and a
- * configuration directory of the test's own, and nothing exported for it. What the file sets must reach the server's
- * readers (an agent whose settings list the name, the usage reporting switch) and must be written nowhere.
+ * What the real `serve` process adds to the environment it was started with, started as the installed service starts
+ * it: a HOME and a configuration directory of the test's own, and nothing exported for it. What the environment file
+ * sets must reach the server's readers (an agent whose settings list the name, the usage reporting switch) and must be
+ * written nowhere; so must a folder the user's terminal finds commands in.
  */
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
@@ -9,12 +10,13 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { delimiter, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
 import { stringify } from 'yaml';
-import { environmentFileSchema } from '@alpacawork/contract';
+import { environmentFileSchema, serverInspectionSchema } from '@alpacawork/contract';
+import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, type BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
 import { FileWriter } from '@alpacawork/backend/test-dist/raw/storage.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
 import { PlacementStore } from '@alpacawork/backend/test-dist/control/placements.js';
@@ -39,13 +41,17 @@ async function until<T>(check: () => T | false | null | undefined, message: stri
   }
 }
 
-/** A workspace with two Tasks, each with a responsible: `keyed` lists FILE_KEY in its settings, `plain` lists nothing. */
-async function workspace(t: TestContext) {
+type Profiles = Record<string, ReturnType<typeof fixtureAgentSetting>>;
+/** `keyed` lists FILE_KEY in its settings, `plain` lists nothing. */
+const KEYED_AND_PLAIN: Profiles = { keyed: { ...fixtureAgentSetting('claude'), env: ['FILE_KEY'] }, plain: { ...fixtureAgentSetting('claude'), env: [] } };
+
+/** A workspace with a Task for each of `profiles`, whose responsible is that agent. */
+async function workspace(t: TestContext, profiles = KEYED_AND_PLAIN) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-environment-serve-')));
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-environment-home-')));
   const file = join(home, '.config', 'alpacawork', 'env');
   mkdirSync(join(home, '.config', 'alpacawork'), { recursive: true });
-  const servers = new Set<ChildProcess>();
+  const servers = new Set<ChildProcess>(), names = Object.keys(profiles);
   t.after(async () => {
     for (const server of servers) if (server.exitCode === null && server.signalCode === null) { server.kill('SIGKILL'); await once(server, 'close'); }
     try { await cleanupGroups(root); unlockAutomationCache(root); }
@@ -57,20 +63,25 @@ async function workspace(t: TestContext) {
   try {
     const writer = new FileWriter(root);
     try {
-      writer.save('config.yaml', null, Buffer.from(stringify({ limits: { parallel: 4 }, agents: {
-        keyed: { ...fixtureAgentSetting('claude'), env: ['FILE_KEY'] }, plain: { ...fixtureAgentSetting('claude'), env: [] } } })));
+      writer.save('config.yaml', null, Buffer.from(stringify({ limits: { parallel: 8 }, agents: profiles })));
     } finally { writer.close(); }
     const project = initializeControlFixture(root);
     const agentPath = installAgentStub(root, 'claude', [process.execPath, fake, '--root', root, '--format', 'claude']);
     const tasks = (await new ControlTaskCommands(root, { kind: 'human' }).create({ parentId: project, userRequested: null,
-      tasks: [{ title: 'Keyed' }, { title: 'Plain' }] })).tasks;
+      tasks: names.map(title => ({ title })) })).tasks;
     const people = new PlacementStore(root);
     try {
-      const placements = (['keyed', 'plain'] as const).map((profileKey, index) => people.place({ taskId: tasks[index]!.id,
+      const placements = names.map((profileKey, index) => people.place({ taskId: tasks[index]!.id,
         agentId: people.createAgent(profileKey).id, profileKey, responsible: true }));
-      return { root, home, file, servers, agentPath, tasks, placements };
+      setTerminalPath(home, agentPath);
+      return { names, root, home, file, servers, agentPath, tasks, placements };
     } finally { people.close(); }
   } finally { if (path === undefined) delete process.env.PATH; else process.env.PATH = path; }
+}
+
+/** What a terminal opened from now on has as its PATH: the startup files of the shells this test may run under. */
+function setTerminalPath(home: string, path: string) {
+  for (const name of ['.profile', '.zshrc']) writeFileSync(join(home, name), `export PATH='${path}'\n`);
 }
 
 /** The Runs of `root` as recorded now. */
@@ -113,6 +124,26 @@ function command(url: string, env: NodeJS.ProcessEnv, args: string[]) {
   return once(child, 'close').then(([code]) => ({ code: code as number | null, stdout, stderr }));
 }
 
+/** Asks the responsible of the `name` Task for work, on that agent. */
+async function request(h: Awaited<ReturnType<typeof workspace>>, url: string, env: NodeJS.ProcessEnv, name: string) {
+  const index = h.names.indexOf(name), task = h.tasks[index]!.id, instruction = join(h.home, `${name}.md`);
+  writeFileSync(instruction, `${name}-instruction`);
+  const requested = await command(url, env, ['task', 'request', '--task', task, '--instruction-file', instruction, '--op-id', randomUUID(),
+    '--expected-task-hash', currentTaskHash(h.root, task), '--expected-placement-revision', String(h.placements[index]!.revision),
+    // Name the agent: a request otherwise takes the first launch choice in the settings, whatever the seat was made with.
+    '--ai-stack', JSON.stringify([{ agent: name }, 'stop'])]);
+  assert.equal(requested.code, 0, requested.stderr);
+}
+
+/** The environment the `name` agent was started with: the fake agent leaves it in its own receipt (the fixture's file, not the product's). */
+function startedWith(receipts: string, name: string) {
+  if (!existsSync(receipts)) return undefined;
+  // A receipt read while it is being written is read again on the next look.
+  return readdirSync(receipts).flatMap(file => {
+    try { return [JSON.parse(readFileSync(join(receipts, file), 'utf8')) as { env?: Record<string, string>; prompt?: string }]; } catch { return []; }
+  }).find(receipt => receipt.env && receipt.prompt?.includes(`${name}-instruction`))?.env;
+}
+
 /** Every file below `folder` that holds `text`, read as bytes (the databases included). */
 function filesHolding(folder: string, text: string, skip: (path: string) => boolean): string[] {
   const found: string[] = [];
@@ -138,26 +169,10 @@ test('a key in the file reaches the agent that lists its name and no other, and 
     { path: h.file, state: 'read', applied: 3, skipped: [{ line: 3, reason: 'reserved' }, { line: 5, reason: 'malformed' }] });
   assert.equal((await server.read('/api/telemetry/status')).body.blockedBy, 'env');
 
-  for (const [index, name] of (['keyed', 'plain'] as const).entries()) {
-    const instruction = join(h.home, `${name}.md`);
-    writeFileSync(instruction, `${name}-instruction`);
-    const task = h.tasks[index]!.id;
-    const requested = await command(server.url, env, ['task', 'request', '--task', task, '--instruction-file', instruction, '--op-id', randomUUID(),
-      '--expected-task-hash', currentTaskHash(h.root, task), '--expected-placement-revision', String(h.placements[index]!.revision),
-      // Name the agent: a request otherwise takes the first launch choice in the settings, whatever the seat was made with.
-      '--ai-stack', JSON.stringify([{ agent: name }, 'stop'])]);
-    assert.equal(requested.code, 0, requested.stderr);
-  }
-  // The fake agent leaves what it was started with in its own receipt (the fixture's file, not the product's).
+  for (const name of ['keyed', 'plain'] as const) await request(h, server.url, env, name);
   const receipts = join(h.root, 'processes');
   const started = await until(() => {
-    if (!existsSync(receipts)) return false;
-    // A receipt read while it is being written is read again on the next look.
-    const agents = readdirSync(receipts).flatMap(name => {
-      try { return [JSON.parse(readFileSync(join(receipts, name), 'utf8')) as { env?: Record<string, string>; prompt?: string }]; } catch { return []; }
-    });
-    const of = (name: string) => agents.find(receipt => receipt.env && receipt.prompt?.includes(`${name}-instruction`))?.env;
-    const keyed = of('keyed'), plain = of('plain');
+    const keyed = startedWith(receipts, 'keyed'), plain = startedWith(receipts, 'plain');
     return keyed && plain ? { keyed, plain } : false;
   }, 'both agents started');
   assert.equal(started.keyed.FILE_KEY, SECRET);
@@ -205,4 +220,77 @@ test('a file others can read is not applied and says why; no file is as before',
   assert.equal((await server.read('/api/telemetry/status')).body.blockedBy, 'test');
   await server.stop();
   assert.equal(server.output.stderr.includes('Environment file'), false, 'no file is no problem');
+});
+
+test('a command installed after the service is found by the next check, and its agent starts', async t => {
+  const h = await workspace(t);
+  // The service was installed before the agent's command was: its PATH has the tools alone.
+  const [agents, tools] = h.agentPath.split(delimiter) as [string, string], first = join(h.home, 'first'), second = join(h.home, 'second');
+  setTerminalPath(h.home, tools);
+  const env = serviceEnvironment(h.home, tools), server = await serve(h, env);
+  const check = async () => {
+    const inspected = await command(server.url, env, ['config', 'inspect']);
+    assert.equal(inspected.code, 0, inspected.stderr);
+    return serverInspectionSchema.parse(JSON.parse(inspected.stdout)).availability!.plain!;
+  };
+  const before = await check();
+  assert.deepEqual([before.status, before.command], ['not_found', null]);
+
+  // Installing it changes what a new terminal finds, not the running server's environment.
+  setTerminalPath(h.home, [agents, first, tools].join(delimiter));
+  const after = await check();
+  assert.equal(after.command, join(agents, 'claude'));
+  assert.notEqual(after.status, 'not_found');
+  await request(h, server.url, env, 'plain');
+  const started = await until(() => startedWith(join(h.root, 'processes'), 'plain'), 'the agent started');
+  assert.equal(started.PATH, [tools, agents, first].join(delimiter), 'the service\'s own folders stay first');
+  await until(() => runs(h.root).every(run => ['succeeded', 'failed', 'cancelled'].includes(run.state)), 'the Run ended');
+  await server.stop();
+
+  // The service definition still has the old PATH: the next start looks again, without a check. A folder the terminal
+  // no longer has goes with the process that added it.
+  setTerminalPath(h.home, [second, agents].join(delimiter));
+  const restarted = await serve(h, env);
+  await request(h, restarted.url, env, 'keyed');
+  const again = await until(() => startedWith(join(h.root, 'processes'), 'keyed'), 'the agent started after the restart');
+  assert.equal(again.PATH, [tools, second, agents].join(delimiter));
+  await until(() => runs(h.root).every(run => ['succeeded', 'failed', 'cancelled'].includes(run.state)), 'the Runs ended');
+  await restarted.stop();
+});
+
+test('every agent is found and started the same way when its command is installed after the service', async t => {
+  const commands = Object.fromEntries(BUILTIN_ADAPTER_IDS.flatMap(id => AGENT_ADAPTERS[id].command ? [[id, AGENT_ADAPTERS[id].command]] : []));
+  const ids = Object.keys(commands) as BuiltinAdapterId[];
+  const h = await workspace(t, Object.fromEntries(ids.map(id => [id, fixtureAgentSetting(id)])));
+  // The service has the bridge that comes with alpacawork, and none of the agents' own commands.
+  const release = join(h.home, 'release'), late = join(h.home, 'late'), tools = [release, h.agentPath.split(delimiter)[1]!].join(delimiter);
+  mkdirSync(release);
+  writeFileSync(join(release, 'alpacawork-agent'), `#!/bin/sh\nexec '${process.execPath}' '${resolve('apps/agent-cli/dist/cli.js')}' "$@"\n`, { mode: 0o755 });
+  setTerminalPath(h.home, tools);
+  const env = serviceEnvironment(h.home, tools), server = await serve(h, env);
+  const detected = async () => {
+    const inspected = await command(server.url, env, ['config', 'inspect']);
+    assert.equal(inspected.code, 0, inspected.stderr);
+    const all = serverInspectionSchema.parse(JSON.parse(inspected.stdout)).detected!;
+    return Object.fromEntries(ids.map(id => [id, all[id]!.command]));
+  };
+  assert.deepEqual(await detected(), Object.fromEntries(ids.map(id => [id, null])));
+
+  // Codex starts only where it is signed in.
+  mkdirSync(join(h.home, '.codex'));
+  writeFileSync(join(h.home, '.codex', 'auth.json'), '{}');
+  // Each command says it was started for a Run, and ends: what it would do next is its own adapter's matter. GitHub
+  // Copilot comes with alpacawork, and reads its sign-in from a `gh` it looks for on the same PATH.
+  mkdirSync(late);
+  for (const name of Object.values(commands)) writeFileSync(join(late, name!),
+    `#!/bin/sh\nif [ -n "$ALPACAWORK_RUN" ]; then echo "$PATH" > '${join(h.home, `started-${name}`)}'; fi\nexit 1\n`, { mode: 0o755 });
+  setTerminalPath(h.home, [late, tools].join(delimiter));
+  assert.deepEqual(await detected(), Object.fromEntries(ids.map(id => [id, join(late, commands[id]!)])));
+  for (const id of ids) await request(h, server.url, env, id);
+  for (const id of ids) {
+    const started = await until(() => existsSync(join(h.home, `started-${commands[id]}`)) && readFileSync(join(h.home, `started-${commands[id]}`), 'utf8'), `${id} started`);
+    assert.equal(started.trim(), [tools, late].join(delimiter), id);
+  }
+  await until(() => { const all = runs(h.root); return all.length >= ids.length && all.every(run => ['succeeded', 'failed', 'cancelled'].includes(run.state)); }, 'the Runs ended');
+  await server.stop();
 });

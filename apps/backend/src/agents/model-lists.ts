@@ -54,8 +54,9 @@ const sourceDigest = (value: unknown) => createHash('sha256').update(JSON.string
 function configuredSource(adapter: BuiltinAdapterId, setting: AgentSetting, environment: InspectionEnvironment): ModelListSource {
   const names = modelListEnvironmentNames(adapter, setting);
   const command = setting.command ?? AGENT_ADAPTERS[adapter].command ?? undefined;
+  // Not the PATH: it grows while the server runs (current-path.ts), and the lists already read stay true.
   const variables = Object.entries(agentEnvironment(environment.env, platform.commands.path(environment.env), undefined, names))
-    .sort(([left], [right]) => left.localeCompare(right));
+    .filter(([name]) => name !== 'PATH').sort(([left], [right]) => left.localeCompare(right));
   const key = sourceDigest([adapter, command, environment.cwd, variables]);
   return { key, adapter, explicitCommand: setting.command, environment, variables, names };
 }
@@ -354,6 +355,15 @@ function startOrJoinTrial(root: string, state: ModelListState, source: ModelList
   }).finally(() => { state.attempts.delete(trial); }) };
   state.attempts.add(trial);
   return trial.done;
+}
+
+/** Reads the lists not read so far, or not the last time, of the profiles a check has found usable. */
+export async function readMissingModelLists(root: string, agents: Record<string, AgentSetting>, usable: ReadonlySet<string>,
+  currentAgents: () => Record<string, AgentSetting>): Promise<void> {
+  const state = modelListState(root);
+  const missing = configuredSources(agents, state.environment).flatMap(([profile, source]) =>
+    usable.has(profile) && state.lists[source.key]?.status !== 'ok' ? [[source.key, source] as const] : []);
+  await Promise.all([...new Map(missing).values()].map(source => startOrJoinTrial(root, state, source, currentAgents)));
 }
 
 /** Each target commits as soon as its attempt settles, even after the caller's wait expires. */

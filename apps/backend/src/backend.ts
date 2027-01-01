@@ -1,5 +1,6 @@
 import { defaultPolicy, runCli } from '@alpacawork/cli-kit';
 import { policyFor, tree, workspaceTree } from './cli/entries.js';
+import { pathRefresher } from './current-path.js';
 import { applyEnvironmentFile, environmentFileProblems } from './environment-file.js';
 
 export async function main(args = process.argv.slice(2)): Promise<void> {
@@ -16,8 +17,10 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
         // that starts the receiver itself keeps the environment it was given.
         const environmentFile = applyEnvironmentFile(process.env);
         for (const line of environmentFileProblems(environmentFile)) console.error(line);
-        const { serveUntilSignal } = await import('./receiver/lifetime.js');
-        await serveUntilSignal(root, port, publish, { ...options, environmentFile });
+        // The service keeps the PATH of the day it was installed. Commands the user installed since are added to it.
+        const refreshPath = pathRefresher(process.env);
+        const [{ serveUntilSignal }] = await Promise.all([import('./receiver/lifetime.js'), refreshPath()]);
+        await serveUntilSignal(root, port, publish, { ...options, environmentFile, refreshPath });
       },
     }) as never,
   });

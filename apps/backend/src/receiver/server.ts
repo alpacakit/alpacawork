@@ -135,6 +135,7 @@ import { commitMigrationOpen, isMigrationVerifying } from '../migration/state.js
 
 /** `environmentFile`: what `serve` read as it started (environment-file.ts); a receiver started without one read none. */
 export type ServerOptions = ServeOptions & { pushSender?: PushSender; prepareAutomationHttp?: PrepareHttp; verifyAutomationHttp?: VerifyHttpDestination; hostSource?: HostSource; environmentFile?: EnvironmentFile;
+  /** Brings this process's PATH up to date (current-path.ts); a receiver without it keeps the PATH it was given. */ refreshPath?: () => Promise<void>;
   /** Watches the files the change groups name, with the skills under this home; a receiver without it records none of them. */ changeWatch?: { home: string };
   agentInspection?: import('../agents/availability.js').InspectionEnvironment; scheduleModelRefresh?: boolean;
   automationTiming?: import('../automations/bundle-ipc.js').AutomationTimingOptions };
@@ -446,7 +447,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   startupCleanup.push(() => analysis.close());
   let stopAnalysisTally: (() => Promise<void>) | undefined, stopRunGitHistory: (() => Promise<void>) | undefined, changeWatch: ChangeWatchJob | undefined,
     stopAnalysisWarm: (() => void) | undefined;
-  const context: Context = { root, webBuild: web.build, push, presence, analysis, agentInspection: options.agentInspection,
+  const context: Context = { root, webBuild: web.build, push, presence, analysis, agentInspection: options.agentInspection, refreshPath: options.refreshPath,
     verifyAutomationHttp: options.verifyAutomationHttp };
   const generation = randomUUID();
   startupCleanup.push(() => runs?.close());

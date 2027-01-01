@@ -29,15 +29,17 @@ function load() {
     ace: security.func('int GetAce(uintptr_t, uint32_t, void *)'),
   };
 }
+/** The NUL-terminated UTF-16 text at `pointer`. */
+export function wideText(pointer: bigint): string {
+  const win = api ??= load(), text = Buffer.alloc(win.length(pointer) * 2);
+  win.copy(text, pointer, text.length);
+  return text.toString('utf16le');
+}
 function sidText(sid: bigint): string {
   const win = api ??= load(), result = Buffer.alloc(8);
   check(win.sidText(sid, result), 'ConvertSidToStringSidW');
   const pointer = result.readBigUInt64LE();
-  try {
-    const text = Buffer.alloc(win.length(pointer) * 2);
-    win.copy(text, pointer, text.length);
-    return text.toString('utf16le');
-  } finally { win.free(pointer); }
+  try { return wideText(pointer); } finally { win.free(pointer); }
 }
 function tokenInfo(token: Handle, kind: number): Buffer {
   const win = api ??= load(), length = Buffer.alloc(4);
@@ -48,12 +50,14 @@ function tokenInfo(token: Handle, kind: number): Buffer {
   check(win.tokenInfo(token, kind, result, size, length), 'GetTokenInformation');
   return result;
 }
-function withToken<T>(process: Handle, use: (token: Handle) => T): T {
+function withToken<T>(process: Handle, use: (token: Handle) => T, access = 8): T {
   const result = Buffer.alloc(8);
-  check((api ??= load()).openToken(process, 8, result), 'OpenProcessToken');
+  check((api ??= load()).openToken(process, access, result), 'OpenProcessToken');
   const token = result.readBigUInt64LE();
   try { return use(token); } finally { kernel32().close(token); }
 }
+export const currentProcessToken = <T>(access: number, use: (token: Handle) => T): T =>
+  withToken((api ??= load()).self(), use, access);
 export function processOwner(process: Handle): string {
   return withToken(process, token => sidText(tokenInfo(token, 1).readBigUInt64LE()));
 }
