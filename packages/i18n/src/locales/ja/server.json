@@ -206,11 +206,6 @@
       "linkExisting": "{{path}} からの既存リンク",
       "resume": "中断したセットアップを続けます。",
       "skill": "{{path}}（{{action}}）"
-    },
-    "wslFilesystem": {
-      "refused": "WSL2 のデータ・アプリの保存先・設定は Linux 側に置いてください。/mnt/c など Windows 側のフォルダは使えません。",
-      "retry": "WSL の端末で Linux 側のホーム（/home/<ユーザー名>）を開いてください。HOME・XDG_CONFIG_HOME・--workspace・--releases は Linux 側のフォルダを指定します。標準の保存先を使う場合は --workspace と --releases を付けずに実行してください:\ncd ~\nalpacawork setup",
-      "unknown": "この WSL2 の設置先が Linux 側のファイルシステムか確認できませんでした。"
     }
   },
   "skillLinks": {
@@ -252,7 +247,7 @@
       "blocked": "{{why}}何も変えていません。\n手で外すには次を実行してください（{{alreadyGone}}）。\n{{commands}}\nそのあと、もう一度 alpacawork uninstall を実行してください。",
       "conflict": "自動起動の登録 {{name}} が、alpacawork が登録した内容と違うため、手を付けません。",
       "left": "自動起動の登録 {{name}} を外しきれませんでした{{fault}}。サーバーは止まっているかもしれませんが、ログイン時に起動する登録は残っています。\nほかは何も消していません。使える状態に戻すには alpacawork setup を、外すのを最後まで進めるには alpacawork uninstall をもう一度実行してください。\nまた同じところで止まるときは、次を実行して手で外してください（{{alreadyGone}}）。\n{{commands}}",
-      "unavailable": "サービス管理（launchd / systemd --user）に届かないため、自動起動の登録 {{name}} が残っているか分からず、外すこともできません。何も変えていません。\n通常のログインの端末から alpacawork uninstall を実行してください（WSL2 は systemd を有効にして）。",
+      "unavailable": "サービス管理（launchd / systemd --user）に届かないため、自動起動の登録 {{name}} が残っているか分からず、外すこともできません。何も変えていません。\n通常のログインの端末から alpacawork uninstall を実行してください。",
       "uninspectable": "自動起動の登録 {{name}} を調べられません: {{failure}}。",
       "unrecorded": "自動起動の登録 {{name}} がありますが、それを記した設置記録がありません。"
     },

@@ -324,7 +324,7 @@ async function runMain(args: string[], installedServer?: string): Promise<number
       process.stdout.write(JSON.stringify(await unsetServer(process.env)) + '\n');
     });
   program.command('open').description('Open the screen of the selected server in this PC\'s browser')
-    .addHelpText('after', accessHelp('open') + '\nOn WSL it opens the Windows default browser. Where no browser can be opened here (over SSH, or ' +
+    .addHelpText('after', accessHelp('open') + '\nWhere no browser can be opened here (over SSH, or ' +
       'without a desktop), it prints the URL and what to do instead.\n' + serverOrderHelp)
     .action(async () => {
       const { server } = await selectedServer();

@@ -104,7 +104,7 @@ export const posixUser: Omit<HostAdapter['user'], 'isSandboxed'> = {
   homeEnvironment: home => ({ HOME: home }),
   home: (env = process.env) => env.HOME || homedir(),
   underSudo,
-  installationIssue: (_path, env) => underSudo(env) ? 'sudo' : null,
+  installationIssue: env => underSudo(env) ? 'sudo' : null,
   owner: () => String(process.getuid!()),
   owns(path, policy = {}) {
     const st = lstatSync(path);

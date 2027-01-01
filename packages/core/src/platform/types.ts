@@ -7,7 +7,7 @@ export type CommandPlan = { command: string; args: string[]; env: NodeJS.Process
 export type FilePolicy = { directory?: boolean; private?: boolean };
 export type PrivateFileStatus = 'ok' | 'owner' | 'permissions' | 'not_regular_file';
 export type WorkspaceLocationIssue = 'unc' | 'synced_folder' | 'unsupported_filesystem';
-export type InstallationIssue = 'root' | 'sudo' | 'wsl_windows_path' | 'wsl_filesystem_refused' | 'wsl_filesystem_unknown';
+export type InstallationIssue = 'root' | 'sudo';
 export type ProcessGroup = { pid: number; started: string | null; scope?: string | null };
 export type SpawnedGroup = { child: ChildProcess; group: ProcessGroup | null };
 export type GroupEntry = { unit?: string; withinParent?: boolean } &
@@ -26,13 +26,13 @@ export type FolderDialog = { command: string; args: string[]; cancelled(status: 
 
 export type HostAdapter = {
   target: HostTarget;
-  telemetry: { os: 'linux' | 'wsl' | 'darwin'; arch: 'x64' | 'arm64' } | null;
+  telemetry: { os: 'linux' | 'darwin'; arch: 'x64' | 'arm64' } | null;
   user: {
     home(env?: Environment): string;
     homeEnvironment(home: string): Record<string, string>;
     owner(): string;
     underSudo(env: Environment): boolean;
-    installationIssue(path: string, env: Environment): InstallationIssue | null;
+    installationIssue(env: Environment): InstallationIssue | null;
     owns(path: string, policy?: FilePolicy): boolean;
     /** Create a private directory if missing. Existing entries are left for the caller to validate. */
     createPrivateDirectory(path: string): void;
@@ -155,7 +155,8 @@ export type HostAdapter = {
   /** The user's service manager that keeps serve running (systemd user units, launchd agents). */
   service: {
     readonly manager: string;
-    readonly setupAdvice?: { unavailable: string; conflict: string };
+    /** What else to do when setup finds another definition under the service's name. */
+    readonly conflictAdvice?: string;
     /** Shell commands for inspecting, starting and removing this host's native registration. */
     guidance(name: string, env?: Environment, quote?: (value: string) => string): { inspect: string; start: string; remove: string; startupNote?: 'launchdLogs' };
     /** Install the cooperative stop listener, if the service manager needs one. */

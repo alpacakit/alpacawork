@@ -19,29 +19,6 @@ import { installationTerminal } from './helpers/installation-terminal.ts';
 const s = publicSetupSuite();
 const { publicFixture, evidence } = s;
 
-test('WSL setup explains a refused Windows workspace in the terminal language and preserves the machine refusal',
-  { skip: process.platform !== 'linux' && 'WSL host detection runs on Linux' }, async t => {
-  for (const language of ['ja_JP.UTF-8', 'en_US.UTF-8']) {
-    const f = publicFixture(t);
-    Object.assign(f.env, { WSL_DISTRO_NAME: 'Synthetic-Ubuntu', LANG: language, LC_ALL: language });
-    const out = await f.run('cancel', ['setup', '--workspace', '/mnt/c/synthetic-alpacawork-data']);
-    assert.equal(out.status, 2, out.transcript);
-    assert.match(out.transcript, language.startsWith('ja') ? /Windows 側のフォルダは使えません/ : /Windows folders such as \/mnt\/c are not supported/);
-    assert.match(out.transcript, language.startsWith('ja') ? /Linux 側のホーム/ : /Linux home/);
-    assert.match(out.transcript, /cd ~\r?\nalpacawork setup/);
-    const errors = out.transcript.split(/\r?\n/).flatMap(line => {
-      try { const value = JSON.parse(line); return value.error ? [value.error] : []; } catch { return []; }
-    });
-    assert.deepEqual(errors, [{ code: 'unsafe_path', message: 'WSL2 workspace must use the Linux user HOME/filesystem',
-      retry: 'fix', reason: { kind: 'installation_wsl_filesystem_refused' } }]);
-    assert.equal(existsSync(join(f.home, '.config')), false);
-    assert.equal(existsSync(join(f.home, 'alpacawork')), false);
-    assert.equal(existsSync(f.releases), false);
-    assert.deepEqual(out.beforeEnterChanges, [], 'refusal writes nothing in HOME');
-    evidence({ kind: 'wsl-refused-workspace', language, ...out });
-  }
-});
-
 // Keep the full port/recovery sequence once. English public startup/failure/resume
 // remains in public-setup-operations; locale and advice are checked below in both languages.
 test('public setup stable port and actionable replacement/startup guidance in Japanese', { skip: process.platform !== 'linux' && 'runs a linux-x64-glibc fixture image (Koffi native)' }, async t => {

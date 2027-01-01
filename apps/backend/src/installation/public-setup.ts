@@ -15,7 +15,7 @@ import { absolutePath, installationPath } from '@alpacawork/core/installation-pa
 import { readPackageVersion } from '@alpacawork/core/package-version';
 import { uiLocaleFromEnvironment } from '@alpacawork/core/ui-language';
 import { serverText, type ServerLocale, type ServerText } from '@alpacawork/i18n/server';
-import { canonicalWorkspacePath, inspectWorkspace, selectWorkspace, validateSetupLocations, userHome, workspaceArgument, type WorkspaceRequest } from '../workspace.js';
+import { assertSupportedWorkspaceLocation, canonicalWorkspacePath, inspectWorkspace, selectWorkspace, validateSetupLocations, userHome, workspaceArgument, type WorkspaceRequest } from '../workspace.js';
 import { holdReleases, releasePath, linkTarget } from '../release/layout.js';
 import { publishSelfRelease } from '../release/build.js';
 import { assertUpdateHandoff } from '../release/update-capabilities.js';
@@ -23,7 +23,7 @@ import { saveJournal, loadJournal, terminal as ended, recovering } from '../rele
 import { parseTargets } from '../release/package-closure.js';
 import { assertProductDirectory } from './files.js';
 import { InstallationStore } from './store.js';
-import { initializeInstallation, registerInstallation, validateInstallationPath, validateNewWorkspace, inspectInstallationService, recordInstallationService, readInstallationService, installationSkillsRoot, probeServicePort, serviceDefinition, servicePort, servicePublicHost, serviceMcp, defaultReleases } from './setup.js';
+import { initializeInstallation, registerInstallation, assertSetupUser, inspectInstallationService, recordInstallationService, readInstallationService, installationSkillsRoot, probeServicePort, serviceDefinition, servicePort, servicePublicHost, serviceMcp, defaultReleases } from './setup.js';
 import { skillLinkConflicts, confirmInstallation, displayInstallationPath, displaySetupPath, type InstallationChange, type InstallationConfirmationRequest, type InstallationTerminal } from './confirmation.js';
 import { ManagedSkillsWriter, SkillWriteFailure, equal, type SkillWriteRequest } from './skills.js';
 import { completeSetup, finishSetupSkills, newSetupSkills, readSetupSkills, saveSetupSkills } from './setup-skills.js';
@@ -53,8 +53,8 @@ export function inspectSetup(request: SetupRequest) {
   validateSetupLocations(selected.root, releases, existing);
   assertProductDirectory(releases, userHome(request.env)); assertProductDirectory(dirname(store.path), userHome(request.env));
   // Apply the installation Owner's host rules to every prospective write location before confirmation.
-  validateNewWorkspace(selected.root, request.env);
-  for (const path of [userHome(request.env), store.path, releases]) validateInstallationPath(path, request.env);
+  assertSetupUser(request.env);
+  for (const path of [userHome(request.env), store.path, releases]) assertSupportedWorkspaceLocation(path, request.env);
   if (existsSync(releases) && !statSync(releases).isDirectory()) throw new Error('Releases path must be a directory');
   if (record && record.releases !== null && record.releases !== releases)
     throw new Problem(PROBLEM_CODE.conflict, `Requested releases ${releases} differs from recorded releases ${record.releases}; use the recorded releases path ${record.releases}, then run setup again`);
@@ -78,11 +78,10 @@ export function serviceDescription(definition: ServiceDefinition, t: ReturnType<
 /** Setup changes only a registration it can read as its own or as absent. */
 function observeService(definition: ServiceDefinition) {
   const observation = platform.service.observe(definition);
-  const advice = platform.service.setupAdvice;
   if (observation.state === 'unavailable')
-    throw new Error('User service manager is unavailable. Start your user service manager/session, then run setup again.' + (advice?.unavailable ?? ''));
+    throw new Error('User service manager is unavailable. Start your user service manager/session, then run setup again.');
   if (observation.state === 'conflict')
-    throw new Error(`User service definition conflicts with this installation. Inspect the existing ${definition.name} definition and use its recorded HOME, workspace and releases before running setup again.` + (advice?.conflict ?? ''));
+    throw new Error(`User service definition conflicts with this installation. Inspect the existing ${definition.name} definition and use its recorded HOME, workspace and releases before running setup again.` + (platform.service.conflictAdvice ?? ''));
   return observation;
 }
 /** Every caller but setup's re-approval uses a recorded service as recorded, and is told the fix when it names another. */
@@ -209,17 +208,7 @@ function assertTerminal(terminal?: InstallationTerminal, yes = false): void {
 export async function runSetup(request: SetupRequest, say: (line: string) => void, terminal?: InstallationTerminal): Promise<InstallationResult> {
   if (localCaller.claimsRun(request.env)) throw new Problem(PROBLEM_CODE.forbidden, 'Run setup as the intended user, not from an agent Run. No setup changes were made.');
   assertTerminal(terminal, request.yes);
-  let plan: SetupPlan;
-  try { plan = inspectSetup(request); }
-  catch (cause) {
-    // Translate only the human setup boundary; the CLI still receives the original structured refusal.
-    const t = serverText(uiLocaleFromEnvironment(request.env));
-    const kind = cause instanceof Problem ? cause.reason?.kind : undefined;
-    const reason = kind === 'installation_wsl_filesystem_refused' ? t('server:setup.wslFilesystem.refused')
-      : kind === 'installation_wsl_filesystem_unknown' ? t('server:setup.wslFilesystem.unknown') : null;
-    if (reason) (terminal?.output ?? process.stdout).write(`${reason}\n${t('server:setup.wslFilesystem.retry')}\n`);
-    throw cause;
-  }
+  const plan = inspectSetup(request);
   const changed = await reapproveService(plan, request, say, terminal);
   if (changed) return changed;
   const current=plan.installation?.releases ? linkTarget(plan.releases,'current') : null;

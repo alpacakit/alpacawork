@@ -229,7 +229,7 @@ export function telemetryScreenUseSchemaOf(attributes: readonly TelemetryAttribu
 export const TELEMETRY_REPORT_ATTRIBUTES = {
   // Intake additionally checks this against the published package's real versions.
   version: z.string().regex(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$(?![\s\S])/u),
-  os: z.enum(['linux', 'darwin', 'wsl']),
+  os: z.enum(['linux', 'darwin']),
   arch: z.enum(['x64', 'arm64']),
   node: z.number().int().min(24).max(40),
 };

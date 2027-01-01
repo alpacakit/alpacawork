@@ -10,7 +10,7 @@ import { once } from 'node:events';
 import { createInterface } from 'node:readline';
 import { createHash } from 'node:crypto';
 import { InstallationStore } from '@alpacawork/backend/test-dist/installation/store.js';
-import { initializeInstallation, validateNewWorkspace } from '@alpacawork/backend/test-dist/installation/setup.js';
+import { assertSetupUser, initializeInstallation } from '@alpacawork/backend/test-dist/installation/setup.js';
 import { inspectWorkspace, selectWorkspace } from '@alpacawork/backend/test-dist/workspace.js';
 import { initializeWorkspace } from '@alpacawork/backend/test-dist/control/initialize.js';
 import { createOriginal, copyWorkspace, removeWorkspace, profiles } from '../scripts/dev-fixtures/fixture.ts';
@@ -448,26 +448,20 @@ test('installation lock is process-owned and an interrupted holder releases it',
   const result = await initializeInstallation(h.request); assert.equal(result.root, join(h.home, 'alpacawork'));
 });
 
-test('Setup refuses Linux root, sudo and unsupported WSL2 storage', t => {
+test('Setup refuses Linux root and sudo', t => {
   const h = fixture(t);
-  const linux = (changed: Partial<{ root: boolean; wsl: boolean; filesystem: (path: string) => number }> = {}) =>
-    (path: string, env: NodeJS.ProcessEnv) => linuxInstallationIssue(path, env, { root: false, wsl: false, filesystem: () => 0xef53, ...changed });
-  assert.doesNotThrow(() => validateNewWorkspace(h.home, h.env, linux()));
-  assert.doesNotThrow(() => validateNewWorkspace(h.home, h.env, linux({ wsl: true })));
+  const linux = (root = false) => (env: NodeJS.ProcessEnv) => linuxInstallationIssue(env, root);
+  assert.doesNotThrow(() => assertSetupUser(h.env, linux()));
   // The server refuses to start as root on Linux, so setup says so before it writes anything.
-  assert.throws(() => validateNewWorkspace(h.home, h.env, linux({ root: true })), /does not run as root\. Log in as an ordinary user/);
-  assert.throws(() => validateNewWorkspace('/mnt/c/Users/test', h.env, linux({ wsl: true })), /Linux user HOME/);
-  for (const type of [0x01021997, 0x5346544e, 0x4d44, 0xff534d42])
-    assert.throws(() => validateNewWorkspace(h.home, h.env, linux({ wsl: true, filesystem: () => type })), /filesystem target/);
-  assert.throws(() => validateNewWorkspace(h.home, { ...h.env, SUDO_USER: 'someone' }, linux()), /without sudo/);
+  assert.throws(() => assertSetupUser(h.env, linux(true)), /does not run as root\. Log in as an ordinary user/);
+  assert.throws(() => assertSetupUser({ ...h.env, SUDO_USER: 'someone' }, linux()), /without sudo/);
   assert.throws(() => installationPath({ HOME: 'relative' }), /absolute/);
   assert.throws(() => installationPath({ HOME: h.home, XDG_CONFIG_HOME: 'relative' }), /absolute/);
 });
 
-test('WSL Windows HOME is rejected before creating the config directory', async t => {
+test('a refused user is rejected before creating the config directory', async t => {
   const h = fixture(t), before = bytes(h.area);
-  await assert.rejects(initializeInstallation({ ...h.request, env: { ...h.env, HOME: '/mnt/c/Users/synthetic' } }, h.store,
-    (path, env) => linuxInstallationIssue(path, env, { root: false, wsl: true, filesystem: () => 0xef53 })), /Linux user HOME/);
+  await assert.rejects(initializeInstallation(h.request, h.store, env => linuxInstallationIssue(env, true)), /does not run as root/);
   assert.deepEqual(bytes(h.area), before);
 });
 

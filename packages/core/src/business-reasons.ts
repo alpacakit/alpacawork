@@ -33,8 +33,6 @@ const buildBusinessReasonOptions = () => [
   z.object({ kind: z.literal('installation_release_target_unsupported') }).strict(),
   z.object({ kind: z.literal('repository_build_unsupported') }).strict(),
   z.object({ kind: z.literal('installation_sudo_refused') }).strict(),
-  z.object({ kind: z.literal('installation_wsl_filesystem_refused') }).strict(),
-  z.object({ kind: z.literal('installation_wsl_filesystem_unknown') }).strict(),
   z.object({ kind: z.literal('installation_home_missing'), path: z.string() }).strict(),
   z.object({ kind: z.literal('workspace_already_initialized'), path: z.string() }).strict(),
   z.object({ kind: z.literal('workspace_location_unc'), path: z.string() }).strict(),
