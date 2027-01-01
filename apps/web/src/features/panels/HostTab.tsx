@@ -67,13 +67,16 @@ function HostPlaceholder() {
     </div>
     {/* Four tiles, as on a PC with no GPU: two with a chart over two with a bar. How many there are is not known yet. */}
     <div className="@container/host-tiles animate-placeholder"><div className={grid}>
-      {[true, true, false, false].map((charted, tile) => <div key={tile} className="rounded-box border border-line px-3 py-2">
-        <div className="flex h-lh items-center text-xs"><SkeletonBar className="h-3 w-12" /></div>
-        <div className="flex h-lh items-center text-xl"><SkeletonBar className="h-5 w-16" /></div>
-        {charted ? <>
-          <SkeletonBar className="mt-0.5 h-7.5" />
-          <div className="mt-0.5 flex h-lh items-center text-xs"><SkeletonBar className="h-3 w-full" /></div>
-        </> : <div className="pt-0.5"><SkeletonBar className="mt-2 h-1.5" /></div>}
+      {[true, true, false, false].map((charted, tile) => <div key={tile} className="row-span-3 grid grid-cols-1 grid-rows-subgrid gap-y-0 rounded-box border border-line px-3 py-2">
+        <div>
+          <div className="flex h-lh items-center text-xs"><SkeletonBar className="h-3 w-12" /></div>
+          <div className="flex h-lh items-center text-xl"><SkeletonBar className="h-5 w-16" /></div>
+        </div>
+        <div className="row-start-2 pt-0.5">{charted ? <>
+          <SkeletonBar className="h-7.5" />
+          {/* Two lines in a narrow tile, as the chart's times and limit take there. */}
+          <div className="mt-0.5 flex h-lh items-center text-xs @max-[36rem]/host-tiles:h-[2lh]"><SkeletonBar className="h-3 w-full" /></div>
+        </> : <SkeletonBar className="mt-2 h-1.5" />}</div>
       </div>)}
     </div></div>
     {[{ title: t("host.heavy"), rows: 2 }, { title: t("host.episodes"), rows: 1 }].map(({ title, rows }) => <div key={title} className="mt-6">

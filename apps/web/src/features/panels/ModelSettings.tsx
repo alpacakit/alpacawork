@@ -568,7 +568,8 @@ export function ModelSettings({ project, actions, focus, request }: {
       </SettingList>
     </div>
     <div>
-      <h2 className={cn('m-0', SETTING_HEADING)}>{t('models.works')}</h2>
+      {/* As high as the heading's line with its buttons, once read. */}
+      <div className="flex min-h-(--control) items-center"><h2 className={cn('m-0', SETTING_HEADING)}>{t('models.works')}</h2></div>
       <FieldHint className="mt-type-close">{t('models.worksHint')}</FieldHint>
       <SettingPlaceholder className="mt-2"><RegionSkeleton shape="settingRows" rows={3} /></SettingPlaceholder>
     </div>
