@@ -1,4 +1,4 @@
-import { afterEach, expect, test, vi } from "vitest";
+import { afterEach, expect, onTestFinished, test, vi } from "vitest";
 import { act, cleanup, render } from "@testing-library/react";
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
@@ -191,6 +191,46 @@ test.each([
     if (native) Object.defineProperty(Element.prototype, "animate", native);
     else delete (Element.prototype as { animate?: unknown }).animate;
   }
+});
+
+test.each([
+  ["goes on from where it was let go, as tall as what it shows now", false],
+  ["comes back at once where motion is reduced", true],
+])("a sheet slid away over what it showed before %s", async (_, calm) => {
+  vi.stubGlobal("innerHeight", 915); setSheetShare(2 / 3);
+  if (calm) {
+    const match = window.matchMedia;
+    onTestFinished(() => { window.matchMedia = match; });
+    window.matchMedia = (query) => query.includes("reduced-motion") ? { matches: true, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList : match(query);
+  }
+  const Two = () => {
+    const [shows, show] = useState("T2");
+    return <TaskSheet whole={shows === "T1"} onWhole={() => {}} shows={shows} returns={() => true} rising={false}
+      onClose={() => show("T1")}><Grip /></TaskSheet>;
+  };
+  render(<Two />);
+  const frame = control.frame.current!; frame.getAnimations = () => [];
+  // Where it is let go: 800 px down the screen.
+  vi.spyOn(frame, "getBoundingClientRect").mockImplementation(() => ({ top: 800, height: Number.parseFloat(frame.style.height) }) as DOMRect);
+  let done: (() => void) | undefined;
+  const moves: Keyframe[][] = [];
+  frame.animate = ((frames: Keyframe[]) => {
+    moves.push(frames);
+    return { ready: Promise.resolve(), finished: new Promise<void>(resolve => { done = resolve; }), cancel() {} } as unknown as Animation;
+  }) as typeof frame.animate;
+  await act(async () => {
+    pressGrip(frame, 310, 100);
+    window.dispatchEvent(pointer("pointermove", 900, 300));
+    window.dispatchEvent(pointer("pointerup", 900, 500));
+  });
+  if (!calm) {
+    // One move, and up: it does not fall first.
+    expect(moves).toHaveLength(1);
+    expect(moves[0]!.at(-1)).toEqual({ transform: "translateY(0px)" });
+    expect(frame.style.transform).toBe("translateY(800px)");
+    await act(async () => done!());
+  }
+  expect([control.frame.current, frame.style.height, frame.style.transform]).toEqual([frame, "915px", ""]);
 });
 
 const keptRaw = (raw: string | null) => {

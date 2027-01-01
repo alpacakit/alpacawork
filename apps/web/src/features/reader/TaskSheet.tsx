@@ -13,20 +13,24 @@ const MOST_HEIGHT = "calc(100dvh - var(--bar-h, 0px))";
 
 /**
  * The one sheet of the phone's page (a task, an automation, the settings): the same at every height, whole only when
- * pulled to the top, always under the bar and behind the coordinator's input. It remembers its height and makes room in
- * the list. A finger sliding it away, or a press on nothing behind it, closes it as × does.
+ * pulled to the top, always under the bar and behind the coordinator's input. It stands where a sheet was last left
+ * unless it is told (`share`), and makes room in the list. A finger sliding it away, or a press on nothing behind it, closes it as × does.
  */
-export function TaskSheet({ whole, onWhole, onClose, rising, on = true, children }: {
+export function TaskSheet({ share: own, onShare, whole, onWhole, onClose, shows, returns, rising, on = true, children }: {
+  /** The share of the screen it stands at below whole, where what it shows keeps its own. */
+  share?: number; onShare?: (share: number) => void;
   whole: boolean; onWhole: (whole: boolean) => void;
   /** Closes what the sheet shows; false when it stays open (a question about its unsaved changes comes first). */
   onClose: () => boolean | void;
+  /** What it shows, and whether closing that comes back to something else in it (useBottomSheet). */
+  shows?: string; returns?: () => boolean;
   rising: boolean;
   /** Off, on a wide screen, the frame is no box of its own, so what it shows is the same element at every width. */
   on?: boolean;
   children: ReactNode;
 }) {
-  const share = useDeviceValue(sheetShare);
-  const { frame, grip, toggleWhole, height } = useBottomSheet({ share, whole, onWhole, onRest: setSheetShare, onAway: onClose, rising, on, unname: unnameReaders });
+  const last = useDeviceValue(sheetShare);
+  const { frame, grip, toggleWhole, height } = useBottomSheet({ share: own ?? last, whole, onWhole, onRest: (share) => { const kept = setSheetShare(share); onShare?.(kept); }, onAway: onClose, shows, returns, rising, on, unname: unnameReaders });
   usePageFlag("data-page-reader-sheet", on);
   useCloseOnPressBehind(on && !whole, frame, onClose);
   useEffect(() => {

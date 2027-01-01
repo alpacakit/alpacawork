@@ -1,7 +1,7 @@
 import type { DeliverableView } from "@/domain/viewer-target";
 import { closeFaceReaderTab } from "@/features/inbox/desk-tabs";
 import { showApp } from "@/features/course/course-state";
-import { currentStepKey, goBack, guardPersonMove, navigate, pushStep, replaceStep, traverse, type Write } from "@/lib/history";
+import { currentStepKey, goBack, guardPersonMove, navigate, pushStep, replaceStep, stepAddress, traverse, type Write } from "@/lib/history";
 import { slots, type DeskStep } from "@/features/inbox/desk-layout";
 import { isKnownTab, tabFromView } from "@/features/inbox/tab-kinds";
 import { isNarrow, readerFocusReturn, stepMoved, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
@@ -9,6 +9,7 @@ import { calendarStand, readAutomations, readOpenAutomation, automationResults }
 import { analysisSurfaces, belowLayer, readAnalysis } from "@/features/analysis/place";
 import { readBeside } from "@/features/inbox/beside-tab";
 import { leaveSettingsDraft, settingsAddress, settingsMoved, useDialogStore } from "./dialog-store";
+import type { SheetStand } from "./sheets";
 
 const HISTORY_KEY = "alpacaworkNavigation";
 /**
@@ -39,6 +40,8 @@ export type ViewerPosition = { scroll?: number; pages?: string[]; checkSubject?:
 type ViewerEntry = { id: string; position?: ViewerPosition };
 export type HistoryEntry = { [HISTORY_KEY]: 1; desk?: DeskStep; readerPosition?: ReaderPosition; viewer?: ViewerEntry;
   turnSequence?: boolean; opened?: Opened[];
+  /** How tall the phone's sheet stood on this step (the view's `reader.sheet`). */
+  sheet?: SheetStand;
   /**
    * The page of the settings the open one (`page`) was opened from: its address (the URL's `settings`) and its step's
    * entry key. The steps that show something else while their tab stays open carry it on, without that key.
@@ -215,6 +218,9 @@ export function writeStep(push: boolean, entry: HistoryEntry, url: string | URL)
   window.dispatchEvent(new Event(STEP_WRITTEN));
 }
 
+/** Where the surface at `depth` of the stack was opened, and so where closing it goes back to. */
+const openedAt = (depth: number) => surfacesOf(location.search).length > depth ? currentEntry()?.opened?.[depth] : undefined;
+
 /**
  * Closes the surface at `depth` of the stack and every one over it (0: the reader). When this page opened it, the page
  * goes to the step before the one that opened it, past every step taken while it stayed open (`landed` runs there).
@@ -224,12 +230,19 @@ export function writeStep(push: boolean, entry: HistoryEntry, url: string | URL)
  * gone from it, the current step is written over (`apply`): it closes, and Back may show what it showed before.
  */
 function closeSurface(depth: number, apply: () => void, landed?: () => void, adjacent = false) {
-  const opened = surfacesOf(location.search).length > depth ? currentEntry()?.opened?.[depth] : undefined;
+  const opened = openedAt(depth);
   if (adjacent && opened?.here && !opened.key) { goBack(); return; }
   if (!opened?.key || opened.key === currentStepKey()) { apply(); return; }
   // When the closing writes a URL, it replaces the entry even after asynchronous traversal.
   const replace = () => navigate(apply, { write: "over" });
   traverse(opened.key, opened.here ? landed : replace, replace);
+}
+
+/** Whether the reader's × comes back to something else it showed (an automation under a task it opened, or the reverse). */
+export function readerReturns() {
+  const opened = openedAt(readerDepth(location.search));
+  const from = opened?.here && opened.key ? stepAddress(opened.key) : null;
+  return !!from && surfacesOf(new URL(from).search).length > readerDepth(new URL(from).search);
 }
 
 /** A surface over the reader closed (a picture's ×, the viewer's ×): it and those over it. */

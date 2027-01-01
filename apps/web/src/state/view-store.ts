@@ -8,6 +8,7 @@ import { keptDeskAddress, ownDeskHistory } from "@/features/inbox/desk-tabs";
 import { navigate, type Write } from "@/lib/history";
 import { openSettingsAddress, settingsMoved, useDialogStore } from "./dialog-store";
 import { isNarrow } from "./narrow";
+import { newStand, type SheetStand } from "./sheets";
 import { markRead } from "./read-store";
 import { useHistoryEvent } from "./history-event";
 import { automationsHome, automationsMoved, automationsStepped, type AutomationsPlace, type AutomationView, automationResults, type OpenAutomation, sameView } from "@/features/automations/place";
@@ -131,8 +132,12 @@ type ViewState = {
     returnTo: { element: HTMLElement; selected: string | null } | null; turnSequence?: boolean;
     /** Counts the reader's openings by hand (not its moving on to the next question): each is a card of its own. */
     opening?: number;
-    /** On a phone the reader is a sheet from the bottom (`TaskSheet`); pulled to the top it is the whole screen until let down. */
-    whole?: boolean;
+    /**
+     * On a phone the reader is a sheet from the bottom (`TaskSheet`), the same one while it goes from a task to an
+     * automation and back. How tall it stands is kept with the step (`HistoryEntry.sheet`), so going back finds what was
+     * there as tall as it was left.
+     */
+    sheet?: SheetStand;
     /**
      * The task the URL opens the reader on that is still being looked up, as the URL names it (`awaitedTask`): the
      * reader stands, waiting for it, with no task selected.
@@ -162,7 +167,7 @@ type ViewState = {
   setReaderPane: (pane: ReaderPane) => void;
   /** Show the task's Overview in History's place, ending any other pane; false chooses History. */
   setReaderSummary: (summary: boolean) => void;
-  setReaderWhole: (whole: boolean) => void;
+  setReaderSheet: (stand: Partial<SheetStand>) => void;
   /**
    * A path of a Task's folder pressed (a link, an attachment), opened as it opens (fileOpening): a file read in the viewer
    * over what the reader shows, where it shows one; else, and for a folder or a picture, the Task's Files tab on it.
@@ -197,7 +202,7 @@ type ViewState = {
   /** Opens it over the face shown, in the reader's place; over the list of tasks, on the change history. Null closes it. */
   showBeside: (address: string | null) => void;
   /** Apply a validated URL as one transition, without the side effects of the individual navigation actions. */
-  applyNavigation: (navigation: Navigation, whole?: boolean) => void;
+  applyNavigation: (navigation: Navigation, sheet?: SheetStand) => void;
 };
 
 /**
@@ -228,7 +233,7 @@ type FaceReader = Pick<ViewState, "reader" | "selected" | "automation">;
 
 /** A face taking the task's place starts without a reader selection. */
 function readerWithoutSelection(state: FaceReader): FaceReader {
-  return { selected: null, automation: null, reader: { ...state.reader, open: false, address: null, pane: "task", summary: false, returnTo: null, whole: false } };
+  return { selected: null, automation: null, reader: { ...state.reader, open: false, address: null, pane: "task", summary: false, returnTo: null, sheet: undefined } };
 }
 
 type CurrentReader = { task: string | null; address: string | null; automation: OpenAutomation | null };
@@ -282,6 +287,19 @@ export function readerFocusReturn(): () => void {
   const element = reader.returnTo?.element ?? null;
   return () => focusReturn(element, [`[data-read="${CSS.escape(selected)}"]`, `[data-unit-row="${CSS.escape(selected)}"]`]);
 }
+
+/** Whether the reader's window stands, on a task (known or waited for) or on an automation. */
+const readerStands = ({ reader, automation }: Pick<ViewState, "reader" | "automation">) => reader.open || !!automation;
+/**
+ * How tall `opened` (a task or an automation) is to stand. Over a sheet, as tall as that one: whole where it is, else at
+ * its share with nothing chosen yet. Opened again where it stands already, what was chosen for it holds.
+ */
+export const nextStand = (state: FaceReader, opened: string | null, whole?: boolean): SheetStand => {
+  const under = readerStands(state) ? state.reader.sheet : undefined;
+  if (!under) return newStand(whole);
+  const again = opened !== null && opened === (storedReaderAddress(state) ?? state.automation?.id);
+  return { share: under.share, whole: whole ?? (again ? under.whole : under.whole || undefined) };
+};
 
 const pressedReaderEntry = (reader: ViewState["reader"]) => reader.open ? "switch" : "fresh";
 export const readerOpenedByPress = ({ reader }: Pick<ViewState, "reader">) => reader.entry !== "navigation";
@@ -424,7 +442,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
         ...NO_SURFACE, view: kept?.view ?? null, event: nextEvent,
         filePath: here ? state.filePath : kept?.path !== undefined ? { taskId: id, path: kept.path } : null,
         reader: reader ? { ...state.reader, open: true, pane, summary: faceDesk ? false : keptSummary(state.reader.open && state.reader.summary, { event: nextEvent, history: requestedPane === "task" }), entry: pressedReaderEntry(state.reader), turnSequence: here ? state.reader.turnSequence : turnSequence, opening: (state.reader.opening ?? 0) + (turnSequence ? 0 : 1),
-          whole: whole ?? (state.reader.open && state.reader.whole),
+          sheet: nextStand(state, id, whole),
           returnTo: returnTo ? { element: returnTo, selected: state.selected } : null }
           : state.reader.open ? closedReader(state.reader) : state.reader,
       };
@@ -456,7 +474,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
     const next = readerPaneTransition(state, "task");
     return { ...next, reader: { ...next.reader, pane: "task", summary } };
   }), true),
-  setReaderWhole: (whole) => set((state) => ({ reader: { ...state.reader, whole } })),
+  setReaderSheet: intent((stand) => set((state) => ({ reader: { ...state.reader, sheet: { ...state.reader.sheet ?? newStand(), ...stand } } })), true),
   openTaskFile: faceIntent((taskId, path) => {
     unfoldLinkedFolder(taskId, path);
     const opening = fileOpeningInReader(taskId, path);
@@ -465,7 +483,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
       return;
     }
     set((state) => ({ selected: taskId, automation: null, ...NO_SURFACE, image: opening.image, view: opening.view, event: null,
-      filePath: { taskId, path: opening.path }, reader: { ...state.reader, open: true, pane: "files", entry: pressedReaderEntry(state.reader), whole: state.reader.open && state.reader.whole } }));
+      filePath: { taskId, path: opening.path }, reader: { ...state.reader, open: true, pane: "files", entry: pressedReaderEntry(state.reader), sheet: nextStand(state, taskId) } }));
   }),
   setFilePath: faceIntent((taskId, path) => set(state => filePathTransition(state, taskId, path)), true),
   showFileList: faceIntent((taskId, path) => set(state => ({ ...filePathTransition(state, taskId, path), ...NO_SURFACE })), true),
@@ -473,7 +491,8 @@ export const useViewStore = create<ViewState>((set, get) => ({
   automation: null,
   // The window shows the automation in a task's place: the task open there closes, as opening another task would.
   openAutomation: faceIntent((id, view = automationResults) => {
-    set((state) => ({ automation: { id, ...view }, ...NO_SURFACE, event: null, ...state.reader.open ? { selected: null, reader: { ...closedReader(state.reader), entry: pressedReaderEntry(state.reader) } } : { reader: { ...state.reader, entry: pressedReaderEntry(state.reader) } } }));
+    set((state) => ({ automation: { id, ...view }, ...NO_SURFACE, event: null, ...state.reader.open && { selected: null },
+      reader: { ...state.reader.open ? closedReader(state.reader) : state.reader, entry: pressedReaderEntry(state.reader), sheet: nextStand(state, id) } }));
   }),
   setAutomationView: faceIntent((view) => set((state) => state.automation ? { automation: { id: state.automation.id, ...view } } : {}), true),
   analysis: null,
@@ -489,7 +508,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
     ? { automations: state.automations, analysis: state.analysis, changes: state.changes, beside }
     : { ...NO_FACE, ...beside ? { ...faceUnder(beside), beside } : {} }, beside !== null))),
   /** The URL shown into the store (state/bootstrap.ts): the only other writer of what the URL holds. */
-  applyNavigation: (navigation, whole) => {
+  applyNavigation: (navigation, sheet) => {
     const { list, summary, project, task, taskAddress, pane, path, query, image, view, event, turnSequence, automations, automation, analysis, changes, beside } = navigation;
     endReaderInput(task);
     if (task) markRead(task);
@@ -504,7 +523,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
         selected: task, image, view, event,
         reader: { ...state.reader, open: !!shown, address: task ? null : taskAddress, pane,
           summary: !!shown && summary, entry: "navigation", returnTo: shown === state.selected ? state.reader.returnTo : null, turnSequence,
-          whole: !!shown && (whole ?? (state.reader.open && state.reader.whole)) },
+          sheet: shown || automation ? sheet ?? newStand() : undefined },
         filePath: shown && path !== null ? { taskId: shown, path } : null,
       };
     });

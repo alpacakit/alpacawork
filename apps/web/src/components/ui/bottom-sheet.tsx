@@ -33,6 +33,10 @@ type SheetOptions = {
   onWhole: (whole: boolean) => void;
   /** Closes the sheet slid away; false when it stays open, and it goes back to where it stood. */
   onAway: () => boolean | void;
+  /** What the sheet shows, where one sheet goes from one thing to another. */
+  shows?: string;
+  /** Whether closing leaves the sheet up on what it showed before: let go to be closed, it then goes on to that from where it is. */
+  returns?: () => boolean;
   /** Rises in when it is first shown. Shown again after another surface hid it, it already stands. */
   rising: boolean;
   on?: boolean;
@@ -52,10 +56,11 @@ export const restingHeight = (share: number | null, whole: boolean, screen: numb
 
 /** Moves the shared frame. Callers own how long to keep the resting height and what closing means. */
 export function useBottomSheet(options: SheetOptions) {
-  const { share, whole, rising, on = true } = options;
+  const { share, whole, rising, shows, on = true } = options;
   const screen = useScreenHeight();
   const height = restingHeight(share, whole, screen);
   const frame = useRef<HTMLDivElement>(null);
+  /** The speed a finger let it go at to be closed, until it is. */
   const sent = useRef<number | undefined>(undefined);
   const falling = useRef<ReturnType<typeof fallSheet>>(null);
   const latest = useRef(options);
@@ -81,13 +86,27 @@ export function useBottomSheet(options: SheetOptions) {
     };
   }, []);
 
+  // The sheet moves to another height it is to stand at from where it is drawn: on its way for what it showed before, or
+  // let go to be closed over what it shows now, it goes on from there. A finger's hold is the finger's, and a screen of another
+  // size is fitted at once.
+  const stood = useRef({ shows, screen });
   useLayoutEffect(() => {
     const el = frame.current;
-    if (el && el.dataset.sheetHeld === undefined) {
-      el.style.height = on && height !== null ? `${height}px` : "";
-      el.style.transform = "";
+    if (!el) return;
+    const turned = stood.current.shows !== shows, resized = stood.current.screen !== screen;
+    stood.current = { shows, screen };
+    const moving = turned && (sent.current !== undefined || current.current?.settling());
+    if (el.dataset.sheetHeld !== undefined && !moving) return;
+    const next = on && height !== null ? `${height}px` : "";
+    if (moving || !resized && el.style.height !== "" && next !== "" && el.style.height !== next) {
+      const speed = sent.current;
+      sent.current = undefined;
+      motion().turn(height ?? motion().shown(), speed);
+      return;
     }
-  }, [height, on]);
+    el.style.height = next;
+    el.style.transform = "";
+  }, [height, on, shows, screen, motion]);
 
   const toWhole = useCallback((speed?: number) => motion().settle(innerHeight, () => latest.current.onWhole(true), () => innerHeight, speed), [motion]);
   const toRest = useCallback((share: number | null, height: number, speed?: number) =>
@@ -112,6 +131,7 @@ export function useBottomSheet(options: SheetOptions) {
             sent.current = undefined;
             motion().settle(stand() ?? from, undefined, stand);
           };
+          if (sheet.returns?.()) return close();
           const fall = falling.current = fallSheet(frame.current!, speed);
           if (!fall) return close();
           // Closed once the fall is on the screen and its start is told here: the copy that takes it over goes on from that

@@ -18,7 +18,7 @@ import { isHandedOver } from "@/domain/handed-over";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { openMessages } from "@/features/coordinator/handed-home";
 import { fileShelves, folderSheet, isFolderPath, isMedia, pathExists, sheetOfFile } from "@/domain/task-files";
-import { faceOf, fileOpeningInReader, isNarrow, keptSummary, leaveSettingsFace, openingPane, readerOn, storedReaderAddress, screenNavigation, subscribeNarrow, TASK_LISTS, useViewStore, type Navigation, type ReaderPane } from "./view-store";
+import { faceOf, fileOpeningInReader, isNarrow, keptSummary, leaveSettingsFace, openingPane, readerOn, storedReaderAddress, screenNavigation, nextStand, subscribeNarrow, TASK_LISTS, useViewStore, type Navigation, type ReaderPane } from "./view-store";
 import { currentEntry, isStep, isTurnSequenceNavigation, stepEntry, writeStep } from "./history-step";
 import { carryReaderPosition, noteReaderPlace, readerHistoryPosition, takeFollowedReference, whileShowingEntry } from "./reader-position";
 import { unfoldLinkedFolder } from "./files-fold";
@@ -27,7 +27,7 @@ import { addressesIn, setUrlValue, urlValue } from "./screen-settings";
 import { useHistoryEvent } from "./history-event";
 import { cameToStep, showApp } from "@/features/course/course-state";
 import { openSettingsAddress, settingsAddress, settingsAt } from "./dialog-store";
-import { attachScreen, navigate, onPersonMove, stepBefore, showScreen, traverse, type DeskIntent, type Write } from "@/lib/history";
+import { attachScreen, navigate, onPersonMove, replaceStep, stepBefore, showScreen, traverse, type DeskIntent, type Write } from "@/lib/history";
 import { AUTOMATIONS_KEYS, automationsValues, OPEN_AUTOMATION_KEYS, openAutomationValues, readAutomations, readOpenAutomation } from "@/features/automations/place";
 import { ANALYSIS_KEYS, analysisValues, readAnalysis } from "@/features/analysis/place";
 import { CHANGE_HISTORY_KEYS, changeHistoryValues, readChangeHistory } from "@/features/change-history/place";
@@ -347,7 +347,7 @@ export function useUrlBootstrap() {
       const search = useViewStore.getState();
       if (!search.navigationReady && search.queryEditedBeforeNavigation) navigation.query = search.query;
       if (!search.navigationReady) navigation.settings = openSettingsAddress() ?? navigation.settings;
-      whileShowingEntry(() => useViewStore.getState().applyNavigation(navigation, whole));
+      whileShowingEntry(() => useViewStore.getState().applyNavigation(navigation, fresh ? nextStand(search, readerOn(navigation) ?? navigation.automation?.id ?? null, whole) : currentEntry()?.sheet));
       // A link to a row jumps to it as a time mark does; Back to a reference instead returns to where the reader left.
       if (navigation.task && navigation.event && !readerHistoryPosition(navigation.task)) useHistoryEvent.getState().pick(navigation.task, navigation.event);
       return navigation;
@@ -361,7 +361,7 @@ export function useUrlBootstrap() {
       showDesk(navigation, prior?.desk);
       const desk = captureDesk(navigation) ?? (prior?.desk?.task === readerOn(navigation) ? prior?.desk : undefined);
       if (canonical.href !== url.href || !prior || !prior.desk && desk) {
-        writeStep(false, stepEntry({ desk, readerPosition: prior?.readerPosition, turnSequence: prior?.turnSequence }), canonical);
+        writeStep(false, stepEntry({ desk, readerPosition: prior?.readerPosition, turnSequence: prior?.turnSequence, sheet: useViewStore.getState().reader.sheet }), canonical);
       }
       rememberNavigation(root, canonical, !!navigation.taskAddress);
     };
@@ -401,7 +401,10 @@ export function useUrlBootstrap() {
       const was = readNavigation(beforeUrl, index, root, projects, missing);
       settleFilesPlace(was, index, root);
       const after = screenNavigation();
-      if (after.task !== beforeScreen.task && !after.analysis && !after.automations && !after.changes && !base?.searchParams.has(TASK_LIST_KEY)) {
+      // The list goes to where the task opened is listed. Under a phone's sheet it stays as the person left it: what opens
+      // while the sheet is up is the sheet's next step.
+      const onSheet = isNarrow() && (readerOn(beforeScreen) !== null || beforeScreen.automation !== null);
+      if (!onSheet && after.task !== beforeScreen.task && !after.analysis && !after.automations && !after.changes && !base?.searchParams.has(TASK_LIST_KEY)) {
         after.list = listForOpenedTask(after.task, store.getState().info.home, index, root) ?? after.list;
         useViewStore.setState({ list: after.list });
       }
@@ -411,12 +414,18 @@ export function useUrlBootstrap() {
       const nextUrl = writeNavigation(new URL(base ?? beforeUrl), after);
       // A landing still waiting keeps its URL as it was spelled: only another place is a move, never the spelling.
       const stood = resume?.waiting() ? writeNavigation(new URL(beforeUrl), was) : beforeUrl;
-      if (nextUrl.href === stood.href && JSON.stringify(beforeDesk) === JSON.stringify(desk)) return;
+      const { sheet } = useViewStore.getState().reader;
+      if (nextUrl.href === stood.href && JSON.stringify(beforeDesk) === JSON.stringify(desk)) {
+        // The same place: only how tall the sheet stands there is noted on its step.
+        const entry = currentEntry();
+        if (entry && JSON.stringify(entry.sheet) !== JSON.stringify(sheet)) replaceStep({ ...entry, sheet }, beforeUrl);
+        return;
+      }
       resume?.cancel();
       const push = isStep(was, after, beforeUrl, nextUrl, write, beforeDesk, desk);
       const readerPosition = carryReaderPosition(currentEntry(), was, after, push, followed, beforeUrl);
       const save = () => {
-        writeStep(push, stepEntry({ desk, readerPosition, turnSequence: after.turnSequence }), nextUrl);
+        writeStep(push, stepEntry({ desk, readerPosition, turnSequence: after.turnSequence, sheet }), nextUrl);
         rememberNavigation(root, nextUrl, !!after.taskAddress);
         if (!useViewStore.getState().navigationReady) applyUrl();
       };

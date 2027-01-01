@@ -27,8 +27,8 @@ import { ofProject, tabAddress, tabFromView, tabId, type InboxTab, type InboxPag
 export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
 
 export function expandMobileSheetIfNarrow() {
-  if (isNarrow() && !useViewStore.getState().reader.whole) {
-    useViewStore.getState().setReaderWhole(true);
+  if (isNarrow() && !useViewStore.getState().reader.sheet?.whole) {
+    useViewStore.getState().setReaderSheet({ whole: true });
   }
 }
 
