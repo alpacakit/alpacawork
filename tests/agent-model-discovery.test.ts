@@ -154,7 +154,7 @@ modelTest('switching executables during a refresh acquires the new target on the
     .map(list => list.models[0]?.id), ['beta']);
 });
 
-modelTest('a PATH that grows keeps the lists read before, and a check reads the list of an agent installed since', async t => {
+modelTest('a PATH that grows keeps the lists read before, and a check reads the list of an agent installed or added since', async t => {
   const ws = await workspace(t, { codex: {}, agy: {} });
   initializeControlFixture(ws.root);
   const codex = ws.executable('codex'), agy = ws.executable('agy');
@@ -173,9 +173,17 @@ modelTest('a PATH that grows keeps the lists read before, and a check reads the 
   await until(() => ws.listed().agy!.status === 'ok');
   assert.deepEqual(ids(ws.listed()), ['beta']);
   assert.deepEqual(ws.listed().codex, before.codex);
+
+  // An agent added to the settings after the server read its lists, as the first setup does.
+  const added = ws.executable('added');
+  added.response(agyRows('gamma'));
+  ws.config({ codex: {}, agy: {}, added: { adapter: 'agy', command: added.run } });
+  await inspectServerSettings(ws.root, {}, ws.environment);
+  await until(() => ws.listed().added!.status === 'ok');
+  assert.deepEqual(ids(ws.listed(), 'added'), ['gamma']);
   await inspectServerSettings(ws.root, {}, ws.environment);
   await releaseModelLists(ws.root);
-  assert.deepEqual([codex.calls(), agy.calls()], [1, 1], 'a list that was read is not read again at every check');
+  assert.deepEqual([codex.calls(), agy.calls(), added.calls()], [1, 1, 1], 'a list that was read is not read again at every check');
 });
 
 modelTest('a temporarily missing executable retains its list and last successful time', async t => {

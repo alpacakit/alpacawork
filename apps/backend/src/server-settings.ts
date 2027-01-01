@@ -17,7 +17,7 @@ import type { ConfigSetValues } from '@alpacawork/contract/config-yaml';
 import { parseConfig, requireConfigBytes } from './config.js';
 import { compileProfile, parseAgentsSettings, readAgentsSettings, type AgentsSettings } from './agents-settings.js';
 import { inspectAgents, inspectAgent, type InspectionEnvironment } from './agents/availability.js';
-import { modelListsForAgents, refreshModelLists, retryModelLists } from './agents/model-lists.js';
+import { modelListsForAgents, readMissingModelLists, refreshModelLists } from './agents/model-lists.js';
 import { pricingForAgents } from './agents/vercel-pricing.js';
 import { FileWriter } from './raw/storage.js';
 import { readReportedContexts } from './agents/context-reported.js';
@@ -196,7 +196,7 @@ export async function inspectServerSettings(root: string, input: { adapter?: Bui
   if (observations) {
     const usable = Object.entries(observations.availability).flatMap(([key, { status }]) =>
       status === 'not_found' || status === 'signed_out' ? [] : [key]);
-    void retryModelLists(root, settings.agents, new Set(usable), () => configuredAgents(root))
+    void readMissingModelLists(root, settings.agents, new Set(usable), () => configuredAgents(root))
       .catch(error => console.error('Cannot refresh agent model lists', error));
   }
   const inspected = input.adapter && input.command !== undefined ? await inspectAgent(input.adapter,

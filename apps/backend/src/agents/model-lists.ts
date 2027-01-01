@@ -357,15 +357,13 @@ function startOrJoinTrial(root: string, state: ModelListState, source: ModelList
   return trial.done;
 }
 
-/** Reads again the lists that could not be read last time, of the profiles a check has since found usable. */
-export async function retryModelLists(root: string, agents: Record<string, AgentSetting>, usable: ReadonlySet<string>,
+/** Reads the lists not read so far, or not the last time, of the profiles a check has found usable. */
+export async function readMissingModelLists(root: string, agents: Record<string, AgentSetting>, usable: ReadonlySet<string>,
   currentAgents: () => Record<string, AgentSetting>): Promise<void> {
   const state = modelListState(root);
-  const missed = configuredSources(agents, state.environment).flatMap(([profile, source]) => {
-    const status = state.lists[source.key]?.status;
-    return usable.has(profile) && (status === 'unavailable' || status === 'signed_out') ? [[source.key, source] as const] : [];
-  });
-  await Promise.all([...new Map(missed).values()].map(source => startOrJoinTrial(root, state, source, currentAgents)));
+  const missing = configuredSources(agents, state.environment).flatMap(([profile, source]) =>
+    usable.has(profile) && state.lists[source.key]?.status !== 'ok' ? [[source.key, source] as const] : []);
+  await Promise.all([...new Map(missing).values()].map(source => startOrJoinTrial(root, state, source, currentAgents)));
 }
 
 /** Each target commits as soon as its attempt settles, even after the caller's wait expires. */
