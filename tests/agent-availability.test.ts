@@ -63,6 +63,15 @@ else process.exitCode = 99;\n`, { mode: 0o700 });
   const openCode = await inspectAgent('opencode', undefined, f.environment);
   assert.deepEqual([openCode.status, openCode.nextAction], ['unknown', null], 'OpenCode works without a sign-in, so it has none to report');
 });
+test('the bundled Copilot, which has no command of its own, is asked through the bridge', async t => {
+  const f = fixture(t), bridge = join(f.root, 'copilot-bridge.cjs');
+  f.environment.bridge = [process.execPath, bridge];
+  for (const [exitCode, status] of [[0, 'ready'], [1, 'signed_out'], [2, 'unknown']] as const) {
+    writeFileSync(bridge, `if (process.argv.slice(2).join(' ') === 'copilot --auth-status') process.exitCode = ${exitCode}; else console.log('synthetic 1');`);
+    const observed = await inspectAgent('copilot', undefined, f.environment);
+    assert.deepEqual([observed.status, observed.nextAction], [status, 'gh auth login']);
+  }
+});
 test("a sign-in check never starts a program the user wrote around pi, it asks the pi on the PATH instead", async t => {
   const f = fixture(t), log = join(f.root, 'asked'), wrapper = join(f.root, 'pi-local'), onPath = join(f.bin, 'pi');
   const pi = (path: string, models: string) => writeFileSync(path, `#!${process.execPath}
