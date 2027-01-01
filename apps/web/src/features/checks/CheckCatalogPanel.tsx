@@ -119,7 +119,9 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
         {project && <ProjectTile name={project.title} color={project.color} size={16} />}
         <span className="min-w-0 wrap-anywhere">{t("checkCatalog.scope", { project: project?.title ?? projectId })}</span>
       </p>}
-      <div className={cn("flex flex-wrap items-center gap-2", empty ? "mb-4 empty:hidden" : "mb-2")}>
+      {/* In a panel, framed fields stand where a row's ground does, --hang outside the words' line; a settings page
+          keeps its frames on the words' line. */}
+      <div className={cn("flex flex-wrap items-center gap-2", !inPage && "-mx-(--hang)", empty ? "mb-4 empty:hidden" : "mb-2")}>
         {picker}
         {!empty && <SearchInput paused name="check-search" value={text} onSearch={setText} label={t("checkCatalog.search")} className="min-w-0 flex-1 basis-48" />}
       </div>

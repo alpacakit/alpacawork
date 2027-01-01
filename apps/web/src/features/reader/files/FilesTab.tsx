@@ -74,7 +74,7 @@ function Sheet({ task, named, folder, onOpen }: { task: FilesTask; named?: boole
         <div data-files-folders="" className="flex min-w-0 flex-1 items-start">
           <FolderFilter shelves={shelves} sheet={sheet} all={t("files.all")} onChange={showFolder} />
         </div>
-        <Button variant="quiet" size="icon" aria-label={t("files.copyLink")} title={t("files.copyLink")} onClick={() => copyLink(task.id, activeFolder)}>
+        <Button variant="quiet" size="icon" className="press-end [--edge-icon:--spacing(3.5)] [--edge-press:var(--control)]" aria-label={t("files.copyLink")} title={t("files.copyLink")} onClick={() => copyLink(task.id, activeFolder)}>
           <Icon name="copy" className="size-3.5" />
         </Button>
       </div>

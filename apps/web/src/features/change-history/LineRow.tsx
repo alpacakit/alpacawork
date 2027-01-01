@@ -110,7 +110,8 @@ export const LINE_UNDER = "col-start-2 row-start-2 flex min-w-0 items-baseline g
 const LINE_TIME = "col-start-3 text-xs text-soft tabular-nums @2xl/changes:col-start-4 @2xl/changes:row-start-1";
 /** `under`: something stands under what changed, and the time beside that. */
 export const lineName = (under: boolean) => cn(LINE_NAME, under && LINE_NAME_OVER);
-export const lineTime = (under: boolean) => cn(LINE_TIME, under ? "row-start-2" : "row-start-1");
+// Under the first line it runs to the row's end, past the column a press's mark takes on the first.
+export const lineTime = (under: boolean) => cn(LINE_TIME, under ? "row-start-2 -col-end-1 justify-self-end @2xl/changes:col-end-auto" : "row-start-1");
 /** What a press does, at the end of a line's first row. */
 export function LineEnd({ children }: { children: ReactNode }) {
   return <span className="col-start-4 row-start-1 flex h-lh items-center justify-center self-start text-sm *:me-0 @2xl/changes:col-start-5">{children}</span>;

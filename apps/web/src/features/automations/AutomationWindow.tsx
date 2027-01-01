@@ -791,7 +791,7 @@ function CodePane({ automation }: { automation: Automation }) {
       : !versions.data ? <PendingRegion pending shape="rows" />
       : <div className="mb-3 flex flex-wrap items-center gap-2 [--touch-room-y:--spacing(1)]">
         <NativeSelect data-automation-versions aria-label={t("code.versions")} value={digest}
-          className="min-w-0 text-sm"
+          className="min-w-0 border-lit-line text-sm"
           onChange={event => { setVersion(event.currentTarget.value); setCompare(false); }}>
           {versions.data.map(each => {
             const status = each.digest === live?.digest ? "live" : each.digest !== latest.digest ? undefined
