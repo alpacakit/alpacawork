@@ -22,11 +22,11 @@ export function environmentFilePath(env: Readonly<Record<string, string | undefi
 
 /**
  * Names the file never sets. Where the server and its data are and which programs it finds (the service definition
- * and the user's terminal settings say these), how the Node processes it starts are loaded, and alpacawork's own names,
+ * and the user's terminal settings say these), how it reaches the OS's service manager, how the Node processes it starts are loaded, and alpacawork's own names,
  * which carry a Run's identity. The switch that stops usage reporting is the one of alpacawork's names a person
  * sets.
  */
-const RESERVED_NAMES = ['HOME', 'PATH', 'NODE_OPTIONS', 'NODE_PATH'], RESERVED_PREFIXES = ['XDG_', 'ALPACAWORK_'];
+const RESERVED_NAMES = ['HOME', 'PATH', 'XDG_RUNTIME_DIR', 'NODE_OPTIONS', 'NODE_PATH'], RESERVED_PREFIXES = ['ALPACAWORK_'];
 const SETTABLE = 'ALPACAWORK_TELEMETRY_DISABLED';
 const reserved = (name: string) => name !== SETTABLE && (RESERVED_NAMES.includes(name) || RESERVED_PREFIXES.some(prefix => name.startsWith(prefix)));
 

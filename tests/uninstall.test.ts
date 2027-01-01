@@ -334,7 +334,7 @@ test('with no record, a definition file or an unknown manager state means a regi
 test('the question uninstall asks without a record is answered by the real adapters from the definition file, loaded or not', t => {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'uninstall-probe-'))), home = join(root, 'home'); mkdirSync(home);
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const probe = defaultServiceDefinition({ HOME: home, XDG_CONFIG_HOME: join(home, '.config') });
+  const probe = defaultServiceDefinition({ HOME: home });
   assert.equal(probe.name, 'alpacawork.service');
   for (const os of ['launchd', 'systemd'] as const) {
     let reachable = true;

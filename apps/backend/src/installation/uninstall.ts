@@ -67,7 +67,7 @@ export function serviceRemovalCommands(name: string, env: Env, host?: string): s
 export function defaultServiceDefinition(env: Env): ServiceDefinition {
   const home = userHome(env);
   return { name: DEFAULT_SERVICE_NAME, executable: process.execPath, args: [], workingDirectory: home,
-    environment: { HOME: home, XDG_CONFIG_HOME: join(home, '.config') } };
+    environment: { HOME: home } };
 }
 /** What the person is told is `line`; the error itself only stops the remaining steps. */
 class ServiceLeft extends Error { constructor(readonly line: string) { super('Auto-start registration was not fully removed'); } }

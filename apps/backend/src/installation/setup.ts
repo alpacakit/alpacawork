@@ -41,7 +41,7 @@ export async function initializeInstallation(request: Omit<WorkspaceRequest, 're
   assertSetupUser(request.env, check);
   for (const path of [userHome(request.env), store.path]) assertSupportedWorkspaceLocation(path, request.env);
   // The installation lock creates its missing parents, HOME among them, so HOME is checked before it.
-  const environment = facts(request); assertProductDirectory(dirname(store.path), environment.home);
+  const environment = facts(request);
   return store.locked(async (record, publish) => {
     const selected = selectWorkspace({ ...request, record, intent: 'initialize' });
     // init remains create-only even for a registered installation.
@@ -59,7 +59,7 @@ export async function initializeInstallation(request: Omit<WorkspaceRequest, 're
 export async function registerInstallation(request: Omit<WorkspaceRequest, 'record' | 'intent'>,
   releasesInput: string, store = new InstallationStore(installationPath(request.env))) {
   const environment = facts(request), releases = absolutePath(platform.paths.normalize(releasesInput));
-  assertProductDirectory(dirname(store.path), environment.home); assertProductDirectory(releases, environment.home);
+  assertProductDirectory(releases, environment.home);
   return store.locked(async (record, publish) => {
     const selected = selectWorkspace({ ...request, record, intent: 'existing' });
     const workspaceIdentity = readWorkspaceIdentity(selected.root);
@@ -106,7 +106,7 @@ export async function inspectInstallationService(releases: string, workspace: st
 export async function recordInstallationService(releases: string, workspace: string, approved: ServiceDefinition,
   env: Readonly<Record<string, string | undefined>> = process.env, replaces: ServiceDefinition | null = null) {
   const store = new InstallationStore(installationPath(env));
-  assertProductDirectory(dirname(store.path), userHome(env)); assertProductDirectory(releases, userHome(env));
+  assertProductDirectory(releases, userHome(env));
   return store.locked(async (record, publish) => {
     if (!record || record.workspace !== workspace || record.releases !== releases || record.home !== userHome(env))
       throw new Error('Service installation record is missing or differs; run alpacawork setup from a terminal');
@@ -177,9 +177,7 @@ export function serviceDefinition(record: Pick<Installation, 'home' | 'nodeExecu
   const definition: ServiceDefinition = { name, executable: record.nodeExecutable,
     args: ['--', backendEntry('backend', release), '--workspace', workspace, 'workspace', 'serve', ...(publicHost ? ['--public-host', publicHost] : []), ...(mcp ? ['--mcp'] : []), '--port', String(port)],
     workingDirectory: record.home,
-    environment: { ...platform.user.homeEnvironment(record.home), XDG_CONFIG_HOME: join(record.home, '.config'), XDG_DATA_HOME: join(record.home, '.local/share'),
-      XDG_STATE_HOME: join(record.home, '.local/state'), XDG_CACHE_HOME: join(record.home, '.cache'),
-      ALPACAWORK_MANAGED_RELEASES: releases, PATH: environmentPath } };
+    environment: { ...platform.user.homeEnvironment(record.home), ALPACAWORK_MANAGED_RELEASES: releases, PATH: environmentPath } };
   validateService(definition);
   return definition;
 }

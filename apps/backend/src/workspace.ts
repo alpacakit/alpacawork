@@ -9,12 +9,11 @@ import { controlDatabasePath } from '@alpacawork/db';
 import { assertProductDirectory } from './installation/files.js';
 import { assertInstallationIdentity, type Installation } from './installation/store.js';
 
-type WorkspaceState = { root: string; state: 'missing' | 'empty' | 'occupied' | 'incomplete' | 'legacy' | 'initialized' };
+type WorkspaceState = { root: string; state: 'missing' | 'empty' | 'occupied' | 'legacy' | 'initialized' };
 
 /**
- * Recognize the current DB and the older marker. The DB Owner validates schema on open.
- * `incomplete` has the metadata folder without either: an interrupted init, or HOME, where the installation's own
- * folder has the same name.
+ * Recognize the current DB and the older marker. The DB Owner validates schema on open. Not for HOME or a folder above
+ * it: those never hold a workspace, and the installation's own folder in HOME has the metadata folder's name.
  */
 export function inspectWorkspace(root: string): WorkspaceState {
   let names: string[];
@@ -32,12 +31,6 @@ export function inspectWorkspace(root: string): WorkspaceState {
     return { root, state: 'initialized' };
   }
   if (existsSync(join(root, META_DIRECTORY, WORKSPACE_MARKER))) return { root, state: 'legacy' };
-  return { root, state: 'incomplete' };
-}
-
-/** For a folder that setup or init would fill, so never HOME: the advice is to move it aside. */
-function refuseIncomplete({ root, state }: WorkspaceState): void {
-  if (state !== 'incomplete') return;
   throw new Problem(PROBLEM_CODE.invalidRoot, `Incomplete workspace: ${root}; files are unchanged. Inspect existing data with ${workspaceCommand(root, "maintenance --mode inspect")}. If first init was interrupted, stop serve and all agents, move this directory to an unused backup path and retry ${workspaceCommand(root, "init")}; see skills/alpacawork/references/troubleshoot.md#interrupted-init`);
 }
 
@@ -45,9 +38,10 @@ function workspaceCommand(root: string, command: string): string {
   return `alpacawork-backend --workspace ${platform.commands.quote(root)} workspace ${command}`;
 }
 
-function ancestors(cwd: string): string[] {
-  const result: string[] = [];
+function ancestors(cwd: string, home: string): string[] {
+  const result: string[] = [], realHome = canonicalWorkspacePath(home);
   for (let directory = resolve(cwd); dirname(directory) !== directory; directory = dirname(directory)) {
+    if (platform.paths.contains(canonicalWorkspacePath(directory), realHome)) break;
     // Inspect metadata only; ordinary nonempty code directories are not workspaces.
     if (!existsSync(join(directory, META_DIRECTORY))) continue;
     if (['initialized', 'legacy'].includes(inspectWorkspace(directory).state)) result.push(directory);
@@ -139,11 +133,8 @@ function resolveWorkspaceSelection(request: WorkspaceRequest): WorkspaceSelectio
     if (intent === 'inspect') {
       return { root: explicit, source: 'explicit' };
     }
+    assertProductDirectory(canonicalWorkspacePath(explicit), canonicalWorkspacePath(home));
     const selected = inspectWorkspace(explicit);
-    if (intent !== 'existing') {
-      assertProductDirectory(explicit, home);
-      refuseIncomplete(selected);
-    }
     if (intent === 'setup' && !['initialized', 'missing', 'empty'].includes(selected.state))
       throw new Problem(PROBLEM_CODE.invalidRoot, `Workspace is ${selected.state}: ${explicit}. ${SETUP_PATH_ADVICE}`);
     if (intent === 'existing' && selected.state !== 'initialized')
@@ -154,9 +145,8 @@ function resolveWorkspaceSelection(request: WorkspaceRequest): WorkspaceSelectio
   }
   const fallback = defaultWorkspace(home);
   const defaultState = inspectWorkspace(fallback);
-  refuseIncomplete(defaultState);
   const roots: string[] = [];
-  for (const candidate of [...(record ? [record.workspace] : []), ...ancestors(cwd),
+  for (const candidate of [...(record ? [record.workspace] : []), ...ancestors(cwd, home),
     ...(['initialized', 'legacy'].includes(defaultState.state) ? [fallback] : [])]) {
     if (!roots.some(existing => platform.paths.same(existing, candidate))) roots.push(candidate);
   }

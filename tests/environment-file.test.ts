@@ -63,7 +63,7 @@ test('each line sets one variable as written, and the file replaces what the ser
 
 test('names the server depends on are never set, and each is reported by its line', t => {
   const h = home(t), before = { ...h.env };
-  const pinned = ['HOME', 'PATH', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'XDG_STATE_HOME', 'XDG_CACHE_HOME', 'XDG_RUNTIME_DIR',
+  const pinned = ['HOME', 'PATH', 'XDG_RUNTIME_DIR',
     'ALPACAWORK_MANAGED_RELEASES', 'ALPACAWORK_RUN', 'ALPACAWORK_RUN_TOKEN', 'ALPACAWORK_SERVER', 'ALPACAWORK_WORKSPACE',
     'NODE_OPTIONS', 'NODE_PATH'];
   h.write([...pinned.map(name => `${name}=/pinned-secret/${name}`), 'ALLOWED=yes'].join('\n') + '\n');
@@ -71,6 +71,12 @@ test('names the server depends on are never set, and each is reported by its lin
   assert.deepEqual(report, { path: h.path, state: 'read', applied: 1, skipped: pinned.map((_, index) => ({ line: index + 1, reason: 'reserved' })) });
   assert.deepEqual(h.env, { ...before, ALLOWED: 'yes' });
   assert.equal(environmentFileProblems(report).length, pinned.length);
+});
+
+test('the folders an AI CLI reads its own settings from can be set, and do not move the file itself', t => {
+  const h = home(t); h.write('XDG_CONFIG_HOME=/synthetic/config\n');
+  assert.equal(applyEnvironmentFile(h.env).applied, 1); assert.equal(h.env.XDG_CONFIG_HOME, '/synthetic/config');
+  assert.equal(environmentFilePath(h.env), h.path);
 });
 
 test('a line that is not NAME=VALUE or repeats a name is skipped alone; nothing of the file is quoted', t => {

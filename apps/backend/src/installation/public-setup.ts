@@ -7,7 +7,7 @@ import { applyDeployArtifact } from './deploy.js';
 import { randomUUID } from 'node:crypto';
 import { InstalledSkillsStore } from '@alpacawork/core/installed-skills';
 import { statSync, lstatSync, existsSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { runMaintenance } from '../release/maintenance-process.js';
 import { backendEntry, appRoot } from '../app-paths.js';
 import { hasCode, platform, Problem, PROBLEM_CODE, productFolders, redactSecrets, serviceForHost, type ServiceDefinition } from '@alpacawork/core';
@@ -51,7 +51,7 @@ export function inspectSetup(request: SetupRequest) {
   const existing = inspectWorkspace(selected.root).state === 'initialized';
   const releases = canonicalWorkspacePath(workspaceArgument(request.releases ?? record?.releases ?? productFolders(request.env).releases, request.cwd, userHome(request.env)));
   validateSetupLocations(selected.root, releases, existing);
-  assertProductDirectory(releases, userHome(request.env)); assertProductDirectory(dirname(store.path), userHome(request.env));
+  assertProductDirectory(releases, userHome(request.env));
   // Refuse before confirmation. selectWorkspace already applied the same location rule to the workspace itself.
   assertSetupUser(request.env);
   for (const path of [userHome(request.env), store.path, releases]) assertSupportedWorkspaceLocation(path, request.env);
@@ -327,7 +327,7 @@ export async function prepareSetup(request: SetupRequest, approved: SetupPlan, s
         edition: plan.facts.edition, targets: parseTargets(plan.facts.targets.join(',')) }, say);
     }
     assertUpdateHandoff(release,{releases,workspace:plan.workspace});
-    new InstallationStore(installationPath(request.env)).prepareDirectory(userHome(request.env), approved.installation);
+    new InstallationStore(installationPath(request.env)).prepareDirectory(approved.installation);
     const workspaceRequest = { ...request, explicit: plan.workspace };
     if (!plan.existing) await initializeInstallation({ ...workspaceRequest, language: request.language, agentEnvironment });
     const installation = await registerInstallation(workspaceRequest, releases);

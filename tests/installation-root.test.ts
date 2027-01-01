@@ -265,10 +265,22 @@ test('HOME and the folders above it are refused as a data folder, and ordinary s
 });
 
 test('naming HOME as the data folder to serve never advises moving HOME aside', t => {
-  const h = fixture(t); mkdirSync(join(h.home, '.alpacawork/desktop'), { recursive: true });
-  const refused = run(h.env, h.area, ['--workspace', h.home, 'workspace', 'serve']);
-  assert.notEqual(refused.status, 0); assert.match(refused.stderr, /No initialized workspace at/);
-  assert.doesNotMatch(refused.stderr, /move this directory/);
+  const h = fixture(t), link = join(h.area, 'linked home'); mkdirSync(join(h.home, '.alpacawork/desktop'), { recursive: true });
+  symlinkSync(h.home, link, 'junction');
+  for (const [home, named] of [[h.home, h.home], [link, h.home], [h.home, link]] as const) {
+    const refused = run({ ...h.env, HOME: home }, h.area, ['--workspace', named, 'workspace', 'serve']);
+    assert.notEqual(refused.status, 0); assert.match(refused.stderr, /must be separate from HOME/);
+    assert.doesNotMatch(refused.stderr, /move this directory/);
+  }
+  const discovered = run({ ...h.env, HOME: link }, h.home, ['workspace', 'serve']);
+  assert.notEqual(discovered.status, 0); assert.doesNotMatch(discovered.stderr, /move this directory/);
+});
+
+test('an interrupted init is reported from inside its folder, not passed over for the default folder', t => {
+  const h = fixture(t), root = join(h.home, 'chosen'); mkdirSync(join(root, '.alpacawork'), { recursive: true });
+  const refused = run(h.env, root, ['workspace', 'init']);
+  assert.notEqual(refused.status, 0); assert.match(refused.stderr, /Incomplete workspace/);
+  assert.equal(existsSync(join(h.home, 'alpacawork')), false);
 });
 
 test('relative explicit override creates missing parents with spaces/Japanese and ignores Run/XDG workspace inputs', async t => {

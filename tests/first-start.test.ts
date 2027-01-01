@@ -165,7 +165,7 @@ test('first journal prepared/selected admission and same journal resume retain R
 for (const os of ['systemd', 'launchd']) test(`${os} native definition observation, registration, stop completion and exact removal use fake commands`, () => {
   const root = mkdtempSync(join(tmpdir(), 'service-definition-')); mkdirSync(join(root, 'home'));
   try {
-    const definition: ServiceDefinition = { name: 'fixture.service', executable: process.execPath, args: ['--', '/tmp/current/backend.js'], workingDirectory: root, environment: { HOME: join(root, 'home'), XDG_CONFIG_HOME: join(root, 'config') } };
+    const definition: ServiceDefinition = { name: 'fixture.service', executable: process.execPath, args: ['--', '/tmp/current/backend.js'], workingDirectory: root, environment: { HOME: join(root, 'home') } };
     const native = os === 'systemd' ? systemdDefinition(definition) : launchdDefinition(definition);
     let reachable = true, loaded = false, running = false;
     const command = (_file: string, args: string[]) => {
