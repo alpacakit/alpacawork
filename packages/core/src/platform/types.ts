@@ -93,8 +93,11 @@ export type HostAdapter = {
   commands: {
     readonly supportsRepositoryBuild: boolean;
     path(env: Environment): string;
-    /** The PATH a terminal opened now would have, for a process that started before it changed. Rejects when it cannot be read in time. */
-    terminalPath(env: Environment, timeoutMs: number): Promise<string>;
+    /**
+     * The PATH a terminal opened now would have, for a process that started before it changed. Rejects when it cannot be
+     * read in time. `running` is told the shell asked, which leads its own process group, and null once it has ended.
+     */
+    terminalPath(env: Environment, timeoutMs: number, running?: (shell: number | null) => void): Promise<string>;
     runPath(path: string, node: string, releaseBin?: string): string;
     readonly pathDelimiter: string;
     defaultPath(): string;
