@@ -7,7 +7,8 @@ import { useReaderPeople, useWorkspaceWritable } from "@/data/queries";
 import { useSteadySend } from "@/data/send-wait";
 import type { Task } from "@/data/types";
 import type { ReasonedTurn } from "@/domain/lead";
-import { causeSentence, isUsageLimit, type ErrorCause } from "@/domain/run-labels";
+import { runFailureKind } from "@alpacawork/contract/run-failure";
+import { causeSentence, type ErrorCause } from "@/domain/run-labels";
 import { problemReasonText } from "@/data/client";
 import { intentAbout, sendIntent, useIntentSendable } from "@/features/coordinator/reader-send";
 import { focusCoordinator, intendInDraft, useInputDraftKey, useInputDraftLocked, useInputDraftSelector } from "@/features/coordinator/editor/draft";
@@ -65,7 +66,8 @@ export function TurnReason({ turn, task, cause }: { turn: ReasonedTurn; task?: T
   // The buttons stand on their own row under the sentence, so the sentence keeps its line height to its last line.
   return <span data-turn-reason={turn.reason} data-turn-cause={turn.reason === "failed" && cause ? cause.cause : undefined}>
     {actions.length ? <><span className="block">{words}</span>
-      {turn.reason === "failed" && cause && isUsageLimit(cause.cause) && <AutoResumeLine task={task!} />}
+      {/* A limit lifts with time on the same AI, so a stop on it may continue by itself. */}
+      {turn.reason === "failed" && cause && runFailureKind(cause.cause) === "limit" && <AutoResumeLine task={task!} />}
       <TurnActions actions={actions} task={task!} /></> : words}
   </span>;
 }

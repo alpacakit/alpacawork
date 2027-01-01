@@ -14,10 +14,12 @@ export function runErrorCause(recorded: RunAvailability | undefined, read: RunAv
   return !recorded.resetsAt && read?.cause === recorded.cause && read.resetsAt ? { ...recorded, resetsAt: read.resetsAt } : recorded;
 }
 
-/** The recognized part of a failure, without its diagnostic message. */
-export const failureAvailability = (failure: RunFailure | undefined): RunAvailability | undefined =>
-  failure?.cause ? { cause: failure.cause, ...failure.resetsAt ? { resetsAt: failure.resetsAt } : {},
-    ...failure.signIn ? { signIn: failure.signIn } : {} } : undefined;
+/** The recognized part of a failure: all of it but its diagnostic message. */
+export function failureAvailability(failure: RunFailure | undefined): RunAvailability | undefined {
+  if (!failure?.cause) return;
+  const { message: _message, cause, ...details } = failure;
+  return { cause, ...details };
+}
 
 /** Optional display enrichment only; never changes the stored Run or its outcome. */
 export function readRunFailure(root: string, run: Pick<ReadRunRecord, 'id' | 'state' | 'reason' | 'session' | 'launch' | 'resumes'>): RunFailure | undefined {
