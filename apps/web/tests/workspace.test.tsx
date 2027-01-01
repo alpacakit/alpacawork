@@ -667,6 +667,12 @@ const savedTurns: FixtureTurn[] = [{ id: 'saved-turn', at: '2026-10-26T00:00:00Z
   answeredAt: '2026-10-26T00:00:01Z', error: null, result: null }];
 const conversationQuery = () => readQuery(queryClient, ['coordinator', '/fixture'])!;
 const readFailures = () => useToasts.getState().toasts.filter(toast => toast.id === 'coordinator-read');
+const conversationPanel = () => document.querySelector('[data-coordinator-panel]');
+/** What the opened panel shows where the conversation goes. */
+const panelFace = () => conversationPanel()?.querySelector('[data-read-failure]') ? 'failure'
+  : conversationPanel()?.querySelector('[data-skeleton="conversation"]') ? 'loading'
+  : conversationPanel()?.querySelector('[data-coordinator-thread]') ? 'conversation' : 'nothing';
+const panelRetry = () => conversationPanel()!.querySelector<HTMLButtonElement>('[data-read-failure] button')!;
 const settledConversationFailure = async (saved: boolean, code = "network_error") => {
   await waitFor(() => expect(conversationQuery().state).toMatchObject({ status: 'error', fetchStatus: 'idle',
     error: expect.objectContaining({ code, ...(code === 'network_error' ? { cause: expect.any(TypeError) } : {}) }) }));
@@ -690,6 +696,13 @@ test('acquired chat survives an actually failed refresh without notification', a
     expect(document.querySelector('[data-coordinator-pill]')?.textContent).toContain('Saved conversation answer');
     expect(readFailures()).toHaveLength(0);
   }
+  // Opened after those, and failed once more: the conversation stands, with neither face of an unread one.
+  act(() => useConversation.getState().setExpanded(true));
+  await waitFor(() => expect(reads()).toBe(4));
+  await act(async () => { held[3]!.reject(); });
+  await settledConversationFailure(true);
+  await waitFor(() => expect(panelFace()).toBe('conversation'));
+  expect(readFailures()).toHaveLength(0);
 });
 
 test('an unsaved server failure ends with its workspace', async () => {
@@ -712,15 +725,17 @@ test('an unsaved server failure ends with its workspace', async () => {
 
 test('unsaved server failures keep backoff, Retry pending, hiding and successful opening', async () => {
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  const { held, reads } = holdConversation();
+  const busy = () => problemResponse('busy');
+  let refusal = busy;
+  const { held, reads } = holdConversation(() => refusal());
   await drawn('first-read-failed', []);
-  const rejectRead = async (first: number) => {
+  const rejectRead = async (first: number, code = 'busy') => {
     for (let attempt = 0; attempt <= 5; attempt++) {
       await waitFor(() => expect(reads()).toBe(first + attempt + 1));
       await act(async () => { held[first + attempt]!.serverFailure(); });
       if (attempt < 5) await act(async () => { await vi.advanceTimersByTimeAsync(1_000 * 2 ** attempt); });
     }
-    await settledConversationFailure(false, 'busy');
+    await settledConversationFailure(false, code);
   };
   await act(async () => { held[0]!.serverFailure(); });
   await waitFor(() => expect(useConversation.getState().error).not.toBeNull());
@@ -739,7 +754,40 @@ test('unsaved server failures keep backoff, Retry pending, hiding and successful
   expect(readFailures()[0]).toMatchObject({ kind: 'error', text: 'Could not load the conversation', action: { label: 'Retry' } });
   expect(line().dataset.coordinatorLoading).toBeUndefined();
   expect(document.querySelector('[data-coordinator-capsule] .text-error')).toBeNull();
+  // Opened, the panel says it in the toast's place; opening reads again, in the conversation's shape meanwhile.
   let first = reads();
+  act(() => useConversation.getState().setExpanded(true));
+  expect(readFailures()).toHaveLength(0);
+  await waitFor(() => expect(panelFace()).toBe('loading'));
+  await rejectRead(first);
+  await waitFor(() => expect(panelFace()).toBe('failure'));
+  expect(conversationPanel()!.textContent).toContain('Could not load the conversation');
+  expect(readFailures()).toHaveLength(0);
+  // Pressed there, the failure stays there under the same button, busy until that read ends.
+  const button = panelRetry();
+  expect(button.textContent).toBe('Retry');
+  first = reads(); fireEvent.click(button);
+  await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('true'));
+  expect(panelRetry()).toBe(button);
+  expect(readFailures()).toHaveLength(0);
+  await rejectRead(first);
+  await waitFor(() => expect(button.getAttribute('aria-disabled')).toBeNull());
+  expect(panelRetry()).toBe(button);
+  // A read refused by an update is waited out, not called a failure.
+  refusal = () => Response.json({ error: { code: 'unavailable', message: 'maintenance', retry: 'later', reason: { kind: 'release_maintenance_incomplete' } } }, { status: 503 });
+  first = reads(); fireEvent.click(button);
+  await rejectRead(first, 'unavailable');
+  await waitFor(() => expect(panelFace()).toBe('loading'));
+  expect(readFailures()).toHaveLength(0);
+  refusal = busy;
+  first = reads(); act(() => { void useConversation.getState().refresh(); });
+  await rejectRead(first);
+  await waitFor(() => expect(panelFace()).toBe('failure'));
+  // Folded, the failure that goes on is the toast's again.
+  act(() => useConversation.getState().setExpanded(false));
+  await waitFor(() => expect(readFailures()[0]).toMatchObject({ kind: 'error', action: { label: 'Retry' } }));
+  act(() => useConversation.getState().setOpen(false));
+  first = reads();
   act(() => { void useConversation.getState().refresh(); });
   await waitFor(() => expect(reads()).toBe(first + 1));
   expect(readFailures()).toHaveLength(0);
@@ -754,6 +802,13 @@ test('unsaved server failures keep backoff, Retry pending, hiding and successful
   first = reads(); act(() => { void useConversation.getState().refresh(); });
   await rejectRead(first);
   expect(readFailures()).toHaveLength(0);
+  // Hidden by the person, it stays hidden when the panel, which says it still, is folded again.
+  first = reads(); act(() => useConversation.getState().setExpanded(true));
+  await rejectRead(first);
+  await waitFor(() => expect(panelFace()).toBe('failure'));
+  act(() => useConversation.getState().setExpanded(false));
+  expect(readFailures()).toHaveLength(0);
+  act(() => useConversation.getState().setOpen(false));
   first = reads(); act(() => useConversation.getState().retry());
   await rejectRead(first);
   await waitFor(() => expect(readFailures()).toHaveLength(1));
@@ -780,19 +835,31 @@ test('a conversation transport failure stays with the offline surface and reread
   vi.useFakeTimers({ shouldAdvanceTime: true });
   const { held, reads } = holdConversation();
   await drawn('network-quiet', []);
-  for (let attempt = 0; attempt <= 5; attempt++) {
-    await waitFor(() => expect(reads()).toBe(attempt + 1));
-    await act(async () => { held[attempt]!.reject(); });
-    if (attempt < 5) await act(async () => { await vi.advanceTimersByTimeAsync(1_000 * 2 ** attempt); });
-  }
-  await settledConversationFailure(false);
+  const rejectRead = async (first: number) => {
+    for (let attempt = 0; attempt <= 5; attempt++) {
+      await waitFor(() => expect(reads()).toBe(first + attempt + 1));
+      await act(async () => { held[first + attempt]!.reject(); });
+      if (attempt < 5) await act(async () => { await vi.advanceTimersByTimeAsync(1_000 * 2 ** attempt); });
+    }
+    await settledConversationFailure(false);
+  };
+  await rejectRead(0);
   expect(readFailures()).toHaveLength(0);
-  const first = reads();
+  // Opened while the connection stands, the panel says the failure; while it is out, the panel waits instead.
+  let first = reads();
+  act(() => useConversation.getState().setExpanded(true));
+  await rejectRead(first);
+  await waitFor(() => expect(panelFace()).toBe('failure'));
   act(() => useConnection.setState({ state: 'reconnecting', offline: true }));
-  act(() => useConnection.setState({ state: 'live', offline: false }));
-  await waitFor(() => expect(reads()).toBeGreaterThan(first));
+  await waitFor(() => expect(panelFace()).toBe('loading'));
+  first = reads(); act(() => useConnection.setState({ state: 'live', offline: false }));
+  await rejectRead(first);
+  await waitFor(() => expect(panelFace()).toBe('failure'));
+  first = reads(); fireEvent.click(panelRetry());
+  await waitFor(() => expect(reads()).toBe(first + 1));
   await act(async () => { held[first]!.resolve(savedTurns); });
-  await waitFor(() => expect(useConversation.getState().error).toBeNull());
+  await waitFor(() => expect(panelFace()).toBe('conversation'));
+  expect(useConversation.getState().error).toBeNull();
   expect(readFailures()).toHaveLength(0);
 });
 

@@ -78,14 +78,19 @@ type View = {
    * only and names no withdrawal, so the conversation carries what these say (withLearnt).
    */
   learnt: { conversationId: string; statuses: Readonly<Record<string, CoordinatorMessageResponse['message']>> } | null;
-  /** The last read failed: said by its toast (READ_FAILURE) until a read succeeds. */
+  /** The last read failed, until one succeeds. What is said of it, and where, is readStanding's and sayReadFailure's. */
   error: string | null;
+  /** A retry pressed where the failure is said is being read: it stays said there, as loading, until that read ends. */
+  retryAsked: boolean;
   /** Closing the input folds the conversation too. */
   setOpen: (open: boolean) => void;
   setExpanded: (expanded: boolean) => void;
   refresh: () => Promise<void>;
-  /** The person asks for the conversation again (the line, the toast's retry): a failure they hid is said again. */
-  retry: () => void;
+  /**
+   * The person asks for the conversation again (the line, a failure's retry): a failure they hid is said again.
+   * `fromFailure`: pressed where the failure is said, which then stays there while it is read (ReadStanding's `asked`).
+   */
+  retry: (fromFailure?: boolean) => void;
   /**
    * The conversation's version the index announced (`<generation>:<revision>`): read when it is new, whether its input
    * is up or down (what stands at the foot says its last words).
@@ -114,33 +119,55 @@ let revision = 0;
  */
 let sent = 0, shown = 0;
 /**
- * A failed read is one event, said by one toast (sayReadFailure): read again on its own and failing again, it stays the
- * one (hidden, it stays hidden); it ends once a read succeeds or the workspace changes, and a retry asks anew.
+ * A failed read is one event: read again on its own and failing again, it stays the one (hidden, its toast stays
+ * hidden); it ends once a read succeeds or the workspace changes, and a retry asks anew.
  */
 const READ_FAILURE = 'coordinator-read';
 let readFailure: unknown = null;
-/** What its toast says now: the failure, the read its retry asked for (`asked`, kept until that read ends), or nothing. */
-let readFailureSaid: 'failed' | 'asked' | null = null, askedByToast = false;
-/**
- * The one rule for what the failed read's toast says: it failed, nothing more is tried, and serve is in reach. Tried
- * again, it is loading again: asked from the toast, the toast says so in its place (a second press lands on it, not on
- * what is under it); otherwise it goes down meanwhile. Hidden in either, the event stays hidden until asked again. Out of reach, the bar's offline mark says it (OfflineMark), and
- * it is read again once back (onBackInReach). Said each time it comes to be so, not on every change meanwhile.
- */
+/** What its toast says now: the failure, the read its retry asked for, or nothing. */
+let readFailureSaid: 'failed' | 'asked' | null = null;
 /**
  * Whether the conversation's read failed only because an update holds the workspace: read from the failure this Owner
  * keeps as it came (its `error` is the text shown), so the notice and the page that reads it again agree.
  */
 export const conversationHeldByRelease = () => !!useConversation.getState().error && heldByRelease(readFailure);
+/** The failed read as it came, for what says it in the conversation's place. */
+export const conversationReadFailure = () => readFailure;
+/**
+ * What is said of a conversation not read yet (null once one is, whatever later reads do):
+ *   waiting  being read, or to be read again: on its own, once serve is back in reach (the bar's offline mark says
+ *            that; onBackInReach), or once the update that holds the workspace lets it go (the update's line says that)
+ *   failed   the last read failed and nothing more is tried
+ *   asked    read again at a retry pressed where the failure was said
+ */
+export type ReadStanding = 'waiting' | 'failed' | 'asked' | null;
+/** The one rule for calling a conversation not read failed or waited for, read by its toast and its own place alike. */
+function readStanding({ conversation, error, trying, retryAsked }: View): ReadStanding {
+  if (conversation) return null;
+  if (!error || useConnection.getState().offline || conversationHeldByRelease()) return 'waiting';
+  return !trying ? 'failed' : retryAsked ? 'asked' : 'waiting';
+}
+/** readStanding, drawn again as it changes, serve going out of reach or coming back included. */
+export function useReadStanding(): ReadStanding {
+  useConnection(state => state.offline);
+  return useConversation(readStanding);
+}
+/**
+ * Says the failure over the screen while the conversation is folded; open, the conversation says it in its own place
+ * (ConversationUnread), so it is never said twice. The toast goes down while it is read again, unless that was asked from
+ * where the failure was said: then it says so in its place (a second press lands on it, not on what is under it). Said
+ * each time it comes to be so, not on every change meanwhile.
+ */
 function sayReadFailure() {
-  const { conversation, error, trying } = useConversation.getState();
-  const said = conversation || !error || useConnection.getState().offline || conversationHeldByRelease() ? null : !trying ? 'failed' : askedByToast ? 'asked' : null;
+  const view = useConversation.getState(), standing = readStanding(view);
+  // The retry's read has ended, or is no longer what is waited for.
+  if (view.retryAsked && standing !== 'asked') useConversation.setState({ retryAsked: false });
+  const said = view.expanded || standing === 'waiting' ? null : standing;
   if (said === readFailureSaid) return;
   readFailureSaid = said;
-  if (said !== 'asked') askedByToast = false;
   if (said === 'asked') notify.pending(i18n.t("ui:coordinatorCard.loading"), { id: READ_FAILURE, ongoing: true });
   else if (said === 'failed') notify.failure(readFailure, { about: "coordinator read", id: READ_FAILURE, ongoing: true,
-    text: i18n.t("ui:coordinatorCard.loadFailed"), action: { label: i18n.t("translation:retry"), run: () => { askedByToast = true; useConversation.getState().retry(); } } });
+    text: i18n.t("ui:coordinatorCard.loadFailed"), action: { label: i18n.t("translation:retry"), run: () => useConversation.getState().retry(true) } });
   else notify.suspend(READ_FAILURE);
 }
 type Origin = { revision: number; root: string; id: string | null; proof: ReturnType<typeof captureReadProof> | undefined; reception: ReturnType<typeof captureResourceRead> };
@@ -393,7 +420,7 @@ const useConversationUi = create<Ui>((set) => {
   const get = () => useConversation.getState();
   return ({
   root: '', opening: null,
-  seen: new Set(), pendingSeen: new Set(), seenError: null, open: false, expanded: false, focusRequested: false, written: 0, engaged: false, listen: false, wanted: false, asked: 0, learnt: null, error: null,
+  seen: new Set(), pendingSeen: new Set(), seenError: null, open: false, expanded: false, focusRequested: false, written: 0, engaged: false, listen: false, wanted: false, asked: 0, learnt: null, error: null, retryAsked: false,
   observeSeen: ids => {
     if (isAgentView() || readScope(queryClient)?.restored) return;
     const state = get(), valid = new Set(state.conversation?.turns.filter(hasAnswer).map(turn => turn.id));
@@ -434,9 +461,11 @@ const useConversationUi = create<Ui>((set) => {
     }
     await latestRead?.catch(() => {});
   },
-  retry: () => {
+  retry: fromFailure => {
     notify.dismiss(READ_FAILURE);
     void get().refresh();
+    // Set once the read is under way: before that it would be a failure still, with nothing asked of it.
+    if (fromFailure) set({ retryAsked: true });
     // Query render subscriptions are batched; a toast Retry must replace its hit target in this click.
     sayReadFailure();
   },
@@ -650,7 +679,7 @@ async function sendSeen() {
 // Reset only at the existing workspace/conversation/close boundaries, including direct workspace updates.
 useConversation.subscribe((next, before) => {
   // A failed read ends once one succeeds, and with its workspace: another workspace's read has not failed.
-  if (before.error && !next.error || next.root !== before.root) { readFailureSaid = null; askedByToast = false; notify.dismiss(READ_FAILURE); }
+  if (before.error && !next.error || next.root !== before.root) { readFailureSaid = null; notify.dismiss(READ_FAILURE); }
   if (next.root !== before.root && next.error) { readFailure = null; useConversation.setState({ error: null }); }
   sayReadFailure();
   const scopeChanged = next.root !== before.root || next.conversation?.id !== before.conversation?.id;

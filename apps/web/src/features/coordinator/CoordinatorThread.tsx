@@ -36,6 +36,7 @@ import { LINE_ACTION } from "./delivery-presentation";
 import { useActionFocus } from "./use-action-focus";
 import { ConversationStart } from "./ConversationStart";
 import { ResetLine } from "./ResetLine";
+import { COORDINATOR_THREAD } from "@/components/ui/coordinator-frame";
 import { useEarlierHistory } from "./earlier-history";
 import { handoffs, type Handoff } from "./handoff";
 import { HandoffLines } from "./HandoffLines";
@@ -570,15 +571,12 @@ export const CoordinatorThread = memo(function CoordinatorThread({ turns: recent
     return <ThreadRow drawn={drawn} short={opened.replies.includes(turn.id) ? opened.short : NONE_SHORT} served={turn} waiting={!!turn.waiting} open={turn.waiting || (hand.get(turn.id) ?? at >= start)} joined={joinedTo.get(turn.id) ?? NONE_TURNS}
       skills={skills} retry={retry} toggle={toggle} viewer={viewer.open} clock={clock} handoff={handed.get(turn.id) ?? null} />;
   }
-  // The rail runs through each turn's gutter, its 1px line from 7px in (--rail, its left edge), so it stays on whole
-  // pixels; a turn's mark stands on it from its head, a gutter further in. A word with no place to fold (a path, an
+  // A turn's mark stands on the rail from its head, a gutter further in. A word with no place to fold (a path, an
   // address, a file's name) folds at any letter where it would outrun the conversation, as in the reader.
   // Empty is no message at all: the first one sent stands in the greeting's place as any message does.
   // The line between two rows is the lower one's, so it stands with it while the upper makes room (thread-position.ts carry).
-  // The sheet's lines count from the surface's outer edge, so a framed surface's edge (--surface-edge) comes out of
-  // the list's own padding.
   return <>
-    <ol ref={thread} data-action-focus-scope tabIndex={-1} data-coordinator-thread data-reading-above={earlierOpen && earlier.reading || undefined} className={cn("pane-sheet relative m-0 list-none [&>li+li]:border-t [&>li+li]:border-line px-(--words) pt-1 pb-2 [overflow-wrap:anywhere] [--words:calc(var(--pane-inset)-var(--surface-edge,0px))] [--gutter:--spacing(6)] [--rail:7px] [--rail-nudge:0.5px] before:absolute before:top-5 before:bottom-5 before:left-[calc(var(--words)+var(--rail))] before:w-px before:bg-line", empty && "before:hidden")}>
+    <ol ref={thread} data-action-focus-scope tabIndex={-1} data-coordinator-thread data-reading-above={earlierOpen && earlier.reading || undefined} className={cn(COORDINATOR_THREAD, "[overflow-wrap:anywhere]", empty && "before:hidden")}>
       {empty && <ConversationStart />}
       {earlierOpen && (earlier.more || earlier.full) && <ReadOlder held={earlier.turns.length} full={earlier.full} reading={earlier.reading} failed={earlier.failed} read={readOlder} />}
       {rows}

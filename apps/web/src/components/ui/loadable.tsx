@@ -71,9 +71,12 @@ type Query<T> = { data: T | undefined; isPending: boolean; isError: boolean; isF
 /** A reading surface may reselect its saved position before any explicit acquisition retry. */
 export const ReadRetryContext = createContext<(() => void) | null>(null);
 
-/** `disabled`: the retry can't start now (the same read, or another answer, is already awaited from here or elsewhere). */
-export function ReadFailure({ error, what, note, retry, disabled, className, size = "line" }: {
-  error?: unknown; what?: string; note?: string; retry?: () => unknown; disabled?: boolean; className?: string; size?: MessageSize;
+/**
+ * `disabled`: the retry can't start now (the same read, or another answer, is already awaited from here or elsewhere).
+ * `busy`: the read it asked for is still under way, longer than its press can wait for (MessageAction's).
+ */
+export function ReadFailure({ error, what, note, retry, disabled, busy, className, size = "line" }: {
+  error?: unknown; what?: string; note?: string; retry?: () => unknown; disabled?: boolean; busy?: boolean; className?: string; size?: MessageSize;
 }) {
   const { t } = useTranslation();
   const reselect = useContext(ReadRetryContext);
@@ -93,7 +96,7 @@ export function ReadFailure({ error, what, note, retry, disabled, className, siz
   const reason = error === undefined ? undefined : readFailureReason(error, !what ? "standalone" : retry ? "detail" : "full");
   const why = [reason, note].filter(Boolean).join(" ");
   return <Message data-read-failure tone="error" size={size} className={className} title={what ?? why} description={what ? why || undefined : undefined}
-    action={retry && { label: t("retry"), disabled, run: () => { reselect?.(); return retry(); } }} />;
+    action={retry && { label: t("retry"), disabled, busy, run: () => { reselect?.(); return retry(); } }} />;
 }
 
 /** A standalone message must name the failed read. Under a heading, omit retry advice when the button provides it. */
