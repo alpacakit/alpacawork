@@ -198,7 +198,7 @@ function GroupFields({ group, fresh, edit, onRemoved }: {
       </div>}
       {invalid && <FieldError className="mt-0">{t("group.pathInvalid")}</FieldError>}
     </div>
-    <label className={cn(CHECK, "border-t border-line pt-3")}>
+    <label className={cn(CHECK, "border-t border-line pt-5")}>
       <input type="checkbox" name="group-widget" className="size-4 flex-none accent-ink" checked={pressed.widget ?? group.widget}
         onChange={(event) => press({ widget: event.target.checked })} />
       {t("group.widget")}

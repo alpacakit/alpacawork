@@ -12,6 +12,11 @@ export const CHECK_MARK = { ok: "done", ng: "failed", checking: "underway", unch
 export const CHECK_LINE = "flex min-w-0 items-start gap-2 py-[calc((--spacing(10)-1lh)/2)] text-left text-soft active:[--row-ground:var(--press)] narrow:py-[calc((--spacing(11)-1lh)/2)]";
 /** What is left to do first: NG, then being checked, then still to check, then passed, then set aside; otherwise in the order they were added. */
 export const CHECK_RANK = { ng: 0, checking: 1, unchecked: 2, ok: 3, excluded: 4 } as const satisfies Record<CheckLook, number>;
+/** The reason of a verdict, or words flagged for one: a line of its colour down the start, on its wash. Padding comes from where it stands. */
+export const VERDICT_NOTE = {
+  ng: "rounded-e-control border-s-2 border-(--sent-back) bg-verdict-ng-wash",
+  ok: "rounded-e-control border-s-2 border-done bg-verdict-ok-wash",
+} as const;
 /** Where a check stands in a list. An NG keeps its place while it is looked at again, so that no row leaves and comes back round one check. */
 export const checkRank = (status: CheckStatus, checking: string | undefined) => CHECK_RANK[status === "ng" ? status : lookOf(status, checking)];
 

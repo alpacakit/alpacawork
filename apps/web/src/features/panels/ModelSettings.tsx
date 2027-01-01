@@ -983,7 +983,7 @@ export function ModelSettings({ project, actions, focus, request }: {
         <section aria-labelledby={worksHeading} className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-type-close">
             <h2 id={worksHeading} className={cn('m-0 min-w-0 flex-1 [word-break:auto-phrase]', SETTING_HEADING)}><Words className="block">{t('models.works')}</Words></h2>
-            <SearchInput value={filter} onSearch={setFilter} label={t('models.filter')}
+            <SearchInput name="model-work-filter" value={filter} onSearch={setFilter} label={t('models.filter')}
               className="@max-xl/model-table:order-last @max-xl/model-table:w-full @xl/model-table:w-56" />
             <div className="flex items-center gap-2">
               {adding?.parent !== null && <AddButton onClick={() => startRow(null)}>{t('models.add')}</AddButton>}
@@ -1028,7 +1028,7 @@ export function ModelSettings({ project, actions, focus, request }: {
           <>
             {dirty && (
               <div className="mb-2 grid max-h-[30dvh] gap-2 overflow-y-auto wrap-anywhere **:focus-inset">
-                {batch && <Message size="band" tone="info" live className="rounded-box" title={batch.label} action={{
+                {batch && <Message size="band" tone="info" live title={batch.label} action={{
                   label: t('models.undoDelete'), disabled: pending || uncertain || !!restoring,
                   run: () => { undo(batch.stage); setBatch(undefined); },
                 }} />}

@@ -2,9 +2,11 @@ import { Component, useState, type ErrorInfo, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Message } from "@/components/ui/message";
+import { CODE_BOX } from "@/components/ui/pre";
 import { textClip } from "@/lib/clipboard";
 import { reloadPage } from "@/lib/lazy-module";
 import { recordFailure } from "@/lib/notify";
+import { cn } from "@/lib/utils";
 
 type Crash = { error: unknown; components: string };
 
@@ -41,7 +43,7 @@ function CrashScreen({ error, components }: Crash) {
         action={{ label: t("lazy.reloadAction"), icon: "reload", run: reloadPage }} />
       <CopyButton words label={t("crash.copy")} clip={() => textClip(report)} onResult={copied => setRefused(!copied)} />
       {refused && <Message tone="error" size="line" title={t("ui:copyFailed")} />}
-      <pre dir="ltr" className="m-0 max-h-60 w-full flex-none overflow-auto rounded-control bg-well p-3 text-xs whitespace-pre-wrap text-muted [overflow-wrap:anywhere]">{report}</pre>
+      <pre dir="ltr" className={cn(CODE_BOX, "m-0 max-h-60 w-full flex-none overflow-auto whitespace-pre-wrap text-muted [overflow-wrap:anywhere]")}>{report}</pre>
     </div>
   </main>;
 }

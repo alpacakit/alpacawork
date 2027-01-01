@@ -48,7 +48,7 @@ export function OfflineMark({ onPopupHandle }: {
       heading={<span className="flex items-center gap-2"><Icon name="offline" className="flex-none" />{t("offline.title")}</span>}>
       <div data-offline-explanation className="grid gap-4 text-sm">
         <p className="m-0 text-muted">{clock ? t("offline.shown", { time: clock }) : t("offline.meanwhile")}</p>
-        {online && <Button data-offline-reconnect className="w-full min-h-(--control) narrow:min-h-11"
+        {online && <Button data-offline-reconnect className="justify-self-end"
           onClick={() => { setOpen(false); useConnection.getState().reconnect(); }}>{t("chrome:notice.reconnect")}</Button>}
       </div>
     </Popup>}

@@ -151,7 +151,7 @@ export function AutomationWindow({ id, mode, tab, gear, onDeleted }: {
       <OpenedPlace id={id} within="automation" waiting={waiting} onShown={() => goOn(placeOf(id, view))}>
         {automation ? <Opened key={automation.id} automation={automation} view={view} show={show} places={places} onShown={goOn} inTab={beside}
           onResults={onResults} onDeleted={onDeleted} />
-          : read.error ? <ReadFailure size="pane" what={t("window.failed", { id })} error={read.error} retry={() => read.refetch()} />
+          : read.error ? <ReadFailure size="region" what={t("window.failed", { id })} error={read.error} retry={() => read.refetch()} />
           : waiting}
       </OpenedPlace>
         <SheetScrollRoom />
@@ -483,10 +483,9 @@ function AwaitingBand({ automation, live, onRead }: { automation: Automation; li
         onClick={() => { act.reset(); setDiscardReason(""); setDiscarding(true); }}>{t("band.discard")}</Button>
       {discarding && <Dialog open sending={busy} onOpenChange={open => { if (!open) closeDiscard(); }}>
         <DialogContent data-automation-discard-confirm>
-          <DialogHeading title={t("discard.title")} />
+          <DialogHeading title={t("discard.title")} description={t("discard.body")} />
           <DialogBody>
-            <p className="m-0">{t("discard.body")}</p>
-            <ChangeReasonField id={`automation-discard-reason-${automation.id}`} className="mt-type-block"
+            <ChangeReasonField id={`automation-discard-reason-${automation.id}`}
               value={discardReason} onChange={setDiscardReason} disabled={busy} />
             <DialogFooter>
               <Button variant="outline" disabled={busy} onClick={closeDiscard}>{t("cancel")}</Button>
@@ -791,7 +790,7 @@ function CodePane({ automation }: { automation: Automation }) {
       : !versions.data ? <PendingRegion pending shape="rows" />
       : <div className="mb-3 flex flex-wrap items-center gap-2 [--touch-room-y:--spacing(1)]">
         <NativeSelect data-automation-versions aria-label={t("code.versions")} value={digest}
-          className="min-w-0 text-sm"
+          className="min-w-0 border-lit-line text-sm"
           onChange={event => { setVersion(event.currentTarget.value); setCompare(false); }}>
           {versions.data.map(each => {
             const status = each.digest === live?.digest ? "live" : each.digest !== latest.digest ? undefined

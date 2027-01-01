@@ -26,7 +26,7 @@ export function SkillTab({ project, span, filters }: TabProps) {
   const none = !skill && !filtered && first.data && !first.isPlaceholderData;
   return <>
     {!none && <FilterBar names={["skill", ...names]} required="skill" drawn={used} />}
-    <ReadPart reads={!skill ? [first] : filters.skill ? [read] : [read, first]} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
+    <ReadPart whole reads={!skill ? [first] : filters.skill ? [read] : [read, first]} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
       const { rows: [row], detail, counted } = pagesOf(data, "skill")[0]!;
       return row ? <SkillUse row={row} models={detail?.by === "skill" ? detail.models : []} counted={counted} byItem={!!check} oneModel={!!model} />
         : <NoRecord filtered={filtered} span={span}>{counted.skillsUnknown > 0 ? t("skills.unknown", { count: counted.skillsUnknown }) : undefined}</NoRecord>;

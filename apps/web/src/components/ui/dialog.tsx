@@ -316,10 +316,12 @@ function DialogDescription({ className, ...props }: React.ComponentProps<typeof 
 function DialogHeading({ title, help, description }: {
   title: React.ReactNode; /** An info mark beside the title, saying what the dialog is for. */ help?: React.ReactNode; description?: React.ReactNode;
 }) {
+  // One line of it is as high as the close button, which so stands by its first line however many it takes.
+  const heading = <DialogTitle className="py-[calc((var(--control)-1lh)/2)]">{title}</DialogTitle>;
   return (
     <DialogHeader>
-      <div className="flex items-center justify-between gap-2">
-        {help ? <div className="flex min-w-0 items-center gap-2"><DialogTitle>{title}</DialogTitle>{help}</div> : <DialogTitle>{title}</DialogTitle>}
+      <div className="flex items-start justify-between gap-2">
+        {help ? <div className="flex min-w-0 items-center gap-2">{heading}{help}</div> : heading}
         <DialogCloseButton />
       </div>
       {description ? <DialogDescription>{description}</DialogDescription> : null}

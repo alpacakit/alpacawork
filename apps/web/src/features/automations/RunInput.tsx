@@ -3,6 +3,8 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { InlineDisclosureMark, OpeningBody, useOpening } from "@/components/ui/disclosure";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
+import { CODE_BOX } from "@/components/ui/pre";
+import { cn } from "@/lib/utils";
 import { useRunInput } from "./home-data";
 
 /** What was handed over, as it came: the sender's material for the task's AI to read, not an instruction. */
@@ -15,7 +17,7 @@ export function RunInput({ task, request }: { task: string; request?: string | n
       : input.data === null ? <p className="m-0 mt-1 text-muted">{t("runs.input.none")}</p>
       : <>
         <p className="m-0 mt-1 text-muted">{t("runs.input.note")}</p>
-        <pre dir="auto" className="m-0 mt-1 max-h-80 overflow-auto rounded-control bg-hover p-3 text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">{JSON.stringify(input.data, null, 2)}</pre>
+        <pre dir="auto" className={cn(CODE_BOX, "m-0 mt-1 max-h-80 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]")}>{JSON.stringify(input.data, null, 2)}</pre>
       </>}
   </div>;
 }

@@ -129,8 +129,8 @@ export function AgentsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
     if (after?.status === "error") { fail("check", after.error); return false; }
     return true;
   };
-  if (settings.data?.error) return <ReadFailure what={t("agents.title")} error={new Error(settings.data.error.message)} retry={() => void settings.refetch()} />;
-  if (readFailure) return <ReadFailure what={t("agents.title")} error={readFailure.error} retry={() => void readFailure.refetch()} />;
+  if (settings.data?.error) return <ReadFailure size="region" what={t("agents.title")} error={new Error(settings.data.error.message)} retry={() => void settings.refetch()} />;
+  if (readFailure) return <ReadFailure size="region" what={t("agents.title")} error={readFailure.error} retry={() => void readFailure.refetch()} />;
   const canRecheck = rows.some(row => row.status === "missing" || row.status === "signedOut");
   const signed = rows.some(canWork);
   const explained = rows.find(row => row.name === how && row.status === "signedOut");

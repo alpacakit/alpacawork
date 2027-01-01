@@ -1,4 +1,5 @@
 /** What the deliverable and check stages add to the shared parts. */
+import { VERDICT_NOTE } from "@/components/ui/check-look";
 import { cn } from "@/lib/utils";
 
 /**
@@ -13,7 +14,7 @@ export const STAGE_TOGGLE = cn("touch-target-y", IN_BAND, OPEN_TINT);
 export const STAGE_ICON = cn("touch-target w-7 flex-none px-0 narrow:w-(--control) pointer-coarse:w-(--control)", IN_BAND);
 
 /** A note on why something was sent back; one that opens its check also takes NG_NOTE_PRESS. */
-export const NG_NOTE = "rounded-r-control border-0 border-l-2 border-solid border-(--sent-back) bg-verdict-ng-wash px-3 py-2 text-left text-xs text-ink";
+export const NG_NOTE = cn(VERDICT_NOTE.ng, "px-3 py-2 text-left text-xs text-ink");
 export const NG_NOTE_PRESS = cn(NG_NOTE, "cursor-pointer transition-colors duration-(--motion-fast) ease-out hover:bg-verdict-ng-wash-hover");
 
 /** The face of an artifact or a version at the start of its list row. */

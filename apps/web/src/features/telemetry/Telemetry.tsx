@@ -7,6 +7,8 @@ import { Switch } from '@/components/ui/switch';
 import { Disclosure } from '@/components/ui/disclosure';
 import { ReadFailure } from '@/components/ui/loadable';
 import { Message } from '@/components/ui/message';
+import { CODE_BOX } from '@/components/ui/pre';
+import { cn } from '@/lib/utils';
 import { useHoldsOpening } from '@/components/ui/skeleton';
 import { SettingRow } from '@/components/settings/SettingRow';
 import { SettingReadFailure } from '@/components/settings/SettingReadFailure';
@@ -43,7 +45,7 @@ function SentRow({ when, what, outcome, request, body }: { when?: string; what: 
     <Disclosure rowClassName="row-lit [--hang:--spacing(2)] min-h-10 py-2 text-base" summary={<span className="flex min-w-0 flex-wrap items-center gap-x-4">
       {when && <span className="tabular-nums">{when}</span>}<span>{what}</span><span className="text-muted">{outcome}</span>
     </span>}>
-      <pre className="m-0 mb-3 overflow-x-auto rounded-control bg-well p-3 text-xs">{[request, body === undefined ? undefined : sentText(body)].filter(Boolean).join('\n\n')}</pre>
+      <pre className={cn(CODE_BOX, "m-0 mb-3 overflow-x-auto")}>{[request, body === undefined ? undefined : sentText(body)].filter(Boolean).join('\n\n')}</pre>
     </Disclosure>
   </li>;
 }
@@ -66,7 +68,7 @@ function HistoryDialog({ id, onClose }: { id: string | null; onClose: () => void
     <DialogContent data-telemetry-history>
       <DialogHeading title={t('telemetry.historyTitle')} description={t('telemetry.historyNote')} />
       <DialogBody>
-        {history.isError ? <ReadFailure what={t('telemetry.historyTitle')} error={history.error} retry={() => void history.refetch()} />
+        {history.isError ? <ReadFailure size="region" what={t('telemetry.historyTitle')} error={history.error} retry={() => void history.refetch()} />
           : !data ? <Message tone="waiting" title={t('settings.personal.loading')} />
           : <div className="flex flex-col gap-type-section">
             <section className="flex flex-col gap-type-close">
