@@ -1,4 +1,4 @@
-import { expect, test } from "vitest";
+import { expect, test, vi } from "vitest";
 import { fileShelves, folderSheet, folderOf, sheetOfFile, mediaSets, listFolder, pathExists, visibleFileMedia } from "../src/domain/task-files";
 import { taskFileLink } from "../src/data/task-file-url";
 
@@ -119,4 +119,21 @@ test("every list is newest first; a set comes at its newest version and keeps it
   expect(visibleFileMedia(shelves.folder).map(set => set.items.map(item => item.file.name))).toEqual([
     ["b/card-light.png", "b/card-dark.png"], ["a/new.png", "a/old.png"], ["z/last.png"],
   ]);
+});
+
+test("the time of each file is read once, however many files there are and however many places show them", () => {
+  // Read at every comparison of a sort, a folder of many pictures held the screen for about 0.3 s each time one changed.
+  const files = Array.from({ length: 500 }, (_, i) => ({ name: `shots/s${i}.png`, size: 1, revision: `${i}`, at: new Date(Date.UTC(2026, 0, 1) + (i * 7919) % 500 * 1000).toISOString() }));
+  const parse = vi.spyOn(Date, "parse");
+  try {
+    const { folder } = fileShelves({ files });
+    expect(parse.mock.calls.length).toBe(files.length);
+    expect(fileShelves({ files }).folder).toBe(folder);
+    parse.mockClear();
+    const sets = mediaSets(files);
+    expect(parse.mock.calls.length).toBe(files.length);
+    const newestFirst = [...files].sort((a, b) => b.at.localeCompare(a.at)).map(file => file.name);
+    expect(folder.map(file => file.name)).toEqual(newestFirst);
+    expect(sets.map(set => set.key)).toEqual(newestFirst);
+  } finally { parse.mockRestore(); }
 });
