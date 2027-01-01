@@ -129,7 +129,8 @@ export function ModelPicture() {
     { work: t("course.picture.model.research"), model: t("course.picture.model.fast"), share: "w-1/5", use: t("course.picture.model.little") },
     { work: t("course.picture.model.others"), model: t("course.picture.model.strong"), share: "w-4/5", use: t("course.picture.model.much") },
   ];
-  const cell = "border-t border-line px-3 py-3";
+  // The last row adds nothing under itself: the frame's own room ends the card.
+  const cell = "border-t border-line px-3 py-3 [tr:last-child>&]:pb-0";
   return <Frame id="model">
     <Card who="you" words={t("course.picture.model.decided")} />
     <table className="mt-1 w-full border-collapse text-left">

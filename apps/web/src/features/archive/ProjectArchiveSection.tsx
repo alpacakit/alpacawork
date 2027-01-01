@@ -38,7 +38,7 @@ export function ProjectArchiveSection({ project, dirty, saving, onArchived }: Pr
   // The dialog's own confirmation waits for the connection; the way to it is not dimmed for a short one.
   const opener = useSteadySend(disabled);
   const busy = dirty || saving || archive.isPending || intent.status === 'pending' || intent.unavailable || intent.blocked, blocked = busy || disabled;
-  return <div data-project-archive className="mt-6">
+  return <div data-project-archive>
     <SettingSection id="project-archive-heading" title={t('archive.section.heading')}>
       <SettingRow id="project-archive" group label={t('archive.section.title')}
         hint={<>{t('archive.section.note')}{dirty && <span className="block">{t('archive.section.dirty')}</span>}</>}>

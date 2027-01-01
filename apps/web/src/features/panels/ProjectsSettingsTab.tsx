@@ -32,7 +32,7 @@ export function ProjectsSettingsTab() {
       {projects.length > 0 ? <ul className={GROUP} data-projects-list>
         {projects.map((project) => <ProjectRow key={project.id} id={project.id} title={project.title} summary={project.summary} color={project.color} depth={project.depth} />)}
       </ul> : unread ? <SettingPlaceholder><RegionSkeleton shape="settingRows" rows={2} /></SettingPlaceholder>
-        : !shelfFailure.failed && <div data-projects-empty className="row-inset py-3"><Message tone="empty" title={t("archive.list.empty")} /></div>}
+        : !shelfFailure.failed && <Message data-projects-empty tone="empty" title={t("archive.list.empty")} />}
     </SettingSection>}
     {/* The archived ones (most often none) come in after the listed with nothing in their place meanwhile: a placeholder
         there would most often only go away again. */}

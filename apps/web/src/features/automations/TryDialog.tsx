@@ -117,8 +117,8 @@ export function TryDialog({ automation, onClose, onSettings, onTried }: {
         </SummaryGrid>}
       </DialogBody>
       {/* What bears on pressing Run stands with the buttons, under the rule and clear of the body's fade. */}
-      <DialogFooter className="mt-0 flex-none flex-col items-stretch px-pane pt-3 pb-5 narrow:mt-0 narrow:pb-4">
-        <div aria-live="polite" className="flex min-h-5 flex-col gap-2 text-sm text-muted">
+      <DialogFooter className="mx-pane mt-0 flex-none flex-col items-stretch gap-0 pb-5 narrow:mt-0 narrow:pb-4">
+        <div aria-live="polite" className="flex flex-col gap-2 text-sm text-muted not-empty:mb-2">
           {agentRow && !directEffects && <p className="m-0 text-xs">{cost == null ? t("try.previewAi") : t("try.previewCost", { usd: usd(cost) })}</p>}
           {checked?.value === null && <p data-automation-try-input-error className="m-0 text-error">{t("try.badData")}</p>}
           {(read.error || expired && !waiting) && <p className="m-0 text-error">

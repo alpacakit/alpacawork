@@ -15,7 +15,8 @@ export function SummaryGrid({ stackOnNarrow = false, className, ...props }: Reac
   return (
     <dl
       className={cn(
-        "my-4 grid gap-3",
+        // A name in small type and its value read on one line.
+        "my-4 grid items-baseline gap-3",
         "[&>dd]:m-0 [&>dt]:text-sm [&>dt]:text-muted",
         stackOnNarrow
           ? "grid-cols-[minmax(--spacing(24),max-content)_minmax(0,1fr)] gap-x-4 narrow:grid-cols-1 narrow:gap-y-0.5 [&>dt]:narrow:text-xs [&>dt]:narrow:font-medium [&>dd:not(:last-child)]:narrow:mb-2"

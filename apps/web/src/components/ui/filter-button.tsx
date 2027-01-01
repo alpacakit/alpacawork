@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
-import { Button } from "./button";
+import { Button, PRESSED_OUTLINE } from "./button";
 import { Words } from "./words";
 import { Icon } from "./icon";
 
@@ -12,7 +12,7 @@ export function FilterButton({ label, value, active, className, valueClassName, 
   label?: string; value?: string; active: boolean; valueClassName?: string;
 }) {
   return <Button type="button" variant="outline" {...props}
-    className={cn("max-w-full", active ? "bg-tint font-medium hover:bg-tint active:bg-tint-strong active:bg-none" : "text-muted hover:text-ink", className)}>
+    className={cn("max-w-full", active ? cn(PRESSED_OUTLINE, "font-medium active:bg-tint-strong active:bg-none") : "text-muted hover:text-ink", className)}>
     {label && <Words cut={!value} className={cn(value && "flex-none", active && "font-normal text-muted")}>{label}</Words>}
     {value && <Words cut className={cn("text-start text-ink", active ? "font-semibold" : "font-medium", valueClassName)}>{value}</Words>}
     <Icon name="down" aria-hidden className="size-3 flex-none opacity-70" />

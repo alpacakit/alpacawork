@@ -952,7 +952,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
       {activeGallery && <UrlImageSlider images={activeGallery} />}
       <FeedAgentNames historyNames={agentNames}><FeedTask.Provider value={task}><DeliverableOverrideStoreContext.Provider value={deliverableOverrides}><FeedChosenContext.Provider value={chosenStore}><FeedHoldKeys.Provider value={holdFoldKeys}>
       <UnrecordedPassMarks className="ml-(--lead) px-card pt-3" />
-      <ol ref={feedList} className="relative m-0 flex list-none flex-col p-0 pt-4 empty:pt-0 before:absolute before:inset-y-0 before:left-(--rail) before:w-px before:-translate-x-1/2 before:bg-line empty:before:hidden [--gutter:var(--lead)] [--rail:calc(var(--lead)/2)] [--ground-room:--spacing(2)] narrow:[--ground-room:--spacing(3)]">
+      <ol ref={feedList} className="history-rail m-0 flex list-none flex-col p-0 pt-4 empty:pt-0 empty:before:hidden [--ground-room:--spacing(2)] narrow:[--ground-room:--spacing(3)]">
       {/* The work going on stands in its turn once that turn is drawn (FeedTurnSection); until then, at the top, or under the
           turn of a question or review waiting on you that it asked (askedNow). */}
       {!placed && !askedNow && <WorkingRow task={task} liveTurn={liveTurn} liveWorkingTurn={liveWorkingTurn} named={unplacedNamed} rowTask={rowTask} onFollow={onFollow} />}
@@ -1574,7 +1574,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
   </span>;
   // Size the preview independently of the turn label and chevron above it.
   const lineGrid = "grid grid-cols-[minmax(0,1fr)_auto] items-baseline";
-  const lineSpan = "col-span-4 col-start-1 min-w-0";
+  const lineSpan = "col-start-1 -col-end-1 min-w-0";
   const line = hasLine && (bodySaysIt
     ? <HandedLine hand={hand} className={lineSpan}>
       <span ref={hand.line} className={lineGrid}>
@@ -1613,14 +1613,14 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
       {report.runId && <CloseRun runId={report.runId} taskId={task.id} />}
       {/* What the Coordinator passed on says first where it went, with the conversation's own slip, on a line of its
           own: the words under it keep their two lines, and it stands the same closed and open. */}
-      {passed && <span data-row-slip className="col-span-4 col-start-1 mt-1 flex min-w-0"><TaskSlip task={home} answer={answers} own={home === task.id} bare /></span>}
-      {wordless ? <DisclosureBody open={hasLine} className="col-span-4 col-start-1">{line}</DisclosureBody> : line}
+      {passed && <span data-row-slip className="col-start-1 -col-end-1 mt-1 flex min-w-0"><TaskSlip task={home} answer={answers} own={home === task.id} bare /></span>}
+      {wordless ? <DisclosureBody open={hasLine} className="col-start-1 -col-end-1">{line}</DisclosureBody> : line}
       {/* The place to answer, open below, says it waits: the words would push the first choice off a phone's screen. How
           it ended comes first and is never cut for the figures: where both do not fit, the figures go to a line of their own.
           Opening a waiting question folds this line with the record (footFolded); elsewhere the foot stays visible. */}
       {/* A report or a question stands ready to take that line while it is shown (a review begins to wait once its Run
           has ended): the line unfolds, so what stands under it slides down rather than jumping. */}
-      {(ended || headFigures || takesFoot || belowTitle) && <DisclosureBody open={footOpen} swap={opens ? (open ? "open" : "closed") : undefined} className="col-span-4 col-start-1">
+      {(ended || headFigures || takesFoot || belowTitle) && <DisclosureBody open={footOpen} swap={opens ? (open ? "open" : "closed") : undefined} className="col-start-1 -col-end-1">
         <span data-row-foot className="mt-0.5 flex min-w-0 items-center gap-x-2 text-xs">
           <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
             {ended && <RowEnd outcome={ended} />}{headFigures && <TurnFigures span={headFigures} end={report} />}</span>

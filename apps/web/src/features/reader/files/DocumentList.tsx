@@ -45,7 +45,7 @@ function DocumentRow({ taskId, file, name }: { taskId: string; file: TaskFile; n
   const { value: shown, close } = useTabRow(taskId, ref => ref.kind === "file" && ref.path === file.name ? true : undefined);
   const toggle = () => shown ? close() : openReaderFile(taskId, file.name, { sourcePane: "files" });
   return <button type="button" aria-current={shown || undefined} data-file-row={file.name}
-    className="row-press flex min-h-9 min-w-0 pointer-coarse:min-h-11 touch-manipulation items-center gap-2 py-1 text-left text-base [--row-inset:--spacing(1)] active:[--row-ground:var(--press)] aria-[current=true]:[--row-ground:var(--tint)]"
+    className="hang row-lit flex min-h-9 min-w-0 pointer-coarse:min-h-11 touch-manipulation items-center gap-2 py-1 text-left text-base active:[--row-ground:var(--press)] aria-[current=true]:[--row-ground:var(--tint)]"
     onClick={toggle}>
     <Icon name={iconForFile(file.name)} className="size-4 text-muted" />
     {heading ? <TwoLines heading={heading} name={name} /> : <span className="min-w-0 flex-1 truncate">{name}</span>}

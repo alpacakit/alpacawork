@@ -1,5 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import { DisclosureChevron } from "@/components/ui/disclosure";
+import { SECTION_BAND, SECTION_BAND_LATER, SECTION_PRESS } from "@/components/ui/shape-look";
 import { TextMark } from "@/components/ui/text-mark";
 import { cn } from "@/lib/utils";
 
@@ -132,9 +133,9 @@ export function SectionHead({
   return (
     <div data-section={id} data-motion-key={`section:${id}`} className="flex border-b border-line">
       <div className={cn(
-        "sticky left-0 flex min-w-0 bg-surface ps-6 text-base font-semibold text-ink",
-        "h-8 items-baseline-last pb-1.5 narrow:h-11 narrow:items-center narrow:pb-0",
-        !first && "h-12 pt-4 narrow:h-13 narrow:pt-2",
+        "sticky left-0 min-w-0 bg-surface ps-6 text-base font-semibold text-ink",
+        SECTION_BAND,
+        !first && SECTION_BAND_LATER,
       )}>
         <h2 className={cn(
           "m-0 flex min-w-0 flex-1 items-baseline pr-2 text-base font-semibold",
@@ -147,7 +148,7 @@ export function SectionHead({
               open={Boolean(open)}
               onToggle={onToggle}
               mark={mark}
-              className={cn("gap-1.5 narrow:min-h-11 narrow:pt-3 narrow:pb-0.5", HEAD_PRESS)}
+              className={cn("gap-1.5", SECTION_PRESS, HEAD_PRESS)}
             />
           ) : (
             <DisclosureLabel name={name} count={count} mark={mark} />

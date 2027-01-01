@@ -45,9 +45,8 @@ function LinePress({ onClick, children, ...props }: { onClick: (event: MouseEven
 
 const LINE = 'text-sm text-muted wrap-anywhere [text-autospace:normal] [text-spacing-trim:trim-start] [word-break:auto-phrase]';
 
-/** The room of one line of an origin, for where none stands yet: half of it above the words and half under them, or all of it (`whole`). */
-export const SettingOriginRoom = ({ whole = false }: { whole?: boolean }) =>
-  <span aria-hidden className={cn('block text-sm', whole ? 'h-[1.25lh]' : 'h-[0.625lh]')} />;
+/** Half the room of one line of an origin, for where none stands yet: one above the words and one under them. */
+export const SettingOriginRoom = () => <span aria-hidden className="block h-[0.625lh] text-sm" />;
 
 /**
  * Whose value a setting of a project holds, on a line under the setting's words: the one place and form for every tab.

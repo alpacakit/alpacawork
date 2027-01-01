@@ -15,7 +15,8 @@ const selectVariants = cva("select-arrow max-w-full cursor-pointer disabled:opac
   variants: {
     variant: {
       default: "min-h-(--control) rounded-control border border-field-line bg-surface ps-3 pe-8 text-base narrow:text-md",
-      field: cn(singleLineControl, "ps-3 pe-8"),
+      // A select always matches :read-only, which dims a read-only field's text: its value stays in the text's colour.
+      field: cn(singleLineControl, "ps-3 pe-8 read-only:text-ink"),
     },
   },
   defaultVariants: { variant: "default" },

@@ -35,7 +35,7 @@ export function AddTab({ task, at }: { task: string; at: Slot }) {
       aria-haspopup="dialog" aria-expanded={open} className="flex-none" onClick={() => setOpen(true)} {...inboxTip(label)}>
       <Icon name="plus" className="size-4" />
     </Button>
-    {open && <Popup open onOpenChange={setOpen} label={label} anchorRef={button} className="w-72">
+    {open && <Popup open onOpenChange={setOpen} label={label} anchorRef={button} pad="menu" className="w-72">
       <AddTabRows task={task} at={at} note={note} onDone={() => setOpen(false)} />
     </Popup>}
   </>;
@@ -68,7 +68,7 @@ export function AddTabRows({ task, at, without, shown, onShown, note, end, onDon
         <div aria-hidden="true" className={MENU_GROUP}>{heading}</div>
         {rows.map(tab => {
           const { name, icon } = describe(tab), current = !!shown && sameRow(tab, shown), said = note?.(tab);
-          return <div key={tab.kind === "app-group" ? tab.group : tab.kind} className="flex items-center">
+          return <div key={tab.kind === "app-group" ? tab.group : tab.kind} className="menu-hang flex items-center">
             <button type="button" data-add-tab={tab.kind} aria-current={current ? "page" : undefined} className={cn(menuRow(current), "min-w-0 flex-1")}
               onClick={() => { onDone(); if (current && onShown) onShown(); else if (tab.kind === "app-group") openInboxGroup(task, tab.group, undefined, at); else addInboxTab(task, tab.kind, at); }}>
               <Icon name={icon} className="size-4 flex-none text-muted" />

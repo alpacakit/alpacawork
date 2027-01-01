@@ -8,6 +8,7 @@ import { Icon } from "@/components/ui/icon";
 import { Popup } from "@/components/ui/popup";
 import { SearchInput } from "@/components/ui/search-input";
 import { cn } from "@/lib/utils";
+import { MENU_GROUP, menuRow } from "@/components/ui/menu-rows";
 import { PartMark } from "./DeliverablePartView";
 import type { PairMark, PartStripOption } from "./deliverable-view";
 
@@ -115,23 +116,22 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
     const mark = marks.get(option.label);
     return (
       <li key={option.label}>
-        <Button
+        <button
           ref={option.label === selected ? activeRowRef : undefined}
           type="button"
-          variant="quiet"
           data-deliverable-item={option.label}
           aria-pressed={option.label === selected}
           onClick={() => pick(option.label)}
-          className="focus-inset w-full justify-start px-2 text-left whitespace-normal narrow:min-h-11"
+          className={menuRow(option.label === selected)}
         >
           <Words className="min-w-0 flex-1 break-words">{option.label}</Words>
           {mark && (
-            <span data-deliverable-item-mark={mark} className="inline-flex flex-none items-center gap-1 whitespace-nowrap text-micro text-muted">
+            <span data-deliverable-item-mark={mark} className="inline-flex flex-none items-center gap-1 whitespace-nowrap text-micro font-normal text-muted">
               <PartMark mark={mark} />
               <Words>{t(MARK_WORD[mark])}</Words>
             </span>
           )}
-        </Button>
+        </button>
       </li>
     );
   };
@@ -152,12 +152,12 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
       ref={scrollRef}
       data-deliverable-item-scroll=""
       onKeyDown={moveByArrow}
-      // The sidebar's frame has no padding of its own; the popup's surface already insets its content, so the rows keep
-      // only the room their focus ring needs inside the scrollport.
-      className={cn("max-h-[min(60vh,24rem)] min-h-0 flex-1 overflow-y-auto", layout === "sidebar" ? "p-2" : "p-1")}
+      // The sidebar's frame pads nothing of its own, so the list stands the rows 4px in, as a menu does; the popup's
+      // picker already reaches the menu's ground line.
+      className={cn("max-h-[min(60vh,24rem)] min-h-0 flex-1 overflow-y-auto", layout === "sidebar" && "p-1")}
     >
       {noMatch ? (
-        <p data-deliverable-item-empty="" className="m-0 px-1.5 py-4 text-center text-xs text-muted">{t("deliverable.itemNoMatch")}</p>
+        <p data-deliverable-item-empty="" className="m-0 px-2 py-4 text-center text-xs text-muted">{t("deliverable.itemNoMatch")}</p>
       ) : (
         <>
           {shownOptions.length > 0 && (
@@ -169,9 +169,9 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
             <section
               data-deliverable-item-group="unchanged"
               aria-label={t("deliverable.countUnchanged", { count: shownUnchanged.length })}
-              className={cn("min-w-0", shownOptions.length > 0 && "mt-2 border-t border-line pt-2")}
+              className={cn("min-w-0", shownOptions.length > 0 && "mt-1 border-t border-line")}
             >
-              <p className="m-0 px-1.5 pb-1 text-micro font-medium text-muted">
+              <p className={cn(MENU_GROUP, "m-0")}>
                 {t("deliverable.countUnchanged", { count: shownUnchanged.length })}
               </p>
               <ul data-deliverable-item-list="" className="m-0 flex list-none flex-col gap-0.5 p-0">
@@ -189,16 +189,16 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
       <aside
         data-deliverable-items="sidebar"
         aria-label={t("deliverable.itemList")}
-        className="sticky top-4 flex max-h-[min(70vh,32rem)] min-w-0 flex-col overflow-hidden rounded-box border border-line bg-surface"
+        className="pane-menu sticky top-0 flex max-h-[min(70vh,32rem)] min-w-0 flex-col overflow-hidden rounded-box border border-line bg-surface"
       >
-        <div className="flex flex-none items-baseline justify-between gap-2 border-b border-line px-3 py-2">
+        <div className="flex flex-none items-baseline justify-between gap-2 border-b border-line px-pane py-2">
           <h2 className="m-0 text-xs font-semibold text-ink">{t("deliverable.itemList")}</h2>
           <span data-deliverable-item-total="" className="flex-none text-xs tabular-nums text-muted">
             {t("deliverable.itemTotal", { count: all.length })}
           </span>
         </div>
-        <div className="flex-none border-b border-line px-2 py-2">{search}</div>
-        {summary && <div className="flex-none px-2 pt-2">{summary}</div>}
+        <div className="flex-none border-b border-line px-1 py-2">{search}</div>
+        {summary && <div className="flex-none px-1 pt-2">{summary}</div>}
         {list}
       </aside>
     );
@@ -274,11 +274,12 @@ export function DeliverableItemList({ options, unchangedOptions, itemChanges, se
       align="start"
       className="w-96"
     >
-      {/* The surface (popover or sheet) owns the inset shared by the heading and this content; the top room keeps the
-          search field's focus ring inside the sheet's scrollport, which starts right under the heading. */}
-      <div data-deliverable-item-picker="" className="flex min-h-0 flex-col gap-2 pt-1">
+      {/* The surface (popover or sheet) owns the inset the heading stands on; the field and the rows reach the menu's
+          ground line past it. The top room keeps the search field's focus ring inside the sheet's scrollport, which
+          starts right under the heading. */}
+      <div data-deliverable-item-picker="" className="menu-hang flex min-h-0 flex-col gap-2 pt-1">
         {search}
-        {summary && <div className="flex-none px-1">{summary}</div>}
+        {summary}
         {list}
       </div>
     </Popup>

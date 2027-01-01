@@ -1579,7 +1579,7 @@ function CheckFigure({ checklist }: { checklist: TaskChecklistView }) {
   const counts = countLooks(checklist.groups.flatMap(({ items }) => items)), total = countChecks(checklist.summary);
   return (
     <div data-widget-check-figure>
-      <div className="flex items-baseline gap-1">
+      <div className="on-words flex items-baseline gap-1">
         <span data-widget-meta>{t("reader:turns.checklist.status.ok")}</span>
         <span data-widget-big className="tabular-nums">
           {counts.ok}

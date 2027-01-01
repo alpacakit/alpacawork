@@ -99,7 +99,7 @@ export function SchemaFields({ fields, own, saved, views, inheritedFrom, inherit
             {addable.map(view => <option key={view.id} value={view.id}>{shownField(view).title}</option>)}
             <option value="__new">{t("fields.createNew")}</option>
           </NativeSelect>
-          <Button type="button" variant="quiet" size="small" onClick={() => setAdding("closed")}>{t("fields.def.cancel")}</Button>
+          <Button type="button" variant="quiet" onClick={() => setAdding("closed")}>{t("fields.def.cancel")}</Button>
         </div> : <FieldDefEditor view={null} onCancel={() => setAdding("closed")} onSaved={def => { add(def.id); setAdding("closed"); }} />}
       </li>}
       {fields.map((id, index) => {

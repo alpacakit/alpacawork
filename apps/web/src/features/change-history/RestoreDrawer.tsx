@@ -3,7 +3,7 @@ import type { TFunction } from "i18next";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
-import { DialogBody, DialogCloseButton, DialogTitle, Drawer, DrawerContent } from "@/components/ui/dialog";
+import { DialogBody, DialogHeading, Drawer, DrawerContent } from "@/components/ui/dialog";
 import { DisclosureBody, DisclosureRow } from "@/components/ui/disclosure";
 import { Icon } from "@/components/ui/icon";
 import { ReadFailure } from "@/components/ui/loadable";
@@ -175,17 +175,9 @@ export function RestoreDrawer({
   return (
     <Drawer open sending={apply.isPending} onOpenChange={(next) => { if (!next) onClose(); }}>
       <DrawerContent side="end" data-change-restore-drawer>
-        <header className="flex flex-none items-start justify-between gap-2 border-b border-line px-pane pt-4 pb-3">
-          <div className="flex min-w-0 flex-1 flex-col gap-1">
-            <DialogTitle>{heading}</DialogTitle>
-            {subtitle && (
-              <p className="m-0 text-xs text-muted [overflow-wrap:anywhere]">{subtitle}</p>
-            )}
-          </div>
-          <DialogCloseButton />
-        </header>
+        <DialogHeading title={heading} description={subtitle} />
 
-        <DialogBody className="py-4">
+        <DialogBody>
           <div className="flex flex-col gap-3">
           {conflictNotice && (
             <Message
@@ -222,6 +214,7 @@ export function RestoreDrawer({
 
           {planQuery.isError ? (
             <ReadFailure
+              size="region"
               what={t("restore.planFailed")}
               error={planQuery.error}
               retry={() => void planQuery.refetch()}

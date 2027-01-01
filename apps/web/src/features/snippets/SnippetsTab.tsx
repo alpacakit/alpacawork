@@ -161,7 +161,7 @@ function SnippetPage({ draft, list, actions }: { draft: Draft; list: Snippet[]; 
   }, error => fail(error, false));
   return <form id={formId} ref={form} data-snippet-form onSubmit={event => { event.preventDefault(); if (!busy && !denied && (dirty || !before)) submit(); }}>
     <div className={cn('flex min-w-0 items-center gap-2', before?.auto ? 'mb-1' : 'mb-4')}>
-      <BackButton type="button" data-snippet-back label={tt('dialog.back')} className="-ms-2 pl-0.5" onClick={() => leave(() => write(null))} />
+      <BackButton type="button" data-snippet-back label={tt('dialog.back')} onClick={() => leave(() => write(null))} />
       <h2 className="m-0 min-w-0 text-base font-semibold">{t(before ? 'settings.snippets.edit' : 'settings.snippets.add')}</h2>
     </div>
     {before?.auto && <AiAddedNote className="mt-0 mb-4 text-sm text-soft" />}
@@ -172,8 +172,8 @@ function SnippetPage({ draft, list, actions }: { draft: Draft; list: Snippet[]; 
       </Field>
       <Field label={t('settings.snippets.key')} htmlFor="snippet-key" optional hint={t('settings.snippets.keyHint', { mark: SNIPPET_MARK })}>
         <div className="relative max-w-72 narrow:max-w-none">
-          <span aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-base text-soft narrow:text-md">{SNIPPET_MARK}</span>
-          <Input id="snippet-key" className="pl-5" autoCapitalize="none" spellCheck={false} maxLength={SNIPPET_LIMITS.key} aria-invalid={problem?.at === 'key'}
+          <span aria-hidden className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 text-base text-soft narrow:text-md">{SNIPPET_MARK}</span>
+          <Input id="snippet-key" className="pl-6" autoCapitalize="none" spellCheck={false} maxLength={SNIPPET_LIMITS.key} aria-invalid={problem?.at === 'key'}
             value={now.key} onChange={event => change({ key: withoutMark(event.target.value) })} />
         </div>
         {fieldProblem('key')}

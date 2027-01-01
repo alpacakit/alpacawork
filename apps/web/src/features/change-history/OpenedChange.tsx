@@ -52,7 +52,7 @@ function UnlistedChange({ seq, ...rest }: { seq: number; entries: readonly Histo
   const entry = data?.[0]?.entry;
   const line = useMemo(() => entry && historyLines(listedForTask([entry], rest.inTask), rest.group !== undefined)[0], [entry, rest.group, rest.inTask]);
   if (line) return <OpenedLine seq={seq} line={line} {...rest} />;
-  return isError ? <ReadFailure what={t("detail.failed")} error={error} retry={() => void refetch()} /> : <PendingRegion pending shape="rows" />;
+  return isError ? <ReadFailure size="region" what={t("detail.failed")} error={error} retry={() => void refetch()} /> : <PendingRegion pending shape="rows" />;
 }
 
 /** Says that a check now read as new was an AI's own idea, once, under who made it. */

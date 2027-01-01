@@ -155,7 +155,7 @@ export function RunResults({ read, names, empty, isActive, onOpen }: {
   const { t } = useTranslation("automations");
   const list = useRef<HTMLDivElement>(null);
   useListMotion(list, [read.days], undefined, undefined, { keepsReading: true });
-  if (!read.days) return read.error ? <ReadFailure size="pane" what={t("runs.failed")} error={read.error} retry={() => void read.refetch()} /> : <PendingRegion pending shape="rows" />;
+  if (!read.days) return read.error ? <ReadFailure size="region" what={t("runs.failed")} error={read.error} retry={() => void read.refetch()} /> : <PendingRegion pending shape="runs" />;
   if (!read.days.length) return empty;
   return <div ref={list} data-automation-results className="relative">
     {read.days.map(section => <DaySection key={section.from} section={section} row={(result, days) =>
@@ -174,7 +174,7 @@ export function ResultFilters({ counts, value, onChange, height, track }: {
   const { t, i18n } = useTranslation("automations");
   const offered = counts === undefined ? resultFilters : offeredFilters(counts, value);
   if (!offered.length) return null;
-  return <Seg track={track} height={height} className={track ? "flex-nowrap [&>button]:flex-initial" : undefined} label={t("filter.stage.result")} value={value} onChange={onChange}
+  return <Seg track={track} height={height} label={t("filter.stage.result")} value={value} onChange={onChange}
     items={offered.map(filter => [filter, t(`filter.result.${filter}`), counts?.[filter].toLocaleString(i18n.language)] as const)} />;
 }
 

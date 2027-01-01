@@ -2,6 +2,9 @@ import type * as React from "react";
 import { Slot } from "radix-ui";
 import { cn } from "@/lib/utils";
 
+/** Code a screen hands over among its own words (a command, what was printed or sent): a sunk box with no frame. */
+export const CODE_BOX = "rounded-control bg-well px-3 py-2 text-xs";
+
 /**
  * Preformatted text in a framed block (plain `pre` and code blocks
  * share it): source, replies, YAML, code. `asChild` puts the frame

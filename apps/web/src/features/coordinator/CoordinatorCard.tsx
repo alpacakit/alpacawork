@@ -243,6 +243,8 @@ function SheetGrip() {
 export type CoordinatorColumn = {
   panelRef?: (element: HTMLDivElement | null) => void;
   chatEdge?: ReactNode;
+  /** The room the column keeps under its list for the folded row. */
+  foldRoom?: React.RefObject<HTMLDivElement | null>;
   maximize: { maximized: boolean; toggle: () => void };
 };
 // The desktop left column supplies in-flow column wiring. On a phone the composer docks to the viewport.
@@ -300,7 +302,7 @@ function Card({ column, foldedAccessory }: CardProps) {
   // This surface is the one focus consumer; it commits that draft before resolving the requested position.
   // A consumed request makes later openings and folds leave the user's selection alone.
   useLayoutEffect(applyCoordinatorFocus, [open, expanded, drawn, focusRequested]);
-  const { shown, footSize } = useFramePlacement({ mode, surfaces: { card, panel, entrance }, open, expanded, ceiling });
+  const { shown, footSize } = useFramePlacement({ mode, surfaces: { card, panel, entrance, room: column?.foldRoom }, open, expanded, ceiling });
   const columnPanelRef = column?.panelRef;
   const attachPanel = useCallback((node: HTMLDivElement | null) => {
     panel.current = node;

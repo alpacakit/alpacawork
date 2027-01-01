@@ -19,9 +19,9 @@
     }
   },
   "components/ui/dialog.tsx": {
-    "why": "Where a large window, or one with Back, stands below the screen's top (28px, 14px on a phone) is a position, not a gap between parts. The footer's 18px above its line on a phone is a drawn value between the steps, kept so its buttons stay where they are.",
+    "why": "The footer's 18px above its line on a phone is a drawn value between the steps, kept so its buttons stay where they are.",
     "counts": {
-      "off-scale-spacing": 5
+      "off-scale-spacing": 1
     }
   },
   "components/ui/fold-motion.ts": {
@@ -39,7 +39,7 @@
   "components/ui/skeleton.tsx": {
     "why": "Loading shapes measured to stand where the real lines and marks stand.",
     "counts": {
-      "off-scale-spacing": 27
+      "off-scale-spacing": 26
     }
   },
   "components/ui/tabs.tsx": {

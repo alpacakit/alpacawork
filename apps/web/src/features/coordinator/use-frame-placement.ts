@@ -41,15 +41,17 @@ export type PlacementMode = "flow" | "viewport";
 
 /**
  * Single placement owner for the coordinator surfaces:
- * - "flow" (desktop column): CSS Grid in LeftColumn owns geometry; JS handles only transitions (`arise`, `sink`, `reshape`).
+ * - "flow" (desktop column): CSS Grid in LeftColumn owns geometry; JS handles transitions (`arise`, `sink`, `reshape`)
+ *   and measures the folded row, whose height the list keeps room for (`surfaces.room`).
  * - "viewport" (phone): fixed surfaces docked to the viewport, measured by ResizeObserver and published via `--coordinator-*`.
  */
 export function useFramePlacement({ mode, surfaces, open, expanded, ceiling }: {
   mode: PlacementMode;
-  surfaces: { card: RefObject<HTMLDivElement | null>; panel: RefObject<HTMLDivElement | null>; entrance: RefObject<HTMLDivElement | null> };
+  surfaces: { card: RefObject<HTMLDivElement | null>; panel: RefObject<HTMLDivElement | null>; entrance: RefObject<HTMLDivElement | null>;
+    room?: RefObject<HTMLDivElement | null> };
   open: boolean; expanded: boolean; ceiling: number;
 }) {
-  const { card, panel, entrance } = surfaces;
+  const { card, panel, entrance, room } = surfaces;
   // The selected task or automation (phone only: changing it can change the foot's controls or ground).
   const selectedTask = useCurrentReader(reader => mode === "flow" ? null : reader.task ?? (reader.automation ? `automation:${reader.automation.id}` : null));
   const cappedEditor = useRef<HTMLElement | null>(null);
@@ -90,6 +92,20 @@ export function useFramePlacement({ mode, surfaces, open, expanded, ceiling }: {
     if (!move) { setShown(false); return; }
     void move.finished.then(() => setShown(false), () => {});
   }, [expanded, mode]);
+
+  // Flow mode: the room under the list is as tall as the folded row stands (a way back on a line of its own makes it
+  // two, useRowWords). Hidden by the open conversation the row measures nothing and the room stays, as on a phone, so
+  // opening moves nothing under it.
+  useEffect(() => {
+    const row = entrance.current?.querySelector<HTMLElement>("[data-coordinator-fold-row]"), under = room?.current;
+    if (!row || !under) return;
+    const observer = new ResizeObserver(([entry]) => {
+      const height = entry?.borderBoxSize[0]?.blockSize;
+      if (height) setLength(under.style, "--layout-fold-row-h", height);
+    });
+    observer.observe(row, { box: "border-box" });
+    return () => { observer.disconnect(); under.style.removeProperty("--layout-fold-row-h"); };
+  }, [entrance, room]);
 
   // Viewport mode (phone): one owner measures the fixed surfaces and publishes all geometry derived from them.
   const placementFrame = useRef<number | null>(null);
@@ -185,7 +201,7 @@ export function useFramePlacement({ mode, surfaces, open, expanded, ceiling }: {
     if (moved && !(surface && drawnShape(surface))) rise(entrance.current?.querySelector("[data-coordinator-fold-row]") ?? null, duration("base") / 2);
   }, [mode, footState, ceiling, selectedTask, shown]);
   // What placeViewport measures, watched: the viewport surface and (added as placeViewport reads them) the parts the
-  // input's least is made of. Desktop ("flow") installs no observers.
+  // input's least is made of.
   const watch = useRef<ResizeObserver | null>(null);
   useEffect(() => {
     if (mode !== "viewport") return;

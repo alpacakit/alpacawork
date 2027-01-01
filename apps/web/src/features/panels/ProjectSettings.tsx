@@ -132,7 +132,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
   return <FormProvider {...form}>
     {/* Basic stays mounted while another tab is shown, so its fields keep what was typed and a refusal finds them. */}
     <TabsContent value="basic" forceMount hidden={tab !== "basic"}>
-    <div data-project-settings>
+    <div data-project-settings className="flex flex-col gap-6">
       {/* The fields hold still while a save is under way: what it answers is the base the next save starts from. */}
       <fieldset disabled={saving} data-project-fields className="m-0 min-w-0 border-0 p-0">
       <SettingList className="mb-6">
@@ -145,7 +145,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
         </SettingRow>
         <SettingRow id="project-parent" label={t("project.parent")} hint={t("project.parentHint")} layout="field"
           error={parentError}>
-          <ParentProjectSelect id="project-parent" className="w-full read-only:text-ink" aria-describedby={parentError ? "project-parent-error" : "project-parent-hint"}
+          <ParentProjectSelect id="project-parent" className="w-full" aria-describedby={parentError ? "project-parent-error" : "project-parent-hint"}
             aria-invalid={!!parentError} projects={parents} value={chosen}
             onChange={({ target }) => { form.clearErrors("parent"); form.setValue("parent", target.value, { shouldDirty: true }); }} />
         </SettingRow>
