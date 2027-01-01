@@ -58,15 +58,23 @@ Si no se inicia desde que actualizaste Node.js, ejecuta `alpacawork setup` y pre
 
 El estado aparece en “Configuración → Agentes”.
 
-- “Requiere iniciar sesión”: ejecuta en una terminal el comando para iniciar sesión.
+- “Sin sesión iniciada”: ejecuta el comando para iniciar sesión en una terminal del PC donde funciona alpacawork. Haz lo mismo si una tarea se ha detenido con “Sin sesión”.
 
   | Agente de IA | Comando |
   | --- | --- |
   | Claude Code | `claude auth login` |
   | Codex | `codex login` |
   | GitHub Copilot | `gh auth login` |
+  | Antigravity | `agy login` |
+  | Grok Build | `grok login` |
+  | pi | Inicia `pi` y escribe `/login` |
 
-- “No encontrado”: si no está instalado, instálalo. Si lo está, indica su ruta en “Ejecutable” de la tarjeta.
+- “No se encontró el ejecutable”: si la IA no está instalada, instálala. En Windows, instálala dentro de Ubuntu en WSL2. Si ya lo está, indica su ruta.
+
+  1. En una terminal, ejecuta un comando como `command -v claude` y anota la ruta que aparece (un texto que empieza por `/`). Sustituye `claude` por el nombre del comando de la IA que usas (`codex` para Codex, `agy` para Antigravity).
+  2. Pulsa el nombre del proyecto, arriba a la izquierda de la pantalla → “Configuración” → “Agentes”, y abre la fila de esa IA.
+  3. En “Ejecutable”, dentro de “Configuración de inicio”, escribe la ruta que anotaste en “Otra ubicación” y pulsa “Guardar”.
+
 - “No hay ningún agente activado”: activa los agentes que vas a usar.
 
 Después de arreglarlo, haz avanzar las tareas detenidas con “Seguir con la misma IA”.

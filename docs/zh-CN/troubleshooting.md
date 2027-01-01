@@ -58,15 +58,23 @@
 
 “设置 → 智能体”中会显示状态。
 
-- “需要登录”：在终端执行登录命令。
+- “尚未登录”：在运行 alpacawork 的电脑上，打开终端执行登录命令。任务因“未登录”停住时也一样。
 
   | AI 智能体 | 命令 |
   | --- | --- |
   | Claude Code | `claude auth login` |
   | Codex | `codex login` |
   | GitHub Copilot | `gh auth login` |
+  | Antigravity | `agy login` |
+  | Grok Build | `grok login` |
+  | pi | 启动 `pi`，输入 `/login` |
 
-- “未找到”：没安装的话就安装。已经安装的话，在卡片的“可执行文件”中指定位置。
+- “找不到可执行文件”：没安装这个 AI 的话就安装。在 Windows 上，请安装到 WSL2 的 Ubuntu 中。已经安装的话，指定它的位置。
+
+  1. 在终端中执行 `command -v claude` 这样的命令，记下显示的位置（以 `/` 开头的文字）。请把 `claude` 换成你使用的 AI 的命令名（Codex 是 `codex`，Antigravity 是 `agy`）。
+  2. 按界面左上角的项目名称 →“设置”→“智能体”，打开那个 AI 的行。
+  3. 在“启动设置”的“可执行文件”中，把记下的位置填入“其他位置”，然后按“保存”。
+
 - “没有已启用的智能体”：启用要使用的智能体。
 
 处理好之后，停住的任务按“用同一 AI 继续”即可继续。

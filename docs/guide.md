@@ -1,6 +1,11 @@
 # How to use it
 
-What you do every day once you have finished Getting started.
+What you do every day once you have finished [Getting started](getting-started.md).
+
+You can learn features such as policies, checks (conditions the AI verifies its finished work against) and automations by trying them in a practice project. A real AI does the work, so it uses your current plan's limits.
+
+1. On the PC's screen, press the project name at the top left, and choose "How to use".
+2. Pick one of the items listed, read its description, and press "Try". Then follow the instructions on the screen.
 
 ## Make a request
 

@@ -36,9 +36,9 @@ Enquanto você está usando o alpacawork, as notificações não chegam. Elas co
 
 ## Quando algo não funciona
 
-- O QR code não aparece: o passo 2 ainda não foi feito. Peça à IA do PC.
+- O QR code não aparece: o passo 2 de [Usar pelo celular](#usar-pelo-celular) ainda não foi feito. Peça à IA do PC.
 - O celular não abre a tela: confira se os dois estão conectados à VPN e se o PC não está em suspensão. Use a URL que começa com `https://`.
-- Aparece “Abra a tela por HTTPS”: abra de novo pela URL `https://`. No iPhone, abra pelo ícone da tela inicial.
+- Aparece “As notificações só funcionam em uma tela aberta por HTTPS.”: na tela do PC, abra “Configurações → Celular” e abra o alpacawork de novo pelo QR code que aparece. No iPhone, adicione a tela que você abriu à tela inicial e abra por esse ícone.
 - As notificações não chegam: confira se você não pausou as notificações e se aquele tipo não está desativado.
 
 ## Usar a partir do Claude Code ou do Codex de sempre
