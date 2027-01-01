@@ -5,7 +5,7 @@ The alpacawork desktop app is an Electron app that opens the alpacawork web UI i
 ## Supported platforms
 
 - Supported targets: Linux x64, Apple silicon Mac (macOS arm64) and Windows x64. On Windows, the app and the server run without WSL.
-- Unsupported targets: Intel Macs (macOS x64), Linux arm64 and Windows arm64.
+- Unsupported targets: Intel Macs (macOS x64) and Linux arm64. The app does not start on them.
 
 ## Prerequisites
 
@@ -81,15 +81,14 @@ What clicking **Run AI on this PC** does depends on whether `$XDG_CONFIG_HOME/al
 - **If `installation.json` exists and the local server is running**: Nothing is installed. The app clears any saved remote server address and opens your local alpacawork UI.
 - **If `installation.json` exists and the local server is stopped**: Nothing new is installed. If the desktop app installed alpacawork, the app starts that server and opens the UI. If you installed alpacawork from a terminal, the app leaves your installation untouched, clears any saved remote server address, and asks you to run `alpacawork start`.
 - **If `installation.json` does not exist** (because alpacawork is not installed for your user, or because a temporary `XDG_CONFIG_HOME` hides `installation.json`):
-  - On an unsupported target, nothing is installed and the window shows **Can’t run AI on this PC**.
-  - On a supported target, the app runs [`installers/unix.sh`](installers/unix.sh) on Linux and Mac or [`installers/windows.ps1`](installers/windows.ps1) on Windows, even when launched from source. [`electron/installer-hosts.js`](electron/installer-hosts.js) holds what differs between them. Setup requires internet access and at least 512 MB of free disk space, and writes outside the desktop app's own folder:
-    1. Downloads Node `24.24.0` from `nodejs.org` into `$XDG_DATA_HOME/alpacawork/desktop-node/node-v24.24.0-<platform>/` (default `~/.local/share/alpacawork/desktop-node/node-v24.24.0-<platform>/`, where `<platform>` is `linux-x64`, `darwin-arm64` or `win-x64`).
-    2. Installs the latest `alpacawork` package from npm (not your local repository build) into the `desktop-node` folder, without adding `alpacawork` to your shell `PATH`.
-    3. Runs `alpacawork setup --yes --lang <lang> --no-open` (where `<lang>` is the desktop app's UI language—`en`, `ja`, `zh-CN`, `es`, or `pt-BR`), which makes four changes:
-       - Initializes the data folder (default `~/alpacawork`).
-       - Creates `~/.local/share/alpacawork/releases`.
-       - Writes configuration under `$XDG_CONFIG_HOME/alpacawork/` (default `~/.config/alpacawork/`).
-       - Registers a user login service (a systemd user service on Linux; a launchd agent in `~/Library/LaunchAgents` on macOS; a task in Task Scheduler on Windows).
+  The app runs [`installers/unix.sh`](installers/unix.sh) on Linux and Mac or [`installers/windows.ps1`](installers/windows.ps1) on Windows, even when launched from source. [`electron/installer-hosts.js`](electron/installer-hosts.js) holds what differs between them. Setup requires internet access and at least 512 MB of free disk space, and writes outside the desktop app's own folder:
+  1. Downloads Node `24.24.0` from `nodejs.org` into `$XDG_DATA_HOME/alpacawork/desktop-node/node-v24.24.0-<platform>/` (default `~/.local/share/alpacawork/desktop-node/node-v24.24.0-<platform>/`, where `<platform>` is `linux-x64`, `darwin-arm64` or `win-x64`).
+  2. Installs the latest `alpacawork` package from npm (not your local repository build) into the `desktop-node` folder, without adding `alpacawork` to your shell `PATH`.
+  3. Runs `alpacawork setup --yes --lang <lang> --no-open` (where `<lang>` is the desktop app's UI language—`en`, `ja`, `zh-CN`, `es`, or `pt-BR`), which makes four changes:
+     - Initializes the data folder (default `~/alpacawork`).
+     - Creates `~/.local/share/alpacawork/releases`.
+     - Writes configuration under `$XDG_CONFIG_HOME/alpacawork/` (default `~/.config/alpacawork/`).
+     - Registers a user login service (a systemd user service on Linux; a launchd agent in `~/Library/LaunchAgents` on macOS; a task in Task Scheduler on Windows).
 
 What to expect if the installer runs:
 
