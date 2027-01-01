@@ -964,8 +964,8 @@
     }
   },
   "desktopRemoved": {
-    "title": "Se eliminó la aplicación alpacawork. ¿Desinstalar también el resto?",
-    "body": "El programa que ejecuta la IA (el servidor) sigue funcionando en este PC. Al desinstalar se eliminan el servidor y la configuración.",
+    "title": "¿Desinstalar alpacawork?",
+    "body": "La aplicación se eliminó, pero el programa que ejecuta la IA (el servidor) sigue funcionando en este PC. Al desinstalar se eliminan el servidor y la configuración.",
     "deleteData": "Eliminar también las tareas y conversaciones",
     "dataStays": "También se conservan los archivos que creó la IA. Podrás continuar donde lo dejaste al volver a instalar alpacawork.",
     "dataLost": "También se eliminarán los archivos que la IA creó aquí. No se puede deshacer.",

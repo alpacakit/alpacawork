@@ -71,7 +71,7 @@ export function DesktopRemovedDialog() {
             <span className="block text-base">{t('desktopRemoved.deleteData')}</span>
             <span id="desktop-removed-data" className="block text-sm text-muted [word-break:auto-phrase]">
               <code className="block [overflow-wrap:anywhere]">{dataFolder}</code>
-              {t(deleteData ? 'desktopRemoved.dataLost' : 'desktopRemoved.dataStays')}
+              <span className={deleteData ? 'text-error' : undefined}>{t(deleteData ? 'desktopRemoved.dataLost' : 'desktopRemoved.dataStays')}</span>
             </span>
           </span>
         </label>}
