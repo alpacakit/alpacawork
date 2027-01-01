@@ -167,6 +167,7 @@ export function Popup({
                 event.preventDefault();
                 giveFocusBackLater(opener.current);
               }}>
+              {/* Over rows that pad themselves it takes their padding. */}
               {heading && <h2 id={headingId} className={cn(POPUP_HEADING, pad === "menu" && "px-2 pt-2")}>{heading}</h2>}
               <div ref={attach} />
             </PopoverContent>
@@ -179,5 +180,5 @@ export function Popup({
 }
 
 
-/** A popup's heading, as its sheet draws one; over rows that pad themselves it takes their padding. */
+/** A popup's heading, as its sheet draws one. */
 const POPUP_HEADING = SHEET_HEADING;

@@ -115,11 +115,11 @@ function SaveAppearance({ appearance, onSaved }: { appearance: DesktopAppearance
     void save();
   }, [ready]);
   if (settings.status === "error") return <Frame>
-    <ReadFailure what={t("display.title")} error={settings.loadError}
+    <ReadFailure size="region" what={t("display.title")} error={settings.loadError}
       retry={() => { if (settings.root) void settings.load(settings.root, true); }} />
   </Frame>;
   if (failure) return <Frame>
-    <ReadFailure what={t("display.title")} error={failure.error} retry={() => void save()} disabled={!ready} />
+    <ReadFailure size="region" what={t("display.title")} error={failure.error} retry={() => void save()} disabled={!ready} />
     {check && <FieldError className="mt-3">{check}</FieldError>}
   </Frame>;
   return <Frame><Loading /></Frame>;

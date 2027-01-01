@@ -26,7 +26,7 @@ export function TaskHistoryDetails({ project, span, openList }: AnalysisDetailPr
   const query = useTasksView(project, span, bucket, null);
   return <div className="space-y-4 pb-5" data-analysis-detail="task-history">
     <DetailBinControl bucket={bucket} onChange={setBucket} />
-    <ReadPart reads={[query]} skeleton={<RegionSkeleton shape="analysisSection" />}>
+    <ReadPart whole reads={[query]} skeleton={<RegionSkeleton shape="analysisSection" />}>
       {([data]) => <TaskHistory view={data as TasksView} bucket={bucket} openList={openList} />}
     </ReadPart>
   </div>;
@@ -147,7 +147,7 @@ export function WaitingHistoryDetails({ project, span, openList }: AnalysisDetai
   const query = useTasksView(project, span, bucket, null);
   return <div className="space-y-4 pb-5" data-analysis-detail="waiting-history">
     <DetailBinControl bucket={bucket} onChange={setBucket} />
-    <ReadPart reads={[query]} skeleton={<RegionSkeleton shape="analysisSection" />}>
+    <ReadPart whole reads={[query]} skeleton={<RegionSkeleton shape="analysisSection" />}>
       {([data]) => {
         const view = data as TasksView;
         const head = view.head, points = view.series?.points ?? [];

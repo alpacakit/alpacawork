@@ -23,7 +23,7 @@ export function SendBackDetails({ project, span, open }: AnalysisDetailProps) {
   const { t } = useTranslation("analysis");
   const reads = [useCore(project, span), useRework(project, span)];
   const metric = (name: string) => t(`overview.metric.${name}`);
-  return <ReadPart reads={reads} skeleton={<SectionSkeleton />}>{([core, rework]) => {
+  return <ReadPart whole reads={reads} skeleton={<SectionSkeleton />}>{([core, rework]) => {
     const { head, daily, counts: { value: { tokens } } } = core as CoreTasksView, { sendBacks: { frequency }, daily: days } = rework as ReworkTasksView;
     const counted = { zero: [colors.good, days.map(day => day.accepted - day.sentBackOnce - day.sentBackMultiple)],
       one: [colors.choice, days.map(day => day.sentBackOnce)], multiple: [colors.change, days.map(day => day.sentBackMultiple)] } as const;
