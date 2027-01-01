@@ -8,7 +8,7 @@ Se esqueceu a URL, execute `alpacawork open` no terminal, e a tela abre no naveg
 
 ## No Windows
 
-O Windows precisa do alpacawork 0.2.0 ou posterior. Instale o alpacawork, o Node.js e os agentes de IA diretamente no Windows. O WSL não é usado.
+No Windows, é preciso o alpacawork 0.2.0 ou posterior. Instale o alpacawork, o Node.js e os agentes de IA diretamente no Windows. O WSL não é usado.
 
 - Use um terminal que não tenha sido aberto como administrador.
 - Deixe a pasta de dados em uma unidade NTFS local, fora de pastas sincronizadas como o OneDrive. O local inicial, `alpacawork` na sua pasta de usuário, serve, a menos que essa pasta inteira seja sincronizada.

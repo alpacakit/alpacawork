@@ -89,9 +89,9 @@ Do these in order on the PC you are removing alpacawork from.
         alpacawork.cmd uninstall
         ```
 
-        If `alpacawork` is not found or not recognized, setup stopped before installing it. Go on to delete the Node.js just below.
+        If `alpacawork` is not found or not recognized, the installation stopped before alpacawork was installed. Go on to delete the Node.js just below.
 
-     3. When you see "alpacawork was removed from this PC", or if setup had stopped before installing alpacawork, run this to delete the Node.js the app installed. You don't need the `npm uninstall -g alpacawork` shown with that message.
+     3. When you see "alpacawork was removed from this PC", or if the installation had stopped before alpacawork was installed, run this to delete the Node.js the app installed. You don't need the `npm uninstall -g alpacawork` shown with that message.
 
         ```sh
         rm -r ~/.local/share/alpacawork/desktop-node

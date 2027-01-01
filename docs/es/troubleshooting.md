@@ -85,7 +85,7 @@ Corrige la causa que aparece y vuelve a ejecutar el mismo comando: sigue desde d
 - `requires Node >=24.16.0`: instala Node.js 24.24 o posterior y vuelve a ejecutarlo.
 - `command not found`, o PowerShell dice que no reconoce el comando: vuelve a abrir la terminal. Si instalaste alpacawork con la app de escritorio, consulta [Detener e iniciar](manage.md#detener-e-iniciar).
 - Errores al escribir archivos, `does not run as root`: ejecútalo sin `sudo`, con un Node.js instalado con nvm u otro gestor similar.
-- `User service manager is unavailable`: en Linux, inicia sesión en el PC con el usuario que usa alpacawork y vuelve a ejecutarlo. Cambiar de usuario con `su` o `sudo` no basta.
+- `User service manager is unavailable`: en Linux, vuelve a iniciar sesión en el PC con el usuario que usa alpacawork y ejecútalo de nuevo. Cambiar de usuario con `su` o `sudo` no basta.
 
 Si aparece otro mensaje, pégale a la IA el texto tal cual y pregúntale.
 
