@@ -4,7 +4,7 @@ alpacawork を入れて、AI に1件頼み、できあがりを確かめるま�
 
 ## 始める前に
 
-- PC は macOS（Apple シリコン）、Linux（x64。systemd のユーザーセッションが要ります。多くのデスクトップやサーバーでは最初から有効です）、Windows（WSL2。systemd を有効にして使います。Ubuntu では既定で有効です）のどれかです。Windows では [Windows で使うとき](manage.md#windows-で使うとき) を先に読みます。
+- PC は macOS（Apple シリコン）、Linux（x64。systemd のユーザーセッションが要ります。多くのデスクトップやサーバーでは最初から有効です）、Windows（x64。alpacawork 0.2.0 以降）のどれかです。Windows では [Windows で使うとき](manage.md#windows-で使うとき) を先に読みます。
 - Claude Code や Codex などの AI エージェントを、この PC で使える状態にしておきます。
 - AI は確認を求めずにファイルを書き換えます。あなたの PC のユーザーの権限で動くので、作業するフォルダの外にも届きます。
 
@@ -16,6 +16,8 @@ PC の Claude Code や Codex に、次の文をそのまま貼り付けます。
 次のドキュメントをダウンロードして全文を読み、その手順に従ってこの PC に alpacawork をインストールしてください。
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
+
+デスクトップアプリで入れるときは、[デスクトップアプリ](../../README.ja.md#デスクトップアプリ) に沿います。
 
 自分のターミナルで入れるときは、Node.js 24.24 以降を入れてから、次の2行を順に実行し、聞かれたら Enter を押します。
 

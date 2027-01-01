@@ -39,8 +39,7 @@ No work gets done while the PC is asleep. A laptop stops when you close the lid.
 
 If you see "This site can't be reached", alpacawork isn't running. Start it, then reload the page.
 
-- Run `alpacawork start` in a terminal.
-- Windows: Opening Ubuntu from the Start menu starts alpacawork too. Leave that window open. If the screen still doesn't open, run `alpacawork start` in that window.
+- Run `alpacawork start` in a terminal. If you installed alpacawork with the desktop app, see [Stop and start](manage.md#stop-and-start) first.
 
 If you forgot the URL, see [Open the screen again](manage.md#open-the-screen-again).
 
@@ -69,9 +68,9 @@ Their state appears under "Settings → Agents".
   | Grok Build | `grok login` |
   | pi | Start `pi`, and enter `/login` |
 
-- "Executable not found": Install the AI if you haven't. On Windows, install it inside Ubuntu on WSL2. If it is installed, set where it is.
+- "Executable not found": Install the AI if you haven't. If it is installed, set where it is.
 
-  1. In a terminal, run a command like `command -v claude`, and note the location it prints (text that starts with `/`). Replace `claude` with the command name of the AI you use (`codex` for Codex, `agy` for Antigravity).
+  1. In a terminal, run a command like `command -v claude`, and note the location it prints. In PowerShell on Windows, run `(Get-Command claude -CommandType Application | Select-Object -First 1).Source` instead. Replace `claude` with the command name of the AI you use (`codex` for Codex, `agy` for Antigravity). If nothing is found, look where the AI's installer put it. The installer of Claude Code uses `~/.local/bin/claude` (`%USERPROFILE%\.local\bin\claude.exe` on Windows).
   2. Press the project name at the top left of the screen → "Settings" → "Agents", and open that AI's row.
   3. Under "Launch settings", in "Executable", enter into "Other location" the location you noted, and press "Save".
 
@@ -83,10 +82,10 @@ After fixing it, use "Continue with the same AI" to move the tasks that had stop
 
 Fix the cause shown, and run the same command again; it carries on from where it stopped.
 
-- `requires Node >=24.16.0`: Install Node.js 24, then run it.
-- `command not found`: Open the terminal again.
+- `requires Node >=24.16.0`: Install Node.js 24.24 or later, then run it.
+- `command not found`, or PowerShell says the command is not recognized: Open the terminal again. If you installed alpacawork with the desktop app, see [Stop and start](manage.md#stop-and-start).
 - An error saying it can't write, or `does not run as root`: Run it without `sudo`, with a Node.js installed through nvm or similar.
-- `User service manager is unavailable`: On WSL2, [turn on systemd](manage.md#on-windows).
+- `User service manager is unavailable`: On Linux, log in to the PC as the user who uses alpacawork, and run it again. Logging in with `su` or `sudo` is not enough.
 
 For any other message, paste the text as it is to an AI and ask for help.
 

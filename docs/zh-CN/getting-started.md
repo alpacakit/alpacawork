@@ -4,7 +4,7 @@
 
 ## 开始之前
 
-- 电脑须为 macOS（Apple 芯片）、Linux（x64，需要 systemd 用户会话，大多数桌面和服务器安装默认具备）或 Windows（在启用 systemd 的 WSL2 中运行，Ubuntu 默认启用）之一。在 Windows 上，请先读[在 Windows 上使用](manage.md#在-windows-上使用)。
+- 电脑须为 macOS（Apple 芯片）、Linux（x64，需要 systemd 用户会话，大多数桌面和服务器安装默认具备）或 Windows（x64，需要 alpacawork 0.2.0 或更高版本）之一。在 Windows 上，请先读[在 Windows 上使用](manage.md#在-windows-上使用)。
 - 确保这台电脑上已经可以使用 Claude Code、Codex 等 AI 智能体。
 - AI 改写文件时不会征求确认。它以你在这台电脑上的用户权限运行，所以也能改动工作文件夹以外的地方。
 
@@ -16,6 +16,8 @@
 请下载下面的文档并完整阅读，然后按照其中的步骤在这台电脑上安装 alpacawork。
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
+
+要用桌面应用安装时，请按照[桌面应用](../../README.zh-CN.md#桌面应用)操作。
 
 要在自己的终端里安装时，先装好 Node.js 24.24 或更高版本，再依次执行下面两行，出现提示时按 Enter。
 

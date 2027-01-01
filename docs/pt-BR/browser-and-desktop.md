@@ -30,7 +30,7 @@ Uma skill conta como instalada quando a skill e o comando dela estão presentes.
 - **O navegador que o agent-browser usa:** o Chrome que já está no PC. Se não houver, instale o Chrome. Exceto no Ubuntu 23.10 e posteriores, você também pode executar `agent-browser install` em um terminal para baixar um navegador próprio (Chrome for Testing) em `~/.agent-browser/browsers`. O navegador baixado é usado antes do Chrome do PC e, no Ubuntu 23.10 e posteriores, pode não abrir por uma restrição do sistema. Se o navegador não abrir, `agent-browser doctor` mostra o motivo.
 - **agent-desktop no Mac:** precisa da permissão de “Acessibilidade” em “Ajustes do Sistema → Privacidade e Segurança”, e também de “Gravação de Tela” para tirar capturas. A permissão vai para o app que iniciou o agent-desktop; por isso, em vez de usar um terminal, peça no campo de entrada do alpacawork “Mostre o guia de permissões do agent-desktop” e conceda como o guia que abrir indicar.
 - **agent-desktop no Linux:** só funciona enquanto você está com a sessão da área de trabalho aberta. Se `supported_surfaces` em `agent-desktop status` estiver vazio, ele não consegue ler as telas dos apps.
-- Não foram testadas no Windows (WSL2).
+- Não foram testadas no Windows.
 
 ## Pedir à IA
 
@@ -59,6 +59,20 @@ rm -rf ~/.agents/skills/agent-desktop
 rm -f ~/.claude/skills/agent-desktop
 ```
 
-Para remover também o navegador baixado e as configurações e o estado que o comando deixou, execute `rm -rf ~/.agent-browser` ou `rm -rf ~/.agent-desktop`.
+No Windows, execute as linhas dela no PowerShell. Se você instalou o alpacawork com o app de desktop, execute antes a linha do PowerShell em [Parar e iniciar](manage.md#parar-e-iniciar). Pule as linhas que falharem porque algo não foi encontrado.
+
+```powershell
+# agent-browser
+npm.cmd uninstall --global agent-browser
+(Get-Item "$env:USERPROFILE\.claude\skills\agent-browser").Delete()
+Remove-Item -Recurse -Force "$env:USERPROFILE\.agents\skills\agent-browser"
+
+# agent-desktop
+npm.cmd uninstall --global agent-desktop
+(Get-Item "$env:USERPROFILE\.claude\skills\agent-desktop").Delete()
+Remove-Item -Recurse -Force "$env:USERPROFILE\.agents\skills\agent-desktop"
+```
+
+Para remover também o navegador baixado e as configurações e o estado que o comando deixou, execute `rm -rf ~/.agent-browser` ou `rm -rf ~/.agent-desktop`. No Windows, execute `Remove-Item -Recurse -Force "$env:USERPROFILE\.agent-browser"` ou `Remove-Item -Recurse -Force "$env:USERPROFILE\.agent-desktop"`.
 
 Se você concedeu Acessibilidade ou Gravação de Tela no Mac, remova-as de cada lista em Ajustes do Sistema.

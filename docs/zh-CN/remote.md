@@ -6,7 +6,7 @@
 
 电脑和手机通过 VPN 连接。这里使用 [Tailscale](https://tailscale.com/)（个人使用免费）。
 
-1. 在电脑和手机上安装 Tailscale，并用同一个账号登录。在 Windows 上，装在 Windows 一侧。
+1. 在电脑和手机上安装 Tailscale，并用同一个账号登录。
 2. 在电脑的终端里启动 Claude Code 或 Codex，委托它“让 alpacawork 可以在手机上使用”。
 3. 在电脑的界面上打开“设置 → 手机”，用手机扫描显示的二维码。“设置”在点界面左上角的项目名称后打开的菜单中。
 4. 按界面上的步骤添加到主屏幕（iPhone 用 Safari，Android 用 Chrome）。

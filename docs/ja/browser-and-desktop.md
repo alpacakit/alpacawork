@@ -30,7 +30,7 @@ npx skills add https://github.com/vercel-labs/agent-desktop --skill agent-deskto
 - **agent-browser が使うブラウザ:** PC に入っている Chrome を使います。無いときは Chrome を入れます。Ubuntu 23.10 以降でなければ、代わりにターミナルで `agent-browser install` を実行し、操作用のブラウザ（Chrome for Testing）を `~/.agent-browser/browsers` に取得してもかまいません。取得したものは PC の Chrome より先に使われ、Ubuntu 23.10 以降では OS の制限で起動しないことがあります。ブラウザが起動しないときは、`agent-browser doctor` で原因を確かめられます。
 - **Mac で agent-desktop を使うとき:** 「システム設定 → プライバシーとセキュリティ」の「アクセシビリティ」の許可が要ります。画面を撮るには「画面収録」の許可も要ります。許可は agent-desktop を起動したアプリに付くので、ターミナルからではなく、alpacawork の入力欄で「agent-desktop の許可の案内を出して」と頼み、開いた案内に沿って許可します。
 - **Linux で agent-desktop を使うとき:** デスクトップにログインしている間だけ使えます。`agent-desktop status` の `supported_surfaces` が空なら、アプリの画面を読めていません。
-- Windows（WSL2）では試していません。
+- Windows では試していません。
 
 ## 頼み方
 
@@ -59,6 +59,20 @@ rm -rf ~/.agents/skills/agent-desktop
 rm -f ~/.claude/skills/agent-desktop
 ```
 
-取得したブラウザと、コマンドが残した設定や状態も消すときは、`rm -rf ~/.agent-browser` または `rm -rf ~/.agent-desktop` を実行します。
+Windows では、代わりに PowerShell で実行します。デスクトップアプリで入れた場合は、先に [止める・起動する](manage.md#止める起動する) の PowerShell の行を実行します。見つからない、または認識されないと出た行は飛ばします。
+
+```powershell
+# agent-browser
+npm.cmd uninstall --global agent-browser
+(Get-Item "$env:USERPROFILE\.claude\skills\agent-browser").Delete()
+Remove-Item -Recurse -Force "$env:USERPROFILE\.agents\skills\agent-browser"
+
+# agent-desktop
+npm.cmd uninstall --global agent-desktop
+(Get-Item "$env:USERPROFILE\.claude\skills\agent-desktop").Delete()
+Remove-Item -Recurse -Force "$env:USERPROFILE\.agents\skills\agent-desktop"
+```
+
+取得したブラウザと、コマンドが残した設定や状態も消すときは、`rm -rf ~/.agent-browser` または `rm -rf ~/.agent-desktop` を実行します。Windows では `Remove-Item -Recurse -Force "$env:USERPROFILE\.agent-browser"` または `Remove-Item -Recurse -Force "$env:USERPROFILE\.agent-desktop"` を実行します。
 
 Mac でアクセシビリティや画面収録を許可していたら、システム設定のそれぞれの一覧から外します。

@@ -4,7 +4,7 @@ Los pasos para instalar alpacawork, pedirle una tarea a la IA y revisar el resul
 
 ## Antes de empezar
 
-- Necesitas un PC con macOS (Apple silicon), Linux (x64, con una sesión de usuario de systemd, que tienen la mayoría de las instalaciones de escritorio y servidor) o Windows (WSL2 con systemd activado, lo predeterminado en Ubuntu). En Windows, lee primero [Usarlo en Windows](manage.md#usarlo-en-windows).
+- Necesitas un PC con macOS (Apple silicon), Linux (x64, con una sesión de usuario de systemd, que tienen la mayoría de las instalaciones de escritorio y servidor) o Windows (x64, con alpacawork 0.2.0 o posterior). En Windows, lee primero [Usarlo en Windows](manage.md#usarlo-en-windows).
 - Ten listo para usar en este PC un agente de IA, como Claude Code o Codex.
 - La IA modifica archivos sin pedir confirmación. Se ejecuta con los permisos de tu usuario del PC, así que también puede tocar archivos fuera de la carpeta en la que trabaja.
 
@@ -16,6 +16,8 @@ Pega el siguiente texto tal cual en Claude Code o Codex, en tu PC. La IA instala
 Descarga la siguiente guía, léela completa y síguela para instalar alpacawork en este PC.
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
+
+Para instalarlo con la app de escritorio, sigue [App de escritorio](../../README.es.md#app-de-escritorio).
 
 Para instalarlo tú desde una terminal, instala Node.js 24.24 o posterior, ejecuta estas dos líneas en orden y presiona Enter cuando te lo pida.
 

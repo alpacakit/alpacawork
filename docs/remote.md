@@ -6,7 +6,7 @@ On a phone, you open the screen of the alpacawork running on your PC. The AI run
 
 Connect the PC and the phone over a VPN. This page uses [Tailscale](https://tailscale.com/) (free for personal use).
 
-1. Install Tailscale on the PC and the phone, and log in with the same account. On Windows, install it on the Windows side.
+1. Install Tailscale on the PC and the phone, and log in with the same account.
 2. Start Claude Code or Codex in a terminal on the PC, and ask: "Make alpacawork usable from my phone."
 3. On the PC's screen, open "Settings → Phone", and scan the QR code shown there with your phone. "Settings" is in the menu that opens from the project name at the top left of the screen.
 4. Follow the steps on the screen to add it to the Home Screen (Safari on iPhone, Chrome on Android).

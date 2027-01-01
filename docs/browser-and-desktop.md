@@ -30,7 +30,7 @@ A skill counts as installed once both the skill and its command are there. "Upda
 - **The browser agent-browser uses:** the Chrome already on the PC. Without one, install Chrome. Except on Ubuntu 23.10 and later, you can instead run `agent-browser install` in a terminal to download a browser for it (Chrome for Testing) into `~/.agent-browser/browsers`. A downloaded browser is used before the PC's Chrome, and on Ubuntu 23.10 and later it may not start because of an OS restriction. If the browser does not start, `agent-browser doctor` shows why.
 - **agent-desktop on a Mac:** it needs the "Accessibility" permission in "System Settings → Privacy & Security", and "Screen Recording" as well to take screenshots. The permission goes to the app that started agent-desktop, so instead of a terminal, ask in alpacawork's input box, "Show the agent-desktop permission guide", and grant it as the guide that opens says.
 - **agent-desktop on Linux:** it works only while you are logged in to the desktop. If `supported_surfaces` in `agent-desktop status` is empty, it cannot read app screens.
-- They have not been tried on Windows (WSL2).
+- They have not been tried on Windows.
 
 ## Ask the AI
 
@@ -59,6 +59,20 @@ rm -rf ~/.agents/skills/agent-desktop
 rm -f ~/.claude/skills/agent-desktop
 ```
 
-To also remove the downloaded browser and the settings and state the command left, run `rm -rf ~/.agent-browser` or `rm -rf ~/.agent-desktop`.
+On Windows, run its lines in PowerShell instead. If you installed alpacawork with the desktop app, first run the PowerShell line in [Stop and start](manage.md#stop-and-start). Skip a line that fails because something is not found.
+
+```powershell
+# agent-browser
+npm.cmd uninstall --global agent-browser
+(Get-Item "$env:USERPROFILE\.claude\skills\agent-browser").Delete()
+Remove-Item -Recurse -Force "$env:USERPROFILE\.agents\skills\agent-browser"
+
+# agent-desktop
+npm.cmd uninstall --global agent-desktop
+(Get-Item "$env:USERPROFILE\.claude\skills\agent-desktop").Delete()
+Remove-Item -Recurse -Force "$env:USERPROFILE\.agents\skills\agent-desktop"
+```
+
+To also remove the downloaded browser and the settings and state the command left, run `rm -rf ~/.agent-browser` or `rm -rf ~/.agent-desktop`. On Windows, run `Remove-Item -Recurse -Force "$env:USERPROFILE\.agent-browser"` or `Remove-Item -Recurse -Force "$env:USERPROFILE\.agent-desktop"`.
 
 If you granted Accessibility or Screen Recording on a Mac, remove it from each list in System Settings.

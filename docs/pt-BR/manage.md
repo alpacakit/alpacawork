@@ -8,20 +8,14 @@ Se esqueceu a URL, execute `alpacawork open` no terminal, e a tela abre no naveg
 
 ## No Windows
 
-Instale o alpacawork, o Node.js e os agentes de IA dentro do Ubuntu no WSL2. Cole o texto de instalação também na IA dentro do Ubuntu. Se você não tem o WSL2, cole o mesmo texto na IA do Windows, e ela orienta a preparação.
+O Windows precisa do alpacawork 0.2.0 ou posterior. Instale o alpacawork, o Node.js e os agentes de IA diretamente no Windows. O WSL não é usado.
 
-A tela abre no navegador do Windows. O alpacawork só roda enquanto o Ubuntu está rodando. Se você fechar todas as janelas do Ubuntu, ele pode parar; por isso, deixe uma aberta enquanto usa. Depois de reiniciar o Windows, abra o Ubuntu pelo menu Iniciar, e o alpacawork inicia junto.
+- Use um terminal que não tenha sido aberto como administrador.
+- Deixe a pasta de dados em uma unidade NTFS local, fora de pastas sincronizadas como o OneDrive. O local inicial, `alpacawork` na sua pasta de usuário, serve, a menos que essa pasta inteira seja sincronizada.
+- Se o PowerShell disser que a execução de scripts foi desabilitada, digite `npm.cmd` no lugar de `npm` e `alpacawork.cmd` no lugar de `alpacawork`.
+- O alpacawork só roda enquanto você está conectado ao Windows. Ele continua rodando com a tela bloqueada e para quando você sai da conta.
 
-Se aparecer uma mensagem dizendo que o systemd está desativado, ative-o nesta ordem.
-
-1. No Ubuntu, acrescente estas duas linhas a `/etc/wsl.conf` (é preciso `sudo`).
-
-   ```ini
-   [boot]
-   systemd=true
-   ```
-
-2. No PowerShell, execute `wsl --shutdown` e abra o Ubuntu de novo.
+Nesta documentação, `~` é a sua pasta de usuário (`%USERPROFILE%`).
 
 ## Se você instalou em um PC acessado por SSH
 
@@ -37,6 +31,18 @@ O alpacawork inicia sozinho quando você faz login no PC. Para controlar por con
 | Iniciar depois de parar | `alpacawork start` |
 | Reiniciar | `alpacawork restart` |
 | Ver se está rodando | `alpacawork status` |
+
+Se você instalou o alpacawork com **Rodar a IA neste PC** no app de desktop, execute antes isto no mesmo terminal. Sem isso, o `alpacawork` não é encontrado.
+
+```sh
+export PATH="$(ls -d ~/.local/share/alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
+```
+
+No Windows, execute isto no PowerShell e digite `alpacawork.cmd` no lugar de `alpacawork`.
+
+```powershell
+$env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
+```
 
 Parar o servidor não para o trabalho das IAs em atividade. Para parar o trabalho, [pare](guide.md#adiar-e-parar) a tarefa.
 
@@ -68,7 +74,7 @@ Siga estes passos em ordem no PC de onde quer remover o alpacawork.
 
    - Com **Rodar a IA neste PC** no app de desktop:
 
-     1. Feche o app.
+     1. Feche o app. Ele é encerrado ao fechar a janela.
      2. Execute isto no terminal. Quando aparecer a lista do que será removido, pressione Enter.
 
         ```sh
@@ -76,10 +82,25 @@ Siga estes passos em ordem no PC de onde quer remover o alpacawork.
         alpacawork uninstall
         ```
 
-     3. Quando aparecer “O alpacawork foi removido deste PC”, execute isto para apagar o Node.js que o app instalou. O `npm uninstall -g alpacawork` sugerido não é necessário.
+        No Windows, execute isto no PowerShell em vez disso.
+
+        ```powershell
+        $env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
+        alpacawork.cmd uninstall
+        ```
+
+        Se o `alpacawork` não for encontrado ou reconhecido, a instalação parou antes de instalá-lo. Vá direto para a exclusão do Node.js, logo abaixo.
+
+     3. Quando aparecer “O alpacawork foi removido deste PC”, ou se a instalação parou antes de instalar o alpacawork, execute isto para apagar o Node.js que o app instalou. O `npm uninstall -g alpacawork` sugerido não é necessário.
 
         ```sh
         rm -r ~/.local/share/alpacawork/desktop-node
+        ```
+
+        No Windows, execute isto no PowerShell em vez disso.
+
+        ```powershell
+        Remove-Item -Recurse "$env:USERPROFILE\.local\share\alpacawork\desktop-node"
         ```
 
    - Pelo Claude Code, pelo Codex ou pelo terminal:
@@ -102,23 +123,42 @@ Siga estes passos em ordem no PC de onde quer remover o alpacawork.
 
    - Mac: mova para o Lixo o `alpacawork.app`, que fica na pasta Aplicativos.
    - Linux: execute `sudo apt remove alpacawork-desktop`.
+   - Windows: em **Configurações → Aplicativos → Aplicativos instalados**, desinstale o **alpacawork**.
 
 4. Apague as configurações do app de desktop.
 
    - Mac: execute `rm -r ~/Library/Application\ Support/alpacawork-desktop`.
    - Linux: execute `rm -r ~/.config/alpacawork-desktop`.
+   - Windows: no PowerShell, execute `Remove-Item -Recurse "$env:APPDATA\alpacawork-desktop"`.
 
    Elas guardam o endereço a que o app se conecta e o texto que você ainda não enviou. Se ficarem, o app se conecta ao mesmo endereço quando for instalado de novo.
 
-5. Se não precisar dos dados ou quiser começar do zero quando instalar o alpacawork de novo, apague a pasta de dados. Ela guarda as tarefas, as conversas e os arquivos feitos pela IA. Se ela ficar, as tarefas anteriores aparecem quando você instalar de novo. Se você escolheu outra pasta na configuração, coloque o local dela no lugar de `~/alpacawork`. A exclusão não pode ser desfeita.
+5. Se não precisar dos dados ou quiser começar do zero quando instalar o alpacawork de novo, apague a pasta de dados. Ela guarda as tarefas, as conversas e os arquivos feitos pela IA. Se ela ficar, as tarefas anteriores aparecem quando você instalar de novo. Se você escolheu outra pasta na configuração, coloque o local dela no lugar de `~/alpacawork` (no Windows, `$env:USERPROFILE\alpacawork`). A exclusão não pode ser desfeita.
 
    ```sh
    rm -rf ~/alpacawork
    ```
 
+   No Windows, execute isto no PowerShell em vez disso.
+
+   ```powershell
+   Remove-Item -Recurse -Force "$env:USERPROFILE\alpacawork"
+   ```
+
 6. Se você marcou “Deixar a IA operar o navegador” ou “Deixar a IA operar apps do PC” na configuração inicial ou em Configurações e também não precisa deles, remova-os como descrito em [Remover](browser-and-desktop.md#remover). Eles ficam porque agentes de IA fora do alpacawork também podem usá-los. Se uma linha falhar porque o `npm` não foi encontrado, pule-a.
 
 O passo 2 também remove os arquivos de configuração e de chaves de API e todas as outras skills instaladas na configuração inicial ou em Configurações.
+
+## Fazer uma cópia de segurança dos dados
+
+1. Confira se não há nada em “Em andamento” na lista de tarefas.
+2. Execute `alpacawork stop` no terminal ([Parar e iniciar](#parar-e-iniciar)).
+3. Copie a pasta de dados inteira para uma pasta nova. Se você escolheu outra pasta na configuração, coloque o local dela no lugar do que está no comando.
+
+   - Mac e Linux: `cp -a ~/alpacawork "<destino>"`
+   - Windows (PowerShell): `robocopy "$env:USERPROFILE\alpacawork" "<destino>" /E`
+
+4. Confira se a cópia tem os mesmos arquivos e execute `alpacawork start`.
 
 ## Onde ficam os dados e o que é enviado para fora
 
@@ -130,5 +170,3 @@ O conteúdo das tarefas e das conversas não é enviado ao desenvolvedor. O que 
 - A verificação e o download de novas versões: para o npm
 - As notificações (número e título da tarefa): passam criptografadas pelo serviço de notificações do navegador
 - Os dados de uso: só se você escolher enviar ([Dados de uso](telemetry.md))
-
-Para fazer uma cópia de segurança, pare o alpacawork e copie a pasta inteira com `cp -a ~/alpacawork <destino>`.

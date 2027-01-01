@@ -4,7 +4,7 @@ This takes you from installing alpacawork to asking the AI for one thing and che
 
 ## Before you start
 
-- Your PC needs to run macOS (Apple silicon), Linux (x64, with a systemd user session, which most desktop and server installs have) or Windows (WSL2 with systemd on, the default for Ubuntu). On Windows, read [On Windows](manage.md#on-windows) first.
+- Your PC needs to run macOS (Apple silicon), Linux (x64, with a systemd user session, which most desktop and server installs have) or Windows (x64, alpacawork 0.2.0 or later). On Windows, read [On Windows](manage.md#on-windows) first.
 - Have an AI agent such as Claude Code or Codex ready to use on this PC.
 - The AI changes files without asking for confirmation. It runs with your user account's permissions on this PC, so it can reach beyond the folder it works in.
 
@@ -16,6 +16,8 @@ Paste the text below, unchanged, into Claude Code or Codex on your PC. The AI in
 Download the following document, read all of it, and follow its steps to install alpacawork on this PC.
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
+
+To install it with the desktop app, follow [Desktop app](../README.md#desktop-app).
 
 To install it from your own terminal, install Node.js 24.24 or later, then run these two lines in order and press Enter when asked.
 

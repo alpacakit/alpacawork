@@ -8,20 +8,14 @@
 
 ## 在 Windows 上使用
 
-alpacawork、Node.js 和 AI 智能体，都装在 WSL2 的 Ubuntu 中。安装用的那段文字，也要贴给 Ubuntu 中的 AI。如果还没有 WSL2，把同样的文字贴给 Windows 上的 AI，它会从准备工作开始引导你。
+Windows 需要 alpacawork 0.2.0 或更高版本。alpacawork、Node.js 和 AI 智能体都直接安装在 Windows 上，不使用 WSL。
 
-界面用 Windows 的浏览器打开。alpacawork 只在 Ubuntu 运行期间运行。关掉所有 Ubuntu 窗口后它可能会停止，所以使用期间请保持一个窗口打开。重启 Windows 后，从开始菜单打开 Ubuntu，alpacawork 也会随之启动。
+- 打开终端时，不要以管理员身份运行。
+- 数据存放位置要选在本机的 NTFS 磁盘上，并且不在 OneDrive 等同步文件夹内。只要没有同步整个用户文件夹，就可以使用初始位置（用户文件夹中的 `alpacawork`）。
+- 如果 PowerShell 提示禁止运行脚本，请把 `npm` 输成 `npm.cmd`，把 `alpacawork` 输成 `alpacawork.cmd`。
+- alpacawork 只在你登录 Windows 期间运行。锁定屏幕时会继续运行，注销后停止。
 
-提示 systemd 未启用时，按下面的顺序启用。
-
-1. 在 Ubuntu 中，向 `/etc/wsl.conf` 添加下面两行（需要 `sudo`）。
-
-   ```ini
-   [boot]
-   systemd=true
-   ```
-
-2. 在 PowerShell 中执行 `wsl --shutdown`，然后重新打开 Ubuntu。
+本文档中的 `~` 指你的用户文件夹（`%USERPROFILE%`）。
 
 ## 安装在通过 SSH 连接的电脑上时
 
@@ -37,6 +31,18 @@ alpacawork 会在你登录电脑时自动启动。要自己操作时，在终端
 | 停止后再启动 | `alpacawork start` |
 | 重启 | `alpacawork restart` |
 | 查看是否在运行 | `alpacawork status` |
+
+如果是用桌面应用的“在这台电脑上运行 AI”安装的，请先在同一个终端执行下面的命令。否则会找不到 `alpacawork`。
+
+```sh
+export PATH="$(ls -d ~/.local/share/alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
+```
+
+在 Windows 上，在 PowerShell 中执行下面的命令，并把 `alpacawork` 输成 `alpacawork.cmd`。
+
+```powershell
+$env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
+```
 
 停止服务器，正在进行的 AI 工作也不会停。要停止工作，请[中止](guide.md#搁置与中止)那个任务。
 
@@ -68,7 +74,7 @@ alpacawork 会在你登录电脑时自动启动。要自己操作时，在终端
 
    - 用桌面应用的“在这台电脑上运行 AI”安装的：
 
-     1. 退出应用。
+     1. 退出应用。关闭窗口就会退出。
      2. 在终端执行下面的命令。列出要删除的内容后，按 Enter。
 
         ```sh
@@ -76,10 +82,25 @@ alpacawork 会在你登录电脑时自动启动。要自己操作时，在终端
         alpacawork uninstall
         ```
 
-     3. 看到“已从这台电脑移除 alpacawork”后，执行下面的命令，删除应用一并安装的 Node.js。不需要执行提示中的 `npm uninstall -g alpacawork`。
+        在 Windows 上，改为在 PowerShell 中执行下面的命令。
+
+        ```powershell
+        $env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
+        alpacawork.cmd uninstall
+        ```
+
+        如果提示找不到或无法识别 `alpacawork`，说明安装在装好它之前就停住了。请直接执行紧接着的删除 Node.js 的命令。
+
+     3. 看到“已从这台电脑移除 alpacawork”后（如果安装在装好 alpacawork 之前就停住了，则直接进行），执行下面的命令，删除应用一并安装的 Node.js。不需要执行提示中的 `npm uninstall -g alpacawork`。
 
         ```sh
         rm -r ~/.local/share/alpacawork/desktop-node
+        ```
+
+        在 Windows 上，改为在 PowerShell 中执行下面的命令。
+
+        ```powershell
+        Remove-Item -Recurse "$env:USERPROFILE\.local\share\alpacawork\desktop-node"
         ```
 
    - 通过 Claude Code、Codex 或终端安装的：
@@ -102,23 +123,42 @@ alpacawork 会在你登录电脑时自动启动。要自己操作时，在终端
 
    - Mac：把“应用程序”文件夹中的 `alpacawork.app` 移到废纸篓。
    - Linux：执行 `sudo apt remove alpacawork-desktop`。
+   - Windows：在“设置 → 应用 → 安装的应用”中卸载 alpacawork。
 
 4. 删除桌面应用的设置。
 
    - Mac：执行 `rm -r ~/Library/Application\ Support/alpacawork-desktop`。
    - Linux：执行 `rm -r ~/.config/alpacawork-desktop`。
+   - Windows：在 PowerShell 中执行 `Remove-Item -Recurse "$env:APPDATA\alpacawork-desktop"`。
 
    其中保存着应用的连接地址和尚未发送的文字。如果保留，重新安装应用后会连接到之前的地址。
 
-5. 不需要数据，或想在重新安装时从头开始时，删除数据存放位置。其中有任务、对话和 AI 制作的文件。如果保留，重新安装后会看到之前的任务。如果在初始设置时选了其他位置，把 `~/alpacawork` 换成该位置。删除后无法恢复。
+5. 不需要数据，或想在重新安装时从头开始时，删除数据存放位置。其中有任务、对话和 AI 制作的文件。如果保留，重新安装后会看到之前的任务。如果在初始设置时选了其他位置，把 `~/alpacawork`（在 Windows 上是 `$env:USERPROFILE\alpacawork`）换成该位置。删除后无法恢复。
 
    ```sh
    rm -rf ~/alpacawork
    ```
 
-6. 如果在初始设置或“设置”中勾选过“让 AI 操作浏览器”或“让 AI 操作电脑上的应用”，并且也不再需要，请按照[卸载方法](browser-and-desktop.md#卸载)删除。alpacawork 之外的 AI 智能体也能使用它们，所以不会一并删除。如果某一行提示找不到 `npm`，可以跳过。
+   在 Windows 上，改为在 PowerShell 中执行下面的命令。
+
+   ```powershell
+   Remove-Item -Recurse -Force "$env:USERPROFILE\alpacawork"
+   ```
+
+6. 如果在初始设置或“设置”中勾选过“让 AI 操作浏览器”或“让 AI 操作电脑上的应用”，并且也不再需要，请按照[卸载方法](browser-and-desktop.md#卸载)删除。alpacawork 之外的 AI 智能体也能使用它们，所以不会一并删除。如果某一行提示找不到或无法识别 `npm`，可以跳过。
 
 第 2 步还会删除设置文件、API 密钥文件，以及在初始设置或“设置”中安装的其他技能。
+
+## 备份数据
+
+1. 确认任务列表的“进行中”里没有任务。
+2. 在终端执行 `alpacawork stop`（[停止与启动](#停止与启动)）。
+3. 把整个数据存放位置复制到一个新文件夹。如果在初始设置时选了其他位置，请替换命令中的位置。
+
+   - Mac、Linux：`cp -a ~/alpacawork "<复制目标>"`
+   - Windows (PowerShell)：`robocopy "$env:USERPROFILE\alpacawork" "<复制目标>" /E`
+
+4. 确认复制目标中有同样的文件，再执行 `alpacawork start`。
 
 ## 数据存放位置与向外发送的内容
 
@@ -130,5 +170,3 @@ alpacawork 会在你登录电脑时自动启动。要自己操作时，在终端
 - 检查和获取新版本：发送给 npm
 - 通知（任务编号和标题）：加密后经过浏览器的通知服务
 - 使用数据：只在你选择发送时（[使用数据](telemetry.md)）
-
-要备份时，先停止 alpacawork，再用 `cp -a ~/alpacawork <复制目标>` 复制整个文件夹。
