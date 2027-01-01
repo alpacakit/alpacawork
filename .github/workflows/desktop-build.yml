@@ -28,6 +28,7 @@ on:
       - apps/desktop/electron-builder.config.mjs
       - apps/desktop/vite.config.ts
       - apps/desktop/build/**
+      - apps/desktop/electron/installer*.js
       - apps/desktop/installers/**
       - .github/workflows/desktop-build.yml
 
@@ -83,6 +84,10 @@ jobs:
         env:
           # electron-builder skips signing in pull request builds, and an Apple silicon Mac refuses an app without the ad-hoc signature.
           CSC_FOR_PULL_REQUEST: 'true'
+      # unix.sh runs on both. "Windows host" tests windows.ps1.
+      - name: Test the app on Mac and Linux
+        if: runner.os != 'Windows'
+        run: pnpm --filter @alpacawork/desktop test
       - name: Verify the Mac app signature
         if: runner.os == 'macOS'
         run: codesign --verify --deep --strict apps/desktop/dist-packages/mac-arm64/alpacawork.app

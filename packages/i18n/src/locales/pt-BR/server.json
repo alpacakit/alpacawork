@@ -208,11 +208,6 @@
       "linkExisting": "link existente a partir de {{path}}",
       "resume": "Continuar a configuração interrompida.",
       "skill": "{{path}} ({{action}})"
-    },
-    "wslFilesystem": {
-      "refused": "O WSL2 precisa que os dados, as versões e as configurações fiquem no sistema de arquivos do Linux. Pastas do Windows, como /mnt/c, não são compatíveis.",
-      "retry": "Abra o terminal do WSL na sua pasta pessoal do Linux (/home/<user>). Use pastas do Linux para HOME, XDG_CONFIG_HOME, --workspace e --releases. Para usar as pastas padrão, omita --workspace e --releases e execute:\ncd ~\nalpacawork setup",
-      "unknown": "Não foi possível confirmar se esta instalação do WSL2 está no sistema de arquivos do Linux."
     }
   },
   "skillLinks": {
@@ -256,7 +251,7 @@
       "blocked": "{{why}} Nada foi alterado.\nPara remover o registro manualmente, execute estes comandos ({{alreadyGone}}):\n{{commands}}\nDepois, execute alpacawork uninstall novamente.",
       "conflict": "O registro de início automático {{name}} é diferente do que o alpacawork registrou, por isso a desinstalação não o alterará.",
       "left": "O registro de início automático {{name}} não foi removido por completo{{fault}}. O servidor pode estar parado agora, mas continua registrado para iniciar no login.\nNada mais foi removido. Para restaurar uma instalação funcional do alpacawork, execute alpacawork setup. Para terminar de removê-lo, execute alpacawork uninstall novamente.\nSe a desinstalação parar aqui novamente, remova o registro manualmente com estes comandos ({{alreadyGone}}):\n{{commands}}",
-      "unavailable": "Não é possível acessar o gerenciador de serviços do usuário, por isso a desinstalação não consegue saber se o registro de início automático {{name}} ainda existe nem removê-lo. Nada foi alterado.\nExecute alpacawork uninstall em uma sessão de login normal (no WSL2, com o systemd ativado).",
+      "unavailable": "Não é possível acessar o gerenciador de serviços do usuário, por isso a desinstalação não consegue saber se o registro de início automático {{name}} ainda existe nem removê-lo. Nada foi alterado.\nExecute alpacawork uninstall em uma sessão de login normal.",
       "uninspectable": "Não é possível inspecionar o registro de início automático {{name}}: {{failure}}.",
       "unrecorded": "Existe um registro de início automático chamado {{name}}, mas nenhum registro de instalação o descreve."
     },

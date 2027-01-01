@@ -207,11 +207,6 @@
       "linkExisting": "existing link from {{path}}",
       "resume": "Continue the interrupted setup.",
       "skill": "{{path}} ({{action}})"
-    },
-    "wslFilesystem": {
-      "refused": "WSL2 needs data, releases and settings on the Linux filesystem. Windows folders such as /mnt/c are not supported.",
-      "retry": "Open your WSL terminal in your Linux home (/home/<user>). Use Linux folders for HOME, XDG_CONFIG_HOME, --workspace and --releases. To use the default folders, omit --workspace and --releases and run:\ncd ~\nalpacawork setup",
-      "unknown": "Could not verify whether this WSL2 installation is on the Linux filesystem."
     }
   },
   "skillLinks": {
@@ -254,7 +249,7 @@
       "blocked": "{{why}} Nothing was changed.\nTo remove the registration manually, run these ({{alreadyGone}}):\n{{commands}}\nThen run alpacawork uninstall again.",
       "conflict": "The auto-start registration {{name}} differs from what alpacawork registered, so uninstall will not touch it.",
       "left": "The auto-start registration {{name}} was not fully removed{{fault}}. The server may be stopped now, but it is still registered to start at login.\nNothing else was removed. To restore a working alpacawork installation, run alpacawork setup. To finish removing it, run alpacawork uninstall again.\nIf uninstall stops here again, remove the registration manually with these ({{alreadyGone}}):\n{{commands}}",
-      "unavailable": "The user service manager cannot be reached, so uninstall cannot tell whether the auto-start registration {{name}} is still there, or remove it. Nothing was changed.\nRun alpacawork uninstall from a normal login session (on WSL2, with systemd enabled).",
+      "unavailable": "The user service manager cannot be reached, so uninstall cannot tell whether the auto-start registration {{name}} is still there, or remove it. Nothing was changed.\nRun alpacawork uninstall from a normal login session.",
       "uninspectable": "The auto-start registration {{name}} cannot be inspected: {{failure}}.",
       "unrecorded": "An auto-start registration named {{name}} exists, but no installation record describes it."
     },

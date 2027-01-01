@@ -8,7 +8,7 @@ test('Linux sandbox admission accepts the initial SELinux context without bypass
   type Inputs = Omit<typeof initial, 'euid'> & { euid: number | null };
   type Case = { name: string; input?: Partial<Inputs>; fault?: { path: string; code: string }; expected: boolean | 'unknown' };
   const cases: Case[] = [
-    { name: 'observed WSL inputs', expected: false },
+    { name: 'SELinux initial context', expected: false },
     { name: 'AppArmor unconfined', input: { profile: 'unconfined\n' }, expected: false },
     { name: 'existing unconfined whitespace', input: { profile: ' unconfined\n' }, expected: false },
     { name: 'root', input: { euid: 0 }, expected: true },

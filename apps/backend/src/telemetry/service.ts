@@ -65,7 +65,7 @@ export class TelemetryService {
         maxEvents: TELEMETRY_MAX_EVENTS, maxCount: TELEMETRY_MAX_COUNT, maxBytes: TELEMETRY_MAX_REPORT_BYTES,
         shapes: TELEMETRY_SHAPES, times: TELEMETRY_TIMES, timeBuckets: TELEMETRY_TIME_BUCKETS, sizes: TELEMETRY_SIZE_BUCKETS,
         failures: TELEMETRY_FAILURES, agents: TELEMETRY_AGENTS, counts: TELEMETRY_COUNT_BUCKETS,
-        os: ['linux', 'darwin', 'wsl'], arch: ['x64', 'arm64'], node: '24..40' },
+        os: ['linux', 'darwin'], arch: ['x64', 'arm64'], node: '24..40' },
       next: this.preview(), queue: this.queue.queued().map(({ value }) => value),
       log: this.outbox.log(), paths: this.store.paths };
   }

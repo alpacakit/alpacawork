@@ -32,7 +32,7 @@ const keepParameter = parameter('keep', 'Newest releases prune keeps besides cur
 const nameParameter = parameter('name', 'Explicit fixture or approved distribution package name');
 const versionParameter = parameter('version', 'npm version to publish instead of the commit package.json version (pre-releases)');
 const outputParameter = parameter('output', 'Directory for local tarballs and retained failed assembly evidence');
-const targetsParameter = parameter('targets', 'Required native closures, comma-separated; WSL2 uses Linux bytes', PACKAGE_TARGETS.join(','));
+const targetsParameter = parameter('targets', 'Required native closures, comma-separated', PACKAGE_TARGETS.join(','));
 
 const input = z.object({ releases: z.string(), service: z.string().optional(), ref: z.string().optional(),
   repo: z.string().optional(), backup:z.string().optional(), 'op-id':z.string().optional(), kind: z.enum(['production', 'diagnostic']).optional(), keep: z.string().regex(/^\d+$/).transform(Number).optional(),

@@ -12,7 +12,7 @@ import { aboutPanelOptions } from './about.js';
 import { discoverLocal, readPreference, savePreference, verifyAddress, webAddress } from './connection.js';
 import { editMenuItems } from './edit-menu.js';
 import { createFindBar } from './find-bar.js';
-import { runInstaller, supportsLocalInstall } from './installer.js';
+import { runInstaller } from './installer.js';
 import { labels } from './labels.js';
 import { mayLeave, readLeaveStatus } from './leave.js';
 import { onboardingChannels } from './onboarding-channels.js';
@@ -521,7 +521,7 @@ function wireCommands() {
     }
   }));
   onboardingCommand(onboardingChannels.install, settingsPage, (window, language) => changeConnection(() =>
-    supportsLocalInstall ? windows.install(window, signal => installLocal(window, language, signal)) : 'unsupported'));
+    windows.install(window, signal => installLocal(window, language, signal))));
   onboardingCommand(onboardingChannels.cancelInstall, settingsPage, windows.cancelInstall);
   onboardingCommand(onboardingChannels.saveAppearance, settingsPage, (window, key, value) => {
     if (current?.server || new URL(window.webContents.getURL()).searchParams.get('firstRun') !== '1')
@@ -591,8 +591,8 @@ async function installLocal(window, language, signal) {
     let local = await discoverLocal();
     if (signal.aborted) return 'cancelled';
     if (local.state !== 'serving') {
-      const script = app.isPackaged ? join(process.resourcesPath, 'unix.sh') : assetsPath('installers', 'unix.sh');
-      const outcome = await runInstaller(script, matchUiLocale([language]) ?? desktopPreferences.appearance.language, logPath(),
+      const installers = join(app.isPackaged ? process.resourcesPath : assetsPath(), 'installers');
+      const outcome = await runInstaller(installers, matchUiLocale([language]) ?? desktopPreferences.appearance.language, logPath(),
         installationPath(process.env), signal, step => {
           if (!signal.aborted) window.webContents.send(onboardingChannels.installProgress, step);
         });

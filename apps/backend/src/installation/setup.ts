@@ -20,22 +20,13 @@ export const DEFAULT_SERVICE_NAME = 'alpacawork.service';
 export const defaultReleases = (home: string): string => join(home, '.local/share/alpacawork/releases');
 export const underSudo = platform.user.underSudo;
 
-export function validateNewWorkspace(root: string, env: Readonly<NodeJS.ProcessEnv>,
-  check = platform.user.installationIssue): void {
-  const issue = check(root, env);
+/** Setup belongs to the ordinary user who will run the server. */
+export function assertSetupUser(env: Readonly<NodeJS.ProcessEnv>, check = platform.user.installationIssue): void {
+  const issue = check(env);
   if (issue === 'root') throw new Problem(PROBLEM_CODE.unsafePath,
     'alpacawork does not run as root. Log in as an ordinary user and run this again as that user. Nothing was changed.');
   if (issue === 'sudo') throw new Problem(PROBLEM_CODE.unsafePath, 'Initialize as the intended user without sudo', undefined,
     { reason: { kind: 'installation_sudo_refused' } });
-  if (issue === 'wsl_windows_path' || issue === 'wsl_filesystem_refused') throw new Problem(PROBLEM_CODE.unsafePath,
-    issue === 'wsl_windows_path' ? 'WSL2 workspace must use the Linux user HOME/filesystem' : 'WSL2 workspace filesystem is outside the Linux filesystem target', undefined,
-    { reason: { kind: 'installation_wsl_filesystem_refused' } });
-  if (issue === 'wsl_filesystem_unknown') throw new Problem(PROBLEM_CODE.unsafePath,
-    'Cannot determine WSL2 workspace filesystem', undefined, { reason: { kind: 'installation_wsl_filesystem_unknown' } });
-}
-export function validateInstallationPath(path: string, env: Readonly<NodeJS.ProcessEnv>, check = platform.user.installationIssue): void {
-  validateNewWorkspace(path, env, check);
-  assertSupportedWorkspaceLocation(path, env);
 }
 function facts(request: Pick<WorkspaceRequest, 'env'>): InstallationFacts {
   const home = userHome(request.env);
@@ -47,9 +38,9 @@ function facts(request: Pick<WorkspaceRequest, 'env'>): InstallationFacts {
 /** Shared with future complete setup. Success means a workspace, never a registered service. */
 export async function initializeInstallation(request: Omit<WorkspaceRequest, 'record' | 'intent'> & { language?: string; agentEnvironment?: InspectionEnvironment; detectedAgents?: readonly DetectedSetupAgent[] },
   store = new InstallationStore(installationPath(request.env)), check = platform.user.installationIssue) {
-  // Check the user/config filesystem before the installation lock creates any directories.
-  validateInstallationPath(userHome(request.env), request.env, check);
-  validateInstallationPath(store.path, request.env, check);
+  // Check the user and the config location before the installation lock creates any directories.
+  assertSetupUser(request.env, check);
+  for (const path of [userHome(request.env), store.path]) assertSupportedWorkspaceLocation(path, request.env);
   // The installation lock creates its missing parents, HOME among them, so HOME is checked before it.
   const environment = facts(request); assertProductDirectory(dirname(store.path), environment.home);
   return store.locked(async (record, publish) => {
@@ -57,7 +48,6 @@ export async function initializeInstallation(request: Omit<WorkspaceRequest, 're
     // init remains create-only even for a registered installation.
     if (record) throw new Problem(PROBLEM_CODE.alreadyInitialized, `Workspace already initialized: ${selected.root}; use workspace serve to start it`, undefined,
       { reason: { kind: 'workspace_already_initialized', path: selected.root } });
-    validateNewWorkspace(selected.root, request.env, check);
     const { workspaceIdentity, ...initialized } = await initializeWorkspace(selected.root, request.detectedAgents ?? await inspectSetupAgents(request.agentEnvironment ?? request), { language: request.language });
     const installation: Installation = { version: installationVersion, ...environment,
       workspace: selected.root, workspaceIdentity, service: null };

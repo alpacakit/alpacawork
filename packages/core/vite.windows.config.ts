@@ -1,6 +1,8 @@
 import { defineConfig } from 'vite';
 
 export default defineConfig({
+  // The service runs a copy of this file outside any release, where no package can be resolved.
+  ssr: { noExternal: true },
   build: {
     ssr: true,
     target: 'node24',

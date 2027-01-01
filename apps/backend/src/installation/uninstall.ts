@@ -15,6 +15,7 @@ import { hasCode, platform, Problem, PROBLEM_CODE, redactSecrets, serviceForHost
 import { installationPath } from '@alpacawork/core/installation-path';
 import { InstalledSkillsStore, SkillsRefused, skillsReceiptDirectory } from '@alpacawork/core/installed-skills';
 import { serverText, type ServerText } from '@alpacawork/i18n/server';
+import { backendEntry } from '../app-paths.js';
 import { releasesEntries, tryHoldReleases, users } from '../release/layout.js';
 import { defaultWorkspace, userHome } from '../workspace.js';
 import { confirmUninstall, displayInstallationPath, uninstallKeptRows, type InstallationTerminal,
@@ -184,6 +185,7 @@ function inspectUninstall(env: Env, t: ServerText, refuse: (line: string) => nev
 /**
  * Agents and updates started from a release. The service adapter can identify a serve that names the real release
  * in its arguments. A Run's real path may differ from how a HOME reached through a link spells it.
+ * The starter of the agents' checks is not work to wait for: serve keeps it, and it ends with serve.
  */
 function runningFrom(releases: string, service: ServiceDefinition | null): number[] {
   const snapshot = platform.run.processes();
@@ -191,7 +193,10 @@ function runningFrom(releases: string, service: ServiceDefinition | null): numbe
   const processes = snapshot.filter(row => row.pid !== process.pid && row.pid !== serve);
   return [...new Set([...new Set([releases, real(releases)])].filter(isFolder).flatMap(folder =>
     readdirSync(folder, { withFileTypes: true }).filter(entry => entry.isDirectory())
-      .flatMap(entry => users(join(folder, entry.name), processes, false)).map(user => user.pid)))];
+      .flatMap(entry => {
+        const release = join(folder, entry.name), starter = backendEntry('agents/probe-process', release);
+        return users(release, processes, false).filter(({ command }) => !platform.commands.containsPath(command, starter));
+      }).map(user => user.pid)))];
 }
 
 export async function runUninstall(request: UninstallRequest, say: (line: string) => void, terminal?: InstallationTerminal): Promise<UninstallResult> {

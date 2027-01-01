@@ -4,13 +4,16 @@ import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFi
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { installationPath } from '@alpacawork/core/installation-path';
-import { runInstaller, supportsLocalInstall } from '../electron/installer.js';
+import { runInstaller } from '../electron/installer.js';
+import { installerHost } from '../electron/installer-hosts.js';
 
 const unixInstaller = fileURLToPath(new URL('../installers/unix.sh', import.meta.url));
-test('a stopped terminal installation is kept without installing another runtime', { skip: !supportsLocalInstall }, async context => {
+const skip = installerHost.script !== 'unix.sh'; // scripts/testing/windows tests windows.ps1.
+test('a stopped terminal installation is kept without installing another runtime', { skip }, async context => {
   const root = await mkdtemp(join(tmpdir(), 'alpacawork-desktop-installer-'));
   context.after(() => rm(root, { recursive: true, force: true }));
   const bin = join(root, 'bin');
@@ -35,7 +38,7 @@ test('a stopped terminal installation is kept without installing another runtime
   await assert.rejects(stat(env.XDG_DATA_HOME), { code: 'ENOENT' });
 });
 
-test('a stopped installation this app made starts with its own Node after the app moves to a newer one', { skip: !supportsLocalInstall }, async context => {
+test('a stopped installation this app made starts with its own Node after the app moves to a newer one', { skip }, async context => {
   const root = await mkdtemp(join(tmpdir(), 'alpacawork-desktop-installer-'));
   context.after(() => rm(root, { recursive: true, force: true }));
   const bin = join(root, 'bin');
@@ -65,16 +68,43 @@ test('a stopped installation this app made starts with its own Node after the ap
   assert.deepEqual(await readdir(runtimes), ['node-v24.0.0-earlier']);
 });
 
-test('the app records installer diagnostics and delivers progress separately', async context => {
+test('every installer downloads the same Node version', async () => {
+  const scripts = await Promise.all(['unix.sh', 'windows.ps1'].map(name => readFile(new URL(`../installers/${name}`, import.meta.url), 'utf8')));
+  const [unix, windows] = scripts.map(script => /^\$?version ?= ?'?(v[\d.]+)\b/m.exec(script)[1]);
+  assert.equal(windows, unix);
+});
+
+test('the app records installer diagnostics and delivers progress separately', { skip }, async context => {
   const root = await mkdtemp(join(tmpdir(), 'alpacawork-desktop-log-'));
   context.after(() => rm(root, { recursive: true, force: true }));
-  const script = join(root, 'installer.sh');
   const log = join(root, 'install.log');
   const record = join(root, 'installation.json');
   const steps = [];
-  await writeFile(script, 'printf "unexpected stdout\\nstep setup\\n"; printf "%s\\n" "$2" >&2');
-  const result = await runInstaller(script, 'en', log, record, new AbortController().signal, step => steps.push(step));
+  await writeFile(join(root, 'unix.sh'), 'printf "unexpected stdout\\nstep setup\\n"; printf "%s\\n" "$2" >&2');
+  const result = await runInstaller(root, 'en', log, record, new AbortController().signal, step => steps.push(step));
   assert.equal(result, 'done');
   assert.deepEqual(steps, ['setup']);
   assert.equal(await readFile(log, 'utf8'), record + '\n');
+});
+
+function isRunning(pid) {
+  try {
+    return process.kill(pid, 0);
+  } catch (error) {
+    if (error.code === 'ESRCH') return false;
+    throw error;
+  }
+}
+
+test('Cancel also stops the commands the installer started', { skip }, async context => {
+  const root = await mkdtemp(join(tmpdir(), 'alpacawork-desktop-cancel-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const record = join(root, 'installation.json');
+  await writeFile(join(root, 'unix.sh'), 'sleep 60 & echo $! > "$2"; echo "step download"; wait');
+  const cancel = new AbortController();
+  const result = await runInstaller(root, 'en', join(root, 'install.log'), record, cancel.signal, () => cancel.abort());
+  assert.equal(result, 'cancelled');
+  const command = Number(await readFile(record, 'utf8'));
+  // A stopped command keeps its PID until the OS collects it.
+  for (const deadline = Date.now() + 10_000; isRunning(command); await setTimeout(20)) assert(Date.now() < deadline);
 });

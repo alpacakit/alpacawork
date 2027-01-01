@@ -4,8 +4,8 @@ The alpacawork desktop app is an Electron app that opens the alpacawork web UI i
 
 ## Supported platforms
 
-- Supported targets: Linux x64 and Apple silicon Mac (macOS arm64).
-- Unsupported targets: Windows x64, Intel Macs (macOS x64), and Linux arm64 are not supported. GitHub builds a Windows x64 installer and attaches it to releases like the other packages, but opening it on a real Windows PC is not verified.
+- Supported targets: Linux x64, Apple silicon Mac (macOS arm64) and Windows x64. On Windows, the app and the server run without WSL.
+- Unsupported targets: Intel Macs (macOS x64) and Linux arm64. The app does not start on them.
 
 ## Prerequisites
 
@@ -26,7 +26,7 @@ The alpacawork desktop app is an Electron app that opens the alpacawork web UI i
 
 ## Run from source
 
-Running from source has been verified on Ubuntu 24.04 x64. Running from source on Apple silicon Mac is not verified; the same commands apply without `--no-sandbox`.
+Running from source has been verified on Ubuntu 24.04 x64. Running from source on Apple silicon Mac and Windows is not verified; the same commands apply without `--no-sandbox`.
 
 On macOS, the menu bar takes the app name from its bundle. To check the name shown to users, open the built `alpacawork.app` as described in [Open a built package](#open-a-built-package).
 
@@ -64,48 +64,77 @@ On startup, the desktop app checks three conditions in order and opens the first
 ### Switch connections, reload, find text, or open developer tools
 
 - To reopen the **Welcome to alpacawork** connection choices after startup, use any of these paths:
-  - Press `Ctrl+Shift+,` on Linux or `Cmd+Shift+,` on Mac, or open the **alpacawork** menu and choose **Connection Settings**. On Linux, press `Alt` first if the menu bar is hidden.
+  - Press `Ctrl+Shift+,` on Linux and Windows or `Cmd+Shift+,` on Mac, or open the **alpacawork** menu and choose **Connection Settings**. On Linux and Windows, press `Alt` first if the menu bar is hidden.
   - In a connected alpacawork UI, open **Settings → General → Connection** and click **Change**.
   - On the **Starting alpacawork** or **Connecting to alpacawork** waiting screen, click **Change connection**.
   - On the **Set up alpacawork** waiting screen, click **Start setup**.
-- To reload the current window (or retry immediately on the waiting screen), press `Ctrl+R` on Linux or `Cmd+R` on Mac, or choose **View → Reload**.
-- To find text in the connected alpacawork UI, press `Ctrl+F` on Linux or `Cmd+F` on Mac, or choose **Edit → Find**. `Enter` and `Shift+Enter` move to the next and previous match, and `Esc` closes the search.
+- To reload the current window (or retry immediately on the waiting screen), press `Ctrl+R` on Linux and Windows or `Cmd+R` on Mac, or choose **View → Reload**.
+- To find text in the connected alpacawork UI, press `Ctrl+F` on Linux and Windows or `Cmd+F` on Mac, or choose **Edit → Find**. `Enter` and `Shift+Enter` move to the next and previous match, and `Esc` closes the search.
 - To open or close Chromium's developer tools for the focused window, use a shortcut or the **View** menu:
-  - **Developer Tools**: `Ctrl+Shift+I` on Linux or `Cmd+Option+I` on Mac. `F12` also works.
-  - **JavaScript Console** (opens the tools on the Console panel): `Ctrl+Alt+J` on Linux or `Cmd+Option+J` on Mac. `Ctrl+Shift+J` makes the conversation taller.
+  - **Developer Tools**: `Ctrl+Shift+I` on Linux and Windows or `Cmd+Option+I` on Mac. `F12` also works.
+  - **JavaScript Console** (opens the tools on the Console panel): `Ctrl+Alt+J` on Linux and Windows or `Cmd+Option+J` on Mac. `Ctrl+Shift+J` makes the conversation taller.
 
 ### Before clicking "Run AI on this PC"
 
-What clicking **Run AI on this PC** does depends on whether `$XDG_CONFIG_HOME/alpacawork/installation.json` (default `~/.config/alpacawork/installation.json`) exists:
+What clicking **Run AI on this PC** does depends on whether `$XDG_CONFIG_HOME/alpacawork/installation.json` (default `~/.config/alpacawork/installation.json`, where `~` is `%USERPROFILE%` on Windows) exists:
 
 - **If `installation.json` exists and the local server is running**: Nothing is installed. The app clears any saved remote server address and opens your local alpacawork UI.
-- **If `installation.json` exists and the local server is stopped**: Nothing new is installed. If the desktop app installed alpacawork, the app starts that server and opens the UI. If you installed alpacawork from a terminal, the app leaves your installation untouched, clears any saved remote server address, and asks you to run `alpacawork start`.
+- **If `installation.json` exists and the local server is stopped**: If the desktop app installed alpacawork, the app finishes any setup steps that are left, starts the server and opens the UI. If you installed alpacawork from a terminal, the app leaves your installation untouched, clears any saved remote server address, and asks you to run `alpacawork start`.
 - **If `installation.json` does not exist** (because alpacawork is not installed for your user, or because a temporary `XDG_CONFIG_HOME` hides `installation.json`):
-  - On any platform other than Linux x64 or Apple silicon Mac, nothing is installed and the window shows **Can’t run AI on this PC**.
-  - On Linux x64 or Apple silicon Mac, the app runs [`installers/unix.sh`](installers/unix.sh), even when launched from source. Setup requires internet access and at least 512 MB of free disk space, and writes outside the desktop app's own folder:
-    1. Downloads Node `24.24.0` from `nodejs.org` into `$XDG_DATA_HOME/alpacawork/desktop-node/node-v24.24.0-<platform>/` (default `~/.local/share/alpacawork/desktop-node/node-v24.24.0-<platform>/`, where `<platform>` is `linux-x64` or `darwin-arm64`).
-    2. Installs the latest `alpacawork` package from npm (not your local repository build) into the `desktop-node` folder, without adding `alpacawork` to your shell `PATH`.
-    3. Runs `alpacawork setup --yes --lang <lang> --no-open` (where `<lang>` is the desktop app's UI language—`en`, `ja`, `zh-CN`, `es`, or `pt-BR`), which makes four changes:
-       - Initializes the data folder (default `~/alpacawork`).
-       - Creates `~/.local/share/alpacawork/releases`.
-       - Writes configuration under `$XDG_CONFIG_HOME/alpacawork/` (default `~/.config/alpacawork/`).
-       - Registers a user login service (a systemd user service on Linux; a launchd agent in `~/Library/LaunchAgents` on macOS).
+  The app runs [`installers/unix.sh`](installers/unix.sh) on Linux and Mac or [`installers/windows.ps1`](installers/windows.ps1) on Windows, even when launched from source. Setup requires internet access and at least 512 MB of free disk space, and writes outside the desktop app's own folder:
+  1. Downloads Node `24.24.0` from `nodejs.org` into `$XDG_DATA_HOME/alpacawork/desktop-node/node-v24.24.0-<platform>/` (default `~/.local/share/alpacawork/desktop-node/node-v24.24.0-<platform>/`, where `<platform>` is `linux-x64`, `darwin-arm64` or `win-x64`).
+  2. Installs the latest `alpacawork` package from npm (not your local repository build) into that `node-v24.24.0-<platform>` folder, without adding `alpacawork` to your shell `PATH`. On Windows, this step fails with `alpacawork` 0.1.15 and earlier; see [Choose the alpacawork package on Windows](#choose-the-alpacawork-package-on-windows).
+  3. Runs `alpacawork setup --yes --lang <lang> --no-open` (where `<lang>` is the desktop app's UI language—`en`, `ja`, `zh-CN`, `es`, or `pt-BR`), which makes five changes:
+     - Initializes the data folder (default `~/alpacawork`).
+     - Creates `~/.local/share/alpacawork/releases`.
+     - Writes configuration under `$XDG_CONFIG_HOME/alpacawork/` (default `~/.config/alpacawork/`).
+     - Adds the alpacawork skill for your AI agents in `~/.agents/skills/alpacawork`.
+     - Registers a user login service (a systemd user service on Linux; a launchd agent in `~/Library/LaunchAgents` on macOS; a task in Task Scheduler on Windows).
 
 What to expect if the installer runs:
 
 - While setup runs, the window shows **Getting this PC ready** and checks off **Downloading required files**, **Installing alpacawork**, and **Configuring and starting** as each finishes. Steps an earlier run completed are already checked. Setup can take a few minutes and opens the UI when finished.
 - Clicking **Cancel** stops setup immediately and returns to **Welcome to alpacawork**. Already downloaded or installed files stay on disk, and clicking **Run AI on this PC** again resumes from where setup stopped.
-- If setup fails, the window shows **Setup couldn't finish**. Clicking **View log** opens `install.log` inside the `alpacawork-desktop` folder (see [Where the app stores files](#where-the-app-stores-files)).
+- If setup fails, the window shows **Setup couldn't finish**. **Try again** resumes from the step that failed. **View log** opens `install.log` inside the `alpacawork-desktop` folder (see [Where the app stores files](#where-the-app-stores-files)).
 
 Important limitations:
 
-- **What is verified**: A real install through **Run AI on this PC** has been verified on an Apple silicon Mac. On Linux x64, the installer has been verified only with a stand-in for `systemctl`, not from the app with a real systemd user service.
-- **Removal**: To remove what **Run AI on this PC** installs, the app and its settings, follow [Uninstall](../../docs/manage.md#uninstall). Its commands have been verified on Linux x64, also with a stand-in for `systemctl`; they are not verified on a Mac.
-- To check installer behavior without changing your PC, run the unit tests in [Run the unit tests](#run-the-unit-tests). [`tests/installer.test.js`](tests/installer.test.js) tests [`installers/unix.sh`](installers/unix.sh) in a temporary directory with fake commands.
+- **What is verified**: A real install through **Run AI on this PC** has been verified on an Apple silicon Mac. On Linux x64, the installer has been verified only with a stand-in for `systemctl`, not from the app with a real systemd user service. On Windows x64, a packaged app on a GitHub runner installed a package built from this repository and opened the UI; a real PC is not verified.
+- **Removal**: To remove the app, its settings and everything **Run AI on this PC** installs, follow [Uninstall](../../docs/manage.md#uninstall). Its commands have been verified on Linux x64, also with a stand-in for `systemctl`; they are not verified on a Mac. For Windows, see [Remove everything on Windows](#remove-everything-on-windows).
+- To check installer behavior without changing your PC, run the unit tests in [Run the unit tests](#run-the-unit-tests). [`tests/installer.test.js`](tests/installer.test.js) tests [`installers/unix.sh`](installers/unix.sh) in a temporary directory with fake commands. [`desktop-installer.test.mjs`](../../scripts/testing/windows/desktop-installer.test.mjs) tests [`installers/windows.ps1`](installers/windows.ps1) with a real installation, so run it only on GitHub: the **Windows host** workflow runs it on a pull request that changes `windows.ps1`, `installer.js` or `installer-hosts.js`, or by hand with `gh workflow run windows.yml --ref <branch>` (needs write access).
+
+### Choose the alpacawork package on Windows
+
+`alpacawork` 0.1.15 and earlier on npm do not run on Windows without WSL. Until a later version is published, have the app install a package built from this repository:
+
+1. On the **Actions** tab, open the latest successful [**Windows host**](https://github.com/alpacakit/alpacawork/actions/workflows/windows.yml) run of the branch you want to try, and download and unzip `windows-host-packages` from **Artifacts**. Use the `.tgz` file whose name contains `0.0.1`.
+2. Quit the app if it is open, then start it from PowerShell with the full path of that file. These commands start the app [installed from the `.exe`](#windows-x64-exe); if you run from source, replace the second line with `pnpm --filter @alpacawork/desktop start`. The setting lasts until you close PowerShell and does not reach an app opened from the Start menu.
+   ```powershell
+   $env:ALPACAWORK_DESKTOP_PACKAGE = "<full path of the .tgz file>"
+   & "$env:LOCALAPPDATA\Programs\@alpacaworkdesktop\alpacawork.exe"
+   ```
+3. Click **Run AI on this PC**.
+
+### Remove everything on Windows
+
+If you set `XDG_DATA_HOME`, use it in place of `$env:USERPROFILE\.local\share`.
+
+1. Quit the app.
+2. Run this in PowerShell, and press Enter when the list of what will be removed appears. If no folder in `desktop-node` contains `alpacawork.cmd`, setup stopped before installing alpacawork; go to step 3. If the command fails, fix the cause and run it again before step 3.
+   ```powershell
+   & (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*\alpacawork.cmd" | Select-Object -Last 1).FullName uninstall
+   ```
+   It removes the Task Scheduler task, the releases, the configuration and the alpacawork skill, and keeps the data folder.
+3. When you see "alpacawork was removed from this PC", or if there was no `alpacawork.cmd` in step 2, delete the Node.js the app installed. Deleting it earlier can leave you unable to run step 2 again.
+   ```powershell
+   Remove-Item -Recurse "$env:USERPROFILE\.local\share\alpacawork\desktop-node"
+   ```
+4. Delete `%APPDATA%\alpacawork-desktop`. If you installed the app with the `.exe`, also uninstall **alpacawork** in **Settings → Apps → Installed apps**.
+5. If you don't need your tasks and files, delete the data folder (default `%USERPROFILE%\alpacawork`). Deleting it can't be undone.
 
 ## Run the unit tests
 
-Running the unit tests has been verified on Linux x64. Running the unit tests on Apple silicon Mac is not verified.
+The **Build desktop packages** workflow runs the unit tests on Linux x64 and Apple silicon Mac. Running them on Windows is not verified, and the tests of `unix.sh` are skipped there. The tests of `windows.ps1` run only on GitHub; see the end of [Before clicking "Run AI on this PC"](#before-clicking-run-ai-on-this-pc).
 
 1. If you have not already done so, complete [Prerequisites](#prerequisites) (`pnpm install --frozen-lockfile` and `pnpm build:packages`). Building `@alpacawork/desktop` itself is not required for unit tests.
 2. From the repository root (in a separate terminal if the desktop app is still running), run:
@@ -146,11 +175,15 @@ Clean-state testing on macOS is not verified on a real Mac. Setting `XDG_CONFIG_
 4. To test connecting to a server, click **Connect to AI running on another PC** and enter the URL of a running alpacawork server.
 5. Close the desktop app, then clean up by removing that macOS user account or deleting `~/Library/Application Support/alpacawork-desktop` in that account.
 
+### Windows x64
+
+Clean-state testing on Windows is not verified. Use a separate Windows user account, as on a Mac.
+
 ## Build a package
 
 ### Build locally (Linux x64)
 
-Local packaging produces a `.deb` package and has been verified on Ubuntu 24.04 x64. Building a package locally on macOS is not verified; build Mac packages on GitHub instead.
+Local packaging produces a `.deb` package and has been verified on Ubuntu 24.04 x64. Building a package locally on macOS or Windows is not verified; build those packages on GitHub instead.
 
 1. If you have not already done so, complete [Prerequisites](#prerequisites) (step 2, `pnpm build:packages`, is optional because `package` runs it for you).
 2. From the repository root, build the Linux `.deb` package:
@@ -165,7 +198,7 @@ Local packaging produces a `.deb` package and has been verified on Ubuntu 24.04 
 The **Build desktop packages** workflow ([`.github/workflows/desktop-build.yml`](../../.github/workflows/desktop-build.yml)) builds the Linux x64 `.deb` package, the Apple silicon Mac `.zip` package and the Windows x64 `.exe` installer. It runs in three cases:
 
 - **On a release**: the **Release** workflow builds the packages from the version's tag before it publishes anything. It attaches them to the GitHub Release when `version` in `apps/desktop/package.json` is the release's version.
-- **On a pull request** that changes the version (the root `package.json`) or how the app is packaged. The workflow file lists the paths.
+- **On a pull request** that changes the version (the root `package.json`), the installer or how the app is packaged. The workflow file lists the paths.
 - **By hand**, on any branch. You need write access to `alpacakit/alpacawork`; without it, ask a maintainer to run the build.
 
 To build by hand and download the packages:
@@ -230,15 +263,23 @@ In this section, `<version>` is the `version` field in `apps/desktop/package.jso
 4. If macOS blocks the launch, open **System Settings → Privacy & Security**, click **Open Anyway**, and confirm opening `alpacawork.app`.
 5. The desktop app opens and follows [What opens on startup](#what-opens-on-startup).
 
+### Windows x64 (`.exe`)
+
+In this section, `<version>` is the `version` field in `apps/desktop/package.json`.
+
+1. Unzip the GitHub artifact `alpacawork-desktop-win-x64.zip`.
+2. Run `alpacawork-<version>-win-x64.exe`. It installs the app for your user in `%LOCALAPPDATA%\Programs`. The installer is not signed, so if Windows shows **Windows protected your PC**, click **More info** and then **Run anyway**.
+3. To use **Run AI on this PC**, start the app as described in [Choose the alpacawork package on Windows](#choose-the-alpacawork-package-on-windows). Otherwise, open **alpacawork** from the Start menu. The desktop app follows [What opens on startup](#what-opens-on-startup).
+
 ## Where the app stores files
 
-During normal use (without running the installer from **Run AI on this PC**), the desktop app reads or writes only these locations:
+Unless you run the installer from **Run AI on this PC**, the desktop app reads or writes only these locations:
 
-| File or folder | Linux path | macOS path | App access |
-|---|---|---|---|
-| `installation.json` | `$XDG_CONFIG_HOME/alpacawork/installation.json` (default `~/.config/alpacawork/installation.json`) | `$XDG_CONFIG_HOME/alpacawork/installation.json` (default `~/.config/alpacawork/installation.json`) | Read only |
-| `alpacawork-desktop` folder | `$XDG_CONFIG_HOME/alpacawork-desktop` (default `~/.config/alpacawork-desktop`) | `~/Library/Application Support/alpacawork-desktop` | Read and write |
+| File or folder | Linux path | macOS path | Windows path | App access |
+|---|---|---|---|---|
+| `installation.json` | `$XDG_CONFIG_HOME/alpacawork/installation.json` (default `~/.config/alpacawork/installation.json`) | `$XDG_CONFIG_HOME/alpacawork/installation.json` (default `~/.config/alpacawork/installation.json`) | `%XDG_CONFIG_HOME%\alpacawork\installation.json` (default `%USERPROFILE%\.config\alpacawork\installation.json`) | Read only |
+| `alpacawork-desktop` folder | `$XDG_CONFIG_HOME/alpacawork-desktop` (default `~/.config/alpacawork-desktop`) | `~/Library/Application Support/alpacawork-desktop` | `%APPDATA%\alpacawork-desktop` | Read and write |
 
-The `alpacawork-desktop` folder stores the saved remote server URL (`server-url`), the installer log (`install.log`), and Chromium browser data for the opened UI, including text you have not sent yet. The folder stays when you delete the app, so a reinstalled app connects to the saved URL. Deleting the `alpacawork-desktop` folder resets the desktop app without affecting your alpacawork installation.
+The `alpacawork-desktop` folder stores the saved remote server URL (`server-url`), the log of **Run AI on this PC** (`install.log`), and Chromium browser data for the opened UI, including text you have not sent yet. The folder stays when you delete the app, so a reinstalled app connects to the saved URL. Deleting the `alpacawork-desktop` folder resets the desktop app without affecting your alpacawork installation.
 
 Additional files created only when you click **Run AI on this PC** without an existing `installation.json` are listed in [Before clicking "Run AI on this PC"](#before-clicking-run-ai-on-this-pc).

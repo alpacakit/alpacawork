@@ -131,9 +131,9 @@ function fixture(t: TestContext, lang = 'en') {
       }
     };
   }
-  /** Stands for a Run manager: a process started from a release folder, as serve starts them. */
-  async function agent(release: string) {
-    const child = spawn(process.execPath, ['-e', 'console.log("started"); setInterval(() => {}, 1000)', join(release, 'apps/backend/dist/run-manager.js')], { stdio: ['ignore', 'pipe', 'inherit'] });
+  /** Stands for a Run manager, or for another `entry`: a process started from a release folder, as serve starts them. */
+  async function agent(release: string, entry = 'run-manager') {
+    const child = spawn(process.execPath, ['-e', 'console.log("started"); setInterval(() => {}, 1000)', join(release, 'apps/backend/dist', `${entry}.js`)], { stdio: ['ignore', 'pipe', 'inherit'] });
     const end = async () => { if (child.exitCode === null && child.signalCode === null) { child.kill('SIGKILL'); await once(child, 'close'); } };
     t.after(end); await once(child.stdout!, 'data');
     return { pid: child.pid!, end };
@@ -412,6 +412,12 @@ test('agents still running from a release are never orphaned: uninstall refuses 
   release_!();
   assert.match(String(held.error), NOT_STARTED); assert.match(held.said, /An update or another release operation is in progress/);
   assert.deepEqual(withoutLock(snapshot(f.home)), before); assert.equal(f.service.running, true); assert(!calls(f).includes('stop'));
+  assert.deepEqual((await f.uninstall()).result, { uninstalled: true });
+});
+
+test('the process serve keeps for checking the agents does not hold uninstall back', async t => {
+  const f = fixture(t), { release } = await f.install();
+  await f.agent(release, 'agents/probe-process');
   assert.deepEqual((await f.uninstall()).result, { uninstalled: true });
 });
 

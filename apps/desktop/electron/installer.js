@@ -1,6 +1,8 @@
 import { spawn } from 'node:child_process';
 import { open } from 'node:fs/promises';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
+import { installerHost } from './installer-hosts.js';
 
 const stages = new Map([
   ['step download', 'download'],
@@ -10,28 +12,22 @@ const stages = new Map([
 const outcomes = new Map([
   ['fail network', 'network'],
   ['fail disk', 'disk'],
-  ['fail unsupported', 'unsupported'],
 ]);
 
-export const supportsLocalInstall =
-  (process.platform === 'linux' && process.arch === 'x64') ||
-  (process.platform === 'darwin' && process.arch === 'arm64');
-
-export async function runInstaller(script, language, logPath, recordPath, signal, progress) {
+/** Runs this OS's installer from `directory`, reports each step it starts, and returns how it ended. */
+export async function runInstaller(directory, language, logPath, recordPath, signal, progress) {
   const log = await open(logPath, 'a', 0o600);
   try {
     if (signal.aborted) return 'cancelled';
-    const child = spawn('/bin/sh', [script, language, recordPath], {
-      detached: true,
+    const [command, ...args] = installerHost.command(join(directory, installerHost.script));
+    const child = spawn(command, [...args, language, recordPath], {
+      ...installerHost.options,
       stdio: ['ignore', 'pipe', log.fd],
     });
     function cancel() {
       if (!child.pid) return;
-      try {
-        process.kill(-child.pid, 'SIGKILL');
-      } catch (error) {
-        if (error.code !== 'ESRCH') console.error('Stop the server installer:', error);
-      }
+      try { installerHost.stop(child.pid); }
+      catch (error) { console.error('Stop the server installer:', error); }
     }
     signal.addEventListener('abort', cancel, { once: true });
     let terminal;

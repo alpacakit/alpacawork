@@ -11,6 +11,8 @@ on:
       - package.json
       - packages/core/src/platform/**
       - packages/core/vite.windows.config.ts
+      - apps/desktop/electron/installer*.js
+      - apps/desktop/installers/windows.ps1
       - scripts/testing/windows/**
       - .github/workflows/windows.yml
 
@@ -52,7 +54,7 @@ jobs:
   platform:
     needs: build-entries
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v6
         with:

@@ -206,11 +206,6 @@
       "linkExisting": "已有来自 {{path}} 的链接",
       "resume": "继续被中断的初始设置。",
       "skill": "{{path}}（{{action}}）"
-    },
-    "wslFilesystem": {
-      "refused": "在 WSL2 中，数据、应用版本和设置必须放在 Linux 文件系统上。不支持 /mnt/c 等 Windows 文件夹。",
-      "retry": "请在 Linux 主目录（/home/<user>）中打开 WSL 终端。HOME、XDG_CONFIG_HOME、--workspace 和 --releases 请使用 Linux 文件夹。要使用默认文件夹，请省略 --workspace 和 --releases 并运行：\ncd ~\nalpacawork setup",
-      "unknown": "无法确定此 WSL2 安装所用的 Linux 文件系统。"
     }
   },
   "skillLinks": {
@@ -252,7 +247,7 @@
       "blocked": "{{why}}没有做任何更改。\n要手动移除注册，请运行以下命令（{{alreadyGone}}）：\n{{commands}}\n然后再次运行 alpacawork uninstall。",
       "conflict": "自动启动注册 {{name}} 与 alpacawork 注册的内容不同，因此卸载不会动它。",
       "left": "自动启动注册 {{name}} 未能完全移除{{fault}}。服务器现在可能已停止，但仍注册为登录时启动。\n其他内容都没有移除。要恢复可用的 alpacawork，请运行 alpacawork setup。要完成移除，请再次运行 alpacawork uninstall。\n如果卸载再次停在这里，请用以下命令手动移除注册（{{alreadyGone}}）：\n{{commands}}",
-      "unavailable": "无法连接用户服务管理器，因此卸载无法判断自动启动注册 {{name}} 是否还在，也无法移除它。没有做任何更改。\n请在正常的登录会话中运行 alpacawork uninstall（在 WSL2 上需启用 systemd）。",
+      "unavailable": "无法连接用户服务管理器，因此卸载无法判断自动启动注册 {{name}} 是否还在，也无法移除它。没有做任何更改。\n请在正常的登录会话中运行 alpacawork uninstall。",
       "uninspectable": "无法检查自动启动注册 {{name}}：{{failure}}。",
       "unrecorded": "存在名为 {{name}} 的自动启动注册，但没有安装记录记载它。"
     },

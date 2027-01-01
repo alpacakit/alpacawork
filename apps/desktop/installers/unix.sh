@@ -4,7 +4,7 @@
 #     <language>          Language passed to `alpacawork setup`.
 #     <installation-path> Path to the alpacawork installation record (installation.json).
 #   Stdout: progress and error lines only (`step download`, `step install`, `step setup`;
-#     `fail network`, `fail disk`, `fail unsupported` when the cause is known).
+#     `fail network`, `fail disk` when the cause is known).
 #   Stderr: diagnostics and command output.
 #   Exit code: 0 on success, non-zero on failure (including after printing `fail ...`).
 #     An existing installation owned by another installer is left untouched and exits 0.
@@ -46,7 +46,8 @@ case "$(uname -s):$(uname -m)" in
         sha256=dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937
         ;;
     *)
-        fail unsupported
+        echo "No Node.js download for $(uname -s) $(uname -m)"
+        exit 1
         ;;
 esac
 
