@@ -247,9 +247,10 @@ async function showDisconnected(signal = windows.signalFor(current?.window)) {
   const loaded = firstRun
     ? await loadWindow(onboardingWindow(undefined, 630), pageUrl(settingsPage, { firstRun: '1' }), signal)
     : await loadWindow(onboardingWindow(), pageUrl(waitingPage, { server: waitingServer() }), signal);
-  // The main window now offers the same choices.
-  if (loaded && firstRun) settings?.destroy();
-  return present(loaded, null);
+  const shown = present(loaded, null);
+  // The main window now offers the same choices. Closing settings aborts a setup started there, so it waits until the page is shown.
+  if (shown && firstRun) settings?.destroy();
+  return shown;
 }
 
 function openExternal(address) {
