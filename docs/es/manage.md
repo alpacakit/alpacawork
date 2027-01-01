@@ -32,6 +32,18 @@ alpacawork se inicia solo cuando inicias sesión en el PC. Para manejarlo tú, e
 | Reiniciar | `alpacawork restart` |
 | Ver si está en marcha | `alpacawork status` |
 
+Si instalaste alpacawork con **Ejecutar la IA en este PC** en la app de escritorio, ejecuta antes esto en la misma terminal. Si no, no se encuentra `alpacawork`.
+
+```sh
+export PATH="$(ls -d ~/.local/share/alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
+```
+
+En Windows, ejecuta esto en PowerShell y escribe `alpacawork.cmd` en lugar de `alpacawork`.
+
+```powershell
+$env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
+```
+
 Detener el servidor no detiene el trabajo de las IA en marcha. Para detener el trabajo, [detén](guide.md#pausar-y-detener) la tarea.
 
 ## Actualizar
@@ -73,8 +85,11 @@ Sigue estos pasos en orden en el PC del que quieras quitar alpacawork.
         En Windows, ejecuta esto en PowerShell en su lugar.
 
         ```powershell
-        & (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*\alpacawork.cmd" | Select-Object -Last 1).FullName uninstall
+        $env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
+        alpacawork.cmd uninstall
         ```
+
+     Si aparece que no se encuentra el archivo o `alpacawork`, la instalación se detuvo antes de instalar alpacawork. Pasa al punto 3.
 
      3. Cuando veas “alpacawork se quitó de este PC”, ejecuta esto para borrar el Node.js que instaló la app. El comando `npm uninstall -g alpacawork` que sugiere no hace falta.
 
@@ -118,7 +133,7 @@ Sigue estos pasos en orden en el PC del que quieras quitar alpacawork.
 
    Contiene la dirección a la que se conecta la app y el texto que aún no habías enviado. Si la dejas, al instalar de nuevo la app se conectará a la misma dirección.
 
-5. Si no necesitas tus datos o quieres empezar de cero cuando vuelvas a instalar alpacawork, borra la carpeta de datos. Contiene las tareas, las conversaciones y los archivos que hizo la IA. Si la dejas, tus tareas anteriores aparecerán al instalar de nuevo. Si elegiste otra carpeta en la configuración inicial, pon su ubicación en lugar de `~/alpacawork`. El borrado no se puede deshacer.
+5. Si no necesitas tus datos o quieres empezar de cero cuando vuelvas a instalar alpacawork, borra la carpeta de datos. Contiene las tareas, las conversaciones y los archivos que hizo la IA. Si la dejas, tus tareas anteriores aparecerán al instalar de nuevo. Si elegiste otra carpeta en la configuración inicial, pon su ubicación en lugar de `~/alpacawork` (en Windows, `$env:USERPROFILE\alpacawork`). El borrado no se puede deshacer.
 
    ```sh
    rm -rf ~/alpacawork
@@ -134,6 +149,17 @@ Sigue estos pasos en orden en el PC del que quieras quitar alpacawork.
 
 El paso 2 también elimina los archivos de configuración y de claves de API, y todas las demás skills instaladas desde la configuración inicial o desde Configuración.
 
+## Hacer una copia de seguridad de los datos
+
+1. Comprueba que no haya nada en “En curso” en la lista de tareas.
+2. Ejecuta `alpacawork stop` en una terminal ([Detener e iniciar](#detener-e-iniciar)).
+3. Copia la carpeta de datos entera. Si elegiste otra carpeta en la configuración inicial, pon su ubicación en lugar de la del comando.
+
+   - Mac y Linux: `cp -a ~/alpacawork <destino>`
+   - Windows (PowerShell): `robocopy "$env:USERPROFILE\alpacawork" <destino> /E`
+
+4. Ejecuta `alpacawork start`.
+
 ## Dónde se guardan los datos y qué se envía fuera
 
 Las tareas, las conversaciones y los archivos que crea la IA están en la carpeta de datos del PC (al principio, `~/alpacawork`). Pueden quedar secretos que leyó la IA, así que no se la des a nadie. Cuando se reescriben o se vacían los valores de una tarea (su objetivo, conclusión, notas, etc.), los valores anteriores también quedan ahí, para poder leer la tarea tal como estaba en un momento pasado. No escribas contraseñas ni claves en ellos: vaciar un valor no borra sus versiones anteriores.
@@ -144,5 +170,3 @@ Al desarrollador no se le envía el contenido de las tareas ni de las conversaci
 - La comprobación y la descarga de versiones nuevas: a npm
 - Las notificaciones (el número y el título de la tarea): pasan cifradas por el servicio de notificaciones del navegador
 - Los datos de uso: solo si eliges enviarlos ([Datos de uso](telemetry.md))
-
-Para hacer una copia de seguridad, detén alpacawork y copia la carpeta entera con `cp -a ~/alpacawork <destino>`. En Windows, usa `robocopy "$env:USERPROFILE\alpacawork" <destino> /E` en PowerShell.

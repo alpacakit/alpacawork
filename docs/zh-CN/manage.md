@@ -32,6 +32,18 @@ alpacawork 会在你登录电脑时自动启动。要自己操作时，在终端
 | 重启 | `alpacawork restart` |
 | 查看是否在运行 | `alpacawork status` |
 
+如果是用桌面应用的“在这台电脑上运行 AI”安装的，请先在同一个终端执行下面的命令。否则会找不到 `alpacawork`。
+
+```sh
+export PATH="$(ls -d ~/.local/share/alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
+```
+
+在 Windows 上，在 PowerShell 中执行下面的命令，并把 `alpacawork` 输成 `alpacawork.cmd`。
+
+```powershell
+$env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
+```
+
 停止服务器，正在进行的 AI 工作也不会停。要停止工作，请[中止](guide.md#搁置与中止)那个任务。
 
 ## 更新
@@ -73,8 +85,11 @@ alpacawork 会在你登录电脑时自动启动。要自己操作时，在终端
         在 Windows 上，改为在 PowerShell 中执行下面的命令。
 
         ```powershell
-        & (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*\alpacawork.cmd" | Select-Object -Last 1).FullName uninstall
+        $env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
+        alpacawork.cmd uninstall
         ```
+
+     如果提示找不到文件或 `alpacawork`，说明安装在装好 alpacawork 之前就停住了。请直接进行第 3 项。
 
      3. 看到“已从这台电脑移除 alpacawork”后，执行下面的命令，删除应用一并安装的 Node.js。不需要执行提示中的 `npm uninstall -g alpacawork`。
 
@@ -118,7 +133,7 @@ alpacawork 会在你登录电脑时自动启动。要自己操作时，在终端
 
    其中保存着应用的连接地址和尚未发送的文字。如果保留，重新安装应用后会连接到之前的地址。
 
-5. 不需要数据，或想在重新安装时从头开始时，删除数据存放位置。其中有任务、对话和 AI 制作的文件。如果保留，重新安装后会看到之前的任务。如果在初始设置时选了其他位置，把 `~/alpacawork` 换成该位置。删除后无法恢复。
+5. 不需要数据，或想在重新安装时从头开始时，删除数据存放位置。其中有任务、对话和 AI 制作的文件。如果保留，重新安装后会看到之前的任务。如果在初始设置时选了其他位置，把 `~/alpacawork`（在 Windows 上是 `$env:USERPROFILE\alpacawork`）换成该位置。删除后无法恢复。
 
    ```sh
    rm -rf ~/alpacawork
@@ -134,6 +149,17 @@ alpacawork 会在你登录电脑时自动启动。要自己操作时，在终端
 
 第 2 步还会删除设置文件、API 密钥文件，以及在初始设置或“设置”中安装的其他技能。
 
+## 备份数据
+
+1. 确认任务列表的“进行中”里没有任务。
+2. 在终端执行 `alpacawork stop`（[停止与启动](#停止与启动)）。
+3. 复制整个数据存放位置。如果在初始设置时选了其他位置，请替换命令中的位置。
+
+   - Mac、Linux：`cp -a ~/alpacawork <复制目标>`
+   - Windows (PowerShell)：`robocopy "$env:USERPROFILE\alpacawork" <复制目标> /E`
+
+4. 执行 `alpacawork start`。
+
 ## 数据存放位置与向外发送的内容
 
 任务、往来的对话和 AI 生成的文件，都在电脑上的数据存放位置（起初是 `~/alpacawork`）。其中可能留有 AI 读到的机密信息，所以不要把这个文件夹交给别人。任务的值（目标、结论、备注等）被改写或清空后，之前的值也会留在那里，以便读取任务在过去某个时刻的样子。不要在值里写密码或密钥：清空一个值并不会删除它之前的版本。
@@ -144,5 +170,3 @@ alpacawork 会在你登录电脑时自动启动。要自己操作时，在终端
 - 检查和获取新版本：发送给 npm
 - 通知（任务编号和标题）：加密后经过浏览器的通知服务
 - 使用数据：只在你选择发送时（[使用数据](telemetry.md)）
-
-要备份时，先停止 alpacawork，再用 `cp -a ~/alpacawork <复制目标>` 复制整个文件夹。在 Windows 上，在 PowerShell 中执行 `robocopy "$env:USERPROFILE\alpacawork" <复制目标> /E`。

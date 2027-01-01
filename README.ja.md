@@ -87,7 +87,7 @@ alpacawork setup
 
 デスクトップアプリは、alpacawork を専用のウィンドウで開きます。この PC に alpacawork がまだ無ければ、アプリがインストールします。別の PC の alpacawork にも接続できます。
 
-1. この PC で AI を動かすなら、先に Claude Code や Codex などの AI エージェントを使える状態にしておきます。
+1. この PC で AI を動かすなら、先に Claude Code や Codex などの AI エージェントを使える状態にしておきます。 Windows では [Windows で使うとき](docs/ja/manage.md#windows-で使うとき) も読みます。alpacawork に要る Node.js は、アプリが入れます。
 2. [Releases](https://github.com/alpacakit/alpacawork/releases) を開き、一番新しいバージョンの「Assets」から、PC に合うファイルをダウンロードします。アプリはバージョン 0.2.0 以降に付いています。
    - Mac（Apple シリコン）: `alpacawork-<バージョン>-mac-arm64.zip`
    - Ubuntu、Debian（x64）: `alpacawork-<バージョン>-linux-amd64.deb`

@@ -87,7 +87,7 @@ Funciona en macOS (Apple silicon), Linux (x64) y Windows (x64, con alpacawork 0.
 
 La app de escritorio abre alpacawork en su propia ventana. Si alpacawork aún no está en este PC, la app lo instala por ti. También puede conectarse al alpacawork de otro PC.
 
-1. Para ejecutar la IA en este PC, ten antes listo para usar en él un agente de IA, como Claude Code o Codex.
+1. Para ejecutar la IA en este PC, ten antes listo para usar en él un agente de IA, como Claude Code o Codex. En Windows, lee también [Usarlo en Windows](docs/es/manage.md#usarlo-en-windows). La app instala el Node.js que necesita alpacawork.
 2. Abre [Releases](https://github.com/alpacakit/alpacawork/releases) y descarga el archivo para tu PC desde **Assets** de la versión más reciente. La app está incluida a partir de la versión 0.2.0.
    - Mac (Apple silicon): `alpacawork-<versión>-mac-arm64.zip`
    - Ubuntu o Debian (x64): `alpacawork-<versión>-linux-amd64.deb`

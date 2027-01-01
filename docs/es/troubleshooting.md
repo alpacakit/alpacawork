@@ -70,7 +70,7 @@ El estado aparece en “Configuración → Agentes”.
 
 - “No se encontró el ejecutable”: si la IA no está instalada, instálala. Si ya lo está, indica su ruta.
 
-  1. En una terminal, ejecuta un comando como `command -v claude` y anota la ruta que aparece (un texto que empieza por `/`). En PowerShell de Windows, ejecuta `(Get-Command claude -CommandType Application | Select-Object -First 1).Source` en su lugar. Sustituye `claude` por el nombre del comando de la IA que usas (`codex` para Codex, `agy` para Antigravity).
+  1. En una terminal, ejecuta un comando como `command -v claude` y anota la ruta que aparece. En PowerShell de Windows, ejecuta `(Get-Command claude -CommandType Application | Select-Object -First 1).Source` en su lugar. Sustituye `claude` por el nombre del comando de la IA que usas (`codex` para Codex, `agy` para Antigravity).
   2. Pulsa el nombre del proyecto, arriba a la izquierda de la pantalla → “Configuración” → “Agentes”, y abre la fila de esa IA.
   3. En “Ejecutable”, dentro de “Configuración de inicio”, escribe en “Otra ubicación” la ruta que anotaste y pulsa “Guardar”.
 
@@ -83,7 +83,7 @@ Después de arreglarlo, haz avanzar las tareas detenidas con “Seguir con la mi
 Corrige la causa que aparece y vuelve a ejecutar el mismo comando: sigue desde donde se quedó.
 
 - `requires Node >=24.16.0`: instala Node.js 24 y vuelve a ejecutarlo.
-- `command not found`: vuelve a abrir la terminal.
+- `command not found`, o PowerShell dice que no reconoce el comando: vuelve a abrir la terminal. Si instalaste alpacawork con la app de escritorio, consulta [Detener e iniciar](manage.md#detener-e-iniciar).
 - Errores al escribir archivos, `does not run as root`: ejecútalo sin `sudo`, con un Node.js instalado con nvm u otro gestor similar.
 - `User service manager is unavailable`: en Linux, inicia sesión en el PC con el usuario que usa alpacawork y vuelve a ejecutarlo. Cambiar de usuario con `su` o `sudo` no basta.
 

@@ -70,7 +70,7 @@
 
 - “找不到可执行文件”：没安装这个 AI 的话就安装。已经安装的话，指定它的位置。
 
-  1. 在终端中执行 `command -v claude` 这样的命令，记下显示的位置（以 `/` 开头的文字）。在 Windows 的 PowerShell 中，改为执行 `(Get-Command claude -CommandType Application | Select-Object -First 1).Source`。请把 `claude` 换成你使用的 AI 的命令名（Codex 是 `codex`，Antigravity 是 `agy`）。
+  1. 在终端中执行 `command -v claude` 这样的命令，记下显示的位置。在 Windows 的 PowerShell 中，改为执行 `(Get-Command claude -CommandType Application | Select-Object -First 1).Source`。请把 `claude` 换成你使用的 AI 的命令名（Codex 是 `codex`，Antigravity 是 `agy`）。
   2. 按界面左上角的项目名称 →“设置”→“智能体”，打开那个 AI 的行。
   3. 在“启动设置”的“可执行文件”中，把记下的位置填入“其他位置”，然后按“保存”。
 
@@ -83,7 +83,7 @@
 处理好显示的原因后，再执行一次同样的命令，就会从中断处继续。
 
 - `requires Node >=24.16.0`：装好 Node.js 24 后再执行。
-- `command not found`：重新打开终端。
+- `command not found`，或 PowerShell 提示无法识别命令：重新打开终端。如果是用桌面应用安装的，请看[停止与启动](manage.md#停止与启动)。
 - 无法写入的错误、`does not run as root`：不要加 `sudo`，用通过 nvm 等安装的 Node.js 来执行。
 - `User service manager is unavailable`：在 Linux 上，请用使用 alpacawork 的用户登录电脑，然后重新执行。用 `su` 或 `sudo` 切换用户是不够的。
 

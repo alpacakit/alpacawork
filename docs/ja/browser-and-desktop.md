@@ -59,6 +59,20 @@ rm -rf ~/.agents/skills/agent-desktop
 rm -f ~/.claude/skills/agent-desktop
 ```
 
-取得したブラウザと、コマンドが残した設定や状態も消すときは、`rm -rf ~/.agent-browser` または `rm -rf ~/.agent-desktop` を実行します。
+Windows では、代わりに PowerShell で実行します。alpacawork をデスクトップアプリだけで入れた場合は、`npm.cmd` の行を飛ばします。
+
+```powershell
+# agent-browser
+npm.cmd uninstall --global agent-browser
+(Get-Item "$env:USERPROFILE\.claude\skills\agent-browser").Delete()
+Remove-Item -Recurse -Force "$env:USERPROFILE\.agents\skills\agent-browser"
+
+# agent-desktop
+npm.cmd uninstall --global agent-desktop
+(Get-Item "$env:USERPROFILE\.claude\skills\agent-desktop").Delete()
+Remove-Item -Recurse -Force "$env:USERPROFILE\.agents\skills\agent-desktop"
+```
+
+取得したブラウザと、コマンドが残した設定や状態も消すときは、`rm -rf ~/.agent-browser` または `rm -rf ~/.agent-desktop` を実行します。Windows では `Remove-Item -Recurse -Force "$env:USERPROFILE\.agent-browser"` または `Remove-Item -Recurse -Force "$env:USERPROFILE\.agent-desktop"` を実行します。
 
 Mac でアクセシビリティや画面収録を許可していたら、システム設定のそれぞれの一覧から外します。

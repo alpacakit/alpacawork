@@ -32,6 +32,18 @@ O alpacawork inicia sozinho quando você faz login no PC. Para controlar por con
 | Reiniciar | `alpacawork restart` |
 | Ver se está rodando | `alpacawork status` |
 
+Se você instalou o alpacawork com **Rodar a IA neste PC** no app de desktop, execute antes isto no mesmo terminal. Sem isso, o `alpacawork` não é encontrado.
+
+```sh
+export PATH="$(ls -d ~/.local/share/alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
+```
+
+No Windows, execute isto no PowerShell e digite `alpacawork.cmd` no lugar de `alpacawork`.
+
+```powershell
+$env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
+```
+
 Parar o servidor não para o trabalho das IAs em atividade. Para parar o trabalho, [pare](guide.md#adiar-e-parar) a tarefa.
 
 ## Atualizar
@@ -73,8 +85,11 @@ Siga estes passos em ordem no PC de onde quer remover o alpacawork.
         No Windows, execute isto no PowerShell em vez disso.
 
         ```powershell
-        & (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*\alpacawork.cmd" | Select-Object -Last 1).FullName uninstall
+        $env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
+        alpacawork.cmd uninstall
         ```
+
+     Se aparecer que o arquivo ou o `alpacawork` não foi encontrado, a instalação parou antes de instalar o alpacawork. Vá para o item 3.
 
      3. Quando aparecer “O alpacawork foi removido deste PC”, execute isto para apagar o Node.js que o app instalou. O `npm uninstall -g alpacawork` sugerido não é necessário.
 
@@ -118,7 +133,7 @@ Siga estes passos em ordem no PC de onde quer remover o alpacawork.
 
    Elas guardam o endereço a que o app se conecta e o texto que você ainda não enviou. Se ficarem, o app se conecta ao mesmo endereço quando for instalado de novo.
 
-5. Se não precisar dos dados ou quiser começar do zero quando instalar o alpacawork de novo, apague a pasta de dados. Ela guarda as tarefas, as conversas e os arquivos feitos pela IA. Se ela ficar, as tarefas anteriores aparecem quando você instalar de novo. Se você escolheu outra pasta na configuração, coloque o local dela no lugar de `~/alpacawork`. A exclusão não pode ser desfeita.
+5. Se não precisar dos dados ou quiser começar do zero quando instalar o alpacawork de novo, apague a pasta de dados. Ela guarda as tarefas, as conversas e os arquivos feitos pela IA. Se ela ficar, as tarefas anteriores aparecem quando você instalar de novo. Se você escolheu outra pasta na configuração, coloque o local dela no lugar de `~/alpacawork` (no Windows, `$env:USERPROFILE\alpacawork`). A exclusão não pode ser desfeita.
 
    ```sh
    rm -rf ~/alpacawork
@@ -134,6 +149,17 @@ Siga estes passos em ordem no PC de onde quer remover o alpacawork.
 
 O passo 2 também remove os arquivos de configuração e de chaves de API e todas as outras skills instaladas na configuração inicial ou em Configurações.
 
+## Fazer uma cópia de segurança dos dados
+
+1. Confira se não há nada em “Em andamento” na lista de tarefas.
+2. Execute `alpacawork stop` no terminal ([Parar e iniciar](#parar-e-iniciar)).
+3. Copie a pasta de dados inteira. Se você escolheu outra pasta na configuração, coloque o local dela no lugar do que está no comando.
+
+   - Mac e Linux: `cp -a ~/alpacawork <destino>`
+   - Windows (PowerShell): `robocopy "$env:USERPROFILE\alpacawork" <destino> /E`
+
+4. Execute `alpacawork start`.
+
 ## Onde ficam os dados e o que é enviado para fora
 
 As tarefas, as conversas e os arquivos criados pela IA ficam na pasta de dados do PC (no início, `~/alpacawork`). Podem ficar ali segredos que a IA leu, então não entregue essa pasta a ninguém. Quando os valores de uma tarefa (objetivo, conclusão, notas etc.) são reescritos ou apagados, os valores anteriores também ficam ali, para que se possa ler a tarefa como estava num momento passado. Não escreva senhas nem chaves neles: apagar um valor não remove as versões anteriores.
@@ -144,5 +170,3 @@ O conteúdo das tarefas e das conversas não é enviado ao desenvolvedor. O que 
 - A verificação e o download de novas versões: para o npm
 - As notificações (número e título da tarefa): passam criptografadas pelo serviço de notificações do navegador
 - Os dados de uso: só se você escolher enviar ([Dados de uso](telemetry.md))
-
-Para fazer uma cópia de segurança, pare o alpacawork e copie a pasta inteira com `cp -a ~/alpacawork <destino>`. No Windows, use `robocopy "$env:USERPROFILE\alpacawork" <destino> /E` no PowerShell.

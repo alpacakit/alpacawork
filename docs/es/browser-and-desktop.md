@@ -59,6 +59,20 @@ rm -rf ~/.agents/skills/agent-desktop
 rm -f ~/.claude/skills/agent-desktop
 ```
 
-Para quitar también el navegador descargado y los ajustes y el estado que dejó el comando, ejecuta `rm -rf ~/.agent-browser` o `rm -rf ~/.agent-desktop`.
+En Windows, ejecuta sus líneas en PowerShell. Si solo instalaste alpacawork con la app de escritorio, omite las líneas de `npm.cmd`.
+
+```powershell
+# agent-browser
+npm.cmd uninstall --global agent-browser
+(Get-Item "$env:USERPROFILE\.claude\skills\agent-browser").Delete()
+Remove-Item -Recurse -Force "$env:USERPROFILE\.agents\skills\agent-browser"
+
+# agent-desktop
+npm.cmd uninstall --global agent-desktop
+(Get-Item "$env:USERPROFILE\.claude\skills\agent-desktop").Delete()
+Remove-Item -Recurse -Force "$env:USERPROFILE\.agents\skills\agent-desktop"
+```
+
+Para quitar también el navegador descargado y los ajustes y el estado que dejó el comando, ejecuta `rm -rf ~/.agent-browser` o `rm -rf ~/.agent-desktop`. En Windows, ejecuta `Remove-Item -Recurse -Force "$env:USERPROFILE\.agent-browser"` o `Remove-Item -Recurse -Force "$env:USERPROFILE\.agent-desktop"`.
 
 Si concediste Accesibilidad o Grabación de pantalla en un Mac, quítalos de cada lista en Ajustes del Sistema.

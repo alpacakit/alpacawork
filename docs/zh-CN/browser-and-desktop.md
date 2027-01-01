@@ -59,6 +59,20 @@ rm -rf ~/.agents/skills/agent-desktop
 rm -f ~/.claude/skills/agent-desktop
 ```
 
-如果还要删除下载的浏览器，以及命令留下的设置和状态，请执行 `rm -rf ~/.agent-browser` 或 `rm -rf ~/.agent-desktop`。
+在 Windows 上，改为在 PowerShell 中执行对应的几行。如果只用桌面应用安装过 alpacawork，请跳过 `npm.cmd` 的那一行。
+
+```powershell
+# agent-browser
+npm.cmd uninstall --global agent-browser
+(Get-Item "$env:USERPROFILE\.claude\skills\agent-browser").Delete()
+Remove-Item -Recurse -Force "$env:USERPROFILE\.agents\skills\agent-browser"
+
+# agent-desktop
+npm.cmd uninstall --global agent-desktop
+(Get-Item "$env:USERPROFILE\.claude\skills\agent-desktop").Delete()
+Remove-Item -Recurse -Force "$env:USERPROFILE\.agents\skills\agent-desktop"
+```
+
+如果还要删除下载的浏览器，以及命令留下的设置和状态，请执行 `rm -rf ~/.agent-browser` 或 `rm -rf ~/.agent-desktop`。在 Windows 上，执行 `Remove-Item -Recurse -Force "$env:USERPROFILE\.agent-browser"` 或 `Remove-Item -Recurse -Force "$env:USERPROFILE\.agent-desktop"`。
 
 如果在 Mac 上授予过“辅助功能”或“录屏”权限，请在系统设置的各个列表中移除。

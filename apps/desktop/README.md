@@ -100,7 +100,7 @@ What to expect if the installer runs:
 Important limitations:
 
 - **What is verified**: A real install through **Run AI on this PC** has been verified on an Apple silicon Mac. On Linux x64, the installer has been verified only with a stand-in for `systemctl`, not from the app with a real systemd user service. On Windows x64, a packaged app on a GitHub runner installed a package built from this repository and opened the UI. On a real Windows 11 PC, the same installer script has been verified, but not from the app's button.
-- **Removal**: To remove the app, its settings and everything **Run AI on this PC** installs, follow [Uninstall](../../docs/manage.md#uninstall). Its commands have been verified on Linux x64, also with a stand-in for `systemctl`; they are not verified on a Mac. For Windows, see [Remove everything on Windows](#remove-everything-on-windows).
+- **Removal**: To remove the app, its settings and everything **Run AI on this PC** installs, follow [Uninstall](../../docs/manage.md#uninstall). Its commands have been verified on Linux x64, also with a stand-in for `systemctl`; they are not verified on a Mac. On a real Windows 11 PC, `alpacawork uninstall` has been verified. If you set `XDG_DATA_HOME`, use it in place of `~/.local/share`.
 - To check installer behavior without changing your PC, run the unit tests in [Run the unit tests](#run-the-unit-tests). [`tests/installer.test.js`](tests/installer.test.js) tests [`installers/unix.sh`](installers/unix.sh) in a temporary directory with fake commands. [`desktop-installer.test.mjs`](../../scripts/testing/windows/desktop-installer.test.mjs) tests [`installers/windows.ps1`](installers/windows.ps1) with a real installation, so run it only on GitHub: the **Windows host** workflow runs it on a pull request that changes `windows.ps1`, `installer.js` or `installer-hosts.js`, or by hand with `gh workflow run windows.yml --ref <branch>` (needs write access).
 
 ### Choose the alpacawork package on Windows
@@ -114,23 +114,6 @@ Important limitations:
    & "$env:LOCALAPPDATA\Programs\@alpacaworkdesktop\alpacawork.exe"
    ```
 3. Click **Run AI on this PC**.
-
-### Remove everything on Windows
-
-If you set `XDG_DATA_HOME`, use it in place of `$env:USERPROFILE\.local\share`.
-
-1. Quit the app.
-2. Run this in PowerShell, and press Enter when the list of what will be removed appears. If no folder in `desktop-node` contains `alpacawork.cmd`, setup stopped before installing alpacawork; go to step 3. If the command fails, fix the cause and run it again before step 3.
-   ```powershell
-   & (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*\alpacawork.cmd" | Select-Object -Last 1).FullName uninstall
-   ```
-   It removes the Task Scheduler task, the releases, the configuration and the alpacawork skill, and keeps the data folder.
-3. When you see "alpacawork was removed from this PC", or if there was no `alpacawork.cmd` in step 2, delete the Node.js the app installed. Deleting it earlier can leave you unable to run step 2 again.
-   ```powershell
-   Remove-Item -Recurse "$env:USERPROFILE\.local\share\alpacawork\desktop-node"
-   ```
-4. Delete `%APPDATA%\alpacawork-desktop`. If you installed the app with the `.exe`, also uninstall **alpacawork** in **Settings → Apps → Installed apps**.
-5. If you don't need your tasks and files, delete the data folder (default `%USERPROFILE%\alpacawork`). Deleting it can't be undone.
 
 ## Run the unit tests
 

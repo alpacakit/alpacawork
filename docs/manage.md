@@ -32,6 +32,18 @@ alpacawork starts by itself when you log in to the PC. To control it yourself, r
 | Restart it | `alpacawork restart` |
 | See whether it's running | `alpacawork status` |
 
+If you installed alpacawork with **Run AI on this PC** in the desktop app, run this first in the same terminal. Without it, `alpacawork` is not found.
+
+```sh
+export PATH="$(ls -d ~/.local/share/alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
+```
+
+On Windows, run this in PowerShell and use `alpacawork.cmd` in place of `alpacawork`.
+
+```powershell
+$env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
+```
+
 Stopping the server doesn't stop AI work in progress. To stop the work, [stop](guide.md#put-on-hold-or-stop) the task.
 
 ## Update
@@ -73,8 +85,11 @@ Do these in order on the PC you are removing alpacawork from.
         On Windows, run this in PowerShell instead.
 
         ```powershell
-        & (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*\alpacawork.cmd" | Select-Object -Last 1).FullName uninstall
+        $env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
+        alpacawork.cmd uninstall
         ```
+
+     If a command says that the file or `alpacawork` is not found, setup stopped before installing alpacawork. Go to 3.
 
      3. When you see "alpacawork was removed from this PC", run this to delete the Node.js the app installed. You don't need the `npm uninstall -g alpacawork` shown with that message.
 
@@ -118,7 +133,7 @@ Do these in order on the PC you are removing alpacawork from.
 
    They hold the address the app connects to and the text you had not sent yet. If you leave them, the app connects to the same address when you install it again.
 
-5. If you don't need your data, or want to start from scratch when you install alpacawork again, delete the data folder. It holds your tasks, conversations and the files the AI made. If you leave it, your earlier tasks are there when you install again. If you chose another folder at setup, put its location in place of `~/alpacawork`. Deleting it can't be undone.
+5. If you don't need your data, or want to start from scratch when you install alpacawork again, delete the data folder. It holds your tasks, conversations and the files the AI made. If you leave it, your earlier tasks are there when you install again. If you chose another folder at setup, put its location in place of `~/alpacawork` (on Windows, `$env:USERPROFILE\alpacawork`). Deleting it can't be undone.
 
    ```sh
    rm -rf ~/alpacawork
@@ -134,6 +149,17 @@ Do these in order on the PC you are removing alpacawork from.
 
 Step 2 also removes the settings and API key files, and every other skill installed from setup or Settings.
 
+## Back up your data
+
+1. Check that nothing is under "In progress" in the task list.
+2. Run `alpacawork stop` in a terminal ([Stop and start](#stop-and-start)).
+3. Copy the whole data folder. If you chose another folder at setup, put its location in place of the one in the command.
+
+   - Mac and Linux: `cp -a ~/alpacawork <destination>`
+   - Windows (PowerShell): `robocopy "$env:USERPROFILE\alpacawork" <destination> /E`
+
+4. Run `alpacawork start`.
+
 ## Where your data is, and what is sent out
 
 Tasks, conversations and the files the AI made are in the data folder on your PC (`~/alpacawork` at first). Secrets the AI read may be left there, so don't give this folder to anyone. When a task's values (its goal, conclusion, notes and the like) are rewritten or cleared, the earlier values stay there too, so the task can be read as it was at a past time. Don't write passwords or keys in them: clearing a value doesn't remove its earlier versions.
@@ -144,5 +170,3 @@ The contents of tasks and conversations are not sent to the developer. What goes
 - Checking for and getting new versions: to npm
 - Notifications (the task's number and title): through the browser's notification service, encrypted
 - Usage data: only if you chose to send it ([Usage data](telemetry.md))
-
-To make a backup, stop alpacawork, then copy the whole folder with `cp -a ~/alpacawork <destination>`. On Windows, use `robocopy "$env:USERPROFILE\alpacawork" <destination> /E` in PowerShell.

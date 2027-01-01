@@ -120,7 +120,7 @@ It runs on macOS (Apple silicon), Linux (x64) and Windows (x64, alpacawork 0.2.0
 
 The desktop app opens alpacawork in its own window. If alpacawork is not on this PC yet, the app installs it for you. It can also connect to alpacawork on another PC.
 
-1. To run the AI on this PC, first have an AI agent such as Claude Code or Codex ready to use on it.
+1. To run the AI on this PC, first have an AI agent such as Claude Code or Codex ready to use on it. On Windows, read [On Windows](https://github.com/alpacakit/alpacawork/blob/main/docs/manage.md#on-windows) too. The app installs the Node.js that alpacawork needs.
 2. Open [Releases](https://github.com/alpacakit/alpacawork/releases) and download the file for your PC from the newest version's **Assets**. The app is included in version 0.2.0 and later.
    - Mac (Apple silicon): `alpacawork-<version>-mac-arm64.zip`
    - Ubuntu or Debian (x64): `alpacawork-<version>-linux-amd64.deb`

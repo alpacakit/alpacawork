@@ -32,6 +32,18 @@ alpacawork は PC にログインすると自動で起動します。自分で�
 | 再起動する | `alpacawork restart` |
 | 動いているか見る | `alpacawork status` |
 
+デスクトップアプリの「この PC で AI を動かす」で入れた場合は、同じターミナルで先に次を実行します。実行しないと `alpacawork` が見つかりません。
+
+```sh
+export PATH="$(ls -d ~/.local/share/alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
+```
+
+Windows では PowerShell で次を実行し、`alpacawork` を `alpacawork.cmd` と打ちます。
+
+```powershell
+$env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
+```
+
 サーバーを止めても、動いている AI の作業は止まりません。作業を止めるときは、タスクを [中止](guide.md#保留中止) します。
 
 ## 更新する
@@ -73,8 +85,11 @@ alpacawork を消す PC で、上から順に行います。
         Windows では、代わりに PowerShell で次を実行します。
 
         ```powershell
-        & (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*\alpacawork.cmd" | Select-Object -Last 1).FullName uninstall
+        $env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
+        alpacawork.cmd uninstall
         ```
+
+     ファイルや `alpacawork` が見つからないと出たら、alpacawork が入る前に導入が止まっています。3 へ進みます。
 
      3. 「alpacawork をこの PC から外しました」と出たら、次を実行して、アプリが一緒に入れた Node.js を消します。案内される `npm uninstall -g alpacawork` は要りません。
 
@@ -118,7 +133,7 @@ alpacawork を消す PC で、上から順に行います。
 
    アプリの接続先と、まだ送っていない書きかけの文が入っています。残すと、アプリを入れ直したときに前と同じ接続先につながります。
 
-5. データが要らないときや、まっさらな状態から入れ直したいときは、データの置き場を消します。タスク、やり取り、AI が作ったファイルが入っています。残すと、入れ直したときに前のタスクが出ます。セットアップで別の場所を選んだ場合は、`~/alpacawork` をその場所に置き換えます。消すと元に戻せません。
+5. データが要らないときや、まっさらな状態から入れ直したいときは、データの置き場を消します。タスク、やり取り、AI が作ったファイルが入っています。残すと、入れ直したときに前のタスクが出ます。セットアップで別の場所を選んだ場合は、`~/alpacawork`（Windows では `$env:USERPROFILE\alpacawork`）をその場所に置き換えます。消すと元に戻せません。
 
    ```sh
    rm -rf ~/alpacawork
@@ -134,6 +149,17 @@ alpacawork を消す PC で、上から順に行います。
 
 手順 2 では、設定と API キーのファイルと、セットアップや設定で入れたほかのスキルも消えます。
 
+## データの控えを取る
+
+1. タスクの一覧の「作業中」に何も無いことを確かめます。
+2. ターミナルで `alpacawork stop` を実行します（[止める・起動する](#止める起動する)）。
+3. データの置き場をフォルダごとコピーします。セットアップで別の場所を選んだ場合は、コマンドの中の場所を置き換えます。
+
+   - Mac、Linux: `cp -a ~/alpacawork <コピー先>`
+   - Windows (PowerShell): `robocopy "$env:USERPROFILE\alpacawork" <コピー先> /E`
+
+4. `alpacawork start` を実行します。
+
 ## データの置き場と外へ送られるもの
 
 タスク、やり取り、AI が作ったファイルは、PC のデータの置き場（初めは `~/alpacawork`）にあります。AI が読んだ秘密が残ることがあるので、このフォルダを人に渡しません。タスクの値（目的・結論・メモなど）を書き換えたり消したりしても、前の値はそこに残り、過去のある時刻のタスクを読めます。値にパスワードや鍵を書きません。消しても前の版は残ります。
@@ -144,5 +170,3 @@ alpacawork を消す PC で、上から順に行います。
 - 新しいバージョンの確認と取得: npm へ
 - 通知（タスクの番号と題）: ブラウザの通知サービスを暗号化されて通ります
 - 使用統計データ: 送ると選んだときだけ（[使用統計データ](telemetry.md)）
-
-控えを取るときは、alpacawork を止めてから `cp -a ~/alpacawork <コピー先>` でフォルダごとコピーします。Windows では、PowerShell で `robocopy "$env:USERPROFILE\alpacawork" <コピー先> /E` を実行します。
