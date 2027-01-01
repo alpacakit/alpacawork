@@ -58,15 +58,23 @@ If it stopped starting after you updated Node.js, run `alpacawork setup` and pre
 
 Their state appears under "Settings → Agents".
 
-- "Sign-in required": Run the sign-in command in a terminal.
+- "Not signed in": In a terminal on the PC where alpacawork runs, run the sign-in command. Do the same when a task has stopped with "Not signed in".
 
   | AI agent | Command |
   | --- | --- |
   | Claude Code | `claude auth login` |
   | Codex | `codex login` |
   | GitHub Copilot | `gh auth login` |
+  | Antigravity | `agy login` |
+  | Grok Build | `grok login` |
+  | pi | Start `pi`, and enter `/login` |
 
-- "Not found": Install it if you haven't. If it is installed, set where it is in "Executable" on its card.
+- "Executable not found": Install the AI if you haven't. On Windows, install it inside Ubuntu on WSL2. If it is installed, set where it is.
+
+  1. In a terminal, run a command like `command -v claude`, and note the location it prints (text that starts with `/`). Replace `claude` with the command name of the AI you use (`codex` for Codex, `agy` for Antigravity).
+  2. Press the project name at the top left of the screen → "Settings" → "Agents", and open that AI's row.
+  3. Under "Launch settings", in "Executable", enter into "Other location" the location you noted, and press "Save".
+
 - "No agents are enabled": Turn on the agents to use.
 
 After fixing it, use "Continue with the same AI" to move the tasks that had stopped.

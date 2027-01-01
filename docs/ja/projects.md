@@ -40,10 +40,11 @@ AI に任せること、先に聞いてほしいこと、してほしくない�
 
 | AI エージェント | 要るもの |
 | --- | --- |
-| Claude Code、Codex | それぞれの CLI でのサインイン |
+| Claude Code | CLI でのサインインか [API キー](#api-キーを渡す) |
+| Codex | CLI でのサインイン（`codex login`） |
 | GitHub Copilot | GitHub CLI のサインイン（`gh auth login`）。本体は同梱 |
 | Antigravity (`agy`) | サインイン（`agy login`） |
-| Grok Build、pi | サインインか API キー |
+| Grok Build、pi | サインインか [API キー](#api-キーを渡す) |
 | OpenCode (`opencode`) | サーバーの PC で [OpenCode 2](https://opencode.ai/docs/) のモデル提供元を設定 |
 
 alpacawork は、[Google Antigravity の利用規約](https://antigravity.google/terms/)で認められている公式 CLI のヘッドレスモードで実行します。Gemini 4 Hydrogen は無料枠で使えます。Gemini 4 Neon が使えるプランは [Google のモデル一覧](https://antigravity.google/docs/models)を確認してください。
@@ -56,8 +57,8 @@ Antigravity で alpacawork スキルを使えるように、`~/.gemini/config/sk
 
 OpenCode Go に接続したら、「設定 → エージェント」で、`opencode` の行を開き、「モデルを追加」で以下の2つを足して「保存」を押します。次に「設定 → モデル割り当て」を開き、次の2か所にそれぞれのモデルを追加して保存します。
 
-- **責任者・作業者のデフォルト** — `opencode-go/glm-5.3#high`
-- **コーディネーター** — `opencode-go/glm-5.3-flash#low`
+- 責任者・作業者のデフォルト: `opencode-go/glm-5.3#high`
+- コーディネーター: `opencode-go/glm-5.3-flash#low`
 
 ほかの AI が使えないときだけ使う場合は、OpenCode の行をほかの AI の行より後ろに置きます。Go の利用枠が尽きると OpenCode の実行は失敗で終わり、次の AI には引き継がれません。OpenCode のプロファイルとモデル候補は `config.yaml` に書けます。使う順番とモデルは設定画面で選びます。[OpenCode Go の設定例](../opencode-go.yaml)
 
@@ -73,12 +74,20 @@ AI の契約と設定は、いまのものをそのまま使います。利用�
 
 ## API キーを渡す
 
-キーは入力欄や画面に書かず、自分でファイルに書きます。
+キーは入力欄や画面に書かず、自分でファイルに書きます。Codex はこの方法では使えないので、`codex login` でサインインします。
 
-1. 「設定 → 一般」のいちばん下の「環境変数ファイル」で場所を確かめます（ふつうは `~/.config/alpacawork/env`）。
-2. `ANTHROPIC_API_KEY=...` のように1行ずつ書き、ほかのユーザーが読めないようにします: `chmod 600 ~/.config/alpacawork/env`
-3. alpacawork を再起動します（[止める・起動する](manage.md#止める起動する)）。
-4. AI のカードの「追加で渡す環境変数」に、その名前があるかを確かめます。無ければ足して「保存」を押します。
+1. 画面の左上のプロジェクト名 →「設定」→「一般」を開き、「その他」の「環境変数ファイル」で場所を確かめます（ふつうは `~/.config/alpacawork/env`）。
+2. ターミナルで次を実行し、自分だけが読めるファイルを用意します。手順1の場所が違うときは、3行とも `~/.config/alpacawork` をそのフォルダに替えます。
+
+   ```sh
+   mkdir -p ~/.config/alpacawork
+   touch ~/.config/alpacawork/env
+   chmod 600 ~/.config/alpacawork/env
+   ```
+
+3. ファイルを開き、`名前=キー` の形で1行ずつ書きます。Claude Code なら `ANTHROPIC_API_KEY=...`、Grok Build なら `XAI_API_KEY=...` です。
+4. 「設定」→「エージェント」で AI の行を開き、「起動の設定」の「渡す環境変数」に、その名前があるかを確かめます。無ければ足して「保存」を押します。
+5. alpacawork を再起動します（[止める・起動する](manage.md#止める起動する)）。「環境変数ファイル」に「（数）件を反映中」と出れば、読み込まれています。
 
 ## 同時に動かす数
 

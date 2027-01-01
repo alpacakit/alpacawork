@@ -29,12 +29,13 @@ const textItems = new Set(['agent_message', 'agent_configuration', 'reasoning', 
 
 function bridgeFailure(error: Record<string, unknown>): RunFailure | undefined {
   const message = diagnosticMessage(error.message);
-  const cause = runAvailabilitySchema.shape.cause.safeParse(error.cause);
-  if (cause.success) {
-    const resetsAt = runAvailabilitySchema.shape.resetsAt.safeParse(error.resetsAt).data;
-    const signIn = runAvailabilitySchema.shape.signIn.safeParse(error.signIn).data;
-    return { message: message ?? 'Agent unavailable', cause: cause.data, ...resetsAt ? { resetsAt } : {}, ...signIn ? { signIn } : {} };
-  }
+  // Each field is read by itself: one that does not fit is left out, and only a cause that does not leaves the message alone.
+  const fields = Object.entries(runAvailabilitySchema.shape).flatMap(([name, schema]) => {
+    const { data } = schema.safeParse(error[name]);
+    return data === undefined ? [] : [[name, data]];
+  });
+  const { data: availability } = runAvailabilitySchema.safeParse(Object.fromEntries(fields));
+  if (availability) return { message: message ?? 'Agent unavailable', ...availability };
   return message !== undefined ? { message } : undefined;
 }
 
