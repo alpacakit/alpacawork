@@ -30,7 +30,7 @@ function tasksFact(t: TFunction<"changes">, entries: readonly HistoryEntry[], in
 
 /** Nothing where there is no fact: one the entry does not have gets no line. */
 function Facts({ facts }: { facts: readonly Fact[] }) {
-  return facts.length === 0 ? null : <SummaryGrid stackOnNarrow className="my-0 items-baseline [&>dt]:text-xs [&>dt]:font-medium">
+  return facts.length === 0 ? null : <SummaryGrid stackOnNarrow className="my-0 [&>dt]:text-xs [&>dt]:font-medium">
     {facts.map(({ name, help, value, ...marks }) => <Fragment key={name}>
       <dt className="flex items-center gap-x-2">{name}{help}</dt>
       <dd {...marks} className="min-w-0 [overflow-wrap:anywhere]">{value}</dd>

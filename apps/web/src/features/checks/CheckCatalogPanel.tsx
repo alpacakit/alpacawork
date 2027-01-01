@@ -119,7 +119,9 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
         {project && <ProjectTile name={project.title} color={project.color} size={16} />}
         <span className="min-w-0 wrap-anywhere">{t("checkCatalog.scope", { project: project?.title ?? projectId })}</span>
       </p>}
-      <div className={cn("flex flex-wrap items-center gap-2", empty ? "mb-4 empty:hidden" : "mb-2")}>
+      {/* In a panel, framed fields stand where a row's ground does, --hang outside the words' line; a settings page
+          keeps its frames on the words' line. */}
+      <div className={cn("flex flex-wrap items-center gap-2", !inPage && "-mx-(--hang)", empty ? "mb-4 empty:hidden" : "mb-2")}>
         {picker}
         {!empty && <SearchInput paused name="check-search" value={text} onSearch={setText} label={t("checkCatalog.search")} className="min-w-0 flex-1 basis-48" />}
       </div>
@@ -133,7 +135,7 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
           ]} onChange={next => { clearFocus(); onScopeChange(next === "all" ? undefined : next); }} />
       </div>
       <div aria-busy={last.busy || undefined} className={dim}>
-        {arrived ? <CheckFolder project={on.project} path="" text={text} scope={on.scope} state={state} top /> : <RegionSkeleton shape="text" />}
+        {arrived ? <CheckFolder project={on.project} path="" text={text} scope={on.scope} state={state} top whole={!inPage} /> : <RegionSkeleton shape="checkFolders" />}
       </div></>}
     </div>
   </section>;
@@ -153,12 +155,12 @@ function foundIn(check: Summary, text: string) {
  * folder inside a folder is a row of that list whose own rows are set in. The panel also watches these reads, so its own
  * renders stop here.
  */
-const CheckFolder = memo(function CheckFolder({ project, path, text, scope, state, top }: {
-  project: string; path: string; text?: string; scope: CheckScopeFilter; state: CatalogState; top?: boolean;
+const CheckFolder = memo(function CheckFolder({ project, path, text, scope, state, top, whole }: {
+  project: string; path: string; text?: string; scope: CheckScopeFilter; state: CatalogState; top?: boolean; whole?: boolean;
 }) {
   const read = useCheckFolder(project, path, text, scope);
   return <FolderContents read={read} failure={useReadFailure(read, readKey(project, scope, text))}
-    {...{ project, scope, state, top }} shown />;
+    {...{ project, scope, state, top, whole }} shown />;
 });
 
 /** A read's failure, kept while it is asked again (useReadFailure), so an opened line stays open over it. */
@@ -170,16 +172,17 @@ const checkFace = (read: ReturnType<typeof useCatalogCheck>, failure: Failure) =
 
 /**
  * A folder's contents, read by whoever holds its height: it moves to them rather than taking their height at once.
- * `when`: the folder's own, which a check that says the same does not repeat.
+ * `when`: the folder's own, which a check that says the same does not repeat. `whole`: it is all the pane shows, so its
+ * failure is said in the middle; in a page (settings) or under a folder's heading it is one part, and says it in a line.
  */
-function FolderContents({ read, failure, project, scope, state, when, top = false, shown }: {
+function FolderContents({ read, failure, project, scope, state, when, top = false, whole = false, shown }: {
   read: ReturnType<typeof useCheckFolder>; failure: Failure; project: string; scope: CheckScopeFilter;
-  state: CatalogState; when?: string; top?: boolean; shown: boolean;
+  state: CatalogState; when?: string; top?: boolean; whole?: boolean; shown: boolean;
 }) {
   const { t } = useTranslation("reader");
   const face = folderFace(read, failure);
-  if (face === "failed") return <ReadFailure what={t("checkCatalog.unread")} error={failure.error} retry={failure.retry} />;
-  if (face === "wait") return <RegionSkeleton shape="text" />;
+  if (face === "failed") return <ReadFailure size={whole ? "region" : "line"} what={t("checkCatalog.unread")} error={failure.error} retry={failure.retry} />;
+  if (face === "wait") return <RegionSkeleton shape={top ? "checkFolders" : "checkLines"} />;
   const { folders, checks } = read.data!;
   // Drawn for the conditions it was found for: a list kept while new words are read changes all at once when they arrive.
   const found = read.data!.text;

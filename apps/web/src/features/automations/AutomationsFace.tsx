@@ -7,7 +7,9 @@ import { useWorkspaceWritable } from "@/data/queries";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
+import { FACE_TOP } from "@/components/ui/pane-bar";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
+import { AUTOMATION_ROW, AUTOMATION_ROW_GRID } from "@/components/ui/shape-look";
 import { TaskId } from "@/components/ui/task-id";
 import { useWidthBucket } from "@/lib/element-width";
 import { useHeldPress } from "@/lib/held-press";
@@ -44,10 +46,6 @@ import { nextText, statsDurationText } from "./words";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 
 type Layout = ReturnType<typeof useAutomationListLayout>;
-/** The mark column every row and heading starts with, and the room between it and the words. */
-const ROW_GRID = "grid min-w-0 flex-1 grid-cols-[var(--lead)_minmax(0,1fr)] items-baseline gap-x-2 gap-y-0.5";
-/** The room over what the face shows. Each view holds its own, so that the calendar's heading keeps it while it stands still. */
-const FACE_TOP = "pt-3 narrow:pt-2";
 const ROW_NAME = "min-w-0 text-start text-base text-ink";
 
 const moveFace: AutomationsStand["move"] = (place, query) => {
@@ -115,7 +113,7 @@ function ViewFrame({ view, count, pending, className, children, ...rest }: Compo
   return <div {...rest} className={cn(FACE_TOP, className)}>
     {!empty && <ViewFilters view={view} count={count} />}
     <AiLimitNotice />
-    {failed && !automations ? <ReadFailure size="pane" what={t("list.failed")} error={failed} retry={retry} />
+    {failed && !automations ? <ReadFailure size="region" what={t("list.failed")} error={failed} retry={retry} />
       : !automations && pending ? <PendingRegion pending shape={pending} />
       : empty ? <NoAutomations />
       : children}
@@ -126,7 +124,7 @@ function ViewFrame({ view, count, pending, className, children, ...rest }: Compo
 function NothingShown({ view: { stand }, narrowed, otherwise }: { view: View; narrowed: string; otherwise: string }) {
   const { t } = useTranslation("automations");
   const filtering = isFiltering(stand);
-  return <Message tone="empty" size="region" title={filtering ? narrowed : otherwise}
+  return <Message tone="empty" icon="automation" size="region" title={filtering ? narrowed : otherwise}
     secondary={filtering ? { label: t("list.clearFilters"), run: () => clearFilters(stand) } : undefined} />;
 }
 
@@ -207,7 +205,7 @@ function NoAutomations() {
 function AiLimitNotice() {
   const { t } = useTranslation("automations");
   const limit = useAiLimit(), time = useLimitUntil(limit);
-  return limit && <Message data-automation-ai-limit tone="caution" size="band" className="my-2 rounded-box"
+  return limit && <Message data-automation-ai-limit tone="caution" size="band" className="my-2"
     title={t("aiLimit.title", { count: limit.calls })}
     description={t("aiLimit.body", { time })} />;
 }
@@ -255,8 +253,8 @@ function AutomationRow({ item, trigger, open, compact, onOpen }: { item: Automat
   const recent = recentRuns(item, attention, trigger === "signal", t);
   const marks = shownMarks(automation, attention, true).length > 0 && <AutomationMark automation={automation} attention={attention} switched />;
   return <li ref={row} data-automation-row={automation.id} data-motion-key={automation.id} aria-current={open ? "true" : undefined} {...offRow(automation, open)}
-    className={cn(LIST_ROW, "flex items-center gap-3 py-2 narrow:gap-2 aria-[current=true]:[--row-ground:var(--tint)]")}>
-    <div className={ROW_GRID}>
+    className={cn(LIST_ROW, AUTOMATION_ROW, "aria-[current=true]:[--row-ground:var(--tint)]")}>
+    <div className={AUTOMATION_ROW_GRID}>
       <span className="flex"><AutomationScopeTile project={automation.project} /></span>
       <div className="flex min-w-0 items-baseline justify-between gap-x-4">
         <div className="flex min-w-0 items-baseline gap-2">

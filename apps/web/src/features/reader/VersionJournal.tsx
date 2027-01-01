@@ -169,7 +169,7 @@ export function VersionJournal({
       <div
         data-version-journal-filter=""
         data-panel-sticky=""
-        className="stick-top z-1 flex items-center border-b border-line bg-surface px-2 py-2"
+        className="stick-top z-1 flex items-center border-b border-line bg-surface px-pane py-2"
       >
         <Seg
           track

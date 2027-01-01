@@ -55,7 +55,7 @@ function Setup() {
   }, [read.data, appearance, resume]);
   // A step opens at its heading: its buttons are at the end of a long page, whose scroll the next step would keep.
   useLayoutEffect(() => { if (step) window.scrollTo(0, 0); }, [step]);
-  if (read.isError) return <Frame><ReadFailure what={t("title")} error={read.error} retry={() => void read.refetch()} /></Frame>;
+  if (read.isError) return <Frame><ReadFailure size="region" what={t("title")} error={read.error} retry={() => void read.refetch()} /></Frame>;
   if (!step && appearance) return <SaveAppearance appearance={appearance} onSaved={async () => {
     await change.mutateAsync({ kind: "step", step: resume });
     setStep(resume);
@@ -115,11 +115,11 @@ function SaveAppearance({ appearance, onSaved }: { appearance: DesktopAppearance
     void save();
   }, [ready]);
   if (settings.status === "error") return <Frame>
-    <ReadFailure what={t("display.title")} error={settings.loadError}
+    <ReadFailure size="region" what={t("display.title")} error={settings.loadError}
       retry={() => { if (settings.root) void settings.load(settings.root, true); }} />
   </Frame>;
   if (failure) return <Frame>
-    <ReadFailure what={t("display.title")} error={failure.error} retry={() => void save()} disabled={!ready} />
+    <ReadFailure size="region" what={t("display.title")} error={failure.error} retry={() => void save()} disabled={!ready} />
     {check && <FieldError className="mt-3">{check}</FieldError>}
   </Frame>;
   return <Frame><Loading /></Frame>;

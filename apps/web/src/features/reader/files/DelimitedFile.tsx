@@ -30,7 +30,7 @@ export function DelimitedFile({ taskId, file, url }: { taskId: string; file: Tas
   if (!fits || bytes.error instanceof FileReadLimitError || bytes.data && bytes.data.length > DELIMITED_MAX_BYTES) return <Message tone="caution" icon="file"
     title={t("delimited.tooLarge", { limit: DELIMITED_MAX_BYTES / 1024 / 1024 })}
     description={<>{t("delimited.openOriginal")} <a href={url} target="_blank" rel="noopener noreferrer">{file.name}</a></>} />;
-  if (bytes.isError) return <ReadFailure what={t("ruleTab.readFailed")} error={bytes.error} retry={() => void bytes.refetch()} />;
+  if (bytes.isError) return <ReadFailure size="region" what={t("ruleTab.readFailed")} error={bytes.error} retry={() => void bytes.refetch()} />;
   if (bytes.data === undefined) return <RegionSkeleton shape="text" />;
   return <DelimitedTable bytes={bytes.data} name={file.name} url={url} />;
 }

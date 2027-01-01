@@ -248,7 +248,10 @@ const answered = (read: PartRead<unknown>) => read.data !== undefined && !read.i
  * the list of tasks says it (ReadNote), not a wait that cannot end. Where a read is not asked for yet (its part is out of
  * sight), the last answer keeps its place, dimmed.
  */
-export function ReadPart({ reads, skeleton, children }: { reads: readonly PartRead<unknown>[]; skeleton: ReactNode; children: (data: readonly unknown[]) => ReactNode }) {
+export function ReadPart({ reads, skeleton, whole = false, children }: { reads: readonly PartRead<unknown>[]; skeleton: ReactNode; children: (data: readonly unknown[]) => ReactNode;
+  /** It stands for the whole of a face or a list, whose failure is then said in the middle of it rather than in one line. */
+  whole?: boolean;
+}) {
   const offline = useOfflineShown();
   const current = reads.every(answered);
   const failed = current ? undefined : reads.find(read => read.isError);
@@ -257,7 +260,7 @@ export function ReadPart({ reads, skeleton, children }: { reads: readonly PartRe
   const standsIn = waits || !offline && !reads.some(read => read.errorUpdateCount > 0);
   const drawn = !failed && reads.every(read => read.data !== undefined) && (current || standsIn);
   const appearance = useReadAppearance(drawn);
-  if (failed) return <ReadFailure error={failed.error} retry={() => {
+  if (failed) return <ReadFailure size={whole ? "region" : "line"} error={failed.error} retry={() => {
     for (const read of reads) if (read.isError || !answered(read)) void read.refetch();
   }} />;
   // What waits is drawn all the same, from the last answers and never shown: so what it holds starts its own reads now, not after.

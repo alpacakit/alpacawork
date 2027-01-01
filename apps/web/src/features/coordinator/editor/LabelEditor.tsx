@@ -12,7 +12,7 @@ import { Fragment, Slice } from '@tiptap/pm/model';
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view';
 import { useTranslation } from 'react-i18next';
 import { userTurn } from '@alpacawork/contract';
-import { Button } from '@/components/ui/button';
+import { Button, PRESSED_OUTLINE } from '@/components/ui/button';
 import { Icon } from '@/components/ui/icon';
 import { Message } from '@/components/ui/message';
 import { TaskIcon } from '@/components/ui/state-label';
@@ -656,7 +656,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       {menu.items.some(item => item.project) && <div className="border-b border-line pb-1">
         <div role="group" aria-label={t('input.projects')} data-project-row {...chipRowProps}>
         {menu.items.map((item, index) => item.project && <button key={item.id} type="button" role="option" aria-selected={index === menu.index} title={item.id} onClick={() => menu.pick(item)}
-          className="inline-flex flex-none items-center gap-1.5 rounded-control border border-line min-h-(--control) px-2 py-1 aria-selected:border-muted aria-selected:bg-tint pointer-coarse:min-h-10">{item.label}</button>)}
+          className={cn('inline-flex flex-none items-center gap-1.5 rounded-control border border-line min-h-(--control) px-2 py-1 pointer-coarse:min-h-10', index === menu.index && PRESSED_OUTLINE)}>{item.label}</button>)}
         </div>
       </div>}
       {/* The ; list's rows scroll between its name and its categories. These stand by the input, so narrowing the list does not move them. */}
@@ -666,7 +666,7 @@ export function LabelEditor({ draftKey, catalog, onSend, disabled, attaching, ta
       {(!!menu.categories?.length || byFinger && manage && !menu.query) && <div className="mt-1 flex flex-none items-center border-t border-line pt-1">
         {!!menu.categories?.length && <div role="group" aria-label={t('input.snippetCategories')} {...chipRowProps} className={cn(chipRowProps.className, 'min-w-0 flex-1')}>
           {[null, ...menu.categories].map(name => <button key={name ?? ''} type="button" dir="auto" aria-pressed={menu.category === name} onClick={() => narrowTo(menu, name)}
-            className="max-w-[12em] flex-none truncate rounded-control border border-line px-2 py-1 aria-pressed:border-muted aria-pressed:bg-tint aria-pressed:active:bg-tint-strong pointer-coarse:min-h-10">{name ?? t('input.snippetsAll')}</button>)}
+            className={cn('max-w-[12em] flex-none truncate rounded-control border border-line px-2 py-1 pointer-coarse:min-h-10', menu.category === name && cn(PRESSED_OUTLINE, 'active:bg-tint-strong'))}>{name ?? t('input.snippetsAll')}</button>)}
         </div>}
         {byFinger && manage}
       </div>}

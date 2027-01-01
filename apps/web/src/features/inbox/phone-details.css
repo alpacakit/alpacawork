@@ -59,7 +59,7 @@
   }
 
   /* The reader already pads the column to the words. Hang each card outside that line. */
-  [data-phone-details] :is([data-inbox-widget], [data-phone-link], [data-phone-skeleton]) {
+  [data-phone-details] :is([data-inbox-widget], [data-phone-link], [data-phone-skeleton], [data-overview-choose]) {
     --hang: --spacing(2.5);
     @apply hang;
     padding-block: --spacing(3);
@@ -457,7 +457,6 @@
     font-variant-numeric: tabular-nums;
   }
   [data-phone-hidden-tabs]:active > span { background: var(--tint); }
-  [data-phone-panel] [data-stage-title] { display: none; }
   [data-phone-tabs-reopen] {
     display: inline-flex;
     flex: 0 1 auto;

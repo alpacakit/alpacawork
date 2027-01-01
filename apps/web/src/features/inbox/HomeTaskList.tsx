@@ -25,6 +25,7 @@ import {
 import { PullMark, usePullToRefresh } from "@/features/tree/pull-refresh";
 import { type Day, FIRST_DOING, useDayWords } from "@/features/tree/section-fold";
 import { Button } from "@/components/ui/button";
+import { Message } from "@/components/ui/message";
 import { DisclosureButton, DisclosureLabel, SectionHead } from "@/features/tree/SectionHead";
 import { ShelvedRow } from "@/features/tree/ShelvedRow";
 import { type Listed, waitingKey } from "@/features/tree/waiting";
@@ -324,9 +325,9 @@ function InboxView({
     <section ref={list} data-inbox-section="review" className="relative">
       <AutomationAttentionRows stacked={stacked} />
       {waitingCount === 0 ? (
-        <div data-motion-key="none" className="flex flex-col items-start gap-1 px-pane py-3 text-xs text-soft">
-          <p className="m-0">{tt("home.turnNone")}</p>
-          {onOthers && <Button variant="ref" data-inbox-others-open className="narrow:min-h-11" onClick={onOthers}>{tt("home.seeOthers")}</Button>}
+        <div data-motion-key="none" className="flex flex-col items-start gap-1 px-pane py-3">
+          <Message tone="empty" size="line" title={tt("home.turnNone")} />
+          {onOthers && <Button variant="ref" data-inbox-others-open className="text-xs narrow:min-h-11" onClick={onOthers}>{tt("home.seeOthers")}</Button>}
         </div>
       ) : (
         days.map((day) => (
@@ -380,9 +381,7 @@ function OtherView({
   return (
     <div ref={list} data-inbox-other-sections className="relative flex flex-col gap-6">
       {sections.length === 0 && !closedCounts.shelved ? (
-        <p className="m-0 px-pane py-8 text-center text-base text-soft">
-          {t("inbox.none")}
-        </p>
+        <Message tone="empty" size="line" className="px-pane py-3" title={t("inbox.none")} />
       ) : (
         sections.map((sec) => {
           const items = bySection[sec];

@@ -53,7 +53,7 @@ export function DeletedModelRows({ heading, scope, query, live, close, restore, 
                     {removedParent && <span className="block">{t('models.restoreWithParent')}</span>}
                   </p>
                 </div>
-                <Button variant="quiet" size="small" type="button" className="touch-target -me-2 shrink-0 [--touch-room-x:--spacing(2)] [--touch-room-y:--spacing(4)]" disabled={disabled(row)}
+                <Button variant="outline" size="small" type="button" className="touch-target shrink-0 [--touch-room-x:--spacing(2)] [--touch-room-y:--spacing(4)]" disabled={disabled(row)}
                   aria-label={t('models.restoreNamed', { name: path })} onClick={() => void restore(row)}>{t('models.restoreRow')}</Button>
               </li>;
             })}

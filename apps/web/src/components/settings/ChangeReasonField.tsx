@@ -1,5 +1,6 @@
 import { useId } from "react";
 import { useTranslation } from "react-i18next";
+import { Field } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
@@ -30,10 +31,8 @@ export function ChangeReasonField({
   const generated = useId();
   const fieldId = id ?? generated;
   return (
-    <div data-change-reason-field className={cn("flex min-w-0 flex-col gap-1", className)}>
-      <label htmlFor={fieldId} className="text-sm text-muted">
-        {label ? t("reason.customLabel", { label }) : t("reason.label")}
-      </label>
+    <Field size="small" data-change-reason-field htmlFor={fieldId} className={cn("min-w-0", className)}
+      label={label ? t("reason.customLabel", { label }) : t("reason.label")}>
       <Input
         id={fieldId}
         data-change-reason-input
@@ -43,6 +42,6 @@ export function ChangeReasonField({
         placeholder={t("reason.placeholder")}
         onChange={(event) => onChange(event.target.value)}
       />
-    </div>
+    </Field>
   );
 }

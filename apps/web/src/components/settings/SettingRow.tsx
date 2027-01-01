@@ -8,6 +8,9 @@ import { SettingOriginRoom } from './SettingOrigin';
 /** The height a row of a settings list keeps, whatever it holds. */
 export const SETTING_ROW_SIZE = 'min-h-13 py-2 narrow:min-h-14';
 
+/** Where the mark of a row that opens or goes on stands, at the row's right end, the same for both. */
+export const SETTING_ROW_END = 'press-end flex-none [--edge-icon:--spacing(3)] [--edge-press:var(--control)]';
+
 /**
  * Where a row's control stands, chosen by the row and never read off what the control turns out to be. The words (the
  * name and what stands under it) are one block at every width. `control`: at the right of the words at every width, for

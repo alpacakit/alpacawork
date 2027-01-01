@@ -36,9 +36,9 @@ const VARIANT = {
   ref: ["inline-link text-left"],
 } as const;
 
-/* An outline button switched on. Plain classes, not `aria-pressed:` ones, so that a place which marks its picked choice
-   its own way replaces them. */
-const PRESSED_OUTLINE = "border-accent-line bg-tint hover:bg-tint disabled:hover:bg-tint";
+/* An outline button switched on, also the face of a chip picked the same way. Plain classes, not `aria-pressed:` ones, so
+   that a place which marks its picked choice its own way replaces them. */
+export const PRESSED_OUTLINE = "border-accent-line bg-tint hover:bg-tint disabled:hover:bg-tint";
 
 const SIZE = {
   default: "touch-target-y min-h-(--control) px-3 py-1",

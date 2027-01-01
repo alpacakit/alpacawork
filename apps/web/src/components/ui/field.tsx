@@ -9,22 +9,27 @@ import { Label } from "./label";
  * `id` as `htmlFor`; the hint's id is `<htmlFor>-hint`. Errors use `FieldError`.
  * `group`: the control is several parts under one name (a group with `aria-labelledby`), so nothing is labelled by `for`.
  * An `optional` field says so after its label. It has no outer margin: the form that holds fields spaces them.
+ * `size="small"`: a name inside a settings row or beside a screen's buttons, small and quiet, close over its control.
  */
+const SMALL_NAME = "text-sm font-normal text-muted";
+
 function Field({
   label,
   htmlFor,
   hint,
   optional = false,
   group = false,
+  size,
   className,
   children,
-}: {
+  ...props
+}: Omit<React.ComponentProps<"div">, "children"> & {
+  size?: "small";
   label: React.ReactNode;
   htmlFor: string;
   hint?: React.ReactNode;
   optional?: boolean;
   group?: boolean;
-  className?: string;
   children: React.ReactNode;
 }) {
   const { t } = useTranslation("ui");
@@ -33,8 +38,8 @@ function Field({
     {optional && <span className="ml-1.5 font-normal text-soft">{t("field.optional")}</span>}
   </>;
   return (
-    <div data-slot="field" className={cn("flex flex-col gap-1.5", className)}>
-      <Label id={`${htmlFor}-label`} {...(group ? { asChild: true } : { htmlFor })}>
+    <div data-slot="field" className={cn("flex flex-col", size ? "gap-1" : "gap-1.5", className)} {...props}>
+      <Label id={`${htmlFor}-label`} className={size && SMALL_NAME} {...(group ? { asChild: true } : { htmlFor })}>
         {group ? <span>{words}</span> : words}
       </Label>
       {children}
@@ -43,21 +48,23 @@ function Field({
   );
 }
 
-/** A group of choices (radios) under one label, worded like Field: the legend is a Label. */
+/** A group of choices (radios) under one label, worded and sized like Field: the legend is a Label. */
 function FieldSet({
   legend,
   hint,
+  size,
   className,
   children,
 }: {
+  size?: "small";
   legend: React.ReactNode;
   hint?: React.ReactNode;
   className?: string;
   children: React.ReactNode;
 }) {
   return (
-    <fieldset data-slot="fieldset" className={cn("m-0 flex flex-col gap-1.5 border-0 p-0", className)}>
-      <Label asChild><legend className="mb-1.5 p-0">{legend}</legend></Label>
+    <fieldset data-slot="fieldset" className={cn("m-0 flex flex-col border-0 p-0", size ? "gap-1" : "gap-1.5", className)}>
+      <Label asChild className={size && SMALL_NAME}><legend className={cn("p-0", size ? "mb-1" : "mb-1.5")}>{legend}</legend></Label>
       {children}
       {hint ? <FieldHint>{hint}</FieldHint> : null}
     </fieldset>

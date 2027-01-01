@@ -83,8 +83,7 @@ function ScopedChoiceRow({ settingKey, hint, choices, ...rows }: ProjectRows & {
 }) {
   const { id, name, own, value, write, origin, described } = useProjectSetting(settingKey, rows);
   return <SettingRow id={id} label={name} hint={hint} origin={origin} layout="drop">
-    {/* A select always matches :read-only, which dims a field's text; the value reads as strongly as the limits' numbers. */}
-    <NativeSelect id={id} variant="field" className={cn(SETTING_FIELD, "read-only:text-ink")} aria-describedby={described}
+    <NativeSelect id={id} variant="field" className={SETTING_FIELD} aria-describedby={described}
       data-scoped-setting={settingKey} data-scoped-own={own !== null || undefined} value={value}
       onChange={({ target }) => write(typeof scopedSettingDefaults[settingKey] === "boolean" ? target.value === "true" : target.value as ScopedDraft[typeof settingKey])}>
       {choices.map(([choice, label]) => <option key={choice} value={choice}>{label}</option>)}
@@ -113,7 +112,7 @@ function ScopedLimitRow({ settingKey, ...rows }: ProjectRows & { settingKey: Sco
       }}>
       <Input ref={box} id={id} type="number" min={0} step={minutes ? "any" : 1} inputMode={minutes ? "decimal" : "numeric"}
         aria-invalid={unreadable} aria-describedby={described} data-scoped-setting={settingKey} data-scoped-own={own !== null || undefined}
-        className="min-h-0 flex-1 border-0 bg-transparent p-0 text-right tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none" value={emptied ? "" : value}
+        className="min-h-0 flex-1 border-0 bg-transparent p-0 text-right tabular-nums" value={emptied ? "" : value}
         onChange={({ target }) => {
           // Text that is no number reads as empty too; it stays to be put right.
           const empty = target.value === "" && !target.validity.badInput;

@@ -200,8 +200,9 @@ export function AgentModelSettings({ agent, onChange, refresh, onEdit, focusId, 
           if (followButton.current) return;
           event.preventDefault();
           document.getElementById(initialId)?.focus({ preventScroll: true });
-        }}><DialogHeading title={t('agentModels.followTitle', { name: agent.name })} />
-          <DialogBody><p>{t('agentModels.followNote')}</p>{agent.options && !followed.options && <p>{t('agentModels.followOptions')}</p>}<DialogFooter>
+        }}><DialogHeading title={t('agentModels.followTitle', { name: agent.name })}
+            description={<>{t('agentModels.followNote')}{agent.options && !followed.options && <span className="mt-type-close block">{t('agentModels.followOptions')}</span>}</>} />
+          <DialogBody><DialogFooter>
             <Button type="button" variant="outline" onClick={() => setConfirmFollow(false)}>{t('agentSettings.cancel')}</Button>
             <Button type="button" disabled={disabled} onClick={() => { onChange(followed); setConfirmFollow(false); }}>{t('agentModels.follow')}</Button>
           </DialogFooter></DialogBody>

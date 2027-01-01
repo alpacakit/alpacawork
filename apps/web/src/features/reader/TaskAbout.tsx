@@ -47,10 +47,10 @@ export function TaskAbout({ task, onFollow }: { task: ContextTask; onFollow: (id
 }
 
 /** A project's context is its summary, which its settings change. A task's has nothing to set. */
-export function ContextSettings({ task }: { task: Pick<TaskDetail, "id" | "kind"> }) {
+export function ContextSettings({ task, className }: { task: Pick<TaskDetail, "id" | "kind">; className?: string }) {
   const { t } = useTranslation("changes");
   if (task.kind !== "project") return null;
-  return <GearButton data-context-settings label={t("detail.openProjectSettings")} onClick={() => useDialogStore.getState().openProject(task.id)} />;
+  return <GearButton data-context-settings className={className} label={t("detail.openProjectSettings")} onClick={() => useDialogStore.getState().openProject(task.id)} />;
 }
 
 /**
@@ -76,6 +76,7 @@ function TaskDates({ task }: { task: ContextTask }) {
     {created && moved && " · "}
     {moved && <time data-task-updated dateTime={task.updatedAt}>{t("overview.updatedAt", { time: updated })}</time>}
     <ContextHelp isProject={task.kind === "project"} />
-    <ContextSettings task={task} />
+    {/* Its press takes no height from the line, so the times stay level with the words beside them, and its icon ends on their line. */}
+    <ContextSettings task={task} className="press-end -my-[calc((var(--control)-1em)/2)] [--edge-press:var(--control)]" />
   </p>;
 }

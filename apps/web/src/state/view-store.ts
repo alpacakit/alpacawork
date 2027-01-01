@@ -280,7 +280,7 @@ export function readerFocusReturn(): () => void {
   const { selected, reader } = useViewStore.getState();
   if (!selected || !reader.open) return () => {};
   const element = reader.returnTo?.element ?? null;
-  return () => focusReturn(element, [`[data-open-reader="${CSS.escape(selected)}"]`, `[data-read="${CSS.escape(selected)}"]`, `[data-unit-row="${CSS.escape(selected)}"]`]);
+  return () => focusReturn(element, [`[data-read="${CSS.escape(selected)}"]`, `[data-unit-row="${CSS.escape(selected)}"]`]);
 }
 
 const pressedReaderEntry = (reader: ViewState["reader"]) => reader.open ? "switch" : "fresh";

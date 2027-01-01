@@ -174,7 +174,7 @@
     background: var(--surface);
     border-bottom: 1px solid var(--line);
   }
-  .day-words > * { transition: color var(--motion-base) var(--ease-out); }
+  .day-words > *, .day-words [data-day-word] { transition: color var(--motion-base) var(--ease-out); }
   /* In History the band reaches across the pane, past the line the column's words start on. On a computer it stops a pixel
    * short of each edge, where a desk pane draws its frame; a phone's sheet has none, so it runs to the edges as the
    * reader's header does. */
@@ -215,9 +215,9 @@
     }
   }
   .day-head[data-stuck] .day-words::before { inset: calc(-1 * var(--reader-header-h, 0px)) 0 -1px; }
-  /* A plain list's days (automation runs, the change history) have no rail outside their column. */
+  /* The change history's days are a plain list: they have no rail outside their column. */
   [data-change-days] { --gutter: 0px; --history-inset: 0px; --history-sticky-edge: 0px; }
-  :is([data-automation-run-days], [data-change-days]) .day-words::before { content: none; }
+  [data-change-days] .day-words::before { content: none; }
   /* The names over a turn's lines stay while its rows pass under them: below the day's divider where there is one, and on
    * a phone with the reading header, as the divider does. */
   .lane-head {
@@ -423,7 +423,7 @@
   pointer-events: none;
 }
 /* A stuck divider's words step back to the aside grey, over the ink each of them wears; what is unread keeps its own. */
-.day-head[data-stuck] .day-words > :not([data-change-day-unread]) { color: var(--aside); }
+.day-head[data-stuck] .day-words > :not([data-change-day-unread]), .day-head[data-stuck] .day-words [data-day-word] { color: var(--aside); }
 /* A framed record brings --ground-room of its own, which would double the room the row above just gave it. */
 [data-report-feed] [data-day]:has(> .day-head) > ol > li:first-child > ol > li.history-row:first-child > article > [data-record] {
   margin-top: 0;

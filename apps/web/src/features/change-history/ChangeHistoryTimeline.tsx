@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { BlockedButton } from "@/components/ui/blocked-button";
 import { Button } from "@/components/ui/button";
 import { GearButton } from "@/components/ui/gear-button";
+import { ShownOnlyBand } from "@/components/ui/shown-only-band";
 import { HeadAction } from "@/components/ui/head-action";
 import { HeadLined } from "@/components/ui/head-line";
 import { Icon } from "@/components/ui/icon";
@@ -168,23 +169,10 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
         <div className={cn("mx-auto flex flex-col gap-2", LIST_WIDTH.band)}>
           {/* Active item scope banner when navigated from Check / Automation / Project Policy */}
           {place.target && scopedTargetLabel && (
-            <div
-              data-change-target-scope
-              className="flex flex-wrap items-center justify-between gap-2 frame-control-2 frame-lined border-line bg-well text-xs"
-            >
-              <span className="min-w-0 [overflow-wrap:anywhere] text-ink">
-                {t("filters.scopedTarget", { target: scopedTargetLabel })}
-              </span>
-              <Button
-                type="button"
-                variant="quiet" size="note"
-                className="touch-target-y -my-1"
-                data-change-clear-target
-                onClick={() => update({ target: undefined, kind: undefined })}
-              >
-                {t("filters.showAllItems")}
-              </Button>
-            </div>
+            <ShownOnlyBand data-change-target-scope back={t("filters.showAllItems")} backProps={{ "data-change-clear-target": "" }}
+              onBack={() => update({ target: undefined, kind: undefined })}>
+              {t("filters.scopedTarget", { target: scopedTargetLabel })}
+            </ShownOnlyBand>
           )}
 
           {beside ? <>
@@ -229,7 +217,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
           taskChoice={beside?.choice}
           oneDay={isOneDay(asked.day)}
           empty={isFiltered
-            ? { title: t("empty.filteredTitle"), description: asked.q && t("empty.filteredBody"), action: { label: t("filters.clear"), run: clearAllFilters } }
+            ? { title: t("empty.filteredTitle"), description: asked.q && t("empty.filteredBody"), secondary: { label: t("filters.clear"), run: clearAllFilters } }
             : group ? { title: taskTree ? t("empty.taskGroup", { name: groupName(t, group) }) : ofProject ? t("empty.projectGroup", { name: groupName(t, group) }) : t("group.empty"), description: !taskTree && !ofProject && group.paths.length > 0 ? t("group.emptyPaths") : undefined }
             : taskTree ? { title: t("empty.task") } : ofProject ? { title: t("empty.project") } : { title: t("empty.title"), description: t("empty.body") }}
         />

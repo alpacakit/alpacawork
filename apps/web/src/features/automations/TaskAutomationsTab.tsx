@@ -41,8 +41,8 @@ export function TaskAutomationsTab({ task }: { task: string }) {
       <div className={cn("mx-auto", DETAIL_WIDTH.column, dim)}>
         <div className="mb-2 flex flex-wrap items-center gap-2"><ResultFilters value={result} onChange={show} /></div>
         <RunResults read={read} names={names} onOpen={each => openInboxAutomationRun(task, each.automationId, resultView(each))}
-          empty={result === "all" ? <Message tone="empty" size="region" title={t(scope === "task" ? "taskTab.noRuns" : scope === "project" ? "taskTab.noRunsProject" : "runs.empty")} />
-            : <Message tone="empty" size="region" title={t("runs.emptyFiltered")} secondary={{ label: t("list.clearFilters"), run: () => show("all") }} />} />
+          empty={result === "all" ? <Message tone="empty" icon="automation" size="region" title={t(scope === "task" ? "taskTab.noRuns" : scope === "project" ? "taskTab.noRunsProject" : "runs.empty")} />
+            : <Message tone="empty" icon="automation" size="region" title={t("runs.emptyFiltered")} secondary={{ label: t("list.clearFilters"), run: () => show("all") }} />} />
       </div>
     </div>
   </div>;

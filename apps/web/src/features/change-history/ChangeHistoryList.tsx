@@ -52,7 +52,7 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
   taskChoice?: ReactNode;
   /** The read is narrowed to one day, which is then read to its end. */
   oneDay?: boolean;
-  empty: Pick<ComponentProps<typeof Message>, "title" | "description" | "action">;
+  empty: Pick<ComponentProps<typeof Message>, "title" | "description" | "secondary">;
 }) {
   const { t, i18n } = useTranslation("changes");
   const today = useNow();
@@ -148,9 +148,9 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
     <div ref={rootRef} className="@container/changes pt-2">
       {openSeq !== null && !listQuery.isPending ? <OpenedChange seq={openSeq} lines={lines} entries={listQuery.entries} group={groupId}
           onOpen={onOpen} onRequestRestore={requestRestore} inTask={inTask} taskChoice={taskChoice} onOpenView={onOpenView} shownTarget={shownTarget} />
-        : listQuery.isError ? <ReadFailure what={t("list.failed")} error={listQuery.error} retry={() => void listQuery.refetch()} />
-        : listQuery.isPending ? <RegionSkeleton shape="rows" />
-        : dayGroups.length === 0 ? <div className="py-8"><Message tone="empty" icon="changeHistory" {...empty} /></div>
+        : listQuery.isError ? <ReadFailure size="region" what={t("list.failed")} error={listQuery.error} retry={() => void listQuery.refetch()} />
+        : listQuery.isPending ? <RegionSkeleton shape="changes" />
+        : dayGroups.length === 0 ? <Message tone="empty" icon="changeHistory" {...empty} />
         : days()}
       <RestoreDrawer
         request={restore?.request ?? null}
