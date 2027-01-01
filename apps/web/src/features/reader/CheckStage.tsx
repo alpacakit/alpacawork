@@ -6,6 +6,7 @@ import { Words } from "@/components/ui/words";
 import { Icon } from "@/components/ui/icon";
 import { NewsList } from "@/components/ui/news-list";
 import { ReadFailure, useReadAppearance, useTabWaited } from "@/components/ui/loadable";
+import { ShownOnlyBand } from "@/components/ui/shown-only-band";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { Tag } from "@/components/ui/tag";
@@ -36,7 +37,7 @@ import { useViewerReading } from "./viewer/reading";
 import { VerdictSquare } from "./VerdictSquare";
 import { OPEN_TINT, ROW_THUMB } from "./deliverable-look";
 import { STAGE_HISTORY_SPLIT } from "@/components/ui/reading";
-import { CHECK_TONE, lookOf, type CheckLook } from "@/components/ui/check-look";
+import { CHECK_TONE, lookOf, VERDICT_NOTE, type CheckLook } from "@/components/ui/check-look";
 import { CheckMark } from "@/components/ui/check-mark";
 import { DisclosureBody } from "@/components/ui/disclosure";
 
@@ -216,7 +217,8 @@ export function CheckStage({
                 data-check-history-toggle=""
                 aria-expanded={historyOpen}
                 onClick={() => setHistoryOpen(prev => !prev)}
-                className={cn("touch-target-y", OPEN_TINT)}
+                // Alone at the row's end, its words stand on the pane's line: it reaches past that by its side padding.
+                className={cn("touch-target-y", OPEN_TINT, !gear && "-me-(--hang) [--hang:--spacing(3)]")}
               >
                 <Icon name="history" className="size-3.5" />
                 {t("entries.history")}
@@ -322,31 +324,20 @@ export function CheckStage({
             ) : (
               <>
                 {isPastVerdict && (
-                  <div
-                    data-past-verdict-banner=""
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-box border border-lit-line bg-well px-3 py-2 text-xs"
-                  >
-                    <span className="font-medium text-ink">
-                      {activeEntry
-                        ? t("deliverable.viewingPastVerdict", {
-                            n: activeEntry.round,
-                            what: t(activeEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
-                          })
-                        : t("deliverable.viewingPastState", { state: t(`turns.checklist.status.${shownStatus ?? "unchecked"}`) })}
-                    </span>
-                    <Button
-                      variant="quiet" size="note"
-                      className="touch-target-y -my-1.5"
-                      onClick={showLatest}
-                    >
-                      {latestEntry
-                        ? t("deliverable.latestVerdict", {
-                            n: latestEntry.round,
-                            what: t(latestEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
-                          })
-                        : t(`turns.checklist.status.${status}`)}
-                    </Button>
-                  </div>
+                  <ShownOnlyBand data-past-verdict-banner="" onBack={showLatest}
+                    back={latestEntry
+                      ? t("deliverable.latestVerdict", {
+                          n: latestEntry.round,
+                          what: t(latestEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
+                        })
+                      : t(`turns.checklist.status.${status}`)}>
+                    {activeEntry
+                      ? t("deliverable.viewingPastVerdict", {
+                          n: activeEntry.round,
+                          what: t(activeEntry.verdict.kind === "ok" ? "deliverable.verdictOk" : "deliverable.verdictNg"),
+                        })
+                      : t("deliverable.viewingPastState", { state: t(`turns.checklist.status.${shownStatus ?? "unchecked"}`) })}
+                  </ShownOnlyBand>
                 )}
 
                 {/* What stands of the check: that it is looked at again, over the result and reason it goes on from, which glide whole as that line comes and goes. As one result takes another's place, what is under them glides. */}
@@ -381,12 +372,7 @@ export function CheckStage({
                       {activeEntry?.verdict.note && (
                         <div
                           data-verdict-note={activeEntry.verdict.kind}
-                          className={cn(
-                            "rounded-r-box border-l-2 px-3 py-2 text-sm text-ink",
-                            activeEntry.verdict.kind === "ng"
-                              ? "border-(--sent-back) bg-verdict-ng-wash"
-                              : "border-done bg-verdict-ok-wash",
-                          )}
+                          className={cn(VERDICT_NOTE[activeEntry.verdict.kind === "ng" ? "ng" : "ok"], "px-3 py-2 text-sm text-ink")}
                         >
                           <p className="m-0 whitespace-pre-wrap wrap-anywhere">{activeEntry.verdict.note}</p>
                         </div>

@@ -39,7 +39,7 @@ import { turnLight, useCheckPlayback, type Turn } from "./check-playback";
 import { useTurnWords } from "./turn-words";
 import { useLineMove } from "@/lib/motion";
 import { BELT_STEP, useRowBelt } from "@/lib/row-belt";
-import { CHECK_ID, CHECK_REASON, CHECK_TITLE, countLooks, lookOf } from "@/components/ui/check-look";
+import { CHECK_ID, CHECK_REASON, CHECK_TITLE, countLooks, lookOf, VERDICT_NOTE } from "@/components/ui/check-look";
 import { CheckMark } from "@/components/ui/check-mark";
 
 type Item = TaskChecklistView["groups"][number]["items"][number];
@@ -279,8 +279,8 @@ function CheckItemRow({
           {tookMs !== undefined && <CheckTook ms={tookMs} className="text-soft" />}
         </span>
         {/* The list's own ground lies under the reason's, so an open row's colour does not show through it. */}
-        {reason && <span className="col-start-2 mt-0.5 min-w-0 rounded-control bg-surface text-xs text-ink">
-          <span className="block rounded-control bg-verdict-ng-wash px-2 py-1.5">
+        {reason && <span className="col-start-2 mt-0.5 min-w-0 rounded-e-control bg-surface text-xs text-ink">
+          <span className={cn(VERDICT_NOTE.ng, "block px-2 py-1.5")}>
             <span data-turn-check-reason className={cn(CHECK_REASON, "line-clamp-2")}>{reason}</span></span></span>}
       </button>
     </li>
@@ -736,6 +736,8 @@ export function PastTurnCheckFooter({
 const TURN_INDEX_ACTION = "focus-inset flex min-h-8 w-full items-center gap-2 rounded-control px-2 py-1 text-xs text-soft enabled:hover:bg-hover enabled:hover:text-ink enabled:active:bg-press narrow:min-h-11";
 // Positioned, so that the rows' words for a screen reader are cut off with them and a folded turn leaves no room to scroll.
 const TURN_INDEX_DETAILS = "relative pb-3";
+/** In a card (the phone's overview) the turns keep its two lines: their words on the words' line, a check's mark in the marks' column. */
+const CARD_TURNS = "[&_:is([data-turn-accordion-toggle],[data-turn-accordion-static])]:ps-[calc(var(--hang)+var(--words))] [&_[data-turn-check-row]]:ps-(--hang)";
 
 /** An open turn's head stays while its checks scroll: they pass under a line as long as the ones between them. */
 const TURN_HEAD_STAYS = "stick-top z-1 bg-surface after:absolute after:inset-x-2 after:bottom-0 after:h-px after:bg-line after:content-['']";
@@ -987,7 +989,7 @@ export function TurnCheckIndexList({
     );
   }}</PlayedTurn>;
   const renderRows = (rows: readonly IndexedTurn[]) => rows.length > 0 && (
-    <ul data-turn-index-list className="my-0 list-none p-0">{rows.map(renderRow)}</ul>
+    <ul data-turn-index-list className={cn("my-0 list-none p-0", mode === "overview" && CARD_TURNS)}>{rows.map(renderRow)}</ul>
   );
   // What stands under the rows moves down with them. Outside the fold, older turns come in under it, which moves nothing:
   // it takes the last turn's name, so it is placed anew under them.

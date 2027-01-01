@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { fileKind } from "@alpacawork/contract";
 import { summarizeDiffFiles, type DiffSummary, commitTitle, parseReportDiff, pinnedDiffCommand, type ReportDiff, type ReportDiffCommits } from "@alpacawork/contract/report-diff";
 import { Button } from "@/components/ui/button";
+import { VERDICT_NOTE } from "@/components/ui/check-look";
 import { CopyButton } from "@/components/ui/copy-button";
 import { DisclosureBody, DisclosureChevron, DisclosureRow, onArrival } from "@/components/ui/disclosure";
 import { settleFolds } from "@/components/ui/fold-motion";
@@ -354,7 +355,7 @@ const UnifiedFiles = memo(function UnifiedFiles({
         )}>
           <DiffFileSections files={files} closed={closed} whole={whole} multiple={multiple} toggle={toggle}
             allWhole={collapsible} renderProse={renderProse} look={look} textHighlight={textHighlight} needles={needles}
-            marks={showHeader ? undefined : marks} renderFileBody={renderFileBody} renderFileActions={renderFileActions} />
+            marks={showHeader || !wraps ? undefined : marks} renderFileBody={renderFileBody} renderFileActions={renderFileActions} />
         </div>
       </DisclosureBody>
     </div>
@@ -412,7 +413,8 @@ const DiffFileSection = memo(function DiffFileSection({ file, multiple, expanded
 }) {
   const { name, place, stats } = diffFilePage(file);
   const heading = <DiffFileHeading layout="inline" name={name(true)} place={place} stats={stats} />;
-  const headClass = cn(DIFF_FILE_HEAD, "focus-inset flex min-h-(--diff-head-height) w-full min-w-0 items-center gap-3 py-1 ps-pane pe-1 text-left text-sm text-ink");
+  const headClass = cn(DIFF_FILE_HEAD, "focus-inset flex min-h-(--diff-head-height) w-full min-w-0 items-center gap-3 py-1 ps-pane text-left text-sm text-ink",
+    multiple || marks ? "pe-1" : "pe-pane");
   const customBody = renderFileBody?.(file);
   const fileActions = renderFileActions?.(file);
   return <section data-diff-section={file.key} className={cn(
@@ -499,9 +501,7 @@ const FileChanges = memo(function FileChanges({
             data-diff-flagged={flagged && textHighlight ? textHighlight.tone : undefined}
             className={cn(
               "m-0 -ms-3 border-s border-line ps-3 text-base [overflow-wrap:anywhere]",
-              flagged && textHighlight && (textHighlight.tone === "ng"
-                ? "rounded-r-control border-s-2 border-(--sent-back) bg-verdict-ng-wash py-1 pe-2"
-                : "rounded-r-control border-s-2 border-done bg-verdict-ok-wash py-1 pe-2"),
+              flagged && textHighlight && [VERDICT_NOTE[textHighlight.tone], "py-1 pe-2"],
             )}
           >
             <DiffPieces pieces={side("del")} />
@@ -519,9 +519,7 @@ const FileChanges = memo(function FileChanges({
           data-diff-flagged={flagged && textHighlight ? textHighlight.tone : undefined}
           className={cn(
             "m-0 text-base [overflow-wrap:anywhere]",
-            flagged && textHighlight && (textHighlight.tone === "ng"
-              ? "rounded-r-control border-l-2 border-(--sent-back) bg-verdict-ng-wash px-2 py-1"
-              : "rounded-r-control border-l-2 border-done bg-verdict-ok-wash px-2 py-1"),
+            flagged && textHighlight && [VERDICT_NOTE[textHighlight.tone], "px-2 py-1"],
           )}
         >
           <DiffPieces pieces={change.pieces} />
