@@ -4,6 +4,8 @@ import { cn } from "@/lib/utils";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { SummaryGrid } from "./summary-grid";
 import { CHECK_LINE } from "./check-look";
+import { COORDINATOR_THREAD } from "./coordinator-frame";
+import { ON_RAIL } from "./timeline-mark";
 import { LIST_BOX } from "./list-row";
 import {
   AUTOMATION_ROW, AUTOMATION_ROW_GRID, LINE_GRID, LINE_NAME_OVER, LINE_TIME, LINE_UNDER, SECTION_BAND, SECTION_BAND_LATER,
@@ -278,8 +280,32 @@ const RunHead = ({ first = false }: { first?: boolean }) => <div className={cn("
 const RunRow = ({ row }: { row: number }) => <div className="flex items-center gap-2 border-b border-line py-2 text-sm last:border-b-0"><div className="flex h-lh min-w-0 flex-1 items-center gap-2">
   <Bar className="size-3.5 flex-none" /><Bar className={cn("h-3.5", length(row))} /></div><Bar className="h-3 w-8 flex-none" /></div>;
 
+/**
+ * The coordinator's conversation as it opens (CoordinatorThread): the row its earlier messages are folded under, then
+ * the latest exchange open, from the top: "you" and the time, the message on its ground, the reply's words, who answered.
+ */
+function ConversationFace() {
+  const mark = <span className={cn(ON_RAIL, "-ml-(--gutter) inset-y-0 flex items-center")}><Bar className="size-3.5 rounded-full" /></span>;
+  return <ol className={cn(COORDINATOR_THREAD, "text-base")}>
+    <li className="relative pl-(--gutter)">
+      <div className="flex min-h-11 items-center py-2 text-xs narrow:min-h-12"><span className="relative">{mark}<Bar className="h-3 w-32" /></span></div>
+    </li>
+    <li className="relative pl-(--gutter)">
+      <div className="py-3">
+        <div className="mb-type-close flex h-lh items-center text-xs"><span className="relative">{mark}<Bar className="h-3 w-20" /></span></div>
+        <Bar className="h-[calc(1lh+--spacing(4))] w-3/5" />
+        <div className="mt-type-block">
+          {["w-full", "w-2/3"].map(width => <div key={width} className="flex h-lh items-center"><Bar className={cn("h-3.5", width)} /></div>)}
+        </div>
+        <div className="mt-type-close flex h-lh items-center text-xs"><Bar className="h-3 w-40" /></div>
+      </div>
+    </li>
+  </ol>;
+}
+
 /** The shape of each region that waits for data, as it will stand once drawn; not every element, only where the blocks go. */
 const SHAPES = {
+  conversation: () => <ConversationFace />,
   analysisOverview: () => <AnalysisFace />,
   analysisSection: () => <AnalysisSection />,
   // One of its rows by itself.

@@ -1,4 +1,6 @@
 import { useTranslation } from "react-i18next";
+import { COORDINATOR_MIDDLE } from "@/components/ui/coordinator-frame";
+import { cn } from "@/lib/utils";
 import { ExampleList } from "@/components/ui/example-list";
 import { Sentences } from "@/components/ui/sentences";
 import { ON_DISC } from "@/components/ui/timeline-mark";
@@ -21,11 +23,9 @@ export function ConversationStart() {
     { name: "steer", label: t("coordinatorCard.start.examples.steer.label"), words: t("coordinatorCard.start.examples.steer.words") },
     { name: "policy", label: t("coordinatorCard.start.examples.policy.label"), words: t("coordinatorCard.start.examples.policy.words") },
   ];
-  // 100cqh: the conversation's scrolling area, a size container while this is in it (CoordinatorCard), less its head
-  // (--pane-head) and 20px, a little more than the list's own 12px round it, so it fills the area without scrolling.
   // py-4, not more: with four examples, more would make the conversation as it first opens on a computer (frame.ts
   // FIRST) scroll.
-  return <li data-coordinator-start className="flex min-h-[calc(100cqh-var(--pane-head,1.25rem)-1.25rem)] animate-rise items-center justify-center py-4">
+  return <li data-coordinator-start className={cn(COORDINATOR_MIDDLE, "animate-rise py-4")}>
     <div className="w-[min(100%,26rem)]">
       {/* The mark centres on the greeting's capitals, on its first line when it wraps. */}
       <div className="mb-3 flex items-baseline gap-2 text-lg narrow:text-md">

@@ -26,7 +26,8 @@ import { useBar } from '@/state/bar';
 import { PhoneSheet } from './PhoneSheet';
 import { useCoordinatorSkills } from './editor/skills';
 import { currentReader, subscribeCurrentReader, useCurrentReader, useViewStore } from "@/state/view-store";
-import { foldConversation, useConversation } from "./coordinator";
+import { foldConversation, useConversation, useReadStanding } from "./coordinator";
+import { ConversationUnread } from "./ConversationUnread";
 import { useCoordinatorLaunch } from './coordinator-launch';
 import { useConversationReading } from "./read-boundary";
 import { scrollThreadToEnd, useThreadPosition } from './thread-position';
@@ -262,6 +263,8 @@ function Card({ column, foldedAccessory }: CardProps) {
   })));
   const shownConversation = useShownConversation();
   const emptyConversation = !!conversationId && !hasEarlier && shownConversation.thread.length === 0 && shownConversation.tail.length === 0;
+  // Null once the conversation is read; until then it stands in the thread's place.
+  const unread = useReadStanding();
   const soon = useSoon();
   const turns = shownConversation.turns;
   const mode: PlacementMode = column ? "flow" : "viewport";
@@ -408,6 +411,8 @@ function Card({ column, foldedAccessory }: CardProps) {
     // Pressed again, it goes under the same ID (a lost answer is said as unknown, not as this; lib/notify.ts failure).
     catch (error) { notify.failure(error, { about: "coordinator retry", text: t("coordinatorCard.sendFailed") }); }
   };
+  // What stands alone in the conversation's middle (COORDINATOR_MIDDLE): its greeting, or a read that failed.
+  const alone = emptyConversation || unread === 'failed' || unread === 'asked';
   // Geometry and draft updates do not change the thread; retries still use the choices at the press.
   const latestRetry = useRef(retry);
   latestRetry.current = retry;
@@ -415,7 +420,8 @@ function Card({ column, foldedAccessory }: CardProps) {
   // What is read stands in the reader's one column (reading-column.ts): as wide as the conversation up to the column, and
   // in the middle of a wider one.
   const content = <div data-reading-column inert={shownConversation.closing} aria-busy={shownConversation.closing || undefined} className={cn(COLUMN.body, shownConversation.closing && 'opacity-60')}>
-    <CoordinatorThread turns={turns} retry={retryTurn} skills={catalog.skills} clock={clock} empty={emptyConversation} />
+    {unread ? <ConversationUnread standing={unread} />
+      : <CoordinatorThread turns={turns} retry={retryTurn} skills={catalog.skills} clock={clock} empty={emptyConversation} />}
   </div>;
   return <>
     {/* Folded, the way into the conversation over the input's left end. Kept measurable while hidden, it reserves
@@ -461,7 +467,7 @@ function Card({ column, foldedAccessory }: CardProps) {
       below={footSize.below} footOffset={footSize.offset} room={footSize.room} expanded={expanded} onLetGo={() => useConversation.getState().setExpanded(false)}
       className={cn("[--surface-edge:1px] inset-x-(--list-line) z-(--layer-coordinator) origin-bottom rounded-box border-hairline border-lit-line surface-raised text-base text-ink shadow-float", HEAD_GRIP_ONLY)}>
       <div ref={holdArea} className={cn(AREA_UNDER_HEAD, "min-h-(--pane-head)")}>
-        <div data-card-scroll className={cn(PANE_SCROLL, emptyConversation && "[container-type:size]")}><PanelHead /><div ref={drawn.holdBody} /></div>
+        <div data-card-scroll className={cn(PANE_SCROLL, alone && "[container-type:size]")}><PanelHead /><div ref={drawn.holdBody} /></div>
       </div>
       <div ref={drawn.holdEnd} data-card-grab data-grab-gain="2" className={cn(PANE_FOOT, "touch-none")} />
     </PhoneSheet></> : column && <div ref={attachPanel} role="dialog" aria-label={t("coordinatorCard.title")} data-coordinator-panel
@@ -471,7 +477,7 @@ function Card({ column, foldedAccessory }: CardProps) {
       {/* The surface owns a scrolling body and a fixed end row; its still copy keeps the same structure. */}
       <div data-coordinator-surface className="[--surface-edge:1px] flex min-h-0 flex-1 flex-col overflow-hidden rounded-box border-hairline border-lit-line surface-raised shadow-float">
         <div ref={holdArea} className={AREA_UNDER_HEAD}>
-          <div data-card-scroll className={cn(PANE_SCROLL, emptyConversation && "[container-type:size]", NO_HEAD)}><div data-card-content><PanelHead /><div ref={drawn.holdBody} /></div></div>
+          <div data-card-scroll className={cn(PANE_SCROLL, alone && "[container-type:size]", NO_HEAD)}><div data-card-content><PanelHead /><div ref={drawn.holdBody} /></div></div>
         </div>
         <div ref={drawn.holdEnd} className={PANE_FOOT} />
       </div>

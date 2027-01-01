@@ -395,7 +395,7 @@ export const CoordinatorInput = memo(function CoordinatorInput({ launch }: { lau
   const tool = inputTool;
   return <div data-one-input-area data-input-tall={tall || undefined} className="flex min-h-0 shrink flex-col border-t border-line bg-raised p-2">
     {/* What stands over the words is what lasts about them (a draft that cannot be kept, notify.ts); a send that did not
-        go is said by its toast (sendError), as a failed read is (coordinator.ts). */}
+        go is said by its toast (sendError), as a failed read is while the conversation is folded (coordinator.ts). */}
     {storageUnavailable && <FieldError className="mt-0 mb-1 text-xs">{t('input.storageUnavailable')}</FieldError>}
     <form ref={form} className={cn('flex min-h-0 flex-col', SENDING)} onSubmit={e => { e.preventDefault(); pressSend('button'); }}>
       {/* The frame is as wide as the coordinator; what is written and its moves stand in the column the conversation is read

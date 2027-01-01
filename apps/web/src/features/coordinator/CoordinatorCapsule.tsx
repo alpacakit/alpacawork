@@ -20,7 +20,7 @@ import { useSteadyControl } from '@/lib/steady-control';
 import { COORDINATOR_CAPSULE_FRAME } from "@/components/ui/coordinator-frame";
 
 /* Hallmark · component: the coordinator's input, folded to one line · genre: modern-minimal · theme: the app's own tokens
- * states: draft (what is written, kept) · empty (its placeholder; also after a failed read, which its toast says)
+ * states: draft (what is written, kept) · empty (its placeholder; also after a failed read, said by its toast)
  *   · loading (the conversation not read yet; said once it takes a moment) · wanted (pressed meanwhile)
  */
 /** A read that answers within this is not said: a usual load shows the line as it then stays. */
@@ -42,7 +42,7 @@ export const CoordinatorCapsule = memo(function CoordinatorCapsule() {
   const read = conversation !== null, writable = useWorkspaceWritable();
   const writing = read && writable;
   // Not read yet, the line says so and keeps a press: the conversation is read (again) and the input comes up once it is.
-  // A failed read is said by its toast (coordinator.ts); meanwhile the line is the input's, as it is once read.
+  // Folded, a failed read is said by its toast (coordinator.ts); meanwhile the line is the input's, as it is once read.
   const failed = useConversation(state => !!state.error), wanted = useConversation(state => state.wanted);
   const trying = useConversation(state => state.trying);
   const loading = writable && !read;
