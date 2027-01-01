@@ -68,7 +68,7 @@ Node.js を更新したあとから起動しないときは、`alpacawork setup`
   | Grok Build | `grok login` |
   | pi | `pi` で起動し、`/login` を打つ |
 
-- 「実行ファイルが見つかりません」: その AI を入れていなければ入れます。入れたあとで「設定 → エージェント」を開き直すと、alpacawork を再起動しなくても見つかります。それでも出るときは、場所を指定します。
+- 「実行ファイルが見つかりません」: その AI を入れていなければ入れます。入れたあとで設定をいったん閉じ、「設定 → エージェント」を開き直すと、alpacawork を再起動しなくても見つかります。それでも出るときは、場所を指定します。
 
   1. ターミナルで `command -v claude` のように打ち、出た場所を控えます。Windows の PowerShell では、代わりに `(Get-Command claude -CommandType Application | Select-Object -First 1).Source` と打ちます。`claude` は、使う AI のコマンド名に替えます（Codex なら `codex`、Antigravity なら `agy`）。何も見つからないときは、AI のインストーラーが入れた場所を見ます。Claude Code のインストーラーは `~/.local/bin/claude`（Windows では `%USERPROFILE%\.local\bin\claude.exe`）に入れます。
   2. 画面の左上のプロジェクト名 →「設定」→「エージェント」で、その AI の行を開きます。

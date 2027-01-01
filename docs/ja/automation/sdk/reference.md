@@ -215,7 +215,7 @@ await aw.settings.set({ timezone: 'America/Los_Angeles' });
 | `condition` | `{ run: boolean; reason: string } \| null` | `condition` 関数の判定結果 |
 | `summary`・`notify` | `string \| null` / `boolean` | `run` が返した要約と急ぎの指定 |
 | `delivery` | `'list' \| 'urgent' \| 'task' \| null` | 結果の届き方。`list` は「自動化」タブ、`urgent` は「自動化」タブと通知、`task` は確認待ちのタスク、`null` は「実行結果」タブだけ |
-| `passed` | `'changed' \| 'unchanged' \| 'rejected' \| 'declined' \| 'skipped' \| 'failed' \| null` | [`before`](../reference/triggers.md#渡る前の値before) の自動化が、受け取った値をどうしたか。`changed` は変えた、`unchanged` は変えずに返した、`rejected` は AI に送り返した。`declined`（`condition` が `run: false`）・`skipped`（上限などで飛ばした）・`failed`（失敗した）では、受け取った値がそのまま渡る。`before` 以外の回と、値の記録が消えた後は `null` |
+| `passed` | `'changed' \| 'unchanged' \| 'rejected' \| 'declined' \| 'skipped' \| 'failed' \| null` | [`before`](../reference/triggers.md#渡る前の値before) の自動化が、受け取った値をどうしたか。`changed` は変えた、`unchanged` は変えずに返した、`rejected` は AI に送り返した。`declined`（`condition` が `run: false`）・`skipped`（上限などで飛ばした）・`failed`（失敗した）では、受け取った値がそのまま渡る。`before` 以外の回、テスト実行の回、扱いが決まる前の回、値の記録が消えた後は `null` |
 | `error` | `AutomationRunError \| null` | `failed` 時、または裏の処理が失敗した時の詳細（`code`・`message`・`file`・`line`。下述） |
 | `tasks` | `{ id: string; title: string; state: TaskState \| null }[]` | この回で作成または依頼したタスクの要約 |
 | `httpStatus` | `number \| null` | この回で失敗として記録された送信先操作（`destinations.get`・`destinations.send`）の HTTP ステータス（該当なし、または応答記録がなければ `null`） |
@@ -233,7 +233,7 @@ await aw.settings.set({ timezone: 'America/Los_Angeles' });
 | `operations` | `AutomationRunOperation[]` | 各操作の記録（下表） |
 | `output` | `{ stream: 'stdout' \| 'stderr'; text: string }[]` | プログラムの標準出力・標準エラー |
 
-- `run.report` には、自動化プログラムの `run` 自身が返した報告だけが入ります。タスクを作成・依頼する自動化では、AI の作業結果はタスク側に残るため、`automations.runs.list` の `tasks[].id`（または `operations` の対象タスク ID）を `aw.tasks.get({ taskId })` に渡して `task.report` を読み、返った `task.lastRun` があればその `id` を `aw.runs.get({ runId })` に渡して AI の返答を読みます。
+- `run.report` には、自動化プログラムの `run` 自身が返した報告だけが入ります。タスクを作成・依頼する自動化では、AI の作業結果はタスク側に残るため、`automations.runs.list` か `automations.runs.get` の `tasks[].id`（または `operations` の対象タスク ID）を `aw.tasks.get({ taskId })` に渡して `task.report` を読み、返った `task.lastRun` があればその `id` を `aw.runs.get({ runId })` に渡して AI の返答を読みます。
 - `coalesced` は、1 つの待機中の回にまとまったという受付結果です（その回が期限切れや実行上限でスキップされることもあります）。`report` は、まとめ先の本処理（`run`）が実際に動いて報告を返した場合に、その回に 1 件入ります（呼び出しごとの個別 `report` には分かれません）。
 
 #### `AutomationRunOperation`（`operations` の各要素）
