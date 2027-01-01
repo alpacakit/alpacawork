@@ -3,7 +3,7 @@ import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { rmSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { randomInt } from 'node:crypto';
-import { TELEMETRY_CONSENT_VERSION, TELEMETRY_OPS, TELEMETRY_EVENT_ATTRIBUTES, TELEMETRY_SHAPES, TELEMETRY_TIMES,
+import { TELEMETRY_CONSENT_VERSION, TELEMETRY_OPS, TELEMETRY_EVENT_ATTRIBUTES, TELEMETRY_REPORT_ATTRIBUTES, TELEMETRY_SHAPES, TELEMETRY_TIMES,
   TELEMETRY_TIME_BUCKETS, TELEMETRY_FAILURES, TELEMETRY_AGENTS, TELEMETRY_COUNT_BUCKETS, TELEMETRY_SIZE_BUCKETS, TELEMETRY_DAY_MS,
   TELEMETRY_RETRY_MS, TELEMETRY_MAX_EVENTS, telemetryFieldsAdded, TELEMETRY_MAX_COUNT, TELEMETRY_MAX_REPORT_BYTES, dayRange, deadline, utcDay,
   type TelemetryHistory } from '@alpacawork/contract/telemetry';
@@ -60,12 +60,13 @@ export class TelemetryService {
     return { ...gate, consent, digest, id: consent?.id ?? null, decidedAt: consent?.decidedAt ?? null, queued, lastSentAt, added };
   }
   show() {
+    const { os, arch, node } = TELEMETRY_REPORT_ATTRIBUTES;
     return { ...this.status(), endpoint: this.outbox.endpoint, consentVersion: TELEMETRY_CONSENT_VERSION,
       allowed: { ops: TELEMETRY_OPS, attributes: TELEMETRY_EVENT_ATTRIBUTES.map(({ name, values }) => ({ name, values })),
         maxEvents: TELEMETRY_MAX_EVENTS, maxCount: TELEMETRY_MAX_COUNT, maxBytes: TELEMETRY_MAX_REPORT_BYTES,
         shapes: TELEMETRY_SHAPES, times: TELEMETRY_TIMES, timeBuckets: TELEMETRY_TIME_BUCKETS, sizes: TELEMETRY_SIZE_BUCKETS,
         failures: TELEMETRY_FAILURES, agents: TELEMETRY_AGENTS, counts: TELEMETRY_COUNT_BUCKETS,
-        os: ['linux', 'darwin'], arch: ['x64', 'arm64'], node: '24..40' },
+        os: os.options, arch: arch.options, node: `${node.minValue}..${node.maxValue}` },
       next: this.preview(), queue: this.queue.queued().map(({ value }) => value),
       log: this.outbox.log(), paths: this.store.paths };
   }
