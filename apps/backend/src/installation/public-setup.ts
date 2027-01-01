@@ -52,7 +52,7 @@ export function inspectSetup(request: SetupRequest) {
   const releases = canonicalWorkspacePath(workspaceArgument(request.releases ?? record?.releases ?? defaultReleases(userHome(request.env)), request.cwd, userHome(request.env)));
   validateSetupLocations(selected.root, releases, existing);
   assertProductDirectory(releases, userHome(request.env)); assertProductDirectory(dirname(store.path), userHome(request.env));
-  // Apply the installation Owner's host rules to every prospective write location before confirmation.
+  // Refuse before confirmation. selectWorkspace already applied the same location rule to the workspace itself.
   assertSetupUser(request.env);
   for (const path of [userHome(request.env), store.path, releases]) assertSupportedWorkspaceLocation(path, request.env);
   if (existsSync(releases) && !statSync(releases).isDirectory()) throw new Error('Releases path must be a directory');
