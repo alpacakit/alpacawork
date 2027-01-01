@@ -59,7 +59,7 @@ rm -rf ~/.agents/skills/agent-desktop
 rm -f ~/.claude/skills/agent-desktop
 ```
 
-Windows では、代わりに PowerShell で実行します。デスクトップアプリで入れた場合は、先に [止める・起動する](manage.md#止める起動する) の PowerShell の行を実行します。見つからないと出た行は飛ばします。
+Windows では、代わりに PowerShell で実行します。デスクトップアプリで入れた場合は、先に [止める・起動する](manage.md#止める起動する) の PowerShell の行を実行します。見つからない、または認識されないと出た行は飛ばします。
 
 ```powershell
 # agent-browser

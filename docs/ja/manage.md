@@ -74,7 +74,7 @@ alpacawork を消す PC で、上から順に行います。
 
    - デスクトップアプリの「この PC で AI を動かす」で入れた場合:
 
-     1. アプリを終了します。Windows では、ウィンドウを閉じると終了します。
+     1. アプリを終了します。ウィンドウを閉じると終了します。
      2. ターミナルで次を実行します。消すものが表示されたら、Enter を押します。
 
         ```sh
@@ -89,9 +89,9 @@ alpacawork を消す PC で、上から順に行います。
         alpacawork.cmd uninstall
         ```
 
-        `alpacawork` が見つからない、または認識されないと出たら、alpacawork が入る前に導入が止まっています。この手順を飛ばし、次の手順 3 で Node.js を消します。
+        `alpacawork` が見つからない、または認識されないと出たら、alpacawork が入る前に導入が止まっています。すぐ下の、Node.js を消すコマンドへ進みます。
 
-     3. 「alpacawork をこの PC から外しました」と出たら（手順 2 を飛ばしたときは、そのまま）、次を実行して、アプリが一緒に入れた Node.js を消します。案内される `npm uninstall -g alpacawork` は要りません。
+     3. 「alpacawork をこの PC から外しました」と出たら（alpacawork が入る前に導入が止まっていたときは、そのまま）、次を実行して、アプリが一緒に入れた Node.js を消します。案内される `npm uninstall -g alpacawork` は要りません。
 
         ```sh
         rm -r ~/.local/share/alpacawork/desktop-node
@@ -145,7 +145,7 @@ alpacawork を消す PC で、上から順に行います。
    Remove-Item -Recurse -Force "$env:USERPROFILE\alpacawork"
    ```
 
-6. セットアップや設定で「ブラウザ操作を AI に任せる」か「PC のアプリ操作を AI に任せる」を入れていて、それも要らないなら、[消し方](browser-and-desktop.md#消す) に沿って消します。alpacawork の外の AI エージェントも使えるため、一緒には消えません。`npm` が見つからないと出た行は、飛ばしてかまいません。
+6. セットアップや設定で「ブラウザ操作を AI に任せる」か「PC のアプリ操作を AI に任せる」を入れていて、それも要らないなら、[消し方](browser-and-desktop.md#消す) に沿って消します。alpacawork の外の AI エージェントも使えるため、一緒には消えません。`npm` が見つからない、または認識されないと出た行は、飛ばしてかまいません。
 
 手順 2 では、設定と API キーのファイルと、セットアップや設定で入れたほかのスキルも消えます。
 
@@ -155,10 +155,10 @@ alpacawork を消す PC で、上から順に行います。
 2. ターミナルで `alpacawork stop` を実行します（[止める・起動する](#止める起動する)）。
 3. データの置き場をフォルダごと、新しいフォルダへコピーします。セットアップで別の場所を選んだ場合は、コマンドの中の場所を置き換えます。
 
-   - Mac、Linux: `cp -a ~/alpacawork <コピー先>`
-   - Windows (PowerShell): `robocopy "$env:USERPROFILE\alpacawork" <コピー先> /E`
+   - Mac、Linux: `cp -a ~/alpacawork "<コピー先>"`
+   - Windows (PowerShell): `robocopy "$env:USERPROFILE\alpacawork" "<コピー先>" /E`
 
-4. `alpacawork start` を実行します。
+4. コピー先に同じファイルがあることを確かめてから、`alpacawork start` を実行します。
 
 ## データの置き場と外へ送られるもの
 

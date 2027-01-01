@@ -39,7 +39,7 @@ Durante la suspensión, el trabajo no avanza. Un portátil se detiene al cerrar 
 
 Si aparece “No se puede acceder a este sitio web”, alpacawork no está en marcha. Inícialo y vuelve a cargar la página.
 
-- Ejecuta `alpacawork start` en una terminal.
+- Ejecuta `alpacawork start` en una terminal. Si instalaste alpacawork con la app de escritorio, consulta antes [Detener e iniciar](manage.md#detener-e-iniciar).
 
 Si olvidaste la URL, consulta [Volver a abrir la pantalla](manage.md#volver-a-abrir-la-pantalla).
 

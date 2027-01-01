@@ -74,7 +74,7 @@ $env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\nod
 
    - 用桌面应用的“在这台电脑上运行 AI”安装的：
 
-     1. 退出应用。在 Windows 上，关闭窗口就会退出。
+     1. 退出应用。关闭窗口就会退出。
      2. 在终端执行下面的命令。列出要删除的内容后，按 Enter。
 
         ```sh
@@ -89,9 +89,9 @@ $env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\nod
         alpacawork.cmd uninstall
         ```
 
-        如果提示找不到或无法识别 `alpacawork`，说明安装在装好它之前就停住了。请跳过这一步，在第 3 步删除 Node.js。
+        如果提示找不到或无法识别 `alpacawork`，说明安装在装好它之前就停住了。请直接执行紧接着的删除 Node.js 的命令。
 
-     3. 看到“已从这台电脑移除 alpacawork”后（如果跳过了第 2 步，则直接进行），执行下面的命令，删除应用一并安装的 Node.js。不需要执行提示中的 `npm uninstall -g alpacawork`。
+     3. 看到“已从这台电脑移除 alpacawork”后（如果安装在装好 alpacawork 之前就停住了，则直接进行），执行下面的命令，删除应用一并安装的 Node.js。不需要执行提示中的 `npm uninstall -g alpacawork`。
 
         ```sh
         rm -r ~/.local/share/alpacawork/desktop-node
@@ -145,7 +145,7 @@ $env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\nod
    Remove-Item -Recurse -Force "$env:USERPROFILE\alpacawork"
    ```
 
-6. 如果在初始设置或“设置”中勾选过“让 AI 操作浏览器”或“让 AI 操作电脑上的应用”，并且也不再需要，请按照[卸载方法](browser-and-desktop.md#卸载)删除。alpacawork 之外的 AI 智能体也能使用它们，所以不会一并删除。如果某一行提示找不到 `npm`，可以跳过。
+6. 如果在初始设置或“设置”中勾选过“让 AI 操作浏览器”或“让 AI 操作电脑上的应用”，并且也不再需要，请按照[卸载方法](browser-and-desktop.md#卸载)删除。alpacawork 之外的 AI 智能体也能使用它们，所以不会一并删除。如果某一行提示找不到或无法识别 `npm`，可以跳过。
 
 第 2 步还会删除设置文件、API 密钥文件，以及在初始设置或“设置”中安装的其他技能。
 
@@ -155,10 +155,10 @@ $env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\nod
 2. 在终端执行 `alpacawork stop`（[停止与启动](#停止与启动)）。
 3. 把整个数据存放位置复制到一个新文件夹。如果在初始设置时选了其他位置，请替换命令中的位置。
 
-   - Mac、Linux：`cp -a ~/alpacawork <复制目标>`
-   - Windows (PowerShell)：`robocopy "$env:USERPROFILE\alpacawork" <复制目标> /E`
+   - Mac、Linux：`cp -a ~/alpacawork "<复制目标>"`
+   - Windows (PowerShell)：`robocopy "$env:USERPROFILE\alpacawork" "<复制目标>" /E`
 
-4. 执行 `alpacawork start`。
+4. 确认复制目标中有同样的文件，再执行 `alpacawork start`。
 
 ## 数据存放位置与向外发送的内容
 

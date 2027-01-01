@@ -39,7 +39,7 @@
 
 显示“无法访问此网站”时，表示 alpacawork 没有在运行。启动它，然后重新加载页面。
 
-- 在终端执行 `alpacawork start`。
+- 在终端执行 `alpacawork start`。如果是用桌面应用安装的，请先看[停止与启动](manage.md#停止与启动)。
 
 忘记 URL 时，请看[重新打开界面](manage.md#重新打开界面)。
 

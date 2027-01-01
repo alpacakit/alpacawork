@@ -74,7 +74,7 @@ Sigue estos pasos en orden en el PC del que quieras quitar alpacawork.
 
    - Con **Ejecutar la IA en este PC** en la app de escritorio:
 
-     1. Cierra la app. En Windows, se cierra al cerrar la ventana.
+     1. Cierra la app. Se cierra al cerrar la ventana.
      2. Ejecuta esto en una terminal. Cuando aparezca la lista de lo que se va a quitar, pulsa Enter.
 
         ```sh
@@ -89,9 +89,9 @@ Sigue estos pasos en orden en el PC del que quieras quitar alpacawork.
         alpacawork.cmd uninstall
         ```
 
-        Si no se encuentra o no se reconoce `alpacawork`, la instalación se detuvo antes de instalarlo. Omite este paso y borra el Node.js en el paso 3.
+        Si no se encuentra o no se reconoce `alpacawork`, la instalación se detuvo antes de instalarlo. Pasa a borrar el Node.js, justo debajo.
 
-     3. Cuando veas “alpacawork se quitó de este PC”, o si omitiste el paso 2, ejecuta esto para borrar el Node.js que instaló la app. El comando `npm uninstall -g alpacawork` que sugiere no hace falta.
+     3. Cuando veas “alpacawork se quitó de este PC”, o si la instalación se detuvo antes de instalar alpacawork, ejecuta esto para borrar el Node.js que instaló la app. El comando `npm uninstall -g alpacawork` que sugiere no hace falta.
 
         ```sh
         rm -r ~/.local/share/alpacawork/desktop-node
@@ -155,10 +155,10 @@ El paso 2 también elimina los archivos de configuración y de claves de API, y 
 2. Ejecuta `alpacawork stop` en una terminal ([Detener e iniciar](#detener-e-iniciar)).
 3. Copia la carpeta de datos entera en una carpeta nueva. Si elegiste otra carpeta en la configuración inicial, pon su ubicación en lugar de la del comando.
 
-   - Mac y Linux: `cp -a ~/alpacawork <destino>`
-   - Windows (PowerShell): `robocopy "$env:USERPROFILE\alpacawork" <destino> /E`
+   - Mac y Linux: `cp -a ~/alpacawork "<destino>"`
+   - Windows (PowerShell): `robocopy "$env:USERPROFILE\alpacawork" "<destino>" /E`
 
-4. Ejecuta `alpacawork start`.
+4. Comprueba que la copia tenga los mismos archivos y ejecuta `alpacawork start`.
 
 ## Dónde se guardan los datos y qué se envía fuera
 

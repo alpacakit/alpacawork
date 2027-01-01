@@ -74,7 +74,7 @@ Siga estes passos em ordem no PC de onde quer remover o alpacawork.
 
    - Com **Rodar a IA neste PC** no app de desktop:
 
-     1. Feche o app. No Windows, ele é encerrado ao fechar a janela.
+     1. Feche o app. Ele é encerrado ao fechar a janela.
      2. Execute isto no terminal. Quando aparecer a lista do que será removido, pressione Enter.
 
         ```sh
@@ -89,9 +89,9 @@ Siga estes passos em ordem no PC de onde quer remover o alpacawork.
         alpacawork.cmd uninstall
         ```
 
-        Se o `alpacawork` não for encontrado ou reconhecido, a instalação parou antes de instalá-lo. Pule este passo e apague o Node.js no passo 3.
+        Se o `alpacawork` não for encontrado ou reconhecido, a instalação parou antes de instalá-lo. Vá direto para a exclusão do Node.js, logo abaixo.
 
-     3. Quando aparecer “O alpacawork foi removido deste PC”, ou se você pulou o passo 2, execute isto para apagar o Node.js que o app instalou. O `npm uninstall -g alpacawork` sugerido não é necessário.
+     3. Quando aparecer “O alpacawork foi removido deste PC”, ou se a instalação parou antes de instalar o alpacawork, execute isto para apagar o Node.js que o app instalou. O `npm uninstall -g alpacawork` sugerido não é necessário.
 
         ```sh
         rm -r ~/.local/share/alpacawork/desktop-node
@@ -155,10 +155,10 @@ O passo 2 também remove os arquivos de configuração e de chaves de API e toda
 2. Execute `alpacawork stop` no terminal ([Parar e iniciar](#parar-e-iniciar)).
 3. Copie a pasta de dados inteira para uma pasta nova. Se você escolheu outra pasta na configuração, coloque o local dela no lugar do que está no comando.
 
-   - Mac e Linux: `cp -a ~/alpacawork <destino>`
-   - Windows (PowerShell): `robocopy "$env:USERPROFILE\alpacawork" <destino> /E`
+   - Mac e Linux: `cp -a ~/alpacawork "<destino>"`
+   - Windows (PowerShell): `robocopy "$env:USERPROFILE\alpacawork" "<destino>" /E`
 
-4. Execute `alpacawork start`.
+4. Confira se a cópia tem os mesmos arquivos e execute `alpacawork start`.
 
 ## Onde ficam os dados e o que é enviado para fora
 

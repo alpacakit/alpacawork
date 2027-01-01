@@ -39,7 +39,7 @@ No work gets done while the PC is asleep. A laptop stops when you close the lid.
 
 If you see "This site can't be reached", alpacawork isn't running. Start it, then reload the page.
 
-- Run `alpacawork start` in a terminal.
+- Run `alpacawork start` in a terminal. If you installed alpacawork with the desktop app, see [Stop and start](manage.md#stop-and-start) first.
 
 If you forgot the URL, see [Open the screen again](manage.md#open-the-screen-again).
 

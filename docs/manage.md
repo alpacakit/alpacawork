@@ -74,7 +74,7 @@ Do these in order on the PC you are removing alpacawork from.
 
    - With **Run AI on this PC** in the desktop app:
 
-     1. Quit the app. On Windows, closing the window quits it.
+     1. Quit the app. Closing the window quits it.
      2. Run these in a terminal. When the list of what will be removed appears, press Enter.
 
         ```sh
@@ -89,9 +89,9 @@ Do these in order on the PC you are removing alpacawork from.
         alpacawork.cmd uninstall
         ```
 
-        If `alpacawork` is not found or not recognized, setup stopped before installing it. Skip this step and delete the Node.js in step 3.
+        If `alpacawork` is not found or not recognized, setup stopped before installing it. Go on to delete the Node.js just below.
 
-     3. When you see "alpacawork was removed from this PC", or if you skipped step 2, run this to delete the Node.js the app installed. You don't need the `npm uninstall -g alpacawork` shown with that message.
+     3. When you see "alpacawork was removed from this PC", or if setup had stopped before installing alpacawork, run this to delete the Node.js the app installed. You don't need the `npm uninstall -g alpacawork` shown with that message.
 
         ```sh
         rm -r ~/.local/share/alpacawork/desktop-node
@@ -155,10 +155,10 @@ Step 2 also removes the settings and API key files, and every other skill instal
 2. Run `alpacawork stop` in a terminal ([Stop and start](#stop-and-start)).
 3. Copy the whole data folder into a new folder. If you chose another folder at setup, put its location in place of the one in the command.
 
-   - Mac and Linux: `cp -a ~/alpacawork <destination>`
-   - Windows (PowerShell): `robocopy "$env:USERPROFILE\alpacawork" <destination> /E`
+   - Mac and Linux: `cp -a ~/alpacawork "<destination>"`
+   - Windows (PowerShell): `robocopy "$env:USERPROFILE\alpacawork" "<destination>" /E`
 
-4. Run `alpacawork start`.
+4. Check that the copy has the same files, then run `alpacawork start`.
 
 ## Where your data is, and what is sent out
 

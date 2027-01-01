@@ -39,7 +39,7 @@ Durante a suspensão, o trabalho não avança. Em um notebook, fechar a tampa fa
 
 Se aparece “Não é possível acessar esse site”, o alpacawork não está rodando. Inicie-o e recarregue a página.
 
-- Execute `alpacawork start` no terminal.
+- Execute `alpacawork start` no terminal. Se você instalou o alpacawork com o app de desktop, veja antes [Parar e iniciar](manage.md#parar-e-iniciar).
 
 Se esqueceu a URL, veja [Abrir a tela de novo](manage.md#abrir-a-tela-de-novo).
 

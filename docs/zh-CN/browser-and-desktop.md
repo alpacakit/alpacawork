@@ -59,7 +59,7 @@ rm -rf ~/.agents/skills/agent-desktop
 rm -f ~/.claude/skills/agent-desktop
 ```
 
-在 Windows 上，改为在 PowerShell 中执行对应的几行。如果是用桌面应用安装的 alpacawork，请先执行[停止与启动](manage.md#停止与启动)中的 PowerShell 命令。提示找不到的命令可以跳过。
+在 Windows 上，改为在 PowerShell 中执行对应的几行。如果是用桌面应用安装的 alpacawork，请先执行[停止与启动](manage.md#停止与启动)中的 PowerShell 命令。提示找不到或无法识别的命令可以跳过。
 
 ```powershell
 # agent-browser
