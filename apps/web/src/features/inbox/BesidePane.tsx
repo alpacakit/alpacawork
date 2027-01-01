@@ -26,7 +26,7 @@ export function BesidePane({ desk, tab, inPanel, onClose }: {
       )}
     />;
   } else if (tab.kind === "automation") {
-    body = <BesideAutomation key={tab.automationId} desk={desk} tab={tab} inPanel={inPanel} onClose={onClose} />;
+    body = <BesideAutomation desk={desk} tab={tab} inPanel={inPanel} onClose={onClose} />;
   } else {
     body = <OpenTaskTabBody task={desk} project="" activeTab={tab} inPanel={inPanel} showSource={source} onShowSource={setSource} />;
   }

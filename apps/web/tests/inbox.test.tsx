@@ -479,7 +479,7 @@ test("choosing another automation updates the same workspace tab", async () => {
   history.replaceState(null, "", "/?face=automations&agent=1");
   const view = render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
   try {
-    const tab = '[data-desk-tab="automation-preview"]';
+    const tab = '[data-desk-tab="automation"]';
     const automationRow = (id: string) => view.container.querySelector('[data-automation-open="' + id + '"]');
     await waitFor(() => expect(automationRow("A2")).toBeTruthy());
     fireEvent.click(automationRow("A2")!);
@@ -541,7 +541,7 @@ test.each(["automations", "changes"] as const)("a task over %s opens automation 
     expect(useViewStore.getState().reader.summary).toBe(true);
     fireEvent.click(widget.querySelector("button")!);
     expect(useViewStore.getState().automation).toEqual({ id: "A1", pane: "log" });
-    await waitFor(() => expect(view.container.querySelector('[data-desk-tab="automation-preview"]')?.textContent).toContain("Rule checker"));
+    await waitFor(() => expect(view.container.querySelector('[data-desk-tab="automation"]')?.textContent).toContain("Rule checker"));
   } finally {
     view.unmount();
     useViewStore.setState(useViewStore.getInitialState());

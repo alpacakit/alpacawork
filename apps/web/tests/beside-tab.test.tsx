@@ -63,7 +63,7 @@ test.each([
   ["a file an automation keeps, beside a task", task, "T1", () => openReaderFile("P1", "automations/A1/memo.md"), "file-of:P1/automations/A1/memo.md"],
   ["code a kept file names, over the automations", over("automations"), "automations", () => openView("P1", "/repo/src/a.ts"), "file-of:P1//repo/src/a.ts"],
   ["code a kept file names, beside a task", task, "T1", () => openView("P1", "/repo/src/a.ts"), "file-of:P1//repo/src/a.ts"],
-  ["an automation the coordinator saved, beside a task", task, "T1", () => openAutomationBeside("A1"), "automation:A1"],
+  ["an automation the coordinator saved, beside a task", task, "T1", () => openAutomationBeside("A1"), "automation"],
 ] as const)("%s opens in a tab beside what is read, which stays", (_, address, desk, open, tab) => {
   stand(address, desk);
   const before = onScreen(desk), was = face();
@@ -95,11 +95,11 @@ test("the automations open in the pane that is read, stay as one of them opens b
   const listed = () => deskModel("T1").store.getState().tasks.T1!.open.filter(tab => tab.ref.kind === "automation-list");
   act(() => changeDeskTab("T1", listed()[0]!.ref as TabRef<"automation-list">, { automations: { tab: "runs", result: "failed" }, q: "a b" }, "step"));
   for (const id of ["A1", "A2", "A3", "A4", "A5"]) act(() => openAutomationBeside(id));
-  expect(onScreen("T1")).toEqual(["automation-list", "automation:A5"]);
+  expect(onScreen("T1")).toEqual(["automation-list", "automation"]);
   act(() => activateDeskTab("T1", { ...listed()[0]!, id: "history", ref: { kind: "history" } }));
-  expect(onScreen("T1")).toEqual(["history", "automation:A5"]);
+  expect(onScreen("T1")).toEqual(["history", "automation"]);
   act(() => openAutomations());
-  expect(onScreen("T1")).toEqual(["automation-list", "automation:A5"]);
+  expect(onScreen("T1")).toEqual(["automation-list", "automation"]);
   expect(listed().map(tab => tab.ref)).toMatchObject([{ automations: { tab: "runs", result: "failed" }, q: "a b" }]);
   expect(face()).toBe("use");
 });
@@ -180,13 +180,13 @@ test.each([
   await waitFor(() => expect(screenNavigation().automation?.id).toBe("A1"));
   const read = screenNavigation().automation;
   act(open);
-  expect(onScreen(desk)).toEqual(["automation-preview", tab]);
+  expect(onScreen(desk)).toEqual(["automation", tab]);
   act(() => history.back());
   await waitFor(() => expect(face()).toBe("use"));
   expect(screenNavigation().automation).toEqual(read);
   act(open);
   act(() => { closeDeskTabById(desk, tab); });
-  expect(onScreen(desk)).toContain("automation-preview");
+  expect(onScreen(desk)).toContain("automation");
 });
 
 test("a tab covered in a window of one column comes forward when the same mark is pressed again", () => {
