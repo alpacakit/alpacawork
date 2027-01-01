@@ -30,7 +30,7 @@ A skill counts as installed once both the skill and its command are there. "Upda
 - **The browser agent-browser uses:** the Chrome already on the PC. Without one, install Chrome. Except on Ubuntu 23.10 and later, you can instead run `agent-browser install` in a terminal to download a browser for it (Chrome for Testing) into `~/.agent-browser/browsers`. A downloaded browser is used before the PC's Chrome, and on Ubuntu 23.10 and later it may not start because of an OS restriction. If the browser does not start, `agent-browser doctor` shows why.
 - **agent-desktop on a Mac:** it needs the "Accessibility" permission in "System Settings → Privacy & Security", and "Screen Recording" as well to take screenshots. The permission goes to the app that started agent-desktop, so instead of a terminal, ask in alpacawork's input box, "Show the agent-desktop permission guide", and grant it as the guide that opens says.
 - **agent-desktop on Linux:** it works only while you are logged in to the desktop. If `supported_surfaces` in `agent-desktop status` is empty, it cannot read app screens.
-- They have not been tried on Windows (WSL2).
+- They have not been tried on Windows.
 
 ## Ask the AI
 

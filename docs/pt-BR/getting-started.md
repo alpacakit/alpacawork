@@ -4,7 +4,7 @@ Os passos para instalar o alpacawork, fazer uma solicitação à IA e revisar o 
 
 ## Antes de começar
 
-- O PC precisa ser macOS (Apple silicon), Linux (x64, com uma sessão de usuário do systemd, presente na maioria das instalações de desktop e servidor) ou Windows (WSL2 com o systemd ativado, o padrão no Ubuntu). No Windows, leia antes [No Windows](manage.md#no-windows).
+- O PC precisa ser macOS (Apple silicon), Linux (x64, com uma sessão de usuário do systemd, presente na maioria das instalações de desktop e servidor) ou Windows (x64, com o alpacawork 0.2.0 ou posterior). No Windows, leia antes [No Windows](manage.md#no-windows).
 - Deixe pronto para uso neste PC um agente de IA, como o Claude Code ou o Codex.
 - A IA altera arquivos sem pedir confirmação. Ela roda com as permissões do seu usuário no PC, então alcança também o que está fora da pasta de trabalho.
 

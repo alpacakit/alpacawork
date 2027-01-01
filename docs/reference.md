@@ -67,7 +67,7 @@ These appear on rows under "Needs attention". What to do is in [Troubleshooting]
 
 ## Commands
 
-Run these in a terminal (on Windows, inside Ubuntu). The other commands are for the AI.
+Run these in a terminal. The other commands are for the AI.
 
 | Command | What it does |
 | --- | --- |

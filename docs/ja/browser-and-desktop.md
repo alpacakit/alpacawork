@@ -30,7 +30,7 @@ npx skills add https://github.com/vercel-labs/agent-desktop --skill agent-deskto
 - **agent-browser が使うブラウザ:** PC に入っている Chrome を使います。無いときは Chrome を入れます。Ubuntu 23.10 以降でなければ、代わりにターミナルで `agent-browser install` を実行し、操作用のブラウザ（Chrome for Testing）を `~/.agent-browser/browsers` に取得してもかまいません。取得したものは PC の Chrome より先に使われ、Ubuntu 23.10 以降では OS の制限で起動しないことがあります。ブラウザが起動しないときは、`agent-browser doctor` で原因を確かめられます。
 - **Mac で agent-desktop を使うとき:** 「システム設定 → プライバシーとセキュリティ」の「アクセシビリティ」の許可が要ります。画面を撮るには「画面収録」の許可も要ります。許可は agent-desktop を起動したアプリに付くので、ターミナルからではなく、alpacawork の入力欄で「agent-desktop の許可の案内を出して」と頼み、開いた案内に沿って許可します。
 - **Linux で agent-desktop を使うとき:** デスクトップにログインしている間だけ使えます。`agent-desktop status` の `supported_surfaces` が空なら、アプリの画面を読めていません。
-- Windows（WSL2）では試していません。
+- Windows では試していません。
 
 ## 頼み方
 

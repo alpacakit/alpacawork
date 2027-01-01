@@ -6,7 +6,7 @@
 
 PC とスマートフォンは VPN でつなぎます。ここでは [Tailscale](https://tailscale.com/)（個人利用は無料）を使います。
 
-1. PC とスマートフォンに Tailscale を入れ、同じアカウントでログインします。Windows では Windows 側に入れます。
+1. PC とスマートフォンに Tailscale を入れ、同じアカウントでログインします。
 2. PC のターミナルで Claude Code か Codex を起動し、「alpacawork をスマートフォンから使えるようにして」と頼みます。
 3. PC の画面で「設定 → スマホ」を開き、出た QR コードをスマートフォンで読み取ります。「設定」は、画面の左上のプロジェクト名を押すと開くメニューにあります。
 4. 画面の手順どおりに、ホーム画面に追加します（iPhone は Safari、Android は Chrome）。

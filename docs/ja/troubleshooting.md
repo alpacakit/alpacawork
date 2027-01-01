@@ -40,7 +40,6 @@ PC にログインすると alpacawork は自動で起動し、タスクは元�
 「このサイトにアクセスできません」と出るときは、alpacawork が動いていません。起動してから、ページを再読み込みします。
 
 - ターミナルで `alpacawork start` を実行します。
-- Windows: スタートメニューから Ubuntu を開くと、alpacawork も起動します。ウィンドウは開いたままにします。それでも開かなければ、そのウィンドウで `alpacawork start` を実行します。
 
 URL を忘れたときは、[画面を開き直す](manage.md#画面を開き直す) を見ます。
 
@@ -69,9 +68,9 @@ Node.js を更新したあとから起動しないときは、`alpacawork setup`
   | Grok Build | `grok login` |
   | pi | `pi` で起動し、`/login` を打つ |
 
-- 「実行ファイルが見つかりません」: その AI を入れていなければ入れます。Windows では、WSL2 の Ubuntu の中に入れます。入れてあるなら、場所を指定します。
+- 「実行ファイルが見つかりません」: その AI を入れていなければ入れます。入れてあるなら、場所を指定します。
 
-  1. ターミナルで `command -v claude` のように打ち、出た場所（`/` で始まる文字列）を控えます。`claude` は、使う AI のコマンド名に替えます（Codex なら `codex`、Antigravity なら `agy`）。
+  1. ターミナルで `command -v claude` のように打ち、出た場所（`/` で始まる文字列）を控えます。Windows の PowerShell では、代わりに `(Get-Command claude).Source` と打ちます。`claude` は、使う AI のコマンド名に替えます（Codex なら `codex`、Antigravity なら `agy`）。
   2. 画面の左上のプロジェクト名 →「設定」→「エージェント」で、その AI の行を開きます。
   3. 「起動の設定」の「実行ファイル」で「その他の場所」に控えた場所を入れ、「保存」を押します。
 
@@ -86,7 +85,7 @@ Node.js を更新したあとから起動しないときは、`alpacawork setup`
 - `requires Node >=24.16.0`: Node.js 24 を入れてから実行します。
 - `command not found`: ターミナルを開き直します。
 - 書き込めないエラー、`does not run as root`: `sudo` を付けずに、nvm などで入れた Node.js で実行します。
-- `User service manager is unavailable`: WSL2 なら [systemd を有効にします](manage.md#windows-で使うとき)。
+- `User service manager is unavailable`: Linux では、alpacawork を使うユーザーで PC にログインし直してから実行します。`su` や `sudo` での切り替えでは足りません。
 
 ほかのメッセージは、出た文をそのまま AI に貼って相談します。
 

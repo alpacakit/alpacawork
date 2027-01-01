@@ -8,20 +8,14 @@ URL を忘れたときは、ターミナルで `alpacawork open` を実行する
 
 ## Windows で使うとき
 
-alpacawork、Node.js、AI エージェントは、WSL2 の Ubuntu の中に入れます。インストールの文も、Ubuntu の中の AI に貼ります。WSL2 が無ければ、Windows の AI に同じ文を貼ると準備から案内します。
+Windows では alpacawork 0.2.0 以降が必要です。alpacawork、Node.js、AI エージェントは、Windows に直接入れます。WSL は使いません。
 
-画面は Windows のブラウザで開きます。alpacawork は Ubuntu が動いている間だけ動きます。Ubuntu のウィンドウをすべて閉じると止まることがあるので、使っている間は1つ開いたままにします。Windows を再起動したら、スタートメニューから Ubuntu を開くと、alpacawork も起動します。
+- ターミナルは、管理者として実行せずに開きます。
+- データの置き場は、PC に内蔵か直結の NTFS のドライブで、OneDrive などの同期フォルダの外にします。初めの場所（ユーザーフォルダの `alpacawork`）は、ユーザーフォルダ全体を同期していなければそのままで使えます。
+- PowerShell で「スクリプトの実行が無効になっている」と出たら、`npm` を `npm.cmd`、`alpacawork` を `alpacawork.cmd` と打ちます。
+- alpacawork は、Windows にサインインしている間だけ動きます。画面をロックしても動き続け、サインアウトすると止まります。
 
-systemd が無効と言われたときは、次の順に有効にします。
-
-1. Ubuntu で `/etc/wsl.conf` に次の2行を足します（`sudo` が要ります）。
-
-   ```ini
-   [boot]
-   systemd=true
-   ```
-
-2. PowerShell で `wsl --shutdown` を実行し、Ubuntu を開き直します。
+このドキュメントの `~` は、ユーザーフォルダ（`%USERPROFILE%`）を指します。
 
 ## SSH でつないだ PC に入れたとき
 
@@ -76,10 +70,22 @@ alpacawork を消す PC で、上から順に行います。
         alpacawork uninstall
         ```
 
+        Windows では、代わりに PowerShell で次を実行します。
+
+        ```powershell
+        & (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*\alpacawork.cmd" | Select-Object -Last 1).FullName uninstall
+        ```
+
      3. 「alpacawork をこの PC から外しました」と出たら、次を実行して、アプリが一緒に入れた Node.js を消します。案内される `npm uninstall -g alpacawork` は要りません。
 
         ```sh
         rm -r ~/.local/share/alpacawork/desktop-node
+        ```
+
+        Windows では、代わりに PowerShell で次を実行します。
+
+        ```powershell
+        Remove-Item -Recurse "$env:USERPROFILE\.local\share\alpacawork\desktop-node"
         ```
 
    - Claude Code や Codex、ターミナルから入れた場合:
@@ -102,11 +108,13 @@ alpacawork を消す PC で、上から順に行います。
 
    - Mac: 「アプリケーション」フォルダの `alpacawork.app` をゴミ箱に入れます。
    - Linux: `sudo apt remove alpacawork-desktop` を実行します。
+   - Windows: 「設定 → アプリ → インストールされているアプリ」で alpacawork をアンインストールします。
 
 4. デスクトップアプリの設定を消します。
 
    - Mac: `rm -r ~/Library/Application\ Support/alpacawork-desktop` を実行します。
    - Linux: `rm -r ~/.config/alpacawork-desktop` を実行します。
+   - Windows: PowerShell で `Remove-Item -Recurse "$env:APPDATA\alpacawork-desktop"` を実行します。
 
    アプリの接続先と、まだ送っていない書きかけの文が入っています。残すと、アプリを入れ直したときに前と同じ接続先につながります。
 
@@ -114,6 +122,12 @@ alpacawork を消す PC で、上から順に行います。
 
    ```sh
    rm -rf ~/alpacawork
+   ```
+
+   Windows では、代わりに PowerShell で次を実行します。
+
+   ```powershell
+   Remove-Item -Recurse -Force "$env:USERPROFILE\alpacawork"
    ```
 
 6. セットアップや設定で「ブラウザ操作を AI に任せる」か「PC のアプリ操作を AI に任せる」を入れていて、それも要らないなら、[消し方](browser-and-desktop.md#消す) に沿って消します。alpacawork の外の AI エージェントも使えるため、一緒には消えません。`npm` が見つからないと出た行は、飛ばしてかまいません。
@@ -131,4 +145,4 @@ alpacawork を消す PC で、上から順に行います。
 - 通知（タスクの番号と題）: ブラウザの通知サービスを暗号化されて通ります
 - 使用統計データ: 送ると選んだときだけ（[使用統計データ](telemetry.md)）
 
-控えを取るときは、alpacawork を止めてから `cp -a ~/alpacawork <コピー先>` でフォルダごとコピーします。
+控えを取るときは、alpacawork を止めてから `cp -a ~/alpacawork <コピー先>` でフォルダごとコピーします。Windows では、PowerShell で `robocopy "$env:USERPROFILE\alpacawork" <コピー先> /E` を実行します。

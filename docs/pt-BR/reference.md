@@ -67,7 +67,7 @@ Aparecem na linha em “Requer atenção”. O que fazer está em [Solução de 
 
 ## Comandos
 
-Execute no terminal (no Windows, dentro do Ubuntu). Os outros comandos são para uso da IA.
+Execute no terminal. Os outros comandos são para uso da IA.
 
 | Comando | Função |
 | --- | --- |

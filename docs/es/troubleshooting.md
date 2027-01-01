@@ -40,7 +40,6 @@ Durante la suspensión, el trabajo no avanza. Un portátil se detiene al cerrar 
 Si aparece “No se puede acceder a este sitio web”, alpacawork no está en marcha. Inícialo y vuelve a cargar la página.
 
 - Ejecuta `alpacawork start` en una terminal.
-- Windows: al abrir Ubuntu desde el menú Inicio, alpacawork también se inicia. Deja la ventana abierta. Si aun así no se abre, ejecuta `alpacawork start` en esa ventana.
 
 Si olvidaste la URL, consulta [Volver a abrir la pantalla](manage.md#volver-a-abrir-la-pantalla).
 
@@ -69,9 +68,9 @@ El estado aparece en “Configuración → Agentes”.
   | Grok Build | `grok login` |
   | pi | Inicia `pi` y escribe `/login` |
 
-- “No se encontró el ejecutable”: si la IA no está instalada, instálala. En Windows, instálala dentro de Ubuntu en WSL2. Si ya lo está, indica su ruta.
+- “No se encontró el ejecutable”: si la IA no está instalada, instálala. Si ya lo está, indica su ruta.
 
-  1. En una terminal, ejecuta un comando como `command -v claude` y anota la ruta que aparece (un texto que empieza por `/`). Sustituye `claude` por el nombre del comando de la IA que usas (`codex` para Codex, `agy` para Antigravity).
+  1. En una terminal, ejecuta un comando como `command -v claude` y anota la ruta que aparece (un texto que empieza por `/`). En PowerShell de Windows, ejecuta `(Get-Command claude).Source` en su lugar. Sustituye `claude` por el nombre del comando de la IA que usas (`codex` para Codex, `agy` para Antigravity).
   2. Pulsa el nombre del proyecto, arriba a la izquierda de la pantalla → “Configuración” → “Agentes”, y abre la fila de esa IA.
   3. En “Ejecutable”, dentro de “Configuración de inicio”, escribe en “Otra ubicación” la ruta que anotaste y pulsa “Guardar”.
 
@@ -86,7 +85,7 @@ Corrige la causa que aparece y vuelve a ejecutar el mismo comando: sigue desde d
 - `requires Node >=24.16.0`: instala Node.js 24 y vuelve a ejecutarlo.
 - `command not found`: vuelve a abrir la terminal.
 - Errores al escribir archivos, `does not run as root`: ejecútalo sin `sudo`, con un Node.js instalado con nvm u otro gestor similar.
-- `User service manager is unavailable`: en WSL2, [activa systemd](manage.md#usarlo-en-windows).
+- `User service manager is unavailable`: en Linux, inicia sesión en el PC con el usuario que usa alpacawork y vuelve a ejecutarlo. Cambiar de usuario con `su` o `sudo` no basta.
 
 Si aparece otro mensaje, pégale a la IA el texto tal cual y pregúntale.
 

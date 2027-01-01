@@ -67,7 +67,7 @@ Aparecen en las filas de “Requiere atención”. Qué hacer está en [Solució
 
 ## Comandos
 
-Se ejecutan en una terminal (en Windows, dentro de Ubuntu). Los demás comandos son para la IA.
+Se ejecutan en una terminal. Los demás comandos son para la IA.
 
 | Comando | Función |
 | --- | --- |

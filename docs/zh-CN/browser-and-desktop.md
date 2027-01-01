@@ -30,7 +30,7 @@ npx skills add https://github.com/vercel-labs/agent-desktop --skill agent-deskto
 - **agent-browser 使用的浏览器：** 使用电脑上已有的 Chrome。没有时请安装 Chrome。除 Ubuntu 23.10 及以后的版本外，也可以在终端中执行 `agent-browser install`，把专用浏览器（Chrome for Testing）下载到 `~/.agent-browser/browsers`。下载的浏览器会先于电脑上的 Chrome 被使用，在 Ubuntu 23.10 及以后的版本中可能因系统限制而无法启动。浏览器无法启动时，`agent-browser doctor` 会显示原因。
 - **在 Mac 上使用 agent-desktop：** 需要“系统设置 → 隐私与安全性”中的“辅助功能”权限，截图还需要“录屏”权限。权限授予启动 agent-desktop 的应用，所以不要在终端中操作，而是在 alpacawork 的输入栏中请 AI“显示 agent-desktop 的权限指引”，按打开的指引授予。
 - **在 Linux 上使用 agent-desktop：** 只有登录桌面期间才能使用。如果 `agent-desktop status` 的 `supported_surfaces` 为空，就无法读取应用界面。
-- 尚未在 Windows（WSL2）上试过。
+- 尚未在 Windows 上试过。
 
 ## 怎样委托
 

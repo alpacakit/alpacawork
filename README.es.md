@@ -74,23 +74,24 @@ Descarga la siguiente guía, léela completa y síguela para instalar alpacawork
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
 
-Para instalarlo con comandos, instala Node.js 24.24 o posterior y ejecuta estas dos líneas en una terminal (en Windows, dentro de Ubuntu), en orden. La configuración inicial muestra lo que va a preparar y empieza cuando presionas Enter.
+Para instalarlo con comandos, instala Node.js 24.24 o posterior y ejecuta estas dos líneas en una terminal, en orden. La configuración inicial muestra lo que va a preparar y empieza cuando presionas Enter.
 
 ```sh
 npm install -g alpacawork
 alpacawork setup
 ```
 
-Funciona en macOS (Apple silicon), Linux (x64) y Windows (WSL2). Después de instalarlo, sigue [Primeros pasos](docs/es/getting-started.md) para hacer tu primera solicitud.
+Funciona en macOS (Apple silicon), Linux (x64) y Windows (x64, con alpacawork 0.2.0 o posterior). Después de instalarlo, sigue [Primeros pasos](docs/es/getting-started.md) para hacer tu primera solicitud.
 
 ### App de escritorio
 
 La app de escritorio abre alpacawork en su propia ventana. Si alpacawork aún no está en este PC, la app lo instala por ti. También puede conectarse al alpacawork de otro PC.
 
 1. Para ejecutar la IA en este PC, ten antes listo para usar en él un agente de IA, como Claude Code o Codex.
-2. Abre [Releases](https://github.com/alpacakit/alpacawork/releases) y descarga el archivo para tu PC desde **Assets** de la versión más reciente. La app está incluida a partir de la versión 0.2.0. La app para Windows aún no se ha probado.
+2. Abre [Releases](https://github.com/alpacakit/alpacawork/releases) y descarga el archivo para tu PC desde **Assets** de la versión más reciente. La app está incluida a partir de la versión 0.2.0.
    - Mac (Apple silicon): `alpacawork-<versión>-mac-arm64.zip`
    - Ubuntu o Debian (x64): `alpacawork-<versión>-linux-amd64.deb`
+   - Windows (x64): `alpacawork-<versión>-win-x64.exe`
 3. Instala la app y ábrela.
    - Mac: descomprime el archivo, mueve `alpacawork.app` a la carpeta Aplicaciones y ábrela.
    - Ubuntu o Debian: ejecuta esto en una terminal y abre alpacawork desde la lista de aplicaciones.
@@ -98,6 +99,8 @@ La app de escritorio abre alpacawork en su propia ventana. Si alpacawork aún no
      ```sh
      sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-*-linux-amd64.deb
      ```
+
+   - Windows: ejecuta el archivo descargado. Si aparece **Windows protegió su PC**, elige **Más información** y luego **Ejecutar de todas formas**.
 
 4. Elige en qué PC se ejecuta la IA.
    - En este PC: elige **Ejecutar la IA en este PC**. Cuando se abra la pantalla de configuración inicial, continúa desde [Completar la configuración](docs/es/getting-started.md#3-completar-la-configuración) en la guía de primeros pasos.

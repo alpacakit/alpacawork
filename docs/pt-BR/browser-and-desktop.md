@@ -30,7 +30,7 @@ Uma skill conta como instalada quando a skill e o comando dela estão presentes.
 - **O navegador que o agent-browser usa:** o Chrome que já está no PC. Se não houver, instale o Chrome. Exceto no Ubuntu 23.10 e posteriores, você também pode executar `agent-browser install` em um terminal para baixar um navegador próprio (Chrome for Testing) em `~/.agent-browser/browsers`. O navegador baixado é usado antes do Chrome do PC e, no Ubuntu 23.10 e posteriores, pode não abrir por uma restrição do sistema. Se o navegador não abrir, `agent-browser doctor` mostra o motivo.
 - **agent-desktop no Mac:** precisa da permissão de “Acessibilidade” em “Ajustes do Sistema → Privacidade e Segurança”, e também de “Gravação de Tela” para tirar capturas. A permissão vai para o app que iniciou o agent-desktop; por isso, em vez de usar um terminal, peça no campo de entrada do alpacawork “Mostre o guia de permissões do agent-desktop” e conceda como o guia que abrir indicar.
 - **agent-desktop no Linux:** só funciona enquanto você está com a sessão da área de trabalho aberta. Se `supported_surfaces` em `agent-desktop status` estiver vazio, ele não consegue ler as telas dos apps.
-- Não foram testadas no Windows (WSL2).
+- Não foram testadas no Windows.
 
 ## Pedir à IA
 
