@@ -21,8 +21,13 @@ export function isReaderFile(name: string): boolean {
   return isMedia(name) || dot > 0 && READER_DOCUMENTS.has(own.slice(dot + 1).toLowerCase());
 }
 
-/** Newest first by the time a file was written; files written at the same time keep their order (the sort is stable). */
-const newestFirst = (a: Pick<TaskFile, "at">, b: Pick<TaskFile, "at">) => Date.parse(b.at) - Date.parse(a.at);
+/**
+ * Newest first by `writtenAt`; those of the same time go by `tie`, else keep their order (the sort is stable). Each time
+ * is read once: read at every comparison, the times of a folder of many pictures held the screen for about 0.3 s.
+ */
+function newestFirst<T>(items: readonly T[], writtenAt: (item: T) => number, tie: (a: T, b: T) => number = () => 0): T[] {
+  return items.map(item => ({ item, at: writtenAt(item) })).sort((a, b) => b.at - a.at || tie(a.item, b.item)).map(each => each.item);
+}
 
 /**
  * A Task folder split in two, every file in exactly one: the task folder files (`folder`), which are everything outside
@@ -31,15 +36,21 @@ const newestFirst = (a: Pick<TaskFile, "at">, b: Pick<TaskFile, "at">) => Date.p
  */
 export type FileShelves = { folder: TaskFile[]; work: TaskFile[] };
 export type ShelvedTask = Pick<TaskDetail, "files">;
+/** Each list of files as sorted, for the several parts of the screen that show the same one. */
+const shelved = new WeakMap<TaskFile[], FileShelves>();
 
 /**
  * Sort a Task's files into task folder files (`folder`: everything outside `work/`) and work files (`work`: under `work/`).
  */
 export function fileShelves(task: ShelvedTask): FileShelves {
+  const held = shelved.get(task.files);
+  if (held) return held;
   const folder: TaskFile[] = [], work: TaskFile[] = [];
-  for (const file of [...task.files].sort(newestFirst))
+  for (const file of newestFirst(task.files, file => Date.parse(file.at)))
     (!file.name.startsWith(WORK_FOLDER) ? folder : work).push(file);
-  return { folder, work };
+  const shelves = { folder, work };
+  shelved.set(task.files, shelves);
+  return shelves;
 }
 
 /** A folder's sheet: the files it lists, and whether they are the work files. */
@@ -198,7 +209,7 @@ export function mediaSets(files: readonly TaskFile[]): MediaSet[] {
     sets.push({ key, label: name || baseName(folderOf(key)) || key, items, varies });
   }
   const newest = (set: MediaSet) => set.items.reduce((at, item) => Math.max(at, Date.parse(item.file.at)), -Infinity);
-  return sets.sort((a, b) => newest(b) - newest(a) || a.key.localeCompare(b.key));
+  return newestFirst(sets, newest, (a, b) => a.key.localeCompare(b.key));
 }
 
 /** The sets of the files on a sheet (filesInView) newest first, with each folder's loose media gathered at the newest of them. */
