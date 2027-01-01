@@ -19,10 +19,12 @@ export function posixTerminalPath(env: Environment, timeoutMs: number, shell = u
     const timer = setTimeout(() => {
       refuse(`no answer in ${timeoutMs} ms`);
       child.stdout.destroy();
+      if (child.exitCode !== null || child.signalCode !== null) return;
       try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* The shell ended as the time ran out. */ }
     }, timeoutMs);
-    // A shell that answered keeps the same limit, so none outlives it.
-    child.once('exit', () => clearTimeout(timer));
+    // The limit holds until both have ended: the shell, also one that answered, and the output, which a program the
+    // shell left running may keep open.
+    child.once('close', () => clearTimeout(timer));
     child.once('error', error => { clearTimeout(timer); refuse(error.message); });
     const answer = new RegExp(`^${mark}\\n(.*)\\n`, 'm');
     let text = '';

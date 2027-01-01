@@ -38,6 +38,16 @@ test('a shell that does not answer is ended in time, and one that cannot start o
   await assert.rejects(posixTerminalPath({ HOME: path }, 10_000, join(path, 'no-such-shell')), /ENOENT/);
 });
 
+test('a shell that ends without its PATH is not waited for past the limit when it left the output open', async t => {
+  for (const end of ['exit 0', 'exec false', 'kill -9 $$']) {
+    const path = home(t, `sleep 30 & echo $! > "$HOME/left"; ${end}\n`);
+    try {
+      await assert.rejects(posixTerminalPath({ HOME: path, PATH: '/usr/bin:/bin' }, 700, '/bin/bash'), /no answer in 700 ms/, end);
+      assert.ok(alive(pidIn(join(path, 'left'))), 'what the profile started is the user\'s, and stays');
+    } finally { process.kill(pidIn(join(path, 'left'))); }
+  }
+});
+
 test('only folders the PATH does not have are added, after its own', () => {
   assert.equal(extendPath('/b:/a', '/a:/new:/b/:/new'), '/b:/a:/new');
   assert.equal(extendPath('/a::/a', '/b'), '/a::/a:/b', 'the PATH in use stays as written');

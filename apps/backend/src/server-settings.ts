@@ -17,7 +17,7 @@ import type { ConfigSetValues } from '@alpacawork/contract/config-yaml';
 import { parseConfig, requireConfigBytes } from './config.js';
 import { compileProfile, parseAgentsSettings, readAgentsSettings, type AgentsSettings } from './agents-settings.js';
 import { inspectAgents, inspectAgent, type InspectionEnvironment } from './agents/availability.js';
-import { modelListsForAgents, refreshModelLists } from './agents/model-lists.js';
+import { modelListsForAgents, refreshModelLists, retryModelLists } from './agents/model-lists.js';
 import { pricingForAgents } from './agents/vercel-pricing.js';
 import { FileWriter } from './raw/storage.js';
 import { readReportedContexts } from './agents/context-reported.js';
@@ -192,19 +192,25 @@ function absoluteCommand(command: string): string {
 /** Fresh host observations for the explicit inspection command. */
 export async function inspectServerSettings(root: string, input: { adapter?: BuiltinAdapterId; command?: string } = {}, environment?: InspectionEnvironment): Promise<ServerInspection> {
   const { receipt: settings } = readSettingsReceipt(root);
-  const observations = input.adapter ? {} : await inspectAgents(settings.agents, environment);
+  const observations = input.adapter ? undefined : await inspectAgents(settings.agents, environment);
+  if (observations) {
+    const usable = Object.entries(observations.availability).flatMap(([key, { status }]) =>
+      status === 'not_found' || status === 'signed_out' ? [] : [key]);
+    void retryModelLists(root, settings.agents, new Set(usable), () => configuredAgents(root))
+      .catch(error => console.error('Cannot refresh agent model lists', error));
+  }
   const inspected = input.adapter && input.command !== undefined ? await inspectAgent(input.adapter,
     agentSettingSchemaFor(input.adapter).parse({ command: absoluteCommand(input.command) }), environment, true) : undefined;
   return { ...settings, ...observations, ...(inspected ? { inspected } : {}) };
 }
 
+function configuredAgents(root: string) {
+  const settings = readAgentsSettings(root);
+  if (!settings.ok) throw settings.error;
+  return settings.config.agents;
+}
 export async function refreshConfiguredModelLists(root: string, environment?: InspectionEnvironment) {
-  const configured = () => {
-    const settings = readAgentsSettings(root);
-    if (!settings.ok) throw settings.error;
-    return settings.config.agents;
-  };
-  await refreshModelLists(root, configured(), environment, configured);
+  await refreshModelLists(root, configuredAgents(root), environment, () => configuredAgents(root));
   const { receipt, readable } = readSettingsReceipt(root);
   return agentChoices(root, receipt, readable);
 }

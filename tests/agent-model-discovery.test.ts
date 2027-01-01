@@ -4,7 +4,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realp
 import fs from 'node:fs/promises';
 import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { setImmediate as tick, setTimeout as delay } from 'node:timers/promises';
 import { parse, stringify } from 'yaml';
@@ -12,7 +12,9 @@ import { BUNDLED_AGENT_MODELS, type AgentModelLists, type AgentSetting } from '@
 import { META_DIRECTORY } from '@alpacawork/raw';
 import { releaseVercelPricing } from '@alpacawork/backend/test-dist/agents/vercel-pricing.js';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
+import { inspectServerSettings } from '@alpacawork/backend/test-dist/server-settings.js';
 import { initializeModelLists, modelListSourceKey, modelListsForAgents, refreshModelLists, releaseModelLists } from '@alpacawork/backend/test-dist/agents/model-lists.js';
+import { initializeControlFixture } from './helpers/control-fixture.ts';
 
 type Agents = Record<string, AgentSetting>;
 const ids = (lists: AgentModelLists, profile = 'agy') => lists[profile]?.models.map(model => model.id);
@@ -69,6 +71,7 @@ async function workspace(t: TestContext, agents: Agents = { agy: {} }, changed?:
     writeFileSync(run, `#!${process.execPath}
 const { appendFileSync, existsSync, readFileSync } = require('node:fs');
 if (['auth', 'login'].includes(process.argv[2])) process.exit(existsSync(${JSON.stringify(file(`${name}.signed-out`))}) ? 1 : 0);
+if (process.argv[2] === '--version') process.exit(0);
 const queue = ${JSON.stringify(queue)}, log = ${JSON.stringify(log)};
 const steps = readFileSync(queue, 'utf8').trimEnd().split('\\n').map(line => JSON.parse(line));
 const i = existsSync(log) ? readFileSync(log, 'utf8').trimEnd().split('\\n').length : 0;
@@ -149,6 +152,30 @@ modelTest('switching executables during a refresh acquires the new target on the
   await releaseModelLists(ws.root);
   assert.deepEqual(Object.values(JSON.parse(readFileSync(ws.path, 'utf8')) as AgentModelLists)
     .map(list => list.models[0]?.id), ['beta']);
+});
+
+modelTest('a PATH that grows keeps the lists read before, and a check reads the list of an agent installed since', async t => {
+  const ws = await workspace(t, { codex: {}, agy: {} });
+  initializeControlFixture(ws.root);
+  const codex = ws.executable('codex'), agy = ws.executable('agy');
+  codex.response(codexRows('alpha'));
+  agy.response(agyRows('beta'));
+  const late = ws.file('late');
+  mkdirSync(late);
+  renameSync(agy.run, join(late, 'agy'));
+  const before = await ws.refresh();
+  assert.deepEqual([before.codex!.models[0]!.id, before.codex!.status, before.agy!.status], ['alpha', 'ok', 'unavailable']);
+
+  ws.environment.env.PATH = [ws.root, late].join(delimiter);
+  assert.deepEqual(ws.listed(), before);
+  const checked = await inspectServerSettings(ws.root, {}, ws.environment);
+  assert.equal(checked.error, undefined);
+  await until(() => ws.listed().agy!.status === 'ok');
+  assert.deepEqual(ids(ws.listed()), ['beta']);
+  assert.deepEqual(ws.listed().codex, before.codex);
+  await inspectServerSettings(ws.root, {}, ws.environment);
+  await releaseModelLists(ws.root);
+  assert.deepEqual([codex.calls(), agy.calls()], [1, 1], 'a list that was read is not read again at every check');
 });
 
 modelTest('a temporarily missing executable retains its list and last successful time', async t => {
