@@ -53,7 +53,7 @@ function startStarter(): NonNullable<typeof starter> {
   child.on('message', (message: StarterMessage) => {
     const waiting = started.waiting.get(message.id);
     if (!waiting) return;
-    if (message.type === 'started') waiting.group = message.group;
+    if (message.type === 'running') waiting.group = message.group;
     else waiting.answer(message.answer);
   });
   child.unref();

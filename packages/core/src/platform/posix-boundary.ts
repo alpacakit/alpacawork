@@ -127,7 +127,7 @@ export const posixUser: Omit<HostAdapter['user'], 'isSandboxed'> = {
 export const posixCommands: Omit<HostAdapter['commands'], 'browser'> = {
   supportsRepositoryBuild: true,
   path: env => env.PATH ?? '',
-  terminalPath: (env, timeoutMs) => posixTerminalPath(env, timeoutMs),
+  terminalPath: (env, timeoutMs, running) => posixTerminalPath(env, timeoutMs, undefined, running),
   runPath: (value, _node, releaseBin) => releaseBin ? releaseBin + delimiter + value : value,
   pathDelimiter: delimiter,
   defaultPath: () => '/usr/bin:/bin',

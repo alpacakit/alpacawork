@@ -185,7 +185,7 @@ function inspectUninstall(env: Env, t: ServerText, refuse: (line: string) => nev
 /**
  * Agents and updates started from a release. The service adapter can identify a serve that names the real release
  * in its arguments. A Run's real path may differ from how a HOME reached through a link spells it.
- * The starter of the agents' checks is not work to wait for: serve keeps it, and it ends with serve.
+ * The process that starts the agents' checks and the shell (agents/probe.ts) is not work to wait for: serve keeps it, and it ends with serve.
  */
 function runningFrom(releases: string, service: ServiceDefinition | null): number[] {
   const snapshot = platform.run.processes();

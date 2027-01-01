@@ -10,11 +10,14 @@ import type { Environment } from './types.js';
  * on a descriptor of its own: bash closes those of an interactive login shell.) Nothing after that line is waited for:
  * a program the files leave running may keep the output open.
  */
-export function posixTerminalPath(env: Environment, timeoutMs: number, shell = userInfo().shell || '/bin/sh'): Promise<string> {
+export function posixTerminalPath(env: Environment, timeoutMs: number, shell = userInfo().shell || '/bin/sh',
+  running: (shell: number | null) => void = () => {}): Promise<string> {
   return new Promise((resolve, reject) => {
     const mark = randomUUID();
     const child = spawn(shell, ['-ilc', `echo; echo ${mark}; /usr/bin/printenv PATH`],
       { env, cwd: env.HOME || undefined, detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
+    if (child.pid !== undefined) running(child.pid);
+    child.once('exit', () => running(null));
     const refuse = (why: string) => reject(new Error(`${shell} did not tell its PATH: ${why}`));
     const timer = setTimeout(() => {
       refuse(`no answer in ${timeoutMs} ms`);

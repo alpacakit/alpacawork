@@ -1,6 +1,7 @@
 /** The PATH a terminal opened now would have, and how a running server takes it in. */
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,6 +19,10 @@ function home(t: TestContext, profile: string) {
 }
 const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
 const pidIn = (file: string) => Number(readFileSync(file, 'utf8'));
+async function ended(pid: number) {
+  for (let at = 0; at < 200 && alive(pid); at++) await delay(20);
+  return !alive(pid);
+}
 
 test('the shell tells its PATH whatever its startup files print or leave running', async t => {
   const path = home(t, 'printf welcome; echo warning >&2; sleep 30 & echo $! > "$HOME/left"; export PATH="/added by/the profile:/usr/bin"\n');
@@ -33,8 +38,7 @@ test('a shell that does not answer is ended in time, and one that cannot start o
   const path = home(t, 'echo $$ > "$HOME/shell"; sleep 30\n');
   await assert.rejects(posixTerminalPath({ HOME: path, PATH: '/usr/bin:/bin' }, 700, '/bin/bash'), /no answer in 700 ms/);
   assert.ok(existsSync(join(path, 'shell')));
-  for (let at = 0; at < 100 && alive(pidIn(join(path, 'shell'))); at++) await delay(20);
-  assert.equal(alive(pidIn(join(path, 'shell'))), false, 'the shell was left running');
+  assert.ok(await ended(pidIn(join(path, 'shell'))), 'the shell was left running');
   await assert.rejects(posixTerminalPath({ HOME: home(t, 'exit 3\n') }, 10_000, '/bin/bash'), /ended without one/);
   await assert.rejects(posixTerminalPath({ HOME: path }, 10_000, join(path, 'no-such-shell')), /ENOENT/);
 });
@@ -50,11 +54,11 @@ test('a shell that ends without its PATH is not waited for past the limit when i
 });
 
 test('the kept process starts the shell, never the asking process; when it is lost or the shell is silent the question fails and the next one works', async t => {
-  const path = home(t, ''), env = { HOME: path, PATH: '/usr/bin:/bin' }, parent = join(path, 'parent');
+  const path = home(t, ''), env = { HOME: path, PATH: '/usr/bin:/bin' }, parent = join(path, 'parent'), shell = join(path, 'shell');
   // This user's own shell is asked, whichever it is.
   const profile = (then: string) => {
     rmSync(parent, { force: true });
-    for (const file of ['.bash_profile', '.zprofile', '.profile']) writeFileSync(join(path, file), `echo $PPID > "$HOME/parent"; ${then}\n`);
+    for (const file of ['.bash_profile', '.zprofile', '.profile']) writeFileSync(join(path, file), `echo $$ > "$HOME/shell"; echo $PPID > "$HOME/parent"; ${then}\n`);
   };
   const answers = async () => {
     profile('export PATH="/added:$PATH"');
@@ -69,12 +73,32 @@ test('the kept process starts the shell, never the asking process; when it is lo
   await assert.rejects(terminalPath(env, 700), /no answer in 700 ms/);
   assert.equal(await answers(), starter, 'a silent shell does not cost the kept process');
 
-  profile('exec sleep 3');
+  const asking = async () => { while (!existsSync(parent) || !pidIn(parent)) await delay(20); };
+  profile('exec sleep 30');
   const lost = assert.rejects(terminalPath(env, 10_000), /ended without its PATH/);
-  while (!existsSync(parent) || !pidIn(parent)) await delay(20);
+  await asking();
   process.kill(starter, 'SIGKILL');
   await lost;
-  assert.notEqual(await answers(), starter);
+  assert.ok(await ended(pidIn(shell)), 'a silent shell outlived the kept process');
+  const next = await answers();
+  assert.notEqual(next, starter);
+
+  // The shell has ended, without its PATH: what its files left running is the user's.
+  profile('sleep 30 & echo $! > "$HOME/left"; exit 0');
+  const without = assert.rejects(terminalPath(env, 10_000), /ended without its PATH/);
+  await asking();
+  await ended(pidIn(shell));
+  await delay(100);
+  process.kill(next, 'SIGKILL');
+  await without;
+  try { await delay(200); assert.ok(alive(pidIn(join(path, 'left')))); } finally { process.kill(pidIn(join(path, 'left'))); }
+
+  profile('exec sleep 30');
+  const owner = spawn(process.execPath, ['--input-type=module', '-e',
+    `const { terminalPath } = await import(${JSON.stringify(import.meta.resolve('@alpacawork/backend/test-dist/agents/probe.js'))}); await terminalPath(${JSON.stringify(env)}, 10_000);`], { stdio: 'ignore' });
+  await asking();
+  owner.kill('SIGKILL');
+  assert.ok(await ended(pidIn(shell)), 'a silent shell outlived the process that asked');
 });
 
 test('only folders the PATH does not have are added, after its own', () => {
