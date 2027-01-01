@@ -1,8 +1,8 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { documentUrl } from '@alpacawork/contract/documents';
-import { platform } from '@alpacawork/core';
 import { isUiLocale } from '@alpacawork/core/ui-language';
+import { writeJson } from './json-file.js';
 
 export function themeSource(value) {
   return value === 'light' || value === 'dark' ? value : 'system';
@@ -26,7 +26,7 @@ export function openDesktopPreferences(file, systemLanguage, log) {
     theme: themeSource(saved?.appearance?.theme),
   };
   function persist(next) {
-    platform.files.writePrivate(file, JSON.stringify({ appearance: next, notificationSeed: seed }));
+    writeJson(file, { appearance: next, notificationSeed: seed });
   }
   if (!hasSeed) {
     // Keep using system defaults until the person changes a choice.
