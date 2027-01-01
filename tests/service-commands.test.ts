@@ -14,13 +14,13 @@ import type { ServiceCommand } from '../packages/core/dist/platform/service-defi
 for (const manager of ['systemd', 'launchd'] as const) test(`local service commands use the saved ${manager} service`, t => {
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'service-commands-')));
   t.after(() => rmSync(home, { recursive: true, force: true }));
-  const env = { HOME: home, XDG_CONFIG_HOME: join(home, 'config'), LANG: 'en' };
+  const env = { HOME: home, LANG: 'en' };
   const path = installationPath(env), name = 'synthetic.service', releases = join(home, 'releases'), port = 5519;
   const record: Installation = { version: installationVersion, home, owner: String(process.getuid!()),
     nodeExecutable: process.execPath, releases, workspace: join(home, 'data'),
     workspaceIdentity: 'aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa',
     service: { name, port, environmentPath: '/usr/bin:/bin', publicHost: null } };
-  const definition = serviceDefinition(record, path);
+  const definition = serviceDefinition(record);
   const native = manager === 'systemd' ? systemdDefinition(definition) : launchdDefinition(definition);
   const mutations: string[][] = [];
   let running = false, loaded = manager === 'systemd', disabled = true, unavailable = false;

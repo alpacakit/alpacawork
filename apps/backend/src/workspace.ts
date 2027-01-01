@@ -6,6 +6,7 @@ import { absolutePath } from '@alpacawork/core/installation-path';
 import { isHomeRelativePath } from '@alpacawork/contract/paths';
 import { META_DIRECTORY, WORKSPACE_MARKER } from '@alpacawork/raw';
 import { controlDatabasePath } from '@alpacawork/db';
+import { assertProductDirectory } from './installation/files.js';
 import { assertInstallationIdentity, type Installation } from './installation/store.js';
 
 type WorkspaceState = { root: string; state: 'missing' | 'empty' | 'occupied' | 'legacy' | 'initialized' };
@@ -37,8 +38,8 @@ function workspaceCommand(root: string, command: string): string {
 function ancestors(cwd: string): string[] {
   const result: string[] = [];
   for (let directory = resolve(cwd); dirname(directory) !== directory; directory = dirname(directory)) {
-    // Inspect metadata only; ordinary nonempty code directories are not workspaces.
-    if (!existsSync(join(directory, META_DIRECTORY))) continue;
+    // Only a data folder's own records tell it apart: HOME has a folder of the same name for the installation itself.
+    if (![controlDatabasePath(directory), join(directory, META_DIRECTORY, WORKSPACE_MARKER)].some(path => existsSync(path))) continue;
     if (['initialized', 'legacy'].includes(inspectWorkspace(directory).state)) result.push(directory);
   }
   return result;
@@ -128,6 +129,8 @@ function resolveWorkspaceSelection(request: WorkspaceRequest): WorkspaceSelectio
     if (intent === 'inspect') {
       return { root: explicit, source: 'explicit' };
     }
+    // HOME holds the installation's own folder, which must not be taken for an interrupted data folder.
+    if (intent !== 'existing') assertProductDirectory(explicit, home);
     const selected = inspectWorkspace(explicit);
     if (intent === 'setup' && !['initialized', 'missing', 'empty'].includes(selected.state))
       throw new Problem(PROBLEM_CODE.invalidRoot, `Workspace is ${selected.state}: ${explicit}. ${SETUP_PATH_ADVICE}`);

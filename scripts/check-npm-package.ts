@@ -93,7 +93,8 @@ try {
   await stopServer();
 
   const fresh = join(out, 'fresh'); mkdirSync(fresh, { mode: 0o700 });
-  command('fresh-init', [backend, '--workspace', fresh, 'workspace', 'init'], 0, { ...env, XDG_CONFIG_HOME: join(out, 'fresh-config') });
+  const freshHome = join(out, 'fresh-home'); mkdirSync(freshHome, { mode: 0o700 });
+  command('fresh-init', [backend, '--workspace', fresh, 'workspace', 'init'], 0, { ...env, HOME: freshHome });
   // Serve creates the host database through its ordinary migrator; no internal package import.
   await startServer('fresh-serve', backend, fresh); await stopServer();
   const maintenance = join(root, 'apps/backend/dist/maintenance.js');

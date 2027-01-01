@@ -17,7 +17,7 @@ import { writePointer } from './files.js';
 import { readServiceState, serviceArtifacts } from './windows-service-state.js';
 import { joinJob, serviceJobEnvironment } from './windows-jobs.js';
 import { started } from './windows-processes.js';
-import { configDirectory } from './user-config.js';
+import { productFoldersIn } from './product-folders.js';
 const taskName = (name: string) => {
   if (!/^[a-z0-9][a-z0-9_.-]*$/i.test(name)) throw new Error('Invalid scheduled task name');
   return name + '-' + windowsUser.owner();
@@ -28,7 +28,7 @@ const settings = {
   ExecutionTimeLimit: 'PT0S', AllowStartOnDemand: 'true', Enabled: 'true',
 };
 const definitionPath = (name: string, env: Environment) =>
-  join(configDirectory(env, windowsUser.home(env)), 'services', taskName(name) + '.json');
+  join(productFoldersIn(windowsUser.home(env)).config, 'services', taskName(name) + '.json');
 
 function serviceFiles(definition: ServiceDefinition) {
   validateService(definition, windowsPaths.isAbsolute);

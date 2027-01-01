@@ -17,8 +17,8 @@ if (!existsSync(backend)) throw new Error(`Build first: ${backend} is missing`);
 if (!existsSync(cli)) throw new Error(`Build first: ${cli} is missing`);
 mkdirSync(out, { recursive: true });
 const area = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-real-')));
-const root = join(area, 'root'), bin = join(area, 'bin');
-for (const dir of [root, bin]) mkdirSync(dir, { recursive: true });
+const root = join(area, 'root'), bin = join(area, 'bin'), serverHome = join(area, 'server-home');
+for (const dir of [root, bin, serverHome]) mkdirSync(dir, { recursive: true });
 const bridge = new URL('../../apps/agent-cli/dist/cli.js', import.meta.url).pathname;
 if (!existsSync(bridge)) throw new Error(`Build first: ${bridge} is missing`);
 for (const [name, entry] of [['alpacawork', cli], ['alpacawork-agent', bridge]]) {
@@ -38,7 +38,7 @@ function alpacawork(...argv) {
   const mutation = ['new', 'update', 'request', 'report', 'move', 'comment', 'set', 'returns', 'assign', 'release', 'stop'].includes(argv[1]);
   const args = [...(local ? ['--workspace', root] : ['--server', server.url]), ...argv,
     ...(!local && mutation && !argv.includes('--op-id') ? ['--op-id', randomUUID()] : [])];
-  const result = spawnSync(local ? backend : join(bin, 'alpacawork'), args, { env: local ? { ...env, XDG_CONFIG_HOME: join(area, 'server-config') } : env, encoding: 'utf8', timeout: 60_000 });
+  const result = spawnSync(local ? backend : join(bin, 'alpacawork'), args, { env: local ? { ...env, HOME: serverHome } : env, encoding: 'utf8', timeout: 60_000 });
   if (result.status !== 0) throw new Error(`alpacawork ${argv.join(' ')} exited ${result.status}: ${result.stderr}`);
   return JSON.parse(result.stdout);
 }

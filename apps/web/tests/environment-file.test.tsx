@@ -17,7 +17,7 @@ import { screenData, TestWorkspace, WithQueries } from "./fixtures";
 // Drawn as the screen draws it, inside the queries' provider: an agent's mark reads the server settings.
 const render = (ui: Parameters<typeof bareRender>[0]) => bareRender(ui, { wrapper: WithQueries });
 
-const PATH = "/home/person/.config/alpacawork/env";
+const PATH = "/home/person/.alpacawork/config/env";
 beforeAll(() => { startI18n(); });
 afterEach(() => { cleanup(); queryClient.clear(); vi.restoreAllMocks(); });
 

@@ -70,7 +70,7 @@ Each kind of action has a fixed name. Text you type and task titles are never in
 - A random UUID (version 4), made with a cryptographically secure random generator when you first choose to send. It is not made from names, accounts, or any information about the PC or the user
 - It is used to count how many days the same PC stays in use, and to let you delete sent data later
 - If you stop sending and start again, or delete what was sent, the same ID is used, as long as the file that keeps it remains
-- There is one ID per user account on the PC, kept by default in `~/.config/alpacawork/telemetry.json`
+- There is one ID per user account on the PC, kept by default in `~/.alpacawork/config/telemetry.json`
 
 ## What is not sent
 

@@ -240,7 +240,7 @@ test('a Run is its credential\'s only while a current placement, an owner only a
   assert.deepEqual([await actorOf(url, viaCli), await actorOf(url, viaHttp.body.task)], [mainActor, mainActor]);
   // The local administration CLI claims a Run from its environment alone, and is no Run's either.
   const admin = spawnSync(process.execPath, [join(import.meta.dirname, '../apps/backend/dist/backend.js'),
-    '--workspace', w.root, 'workspace', 'init'], { env: cleanCliEnv({ ...owner.env, HOME: w.root, XDG_CONFIG_HOME: join(w.root, 'negative-config') }), encoding: 'utf8' });
+    '--workspace', w.root, 'workspace', 'init'], { env: cleanCliEnv({ ...owner.env, HOME: w.root }), encoding: 'utf8' });
   assert.equal(JSON.parse(admin.stderr).error.code, 'forbidden', admin.stderr);
   const returns = await post(url, '/api/commands/workspace/returns', {}, { authorization: `Alpacawork-Run ${owner.id}:${owner.env.ALPACAWORK_RUN_TOKEN}` });
   assert.deepEqual([returns.status, returns.body.error.code], [403, 'forbidden']);

@@ -210,7 +210,7 @@ test('the real CLI uploads before reporting, reuses bytes on replay, and sends n
     return new Promise<{ code: number | null; stdout: string; stderr: string }>((done, reject) => {
       const child = spawn(process.execPath, [cli, '--server', origin, 'task', ...(task ? ['comment', '--task', task] : ['report', '--state', 'doing']), '--title', 'Changes',
         '--description-file', description, '--expected-task-hash', 'a'.repeat(64), '--op-id', opId], {
-        cwd: root, env: cleanCliEnv({ HOME: root, XDG_STATE_HOME: join(root, 'state'),
+        cwd: root, env: cleanCliEnv({ HOME: root,
           ...(asRun ? { ALPACAWORK_RUN: 'R1', ALPACAWORK_RUN_TOKEN: 'a'.repeat(64) } : {}) }), stdio: ['ignore', 'pipe', 'pipe'],
       });
       let stdout = '', stderr = ''; child.stdout.on('data', chunk => { stdout += chunk; }); child.stderr.on('data', chunk => { stderr += chunk; });

@@ -49,8 +49,7 @@ writeFileSync(join(root, 'config.yaml'), config, { mode: 0o600 });
 stopAutomaticRequests(root);
 const sandbox = join(root, 'fixture-home');
 mkdirSync(sandbox, { mode: 0o700 });
-process.env.XDG_CONFIG_HOME = sandbox;
-process.env.XDG_STATE_HOME = sandbox;
+process.env.HOME = sandbox;
 const environment = { cwd: root, env: { PATH: sandbox, HOME: sandbox, XDG_CONFIG_HOME: sandbox } };
 const bySource = Object.fromEntries(Object.entries(agents).flatMap(([profile, setting]) => {
   const adapter = settingAdapter(profile, setting);

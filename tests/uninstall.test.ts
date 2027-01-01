@@ -68,8 +68,8 @@ function fixture(t: TestContext, lang = 'en') {
     }
     rmSync(root, { recursive: true, force: true });
   });
-  const paths = { config: join(home, '.config/alpacawork'), record: join(home, '.config/alpacawork/installation.json'),
-    state: join(home, '.local/state/alpacawork'), share: join(home, '.local/share/alpacawork'), releases: join(home, '.local/share/alpacawork/releases'),
+  const paths = { config: join(home, '.alpacawork/config'), record: join(home, '.alpacawork/config/installation.json'),
+    state: join(home, '.alpacawork/state'), product: join(home, '.alpacawork'), releases: join(home, '.alpacawork/releases'),
     skills: join(home, '.agents/skills'), receipt: join(home, '.agents/skills/.alpacawork'), linked: ['.claude/skills'].map(folder => join(home, folder)), workspace: join(home, 'alpacawork') };
   type Overrides = { env?: NodeJS.ProcessEnv; tty?: boolean; explicit?: string; yes?: boolean; beforeAnswer?: () => Promise<unknown> | unknown };
   async function uninstall(answer: string | null = '\r', overrides: Overrides = {}) {
@@ -162,7 +162,7 @@ test('uninstall removes what setup placed, the record last, and leaves the data 
   assert.equal(f.service.state, 'absent');
   const removed = out.said.split('\n').filter(line => line.startsWith('Removed: ')).map(line => line.slice('Removed: '.length));
   assert.match(removed[0]!, /alpacawork\.service$/); assert.equal(removed.at(-1), f.paths.config, 'the installation record goes last');
-  for (const path of [f.paths.config, f.paths.state, f.paths.share, join(f.paths.skills, 'alpacawork'), join(f.paths.skills, 'alpacawork-majority'),
+  for (const path of [f.paths.config, f.paths.state, f.paths.product, join(f.paths.skills, 'alpacawork'), join(f.paths.skills, 'alpacawork-majority'),
     f.paths.receipt, ...f.paths.linked.map(folder => join(folder, 'alpacawork'))]) assert.equal(lstatSync(path, { throwIfNoEntry: false }), undefined, path);
   assert.deepEqual(snapshot(f.paths.workspace), data, 'the data folder is byte-for-byte what it was');
   own(); assert.deepEqual(readdirSync(f.paths.skills), ['my-own']);
@@ -233,7 +233,7 @@ for (const point of ['receipt', 'state', 'config'] as const)
     assert.ifError(second.error); assert.deepEqual(second.result, { uninstalled: true });
     assert.deepEqual(calls(f), ['observe'], 'an unregistered service is not unregistered twice');
     assert(!second.shown.includes('Auto-start') && !second.shown.includes('Managed skill'));
-    for (const path of [f.paths.config, f.paths.state, f.paths.share, f.paths.receipt]) assert.equal(existsSync(path), false, path);
+    for (const path of [f.paths.config, f.paths.state, f.paths.product, f.paths.receipt]) assert.equal(existsSync(path), false, path);
     assert.deepEqual(snapshot(f.paths.workspace), data); own();
   });
 
@@ -295,20 +295,25 @@ test('with no record file the default places are cleaned, and the default data f
   rmSync(f.paths.record); f.service.state = 'absent'; f.service.calls.length = 0;
   const data = snapshot(f.paths.workspace), out = await f.uninstall();
   assert.ifError(out.error); assert.deepEqual(out.result, { uninstalled: true }); assert.deepEqual(calls(f), ['observe']);
-  for (const path of [f.paths.config, f.paths.state, f.paths.share, join(f.paths.skills, 'alpacawork')]) assert.equal(existsSync(path), false, path);
+  for (const path of [f.paths.config, f.paths.state, f.paths.product, join(f.paths.skills, 'alpacawork')]) assert.equal(existsSync(path), false, path);
   assert.deepEqual(snapshot(f.paths.workspace), data);
 });
 
-test('a product folder that is the default data folder is kept, record or no record', async t => {
-  // A product folder is `<XDG folder>/alpacawork`, and so is the default data folder when that XDG folder is HOME.
-  const g = fixture(t), env = { ...g.env, XDG_STATE_HOME: g.home };
-  put(join(g.paths.workspace, 'notes/keep.txt'), 'data with no record to name it\n'); put(join(g.paths.config, 'telemetry.json'), '{}');
-  const kept = snapshot(g.paths.workspace);
-  for (const run of [1, 2]) {
-    const again = await g.uninstall('\r', { env });
-    assert.ifError(again.error); assert.deepEqual(snapshot(g.paths.workspace), kept, `run ${run}`);
-    assert(!/Remove +State/.test(again.shown)); assert.equal(existsSync(g.paths.config), false);
-    assert.match(run === 1 ? again.shown : again.said, new RegExp(`Keep +Holds the data +${literal(g.paths.workspace)} `));
+test('a releases folder that is the default data folder is kept, though the record names another data folder', async t => {
+  const f = fixture(t); await f.install(join(f.root, 'elsewhere'), f.paths.workspace);
+  put(join(f.paths.workspace, 'notes/keep.txt'), 'data no record names\n');
+  const kept = withoutLock(snapshot(f.paths.workspace)), out = await f.uninstall();
+  assert.ifError(out.error); assert.deepEqual(withoutLock(snapshot(f.paths.workspace)), kept);
+  assert.match(out.shown, new RegExp(`Keep +Holds the data +${literal(f.paths.workspace)} `));
+});
+
+test('the product folder goes with its last part, and stays while the desktop app keeps its files there', async t => {
+  for (const desktop of [false, true]) {
+    const f = fixture(t); await f.install();
+    if (desktop) put(join(f.paths.product, 'desktop/server-url'), 'https://example.invalid/\n');
+    const out = await f.uninstall();
+    assert.ifError(out.error); assert.deepEqual(out.result, { uninstalled: true });
+    assert.deepEqual(existsSync(f.paths.product) ? readdirSync(f.paths.product) : null, desktop ? ['desktop'] : null);
   }
 });
 

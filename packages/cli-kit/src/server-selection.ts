@@ -1,15 +1,14 @@
 /** One client endpoint selection shared by HTTP commands and local deploy. */
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { userConfigDirectory } from './config-path.js';
 import { DEFAULT_SERVER_ORIGIN } from '@alpacawork/contract/default-server';
-import { PROBLEM_CODE, Problem } from '@alpacawork/core';
+import { PROBLEM_CODE, Problem, productFolders } from '@alpacawork/core';
 
 type ServerSource = '--server' | 'ALPACAWORK_SERVER' | 'client.json' | 'installation.json' | 'default';
 type SelectedServer = { server: string; source: ServerSource };
 
 export function clientConfigPath(env: NodeJS.ProcessEnv): string {
-  return join(userConfigDirectory(env), 'client.json');
+  return join(productFolders(env).config, 'client.json');
 }
 
 export function validateServer(value: string): string {

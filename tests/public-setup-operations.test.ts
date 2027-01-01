@@ -35,7 +35,7 @@ for (const recorded of [false, true]) test(`deploy refuses a responding workspac
     const setup = await import(pathToFileURL(join(s.library, 'installation/setup.js')).href);
     await setup.initializeInstallation({ cwd: f.root, env: f.env, explicit: workspace });
   } else s.copySetupWorkspace(workspace);
-  const recordPath = join(f.home, '.config/alpacawork/installation.json');
+  const recordPath = join(f.home, '.alpacawork/config/installation.json');
   const beforeRecord = recorded ? readFileSync(recordPath, 'utf8') : null;
   const server = createServer((request, response) => {
     response.setHeader('content-type', 'application/json');
@@ -197,7 +197,7 @@ test('public setup resumes the same switch journal after fail-register and fail-
 });
 
 test('public setup on an installed PC re-approves a public host, PATH and port through the real unit, and a declined change keeps the running service', { skip: process.platform !== 'linux' && '/proc port range and a linux-x64-glibc fixture image' }, async t => {
-  const f = publicFixture(t), recordPath = join(f.home, '.config/alpacawork/installation.json'), unit = join(f.home, '.config/systemd/user/alpacawork.service');
+  const f = publicFixture(t), recordPath = join(f.home, '.alpacawork/config/installation.json'), unit = join(f.home, '.config/systemd/user/alpacawork.service');
   const first = await f.run('enter', ['setup']); await f.ready(first);
   const url = first.payload!.url!, port = first.payload!.port!, record = readFileSync(recordPath, 'utf8'), definition = readFileSync(unit, 'utf8');
   const generation = async () => (await (await fetch(new URL('/api/runtime/readiness', url), { headers: { Connection: 'close' } })).json()).generation as string;
@@ -209,7 +209,7 @@ test('public setup on an installed PC re-approves a public host, PATH and port t
   const hosted = await f.run('enter', ['setup', '--public-host', 'pc.tailnet.example']); await f.ready(hosted);
   assert.equal(hosted.confirmations, 1); assert.equal(hosted.payload!.url, url);
   const withHost = JSON.parse(readFileSync(recordPath, 'utf8')).service;
-  assert.deepEqual(serviceDefinition(JSON.parse(readFileSync(recordPath, 'utf8')), recordPath).args.slice(-4), ['--public-host', 'pc.tailnet.example', '--port', String(port)]);
+  assert.deepEqual(serviceDefinition(JSON.parse(readFileSync(recordPath, 'utf8'))).args.slice(-4), ['--public-host', 'pc.tailnet.example', '--port', String(port)]);
   assert.match(readFileSync(unit, 'utf8'), /"--public-host" "pc\.tailnet\.example"/); assert.notEqual(await generation(), before, 'the service restarted with the new unit');
   // No option keeps what is recorded: the ordinary same-version setup runs and the public host stays.
   const kept = await f.run('enter', ['setup']); await f.ready(kept);
@@ -221,7 +221,7 @@ test('public setup on an installed PC re-approves a public host, PATH and port t
   assert.equal(moved.confirmations, 1); assert.equal(moved.payload!.port, next);
   assert(moved.transcript.includes(`${port} → ${next}`)); assert(moved.transcript.includes(agents));
   const changed = JSON.parse(readFileSync(recordPath, 'utf8')).service;
-  assert.deepEqual(serviceDefinition(JSON.parse(readFileSync(recordPath, 'utf8')), recordPath).args.slice(-4), ['--public-host', 'pc.tailnet.example', '--port', String(next)]);
+  assert.deepEqual(serviceDefinition(JSON.parse(readFileSync(recordPath, 'utf8'))).args.slice(-4), ['--public-host', 'pc.tailnet.example', '--port', String(next)]);
   assert(changed.environmentPath.split(':').includes(agents));
   await assert.rejects(fetch(url), 'the old port is closed');
 });

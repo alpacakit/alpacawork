@@ -83,9 +83,9 @@ test('a screen coordinator using the stdio relay is a coordinator and cannot tra
 });
 
 test('HTTP and stdio MCP share authorization, restore fencing, receipts and file transport', { timeout: 45_000 }, async t => {
-  const originalPath = process.env.PATH, originalConfig = process.env.XDG_CONFIG_HOME;
+  const originalPath = process.env.PATH, callerHome = process.env.HOME;
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-mcp-')));
-  process.env.XDG_CONFIG_HOME = join(root, 'test-config');
+  process.env.HOME = join(root, 'test-home');
   let server: Awaited<ReturnType<typeof startServer>> | undefined;
   let lock: number | undefined;
   t.after(async () => {
@@ -93,8 +93,8 @@ test('HTTP and stdio MCP share authorization, restore fencing, receipts and file
     if (lock !== undefined) { unlock(lock); closeSync(lock); }
     if (originalPath === undefined) delete process.env.PATH;
     else process.env.PATH = originalPath;
-    if (originalConfig === undefined) delete process.env.XDG_CONFIG_HOME;
-    else process.env.XDG_CONFIG_HOME = originalConfig;
+    if (callerHome === undefined) delete process.env.HOME;
+    else process.env.HOME = callerHome;
     rmSync(root, { recursive: true, force: true });
   });
   const project = initializeControlFixture(root);

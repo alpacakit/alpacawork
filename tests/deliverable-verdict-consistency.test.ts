@@ -329,7 +329,7 @@ test('the CLI prints result warnings to stderr and still writes the JSON result'
   const address = server.address();
   assert.ok(address && typeof address === 'object');
   const reply = await cliRun(`http://127.0.0.1:${address.port}`, ['task', 'checklist', 'ok', 'C1', '--note', 'Checked'],
-    { HOME: root, XDG_STATE_HOME: root, XDG_CONFIG_HOME: root, ALPACAWORK_RUN: 'R1', ALPACAWORK_RUN_TOKEN: 'a'.repeat(64) });
+    { HOME: root, ALPACAWORK_RUN: 'R1', ALPACAWORK_RUN_TOKEN: 'a'.repeat(64) });
   assert.equal(reply.code, 0, reply.stderr);
   assert.match(reply.stderr, /^warning: Add a newer version first\.\n$/);
   const result = JSON.parse(reply.stdout);

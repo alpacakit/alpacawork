@@ -209,7 +209,7 @@ test('the CLI add reply carries the diff summary or failure reason and uploads t
   const run = (pr: string) => new Promise<{ code: number | null; stdout: string; stderr: string }>((resolveRun, reject) => {
     const child = spawn(process.execPath, [cli, '--server', `http://127.0.0.1:${address.port}`, 'deliverable', 'add',
       '--task', 'T1', '--new', 'Pull request', '--pr', pr], {
-      cwd: root, env: cleanCliEnv({ HOME: root, XDG_STATE_HOME: join(root, 'state'), XDG_CONFIG_HOME: join(root, 'config') }),
+      cwd: root, env: cleanCliEnv({ HOME: root }),
       stdio: ['ignore', 'pipe', 'pipe'],
     });
     let stdout = '', stderr = '';

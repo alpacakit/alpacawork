@@ -33,7 +33,7 @@ export function runServiceCommand(action: ServiceAction, env: NodeJS.ProcessEnv,
   function operate(record: Installation): ServiceResult {
     const { service: settings } = record;
     if (!settings || !record.releases) return refused(t('server:serviceCommands.setup'));
-    const definition = serviceDefinition(record, store.path);
+    const definition = serviceDefinition(record);
     const observed = service.observe(definition);
     if (observed.state === 'unavailable') return refused(t('server:serviceCommands.unavailable'));
     if (observed.state === 'conflict') return refused(t('server:serviceCommands.conflict'));

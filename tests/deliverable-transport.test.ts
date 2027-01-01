@@ -26,7 +26,7 @@ test('CLI files, retries, verdict pins and exports use the registered routes and
     process.exitCode = exit;
     rmSync(root, { recursive: true, force: true });
   });
-  process.env = { HOME: root, XDG_STATE_HOME: root, XDG_CONFIG_HOME: root, ALPACAWORK_WORKSPACE: root,
+  process.env = { HOME: root, ALPACAWORK_WORKSPACE: root,
     ALPACAWORK_SERVER: origin, ALPACAWORK_RUN: 'R1', ALPACAWORK_RUN_TOKEN: 'a'.repeat(64) };
   const source = join(root, 'source'), crop = join(root, 'crop.png');
   mkdirSync(join(source, 'nested'), { recursive: true });

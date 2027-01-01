@@ -47,8 +47,8 @@ test('public setup stable port and actionable replacement/startup guidance in Ja
   statusAndLog(failed);
   assert.match(failed.transcript, /systemctl --user status alpacawork.service/); assert.match(failed.transcript, /journalctl --user -u alpacawork.service -n 50 --no-pager/);
   assert.match(failed.transcript, /同じ alpacawork setup を実行し直して/);
-  const recordPath = join(f.home, '.config/alpacawork/installation.json'), saved = JSON.parse(readFileSync(recordPath, 'utf8')), port = saved.service.port;
-  assert(port > 0 && port <= 65535); assert.equal(saved.version, 5); assert.equal(serviceDefinition(saved, recordPath).args.at(-1), String(port));
+  const recordPath = join(f.home, '.alpacawork/config/installation.json'), saved = JSON.parse(readFileSync(recordPath, 'utf8')), port = saved.service.port;
+  assert(port > 0 && port <= 65535); assert.equal(saved.version, 5); assert.equal(serviceDefinition(saved).args.at(-1), String(port));
   const skillOperation = f.journal().request.operationId; rmSync(join(f.home, 'fail-start'));
   const blocker = createServer((_request, response) => response.end('other process'));
   await new Promise<void>((done, reject) => { blocker.once('error', reject); blocker.listen(port, '127.0.0.1', done); });
@@ -57,7 +57,7 @@ test('public setup stable port and actionable replacement/startup guidance in Ja
     statusAndLog(occupied);
     assert.deepEqual(JSON.parse(readFileSync(recordPath, 'utf8')).service, saved.service); assert.equal(f.journal().request.operationId, skillOperation);
     assert.equal(await (await fetch(`http://127.0.0.1:${port}`)).text(), 'other process', 'setup must not stop the port owner');
-    evidence({ kind: 'occupied-port-preserved', test: t.name, port, definition: serviceDefinition(saved, recordPath), transcript: occupied.transcript });
+    evidence({ kind: 'occupied-port-preserved', test: t.name, port, definition: serviceDefinition(saved), transcript: occupied.transcript });
   } finally { await new Promise<void>((done, reject) => blocker.close(error => error ? reject(error) : done())); }
   const resumed = await f.run('enter', ['setup']); await f.ready(resumed); assert.equal(resumed.payload!.port, port);
   assert(resumed.transcript.includes(resumed.payload!.url!));
@@ -70,7 +70,7 @@ test('public setup stable port and actionable replacement/startup guidance in Ja
     await delay(100);
   }
   assert(accepting, 'original URL must reach accepting after native stop/restart'); await f.ready(resumed);
-  evidence({ kind: 'stable-port-restart', test: t.name, port, url, definition: serviceDefinition(JSON.parse(readFileSync(recordPath, 'utf8')), recordPath), status: 200 });
+  evidence({ kind: 'stable-port-restart', test: t.name, port, url, definition: serviceDefinition(JSON.parse(readFileSync(recordPath, 'utf8'))), status: 200 });
   const unchanged = JSON.parse(readFileSync(recordPath, 'utf8')).service;
   assert.equal((await f.native('stop', 'alpacawork.service')).status, 0);
   writeFileSync(join(skill, 'SKILL.md'), 'edit after successful setup');
@@ -127,7 +127,7 @@ test('public setup stable port and actionable replacement/startup guidance in Ja
   const publish = join(f.root, 'publish-update.mjs');
   writeFileSync(publish, `const response = await fetch(${JSON.stringify(registryUrl + '/publish')}, {signal: AbortSignal.timeout(25_000)}); if (!response.ok) throw Error(await response.text());`);
   const checked = await f.run('enter', ['setup'], publish); await f.ready(checked); assert.equal(checked.payload!.url, url);
-  assert(checked.beforeEnterChanges.some(change => (change as { path: string }).path === '.local/share/alpacawork/releases/.updates/state.json'), 'backend discovery must publish between snapshot and prompt');
+  assert(checked.beforeEnterChanges.some(change => (change as { path: string }).path === '.alpacawork/releases/.updates/state.json'), 'backend discovery must publish between snapshot and prompt');
   assert.deepEqual(checked.cliBeforeEnterWrites, [], 'the CLI only reads backend discovery state before approval');
   assert.deepEqual(JSON.parse(readFileSync(recordPath, 'utf8')).service, unchanged);
   evidence({ kind: 'committed-service-setup-restart', test: t.name, port, url, status: 200, service: unchanged });

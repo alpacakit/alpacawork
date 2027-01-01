@@ -17,7 +17,7 @@ for (const [existing, mode] of [[false, 0o775], [true, 0o750]] as const) test(`$
   const f = publicFixture(t); chmodSync(f.home, mode);
   const port = await f.reserveServicePort();
   if (existing) s.copySetupWorkspace(join(f.home, 'alpacawork'));
-  const config = join(f.home, '.config/alpacawork'); mkdirSync(config, { recursive: true, mode: 0o700 }); chmodSync(config, 0o775);
+  const config = join(f.home, '.alpacawork/config'); mkdirSync(config, { recursive: true, mode: 0o700 }); chmodSync(config, 0o775);
   mkdirSync(dirname(f.releases), { recursive: true, mode: 0o700 }); mkdirSync(f.releases, { mode: 0o775 }); chmodSync(f.releases, 0o775);
   const acl = process.env.PUBLIC_SETUP_PERMISSION_ACL === '1';
   const aclText = () => { const out = spawnSync('/usr/bin/getfacl', ['-cpn', f.releases], { encoding: 'utf8' }); assert.equal(out.status, 0, out.stderr); return out.stdout; };
@@ -33,7 +33,7 @@ for (const [existing, mode] of [[false, 0o775], [true, 0o750]] as const) test(`$
   const afterAcl = acl ? aclText() : null;
   if (afterAcl !== null) assert.match(afterAcl, /^mask::---$/m);
   evidence({ kind: 'permission-acl-mask', homeMode: mode.toString(8), beforeAcl, afterAcl });
-  const recordPath = join(f.home, '.config/alpacawork/installation.json'), record = JSON.parse(readFileSync(recordPath, 'utf8'));
+  const recordPath = join(f.home, '.alpacawork/config/installation.json'), record = JSON.parse(readFileSync(recordPath, 'utf8'));
   assert.equal(record.service.port, port);
   const operationId = f.journal().request.operationId;
   rmSync(join(f.home, 'fail-start')); const resumed = await f.run('enter', ['setup']); await f.ready(resumed);

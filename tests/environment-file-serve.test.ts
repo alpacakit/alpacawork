@@ -10,7 +10,7 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import { once } from 'node:events';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { delimiter, join, resolve } from 'node:path';
+import { delimiter, dirname, join, resolve } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -49,8 +49,8 @@ const KEYED_AND_PLAIN: Profiles = { keyed: { ...fixtureAgentSetting('claude'), e
 async function workspace(t: TestContext, profiles = KEYED_AND_PLAIN) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-environment-serve-')));
   const home = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-environment-home-')));
-  const file = join(home, '.config', 'alpacawork', 'env');
-  mkdirSync(join(home, '.config', 'alpacawork'), { recursive: true });
+  const file = join(home, '.alpacawork/config/env');
+  mkdirSync(dirname(file), { recursive: true });
   const servers = new Set<ChildProcess>(), names = Object.keys(profiles);
   t.after(async () => {
     for (const server of servers) if (server.exitCode === null && server.signalCode === null) { server.kill('SIGKILL'); await once(server, 'close'); }

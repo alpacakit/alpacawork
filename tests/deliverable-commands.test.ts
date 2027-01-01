@@ -31,7 +31,7 @@ test('CLI links a deliverable, records the version checked and its evidence, and
   t.after(() => closeSync(lock));
   assert.equal(tryLock(lock), true);
   const env = { ALPACAWORK_RUN: runId, ALPACAWORK_RUN_TOKEN: issueRunCredential(f.root, runId),
-    XDG_CONFIG_HOME: join(f.root, 'config'), XDG_STATE_HOME: join(f.root, 'state') };
+    HOME: join(f.root, 'home') };
   const server = await startServer(f.root, 0);
   const cli = async (...args: string[]) => {
     const result = await cliRun(server.url, args, env);
@@ -144,7 +144,7 @@ test('CLI uploads a folder with colliding relative file labels as one version', 
   const f = await taskFlow(t);
   const task = await f.plan('Publish a folder');
   const folder = join(f.root, 'bundle=files');
-  const env = { XDG_CONFIG_HOME: join(f.root, 'config'), XDG_STATE_HOME: join(f.root, 'state') };
+  const env = { HOME: join(f.root, 'home') };
   const folders = ['first copy', 'first-copy', 'second', ...Array.from({ length: 7 }, (_, index) => 'view' + index)];
   for (const name of folders) {
     mkdirSync(join(folder, name), { recursive: true });
@@ -190,7 +190,7 @@ test('CLI exports a file and a folder with the same name without overwriting eit
   const server = await startServer(f.root, 0);
   try {
     const destination = join(f.root, 'export');
-    const env = { XDG_CONFIG_HOME: join(f.root, 'config'), XDG_STATE_HOME: join(f.root, 'state') };
+    const env = { HOME: join(f.root, 'home') };
     const result = await cliRun(server.url, ['deliverable', 'export', version, '--to', destination], env);
     assert.equal(result.code, 0, result.stderr);
     const output = JSON.parse(result.stdout) as { id: string; files: { label: string; path: string }[] };

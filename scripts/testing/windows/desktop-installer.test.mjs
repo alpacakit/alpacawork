@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
-import { platform } from './dist/index.js';
+import { platform, productFolders } from './dist/index.js';
 import { runInstaller } from './installer.js';
 import { check, fixture, installedConnection, installedFixture, json } from './installed-fixture.mjs';
 
@@ -16,14 +16,13 @@ test('the desktop installer sets up a server, resumes after Cancel and starts a 
   for (const name of Object.keys(process.env)) delete process.env[name];
   Object.assign(process.env, env);
 
-  const log = join(root, 'install.log');
+  const log = join(root, 'install.log'), nodes = productFolders(env).desktopNode;
   const install = async (signal = new AbortController().signal, onStep = () => {}) => {
     const steps = [];
-    const outcome = await runInstaller(import.meta.dirname, 'ja', log, recordPath, signal,
+    const outcome = await runInstaller(import.meta.dirname, 'ja', log, recordPath, nodes, signal,
       step => { steps.push(step); onStep(step); });
     return { outcome, steps };
   };
-  const nodes = join(env.USERPROFILE, '.local', 'share', 'alpacawork', 'desktop-node');
   const alpacawork = async (...args) => {
     const plan = platform.commands.plan(join(dirname(json(recordPath).nodeExecutable), 'alpacawork.cmd'), args, env);
     await promisify(execFile)(plan.command, plan.args, { ...plan, cwd: root, timeout: 60_000 });

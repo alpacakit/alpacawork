@@ -117,7 +117,7 @@ function mockModelsApi(options: {
     if (href.includes("/api/update/status")) return answer({ kind: "unmanaged" });
     if (String(url).includes("/api/commands/scoped-settings/get")) return answer(scopedAnswer(null));
     if (href.includes("/api/telemetry/status")) return answer({ state: "blocked", blockedBy: "test", id: "00000000-0000-4000-8000-000000000000", digest: null });
-    if (href.includes("/api/environment-file")) return answer({ path: "/fixture-home/.config/alpacawork/env", state: "absent", applied: 0, skipped: [] });
+    if (href.includes("/api/environment-file")) return answer({ path: "/fixture-home/.alpacawork/config/env", state: "absent", applied: 0, skipped: [] });
     if (href.includes("/api/commands/model/rules/get")) return answer({ rows: [], history: options.history ?? [] });
     if (href.includes("/api/commands/model/rules/list")) {
       const parsed = new URL(href, "http://localhost");

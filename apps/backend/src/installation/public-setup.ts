@@ -10,7 +10,7 @@ import { statSync, lstatSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { runMaintenance } from '../release/maintenance-process.js';
 import { backendEntry, appRoot } from '../app-paths.js';
-import { hasCode, platform, Problem, PROBLEM_CODE, redactSecrets, serviceForHost, type ServiceDefinition } from '@alpacawork/core';
+import { hasCode, platform, Problem, PROBLEM_CODE, productFolders, redactSecrets, serviceForHost, type ServiceDefinition } from '@alpacawork/core';
 import { absolutePath, installationPath } from '@alpacawork/core/installation-path';
 import { readPackageVersion } from '@alpacawork/core/package-version';
 import { uiLocaleFromEnvironment } from '@alpacawork/core/ui-language';
@@ -23,7 +23,7 @@ import { saveJournal, loadJournal, terminal as ended, recovering } from '../rele
 import { parseTargets } from '../release/package-closure.js';
 import { assertProductDirectory } from './files.js';
 import { InstallationStore } from './store.js';
-import { initializeInstallation, registerInstallation, assertSetupUser, inspectInstallationService, recordInstallationService, readInstallationService, installationSkillsRoot, probeServicePort, serviceDefinition, servicePort, servicePublicHost, serviceMcp, defaultReleases } from './setup.js';
+import { initializeInstallation, registerInstallation, assertSetupUser, inspectInstallationService, recordInstallationService, readInstallationService, installationSkillsRoot, probeServicePort, serviceDefinition, servicePort, servicePublicHost, serviceMcp } from './setup.js';
 import { skillLinkConflicts, confirmInstallation, displayInstallationPath, displaySetupPath, type InstallationChange, type InstallationConfirmationRequest, type InstallationTerminal } from './confirmation.js';
 import { ManagedSkillsWriter, SkillWriteFailure, equal, type SkillWriteRequest } from './skills.js';
 import { completeSetup, finishSetupSkills, newSetupSkills, readSetupSkills, saveSetupSkills } from './setup-skills.js';
@@ -49,7 +49,7 @@ export function inspectSetup(request: SetupRequest) {
   const record = store.read();
   const selected = selectWorkspace({ ...request, record, intent: 'setup' });
   const existing = inspectWorkspace(selected.root).state === 'initialized';
-  const releases = canonicalWorkspacePath(workspaceArgument(request.releases ?? record?.releases ?? defaultReleases(userHome(request.env)), request.cwd, userHome(request.env)));
+  const releases = canonicalWorkspacePath(workspaceArgument(request.releases ?? record?.releases ?? productFolders(request.env).releases, request.cwd, userHome(request.env)));
   validateSetupLocations(selected.root, releases, existing);
   assertProductDirectory(releases, userHome(request.env)); assertProductDirectory(dirname(store.path), userHome(request.env));
   // Refuse before confirmation. selectWorkspace already applied the same location rule to the workspace itself.
@@ -133,7 +133,7 @@ function pendingOperation(plan: SetupPlan): { what: string; finish: string } | n
  */
 async function reapproveService(plan: SetupPlan, request: SetupRequest, say: (line: string) => void, terminal?: InstallationTerminal): Promise<InstallationResult | null> {
   if (!plan.installation?.service) return null;
-  const recorded = serviceDefinition(plan.installation, installationPath(request.env));
+  const recorded = serviceDefinition(plan.installation);
   const approved = await inspectInstallationService(plan.releases, plan.workspace, request.env, request.service, {port:request.port,publicHost:request.publicHost,mcp:request.mcp});
   const port = servicePort(approved), old = servicePort(recorded), portChanges = old !== port;
   const language = uiLocaleFromEnvironment(request.env), t = serverText(language);

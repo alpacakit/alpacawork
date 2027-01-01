@@ -76,13 +76,13 @@ Qué modelos y opciones están disponibles se configura en “Configuración →
 
 No escribas las claves en el cuadro de texto ni en la pantalla; escríbelas tú en un archivo. Este método no sirve para Codex: inicia sesión con `codex login`.
 
-1. Pulsa el nombre del proyecto, arriba a la izquierda de la pantalla → “Configuración” → “General”, y comprueba la ruta en “Archivo de entorno”, dentro de “Otros” (normalmente `~/.config/alpacawork/env`).
-2. Ejecuta esto en una terminal para preparar un archivo que solo tú puedas leer. Si la ruta del paso 1 es distinta, sustituye `~/.config/alpacawork` por esa carpeta en las tres líneas.
+1. Pulsa el nombre del proyecto, arriba a la izquierda de la pantalla → “Configuración” → “General”, y comprueba la ruta en “Archivo de entorno”, dentro de “Otros” (normalmente `~/.alpacawork/config/env`).
+2. Ejecuta esto en una terminal para preparar un archivo que solo tú puedas leer. Si la ruta del paso 1 es distinta, sustituye `~/.alpacawork/config` por esa carpeta en las tres líneas.
 
    ```sh
-   mkdir -p ~/.config/alpacawork
-   touch ~/.config/alpacawork/env
-   chmod 600 ~/.config/alpacawork/env
+   mkdir -p ~/.alpacawork/config
+   touch ~/.alpacawork/config/env
+   chmod 600 ~/.alpacawork/config/env
    ```
 
 3. Abre el archivo y escribe un `NOMBRE=clave` por línea: `ANTHROPIC_API_KEY=...` para Claude Code o `XAI_API_KEY=...` para Grok Build.

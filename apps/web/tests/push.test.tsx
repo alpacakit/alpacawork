@@ -51,7 +51,7 @@ function pushBrowser(options: { permission?: NotificationPermission; subscribed?
     calls.push({ path, body });
     const reply = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { "Content-Type": "application/json" } });
     if (path === "telemetry/status") return reply({ state: "blocked", blockedBy: "fixture", digest: null });
-    if (path === "environment-file") return reply({ path: "/fixture-home/.config/alpacawork/env", state: "absent", applied: 0, skipped: [] });
+    if (path === "environment-file") return reply({ path: "/fixture-home/.alpacawork/config/env", state: "absent", applied: 0, skipped: [] });
     if (path === "notify/devices") return reply({ devices });
     if (path.split("?")[0] === "commands/config/get" || path === "commands/config/inspect") return reply({ hash: "c".repeat(64), limits: { ...DEFAULT_LIMITS }, agentsText: "agents: {}\n", agents: {}, catalog: adapterCatalog() });
     if (path === `task/view?task=${PROJECT_TASK}`) return reply(viewsOf(tree()).find((view) => view.task.id === PROJECT_TASK));

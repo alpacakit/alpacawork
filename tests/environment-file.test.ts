@@ -12,17 +12,17 @@ import { agentEnvironment } from '@alpacawork/backend/test-dist/runs/env.js';
 function home(t: TestContext) {
   const area = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-environment-file-')));
   t.after(() => rmSync(area, { recursive: true, force: true }));
-  const env: NodeJS.ProcessEnv = { HOME: area, XDG_CONFIG_HOME: join(area, 'config'), PATH: '/synthetic/bin' };
-  const path = join(area, 'config', 'alpacawork', 'env');
+  const env: NodeJS.ProcessEnv = { HOME: area, PATH: '/synthetic/bin' };
+  const path = join(area, '.alpacawork/config/env');
   mkdirSync(dirname(path), { recursive: true });
   /** The file anew with this text and mode, whatever was there. */
   const write = (text: string | Buffer, mode = 0o600) => { rmSync(path, { force: true }); writeFileSync(path, text); chmodSync(path, mode); };
   return { area, env, path, write };
 }
 
-test('the file is in the user configuration directory', () => {
-  assert.equal(environmentFilePath({ HOME: '/synthetic/home' }), '/synthetic/home/.config/alpacawork/env');
-  assert.equal(environmentFilePath({ HOME: '/synthetic/home', XDG_CONFIG_HOME: '/synthetic/config' }), '/synthetic/config/alpacawork/env');
+test('the file is in the product folder, whatever XDG_CONFIG_HOME says', () => {
+  assert.equal(environmentFilePath({ HOME: '/synthetic/home' }), '/synthetic/home/.alpacawork/config/env');
+  assert.equal(environmentFilePath({ HOME: '/synthetic/home', XDG_CONFIG_HOME: '/synthetic/config' }), '/synthetic/home/.alpacawork/config/env');
 });
 
 test('no file sets nothing, reports nothing and logs nothing', t => {
@@ -55,7 +55,7 @@ test('each line sets one variable as written, and the file replaces what the ser
   ].join('\n'));
   const report = applyEnvironmentFile(h.env);
   assert.deepEqual(report, { path: h.path, state: 'read', applied: 12, skipped: [{ line: 4, reason: 'malformed' }] });
-  assert.deepEqual(h.env, { HOME: h.area, XDG_CONFIG_HOME: join(h.area, 'config'), PATH: '/synthetic/bin', UNTOUCHED: 'kept',
+  assert.deepEqual(h.env, { HOME: h.area, PATH: '/synthetic/bin', UNTOUCHED: 'kept',
     PLAIN: 'plain-value', TRIMMED: 'around', DOUBLE: 'in double quotes', SINGLE: ' kept spaces ', UNMATCHED: '"left as written',
     EQUALS: 'a=b==', EMPTY: '', INHERITED: 'from the file', CRLF: 'windows', HASH: 'value # not a comment',
     DO_NOT_TRACK: '1', ALPACAWORK_TELEMETRY_DISABLED: '1' });
@@ -143,9 +143,9 @@ test('a file others can read or write, of another user, or not a regular file is
 
 test('a folder above the file may be a symbolic link', t => {
   const h = home(t), real = join(h.area, 'dotfiles');
-  rmSync(join(h.area, 'config'), { recursive: true });
-  mkdirSync(join(real, 'alpacawork'), { recursive: true });
-  symlinkSync(real, join(h.area, 'config'));
+  rmSync(join(h.area, '.alpacawork'), { recursive: true });
+  mkdirSync(join(real, 'config'), { recursive: true });
+  symlinkSync(real, join(h.area, '.alpacawork'));
   h.write('LINKED=yes\n');
   assert.equal(applyEnvironmentFile(h.env).state, 'read');
   assert.equal(h.env.LINKED, 'yes');

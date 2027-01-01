@@ -1,8 +1,7 @@
 /** Local immutable write pins survive a lost response and a later invocation with the same op-id. */
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
-import { publishImmutable, readImmutable, Problem, PROBLEM_CODE, hasCode } from '@alpacawork/core';
-import { userStateDirectory } from '@alpacawork/cli-kit';
+import { publishImmutable, readImmutable, Problem, PROBLEM_CODE, hasCode, productFolders } from '@alpacawork/core';
 import { request, type PreparedRequest } from './transport.js';
 import { RESTORE_HEADER,recoveryIdentitySchema,restoreIdSchema } from '@alpacawork/contract/recovery';
 import { z } from 'zod';
@@ -22,7 +21,7 @@ export async function pinRestore(prepared:PreparedRequest,opId:string,server:str
     if (!restore.success) throw new Problem(PROBLEM_CODE.forbidden, 'The automation program has no workspace restore identity');
     return withRestore(prepared, restore.data);
   }
-  const base=join(userStateDirectory(env),'write-pins',digest(server));
+  const base=join(productFolders(env).state,'write-pins',digest(server));
   const name=digest(opId)+'.json';
   // Caller claims and transport compatibility are not the operation's immutable input.
   const callerHeaders=new Set(['authorization','x-alpacawork-provider','x-alpacawork-conversation','x-alpacawork-cwd','x-alpacawork-client',CONTRACT_HEADER.toLowerCase()]);

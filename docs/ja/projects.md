@@ -76,13 +76,13 @@ AI の契約と設定は、いまのものをそのまま使います。利用�
 
 キーは入力欄や画面に書かず、自分でファイルに書きます。Codex はこの方法では使えないので、`codex login` でサインインします。
 
-1. 画面の左上のプロジェクト名 →「設定」→「一般」を開き、「その他」の「環境変数ファイル」で場所を確かめます（ふつうは `~/.config/alpacawork/env`）。
-2. ターミナルで次を実行し、自分だけが読めるファイルを用意します。手順1の場所が違うときは、3行とも `~/.config/alpacawork` をそのフォルダに替えます。
+1. 画面の左上のプロジェクト名 →「設定」→「一般」を開き、「その他」の「環境変数ファイル」で場所を確かめます（ふつうは `~/.alpacawork/config/env`）。
+2. ターミナルで次を実行し、自分だけが読めるファイルを用意します。手順1の場所が違うときは、3行とも `~/.alpacawork/config` をそのフォルダに替えます。
 
    ```sh
-   mkdir -p ~/.config/alpacawork
-   touch ~/.config/alpacawork/env
-   chmod 600 ~/.config/alpacawork/env
+   mkdir -p ~/.alpacawork/config
+   touch ~/.alpacawork/config/env
+   chmod 600 ~/.alpacawork/config/env
    ```
 
 3. ファイルを開き、`名前=キー` の形で1行ずつ書きます。Claude Code なら `ANTHROPIC_API_KEY=...`、Grok Build なら `XAI_API_KEY=...` です。

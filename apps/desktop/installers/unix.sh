@@ -1,8 +1,9 @@
 #!/bin/sh
 # Desktop installer contract:
-#   Usage: /bin/sh unix.sh <language> <installation-path>
+#   Usage: /bin/sh unix.sh <language> <installation-path> <node-folder>
 #     <language>          Language passed to `alpacawork setup`.
 #     <installation-path> Path to the alpacawork installation record (installation.json).
+#     <node-folder>       Folder to keep Node.js and the alpacawork package in.
 #   Stdout: progress and error lines only (`step download`, `step install`, `step setup`;
 #     `fail network`, `fail disk` when the cause is known).
 #   Stderr: diagnostics and command output.
@@ -14,6 +15,7 @@ set -eu
 umask 077
 lang=$1
 config=$2
+data=$3
 exec 3>&1
 exec >&2
 
@@ -52,7 +54,6 @@ case "$(uname -s):$(uname -m)" in
 esac
 
 archive=node-${version}-${platform}
-data=${XDG_DATA_HOME:-$HOME/.local/share}/alpacawork/desktop-node
 node=$data/$archive
 package=${ALPACAWORK_DESKTOP_PACKAGE:-alpacawork}
 

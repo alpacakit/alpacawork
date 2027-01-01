@@ -116,7 +116,7 @@ test('launcher version reads local facts without initializing even an unsupporte
     writeFileSync(file,JSON.stringify({...manifest,name:'@fixture/local',version:'2.3.4'}));
   });
   const launcher = join(root, 'bin/alpacawork.mjs');
-  const env = cleanCliEnv({ HOME: stage, XDG_CONFIG_HOME: join(stage, 'config'), XDG_STATE_HOME: join(stage, 'state') });
+  const env = cleanCliEnv({ HOME: stage });
   const code = `Object.defineProperty(process,'platform',{value:'win32'});process.argv=[process.execPath,${JSON.stringify(launcher)},'version'];await import(${JSON.stringify(pathToFileURL(launcher).href)});`;
   const result = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8', env, cwd: stage });
   assert.equal(result.status, 0, result.stderr); assert.equal(JSON.parse(result.stdout).version, '2.3.4');

@@ -76,13 +76,13 @@ Which models and option values are available is configured under "Settings → A
 
 Don't write keys in the input box or on the screen; write them in a file yourself. This doesn't work for Codex, so sign in to it with `codex login`.
 
-1. Press the project name at the top left of the screen → "Settings" → "General", and check where the file is under "Environment file" in "Other" (usually `~/.config/alpacawork/env`).
-2. Run this in a terminal to prepare a file only you can read. If the location in step 1 is different, replace `~/.config/alpacawork` with that folder in all three lines.
+1. Press the project name at the top left of the screen → "Settings" → "General", and check where the file is under "Environment file" in "Other" (usually `~/.alpacawork/config/env`).
+2. Run this in a terminal to prepare a file only you can read. If the location in step 1 is different, replace `~/.alpacawork/config` with that folder in all three lines.
 
    ```sh
-   mkdir -p ~/.config/alpacawork
-   touch ~/.config/alpacawork/env
-   chmod 600 ~/.config/alpacawork/env
+   mkdir -p ~/.alpacawork/config
+   touch ~/.alpacawork/config/env
+   chmod 600 ~/.alpacawork/config/env
    ```
 
 3. Open the file, and write one `NAME=key` per line: `ANTHROPIC_API_KEY=...` for Claude Code, or `XAI_API_KEY=...` for Grok Build.

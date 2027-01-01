@@ -180,7 +180,7 @@ test('the npm-installed setup registers and resumes windowlessly as a standard u
     if (action) t.diagnostic(`Direct launcher PID ${action.pid}, exit ${action.exitCode}: ${launcherError}`);
     if (error.stdout) t.diagnostic(error.stdout);
     if (error.stderr) t.diagnostic(error.stderr);
-    const setupLog = join(root, 'home', '.local', 'state', 'alpacawork', 'setup.log');
+    const setupLog = join(root, 'home', '.alpacawork', 'state', 'setup.log');
     if (existsSync(setupLog)) t.diagnostic(readFileSync(setupLog, 'utf8').slice(-16000));
     if (existsSync(services)) for (const file of readdirSync(services).filter(name => name.endsWith('.log')))
       t.diagnostic(readFileSync(join(services, file), 'utf8').slice(-16000));

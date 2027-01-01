@@ -76,13 +76,13 @@ AI 的套餐和设置，直接沿用你现有的。费用也按套餐计算。
 
 密钥不要写在输入框或界面里，请自己写进文件。Codex 不能用这种方法，请用 `codex login` 登录。
 
-1. 按界面左上角的项目名称 →“设置”→“通用”，在“其他”的“环境变量文件”中确认位置（通常是 `~/.config/alpacawork/env`）。
-2. 在终端中执行以下命令，准备一个只有自己能读取的文件。如果第 1 步中的位置不同，请把三行中的 `~/.config/alpacawork` 都换成那个文件夹。
+1. 按界面左上角的项目名称 →“设置”→“通用”，在“其他”的“环境变量文件”中确认位置（通常是 `~/.alpacawork/config/env`）。
+2. 在终端中执行以下命令，准备一个只有自己能读取的文件。如果第 1 步中的位置不同，请把三行中的 `~/.alpacawork/config` 都换成那个文件夹。
 
    ```sh
-   mkdir -p ~/.config/alpacawork
-   touch ~/.config/alpacawork/env
-   chmod 600 ~/.config/alpacawork/env
+   mkdir -p ~/.alpacawork/config
+   touch ~/.alpacawork/config/env
+   chmod 600 ~/.alpacawork/config/env
    ```
 
 3. 打开文件，按 `名称=密钥` 的形式一行写一个。Claude Code 写 `ANTHROPIC_API_KEY=...`，Grok Build 写 `XAI_API_KEY=...`。

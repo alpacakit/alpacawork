@@ -18,5 +18,5 @@ export function serviceFixture(directory, path) {
   };
   const initial = release('first');
   return { release, initial, args: ['--', join(releases, 'current', 'fixture.mjs'), 'service', path],
-    environment: { HOME: platform.user.home(), PATH: kit, XDG_CONFIG_HOME: directory, ALPACAWORK_MANAGED_RELEASES: releases } };
+    environment: { ...platform.user.homeEnvironment(directory), PATH: kit, ALPACAWORK_MANAGED_RELEASES: releases } };
 }

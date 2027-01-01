@@ -110,7 +110,7 @@ export async function automationServerFixture(
   t: TestContext,
   options: AutomationServerFixtureOptions = {},
 ) {
-  const savedEnv = new Map(['PATH', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'CLAUDE_CONFIG_DIR', 'ALPACAWORK_MANAGED_RELEASES']
+  const savedEnv = new Map(['PATH', 'HOME', 'CLAUDE_CONFIG_DIR', 'ALPACAWORK_MANAGED_RELEASES']
     .map(key => [key, process.env[key]]));
   const cleanups: (() => void)[] = [];
   let server: Awaited<ReturnType<typeof startServer>> | undefined;
@@ -137,8 +137,7 @@ export async function automationServerFixture(
     }
   });
 
-  process.env.XDG_CONFIG_HOME = join(flow.root, 'config');
-  process.env.XDG_STATE_HOME = join(flow.root, 'state');
+  process.env.HOME = join(flow.root, 'home');
   process.env.CLAUDE_CONFIG_DIR = join(flow.root, 'claude-settings');
   delete process.env.ALPACAWORK_MANAGED_RELEASES;
 

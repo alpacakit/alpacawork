@@ -17,7 +17,6 @@ import { InstallationStore, assertInstallationIdentity, workspaceIdentity as rea
 
 /** What setup uses when the person names nothing else. Uninstall looks for the same when no record says otherwise. */
 export const DEFAULT_SERVICE_NAME = 'alpacawork.service';
-export const defaultReleases = (home: string): string => join(home, '.local/share/alpacawork/releases');
 export const underSudo = platform.user.underSudo;
 
 /** Setup belongs to the ordinary user who will run the server. */
@@ -99,7 +98,7 @@ export async function inspectInstallationService(releases: string, workspace: st
   if (publicHost !== undefined && !PUBLIC_HOST_PATTERN.test(publicHost)) throw new Error('public-host must be host[:port] in lower case');
   const mcp = options.mcp ?? saved?.mcp ?? false;
   return serviceDefinition({ ...environment, releases, workspace, service: { name: saved?.name ?? name ?? DEFAULT_SERVICE_NAME, port,
-    publicHost: publicHost ?? null, environmentPath: servicePath(env), ...(mcp ? { mcp: true } : {}) } }, store.path);
+    publicHost: publicHost ?? null, environmentPath: servicePath(env), ...(mcp ? { mcp: true } : {}) } });
 }
 
 /** Explicit setup saves its approved definition before any registration/start. Does not claim OS success.
@@ -112,7 +111,7 @@ export async function recordInstallationService(releases: string, workspace: str
     if (!record || record.workspace !== workspace || record.releases !== releases || record.home !== userHome(env))
       throw new Error('Service installation record is missing or differs; run alpacawork setup from a terminal');
     if (!platform.paths.same(platform.paths.normalize(releases), releases)) throw new Error('Service releases path is not canonical');
-    const saved = record.service ? serviceDefinition(record, store.path) : null;
+    const saved = record.service ? serviceDefinition(record) : null;
     const port = servicePort(approved);
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('Approved service port must be 1..65535');
     const nodeExecutable = absolutePath(platform.paths.normalize(process.execPath));
@@ -121,7 +120,7 @@ export async function recordInstallationService(releases: string, workspace: str
     const installation: Installation = { ...record, nodeExecutable, service: {
       name: approved.name, port, publicHost: servicePublicHost(approved) ?? null, environmentPath, ...(serviceMcp(approved) ? { mcp: true } : {}),
     } };
-    const expected = serviceDefinition(installation, store.path);
+    const expected = serviceDefinition(installation);
     if (!isDeepStrictEqual(approved, expected) || (saved ? saved.name !== approved.name || !isDeepStrictEqual(saved, replaces ?? approved) : replaces !== null))
       throw new Error('Approved service definition differs from the installation; retained');
     publish(installation);
@@ -150,7 +149,7 @@ export function checkedInstallationService(input: { workspace: string; releases?
   if (record.nodeExecutable !== nodeExecutable)
     throw new Error(`Node.js is now ${nodeExecutable}, but this installation approved ${record.nodeExecutable}; run alpacawork setup again from a terminal to approve the change`);
   if (!statSync(releases).isDirectory()) throw new Error('Recorded service releases directory is missing; retained');
-  return { installation: { ...record, releases, service }, definition: serviceDefinition(record, store.path), port: service.port };
+  return { installation: { ...record, releases, service }, definition: serviceDefinition(record), port: service.port };
 }
 
 /** Ask the OS once; close before confirmation. A later race is an ordinary startup failure.
@@ -170,16 +169,15 @@ export async function probeServicePort(port = 0): Promise<number> {
   });
 }
 
-export function serviceDefinition(record: Pick<Installation, 'home' | 'nodeExecutable' | 'releases' | 'workspace' | 'service'>, path: string): ServiceDefinition {
+export function serviceDefinition(record: Pick<Installation, 'home' | 'nodeExecutable' | 'releases' | 'workspace' | 'service'>): ServiceDefinition {
   const { releases, workspace, service } = record;
   if (!releases || !service) throw new Error('Service installation settings are missing');
   const { name, port, publicHost, environmentPath, mcp } = service;
-  const config = dirname(dirname(path));
   const release = join(releases, 'current');
   const definition: ServiceDefinition = { name, executable: record.nodeExecutable,
     args: ['--', backendEntry('backend', release), '--workspace', workspace, 'workspace', 'serve', ...(publicHost ? ['--public-host', publicHost] : []), ...(mcp ? ['--mcp'] : []), '--port', String(port)],
     workingDirectory: record.home,
-    environment: { ...platform.user.homeEnvironment(record.home), XDG_CONFIG_HOME: config, XDG_DATA_HOME: join(record.home, '.local/share'),
+    environment: { ...platform.user.homeEnvironment(record.home), XDG_CONFIG_HOME: join(record.home, '.config'), XDG_DATA_HOME: join(record.home, '.local/share'),
       XDG_STATE_HOME: join(record.home, '.local/state'), XDG_CACHE_HOME: join(record.home, '.cache'),
       ALPACAWORK_MANAGED_RELEASES: releases, PATH: environmentPath } };
   validateService(definition);

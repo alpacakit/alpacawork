@@ -12,13 +12,12 @@
  */
 import { closeSync, constants, fstatSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { platform } from '@alpacawork/core';
-import { userConfigDirectory } from '@alpacawork/cli-kit';
+import { platform, productFolders } from '@alpacawork/core';
 import { environmentNameSchema } from '@alpacawork/contract/agent-environment';
 import type { EnvironmentFile } from '@alpacawork/contract';
 
 export function environmentFilePath(env: Readonly<Record<string, string | undefined>>): string {
-  return join(userConfigDirectory(env), 'env');
+  return join(productFolders(env).config, 'env');
 }
 
 /**
@@ -70,7 +69,7 @@ function read(path: string): { state: 'read'; text: string } | { state: Exclude<
 }
 
 /** `serve --help` says the same rule. */
-export const environmentFileHelp = 'Environment file: as it starts, serve reads NAME=VALUE lines from ${XDG_CONFIG_HOME:-~/.config}/alpacawork/env ' +
+export const environmentFileHelp = 'Environment file: as it starts, serve reads NAME=VALUE lines from ~/.alpacawork/config/env ' +
   'into its environment, replacing what it inherited. It must be a regular file of this user that no one else can read or write (chmod 600), ' +
   `or none of it is read. ${[...RESERVED_NAMES, ...RESERVED_PREFIXES.map(prefix => `${prefix}*`)].join(', ')} (except ${SETTABLE}) are never set from it. ` +
   'Settings > Agents shows what was read; a line that set nothing is logged to stderr by its number.';

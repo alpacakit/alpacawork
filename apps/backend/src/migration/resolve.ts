@@ -136,7 +136,7 @@ export function planInstallationTransition(
   }
 
   const serviceBefore = before.service && before.releases
-    ? serviceDefinition(before, resolved.installationRecordPath)
+    ? serviceDefinition(before)
     : null;
 
   const after: Installation = {
@@ -150,7 +150,7 @@ export function planInstallationTransition(
   };
 
   const serviceAfter = after.service && after.releases
-    ? serviceDefinition(after, resolved.installationRecordPath)
+    ? serviceDefinition(after)
     : null;
 
   return {

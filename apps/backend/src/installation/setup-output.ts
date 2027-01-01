@@ -2,11 +2,11 @@ import { commandPath } from '@alpacawork/contract/command-path';
 import { RESTORE_HEADER, recoveryIdentitySchema } from '@alpacawork/contract/recovery';
 import { mkdirSync, appendFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { redactSecrets } from '@alpacawork/core';
+import { productFolders, redactSecrets } from '@alpacawork/core';
 import { AGENT_CHECK_READ_MS, serverInspectionSchema, type AgentAvailability } from '@alpacawork/contract';
 import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS } from '@alpacawork/contract/agent-adapters';
 import { settingAdapter } from '@alpacawork/contract/agent-settings';
-import { openBrowser, userStateDirectory } from '@alpacawork/cli-kit';
+import { openBrowser } from '@alpacawork/cli-kit';
 import { serverText, type ServerLocale } from '@alpacawork/i18n/server';
 import type { InstallationResult } from './public-setup.js';
 
@@ -40,7 +40,7 @@ export async function readSetupAgentReadiness(url: string): Promise<SetupAgentRe
 export const setupAgentName = (name: string): string => ({ claude: 'Claude Code', codex: 'Codex', grok: 'Grok Build', agy: 'Antigravity', pi: 'pi', copilot: 'GitHub Copilot', opencode: 'OpenCode' }[name] ?? name);
 /** A lazy logger: inspection and cancellation before Enter create nothing. */
 export function setupLog(env: Readonly<NodeJS.ProcessEnv>) {
-  const directory = userStateDirectory(env);
+  const directory = productFolders(env).state;
   const path = join(directory, 'setup.log');
   return Object.assign((line: string) => {
     mkdirSync(directory, { recursive: true, mode: 0o700 });

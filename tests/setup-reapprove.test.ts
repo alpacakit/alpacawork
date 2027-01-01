@@ -61,7 +61,7 @@ async function fixture(t: TestContext, manager: typeof MANAGERS[number], approve
   const record = store.read()!;
   const installed = { ...record, nodeExecutable: node, service: { port: approved.port, name: 'alpacawork.service',
     publicHost: approved.publicHost ?? null, environmentPath: approved.path ?? servicePath(env) } };
-  const definition = serviceDefinition(installed, store.path);
+  const definition = serviceDefinition(installed);
   writeFileSync(store.path, JSON.stringify(installed) + '\n');
 
   // The real adapter owns the definition file and every decision. Its command only keeps what a manager keeps (loaded,
@@ -134,7 +134,7 @@ async function fixture(t: TestContext, manager: typeof MANAGERS[number], approve
       publish: async () => { throw new Error('A changed fact publishes no release'); } } }, line => lines.push(line), terminal.value);
     return { result, shown: terminal.shown(), lines, prompts: (terminal.shown().match(/\[Y\/n\]/g) ?? []).length };
   };
-  const recorded = () => { const value = store.read()!; assert(value.service); return serviceDefinition(value, store.path); };
+  const recorded = () => { const value = store.read()!; assert(value.service); return serviceDefinition(value); };
   /** The manager holds, starts by itself and runs exactly the definition the record approves. */
   const assertServing = () => {
     const text = native(recorded()).text;
@@ -244,7 +244,7 @@ for (const manager of MANAGERS) {
     assert.equal(f.recorded().executable, NODE); assert.equal(f.store.read()!.nodeExecutable, NODE); assert.equal(f.recorded().environment.PATH, servicePath(f.env));
     assert.equal(servicePort(f.recorded()), servicePort(f.definition), 'an omitted port keeps the recorded one');
     f.assertServing(); assert(!f.registration().definition!.includes(old), 'the definition file no longer names the removed Node');
-    assert.deepEqual(serviceDefinition(managedInstallation(managed)!, f.store.path), f.recorded());
+    assert.deepEqual(serviceDefinition(managedInstallation(managed)!), f.recorded());
     // Deploy now reads the installation and goes on to its own next refusal, this fixture's missing skill receipt.
     await assert.rejects(deploy(), /Managed skills are not installed; finish setup first/);
   });

@@ -28,7 +28,7 @@ beforeEach(() => {
     "/api/commands/config/get": config,
     "/api/commands/scoped-settings/get": scopedAnswer(null),
     "/api/telemetry/status": { state: "blocked", blockedBy: "fixture", digest: null, id: null },
-    "/api/environment-file": { path: "/fixture-home/.config/alpacawork/env", state: "absent", applied: 0, skipped: [] },
+    "/api/environment-file": { path: "/fixture-home/.alpacawork/config/env", state: "absent", applied: 0, skipped: [] },
     "/api/skills": { place: "/fixture-home/.agents/skills", job: null,
       skills: SKILL_OFFERS.map(({ name }) => ({ name, installed: false, available: "unknown", claudeLink: "none", installedAt: null, updatesWithApp: false, asBundled: false, failed: null })) },
   };

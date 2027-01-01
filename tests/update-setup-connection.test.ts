@@ -72,7 +72,7 @@ test('public setup3 naturally discovers and updates changed skill bytes, retries
   const original = createOriginal({ ...profiles.small, seed: 'setup-update3' }, join(root, 'cache')).root;
   const workspace = join(home, 'alpacawork'); copyWorkspace(original, workspace);
   setScopedSettings(workspace, { 'limits.automatic_per_placement': 0 });
-  const releases = join(home, '.local/share/alpacawork/releases'), source = fixtureSource(resolve('.')), pkg = join(root, 'package');
+  const releases = join(home, '.alpacawork/releases'), source = fixtureSource(resolve('.')), pkg = join(root, 'package');
   let registry: ReturnType<typeof createServer> | undefined;
   t.after(async () => {
     if (!(t as any).passed) { const log=join(home,'fake-manager/backend.log'); if(existsSync(log)) console.error(readFileSync(log,'utf8').slice(-18000)); }
@@ -125,7 +125,7 @@ test('public setup3 naturally discovers and updates changed skill bytes, retries
   let stdout = '', stderr = ''; child.stdout.on('data', data => stdout += data); child.stderr.on('data', data => stderr += data);
   const exit = await new Promise<number | null>((done, reject) => { child.once('error', reject); child.once('close', done); }); assert.equal(exit, 0, stderr + stdout);
   const setup = JSON.parse(stdout); assert.equal(setup.status, 0, setup.transcript); assert.equal(setup.confirmations, 1); assert.equal(setup.unchangedBeforeEnter, true);
-  const installation = JSON.parse(readFileSync(join(home, '.config/alpacawork/installation.json'), 'utf8'));
+  const installation = JSON.parse(readFileSync(join(home, '.alpacawork/config/installation.json'), 'utf8'));
   assert.equal(installation.version, 5); assert.equal(installation.owner, platform.user.owner()); assert.match(installation.workspaceIdentity, /^[a-f0-9-]{36}$/);
   const active = realpathSync(join(releases, 'current')); assert.equal(readFileSync(join(active, 'SOURCE'), 'utf8').trim(), source);
   const sourceSkills = readFileSync(join(active, 'skills/alpacawork/SKILL.md'), 'utf8'); assert.notEqual(sourceSkills, changes['skills/alpacawork/SKILL.md']);

@@ -190,7 +190,7 @@ async function runPreview() {
       if (values.check) throw new Error('Automatic setup did not install its service.');
       return; // Declining interactive setup is successful; the same finally removes the preview.
     }
-    const service = serviceDefinition(record, installationPath(env));
+    const service = serviceDefinition(record);
     // Check the service's actual search order before any installation or provider request.
     for (const command of ['npm', 'npx', 'git', 'tailscale', 'gh', 'ssh', 'systemd-run', 'claude', 'codex']) {
       const executable = service.environment.PATH!.split(':').map(directory => join(directory, command)).find(path => existsSync(path));

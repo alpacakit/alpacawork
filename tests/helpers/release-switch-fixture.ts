@@ -40,7 +40,7 @@ export function setup(t:TestContext,formats:Record<string,string>,future:readonl
  const originalEnvironment={HOME:process.env.HOME,XDG_CONFIG_HOME:process.env.XDG_CONFIG_HOME};
  const home=join(root,'home');mkdirSync(home);process.env.HOME=home;process.env.XDG_CONFIG_HOME=join(home,'.config');
  const recordPath=installationPath(process.env),nodeExecutable=realpathSync(process.execPath);
- mkdirSync(join(home,'.config/alpacawork'),{recursive:true});
+ mkdirSync(join(home,'.alpacawork/config'),{recursive:true});
  const identity=workspaceIdentity(workspace);
  writeFileSync(recordPath,JSON.stringify({version:5,home,nodeExecutable,owner:String(process.getuid!()),releases,workspace,workspaceIdentity:identity,
   service:{port:5499,name:'alpacawork-test.service',publicHost:null,environmentPath:servicePath(process.env)}}));

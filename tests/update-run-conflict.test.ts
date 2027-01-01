@@ -45,7 +45,7 @@ test('DB and FORMAT conflicts preserve unfinished Run counts through controller 
   const controller = await import(pathToFileURL(join(f.output, 'release/update-controller.js')).href);
   const records = await import(pathToFileURL(join(f.output, 'release/update-record.js')).href);
   const status = await import(pathToFileURL(join(f.output, 'release/update-status.js')).href);
-  const installation = JSON.parse(readFileSync(join(f.home, '.config/alpacawork/installation.json'), 'utf8'));
+  const installation = JSON.parse(readFileSync(join(f.home, '.alpacawork/config/installation.json'), 'utf8'));
   const deploy = (candidate: typeof first, expectedCurrent = f.release) =>
     f.operation.acceptPreparedUpdate(f.runtime, { ...candidate, expectedActive: expectedCurrent },
       { root: f.skills, place: ['alpacawork'] }, expectedCurrent, installation);
