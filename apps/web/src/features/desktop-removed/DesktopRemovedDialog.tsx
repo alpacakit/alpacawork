@@ -64,7 +64,7 @@ export function DesktopRemovedDialog() {
         </label>}
         {blocked === 'failed' && <a className="inline-link text-sm" href={uninstallGuideUrl(uiLocaleOrDefault(i18n.language))} target="_blank" rel="noreferrer">
           {t('desktopRemoved.guide')}</a>}
-        <DialogFooter>
+        <DialogFooter className="flex-wrap">
           {keep}
           {blocked === null ? remove(t('desktopRemoved.remove'))
             : blocked === 'agents' ? remove(t('desktopRemoved.stopAndRemove'), true) : remove(t('desktopRemoved.retry'))}
