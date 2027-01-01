@@ -63,18 +63,25 @@ else process.exitCode = 99;\n`, { mode: 0o700 });
   const openCode = await inspectAgent('opencode', undefined, f.environment);
   assert.deepEqual([openCode.status, openCode.nextAction], ['unknown', null], 'OpenCode works without a sign-in, so it has none to report');
 });
-test("a sign-in check never starts a program the user wrote around pi, only the pi on the PATH", async t => {
-  const f = fixture(t), log = join(f.root, 'asked'), wrapper = join(f.root, 'pi-local');
-  const pi = (path: string) => writeFileSync(path, `#!${process.execPath}
+test("a sign-in check never starts a program the user wrote around pi, it asks the pi on the PATH instead", async t => {
+  const f = fixture(t), log = join(f.root, 'asked'), wrapper = join(f.root, 'pi-local'), onPath = join(f.bin, 'pi');
+  const pi = (path: string, models: string) => writeFileSync(path, `#!${process.execPath}
 require('node:fs').appendFileSync(${JSON.stringify(log)}, [process.argv[1], ...process.argv.slice(2)].join(' ') + '\\n');
-console.log(process.argv[2] === '--version' ? 'synthetic 1' : 'provider  model');\n`, { mode: 0o700 });
-  pi(wrapper); pi(join(f.bin, 'pi'));
-  const wrapped = { ...defaultAgentSetting('pi'), command: wrapper };
-  const { detected, availability } = await inspectAgents({ wrapped: { ...wrapped, adapter: 'pi' },
-    pinned: { ...defaultAgentSetting('pi'), adapter: 'pi', command: join(f.bin, 'pi') } }, f.environment);
-  assert.deepEqual([detected.pi.status, availability.pinned!.status], ['ready', 'ready']);
-  assert.deepEqual([availability.wrapped!.status, availability.wrapped!.version], ['unknown', 'synthetic 1']);
-  assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n').filter(line => line.startsWith(wrapper)), [`${wrapper} --version`]);
+console.log(process.argv[2] === '--version' ? 'synthetic 1' : ${JSON.stringify(models)});\n`, { mode: 0o700 });
+  const wrapped = { ...defaultAgentSetting('pi'), command: wrapper, adapter: 'pi' as const };
+  const statuses = async () => {
+    const { detected, availability } = await inspectAgents({ wrapped, pinned: { ...wrapped, command: onPath } }, f.environment);
+    return [detected.pi.status, availability.pinned!.status, availability.wrapped!.status, availability.wrapped!.version];
+  };
+  pi(wrapper, 'provider  model');
+  assert.deepEqual(await statuses(), ['not_found', 'not_found', 'unknown', 'synthetic 1'], 'no pi on the PATH to ask');
+  pi(onPath, 'provider  model');
+  assert.deepEqual(await statuses(), ['ready', 'ready', 'ready', 'synthetic 1']);
+  pi(onPath, 'No models available');
+  assert.deepEqual(await statuses(), ['signed_out', 'signed_out', 'unknown', 'synthetic 1'], 'the program may bring a key of its own');
+  const asked = readFileSync(log, 'utf8').trim().split('\n');
+  assert.deepEqual([...new Set(asked.filter(line => line.startsWith(wrapper)))], [`${wrapper} --version`]);
+  assert.equal(asked.filter(line => line === `${onPath} --list-models`).length, 2, 'one question for all three in each inspection');
 });
 test('admission fixes native and bridge paths including restart; a missing explicit target cannot fall back', async t => {
   const f = fixture(t), native = f.script('claude', 0), external = f.script('codex', 0);
