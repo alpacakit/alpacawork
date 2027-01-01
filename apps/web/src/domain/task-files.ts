@@ -36,7 +36,7 @@ function newestFirst<T>(items: readonly T[], writtenAt: (item: T) => number, tie
  */
 export type FileShelves = { folder: TaskFile[]; work: TaskFile[] };
 export type ShelvedTask = Pick<TaskDetail, "files">;
-/** Each list of files as sorted, for the several parts of the screen that show the same one. */
+/** Each list of files as sorted, for the several parts of the screen that show the same one. A list is never changed in place: a read brings a new one. */
 const shelved = new WeakMap<TaskFile[], FileShelves>();
 
 /**
