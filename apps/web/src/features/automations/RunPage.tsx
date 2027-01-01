@@ -3,6 +3,7 @@ import { totalTokenCounters } from "@alpacawork/contract";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody, DisclosureRow } from "@/components/ui/disclosure";
+import { useHeadScoped } from "@/components/ui/head-action";
 import { HeadLine } from "@/components/ui/head-line";
 import { Icon } from "@/components/ui/icon";
 import { LIST_GROUND, LIST_ROW, ROW_COVER } from "@/components/ui/list-row";
@@ -58,13 +59,15 @@ function Folded({ name, note, open, onOpen, children, ...marks }: { name: string
   </section>;
 }
 
-type PageProps = { automation: Automation; number: number; show: (view: AutomationView) => void; /** Whether it says its own number. */ numbered: boolean; onResults: () => void };
+type PageProps = { automation: Automation; number: number; show: (view: AutomationView) => void; onResults: () => void };
 
-type LineProps = Pick<PageProps, "number" | "numbered" | "onResults"> & { /** Not there until it is read. */ automation?: Pick<Automation, "name"> | null };
+type LineProps = Pick<PageProps, "number" | "onResults"> & { /** Not there until it is read. */ automation?: Pick<Automation, "name"> | null };
 
 /** The line over one run: whose it is, which leads to all its results, and which run, then what is known of it. */
-function RunLine({ automation, number, numbered, onResults, children }: LineProps & { children?: ReactNode }) {
+function RunLine({ automation, number, onResults, children }: LineProps & { children?: ReactNode }) {
   const { t } = useTranslation("automations");
+  // A panel's own heading says which run it is.
+  const numbered = !useHeadScoped();
   return <HeadLine className="pt-3 pb-1.5"><p className="m-0 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted tabular-nums">
     {/* A long name is cut before anything after it goes to the next line. */}
     {automation ? <Button variant="ref" data-run-automation className="min-w-0 max-w-max flex-[1_1_--spacing(16)]" title={automation.name} onClick={onResults}><span dir="auto" className="block truncate">{automation.name}</span></Button>
@@ -257,9 +260,9 @@ function RunTimes({ runs, open, onOpen }: { runs: Result["runs"]; open: number; 
 const HEAD_BAND = cn("mb-4 border-b border-line pb-3", COLUMN.title);
 
 /** A run's page while it is read, laid out as it will stand, with what is known of it already. */
-export function RunWaiting({ automation, number, numbered, onResults }: LineProps) {
+export function RunWaiting({ automation, number, onResults }: LineProps) {
   return <div data-run-waiting>
-    <div className={HEAD_BAND}><RunLine automation={automation} number={number} numbered={numbered} onResults={onResults} /><RegionSkeleton shape="runTitle" /></div>
+    <div className={HEAD_BAND}><RunLine automation={automation} number={number} onResults={onResults} /><RegionSkeleton shape="runTitle" /></div>
     <div className={COLUMN.body}><RegionSkeleton shape="runParts" /></div>
   </div>;
 }

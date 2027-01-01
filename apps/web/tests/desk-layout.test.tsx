@@ -908,10 +908,12 @@ test("separate checklist tabs of the same task have distinct visible and accessi
   expect(loading1.accessibleName).not.toBe(loading2.accessibleName);
   expect(loading1.name).toContain("C1");
   expect(loading2.name).toContain("C2");
-  // A run goes by one name whichever kind of tab it was opened in.
-  const run = { id: "A1", pane: "log", run: 11 } as const;
-  expect(described({ kind: "automation-preview", ...run }).name).toBe("Run #11 · A1");
-  expect(described({ kind: "automation-preview", id: "A1", pane: "log" }).name).toBe("A1");
+  // The automations' one tab keeps its name whatever is read in it, whichever kind of tab it is, and apart from their list's.
+  for (const of of [{ kind: "automation-preview", id: "A1" }, { kind: "automation", automationId: "A1" }] as const) {
+    expect(described({ ...of, pane: "log", run: 11 })).toMatchObject({ name: "Automation", accessibleName: "Automation · Run #11 · A1", tip: "Run #11 · A1" });
+    expect(described({ ...of, pane: "log" })).toMatchObject({ name: "Automation", accessibleName: "Automation · A1", tip: "A1" });
+  }
+  for (const list of [{ kind: "automations" }, { kind: "automation-list", automations: { tab: "list" } }] as const) expect(described(list).name).toBe("Automation list");
   expect(loading1.accessibleName).toContain("T1");
   expect(loading1.accessibleName).toContain("C1");
 

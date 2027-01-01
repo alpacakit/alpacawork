@@ -7,6 +7,7 @@ import { automationAddress, viewerTarget } from "../src/domain/viewer-target";
 import { automation, listOf, result, run, runWhole, seedAutomations, seedResults, seedRunWhole, seedRunWork, version } from "./automation-fixture";
 import { dto, pointerCanHover, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 import { fakeNavigation, sessionHistory } from "./navigation-fake";
+import { HeadScope } from "../src/components/ui/head-action";
 import { queryClient } from "../src/data/query-client";
 import { madeTasksKey } from "../src/features/automations/data";
 import { openAutomation, showAutomationsFace } from "../src/features/automations/open";
@@ -102,6 +103,19 @@ test("a run says what it left, what started it and why it went on, and its autom
   pressed("[data-run-automation]");
   expect(document.querySelector("[data-run-page]")).toBeNull();
   expect(document.querySelector('[data-automation-pane="log"]')?.getAttribute("aria-current")).toBe("page");
+});
+
+test("a run says once whose it is and which: on its page, or in the heading of the panel over it", () => {
+  const data = screenData(tree({ tasks: [dto({ id: "T1" })] }));
+  seedRun(data);
+  const page = <AutomationWindow id="A1" mode="embedded" tab={{ view: { pane: "log", run: 42 }, show: () => {} }} />;
+  const beside = render(<TestWorkspace data={data}>{page}</TestWorkspace>);
+  expect(text("[data-run-automation]")).toBe("Register reusable guidance");
+  expect(text("[data-run-number]")).toBe("Run #42");
+  beside.unmount();
+  render(<TestWorkspace data={data}><HeadScope>{page}</HeadScope></TestWorkspace>);
+  expect(text("[data-run-automation]")).toBe("Register reusable guidance");
+  expect(document.querySelector("[data-run-number]")).toBeNull();
 });
 
 test("the window steps to the run after or before, as the server names them", () => {

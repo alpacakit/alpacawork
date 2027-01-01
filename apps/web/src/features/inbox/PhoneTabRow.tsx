@@ -121,7 +121,7 @@ function PlacedTab({ task, tab, active, describe, tabProps, menu, label }: {
   return <div className={cn(TRACK, "min-w-0 flex-1")}>
     <div className={cn("flex min-w-0 flex-1 items-center rounded-control transition-colors duration-(--motion-base)", active && "bg-tint")}>
       <button type="button" data-phone-tab data-phone-placed data-inbox-tab={tab.kind} data-active={active || undefined} aria-current={active ? "page" : undefined}
-        aria-label={accessibleName} title={name} className={cn(ROW_TAB, "flex-1 justify-start pe-1.5 [--touch-room-x:0px]")}
+        aria-label={accessibleName} title={accessibleName ?? name} className={cn(ROW_TAB, "flex-1 justify-start pe-1.5 [--touch-room-x:0px]")}
         {...(active ? { ...tabProps, ...menu } : { onClick: () => activatePhoneTab(task, tab.id) })}>
         <TabLabel cut>{name}</TabLabel>
       </button>
@@ -136,14 +136,14 @@ function PlacedTab({ task, tab, active, describe, tabProps, menu, label }: {
 function OtherTab({ task, tab, current, describe, onDone, onClose }: {
   task: string; tab: InboxTab; current: boolean; describe: Describe; onDone: () => void; onClose: (id: string) => void;
 }) {
-  const { name, icon } = usePresentedTab(tab, describe);
+  const { name, accessibleName, icon } = usePresentedTab(tab, describe);
   return <div className="menu-hang flex items-center">
-    <button type="button" data-phone-other-tab={tab.kind} aria-current={current ? "page" : undefined} className={cn(menuRow(current), "min-w-0 flex-1")}
+    <button type="button" data-phone-other-tab={tab.kind} aria-label={accessibleName} aria-current={current ? "page" : undefined} className={cn(menuRow(current), "min-w-0 flex-1")}
       onClick={() => { onDone(); pressPhoneTab(task, tab, current); }}>
       <Icon name={icon} className="size-4 flex-none text-muted" />
       <span className="min-w-0 truncate">{name}</span>
     </button>
-    <CloseTab name={name} onClose={() => onClose(tab.id)} />
+    <CloseTab name={accessibleName ?? name} onClose={() => onClose(tab.id)} />
   </div>;
 }
 

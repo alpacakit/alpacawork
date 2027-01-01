@@ -544,6 +544,8 @@
       "ng": "NG {{n}}"
     },
     "tabs": {
+      "automation": "Automation",
+      "automationList": "Automation list",
       "closeTab": "Close",
       "closeOthers": "Close other tabs",
       "closeAfter": "Close tabs to the right",

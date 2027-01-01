@@ -480,6 +480,7 @@ test("choosing another automation updates the same workspace tab", async () => {
   const view = render(<TestWorkspace data={data}><Workbench /></TestWorkspace>);
   try {
     const tab = '[data-desk-tab="automation"]';
+    const read = () => view.container.querySelector(tab + ' [role="tab"]')?.getAttribute("aria-label");
     const automationRow = (id: string) => view.container.querySelector('[data-automation-open="' + id + '"]');
     await waitFor(() => expect(automationRow("A2")).toBeTruthy());
     fireEvent.click(automationRow("A2")!);
@@ -487,7 +488,7 @@ test("choosing another automation updates the same workspace tab", async () => {
     expect(new URL(location.href).searchParams.get("automation")).toBe("A2");
 
     fireEvent.click(automationRow("A3")!);
-    await waitFor(() => expect(view.container.querySelector(tab)?.textContent).toContain("Evening"));
+    await waitFor(() => expect(read()).toBe("Automation · Evening"));
     expect(view.container.querySelectorAll(tab)).toHaveLength(1);
     expect(new URL(location.href).searchParams.get("automation")).toBe("A3");
 
@@ -497,7 +498,7 @@ test("choosing another automation updates the same workspace tab", async () => {
     act(() => showAutomationsTab("runs"));
     act(() => showAutomationsTab("list"));
     await waitFor(() => expect(automationRow("A3")).toBeTruthy());
-    expect(view.container.querySelector(tab)?.textContent).toContain("Evening");
+    expect(read()).toBe("Automation · Evening");
     expect(marked()).toEqual(["A3"]);
   } finally {
     view.unmount();
@@ -541,7 +542,9 @@ test.each(["automations", "changes"] as const)("a task over %s opens automation 
     expect(useViewStore.getState().reader.summary).toBe(true);
     fireEvent.click(widget.querySelector("button")!);
     expect(useViewStore.getState().automation).toEqual({ id: "A1", pane: "log" });
-    await waitFor(() => expect(view.container.querySelector('[data-desk-tab="automation"]')?.textContent).toContain("Rule checker"));
+    const tab = () => view.container.querySelector('[data-desk-tab="automation"] [role="tab"]');
+    await waitFor(() => expect(tab()?.getAttribute("aria-label")).toBe("Automation · Rule checker"));
+    expect(tab()?.textContent).toBe("Automation");
   } finally {
     view.unmount();
     useViewStore.setState(useViewStore.getInitialState());

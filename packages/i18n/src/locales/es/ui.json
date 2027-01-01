@@ -557,6 +557,8 @@
       "ng": "NG {{n}}"
     },
     "tabs": {
+      "automation": "Automatización",
+      "automationList": "Lista de automatizaciones",
       "closeTab": "Cerrar",
       "closeOthers": "Cerrar las demás pestañas",
       "closeAfter": "Cerrar las pestañas de la derecha",

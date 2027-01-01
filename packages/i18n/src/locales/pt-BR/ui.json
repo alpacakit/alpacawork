@@ -557,6 +557,8 @@
       "ng": "NG {{n}}"
     },
     "tabs": {
+      "automation": "Automação",
+      "automationList": "Lista de automações",
       "closeTab": "Fechar",
       "closeOthers": "Fechar outras abas",
       "closeAfter": "Fechar abas à direita",

@@ -125,12 +125,12 @@ export function AutomationWindow({ id, mode, tab, gear, onDeleted }: {
   const beside = inTab && !tab.headed, browsing = !beside;
   useLayoutEffect(() => { if (group && browsing) revealAutomationGroup(group); }, [id, group, browsing]);
   const onResults = inTab ? () => navigate(() => show(automationResults), { write: "close" }) : closeAutomationRun;
-  const waiting = view.run !== undefined ? <RunWaiting automation={known} number={view.run} numbered={!beside} onResults={onResults} /> : <PageWaiting titled={!beside} />;
+  const waiting = view.run !== undefined ? <RunWaiting automation={known} number={view.run} onResults={onResults} /> : <PageWaiting titled={!beside} />;
   return <aside aria-label={t("window.label", { id })} data-reader-mode={mode} data-window="" data-automation-window={id}
     onKeyDown={sheet?.whole ? event => keepFocusInside(event, event.currentTarget) : undefined}
     className={cn("pane-side", inTab ? "flex min-h-0 flex-1 flex-col text-ink" : readerBox(mode))}>
     {!inTab && <StandingGrip />}
-    {/* Beside a task, the tab says whose it is and the number stands with the status, so the name comes first. */}
+    {/* Beside a task, its name heads the page and its number stands with the status. */}
     {!beside && <header ref={header} {...(!inTab ? sheet?.grip : undefined)} className={`${readerHeadBox(mode)} @container/reader border-transparent data-scrolled:border-line`}>
       <div className={`-mr-3 flex min-w-0 items-center overflow-x-clip pr-3 text-xs text-muted ${HEAD_MARK_GAP}`}>
         <span data-automation-id className={`flex min-w-0 flex-1 items-center gap-1.5 font-medium text-ink tabular-nums ${HEAD_ROW}`}>
@@ -244,7 +244,7 @@ function Opened({ automation, view, show, places, onShown, inTab, onResults, onD
     onRead={failedRun?.run ? () => show({ pane: "log", run: failedRun.run! }) : pane === "log" ? undefined : () => setPane("log")} />;
   const awaitingBand = !beforeOn && automation.awaitingEnable && automation.live && <AwaitingBand automation={automation} live={automation.live} onRead={read} />;
   return <div ref={frame}><OpenedPlace id={place} within={automation.id} onShown={() => { onShown(place); onRow(); }}><ViewerReadingScope value={scope}>
-    {run !== undefined ? <RunPages automation={automation} number={run} show={show} numbered={!inTab} onResults={onResults} /> : <>
+    {run !== undefined ? <RunPages automation={automation} number={run} show={show} onResults={onResults} /> : <>
       <div data-head-title className={cn("relative", TITLE_BAND)}>
         {/* A tab without a bar over it is a phone's, whose sheet is headed by the name already. */}
         <HeadLine className={inTab ? "hidden" : undefined}><ReaderTitle id={automation.id} title={automation.name} titleRef={title} /></HeadLine>

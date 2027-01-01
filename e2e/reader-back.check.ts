@@ -241,13 +241,15 @@ test.describe("automation and change history tabs", () => {
     await page.goto(origin + "/?agent=1&face=automations");
     const row = (id: string) => page.locator(`[data-automation-open="${id}"]`);
     const preview = page.locator('[data-desk-tab="automation"]');
+    const tab = preview.getByRole("tab", { selected: true });
     const automationList = page.locator("[data-automations][data-list-scroll]");
     await expect(automationList.locator("[data-automation-open]")).toHaveCount(9);
     await scrollList(automationList);
     await row(morning.id).click();
-    await expect(preview).toContainText("Morning review");
+    await expect(tab).toHaveAccessibleName("Automation · Morning review");
     await row(evening.id).click();
-    await expect(preview).toContainText("Evening summary");
+    await expect(tab).toHaveAccessibleName("Automation · Evening summary");
+    await expect(tab).toHaveText("Automation");
     await expect(preview).toHaveCount(1);
 
     await page.locator('[data-face="changes"]:visible').click();
@@ -263,18 +265,17 @@ test.describe("automation and change history tabs", () => {
       await timeline.locator("[data-change-open-target]").click();
     };
     await openChange("Morning review");
-    const tab = preview.getByRole("tab", { selected: true });
-    await expect(tab).toContainText("Morning review");
+    await expect(tab).toHaveAccessibleName("Automation · Morning review");
     // Going on along the list keeps what is open beside it.
     await page.locator('[data-change-step="above"]').click();
     await expect(timeline).toContainText("Evening");
     await timeline.locator("[data-change-open-target]").click();
-    await expect(tab).toContainText("Evening summary");
+    await expect(tab).toHaveAccessibleName("Automation · Evening summary");
     await expect(preview).toHaveCount(1);
     await page.goBack();
-    await expect(tab).toContainText("Morning review");
+    await expect(tab).toHaveAccessibleName("Automation · Morning review");
     await page.goForward();
-    await expect(tab).toContainText("Evening summary");
+    await expect(tab).toHaveAccessibleName("Automation · Evening summary");
     await expect(timeline).toContainText("Evening");
 
     await page.setViewportSize({ width: 390, height: 844 });
@@ -288,11 +289,12 @@ test.describe("automation and change history tabs", () => {
     await page.locator('[data-bar-menu] [data-face="changes"]').click();
     await expect(search).toHaveValue("review");
     await page.locator("[data-phone-tabs-reopen]").click();
-    await expect(sheet.getByRole("tab")).toContainText("Evening summary");
+    await expect(sheet.getByRole("tab")).toHaveAccessibleName("Automation · Evening summary");
+    await expect(sheet.getByRole("heading", { name: "Evening summary" })).toBeVisible();
     await sheet.getByRole("button", { name: "Collapse panel" }).click();
     await openChange("Morning review");
     await expect(sheet.getByRole("tab")).toHaveCount(1);
-    await expect(sheet.getByRole("tab")).toContainText("Morning review");
+    await expect(sheet.getByRole("tab")).toHaveAccessibleName("Automation · Morning review");
   });
 
   for (const phone of [false, true]) test(`the header's back and forward walk an automation's pages beside a task${phone ? " on a phone" : ""}`, async ({ page, runtime }) => {
