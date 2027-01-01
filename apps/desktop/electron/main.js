@@ -244,9 +244,12 @@ function present(loaded, server, restore) {
 async function showDisconnected(signal = windows.signalFor(current?.window)) {
   const firstRun = !preference && !await isLocalInstalled();
   if (signal.aborted) return false;
-  return present(firstRun
+  const loaded = firstRun
     ? await loadWindow(onboardingWindow(undefined, 630), pageUrl(settingsPage, { firstRun: '1' }), signal)
-    : await loadWindow(onboardingWindow(), pageUrl(waitingPage, { server: waitingServer() }), signal), null);
+    : await loadWindow(onboardingWindow(), pageUrl(waitingPage, { server: waitingServer() }), signal);
+  // The main window now offers the same choices.
+  if (loaded && firstRun) settings?.destroy();
+  return present(loaded, null);
 }
 
 function openExternal(address) {
