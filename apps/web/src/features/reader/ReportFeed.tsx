@@ -952,7 +952,7 @@ const FeedBody = memo(function FeedBody({ task, people, onFollow, waitFrom, firs
       {activeGallery && <UrlImageSlider images={activeGallery} />}
       <FeedAgentNames historyNames={agentNames}><FeedTask.Provider value={task}><DeliverableOverrideStoreContext.Provider value={deliverableOverrides}><FeedChosenContext.Provider value={chosenStore}><FeedHoldKeys.Provider value={holdFoldKeys}>
       <UnrecordedPassMarks className="ml-(--lead) px-card pt-3" />
-      <ol ref={feedList} className="relative m-0 flex list-none flex-col p-0 pt-4 empty:pt-0 before:absolute before:inset-y-0 before:left-(--rail) before:w-px before:-translate-x-1/2 before:bg-line empty:before:hidden [--gutter:var(--lead)] [--rail:calc(var(--lead)/2)] [--ground-room:--spacing(2)] narrow:[--ground-room:--spacing(3)]">
+      <ol ref={feedList} className="history-rail m-0 flex list-none flex-col p-0 pt-4 empty:pt-0 empty:before:hidden [--ground-room:--spacing(2)] narrow:[--ground-room:--spacing(3)]">
       {/* The work going on stands in its turn once that turn is drawn (FeedTurnSection); until then, at the top, or under the
           turn of a question or review waiting on you that it asked (askedNow). */}
       {!placed && !askedNow && <WorkingRow task={task} liveTurn={liveTurn} liveWorkingTurn={liveWorkingTurn} named={unplacedNamed} rowTask={rowTask} onFollow={onFollow} />}

@@ -215,9 +215,9 @@
     }
   }
   .day-head[data-stuck] .day-words::before { inset: calc(-1 * var(--reader-header-h, 0px)) 0 -1px; }
-  /* A plain list's days (automation runs, the change history) have no rail outside their column. */
+  /* The change history's days are a plain list: they have no rail outside their column. */
   [data-change-days] { --gutter: 0px; --history-inset: 0px; --history-sticky-edge: 0px; }
-  :is([data-automation-run-days], [data-change-days]) .day-words::before { content: none; }
+  [data-change-days] .day-words::before { content: none; }
   /* The names over a turn's lines stay while its rows pass under them: below the day's divider where there is one, and on
    * a phone with the reading header, as the divider does. */
   .lane-head {

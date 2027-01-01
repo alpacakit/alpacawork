@@ -26,6 +26,6 @@ export function CheckCatalog({ task, owner, view }: { task: Pick<Task, "id" | "p
   }
   return <div className="pane-read px-pane py-4">
     {reference.error ? <ReadFailure size="region" what={t("checkCatalog.unread")} error={reference.error} retry={reference.retry} />
-      : <RegionSkeleton shape="text" />}
+      : <RegionSkeleton shape="checkFolders" />}
   </div>;
 }

@@ -84,8 +84,8 @@ function AnalysisBody({ place, mode }: Props) {
               className={cn("@max-pane-lg/analysis:px-2 @max-pane-sm/analysis:order-last", !now && "@min-pane-sm/analysis:invisible")}>
               <Words className="@max-pane-lg/analysis:hidden">{t("period.now")}</Words><Icon name="latest" className="hidden size-3.5 @max-pane-lg/analysis:block" />
             </Button>
-            <b className="px-2 text-end font-semibold @max-pane-sm/analysis:flex-1 @max-pane-sm/analysis:ps-0 @max-pane-sm/analysis:text-start @max-pane-sm/analysis:whitespace-normal @min-pane-lg/analysis:min-w-[13em]">
-              {/* Weekdays are said only where there is room for them. */}
+            <b className="px-2 text-end font-semibold @max-pane-sm/analysis:flex-1 @max-pane-sm/analysis:ps-0 @max-pane-sm/analysis:text-start @max-pane-sm/analysis:whitespace-normal @min-pane-sm/analysis:min-w-[9em] @min-pane-lg/analysis:min-w-[17em]">
+              {/* Weekdays are said only where there is room for them. Either way the room is that of the longest span a language writes. */}
               {days ? <>
                 <span className="@min-pane-lg/analysis:hidden">{shortSpan(days.from, days.to)}</span>
                 <span className="@max-pane-lg/analysis:hidden">{spanLabel(days.from, days.to)}</span>

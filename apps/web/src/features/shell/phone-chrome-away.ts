@@ -35,7 +35,7 @@ function isFootProtected(root: HTMLElement): boolean {
   }
   const card = root.querySelector("[data-coordinator-card]");
   if (card && (!card.hasAttribute("data-coordinator-folded")
-    || card.querySelector('[data-composer-frame], [data-recording], [aria-expanded="true"]'))) {
+    || card.querySelector('[data-composer-frame], [aria-expanded="true"]'))) {
     return true;
   }
   const foldArea = root.querySelector("[data-coordinator-fold-area]");
@@ -142,7 +142,7 @@ export function usePhoneChromeAway(rootRef: RefObject<HTMLDivElement | null>): R
       subtree: true,
       childList: true,
       attributes: true,
-      attributeFilter: ["data-coordinator-folded", "data-recording", "data-open", "aria-expanded"],
+      attributeFilter: ["data-coordinator-folded", "data-open", "aria-expanded"],
     });
 
     return () => {

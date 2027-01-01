@@ -173,7 +173,7 @@ export function CheckStage({
     return (
       <div className="flex min-h-0 flex-1 flex-col bg-surface">
         {gear && <CheckHead showTitle={showTitle}><span className="ms-auto flex">{gear}</span></CheckHead>}
-        <div className="p-4"><ReadFailure error={failure.error} what={failure.what} retry={failure.retry} size="region" /></div>
+        <div className="px-pane"><ReadFailure error={failure.error} what={failure.what} retry={failure.retry} size="region" /></div>
       </div>
     );
   }

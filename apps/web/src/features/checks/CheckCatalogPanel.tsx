@@ -135,7 +135,7 @@ export function CheckCatalogPanel({ project: projectId, view = {}, onScopeChange
           ]} onChange={next => { clearFocus(); onScopeChange(next === "all" ? undefined : next); }} />
       </div>
       <div aria-busy={last.busy || undefined} className={dim}>
-        {arrived ? <CheckFolder project={on.project} path="" text={text} scope={on.scope} state={state} top whole={!inPage} /> : <RegionSkeleton shape="text" />}
+        {arrived ? <CheckFolder project={on.project} path="" text={text} scope={on.scope} state={state} top whole={!inPage} /> : <RegionSkeleton shape="checkFolders" />}
       </div></>}
     </div>
   </section>;
@@ -182,7 +182,7 @@ function FolderContents({ read, failure, project, scope, state, when, top = fals
   const { t } = useTranslation("reader");
   const face = folderFace(read, failure);
   if (face === "failed") return <ReadFailure size={whole ? "region" : "line"} what={t("checkCatalog.unread")} error={failure.error} retry={failure.retry} />;
-  if (face === "wait") return <RegionSkeleton shape="text" />;
+  if (face === "wait") return <RegionSkeleton shape={top ? "checkFolders" : "checkLines"} />;
   const { folders, checks } = read.data!;
   // Drawn for the conditions it was found for: a list kept while new words are read changes all at once when they arrive.
   const found = read.data!.text;

@@ -491,11 +491,11 @@ const TabBody = memo(function TabBody({
   }
 
   if (activeTab.kind === "files") {
-    return files ? <FilesPane inPanel={inPanel} key={task} task={files} project={project} path={filesPath ?? activeTab.path ?? ""} view={inPanel ? null : filesView} entry={fileEntry} /> : <RegionSkeleton shape="reports" />;
+    return files ? <FilesPane inPanel={inPanel} key={task} task={files} project={project} path={filesPath ?? activeTab.path ?? ""} view={inPanel ? null : filesView} entry={fileEntry} /> : <PageWaiting page="files" />;
   }
 
   if (activeTab.kind === "context") {
-    return context ? <ContextTab key={task} task={context} /> : <RegionSkeleton shape="reports" />;
+    return context ? <ContextTab key={task} task={context} /> : <PageWaiting page="context" />;
   }
 
   if (activeTab.kind === "stats") {
@@ -618,6 +618,13 @@ function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTur
   );
 }
 
+/** A tab's page before its task is read, its shape where its words will stand. */
+function PageWaiting({ page }: { page: "files" | "context" }) {
+  return <div ref={measureScrollGutter} data-sheet-scroll data-widget-page={page} className="min-h-0 flex-1 overflow-auto scroll-gutter">
+    <div data-reading-column="" className={COLUMN.body}><RegionSkeleton shape={page === "files" ? "files" : "text"} /></div>
+  </div>;
+}
+
 /** The list of the deliverables and the other files, and the file the URL opens over it. */
 function FilesPane({ task, project, path, view, entry, inPanel }: {
   task: FilesTask; project: string; path: string; view: string | null; entry: ReturnType<typeof useViewerEntry>; inPanel?: boolean;
@@ -708,11 +715,11 @@ function OpenTaskChecklistBody({ taskId, itemId, seq, inPanel, showTitle, gear }
 
   return <>
     {gear && <CheckHead showTitle={showTitle}><span className="ms-auto flex">{gear}</span></CheckHead>}
-    {checklist.state === "failed" ? <div className="flex min-h-0 flex-1 flex-col p-4">
+    {checklist.state === "failed" ? <div className="px-pane">
       <ReadFailure error={checklist.error} what={t("reader:turns.checklist.unread")} retry={checklist.retry} size="region" />
     </div>
       : checklist.state === "pending" ? <div className="p-6"><RegionSkeleton shape="checklist" /></div>
-      : <div className="flex flex-1 items-center justify-center p-8"><Message tone="empty" title={t("inbox.tabs.emptyCheck")} /></div>}
+      : <Message tone="empty" title={t("inbox.tabs.emptyCheck")} />}
   </>;
 }
 

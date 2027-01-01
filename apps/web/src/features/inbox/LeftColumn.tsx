@@ -40,6 +40,7 @@ export const LeftColumn = memo(function LeftColumn({ ready, coordinatorReady }: 
 }) {
   const columnRef = useRef<HTMLDivElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const foldRoom = useRef<HTMLDivElement>(null);
   const listTier = useListWidthTier(columnRef, { initialWidth: savedLeftWidth() ?? DEFAULT_LIST_WIDTH });
   const chatHeight = useChatHeightStyle();
   const renderTrailing = useCallback(
@@ -63,20 +64,21 @@ export const LeftColumn = memo(function LeftColumn({ ready, coordinatorReady }: 
         {ready && <WorkspaceNotice />}
         <div className="flex min-h-0 flex-1 flex-col">
           <ListPane ready={ready} widthTier={listTier} />
-          <div aria-hidden="true" className="h-(--layout-fold-row-h) flex-none" />
+          <div ref={foldRoom} aria-hidden="true" className="h-(--layout-fold-row-h) flex-none" />
         </div>
       </div>
 
-      {coordinatorReady ? <LeftColumnCoordinator ready={ready} columnRef={columnRef} stageRef={stageRef} /> : <LeftColumnCoordinatorSkeleton />}
+      {coordinatorReady ? <LeftColumnCoordinator ready={ready} columnRef={columnRef} stageRef={stageRef} foldRoom={foldRoom} /> : <LeftColumnCoordinatorSkeleton />}
     </div>
   );
 });
 
 /** Owns the in-flow coordinator's panel/maximize wiring so chat open/close never re-renders the list stage. */
-const LeftColumnCoordinator = memo(function LeftColumnCoordinator({ ready, columnRef, stageRef }: {
+const LeftColumnCoordinator = memo(function LeftColumnCoordinator({ ready, columnRef, stageRef, foldRoom }: {
   ready: boolean;
   columnRef: RefObject<HTMLDivElement | null>;
   stageRef: RefObject<HTMLDivElement | null>;
+  foldRoom: RefObject<HTMLDivElement | null>;
 }) {
   const { maximized, panel, setPanel } = useChatMaximize(ready, columnRef, stageRef);
   const chatEdge = useMemo(
@@ -84,8 +86,8 @@ const LeftColumnCoordinator = memo(function LeftColumnCoordinator({ ready, colum
     [columnRef, stageRef, panel],
   );
   const coordinatorColumn = useMemo<CoordinatorColumn>(
-    () => ({ panelRef: setPanel, chatEdge, maximize: { maximized, toggle: toggleChatMaximize } }),
-    [setPanel, chatEdge, maximized],
+    () => ({ panelRef: setPanel, chatEdge, foldRoom, maximize: { maximized, toggle: toggleChatMaximize } }),
+    [setPanel, chatEdge, foldRoom, maximized],
   );
   return <CoordinatorCard column={coordinatorColumn} />;
 });
