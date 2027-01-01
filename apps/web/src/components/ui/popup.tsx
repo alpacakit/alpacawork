@@ -2,6 +2,7 @@ import * as React from "react";
 import { createPortal } from "react-dom";
 import { giveFocusBackLater, openerChain, rememberOpener } from "@/lib/focus-return";
 import { useNarrow } from "@/state/view-store";
+import { cn } from "@/lib/utils";
 import { ModalSheet, SHEET_HEADING } from "./modal-sheet";
 import { Popover, PopoverAnchor, PopoverContent, type PopoverPad } from "./popover";
 
@@ -166,7 +167,8 @@ export function Popup({
                 event.preventDefault();
                 giveFocusBackLater(opener.current);
               }}>
-              {heading && <h2 id={headingId} className={POPUP_HEADING}>{heading}</h2>}
+              {/* Over rows that pad themselves it takes their padding. */}
+              {heading && <h2 id={headingId} className={cn(POPUP_HEADING, pad === "menu" && "px-2 pt-2")}>{heading}</h2>}
               <div ref={attach} />
             </PopoverContent>
           )}

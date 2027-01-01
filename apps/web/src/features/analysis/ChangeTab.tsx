@@ -27,7 +27,7 @@ export function ChangeTab({ project, span, filters }: TabProps) {
       choices={settingKindSchema.options.filter(key => !kinds || kinds[key]).map(key => ({ key, label: t(`changes.kind.${key}`), count: kinds?.[key] }))} /></div>
     {/* One come to from elsewhere can be on no page read, so it stands on top. */}
     {filters.change && <Arrived key={filters.change} project={project} change={filters.change} />}
-    <ReadPart reads={[read]} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
+    <ReadPart whole reads={[read]} skeleton={<SectionSkeleton shape="analysisList" />}>{([data]) => {
       const { pages } = data as ChangePages, { counts, head: { timeZone } } = pages[0]!, { states } = counts!;
       const changes = pages.flatMap(page => page.changes), waiting = changes.filter(change => changeState(change) === "waiting");
       const different = changes.slice(waiting.length), more = <PageTail query={read} total={pages[0]!.total} shown={changes.length} />;

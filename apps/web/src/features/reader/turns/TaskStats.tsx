@@ -39,7 +39,7 @@ export function TaskStats({ taskId }: { taskId: string }) {
   const offline = useOfflineShown(), box = useRef<HTMLDivElement>(null);
   useFadeIn(box, !own.data);
   // Asked again it stays, its press turning: what is under it does not move.
-  if (own.errorUpdateCount && !own.data) return <ReadFailure error={own.error ?? undefined} what={t("turns.stats.unread")} retry={() => own.refetch()} />;
+  if (own.errorUpdateCount && !own.data) return <ReadFailure size="region" error={own.error ?? undefined} what={t("turns.stats.unread")} retry={() => own.refetch()} />;
   const line = own.data?.stats;
   // History holds no witnessed Run of the Task yet.
   if (!line) return !ready ? <Message tone="empty" size="line" title={t("turns.stats.none")} />

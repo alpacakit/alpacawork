@@ -1013,7 +1013,7 @@ export function ModelSettings({ project, actions, focus, request }: {
           <>
             {dirty && (
               <div className="mb-2 grid max-h-[30dvh] gap-2 overflow-y-auto wrap-anywhere **:focus-inset">
-                {batch && <Message size="band" tone="info" live className="rounded-box" title={batch.label} action={{
+                {batch && <Message size="band" tone="info" live title={batch.label} action={{
                   label: t('models.undoDelete'), disabled: pending || uncertain || !!restoring,
                   run: () => { undo(batch.stage); setBatch(undefined); },
                 }} />}

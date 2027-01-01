@@ -145,7 +145,7 @@ function Trend({ project, span, root, open, openList }: TabProps) {
   // What the charts mark is read after the numbers when the face first opens, and with them from then on.
   const changes = useSettingChanges(project, span, reads.every(read => read.data));
   return <>
-    <ReadPart reads={reads} skeleton={<SectionSkeleton shape="analysisOverview" />}>
+    <ReadPart whole reads={reads} skeleton={<SectionSkeleton shape="analysisOverview" />}>
       {([core, cost, rework]) => <TrendTab project={project} span={span} open={open} openList={openList} root={root} core={core as CoreTasksView} cost={cost as CostTasksView} rework={rework as ReworkTasksView}
         settings={changes.data} settingsFailed={changes.isError} />}
     </ReadPart>

@@ -54,7 +54,7 @@ function CheckDetails({ place, project, filters }: { place: AnalysisPlace; proje
         <span className="text-xs text-soft">{view && spanLabel(view.head.period.from, view.head.period.to)}</span>
       </div>
     </header>}
-    <ReadPart reads={[query]} skeleton={<RegionSkeleton shape="analysisList" />}>{([data]) =>
+    <ReadPart whole reads={[query]} skeleton={<RegionSkeleton shape="analysisList" />}>{([data]) =>
       <CheckFound place={place} project={project} filters={filters} pages={(data as NonNullable<typeof query.data>).pages} query={query} problems={problems} />}</ReadPart>
   </>;
 }

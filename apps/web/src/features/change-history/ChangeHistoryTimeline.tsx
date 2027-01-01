@@ -229,7 +229,7 @@ export function ChangeHistoryTimeline({ place, update, onOpenView, current, besi
           taskChoice={beside?.choice}
           oneDay={isOneDay(asked.day)}
           empty={isFiltered
-            ? { title: t("empty.filteredTitle"), description: asked.q && t("empty.filteredBody"), action: { label: t("filters.clear"), run: clearAllFilters } }
+            ? { title: t("empty.filteredTitle"), description: asked.q && t("empty.filteredBody"), secondary: { label: t("filters.clear"), run: clearAllFilters } }
             : group ? { title: taskTree ? t("empty.taskGroup", { name: groupName(t, group) }) : ofProject ? t("empty.projectGroup", { name: groupName(t, group) }) : t("group.empty"), description: !taskTree && !ofProject && group.paths.length > 0 ? t("group.emptyPaths") : undefined }
             : taskTree ? { title: t("empty.task") } : ofProject ? { title: t("empty.project") } : { title: t("empty.title"), description: t("empty.body") }}
         />
