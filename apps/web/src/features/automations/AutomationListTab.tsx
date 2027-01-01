@@ -1,4 +1,4 @@
-import { openAutomationBeside } from "@/features/inbox/state";
+import { openListedAutomation } from "@/features/inbox/state";
 import { useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
 import { AutomationsBoard, useOpenAutomation } from "./AutomationsFace";
 import { keepPlaceLeft } from "./open";
@@ -13,5 +13,5 @@ export function AutomationListTab({ task, view, onChange }: { task: string; view
   };
   return <AutomationsBoard ref={useViewerScroll(useViewerReading())} data-sheet-scroll="" inlineSearch
     stand={{ place, query: q, appSearch: false, move, search: query => move(place, query),
-      open: (id, view) => openAutomationBeside(id, { view }), opened: useOpenAutomation(task) }} />;
+      open: openListedAutomation, opened: useOpenAutomation(task) }} />;
 }

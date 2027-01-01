@@ -311,10 +311,10 @@ function intent<A extends unknown[]>(change: (...args: A) => void, bound: boolea
   return (...args: A) => navigate(() => change(...args), { bound: typeof bound === "boolean" ? bound : bound(...args), write });
 }
 
-/** Moving to another face or task leaves the settings. */
+/** Moving to another face or task, or to another place in the reader, leaves the settings. */
 export const leaveSettingsFace = (move: () => void) => useDialogStore.getState().leaveSettings(move);
 
-function faceIntent<A extends unknown[]>(change: (...args: A) => void, bound?: (...args: NoInfer<A>) => boolean, write?: Write) {
+function faceIntent<A extends unknown[]>(change: (...args: A) => void, bound?: boolean | ((...args: NoInfer<A>) => boolean), write?: Write) {
   const move = intent(change, bound, write);
   return (...args: A) => leaveSettingsFace(() => move(...args));
 }
@@ -376,7 +376,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
   image: null,
   setImage: intent((image) => set({ image }), true),
   view: null,
-  setView: intent((view, pane) => set((state) => pane && state.reader.pane !== pane
+  setView: faceIntent((view, pane) => set((state) => pane && state.reader.pane !== pane
     ? { ...readerPaneTransition(state, pane), view }
     : { view, ...(view !== null ? { reader: underItem(state.reader) } : {}) }), true),
   event: null,
@@ -451,7 +451,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
     set((state) => ({ ...NO_SURFACE, event: null, automation: null, reader: closedReader(state.reader), selected: reader.returnTo ? reader.returnTo.selected : state.selected }));
     focus();
   }, true),
-  setReaderPane: intent((pane) => set((state) => readerPaneTransition(state, pane)), true),
+  setReaderPane: faceIntent((pane) => set((state) => readerPaneTransition(state, pane)), true),
   setReaderSummary: intent((summary) => set((state) => {
     const next = readerPaneTransition(state, "task");
     return { ...next, reader: { ...next.reader, pane: "task", summary } };
@@ -467,15 +467,15 @@ export const useViewStore = create<ViewState>((set, get) => ({
     set((state) => ({ selected: taskId, automation: null, ...NO_SURFACE, image: opening.image, view: opening.view, event: null,
       filePath: { taskId, path: opening.path }, reader: { ...state.reader, open: true, pane: "files", entry: pressedReaderEntry(state.reader), whole: state.reader.open && state.reader.whole } }));
   }),
-  setFilePath: intent((taskId, path) => set(state => filePathTransition(state, taskId, path)), true),
-  showFileList: intent((taskId, path) => set(state => ({ ...filePathTransition(state, taskId, path), ...NO_SURFACE })), true),
+  setFilePath: faceIntent((taskId, path) => set(state => filePathTransition(state, taskId, path)), true),
+  showFileList: faceIntent((taskId, path) => set(state => ({ ...filePathTransition(state, taskId, path), ...NO_SURFACE })), true),
   automations: null,
   automation: null,
   // The window shows the automation in a task's place: the task open there closes, as opening another task would.
   openAutomation: faceIntent((id, view = automationResults) => {
     set((state) => ({ automation: { id, ...view }, ...NO_SURFACE, event: null, ...state.reader.open ? { selected: null, reader: { ...closedReader(state.reader), entry: pressedReaderEntry(state.reader) } } : { reader: { ...state.reader, entry: pressedReaderEntry(state.reader) } } }));
   }),
-  setAutomationView: intent((view) => set((state) => state.automation ? { automation: { id: state.automation.id, ...view } } : {}), true),
+  setAutomationView: faceIntent((view) => set((state) => state.automation ? { automation: { id: state.automation.id, ...view } } : {}), true),
   analysis: null,
   changes: null,
   // A task opens over whatever face is shown (openTask leaves the face as it is). Moving the face or what is open on it

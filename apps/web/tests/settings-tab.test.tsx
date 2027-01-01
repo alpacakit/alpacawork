@@ -3,7 +3,8 @@ import { afterEach, beforeEach, expect, onTestFinished, test, vi } from "vitest"
 import { drawnDesk, emptyTabs, shownAt, slots, tabsAt } from "@/features/inbox/desk-layout";
 import { activateDeskTab, closeDeskTab, closeDeskTabsBeside, deskModel, useDeskPlacement } from "@/features/inbox/desk-tabs";
 import { faceDesk } from "@/features/inbox/resource-desk-address";
-import { openAsTab, openChanges, pickInboxTarget } from "@/features/inbox/state";
+import { openAsTab, openAutomationBeside, openChanges, openInboxFiles, openInboxPage, pickInboxTarget } from "@/features/inbox/state";
+import { openView } from "@/features/reader/viewer/Viewer";
 import { useUrlBootstrap } from "@/state/bootstrap";
 import { guardSettingsLeave, openSettings, openSettingsAddress, useDialogStore } from "@/state/dialog-store";
 import { backInSettings, settingsBehind } from "@/state/history-step";
@@ -143,6 +144,45 @@ test("with nothing read, the settings are the one tab; left with nothing beside 
   act(() => closeDeskTab("settings-alone", tab("settings")));
   expect(desk()).toBeNull();
   await waitFor(() => expect(inUrl()).toBeNull());
+});
+
+const TASK_DESK = "/?task=T1", RUN = { pane: "log", run: 1 } as const;
+test.each([
+  ["the settings", TASK_DESK, () => openSettings("update")],
+  ["the History", TASK_DESK, () => activateDeskTab("T1", tab("history"))],
+  ["one of its runs", TASK_DESK, () => openAutomationBeside("A1", { view: RUN })],
+  ["the settings over the automations", "/?face=automations", () => openSettings("update")],
+  ["the settings over the analysis", "/?face=analysis", () => openSettings("update")],
+])("an automation pressed in the list comes forward over %s, also pressed again", async (_, address, cover) => {
+  stand(address);
+  const press = (id: string) => act(() => openAutomationBeside(id));
+  const inFront = () => onScreen().map(id => tab(id).ref).flatMap(ref => ref.kind === "automation" ? ref.automationId : ref.kind === "automation-preview" ? ref.id : []);
+  act(cover);
+  const stood = all().map(({ id }) => id);
+  press("A1");
+  expect(inFront()).toEqual(["A1"]);
+  expect(all().map(({ id }) => id)).toEqual(expect.arrayContaining(stood));
+  press("A2");
+  expect(inFront()).toEqual(["A2"]);
+  // The tab stands already, and its row is the one picked.
+  act(cover);
+  press("A2");
+  expect(inFront()).toEqual(["A2"]);
+  expect(openSettingsAddress()).toBeNull();
+  await waitFor(() => expect(inUrl()).toBeNull());
+});
+
+test.each([
+  ["a file", () => openView("T1", "notes.md"), "file:notes.md"],
+  ["the files", () => openInboxFiles("T1"), "files"],
+  ["the usage", () => openInboxPage("T1", "stats"), "stats"],
+])("%s opened beside the settings comes forward, and the settings stay a tab", (_, open, id) => {
+  stand(TASK_DESK);
+  act(() => openSettings("update"));
+  act(open);
+  expect(onScreen()).toContain(id);
+  expect(openSettingsAddress()).toBeNull();
+  expect(tab("settings")).toBeTruthy();
 });
 
 test("the list changing beside the settings leaves them in front", () => {

@@ -335,8 +335,8 @@ export function ReopenPhoneTabs() {
 function KeptTabsButton({ face, tab, count }: { face: FaceDeskKind; tab: InboxTab; count: number }) {
   const { t, i18n } = useTranslation("ui");
   const { deliverables, deliverableEntities } = useOpenTaskCore();
-  const { name, icon } = usePresentedTab(tab, useTabPresentation(face, undefined, deliverables, deliverableEntities));
-  const label = t("inbox.tabs.reopen", { name, count });
+  const { name, subject = name, icon } = usePresentedTab(tab, useTabPresentation(face, undefined, deliverables, deliverableEntities));
+  const label = t("inbox.tabs.reopen", { name: subject, count });
   return (
     <button
       type="button"
@@ -348,7 +348,7 @@ function KeptTabsButton({ face, tab, count }: { face: FaceDeskKind; tab: InboxTa
       onClick={() => activatePhoneTab(face, tab.id)}
     >
       <Icon name={icon} aria-hidden="true" />
-      <span data-phone-tabs-reopen-name className="min-w-0 cap-truncate">{name}</span>
+      <span data-phone-tabs-reopen-name className="min-w-0 cap-truncate">{subject}</span>
       <span data-phone-tabs-count aria-hidden="true">
         <span className="cap-box">{new Intl.NumberFormat(i18n.language).format(count)}</span>
       </span>
@@ -364,11 +364,11 @@ function PanelTitle({ id, tab, describe, task }: {
   id: string; tab: InboxTab; describe: ReturnType<typeof useTabPresentation>; task: Task;
 }) {
   const { t } = useTranslation("automations");
-  const { name } = usePresentedTab(tab, describe), ofTask = useIsOfTask(tab);
+  const { name, subject = name } = usePresentedTab(tab, describe), ofTask = useIsOfTask(tab);
   return <div data-panel-title className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">
-    <h2 id={id} title={name} className={standsInRow(tab) ? "sr-only" : undefined}>
+    <h2 id={id} title={subject} className={standsInRow(tab) ? "sr-only" : undefined}>
       {/* The page of a run says whose it is itself. */}
-      {tab.kind === "automation" && tab.run !== undefined ? t("runs.number", { number: tab.run }) : name}</h2>
+      {tab.kind === "automation" && tab.run !== undefined ? t("runs.number", { number: tab.run }) : subject}</h2>
     {ofTask && <p data-phone-panel-task className="m-0 min-w-0 flex-1 basis-28 truncate text-xs text-muted"><TaskId id={task.id} className="tabular-nums" /> {task.title}</p>}
   </div>;
 }

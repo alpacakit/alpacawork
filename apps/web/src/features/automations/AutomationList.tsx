@@ -15,7 +15,7 @@ import { useWorkspaceSelector } from "@/data/workspace-store";
 import { offRow } from "@/domain/automations";
 import { tokenText } from "@/domain/tokens";
 import { useReadAutomation } from "@/features/inbox/automation-tab";
-import { openAutomationBeside, openAutomationCalendar, openAutomations } from "@/features/inbox/state";
+import { openAutomationCalendar, openAutomations, openListedAutomation } from "@/features/inbox/state";
 import { inboxTip } from "@/features/inbox/ui/tooltip";
 import { SectionHead } from "@/features/tree/SectionHead";
 import { deviceValue, useDeviceValue } from "@/lib/device-storage";
@@ -139,7 +139,7 @@ function AutomationColumnRow({ item }: { item: ColumnRow }) {
   return <li data-row={automation.id} data-motion-key={automation.id} data-picked={selected || undefined} {...offRow(automation, selected)} className="relative isolate px-pane py-2">
     <div className="flex min-w-0 items-baseline gap-3">
       <button type="button" data-inbox-line-open aria-current={selected || undefined} aria-describedby={`${metaId} ${timeId}`}
-        {...preloadOnIntent(automationWindowSurface)} onClick={() => openAutomationBeside(automation.id)}
+        {...preloadOnIntent(automationWindowSurface)} onClick={() => openListedAutomation(automation.id)}
         className={cn("min-w-0 flex-1 cursor-pointer truncate text-left", ROW_COVER)}>
         <span data-inbox-row-title data-unread={results.unread > 0 || undefined} dir="auto">{automation.name}</span>
       </button>

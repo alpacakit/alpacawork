@@ -33,7 +33,7 @@ test("on the phone the next task keeps the shared tabs, and in place of an item 
   expect(T2?.active.id).toBe("files");
 
   turnTo("T1");
-  expect(usePhoneTabs.getState().tasks.T1?.tabs.map(item => item.id)).toContain("automation:A1");
+  expect(usePhoneTabs.getState().tasks.T1?.tabs.map(item => item.id)).toContain("automation");
 });
 
 test("coming back to the tasks from another face shows the task, its tab and the list last seen", () => {

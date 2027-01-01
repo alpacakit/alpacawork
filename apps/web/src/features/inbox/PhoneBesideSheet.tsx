@@ -43,6 +43,6 @@ export function PhoneBesideSheet({ face }: { face: FaceDeskKind }) {
 }
 
 function SheetTitle({ id, tab, describe }: { id: string; tab: InboxTab; describe: ReturnType<typeof useTabPresentation> }) {
-  const { name } = usePresentedTab(tab, describe);
-  return <h2 id={id} title={name}>{name}</h2>;
+  const { name, subject = name } = usePresentedTab(tab, describe);
+  return <h2 id={id} title={subject}>{subject}</h2>;
 }

@@ -34,8 +34,8 @@ export function TuckedTabs({ entries, describe, activate }: {
 }
 
 function TuckedTab({ entry, describe, onPick }: { entry: Entry; describe: Describe; onPick: () => void }) {
-  const { name, accessibleName, icon, tone, mark } = usePresentedTab(entry.ref, describe);
-  return <button type="button" data-tucked-tab={entry.id} aria-label={accessibleName} className={menuRow(false)} onClick={onPick}>
+  const { name, subject, accessibleName, icon, tone, mark } = usePresentedTab(entry.ref, describe);
+  return <button type="button" data-tucked-tab={entry.id} aria-label={accessibleName} title={subject} className={menuRow(false)} onClick={onPick}>
     <span className="flex size-4 flex-none items-center justify-center">{mark ?? <Icon name={icon} className={tone} />}</span>
     <span className="min-w-0 flex-1 truncate">{name}</span>
   </button>;

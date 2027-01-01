@@ -14,6 +14,7 @@ type TabFields = {
   analysis: object;
   automations: object;
   changes: object;
+  /** The automation read over a face, in the tab `automation` is. */
   "automation-preview": OpenAutomation;
   "analysis-check": { place: AnalysisLayer };
   "analysis-drill": { place: AnalysisLayer };
@@ -25,6 +26,7 @@ type TabFields = {
   deliverable: { deliverableId: string; owner?: string } & DeliverableView;
   "deliverable-diff": DeliverableDiffView & { owner?: string };
   "deliverable-html": DeliverablePartAddress & { owner?: string };
+  /** The automation read: one tab, which moves from automation to automation. */
   automation: { automationId: string; owner?: string } & AutomationViewFields;
   "check-catalog": CheckCatalogView & { owner?: string; specificCheck?: true };
   checklist: { itemId: string; seq?: number; owner?: string };
@@ -99,7 +101,7 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   analysis: { scope: "task", fixed: "center.top", address: historyAddress },
   automations: { scope: "task", fixed: "center.top", address: historyAddress },
   changes: { scope: "task", fixed: "center.top", address: historyAddress },
-  "automation-preview": { scope: "item", address: historyAddress },
+  "automation-preview": { scope: "item", idOf: () => "automation", address: historyAddress },
   "analysis-check": { scope: "item", address: historyAddress },
   "analysis-drill": { scope: "item", address: historyAddress },
   "analysis-list": { scope: "item", address: historyAddress },
@@ -145,7 +147,6 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   },
   automation: {
     scope: "item",
-    idOf: (tab) => `automation:${tab.automationId}`,
     fromView: (task, _, target, destination) => target?.kind === "automation"
       ? { kind: "automation", automationId: target.automationId, ...automationViewOf(target), ...(destination === "analysis" && { owner: task }) } : null,
     address: (_, tab) => itemAddress(automationAddress(tab.automationId, tab)),

@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import { create } from "zustand";
 import { groupOf, type AutomationGroup } from "@/domain/automations";
 import { deviceValue, jsonCodec, useDeviceValue } from "@/lib/device-storage";
-import { openAutomation } from "./open";
+import { openListedAutomation } from "@/features/inbox/state";
 import { useAutomationsInView } from "./data";
 import { describeAutomation, matchesAutomation, type AutomationFacts } from "./filters";
 import { automationsHome, type AutomationsPlace } from "./place";
@@ -66,7 +66,7 @@ export function useAutomationListLayout(stand?: { place: AutomationsPlace; query
   const groups = useGrouped(shown);
   const navigation = useMemo(() => ({
     ids: groups.flatMap(({ open, rows }) => open ? rows.map(item => item.automation.id) : []),
-    open: openAutomation,
+    open: openListedAutomation,
   }), [groups]);
   return { automations, failed, retry, facts, shown, groups, navigation, query: search };
 }

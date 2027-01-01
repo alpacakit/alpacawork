@@ -38,7 +38,7 @@ import { AUTOMATION_DOCS_ENTRY, automationDocUrl, isJapaneseLocale } from "./doc
 import type { AutomationFacts } from "./filters";
 import { byEvent, hasStage } from "./lifecycle";
 import { GROUP_MARK, toggleAutomationGroup, startsText, useAutomationListLayout } from "./list";
-import { openAutomation } from "./open";
+import { openListedAutomation } from "@/features/inbox/state";
 import type { AutomationsPlace, OpenAutomation } from "./place";
 import { RunResults, resultView } from "./RunResults";
 import { clearFilters, type AutomationsStand } from "./stand";
@@ -57,7 +57,7 @@ const moveFace: AutomationsStand["move"] = (place, query) => {
 /** The automations as a face of the app, narrowed by its search. */
 export function AutomationsFace({ place, inlineSearch = false }: { place: AutomationsPlace; inlineSearch?: boolean }) {
   const query = useViewStore(state => state.query), search = useViewStore(state => state.setQuery), opened = useOpenAutomation("automations");
-  return <AutomationsBoard stand={{ place, query, appSearch: true, move: moveFace, search, open: openAutomation, opened }} inlineSearch={inlineSearch}
+  return <AutomationsBoard stand={{ place, query, appSearch: true, move: moveFace, search, open: openListedAutomation, opened }} inlineSearch={inlineSearch}
     data-list-scroll className="pane-read" />;
 }
 

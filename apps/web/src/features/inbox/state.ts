@@ -363,6 +363,17 @@ export function openAutomationBeside(id: string, { view = automationResults, ...
   else openAutomation(id, view);
 }
 
+/** The pane the open automation is read at, on screen or in its tab. A run belongs to its automation alone. */
+function automationPaneRead(): AutomationView {
+  const state = useViewStore.getState(), desk = hostTask() ?? faceOf(state), id = tabId({ kind: "automation", automationId: "" });
+  const tab = isNarrow() ? openedPhoneTab(desk, id) : openedDeskTab(desk, id)?.ref;
+  const read = state.automation ?? (tab?.kind === "automation" || tab?.kind === "automation-preview" ? tab : null);
+  return read?.pane ? { pane: read.pane } : automationResults;
+}
+
+/** Opens what is pressed in a list of automations: unless the press names a view, it is read on at the pane of the one before. */
+export const openListedAutomation = (id: string, view: AutomationView = automationPaneRead()) => openAutomationBeside(id, { view });
+
 /**
  * The desk a list of the whole app joins as a tab: of the task read, or of the face shown, unless that face is the list
  * itself. None on a phone and where nothing is read, where the list has its face.

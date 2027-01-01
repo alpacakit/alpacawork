@@ -123,6 +123,17 @@ function useSettingsName(): string {
   return project ? `${project} · ${settings}` : settings;
 }
 
+type TabPresentation = {
+  name: string;
+  /** What the tab shows, where its name alone leaves that out. */
+  subject?: string;
+  accessibleName?: string;
+  icon: IconName;
+  tone: string;
+  mark?: ReactNode;
+  tip: string;
+};
+
 export function useTabPresentation(
   task: string,
   checklist: TaskChecklistView | undefined,
@@ -150,7 +161,7 @@ export function useTabPresentation(
 
   const settings = useSettingsName();
   const firstCheck = useMemo(() => checklist && orderedCheckItems(checklist)[0]?.item, [checklist]);
-  return (shown: TabRef, history?: ReturnType<typeof useCheckItemHistory>["data"]) => {
+  return (shown: TabRef, history?: ReturnType<typeof useCheckItemHistory>["data"]): TabPresentation => {
     const ownerTask = "owner" in shown ? shown.owner : undefined;
     const otherTask = shown.kind === "task-overview"
       ? shown.owner
@@ -166,7 +177,7 @@ export function useTabPresentation(
         break;
       case "automations":
       case "automation-list":
-        name = t("inbox.view.automations");
+        name = t("inbox.tabs.automationList");
         icon = "automation";
         break;
       case "app-automations":
@@ -196,9 +207,10 @@ export function useTabPresentation(
         icon = "sliders";
         break;
       case "automation-preview":
-        name = ofRun(t, shown.run, automationNames.get(shown.id) ?? shown.id);
-        icon = "automation";
-        break;
+      case "automation": {
+        const id = automationOf(shown)!;
+        return { ...automationTab(t, shown.run, automationNames.get(id) ?? id), icon: "automation", tone, mark };
+      }
       case "analysis":
         name = t("inbox.view.analysis");
         icon = "activity";
@@ -252,10 +264,6 @@ export function useTabPresentation(
         icon = "file";
         break;
       }
-      case "automation":
-        name = ofRun(t, shown.run, automationNames.get(shown.automationId) ?? shown.automationId);
-        icon = "automation";
-        break;
       case "stats":
         name = t("inbox.page.stats");
         icon = "activity";
@@ -297,13 +305,21 @@ export function useTabPresentation(
   };
 }
 
-/** An automation's name on a tab, after which run of it is open: a name cut short keeps the run. */
-const ofRun = (t: TFunction<"reader">, run: number | undefined, name: string) => run === undefined ? name : `${t("automations:runs.number", { number: run })} · ${name}`;
+const automationOf = (ref: TabRef) => ref.kind === "automation-preview" ? ref.id : ref.kind === "automation" ? ref.automationId : null;
 
-export function usePresentedTab(ref: TabRef, describe: ReturnType<typeof useTabPresentation>) {
+/**
+ * The one tab automations are read in: its name and width stand still from one automation to the next, as History's do
+ * from task to task. `subject`: which automation, and which run of it, for its tip, for a screen reader and for a heading.
+ */
+function automationTab(t: TFunction<"ui">, run: number | undefined, automation: string) {
+  const name = t("inbox.tabs.automation"), subject = run === undefined ? automation : `${t("automations:runs.number", { number: run })} · ${automation}`;
+  return { name, subject, accessibleName: `${name} · ${subject}`, tip: subject };
+}
+
+export function usePresentedTab(ref: TabRef, describe: ReturnType<typeof useTabPresentation>): TabPresentation {
   const { t } = useTranslation("reader");
-  const id = ref.kind === "automation-preview" ? ref.id : ref.kind === "automation" ? ref.automationId : null;
-  const automation = useAutomation(id).data;
+  const { t: tui } = useTranslation("ui");
+  const automation = useAutomation(automationOf(ref)).data;
   const task = useReaderTask(ref.kind === "task" ? ref.owner : null);
   const check = ref.kind === "checklist" ? ref : undefined;
   const owner = check?.owner ?? "";
@@ -323,7 +339,8 @@ export function usePresentedTab(ref: TabRef, describe: ReturnType<typeof useTabP
     const tip = deliverable.data ? `${deliverable.data.deliverable.name} — ${name}` : name;
     return { ...presentation, name, tip };
   }
-  const name = (automation && ofRun(t, "run" in ref ? ref.run : undefined, automation.name)) ?? task?.title ?? deliverable.data?.deliverable.name;
+  if (automation) return { ...presentation, ...automationTab(tui, "run" in ref ? ref.run : undefined, automation.name) };
+  const name = task?.title ?? deliverable.data?.deliverable.name;
   return name ? { ...presentation, name, tip: name } : presentation;
 }
 
