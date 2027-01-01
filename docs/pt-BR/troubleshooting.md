@@ -68,7 +68,7 @@ O estado aparece em “Configurações → Agentes”.
   | Grok Build | `grok login` |
   | pi | Inicie o `pi` e digite `/login` |
 
-- “Executável não encontrado”: se a IA não estiver instalada, instale. Se já estiver, indique o local.
+- “Executável não encontrado”: se a IA não estiver instalada, instale. Depois, feche as configurações e abra “Configurações” → “Agentes” de novo: o alpacawork a encontra sem precisar ser reiniciado. Se a mensagem continuar aparecendo, indique o local da IA.
 
   1. Em um terminal, execute um comando como `command -v claude` e anote o local que aparece. No PowerShell do Windows, execute `(Get-Command claude -CommandType Application | Select-Object -First 1).Source` no lugar. Troque `claude` pelo nome do comando da IA que você usa (`codex` para o Codex, `agy` para o Antigravity). Se nada aparecer, veja onde o instalador da IA o colocou. O do Claude Code usa `~/.local/bin/claude` (`%USERPROFILE%\.local\bin\claude.exe` no Windows).
   2. Pressione o nome do projeto, no canto superior esquerdo da tela → “Configurações” → “Agentes” e abra a linha dessa IA.
