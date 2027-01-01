@@ -77,9 +77,11 @@ export function adapterCatalog(): z.infer<typeof adapterCatalogSchema> {
 
 /** How long the server spends on all agents' executable and sign-in checks for one answer, at most. */
 export const AGENT_CHECK_MS = 10_000;
-/** How long a reader of those checks waits: the server's bound plus time for the answer to arrive, so it is never cut
- * short while the server is still within its bound. */
-export const AGENT_CHECK_READ_MS = AGENT_CHECK_MS + 5_000;
+/** How long the server waits, before those checks, for the PATH a terminal opened now would have. */
+export const PATH_READ_MS = 5_000;
+/** How long a reader of those checks waits: the server's bounds plus time for the answer to arrive, so it is never cut
+ * short while the server is still within them. */
+export const AGENT_CHECK_READ_MS = PATH_READ_MS + AGENT_CHECK_MS + 5_000;
 export const agentAvailabilitySchema = z.object({
   command: z.string().nullable(), version: z.string().nullable(),
   candidates: z.array(z.object({ path: z.string(), version: z.string().nullable() }).strict()),

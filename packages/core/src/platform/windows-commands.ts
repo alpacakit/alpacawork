@@ -2,6 +2,7 @@ import { closeSync, openSync, readSync, statSync } from 'node:fs';
 import { win32 as path } from 'node:path';
 import { hasCode } from '../errors.js';
 import { systemExecutable, windowless } from './windows-native.js';
+import { windowsTerminalPath } from './windows-terminal-path.js';
 import { windowsPaths } from './windows-user.js';
 import type { Environment, HostAdapter } from './types.js';
 
@@ -66,6 +67,7 @@ export function windowsArgument(value: string, quote = '\\"'): string {
 export const windowsCommands: HostAdapter['commands'] = {
   supportsRepositoryBuild: false,
   path: env => normalized(env).PATH ?? '',
+  terminalPath: async () => windowsTerminalPath(),
   runPath(value, node, releaseBin) {
     const directories: string[] = [];
     for (const directory of [path.dirname(node), releaseBin, ...value.split(';')]) {

@@ -22,13 +22,21 @@ export const platform = selectHost();
 
 export const userConfigDirectory = (env: Environment): string => configDirectory(env, platform.user.home(env));
 
+/** `paths`, then each of `more` that names none of the folders before it. */
+function withFolders(paths: readonly string[], more: readonly string[]): string {
+  const all = [...paths];
+  for (const path of more) if (path && !all.some(existing => platform.paths.same(existing, path))) all.push(path);
+  return all.join(platform.commands.pathDelimiter);
+}
 export function environmentWithPath(env: Environment, first: string, fallback = ''): NodeJS.ProcessEnv {
   const commands = platform.commands;
-  const paths: string[] = [];
-  for (const path of [first, ...(commands.path(env) || fallback).split(commands.pathDelimiter)]) {
-    if (path && !paths.some(existing => platform.paths.same(existing, path))) paths.push(path);
-  }
-  return { ...commands.childEnvironment(env), PATH: paths.join(commands.pathDelimiter) };
+  return { ...commands.childEnvironment(env),
+    PATH: withFolders([], [first, ...(commands.path(env) || fallback).split(commands.pathDelimiter)]) };
+}
+/** `path` as written, then the folders only `added` has: what `path` finds stays first. */
+export function extendPath(path: string, added: string): string {
+  const { pathDelimiter } = platform.commands;
+  return withFolders(path ? path.split(pathDelimiter) : [], added.split(pathDelimiter).filter(platform.paths.isAbsolute));
 }
 export function browserCommand(url: string, env: Environment, host?: string) {
   const adapter = host === undefined ? platform : hosts.find(adapter => TARGETS[adapter.target].os === host);

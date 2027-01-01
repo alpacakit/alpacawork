@@ -8,6 +8,7 @@ import { withResources } from '../resource-scope.js';
 import { shellQuote } from '../shell.js';
 import { fileOperations, releaseName, writePrivateFile } from './files.js';
 import { tryLock, trySharedLock, unlock } from './posix-locks.js';
+import { posixTerminalPath } from './posix-terminal-path.js';
 import { claudeManagedPaths, grokManagedPaths } from './user-config.js';
 import type { HostAdapter, PrivateFileStatus } from './types.js';
 
@@ -126,6 +127,7 @@ export const posixUser: Omit<HostAdapter['user'], 'isSandboxed'> = {
 export const posixCommands: Omit<HostAdapter['commands'], 'browser'> = {
   supportsRepositoryBuild: true,
   path: env => env.PATH ?? '',
+  terminalPath: (env, timeoutMs) => posixTerminalPath(env, timeoutMs),
   runPath: (value, _node, releaseBin) => releaseBin ? releaseBin + delimiter + value : value,
   pathDelimiter: delimiter,
   defaultPath: () => '/usr/bin:/bin',

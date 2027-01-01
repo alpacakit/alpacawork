@@ -1,0 +1,68 @@
+/** The PATH a terminal opened now would have, and how a running server takes it in. */
+import { test, type TestContext } from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+import { extendPath } from '@alpacawork/core';
+import { posixTerminalPath } from '../packages/core/dist/platform/posix-terminal-path.js';
+import { pathRefresher } from '@alpacawork/backend/test-dist/current-path.js';
+
+function home(t: TestContext, profile: string) {
+  const path = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-current-path-')));
+  t.after(() => rmSync(path, { recursive: true, force: true }));
+  writeFileSync(join(path, '.bash_profile'), profile);
+  return path;
+}
+const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+const pidIn = (file: string) => Number(readFileSync(file, 'utf8'));
+
+test('the shell tells its PATH whatever its startup files print or leave running', async t => {
+  const path = home(t, 'echo welcome; echo warning >&2; sleep 30 & echo $! > "$HOME/left"; export PATH="/added by/the profile:/usr/bin"\n');
+  const started = performance.now();
+  try {
+    assert.equal(await posixTerminalPath({ HOME: path, PATH: '/usr/bin:/bin' }, 10_000, '/bin/bash'), '/added by/the profile:/usr/bin');
+    assert.ok(performance.now() - started < 8_000, 'it waited for what the profile left running');
+    assert.ok(alive(pidIn(join(path, 'left'))), 'what the profile started is the user\'s, and stays');
+  } finally { process.kill(pidIn(join(path, 'left'))); }
+});
+
+test('a shell that does not answer is ended in time, and one that cannot start or ends says so', async t => {
+  const path = home(t, 'echo $$ > "$HOME/shell"; sleep 30\n');
+  await assert.rejects(posixTerminalPath({ HOME: path, PATH: '/usr/bin:/bin' }, 700, '/bin/bash'), /no answer in 700 ms/);
+  assert.ok(existsSync(join(path, 'shell')));
+  for (let at = 0; at < 100 && alive(pidIn(join(path, 'shell'))); at++) await delay(20);
+  assert.equal(alive(pidIn(join(path, 'shell'))), false, 'the shell was left running');
+  await assert.rejects(posixTerminalPath({ HOME: home(t, 'exit 3\n') }, 10_000, '/bin/bash'), /ended without one/);
+  await assert.rejects(posixTerminalPath({ HOME: path }, 10_000, join(path, 'no-such-shell')), /ENOENT/);
+});
+
+test('only folders the PATH does not have are added, after its own', () => {
+  assert.equal(extendPath('/b:/a', '/a:/new:/b/:/new'), '/b:/a:/new');
+  assert.equal(extendPath('/a::/a', '/b'), '/a::/a:/b', 'the PATH in use stays as written');
+  assert.equal(extendPath('/a', '.:relative::~/bin'), '/a', 'a folder that depends on where a command runs is not added');
+  assert.equal(extendPath('', '/a'), '/a');
+});
+
+test('each refresh starts from the first PATH, is shared while it runs, and changes nothing when it fails', async t => {
+  const errors = t.mock.method(console, 'error', () => {});
+  const env: NodeJS.ProcessEnv = { PATH: '/service' }, asked: (string | undefined)[] = [];
+  let answer = async () => '/terminal/1:/installed';
+  const refresh = pathRefresher(env, async given => { asked.push(given.PATH); return answer(); });
+  await Promise.all([refresh(), refresh()]);
+  assert.equal(env.PATH, '/service:/terminal/1:/installed');
+  assert.deepEqual(asked, ['/service']);
+  // Some tools give every terminal a folder of its own.
+  answer = async () => '/terminal/2:/installed';
+  await refresh();
+  assert.equal(env.PATH, '/service:/terminal/2:/installed');
+  assert.deepEqual(asked, ['/service', '/service']);
+  answer = async () => { throw new Error('no answer'); };
+  await refresh();
+  assert.equal(env.PATH, '/service:/terminal/2:/installed');
+  assert.equal(errors.mock.callCount(), 1);
+  answer = async () => '/later';
+  await refresh();
+  assert.equal(env.PATH, '/service:/later');
+});

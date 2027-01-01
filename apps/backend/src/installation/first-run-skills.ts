@@ -39,17 +39,19 @@ export class FirstRunSkills {
   private adoption: Promise<void> | undefined;
   private readonly abort = new AbortController();
   readonly root: string;
-  private readonly env: NodeJS.ProcessEnv;
   private readonly repositoryVersions: RepositorySkillVersions;
   private readonly installedVersions: InstalledRepositorySkillVersions;
   constructor(private readonly input: { env?: NodeJS.ProcessEnv; release?: string; run?: FirstRunCommand;
     fetchCommit?: typeof fetch; locale?: () => ServerLocale;
     /** Told the folder a press is about to write, so the change history names the person; what it returns ends that. */
     writing?: (path: string) => (() => void) | undefined } = {}) {
-    this.env = { ...input.env ?? process.env, GIT_TERMINAL_PROMPT: '0', DISABLE_TELEMETRY: '1', DO_NOT_TRACK: '1' };
     this.root = installationSkillsRoot(this.env);
     this.repositoryVersions = new RepositorySkillVersions(input.fetchCommit);
     this.installedVersions = new InstalledRepositorySkillVersions(this.root);
+  }
+  /** Read at each use: the server's PATH grows while it runs (current-path.ts). */
+  private get env(): NodeJS.ProcessEnv {
+    return { ...this.input.env ?? process.env, GIT_TERMINAL_PROMPT: '0', DISABLE_TELEMETRY: '1', DO_NOT_TRACK: '1' };
   }
   private words() { return serverText(this.input.locale?.() ?? defaultUiLocale); }
   private placed(name: string) {

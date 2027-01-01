@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile, spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { promisify } from 'node:util';
@@ -145,6 +145,29 @@ test('the npm-installed setup registers and resumes windowlessly as a standard u
     assert.deepEqual(readFileSync(recordPath), bytes);
     assert.deepEqual(await check(identity, 'identity after second standard-user setup'), first);
     assert.equal(await listenerPid(connection().url), pid);
+
+    // Agents installed after the service change the user's Path, not the running server's. Their folder is named
+    // through a variable added with it, as version managers do.
+    const agents = ['claude', 'codex', 'grok', 'agy', 'pi', 'opencode'];
+    const inspect = async () => JSON.parse((await command(['config', 'inspect'])).stdout).detected;
+    const before = await inspect();
+    for (const agent of agents) assert.equal(before[agent].command, null, agent);
+    const late = join(root, 'late');
+    mkdirSync(late);
+    for (const agent of agents) writeFileSync(join(late, `${agent}.cmd`),
+      `@"${process.execPath}" "${join(import.meta.dirname, 'installed-agent.mjs')}" ${agent} %*\r\n`);
+    const added = powerShell(`
+      $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey('Environment')
+      $key.SetValue('ALPACAWORK_TEST_LATE', $env:ALPACAWORK_TEST_LATE, 'String')
+      $key.SetValue('Path', '%ALPACAWORK_TEST_LATE%', 'ExpandString')
+      $key.Close()
+    `, { ...process.env, ALPACAWORK_TEST_LATE: late });
+    assert.equal(added.status, 0, added.stderr);
+    const found = await inspect();
+    for (const agent of agents) {
+      assert.equal(found[agent].command?.toLowerCase(), join(late, `${agent}.cmd`).toLowerCase());
+      assert.equal(found[agent].version, '2.1.100 (Claude Code)', agent);
+    }
 
     const measured = once(sampler, 'message');
     sampler.send('done');
