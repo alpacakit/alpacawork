@@ -33,10 +33,11 @@ export function RemoveAgentDialog({ name, found, root, onCancel, onRemove, onClo
     <DialogContent onCloseAutoFocus={onCloseAutoFocus}>
       <DialogHeading title={t('agentSettings.remove', { name })} description={t(found ? 'agentModels.removeFoundNote' : 'agentModels.removeNote')} />
       <DialogBody>
-        <div className="flex flex-col gap-3">
+        {/* With nothing to say, nothing stands between the words above and the buttons. */}
+        {(count > 0 || rules.isError) && <div className="flex flex-col gap-3">
           {count > 0 && <p className="text-sm text-muted">{t('agentModels.removeRules', { count })}</p>}
           {rules.isError && <p className="text-sm text-warn">{t('agentModels.rulesUnavailable')}</p>}
-        </div>
+        </div>}
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onCancel}>{t('agentSettings.cancel')}</Button>
           <Button type="button" onClick={onRemove}>{t('agentSettings.remove', { name })}</Button>

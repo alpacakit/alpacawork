@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { DisclosureBody, InlineDisclosureMark } from "@/components/ui/disclosure";
+import { CODE_BOX } from "@/components/ui/pre";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { formatClock } from "@/domain/time";
 import { cn } from "@/lib/utils";
@@ -59,7 +60,7 @@ export function RunFacts({ run, facts, children }: { run: RunDetail; facts: Fact
     {run.output && (run.output.stdout || run.output.stderr) && <Fact name={t("runs.printed")}>
       <Button variant="ref" className="items-baseline" data-automation-run-output aria-expanded={output} onClick={() => setOutput(!output)}>
         {t("runs.output")}<InlineDisclosureMark open={output} /></Button>
-      <DisclosureBody open={output} release><pre className="m-0 mt-1 max-h-72 overflow-auto rounded-control bg-hover p-2 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">
+      <DisclosureBody open={output} release><pre className={cn(CODE_BOX, "m-0 mt-1 max-h-72 overflow-auto font-mono whitespace-pre-wrap [overflow-wrap:anywhere]")}>
         {run.output.stdout}{run.output.stderr && <span className="text-error">{run.output.stderr}</span>}</pre></DisclosureBody>
     </Fact>}
   </SummaryGrid>;

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Words } from "@/components/ui/words";
 import { Icon, shareIcon, type IconName } from "@/components/ui/icon";
 import { menuRow } from "@/components/ui/menu-rows";
+import { FACE_TOP } from "@/components/ui/pane-bar";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Seg } from "@/components/ui/tabs";
 import { moveMenuFocus } from "@/components/ui/menu-move";
@@ -72,7 +73,7 @@ function AnalysisBody({ place, mode }: Props) {
         16px, and on a computer the column it stands in already set the line. */}
     <ListScroll ref={setRoot} overlaid className={cn("overflow-x-hidden overflow-y-auto", mode === "sheet" ? "pane-side -mx-(--list-line) scroll-gutter [--stick-top:var(--bar-h,0px)]" : "pane-read -mx-(--scroll-side) scroll-gutter [--scroll-room:var(--hang)]")}>
       <div className="@container/analysis flex flex-col gap-6 pb-8">
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-2 pt-1 @max-pane-sm/analysis:justify-between @max-pane-sm/analysis:gap-y-1 @min-pane-lg/analysis:gap-x-4">
+        <div className={cn(FACE_TOP, "flex flex-wrap items-center gap-2 @max-pane-sm/analysis:justify-between @min-pane-lg/analysis:gap-x-4")}>
           <div className="me-auto @max-pane-sm/analysis:w-full"><Seg place className="@max-pane-lg/analysis:[&>button]:px-2" label={t("tabs.label")} value={tab} onChange={next => showFace({ tab: next, filters: { ...filters, change: undefined } })}
             items={ANALYSIS_TABS.map(each => [each, t(`tabs.${each}`)] as const)} /></div>
           <Seg label={t("period.label")} value={preset} onChange={period => showSpan({ period: period as Period })}
@@ -83,7 +84,7 @@ function AnalysisBody({ place, mode }: Props) {
               className={cn("@max-pane-lg/analysis:px-2 @max-pane-sm/analysis:order-last", !now && "@min-pane-sm/analysis:invisible")}>
               <Words className="@max-pane-lg/analysis:hidden">{t("period.now")}</Words><Icon name="latest" className="hidden size-3.5 @max-pane-lg/analysis:block" />
             </Button>
-            <b className="px-2 text-end font-semibold @max-pane-sm/analysis:flex-1 @max-pane-sm/analysis:text-start @max-pane-sm/analysis:whitespace-normal @min-pane-sm/analysis:min-w-[9em] @min-pane-lg/analysis:min-w-[17em]">
+            <b className="px-2 text-end font-semibold @max-pane-sm/analysis:flex-1 @max-pane-sm/analysis:ps-0 @max-pane-sm/analysis:text-start @max-pane-sm/analysis:whitespace-normal @min-pane-sm/analysis:min-w-[9em] @min-pane-lg/analysis:min-w-[17em]">
               {/* Weekdays are said only where there is room for them. Either way the room is that of the longest span a language writes. */}
               {days ? <>
                 <span className="@min-pane-lg/analysis:hidden">{shortSpan(days.from, days.to)}</span>
@@ -145,7 +146,7 @@ function Trend({ project, span, root, open, openList }: TabProps) {
   // What the charts mark is read after the numbers when the face first opens, and with them from then on.
   const changes = useSettingChanges(project, span, reads.every(read => read.data));
   return <>
-    <ReadPart reads={reads} skeleton={<SectionSkeleton shape="analysisOverview" />}>
+    <ReadPart whole reads={reads} skeleton={<SectionSkeleton shape="analysisOverview" />}>
       {([core, cost, rework]) => <TrendTab project={project} span={span} open={open} openList={openList} root={root} core={core as CoreTasksView} cost={cost as CostTasksView} rework={rework as ReworkTasksView}
         settings={changes.data} settingsFailed={changes.isError} />}
     </ReadPart>

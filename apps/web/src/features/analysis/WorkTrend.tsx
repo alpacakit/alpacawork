@@ -27,7 +27,7 @@ export function WorkTrend({ cost, project, span, open, openList, root }: Analysi
     <div className="mt-8 mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
       <h2 className={cn(HEADING.large, "min-w-0 grow basis-80")}>{t("trend.title")}<span className="ms-2 text-xs font-normal text-soft">{t(note)}</span></h2>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-        <Seg label={t("trend.scope")} value={scope} onChange={setScope} items={[["all", t("trend.all")], ["task", t("trend.perTask")]]} />
+        <Seg track label={t("trend.scope")} value={scope} onChange={setScope} items={[["all", t("trend.all")], ["task", t("trend.perTask")]]} />
         <DetailBinControl bucket={bucket} onChange={setBucket} />
       </div>
     </div>

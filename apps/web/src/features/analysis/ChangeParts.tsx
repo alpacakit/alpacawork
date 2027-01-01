@@ -107,7 +107,7 @@ function ChangeDetail({ change, zone }: { change: ChangeResult; zone: string }) 
         <SubTitle className="mt-4">{t("changes.what")}</SubTitle>
         {change.edits.map(edit => {
           const changes = editChanges?.find(each => each.edit === edit.id)?.changes;
-          return <div key={edit.id} className="mb-3">
+          return <div key={edit.id} className="mb-3 flex flex-col gap-2">
             <p className="text-xs text-soft">{instant(edit.at, zone)}<span className="ms-3">{formatActor(edit.actor, words)}</span></p>
             {edit.reason.status === "recorded" && edit !== saidReason(change) && <p dir="auto" className="[overflow-wrap:anywhere]">{edit.reason.text}</p>}
             {changes ? <FieldDiffList changes={changes} /> : <p className="text-muted">{t("changes.notRecorded")}</p>}

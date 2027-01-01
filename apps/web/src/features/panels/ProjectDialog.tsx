@@ -77,11 +77,11 @@ function EditProject({ id, tab, focus }: { id: string; tab: ProjectTab; focus?: 
       </TabsList>
     </SettingsBar>
     {/* The words to ask an agent are about the Basic tab's fields; like Settings' tabs, a tab without its own shows none. */}
-    <SettingsBody heading={<ProjectHeading project={project} within={parent?.title} />} examples={shown === "basic"} page={shown}>
+    <SettingsBody heading={<ProjectHeading project={project} within={parent?.title} />} examples={shown === "basic"} page={shown}
+      description={shown === "models" ? t("models.projectLead") : undefined}>
       <ProjectSettings key={project.id} project={project} projects={projects} actions={actions} tab={shown} onTab={show} focus={focus} onArchived={onArchived} />
       <OpenedPlace id={tab} within={project.id} onShown={() => setShown(tab)}>
         {tab === "models" && <TabsContent value="models" forceMount>
-          <FieldHint className="mt-0 mb-6 [word-break:auto-phrase]">{t("models.projectLead")}</FieldHint>
           <ModelSettings project={project.id} actions={modelActions} />
         </TabsContent>}
       </OpenedPlace>

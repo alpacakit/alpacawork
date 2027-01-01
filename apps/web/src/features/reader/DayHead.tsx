@@ -8,8 +8,14 @@ export function DayWords({ at, today, children }: { at: number; today: number; c
   const { t, i18n } = useTranslation("people");
   const { name: relative, date } = dayHeading(at, today, t, i18n.language);
   const name = sameCalendarDay(at, today) ? t("day.today") : relative;
-  return <>{name && <><span className="font-semibold text-ink">{name}</span>{" "}</>}
-    <span className={name ? "text-muted" : "font-semibold text-ink"}>{date}</span>{children}</>;
+  return <>
+    {/* One box, so that the name and the date stand on one baseline; each is marked, as a stuck day's words change colour (reader.css). */}
+    <span className="inline-flex items-baseline gap-1.5">
+      {name && <><span data-day-word className="font-semibold text-ink">{name}</span>{" "}</>}
+      <span data-day-word className={name ? "font-normal text-muted" : "font-semibold text-ink"}>{date}</span>
+    </span>
+    {children}
+  </>;
 }
 
 export function DayHead({ at, today, motionKey, rail, children }: { at: number; today: number; motionKey?: string; rail?: ReactNode; children?: ReactNode }) {

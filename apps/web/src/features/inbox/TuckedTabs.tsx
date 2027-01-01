@@ -26,7 +26,7 @@ export function TuckedTabs({ entries, describe, activate }: {
       className="hidden flex-none text-xs in-data-desk-crowded:inline-flex tabular-nums" onClick={() => setOpen(true)} {...inboxTip(label)}>
       <Words aria-hidden="true">{`+${new Intl.NumberFormat(i18n.language).format(entries.length)}`}</Words>
     </Button>
-    {open && !none && <Popup open onOpenChange={setOpen} label={label} anchorRef={button} className="w-64">
+    {open && !none && <Popup open onOpenChange={setOpen} label={label} anchorRef={button} pad="menu" className="w-64">
       {entries.map(entry => <TuckedTab key={entry.id} entry={entry} describe={describe}
         onPick={() => { setOpen(false); activate(entry); }} />)}
     </Popup>}

@@ -57,7 +57,7 @@ function SentAnswer({ token }: { token: string }) {
     {answer ? <><span className="text-xs text-turn">{answer.n}</span>{" "}<span className="min-w-0 truncate">{answer.word}</span></> : <span className="min-w-0 truncate">{token}</span>}</span>;
 }
 
-const LabelPlace = ({ children }: { children: ReactNode }) => <span className={labelHoldClass}><span className={cn(labelPlaceClass, 'max-w-full')}>{children}</span></span>;
+const LabelPlace = ({ children }: { children: ReactNode }) => <span className={labelHoldClass}><span className={labelPlaceClass}>{children}</span></span>;
 
 /** An automation's badge in a sent message reads as it did in the input. */
 const SentAutomation = ({ id, name, runAt }: { id: string; name: string; runAt?: string }) => <LabelPlace>

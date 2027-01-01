@@ -6,13 +6,15 @@ import { StatusDot } from "@/components/ui/status-dot";
 import { SummaryGrid } from "@/components/ui/summary-grid";
 import { useConnection } from "@/data/connection";
 import { useShelved, useTasks, useWorkspaceInfo } from "@/data/queries";
+import { DIALOG_SECTION_TITLE } from "@/components/ui/dialog";
 import { formatDayTime } from "@/domain/time";
+import { cn } from "@/lib/utils";
 import { PanelDialog } from "./PanelDialog";
 
 /** The diagnostics' labels are longer than the summary's. Both tables keep one label column, so their values start at one edge; a value wraps. */
 const labelsFit = "grid-cols-[11rem_minmax(0,1fr)] narrow:grid-cols-[11rem_minmax(0,1fr)]";
 /** Each group starts with room above its heading, as the facts above it end. */
-const heading = "mt-type-section mb-type-close text-md font-semibold";
+const heading = cn(DIALOG_SECTION_TITLE, "mt-type-section mb-type-close");
 
 export function DiagnosticsDialog() {
   const { t, i18n } = useTranslation("panels");

@@ -5,12 +5,14 @@ import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
 import { Message } from "@/components/ui/message";
+import { CODE_BOX } from "@/components/ui/pre";
 import { ReadFailure } from "@/components/ui/loadable";
 import { useHoldsOpening } from "@/components/ui/skeleton";
 import { useSendDisabled } from "@/data/send-wait";
 import { errorText } from "@/data/client";
 import { formatLogTime } from "@/domain/time";
 import { textClip } from "@/lib/clipboard";
+import { cn } from "@/lib/utils";
 import { useAutomationAct, useHookUrl } from "./data";
 import { hookCall, signalCommand } from "./words";
 
@@ -27,8 +29,8 @@ export function Sender({ automation }: { automation: Automation }) {
 /** A line to copy, as a command is shown on this screen. */
 function CopyLine({ text, label, data }: { text: string; label: string; data: string }) {
   return <div className="flex items-start gap-2">
-    <code {...{ [data]: "" }} className="min-w-0 flex-1 rounded-control bg-hover px-3 py-2 text-xs [overflow-wrap:anywhere]">{text}</code>
-    <CopyButton clip={() => textClip(text)} label={label} />
+    <code {...{ [data]: "" }} className={cn(CODE_BOX, "min-w-0 flex-1 [overflow-wrap:anywhere]")}>{text}</code>
+    <CopyButton clip={() => textClip(text)} label={label} className="press-end [--edge-press:var(--control)]" />
   </div>;
 }
 
@@ -66,10 +68,10 @@ function HookWay({ automation }: { automation: Automation }) {
     <p className="m-0 mt-1 text-muted">{t("hook.url")}</p>
     {url.error ? <ReadFailure what={t("hook.urlFailed")} error={url.error} retry={() => url.refetch()} />
       : <div className="flex items-center gap-2">
-        <code data-automation-hook-url className="min-w-0 flex-1 rounded-control bg-hover px-3 py-2 text-xs [overflow-wrap:anywhere]">
+        <code data-automation-hook-url className={cn(CODE_BOX, "min-w-0 flex-1 [overflow-wrap:anywhere]")}>
           {!url.data ? "…" : shown ? url.data : hidden}</code>
         <Button variant="outline" data-automation-hook-show disabled={!url.data} aria-pressed={shown} className="flex-none" onClick={() => setShown(!shown)}>{t(shown ? "hook.hide" : "hook.show")}</Button>
-        {url.data && <CopyButton clip={() => textClip(url.data!)} label={t("hook.copy")} />}
+        {url.data && <CopyButton clip={() => textClip(url.data!)} label={t("hook.copy")} className="press-end [--edge-press:var(--control)]" />}
       </div>}
     <p className="m-0 text-xs text-muted">{t("hook.secret")}{" "}
       {!remade && <Button variant="ref" data-automation-hook-rotate disabled={writeDisabled} onClick={() => setRemaking(true)}>{t("hook.remake")}</Button>}</p>
@@ -91,11 +93,10 @@ function RemakeDialog({ automation, onClose, onRemade }: { automation: Automatio
   const last = automation.lastRun && automation.lastRun.event.kind === "signal" && !automation.lastRun.event.manual ? automation.lastRun.at : null;
   return <Dialog open sending={act.isPending} onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent data-automation-hook-rotate-dialog>
-      <DialogHeading title={t("hook.remakeTitle")} />
+      <DialogHeading title={t("hook.remakeTitle")} description={<>{t("hook.remakeBody")}
+        <span className="mt-2 block text-sm">{last ? t("hook.remakeCallerAt", { time: formatLogTime(last, i18n.language), name: automation.name })
+          : t("hook.remakeCaller", { name: automation.name })}</span></>} />
       <DialogBody>
-        <p className="m-0">{t("hook.remakeBody")}</p>
-        <p className="m-0 mt-2 text-sm text-muted">{last ? t("hook.remakeCallerAt", { time: formatLogTime(last, i18n.language), name: automation.name })
-          : t("hook.remakeCaller", { name: automation.name })}</p>
         {act.error && <Message tone="caution" size="line" className="mt-3" title={errorText(act.error)} />}
         <DialogFooter>
           <Button variant="outline" disabled={act.isPending} onClick={onClose}>{t("cancel")}</Button>

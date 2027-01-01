@@ -12,8 +12,8 @@ export function AgentSettingsExplained({ children, explanation, className }: { c
   </Tip>;
 }
 /** Fixed adapter prefixes and fixed environment names. */
-export function AgentSettingsLock({ children, explanation }: { children: ReactNode; explanation: string }) {
-  return <AgentSettingsExplained explanation={explanation} className="rounded-control bg-line px-2 py-1 text-ink">
+export function AgentSettingsLock({ children, explanation, className }: { children: ReactNode; explanation: string; className?: string }) {
+  return <AgentSettingsExplained explanation={explanation} className={cn('rounded-control bg-well px-2 py-1 text-ink', className)}>
     <Icon name="lock" aria-hidden="true" className="me-1 inline size-3.5 align-[-0.15em] text-muted" />{children}
   </AgentSettingsExplained>;
 }

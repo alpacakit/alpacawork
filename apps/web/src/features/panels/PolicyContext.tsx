@@ -14,7 +14,7 @@ import type { Project } from "./use-project-save";
 export function PolicyVersusAgentsMd() {
   const { t } = useTranslation("panels");
   // The detail is an element so it starts its own line under the title.
-  return <Message data-policy-vs-agents-md tone="info" size="band" className="rounded-box" title={t("project.policyVsAgentsMd.title")}
+  return <Message data-policy-vs-agents-md tone="info" size="band" title={t("project.policyVsAgentsMd.title")}
     description={<>{t("project.policyVsAgentsMd.detail")}</>} />;
 }
 

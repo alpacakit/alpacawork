@@ -25,7 +25,7 @@ export function PolicyEditor({ id, project, length, problem, onTakeSaved, ...fie
   return <div className="flex min-w-0 flex-col gap-2">
     <Textarea id={id} dir="auto" aria-invalid={!!problem} aria-describedby={problem ? policyProblemId(id) : `${id}-count`} className="min-h-32 whitespace-pre-wrap [field-sizing:content]" {...field} />
     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-      <Button type="button" variant="ref" data-policy-change-history={policyKey(project)} className="gap-1.5 text-sm narrow:min-h-11"
+      <Button type="button" variant="ref" data-policy-change-history={policyKey(project)} className="touch-target-y gap-1.5 text-sm [--touch-room-y:--spacing(3)]"
         onClick={() => openChanges({ kind: "policy", target: policyKey(project) })}>
         <Icon name="changeHistory" className="size-3.5" />
         <span>{t("changes:openItemHistory")}</span>

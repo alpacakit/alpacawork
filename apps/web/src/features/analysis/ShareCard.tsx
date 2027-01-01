@@ -112,6 +112,7 @@ type Destination = typeof DESTINATIONS[number];
 /**
  * One way out of the page, as a phone's share sheet lays them out: a round face over its name, the whole column pressed.
  * The services stand on their own colours; what stays on this device (the share menu, copy, save) on the page's.
+ * A column is no wider than its face unless its name is, so a row begins with the face on the words' line.
  */
 /** What stays on this device: the page's own ground, its line round it. */
 const DEVICE = "border border-line text-ink group-hover:bg-hover";
@@ -120,7 +121,7 @@ function Way({ name, label, face, disabled, onClick, describedBy, children }: {
   name: string; label?: string; face: string; disabled: boolean; onClick: () => void; describedBy?: string; children: ReactNode;
 }) {
   return <button type="button" disabled={disabled} onClick={onClick} aria-label={label} aria-describedby={describedBy}
-    className="group flex min-w-12 max-w-full flex-none cursor-pointer touch-manipulation flex-col items-center gap-1.5 rounded-control px-1 py-1 text-xs text-muted hover:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted">
+    className="group flex min-w-12 narrow:min-w-11 max-w-full flex-none cursor-pointer touch-manipulation flex-col items-center gap-1.5 rounded-control py-1 text-xs text-muted hover:text-ink disabled:cursor-default disabled:opacity-38 disabled:hover:text-muted">
     <span className={cn("relative grid size-12 place-items-center overflow-hidden rounded-full narrow:size-11 transition-transform group-active:translate-y-px after:pointer-events-none after:absolute after:inset-0 after:rounded-full after:bg-white/12 after:opacity-0 after:transition-opacity group-hover:after:opacity-100 group-disabled:after:opacity-0", face)}>{children}</span>
     <span className="max-w-full text-center [overflow-wrap:anywhere]">{name}</span>
   </button>;
@@ -297,13 +298,13 @@ export function CardPane({ place, reads: { face, quality, tasks, usage }, waitFr
       {THEMES.map(each => <div key={each} className={`theme-${each}`}>{PROBE.map(name => <i key={name} data-token={name} className={name} />)}</div>)}
     </div>
     <CardPreview ref={preview} picture={svg && input ? { svg, label: cardWords(input) } : undefined}>{state}</CardPreview>
-    <div className="mt-5 flex flex-wrap items-start gap-x-3 gap-y-2">
-      <div className="flex max-w-full flex-wrap gap-x-1">
+    <div className="mt-5 flex flex-wrap items-start gap-x-5 gap-y-2">
+      <div className="flex max-w-full flex-wrap gap-x-3">
         {DESTINATIONS.map(each => <Way key={each.key} name={each.name} label={t("card.postTo", { name: each.name })} face={each.face}
           disabled={!current} onClick={() => post(each)} describedBy={postHint}>
           <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="currentColor"><path d={each.mark} /></svg></Way>)}
       </div>
-      <div className="flex max-w-full flex-wrap gap-x-1">
+      <div className="flex max-w-full flex-wrap gap-x-3">
         {sharing && <Way name={t("card.more")} face={DEVICE} disabled={!current} onClick={() => void share()}><Icon name={shareIcon()} className="size-5" /></Way>}
         <Way name={t("card.copy")} face={DEVICE} disabled={!current} onClick={copy}>
           {copied ? <CopiedMark picture={preview} className="size-5" /> : <Icon name="copy" className="size-5" />}</Way>

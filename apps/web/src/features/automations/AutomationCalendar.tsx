@@ -132,8 +132,8 @@ export function AutomationCalendar({ place, onMove, onClear, listed: { automatio
       {period === "month" && !compact && <Weekdays days={days} />}
     </div>
     {notice}
-    {failed && !automations ? <ReadFailure size="pane" what={t("list.failed")} error={failed} retry={retry} />
-      : !data ? read.error ? <ReadFailure size="pane" what={t("calendar.failed")} error={read.error} retry={() => read.refetch()} /> : <PendingRegion pending shape="rows" />
+    {failed && !automations ? <ReadFailure size="region" what={t("list.failed")} error={failed} retry={retry} />
+      : !data ? read.error ? <ReadFailure size="region" what={t("calendar.failed")} error={read.error} retry={() => read.refetch()} /> : <PendingRegion pending shape="rows" />
       : <div className={dim}>{frame.period === "day" ? <Day data={data} day={frame.day} today={frame.today} within={within} />
         : <Stretch frame={frame} data={data} failing={failing} within={within} onPick={to => go(to)} />}</div>}
   </div>;
@@ -190,7 +190,7 @@ function Day({ data, day, today, within }: { data: Calendar; day: string; today:
 function Nothing({ days, within, children }: { days: readonly string[]; within: Within; children: ReactNode }) {
   const { t } = useTranslation("automations");
   return days.some(day => within.narrowed.has(day))
-    ? <Message data-calendar-empty="narrowed" tone="empty" size="region" title={t("calendar.emptyFiltered")} secondary={{ label: t("list.clearFilters"), run: within.onClear }} />
+    ? <Message data-calendar-empty="narrowed" tone="empty" icon="automation" size="region" title={t("calendar.emptyFiltered")} secondary={{ label: t("list.clearFilters"), run: within.onClear }} />
     : <>
       <p data-calendar-empty className="m-0 py-8 text-center text-sm text-muted">{children}</p>
       {within.unplanned && <AutomationExamples of="clock" />}

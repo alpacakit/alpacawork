@@ -26,7 +26,8 @@ export function StepButtons({ back, other, children, notice }: { back?: { onClic
       {back && <Button type="button" variant="quiet" disabled={back.disabled} onClick={back.onClick}
         className="hang-start touch-target-y">
         <Icon name="left" className="size-3.5" />{t("back")}</Button>}
-      <div className="ml-auto flex items-center gap-3 narrow:contents">{other}{children}</div>
+      {/* The other way on stands by the step's own button, and on a phone at the end of the line under it. */}
+      <div className="ml-auto flex items-center gap-3 narrow:contents">{other && <div className="flex narrow:ms-auto">{other}</div>}{children}</div>
     </div>
   </div>;
 }

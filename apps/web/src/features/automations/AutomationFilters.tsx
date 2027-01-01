@@ -45,21 +45,21 @@ function AutomationHelpMenu() {
     <PopoverContent align="end" collisionPadding={8} role="menu" aria-label={t("help.label")} onKeyDown={moveMenuFocus}
       data-automation-help-menu pad="menu" className="w-auto min-w-60 max-w-[min(20rem,calc(100vw-16px))]">
       <button type="button" role="menuitem" data-automation-guide-start
-        className={cn(menuRow(false), "text-sm")}
+        className={menuRow(false)}
         onClick={() => { setOpen(false); startGuide("automation"); }}>
         <Icon name="play" className="size-3.5 text-muted" />
         <span className="min-w-0 flex-1 whitespace-nowrap">{t("help.tour")}</span>
       </button>
       <a role="menuitem" href={automationDocUrl(AUTOMATION_DOCS_ENTRY)} target="_blank" rel="noreferrer"
         data-automation-docs-entry
-        className={cn(menuRow(false), "text-sm no-underline")}
+        className={cn(menuRow(false), "no-underline")}
         onClick={() => setOpen(false)}>
         <Icon name="file" className="size-3.5 text-muted" />
         <span className="whitespace-nowrap">{t("docs.overview")}</span>
       </a>
       <a role="menuitem" href={automationDocUrl(AUTOMATION_DOCS_TUTORIAL)} target="_blank" rel="noreferrer"
         data-automation-docs-tutorial
-        className={cn(menuRow(false), "text-sm no-underline")}
+        className={cn(menuRow(false), "no-underline")}
         onClick={() => setOpen(false)}>
         <Icon name="book" className="size-3.5 text-muted" />
         <span className="whitespace-nowrap">{t("docs.tutorial")}</span>
@@ -145,7 +145,8 @@ export function AutomationFilters({ stand, facts, query, count, inlineSearch }: 
       onChange={value => choose("by", value || undefined)} />;
   }
   const summary = (count !== undefined || filtering) && <div className="ms-auto flex flex-none items-center gap-x-3 text-sm text-muted tabular-nums">
-    {count !== undefined && <Words data-automation-filter-count>{t("filter.count", { count })}</Words>}
+    {/* Bare words that end a phone's filter row keep the words' line, not the ground's. */}
+    {count !== undefined && <Words data-automation-filter-count className="narrow:last:me-(--hang)">{t("filter.count", { count })}</Words>}
     {filtering && count !== 0 && <Button type="button" variant="quiet" data-automation-clear-filters
       onClick={() => clearFilters(stand)}>{t("list.clearFilters")}</Button>}
   </div>;
@@ -154,7 +155,8 @@ export function AutomationFilters({ stand, facts, query, count, inlineSearch }: 
   );
   // The rows stand 8px apart and the list's presses reach up from under the second: a finger's reach leans upward, so
   // the filters and the views over them each have the space above to themselves.
-  return <div data-automation-filters className="mb-1 flex min-w-0 flex-col gap-2">
+  // Framed fields stand where a row's ground does, --hang outside the words' line, and the switch over them with them.
+  return <div data-automation-filters className="-mx-(--hang) mb-1 flex min-w-0 flex-col gap-2">
     <div className="flex min-w-0 flex-wrap items-center gap-2 narrow:items-start">
       <Seg place className="narrow:flex-1 narrow:[&>button]:px-2 pointer-coarse:[--touch-shift:--spacing(-2)]" label={t("list.views")} value={place.tab}
         items={[["list", t("list.tabList")], ["runs", t("runs.title")], ["calendar", t("calendar.title")], ["lifecycle", t("lifecycle.title")]]} onChange={tab => move(automationPlace({ ...place, tab }))} />

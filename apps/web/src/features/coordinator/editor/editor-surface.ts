@@ -20,7 +20,7 @@ export const EDITOR_SCROLL_CLASS = 'grid min-h-(--control) min-w-0 overflow-y-au
 export const EDITOR_INPUT_CLASS = 'min-h-(--control) px-4 pt-3 pb-1 text-base outline-none narrow:px-5.5 narrow:pt-4 pointer-coarse:px-5.5 pointer-coarse:pt-4';
 export const LABEL_LAYER_CLASS = 'pointer-events-none col-start-1 row-start-1 grid min-h-0 min-w-0 [contain:size]';
 // Decorative label faces pass pointer events through to the writing surface; only interactive controls take them.
-export const LABEL_FACE_CLASS = 'relative col-start-1 row-start-1 self-start justify-self-start w-max pointer-events-none [&_button]:pointer-events-auto [&_a]:pointer-events-auto';
+export const LABEL_FACE_CLASS = 'relative col-start-1 row-start-1 self-start justify-self-start w-max max-w-(--label-room) pointer-events-none [&_button]:pointer-events-auto [&_a]:pointer-events-auto';
 export const LABEL_SLOT_CLASS = 'inline-block max-w-none border-0 p-0 outline-none';
 export const DRAFT_HINT_CLASS = 'relative col-start-1 row-start-1 self-start justify-self-start pointer-events-none truncate text-soft';
 // One line, cut with "…" where the input is narrower than it (a 320px phone): drawn out of the flow, it never
@@ -156,6 +156,9 @@ export function layoutAtomLayer({
   const style = getComputedStyle(editableRoot);
   layer.style.font = style.font;
   layer.style.letterSpacing = style.letterSpacing;
+  // A face stands outside the text: the room of one written line is the widest it can be, its name cut short in it.
+  layer.style.setProperty('--label-room',
+    `${editableRoot.clientWidth - Number.parseFloat(style.paddingLeft) - Number.parseFloat(style.paddingRight)}px`);
   if (reorderFaces) {
     // A label inserted in the middle is also in the middle of the accessible/action order outside the editor.
     entries.forEach(({ face }, i) => {

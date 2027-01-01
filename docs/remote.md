@@ -36,9 +36,9 @@ Notifications don't arrive while you are using alpacawork. They start 30 seconds
 
 ## When it doesn't work
 
-- No QR code appears: Step 2 isn't done yet. Ask the AI on the PC.
+- No QR code appears: Step 2 of [Use it from your phone](#use-it-from-your-phone) isn't done yet. Ask the AI on the PC.
 - The phone can't open it: Check that the VPN is connected on both, and that the PC isn't asleep. Use the URL that starts with `https://`.
-- "Open the screen over HTTPS" appears: Open it again with the `https://` URL. On an iPhone, open it from the Home Screen icon.
+- "Notifications work only on a screen opened over HTTPS." appears: On the PC's screen, open "Settings → Phone", and open alpacawork again from the QR code shown there. On an iPhone, add the screen you opened to the Home Screen, and open it from that icon.
 - Notifications don't arrive: Check that you haven't paused them and that the kind isn't turned off.
 
 ## Use it from your usual Claude Code or Codex

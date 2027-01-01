@@ -40,10 +40,11 @@ AI 改写文件时不会征求确认。开始之前先用 Git 提交（commit）
 
 | AI 智能体 | 需要什么 |
 | --- | --- |
-| Claude Code、Codex | 在各自的 CLI 中登录 |
+| Claude Code | 在 CLI 中登录，或使用 [API 密钥](#提供-api-密钥) |
+| Codex | 在 CLI 中登录（`codex login`） |
 | GitHub Copilot | 登录 GitHub CLI（`gh auth login`）。本体已附带 |
 | Antigravity (`agy`) | 登录（`agy login`） |
-| Grok Build、pi | 登录或 API 密钥 |
+| Grok Build、pi | 登录或 [API 密钥](#提供-api-密钥) |
 | OpenCode (`opencode`) | 在服务器电脑上配置 [OpenCode 2](https://opencode.ai/docs/) 的模型提供商 |
 
 alpacawork 通过官方 Antigravity CLI 的无界面模式运行，符合 [Antigravity 使用条款](https://antigravity.google/terms/)。免费套餐可以使用 Gemini 4 Hydrogen。请查看 [Google 模型列表](https://antigravity.google/docs/models)，了解哪些套餐提供 Gemini 4 Neon。
@@ -56,8 +57,8 @@ alpacawork 通过官方 Antigravity CLI 的无界面模式运行，符合 [Antig
 
 连接 OpenCode Go 后，打开“设置 → 智能体”，打开 `opencode` 一行，用“添加模型”加入下面两个模型并保存。然后打开“设置 → 模型分配”，在下面两处分别添加对应的模型并保存。
 
-- **负责人和成员的默认模型** — `opencode-go/glm-5.3#high`
-- **协调员** — `opencode-go/glm-5.3-flash#low`
+- 负责人和成员的默认模型：`opencode-go/glm-5.3#high`
+- 协调员：`opencode-go/glm-5.3-flash#low`
 
 如果只想在其他 AI 不可用时使用 OpenCode，请将其放在它们之后。OpenCode Go 的用量耗尽时，OpenCode 的运行会以失败结束，工作不会交给下一个 AI。可以在 `config.yaml` 中添加 OpenCode 配置和可用模型。在设置中为每种角色选择顺序和模型。[OpenCode Go 配置示例](../opencode-go.yaml)
 
@@ -73,12 +74,20 @@ AI 的套餐和设置，直接沿用你现有的。费用也按套餐计算。
 
 ## 提供 API 密钥
 
-密钥不要写在输入框或界面里，请自己写进文件。
+密钥不要写在输入框或界面里，请自己写进文件。Codex 不能用这种方法，请用 `codex login` 登录。
 
-1. 在“设置 → 通用”最下方的“环境变量文件”中确认位置（通常是 `~/.config/alpacawork/env`）。
-2. 像 `ANTHROPIC_API_KEY=...` 这样一行写一个，并让其他用户无法读取：`chmod 600 ~/.config/alpacawork/env`
-3. 重启 alpacawork（[停止与启动](manage.md#停止与启动)）。
-4. 确认 AI 卡片的“要传入的环境变量”中有这个名称。没有的话，加上并按“保存”。
+1. 按界面左上角的项目名称 →“设置”→“通用”，在“其他”的“环境变量文件”中确认位置（通常是 `~/.config/alpacawork/env`）。
+2. 在终端中执行以下命令，准备一个只有自己能读取的文件。如果第 1 步中的位置不同，请把三行中的 `~/.config/alpacawork` 都换成那个文件夹。
+
+   ```sh
+   mkdir -p ~/.config/alpacawork
+   touch ~/.config/alpacawork/env
+   chmod 600 ~/.config/alpacawork/env
+   ```
+
+3. 打开文件，按 `名称=密钥` 的形式一行写一个。Claude Code 写 `ANTHROPIC_API_KEY=...`，Grok Build 写 `XAI_API_KEY=...`。
+4. 在“设置”→“智能体”中打开 AI 的那一行，确认“启动设置”的“要传入的环境变量”中有这个名称。没有的话，加上并按“保存”。
+5. 重启 alpacawork（[停止与启动](manage.md#停止与启动)）。“环境变量文件”中显示“已设置（数量）个变量”，就表示已经读取。
 
 ## 同时运行的数量
 

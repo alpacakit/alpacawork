@@ -139,6 +139,14 @@
   padding-inline-start: var(--hang, 0px);
 }
 
+/* A menu's row. A surface that pads its words, not its rows, says so by --menu-hang: the row's ground then reaches out
+   past them, as far from the edge as in a menu that pads its rows. What stands inside does not reach again. */
+@utility menu-hang {
+  margin-inline: calc(-1 * var(--menu-hang, 0px));
+  width: calc(100% + 2 * var(--menu-hang, 0px));
+  & > * { --menu-hang: 0px; }
+}
+
 /* The column a row's mark stands in (a tab's icon, a project's square, a state's mark, a rail), centred, so the words
    after it start on one line whatever the mark's own width. */
 @utility lead {

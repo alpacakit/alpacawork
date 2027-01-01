@@ -243,8 +243,9 @@ function Seg<K extends string>({ label, items, value, onChange, onAgain, classNa
   const singleLine = !!track || !!iconBand;
   // It stays within the width it has: where its choices do not fit on one line (a narrow phone, a longer language) they
   // go on to the next, and the chosen one's ground follows (TabMarker places it by its line too). Nothing scrolls sideways.
-  return <div role="group" aria-label={label} className={cn("relative flex max-w-full min-w-0 flex-none flex-wrap items-center",
-    track ? "frame-control-0.5 gap-0.5 bg-well [--touch-room-x:1px]" : "gap-x-0.5 gap-y-1 [--touch-room-y:--spacing(1)] narrow:gap-y-2 pointer-coarse:gap-y-2 pointer-coarse:[--touch-room-y:--spacing(2)]",
+  // A track hugs its choices and stays one line: its grid columns are as wide as their words, and only the longer names give way.
+  return <div role="group" aria-label={label} className={cn("relative max-w-full min-w-0 flex-none items-center",
+    track ? "grid w-fit grid-flow-col auto-cols-[minmax(0,max-content)] frame-control-0.5 gap-0.5 bg-well [--touch-room-x:1px]" : "flex flex-wrap gap-x-0.5 gap-y-1 [--touch-room-y:--spacing(1)] narrow:gap-y-2 pointer-coarse:gap-y-2 pointer-coarse:[--touch-room-y:--spacing(2)]",
     iconBand && [SEG_BAND, "flex-nowrap [&>[data-tab-marker]]:rounded-inner"], iconBand && !hug && "w-full", className)}>
     {!track && <TabMarker current='[aria-current="true"]' />}
     {items.map(([key, name, count]) => <button key={key} type="button" data-seg={key} aria-current={key === value ? "true" : undefined}

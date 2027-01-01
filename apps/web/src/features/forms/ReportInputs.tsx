@@ -17,7 +17,6 @@ import type { Task, TaskState } from "@/data/types";
 import { FieldError } from "@/components/ui/field";
 import { REPORT_STATE, type StateChoice } from "@/domain/tasks";
 import { closeInput, openInput, useOpenInput } from "@/state/open-input";
-import { cn } from "@/lib/utils";
 import { useTaskReportTarget, captureReportOpening, useReportOpeningDisabled } from "@/features/reader/use-task-report";
 import { retainedInput, useCheckShownHere, useWriteIntentStore } from "@/data/write-intent";
 import { taskReportTarget, sameTaskReportTarget } from "@/data/task-report";
@@ -51,12 +50,12 @@ function StateChoices({ task, choices, value, onChange, disabled }: {
     event.currentTarget.querySelector<HTMLElement>(`[data-state-choice="${next}"]`)?.focus();
   };
   return (
-    <div role="radiogroup" aria-label={t("reportForm.statePick")} onKeyDown={move} className="pane-menu flex flex-col">
+    <div role="radiogroup" aria-label={t("reportForm.statePick")} onKeyDown={move} className="flex flex-col">
       {choices.map((choice) => {
         const checked = choice === value, state = leadsTo(task, choice);
         return (
           <button key={choice} type="button" role="radio" aria-checked={checked} data-state-choice={choice}
-            tabIndex={checked ? 0 : -1} disabled={disabled} onClick={() => onChange(choice)} className={cn(menuRow(checked), "hang")}>
+            tabIndex={checked ? 0 : -1} disabled={disabled} onClick={() => onChange(choice)} className={menuRow(checked)}>
             <MenuTick checked={checked} />
             <StateIcon state={state} className="size-3.5 flex-none" />
             <StateWord state={state} unhold={choice === "unhold"} />

@@ -1,7 +1,7 @@
 import { Worker } from 'node:worker_threads';
 import type { AnalysisFailureCause } from '@alpacawork/contract/analysis';
 import { backendEntry } from '../app-paths.js';
-import { failureCause } from './failure-cause.js';
+import { failureCause, recognizedCause } from './failure-cause.js';
 import type { FailureRecord } from './facts.js';
 import type { Slices } from './slices.js';
 
@@ -62,7 +62,7 @@ export class FailureDiagnostics {
     for (const failure of failures) {
       if (slices.due) await slices.pause();
       const { availability, reason } = failure;
-      if ((reason === 'exit' || reason === 'output') && (!availability || availability.cause === 'agent_unavailable'))
+      if ((reason === 'exit' || reason === 'output') && !recognizedCause(availability))
         diagnostics.push(failure);
       else causes.set(failure.id, failureCause(reason, availability));
     }

@@ -40,10 +40,11 @@ A política é um combinado com a IA, não um mecanismo que a impede. Para limit
 
 | Agente de IA | O que ele exige |
 | --- | --- |
-| Claude Code, Codex | Login pela própria CLI |
+| Claude Code | Login pela própria CLI ou uma [chave de API](#passar-uma-chave-de-api) |
+| Codex | Login pela própria CLI (`codex login`) |
 | GitHub Copilot | Login na GitHub CLI (`gh auth login`). O próprio Copilot já vem incluído |
 | Antigravity (`agy`) | Login (`agy login`) |
-| Grok Build, pi | Login ou uma chave de API |
+| Grok Build, pi | Login ou uma [chave de API](#passar-uma-chave-de-api) |
 | OpenCode (`opencode`) | Um provedor do [OpenCode 2](https://opencode.ai/docs/) configurado na máquina do servidor |
 
 O alpacawork executa a CLI oficial do Antigravity em modo sem interface, conforme permitido pelos [termos do Antigravity](https://antigravity.google/terms/). O Gemini 4 Hydrogen está disponível no plano gratuito. Consulte a [lista de modelos do Google](https://antigravity.google/docs/models) para saber quais planos incluem o Gemini 4 Neon.
@@ -56,8 +57,8 @@ Se o provedor exigir login, abra o OpenCode 2 na máquina do servidor e use `/co
 
 Depois de conectar o OpenCode Go, abra Configurações → Agentes, abra a linha `opencode`, adicione os dois modelos abaixo com “Adicionar um modelo” e salve. Em seguida, abra Configurações → Atribuição de modelos, adicione o modelo correspondente em cada um destes lugares e salve.
 
-- **Padrão de responsáveis e membros** — `opencode-go/glm-5.3#high`
-- **Coordenador** — `opencode-go/glm-5.3-flash#low`
+- Padrão de responsáveis e membros: `opencode-go/glm-5.3#high`
+- Coordenador: `opencode-go/glm-5.3-flash#low`
 
 Para usar o OpenCode só quando as outras IAs não estiverem disponíveis, coloque-o depois delas. Quando a cota do OpenCode Go acaba, a execução do OpenCode falha e o trabalho não passa para a próxima IA. Você pode adicionar o perfil do OpenCode e os modelos disponíveis em `config.yaml`. Escolha a ordem e o modelo de cada função em Configurações. [Exemplo de configuração do OpenCode Go](../opencode-go.yaml)
 
@@ -73,12 +74,20 @@ Os modelos e opções disponíveis são configurados em “Configurações → A
 
 ## Passar uma chave de API
 
-Não escreva a chave no campo de mensagem nem na tela; escreva-a você mesmo em um arquivo.
+Não escreva a chave no campo de mensagem nem na tela; escreva-a você mesmo em um arquivo. Esse método não serve para o Codex: faça login com `codex login`.
 
-1. Veja o local em “Arquivo de ambiente”, no final de “Configurações → Geral” (normalmente `~/.config/alpacawork/env`).
-2. Escreva uma por linha, como `ANTHROPIC_API_KEY=...`, e impeça que outros usuários leiam o arquivo: `chmod 600 ~/.config/alpacawork/env`
-3. Reinicie o alpacawork ([Parar e iniciar](manage.md#parar-e-iniciar)).
-4. Confira se o nome está em “Variáveis de ambiente a passar”, no cartão da IA. Se não estiver, acrescente e pressione “Salvar”.
+1. Pressione o nome do projeto, no canto superior esquerdo da tela → “Configurações” → “Geral” e veja o local em “Arquivo de ambiente”, dentro de “Outros” (normalmente `~/.config/alpacawork/env`).
+2. Execute isto no terminal para preparar um arquivo que só você possa ler. Se o local do passo 1 for diferente, troque `~/.config/alpacawork` por essa pasta nas três linhas.
+
+   ```sh
+   mkdir -p ~/.config/alpacawork
+   touch ~/.config/alpacawork/env
+   chmod 600 ~/.config/alpacawork/env
+   ```
+
+3. Abra o arquivo e escreva um `NOME=chave` por linha: `ANTHROPIC_API_KEY=...` para o Claude Code ou `XAI_API_KEY=...` para o Grok Build.
+4. Abra a linha da IA em “Configurações” → “Agentes” e confira se o nome está em “Variáveis de ambiente a passar”, dentro de “Configurações de inicialização”. Se não estiver, acrescente e pressione “Salvar”.
+5. Reinicie o alpacawork ([Parar e iniciar](manage.md#parar-e-iniciar)). Se “Arquivo de ambiente” mostrar “(número) variáveis definidas”, o arquivo foi lido.
 
 ## Quantas rodam ao mesmo tempo
 
