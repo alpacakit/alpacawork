@@ -13,7 +13,7 @@ If you read this file from a URL, read the whole text without summarizing it (if
 - Do not use `sudo`. No step here needs it; the few things that can are under "What only the user can do".
 - If your harness runs commands in a sandbox (one that limits file writes or network access), run steps 2 and 3 outside it, in the way your harness provides. Inside a sandbox, npm cannot download or write the package, and the server refuses to start.
 
-First check whether alpacawork is already installed: whether the installation record `${XDG_CONFIG_HOME:-~/.config}/alpacawork/installation.json` exists, and whether `alpacawork workspace url` returns `serving` (JSON with `"status":"serving"`).
+First check whether alpacawork is already installed: whether the installation record `~/.alpacawork/config/installation.json` exists, and whether `alpacawork workspace url` returns `serving` (JSON with `"status":"serving"`).
 
 - Neither (a missing `alpacawork` command counts as not `serving`): follow steps 1 to 4 below in order.
 - It returns `serving`: tell the user alpacawork is already installed, show the URL, and ask what they want to do (update, connect from another device, or change settings). Do not run setup or `npm install -g`. If it returns `serving` although there is no installation record, this PC is connected to another server (`alpacawork server show`), so ask whether to install alpacawork on this PC as well.
@@ -41,7 +41,7 @@ How to install Node.js:
 
 alpacawork, Node.js and the agents' AI commands are all installed on Windows itself, and this procedure runs in a conversation there.
 
-- The paths in this file are the same under the user's folder: `~` is `%USERPROFILE%`, so the installation record is `%USERPROFILE%\.config\alpacawork\installation.json`. In PowerShell, use `Get-Command claude, codex, grok, agy, pi, opencode` in place of `command -v`.
+- The paths in this file are the same under the user's folder: `~` is `%USERPROFILE%`, so the installation record is `%USERPROFILE%\.alpacawork\config\installation.json`. In PowerShell, use `Get-Command claude, codex, grok, agy, pi, opencode` in place of `command -v`.
 - Run the steps in a terminal that was not opened as administrator. Files created by an administrator's terminal can belong to the Administrators group instead of the user, and alpacawork does not accept those as the user's.
 - When there is no Node.js, `winget install --id OpenJS.NodeJS.24` is a good fit: `npm install -g` then writes to the user's own folder, and the real path of `node` stays the same across updates. The user allows the installer when Windows asks. Open a new shell afterwards so that `node` is found.
 - Windows needs alpacawork 0.2.0 or later. Once `node` is there and before step 2, run `npm view alpacawork version`. If it prints an older version, tell the user that Windows support starts with 0.2.0, and stop.
@@ -103,7 +103,7 @@ Everything else in this file is yours to do. Give the user one of these only whe
 
 ## Uninstall
 
-- Uninstall only when the user has asked for it. Run `alpacawork uninstall --yes`, then `npm uninstall -g alpacawork`. When the desktop app installed alpacawork (`~/.local/share/alpacawork/desktop-node` exists), or the user also wants the desktop app or its settings removed, follow ["Uninstall" in the guide](https://raw.githubusercontent.com/alpacakit/alpacawork/main/docs/manage.md) instead. `alpacawork uninstall` prints what it removes and what it keeps. The data folder is not removed, so tell the user where it is. Uninstall is refused while a Run is running, and from an agent that alpacawork itself started. The detailed rules for what is removed are in `alpacawork uninstall -h`.
+- Uninstall only when the user has asked for it. Run `alpacawork uninstall --yes`, then `npm uninstall -g alpacawork`. When the desktop app installed alpacawork (`~/.alpacawork/desktop-node` exists), or the user also wants the desktop app or its settings removed, follow ["Uninstall" in the guide](https://raw.githubusercontent.com/alpacakit/alpacawork/main/docs/manage.md) instead. `alpacawork uninstall` prints what it removes and what it keeps. The data folder is not removed, so tell the user where it is. Uninstall is refused while a Run is running, and from an agent that alpacawork itself started. The detailed rules for what is removed are in `alpacawork uninstall -h`.
 
 ## Update
 

@@ -30,7 +30,7 @@ function splitWords(text: string) {
 }
 
 export async function runSystemctl(options: { nodeImports?: string[] } = {}) {
-  const home = process.env.HOME!, state = join(home, 'fake-manager'), unit = join(process.env.XDG_CONFIG_HOME!, 'systemd/user/alpacawork.service');
+  const home = process.env.HOME!, state = join(home, 'fake-manager'), unit = join(home, '.config/systemd/user/alpacawork.service');
   const args = process.argv.slice(2); if (args[0] === '--user') args.shift();
   function identity(pid: number) {
     try {

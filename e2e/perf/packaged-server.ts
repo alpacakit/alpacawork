@@ -1,12 +1,15 @@
 /** Start the packaged CLI boundary; published images contain no test-dist modules. */
 import { spawn } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { commandHeaders } from '../../tests/helpers/command-fetch.ts';
 export async function startPackagedServer(release: string, root: string, port = 0, inspect = false) {
   const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('ALPACAWORK_')));
-  Object.assign(env, { HOME: root, XDG_CONFIG_HOME: join(root, '.config'), XDG_CACHE_HOME: join(root, '.cache') });
+  // HOME never holds the workspace itself, so it is a folder of its own.
+  const home = mkdtempSync(join(tmpdir(), 'packaged-server-home-'));
+  Object.assign(env, { HOME: home, XDG_CONFIG_HOME: join(home, '.config'), XDG_CACHE_HOME: join(home, '.cache') });
   const child = spawn(process.execPath, [...inspect ? ['--inspect=127.0.0.1:0'] : [], join(release, 'apps/backend/dist/backend.js'), '--workspace', root,
     'workspace', 'serve', '--port', String(port)], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   let output = '', errors = '', url: string | undefined;
@@ -25,7 +28,7 @@ export async function startPackagedServer(release: string, root: string, port = 
     child.kill('SIGTERM');
     let timer: ReturnType<typeof setTimeout> | undefined;
     try { await Promise.race([exited, new Promise<void>(done => { timer = setTimeout(() => { child.kill('SIGKILL'); done(); }, 5000); })]); await exited; }
-    finally { clearTimeout(timer); }
+    finally { clearTimeout(timer); rmSync(home, { recursive: true, force: true }); }
   };
   for (let n = 0; n < 300; n++) {
     if (url) return { url, close, pid: child.pid!, inspectorUrl: /ws:\/\/127\.0\.0\.1:[^\s]+/.exec(errors)?.[0] };

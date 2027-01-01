@@ -105,7 +105,7 @@ Use this procedure only with approved production data to rehearse a migration in
 
 1. **Check out the target version to rehearse and build it.**
    Check out the new revision you want to rehearse (the one containing `scripts/dev-fixtures/rehearsal-control-copy.ts`) and build the packages and backend from the repository root with `pnpm build` (which builds `dist` and `apps/backend/test-dist`).
-   To check what production currently runs, run `alpacawork version` (not listed in `alpacawork -h`; unlike `alpacawork --version`, which prints only the version number, `alpacawork version` prints JSON with `version`, `source` as the 40-character Git commit SHA, `format`, and `schema`) or read `current/SOURCE` inside the `releases` directory recorded in `${XDG_CONFIG_HOME:-~/.config}/alpacawork/installation.json`.
+   To check what production currently runs, run `alpacawork version` (not listed in `alpacawork -h`; unlike `alpacawork --version`, which prints only the version number, `alpacawork version` prints JSON with `version`, `source` as the 40-character Git commit SHA, `format`, and `schema`) or read `current/SOURCE` inside the `releases` directory recorded in `~/.alpacawork/config/installation.json`.
    `rehearsal-control-copy.ts` accepts a production database at the same schema or an earlier migration prefix of this checkout, and refuses a database containing migrations unknown to this checkout (for example, when production is newer).
 
 2. **Wait for Runs to finish, then stop production.**
@@ -113,7 +113,7 @@ Use this procedure only with approved production data to rehearse a migration in
    `rehearsal-control-copy.ts` only reads the source control database (`mode=ro`) and never modifies production files.
 
 3. **Create a private rehearsal directory and copy only needed non-database files.**
-   Find the production data directory (`/absolute/stopped-source` below) from `workspace` in `${XDG_CONFIG_HOME:-~/.config}/alpacawork/installation.json` (the default installation path is `~/alpacawork`). Create a separate directory outside it (`mkdir -m 0700 /absolute/private-rehearsal`) and copy only the non-database files your rehearsal needs:
+   Find the production data directory (`/absolute/stopped-source` below) from `workspace` in `~/.alpacawork/config/installation.json` (the default installation path is `~/alpacawork`). Create a separate directory outside it (`mkdir -m 0700 /absolute/private-rehearsal`) and copy only the non-database files your rehearsal needs:
    - Copy as needed: `tasks/` (task files and attachments), `.alpacawork/runs/` (past Run outputs), `.alpacawork/coordinator/` (coordinator attachments), and optionally `.alpacawork/personal-settings.json`, `.alpacawork/snippets.json`, `.alpacawork/notice-state.json`, and `.alpacawork/coordinator-read.json`.
    - Do **not** copy:
      - `config.yaml` (write a separate rehearsal config in step 6)
@@ -164,10 +164,10 @@ Use this procedure only with approved production data to rehearse a migration in
    ```
 
    Tasks awaiting review do not wake agents on their own, and `agents: {}` with the automatic requests turned off prevents any new or automatic AI launch once served.
-   Passing `--port 0` and omitting `--public-host` (without registering it in `tailscale serve`) binds only to a free loopback port on `127.0.0.1` and keeps the rehearsal off the production VPN address; `workspace serve` prints the chosen URL (`{"url":"http://127.0.0.1:<port>",...}`) to stdout in that terminal. Because `workspace serve` loads `${XDG_CONFIG_HOME:-~/.config}/alpacawork/env` on startup, set `XDG_CONFIG_HOME` to an empty temporary directory when starting `serve` if you also want to keep API keys in that file out of the rehearsal process.
+   Passing `--port 0` and omitting `--public-host` (without registering it in `tailscale serve`) binds only to a free loopback port on `127.0.0.1` and keeps the rehearsal off the production VPN address; `workspace serve` prints the chosen URL (`{"url":"http://127.0.0.1:<port>",...}`) to stdout in that terminal. Because `workspace serve` loads `~/.alpacawork/config/env` on startup, set `HOME` to an empty temporary directory when starting `serve` if you also want to keep API keys in that file out of the rehearsal process.
 
 7. **Clean up after the rehearsal.**
-   Stop the rehearsal server with Ctrl-C, then remove the rehearsal directory with `rm -rf /absolute/private-rehearsal` (and any temporary `XDG_CONFIG_HOME` directory you created). Do not use `fixture.ts remove`, which only accepts synthetic fixtures marked with `.dev-fixture.json`.
+   Stop the rehearsal server with Ctrl-C, then remove the rehearsal directory with `rm -rf /absolute/private-rehearsal` (and any temporary `HOME` directory you created). Do not use `fixture.ts remove`, which only accepts synthetic fixtures marked with `.dev-fixture.json`.
 
 ## Measurements on this PC (2026-10-28)
 

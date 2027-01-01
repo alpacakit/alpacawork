@@ -5,7 +5,7 @@ import { createServer, type IncomingMessage } from 'node:http';
 import { mkdir, mkdtemp, readFile, stat, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { realpathSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { after, test } from 'node:test';
 import { RECOVERY_PROTOCOL, INITIAL_RESTORE_ID } from '@alpacawork/contract/recovery';
 import { DEFAULT_SERVER_ORIGIN } from '@alpacawork/contract/default-server';
@@ -94,11 +94,11 @@ test('source precedence and malformed selected source fail without fallback', as
 });
 
 test('server show identifies all four sources without contacting a server', async () => {
-  const xdg = await mkdtemp(join(tmpdir(), 'alpacawork-cli-xdg-'));
-  const config = join(xdg, 'alpacawork');
-  await mkdir(config);
+  const own = await mkdtemp(join(tmpdir(), 'alpacawork-cli-home-'));
+  const config = join(own, '.alpacawork/config');
+  await mkdir(config, { recursive: true });
   await writeFile(join(config, 'client.json'), JSON.stringify({ server: origin }));
-  const env = { XDG_CONFIG_HOME: xdg, ALPACAWORK_SERVER: undefined };
+  const env = { HOME: own, ALPACAWORK_SERVER: undefined };
   const before = requests.length;
   assert.deepEqual(JSON.parse((await run(['server', 'show'], env)).stdout),
     { server: origin, source: 'client.json' });
@@ -106,8 +106,8 @@ test('server show identifies all four sources without contacting a server', asyn
     { server: 'https://example.com', source: 'ALPACAWORK_SERVER' });
   assert.deepEqual(JSON.parse((await run(['--server', origin, 'server', 'show'],
     { ...env, ALPACAWORK_SERVER: 'not-a-url' })).stdout), { server: origin, source: '--server' });
-  const fresh = await mkdtemp(join(tmpdir(), 'alpacawork-cli-xdg-'));
-  assert.deepEqual(JSON.parse((await run(['server', 'show'], { ...env, XDG_CONFIG_HOME: fresh })).stdout),
+  const fresh = await mkdtemp(join(tmpdir(), 'alpacawork-cli-home-'));
+  assert.deepEqual(JSON.parse((await run(['server', 'show'], { ...env, HOME: fresh })).stdout),
     { server: DEFAULT_SERVER_ORIGIN, source: 'default' });
   assert.equal(requests.length, before);
   const invalid = await run(['server', 'show'], { ...env, ALPACAWORK_SERVER: 'http://example.com' });
@@ -115,10 +115,10 @@ test('server show identifies all four sources without contacting a server', asyn
   assert.equal(requests.length, before);
 });
 
-test('server set verifies identity before saving, respects XDG, and unset removes saved value', async () => {
-  const xdg = await mkdtemp(join(tmpdir(), 'alpacawork-cli-xdg-'));
-  const env = { XDG_CONFIG_HOME: xdg, ALPACAWORK_SERVER: undefined };
-  const config = join(xdg, 'alpacawork', 'client.json');
+test('server set verifies identity before saving, ignores XDG, and unset removes saved value', async () => {
+  const own = await mkdtemp(join(tmpdir(), 'alpacawork-cli-home-')), xdg = join(own, 'xdg');
+  const env = { HOME: own, XDG_CONFIG_HOME: xdg, XDG_STATE_HOME: xdg, XDG_DATA_HOME: xdg, ALPACAWORK_SERVER: undefined };
+  const config = join(own, '.alpacawork/config/client.json');
   const originalReply = reply;
   try {
     const unreachableBeforeSave = await run(['server', 'set', 'http://127.0.0.1:1'], env);
@@ -130,7 +130,8 @@ test('server set verifies identity before saving, respects XDG, and unset remove
     assert.equal(requests.at(-1)?.url, '/api/identity');
     assert.deepEqual(JSON.parse(await readFile(config, 'utf8')), { server: origin });
     assert.equal((await stat(config)).mode & 0o777, 0o600);
-    assert.equal((await stat(join(xdg, 'alpacawork'))).mode & 0o777, 0o700);
+    assert.equal((await stat(dirname(config))).mode & 0o777, 0o700);
+    await assert.rejects(stat(xdg), { code: 'ENOENT' });
     assert.deepEqual(JSON.parse((await run(['server', 'show'], env)).stdout), { server: origin, source: 'client.json' });
     reply = { status: 200, body: { unrelated: true } };
     const wrong = await run(['server', 'set', 'http://127.0.0.1:' + new URL(origin).port], env);
@@ -152,7 +153,7 @@ test('server set verifies identity before saving, respects XDG, and unset remove
 });
 
 test('client config is used after env and malformed config blocks default', async () => {
-  const dir = join(home, '.config', 'alpacawork');
+  const dir = join(home, '.alpacawork/config');
   await mkdir(dir, { recursive: true });
   await writeFile(join(dir, 'client.json'), JSON.stringify({ server: origin }));
   const before = requests.length;

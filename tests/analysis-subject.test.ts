@@ -62,7 +62,7 @@ test('CLI and REST record one analysis subject and show open work within the pro
         return analysisTasksViewSchema.parse(await response.json()).activeWork;
       };
       const cli = async (...args: string[]) => {
-        const result = await cliRun(server.url, args, { ALPACAWORK_WORKSPACE: root, XDG_CONFIG_HOME: join(temp, 'config'), XDG_STATE_HOME: join(temp, 'state') });
+        const result = await cliRun(server.url, args, { ALPACAWORK_WORKSPACE: root, HOME: join(temp, 'home') });
         assert.equal(result.code, 0, result.stderr);
         return JSON.parse(result.stdout);
       };

@@ -144,7 +144,7 @@ export async function managedUpdateFixture(t: TestContext, options:{prepare?:(bu
     try { previous = JSON.parse(readFileSync(join(servingWorkspace, '.alpacawork/connection.json'), 'utf8')).generation; } catch {}
     url = '';
     const childEnv:NodeJS.ProcessEnv={...env},normal=servingWorkspace===workspace,cwd=normal?definition.workingDirectory:repo;
-    if(!normal){delete childEnv.ALPACAWORK_MANAGED_RELEASES;childEnv.XDG_CONFIG_HOME=join(root,'manual-config');}
+    if(!normal){delete childEnv.ALPACAWORK_MANAGED_RELEASES;childEnv.HOME=join(root,'manual-home');mkdirSync(childEnv.HOME,{recursive:true});}
     const args=normal?definition.args:[join(release,'apps/backend/dist/backend.js'),'--workspace',servingWorkspace,'workspace','serve','--port','0'];
     server = spawn(normal?definition.executable:process.execPath, [...imports.flatMap(file => ['--import', file]), ...args],
       { env:childEnv,cwd, stdio: ['ignore', 'pipe', 'pipe'] });

@@ -4,7 +4,7 @@ import { darwinAdapter } from './darwin.js';
 import { linuxAdapter } from './linux.js';
 import { windowsAdapter } from './windows.js';
 import { TARGETS } from './targets.js';
-import { configDirectory } from './user-config.js';
+import { productFoldersIn } from './product-folders.js';
 import type { Environment, HostAdapter } from './types.js';
 
 const hosts = [darwinAdapter, linuxAdapter, windowsAdapter];
@@ -20,7 +20,7 @@ function selectHost(): HostAdapter {
 
 export const platform = selectHost();
 
-export const userConfigDirectory = (env: Environment): string => configDirectory(env, platform.user.home(env));
+export const productFolders = (env: Environment) => productFoldersIn(platform.user.home(env));
 
 /** `paths`, then each of `more` that names none of the folders before it. */
 function withFolders(paths: readonly string[], more: readonly string[]): string {

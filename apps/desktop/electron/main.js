@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { matchUiLocale } from '@alpacawork/core/ui-language';
 import { installationPath } from '@alpacawork/core/installation-path';
+import { productFolders } from '@alpacawork/core/platform';
 import { pushPayloadSchema } from '@alpacawork/contract';
 import { desktopWorkspaceChannels as channels } from '@alpacawork/contract/desktop-workspace';
 import { aboutPanelOptions } from './about.js';
@@ -601,7 +602,7 @@ async function installLocal(window, language, signal) {
     if (local.state !== 'serving') {
       const installers = join(app.isPackaged ? process.resourcesPath : assetsPath(), 'installers');
       const outcome = await runInstaller(installers, matchUiLocale([language]) ?? desktopPreferences.appearance.language, logPath(),
-        installationPath(process.env), signal, step => {
+        installationPath(process.env), productFolders(process.env).desktopNode, signal, step => {
           if (!signal.aborted) window.webContents.send(onboardingChannels.installProgress, step);
         });
       if (outcome !== 'done') return outcome;
@@ -794,8 +795,8 @@ async function start() {
   await showDisconnected();
 }
 
-// Electron's default userData would overlap the server's ~/.config/alpacawork.
-const userData = join(app.getPath('appData'), 'alpacawork-desktop');
+// Electron's default folder differs on each OS; the app keeps its files beside the server's.
+const userData = productFolders(process.env).desktop;
 mkdirSync(userData, { recursive: true, mode: 0o700 });
 app.setPath('userData', userData);
 app.setPath('sessionData', userData);

@@ -174,7 +174,7 @@ test('HTTP CLI help performs no work and exposes the server selector', async () 
   assert.doesNotMatch(help.stdout, /--root/);
   assert.match(help.stdout, /--port/);
   assert.match(help.stdout, new RegExp(`default ${DEFAULT_SERVER_PORT}`));
-  assert.match(help.stdout, /Environment file: as it starts, serve reads NAME=VALUE lines from \$\{XDG_CONFIG_HOME:-~\/\.config\}\/alpacawork\/env/);
+  assert.match(help.stdout, /Environment file: as it starts, serve reads NAME=VALUE lines from ~\/\.alpacawork\/config\/env/);
   assert.equal(existsSync(root), false);
 });
 
@@ -365,9 +365,10 @@ test('serve accepts explicit ephemeral port, keeps CLI-only operations private a
 });
 
 for (const explicit of [false, true]) test(`a Run cannot serve another workspace through ${explicit ? '--workspace' : 'ALPACAWORK_WORKSPACE'}`, async () => {
-  const rootA = await initialize(), rootB = join(area, 'other');
+  const rootA = await initialize(), rootB = join(area, 'other'), otherHome = join(area, 'other-home');
+  mkdirSync(otherHome, { recursive: true });
   const initialized = await run(['--workspace', rootB, 'workspace', 'init'], '', false, BACKEND, area,
-    { XDG_CONFIG_HOME: join(area, 'other-installation') });
+    { HOME: otherHome });
   assert.equal(initialized.code, 0, initialized.stderr);
   assert.ok(rootA.startsWith(realpathSync(tmpdir()) + '/alpacawork-cli-'));
   assert.ok(rootB.startsWith(realpathSync(tmpdir()) + '/alpacawork-cli-'));
@@ -376,7 +377,7 @@ for (const explicit of [false, true]) test(`a Run cannot serve another workspace
   const result = await run(args, '', false, BACKEND, area, {
     ALPACAWORK_RUN: 'R1', ALPACAWORK_RUN_TOKEN: 'synthetic-token', ALPACAWORK_WORKSPACE: explicit ? rootA : rootB,
     PATH: '/usr/bin:/bin',
-    XDG_CONFIG_HOME: join(area, 'unregistered-run-environment'),
+    HOME: join(area, 'unregistered-run-home'),
   });
   assert.equal(result.code, 2, result.stderr);
   assert.equal(result.stdout, '');

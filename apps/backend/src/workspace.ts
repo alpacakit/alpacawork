@@ -6,11 +6,15 @@ import { absolutePath } from '@alpacawork/core/installation-path';
 import { isHomeRelativePath } from '@alpacawork/contract/paths';
 import { META_DIRECTORY, WORKSPACE_MARKER } from '@alpacawork/raw';
 import { controlDatabasePath } from '@alpacawork/db';
+import { assertProductDirectory } from './installation/files.js';
 import { assertInstallationIdentity, type Installation } from './installation/store.js';
 
 type WorkspaceState = { root: string; state: 'missing' | 'empty' | 'occupied' | 'legacy' | 'initialized' };
 
-/** Recognize the current DB and the older marker. The DB Owner validates schema on open. */
+/**
+ * Recognize the current DB and the older marker. The DB Owner validates schema on open. Not for HOME or a folder above
+ * it: those never hold a workspace, and the installation's own folder in HOME has the metadata folder's name.
+ */
 export function inspectWorkspace(root: string): WorkspaceState {
   let names: string[];
   try { names = readdirSync(root); } catch (error) { if (hasCode(error, 'ENOENT')) return { root, state: 'missing' }; throw error; }
@@ -34,9 +38,10 @@ function workspaceCommand(root: string, command: string): string {
   return `alpacawork-backend --workspace ${platform.commands.quote(root)} workspace ${command}`;
 }
 
-function ancestors(cwd: string): string[] {
-  const result: string[] = [];
+function ancestors(cwd: string, home: string): string[] {
+  const result: string[] = [], realHome = canonicalWorkspacePath(home);
   for (let directory = resolve(cwd); dirname(directory) !== directory; directory = dirname(directory)) {
+    if (platform.paths.contains(canonicalWorkspacePath(directory), realHome)) break;
     // Inspect metadata only; ordinary nonempty code directories are not workspaces.
     if (!existsSync(join(directory, META_DIRECTORY))) continue;
     if (['initialized', 'legacy'].includes(inspectWorkspace(directory).state)) result.push(directory);
@@ -128,6 +133,7 @@ function resolveWorkspaceSelection(request: WorkspaceRequest): WorkspaceSelectio
     if (intent === 'inspect') {
       return { root: explicit, source: 'explicit' };
     }
+    assertProductDirectory(canonicalWorkspacePath(explicit), canonicalWorkspacePath(home));
     const selected = inspectWorkspace(explicit);
     if (intent === 'setup' && !['initialized', 'missing', 'empty'].includes(selected.state))
       throw new Problem(PROBLEM_CODE.invalidRoot, `Workspace is ${selected.state}: ${explicit}. ${SETUP_PATH_ADVICE}`);
@@ -140,7 +146,7 @@ function resolveWorkspaceSelection(request: WorkspaceRequest): WorkspaceSelectio
   const fallback = defaultWorkspace(home);
   const defaultState = inspectWorkspace(fallback);
   const roots: string[] = [];
-  for (const candidate of [...(record ? [record.workspace] : []), ...ancestors(cwd),
+  for (const candidate of [...(record ? [record.workspace] : []), ...ancestors(cwd, home),
     ...(['initialized', 'legacy'].includes(defaultState.state) ? [fallback] : [])]) {
     if (!roots.some(existing => platform.paths.same(existing, candidate))) roots.push(candidate);
   }

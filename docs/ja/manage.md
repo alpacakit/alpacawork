@@ -35,13 +35,13 @@ alpacawork は PC にログインすると自動で起動します。自分で�
 デスクトップアプリの「この PC で AI を動かす」で入れた場合は、同じターミナルで先に次を実行します。実行しないと `alpacawork` が見つかりません。
 
 ```sh
-export PATH="$(ls -d ~/.local/share/alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
+export PATH="$(ls -d ~/.alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
 ```
 
 Windows では PowerShell で次を実行し、`alpacawork` を `alpacawork.cmd` と打ちます。
 
 ```powershell
-$env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
+$env:Path = (Get-Item "$env:USERPROFILE\.alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
 ```
 
 サーバーを止めても、動いている AI の作業は止まりません。作業を止めるときは、タスクを [中止](guide.md#保留中止) します。
@@ -78,14 +78,14 @@ alpacawork を消す PC で、上から順に行います。
      2. ターミナルで次を実行します。消すものが表示されたら、Enter を押します。
 
         ```sh
-        export PATH="$(ls -d ~/.local/share/alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
+        export PATH="$(ls -d ~/.alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
         alpacawork uninstall
         ```
 
         Windows では、代わりに PowerShell で次を実行します。
 
         ```powershell
-        $env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
+        $env:Path = (Get-Item "$env:USERPROFILE\.alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
         alpacawork.cmd uninstall
         ```
 
@@ -94,13 +94,13 @@ alpacawork を消す PC で、上から順に行います。
      3. 「alpacawork をこの PC から外しました」と出たら（alpacawork が入る前に導入が止まっていたときは、そのまま）、次を実行して、アプリが一緒に入れた Node.js を消します。案内される `npm uninstall -g alpacawork` は要りません。
 
         ```sh
-        rm -r ~/.local/share/alpacawork/desktop-node
+        rm -r ~/.alpacawork/desktop-node
         ```
 
         Windows では、代わりに PowerShell で次を実行します。
 
         ```powershell
-        Remove-Item -Recurse "$env:USERPROFILE\.local\share\alpacawork\desktop-node"
+        Remove-Item -Recurse "$env:USERPROFILE\.alpacawork\desktop-node"
         ```
 
    - Claude Code や Codex、ターミナルから入れた場合:
@@ -127,9 +127,8 @@ alpacawork を消す PC で、上から順に行います。
 
 4. デスクトップアプリの設定を消します。
 
-   - Mac: `rm -r ~/Library/Application\ Support/alpacawork-desktop` を実行します。
-   - Linux: `rm -r ~/.config/alpacawork-desktop` を実行します。
-   - Windows: PowerShell で `Remove-Item -Recurse "$env:APPDATA\alpacawork-desktop"` を実行します。
+   - Mac・Linux: `rm -r ~/.alpacawork/desktop` を実行します。
+   - Windows: PowerShell で `Remove-Item -Recurse "$env:USERPROFILE\.alpacawork\desktop"` を実行します。
 
    アプリの接続先と、まだ送っていない書きかけの文が入っています。残すと、アプリを入れ直したときに前と同じ接続先につながります。
 

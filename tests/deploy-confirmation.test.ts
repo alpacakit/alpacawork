@@ -13,7 +13,7 @@ import { localCli } from '../apps/backend/test-dist/installation/local-cli.js';
 import { managedUpdateFixture } from './helpers/managed-update.ts';
 
 test('public deploy without a terminal prints the bound plan; an incorrect confirmation changes nothing', { skip: process.platform !== 'linux' && 'runs a linux-x64-glibc fixture image (Koffi native)', timeout:60000}, async t => {
-  const f=await managedUpdateFixture(t, { automatic: true }), record=join(f.home,'.config/alpacawork/installation.json');
+  const f=await managedUpdateFixture(t, { automatic: true }), record=join(f.home,'.alpacawork/config/installation.json');
   const files=[record,join(f.releases,'switch.json'),join(f.skills,'.alpacawork/installed.json')];
   const before=files.map(file=>readFileSync(file,'utf8'));
   const env={...Object.fromEntries(Object.entries(process.env).filter(([key])=>!key.startsWith('ALPACAWORK_'))),...f.installationEnvironment};

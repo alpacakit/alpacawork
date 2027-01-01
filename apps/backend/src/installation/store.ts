@@ -7,7 +7,6 @@ import { PUBLIC_HOST_PATTERN } from '@alpacawork/contract/inputs';
 import { faultReason, hasCode, platform, Problem, PROBLEM_CODE, tryLock } from '@alpacawork/core';
 import { absolutePath } from '@alpacawork/core/installation-path';
 import { readControlWorkspaceIdentity } from '@alpacawork/db';
-import { assertProductDirectory } from './files.js';
 const absolute = z.string().refine(value => {
   try { absolutePath(value); return true; } catch { return false; }
 }, 'Expected an absolute path');
@@ -82,8 +81,7 @@ export class InstallationStore {
   readonly path: string;
   private readonly lockPath: string;
   constructor(path: string) { this.path = absolutePath(path); this.lockPath = join(dirname(this.path), 'installation.lock'); }
-  prepareDirectory(home: string, expected: Installation | null): void {
-    assertProductDirectory(dirname(this.path), home);
+  prepareDirectory(expected: Installation | null): void {
     if (JSON.stringify(this.read()) !== JSON.stringify(expected))
       throw new Problem(PROBLEM_CODE.conflict, 'Installation record changed after confirmation; inspect before retrying', undefined,
         { reason: { kind: 'installation_record_changed' } });

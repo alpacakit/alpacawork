@@ -40,7 +40,7 @@ test('setup tracing detaches without glibc pidfd wrappers and rejects pre-approv
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const home = join(root, 'home'), config = join(root, 'config.json'), output = join(root, 'result.json');
   const preload = join(root, 'old-glibc.mjs'), observed = join(root, 'native-loads');
-  const runtime = '.local/share/alpacawork/releases/.updates', state = join(home, runtime, 'state.json');
+  const runtime = '.alpacawork/releases/.updates', state = join(home, runtime, 'state.json');
   mkdirSync(join(home, runtime), { recursive: true }); writeFileSync(state, '{}');
   writeFileSync(preload, `import esm from ${JSON.stringify(new URL('../node_modules/koffi/index.js', import.meta.url).href)};
 import {createRequire} from 'node:module';import {appendFileSync} from 'node:fs';

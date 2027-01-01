@@ -60,10 +60,8 @@ function readRawWorkspaceIdentity(workspace: string): string {
 
 function createTempEnv(root: string): NodeJS.ProcessEnv {
   const home = join(root, 'home');
-  const xdg = join(root, 'xdg');
   mkdirSync(home, { recursive: true });
-  mkdirSync(xdg, { recursive: true });
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, XDG_CONFIG_HOME: xdg };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home };
   delete env.ALPACAWORK_RUN;
   delete env.ALPACAWORK_RUN_TOKEN;
   delete env.ALPACAWORK_RUN_CLI;
@@ -679,7 +677,7 @@ test('migrate back restores 0.1.15 data, previous release symlink, and boots 0.1
   }
 
   // Seed releases with `current` (0.1.15), `previous` (0.1.14), and a managed sibling `0.2.0-next`.
-  const releases = join(env.HOME!, '.local/share/alpacawork/releases');
+  const releases = join(env.HOME!, '.alpacawork/releases');
   const rel0114 = join(releases, '0.1.14-old');
   const rel0115 = join(releases, '0.1.15-cur');
   const rel020 = join(releases, '0.2.0-next');
@@ -1059,7 +1057,7 @@ test('plan/switch/back/open handle installation record, service definition, work
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const env = createTempEnv(root);
   const workspace = await createSyntheticWorkspace(root);
-  const releases = join(env.HOME!, '.local/share/alpacawork/releases');
+  const releases = join(env.HOME!, '.alpacawork/releases');
   const rel020 = join(releases, '0.2.0-next');
   mkdirSync(rel020, { recursive: true });
   const wsIdentity = readRawWorkspaceIdentity(workspace);

@@ -243,6 +243,46 @@ test('backend omitted init creates HOME/alpacawork, records absolute facts, and 
   assert.equal(existsSync(join(changedHome, 'alpacawork')), false);
 });
 
+test('the product folder in HOME is never taken for a data folder, from HOME or anywhere under it', async t => {
+  const h = fixture(t), code = join(h.home, 'code/project'); mkdirSync(code, { recursive: true });
+  // What an earlier command or the desktop app leaves before setup.
+  mkdirSync(join(h.home, '.alpacawork/desktop'), { recursive: true }); mkdirSync(join(h.home, '.alpacawork/config'), { mode: 0o700 });
+  const result = run(h.env, code, ['workspace', 'init']);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(JSON.parse(result.stdout).root, join(h.home, 'alpacawork'));
+  for (const cwd of [h.home, code]) { const live = await serve(t, h.env, cwd); assert.equal(live.root, join(h.home, 'alpacawork')); await live.stop(); }
+});
+
+test('HOME and the folders above it are refused as a data folder, and ordinary setup still works', t => {
+  const h = fixture(t);
+  for (const root of [h.home, h.area]) {
+    const refused = run(h.env, h.area, ['--workspace', root, 'workspace', 'init']);
+    assert.notEqual(refused.status, 0); assert.match(refused.stderr, /must be separate from HOME/);
+    assert.equal(existsSync(controlDatabasePath(root)), false); assert.equal(h.store.read(), null);
+  }
+  const ordinary = run(h.env, h.area, ['workspace', 'init']);
+  assert.equal(ordinary.status, 0, ordinary.stderr);
+});
+
+test('naming HOME as the data folder to serve never advises moving HOME aside', t => {
+  const h = fixture(t), link = join(h.area, 'linked home'); mkdirSync(join(h.home, '.alpacawork/desktop'), { recursive: true });
+  symlinkSync(h.home, link, 'junction');
+  for (const [home, named] of [[h.home, h.home], [link, h.home], [h.home, link]] as const) {
+    const refused = run({ ...h.env, HOME: home }, h.area, ['--workspace', named, 'workspace', 'serve']);
+    assert.notEqual(refused.status, 0); assert.match(refused.stderr, /must be separate from HOME/);
+    assert.doesNotMatch(refused.stderr, /move this directory/);
+  }
+  const discovered = run({ ...h.env, HOME: link }, h.home, ['workspace', 'serve']);
+  assert.notEqual(discovered.status, 0); assert.doesNotMatch(discovered.stderr, /move this directory/);
+});
+
+test('an interrupted init is reported from inside its folder, not passed over for the default folder', t => {
+  const h = fixture(t), root = join(h.home, 'chosen'); mkdirSync(join(root, '.alpacawork'), { recursive: true });
+  const refused = run(h.env, root, ['workspace', 'init']);
+  assert.notEqual(refused.status, 0); assert.match(refused.stderr, /Incomplete workspace/);
+  assert.equal(existsSync(join(h.home, 'alpacawork')), false);
+});
+
 test('relative explicit override creates missing parents with spaces/Japanese and ignores Run/XDG workspace inputs', async t => {
   const h = fixture(t), target = '別の parent/new root';
   const result = run(h.env, h.area, ['--workspace', target, 'workspace', 'init']);
@@ -456,7 +496,7 @@ test('Setup refuses Linux root and sudo', t => {
   assert.throws(() => assertSetupUser(h.env, linux(true)), /does not run as root\. Log in as an ordinary user/);
   assert.throws(() => assertSetupUser({ ...h.env, SUDO_USER: 'someone' }, linux()), /without sudo/);
   assert.throws(() => installationPath({ HOME: 'relative' }), /absolute/);
-  assert.throws(() => installationPath({ HOME: h.home, XDG_CONFIG_HOME: 'relative' }), /absolute/);
+  assert.equal(installationPath({ HOME: h.home, XDG_CONFIG_HOME: join(h.area, 'elsewhere') }), installationPath({ HOME: h.home }));
 });
 
 test('a refused user is rejected before creating the config directory', async t => {
@@ -536,10 +576,9 @@ function refusalOf(result: ReturnType<typeof run>) {
   return JSON.parse(result.stderr.trim().split('\n').at(-1)!).error as { code: string; retry: string; message: string; reason: Record<string, unknown> };
 }
 
-for (const [name, config, explicit] of [['default config', false, false], ['separate XDG', true, false], ['separate XDG and explicit root', true, true]] as const)
+for (const [name, explicit] of [['default root', false], ['explicit root', true]] as const)
 test(`absent HOME refuses init and creates nothing (${name})`, t => {
   const h = fixture(t), home = join(h.area, 'absent home'), env: NodeJS.ProcessEnv = { ...h.env, HOME: home };
-  if (config) env.XDG_CONFIG_HOME = join(h.area, 'separate-config'); else delete env.XDG_CONFIG_HOME;
   const before = bytes(h.area);
   const error = refusalOf(run(env, h.area, [...(explicit ? ['--workspace', join(h.area, 'explicit-new')] : []), 'workspace', 'init']));
   assert.equal(error.code, 'invalid_input');

@@ -31,7 +31,7 @@ export async function eventually<T>(read: () => T | Promise<T>, ready: (value: T
 }
 
 export async function automationFlow(t: TestContext, ai = false, options?: Partial<Pick<ServerOptions, 'verifyAutomationHttp'>>) {
-  const environment = new Map(['PATH', 'CLAUDE_CONFIG_DIR', 'XDG_CONFIG_HOME', 'XDG_STATE_HOME', 'ALPACAWORK_MANAGED_RELEASES']
+  const environment = new Map(['PATH', 'HOME', 'CLAUDE_CONFIG_DIR', 'ALPACAWORK_MANAGED_RELEASES']
     .map(name => [name, process.env[name]]));
   const cleanups: (() => void)[] = [];
   let cache: string | undefined;
@@ -57,8 +57,7 @@ export async function automationFlow(t: TestContext, ai = false, options?: Parti
   });
   const flow = await taskFlow({ after: clean => cleanups.push(clean) });
   cache = join(flow.root, '.automations');
-  process.env.XDG_CONFIG_HOME = join(flow.root, 'config');
-  process.env.XDG_STATE_HOME = join(flow.root, 'state');
+  process.env.HOME = join(flow.root, 'home');
   process.env.CLAUDE_CONFIG_DIR = join(flow.root, 'claude-settings');
   delete process.env.ALPACAWORK_MANAGED_RELEASES;
   const stub = installAutomationAiStub(flow.root, { reply: 'Yes', logPrompts: true });

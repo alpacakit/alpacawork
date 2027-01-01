@@ -21,7 +21,7 @@ import { prune, status, switchTo, recoverBackup } from './switch.js';
 
 const parameter = (name: string, description: string, fallback?: string) => defineParameter({ name, description,
   codec: codecs.string(), requirement: fallback === undefined ? optional() : optional({ default: fallback }) });
-const releasesParameter = parameter('releases', 'Releases directory', '~/.local/share/alpacawork/releases');
+const releasesParameter = parameter('releases', 'Releases directory', '~/.alpacawork/releases');
 const serviceParameter = parameter('service', 'systemd user unit, or launchd label on macOS, that runs serve', 'alpacawork.service');
 const refParameter = parameter('ref', 'Commit of the repository to release', 'main');
 const repoParameter = parameter('repo', 'Repository to build from (default: the working directory)');

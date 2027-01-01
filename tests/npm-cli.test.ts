@@ -69,7 +69,7 @@ test('npm command follows current and the setup port; ordinary task/server comma
   const setup = JSON.parse((await exec(process.execPath, [resolve('tests/helpers/setup-terminal.ts'), config], { env, timeout: 150_000, maxBuffer: 8 * 1024 * 1024 })).stdout);
   captureOutput(['setup'], { status: setup.status, stdout: setup.transcript, stderr: '' });
   assert.equal(setup.status, 0, setup.transcript); assert.equal(setup.confirmations, 1);
-  const record = JSON.parse(readFileSync(join(home, '.config/alpacawork/installation.json'), 'utf8'));
+  const record = JSON.parse(readFileSync(join(home, '.alpacawork/config/installation.json'), 'utf8'));
   const origin = `http://127.0.0.1:${record.service.port}`;
   assert.notEqual(record.service.port, 5499, 'setup must exercise its selected port rather than the CLI default');
   assert.deepEqual(JSON.parse((await cli(['server', 'show'])).stdout), { server: origin, source: 'installation.json' });
@@ -165,7 +165,7 @@ test('npm command follows current and the setup port; ordinary task/server comma
   await exec('cp', ['-a', stopped + '/.', home]);
   rmSync(stopped, { recursive: true, force: true });
   writeFileSync(join(installed, 'bin/launcher.mjs'), bundledLauncher);
-  const recoveryRecord = JSON.parse(readFileSync(join(home, '.config/alpacawork/installation.json'), 'utf8'));
+  const recoveryRecord = JSON.parse(readFileSync(join(home, '.alpacawork/config/installation.json'), 'utf8'));
   const recoveryRelease = realpathSync(join(recoveryRecord.releases, 'current'));
   // A current CLI with no uninstall command models the older command surface; it must never run.
   writeFileSync(join(recoveryRelease, 'apps/cli/dist/cli.js'), `export async function main() { console.error("error: unknown command 'uninstall'"); return 2; }`);

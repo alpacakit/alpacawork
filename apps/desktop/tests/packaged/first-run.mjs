@@ -1,29 +1,24 @@
 // Start a built app that has no server and check what a new user meets: one window, whose choices are saved, and
 // which opens the server once it runs on this PC.
 // Usage: node first-run.mjs <executable> [screenshot.png]
-// Only Linux can give the app a temporary data folder, so Windows and Mac run this on CI machines only.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { homedir, tmpdir } from 'node:os';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { connectionPath } from '@alpacawork/contract/connection';
 import { installationPath } from '@alpacawork/core/installation-path';
+import { platform, productFolders } from '@alpacawork/core/platform';
 
 const [executable, screenshot] = process.argv.slice(2);
-const linux = process.platform === 'linux';
-if (!linux && !process.env.CI) throw new Error('This would change the settings of the alpacawork app on this PC');
 
 const home = mkdtempSync(join(tmpdir(), 'alpacawork-first-run-'));
-const appData = {
-  linux: home,
-  darwin: join(homedir(), 'Library', 'Application Support'),
-  win32: process.env.APPDATA,
-}[process.platform];
-const userData = join(appData, 'alpacawork-desktop');
+// The app keeps its files in this temporary home, not in the one of the alpacawork on this PC.
+const env = { ...process.env, ...platform.user.homeEnvironment(home) };
+const userData = productFolders(env).desktop;
 
 async function until(what, read) {
   for (const deadline = Date.now() + 30_000; Date.now() < deadline; await sleep(200)) {
@@ -47,8 +42,7 @@ const server = createServer((request, response) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const serverUrl = `http://127.0.0.1:${server.address().port}/`;
 
-const env = { ...process.env, XDG_CONFIG_HOME: home };
-const app = spawn(executable, ['--remote-debugging-port=0', ...(linux ? ['--no-sandbox'] : [])],
+const app = spawn(executable, ['--remote-debugging-port=0', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])],
   { env, stdio: ['ignore', 'inherit', 'pipe'] });
 try {
   let stderr = '';

@@ -21,7 +21,7 @@ before(() => { suite = mkdtempSync(join(tmpdir(), 'installation-service-')); ori
 after(() => { if (original && existsSync(original)) removeWorkspace(original); if (suite) rmSync(suite, { recursive: true, force: true }); });
 async function fixture(t: TestContext, existing = false) {
   const root = mkdtempSync(join(suite, 'case-')), home = join(root, 'home'); mkdirSync(home, { mode: 0o700 });
-  const env = cleanCliEnv({ HOME: home, XDG_CONFIG_HOME: join(root, 'custom-config') }); delete env.SUDO_UID; delete env.SUDO_USER;
+  const env = cleanCliEnv({ HOME: home }); delete env.SUDO_UID; delete env.SUDO_USER;
   const store = new InstallationStore(installationPath(env)), workspace = existing ? join(root, 'existing-data') : join(home, 'alpacawork'), releases = join(root, 'releases');
   const request = { cwd: root, env, explicit: workspace, detectedAgents: [] };
   if (existing) copyWorkspace(original, workspace); else await initializeInstallation(request, store);
@@ -73,7 +73,7 @@ test('service identity reads the stopped baseline without migration and refuses 
   const record = f.store.read()!, filename = controlDatabasePath(f.workspace);
   const before = readFileSync(filename), configBefore = hash(join(f.workspace, 'config.yaml')), recordBefore = hash(f.store.path);
   const got = f.read();
-  assert.deepEqual(got.installation, record); assert.deepEqual(got.definition, serviceDefinition(record, f.store.path));
+  assert.deepEqual(got.installation, record); assert.deepEqual(got.definition, serviceDefinition(record));
   assert.deepEqual(readFileSync(filename), before, 'identity read does not advance history or change DB bytes');
   assert.equal(hash(join(f.workspace, 'config.yaml')), configBefore); assert.equal(hash(f.store.path), recordBefore);
   for (const sql of [
@@ -122,7 +122,7 @@ test('service read rejects workspace, canonical releases, Node and definition bi
     assert.throws(() => f.read(), /differs|Invalid installation record|another user|Node\.js is now/);
     assert.throws(() => checkedInstallationService({workspace:f.workspace,releases:f.releases,env:f.env}), /differs|Invalid installation record|another user|Node\.js is now/);
     assert.equal(hash(f.store.path), before);
-    await assert.rejects(recordInstallationService(f.releases, f.workspace, serviceDefinition(JSON.parse(saved), f.store.path), f.env));
+    await assert.rejects(recordInstallationService(f.releases, f.workspace, serviceDefinition(JSON.parse(saved)), f.env));
     assert.equal(hash(f.store.path), before, 'explicit setup cannot silently repair a conflicting service binding');
   }
   writeFileSync(f.store.path, saved);
@@ -190,9 +190,9 @@ test('a record approved under another Node path is refused by readers with the f
   const registered=await registerInstallation(f.request,f.releases,f.store),saved=hash(f.store.path);assert.equal(registered.nodeExecutable,old);assert.deepEqual(registered.service,record.service);
   const proposed=await inspectInstallationService(f.releases,f.workspace,f.env);assert.equal(proposed.executable,realpathSync(process.execPath));
   await assert.rejects(recordInstallationService(f.releases,f.workspace,proposed,f.env),/differs/);assert.equal(hash(f.store.path),saved);
-  await recordInstallationService(f.releases,f.workspace,proposed,f.env,serviceDefinition(record, f.store.path));
+  await recordInstallationService(f.releases,f.workspace,proposed,f.env,serviceDefinition(record));
   const got=f.read();assert.deepEqual(got.definition,proposed);assert.equal(got.installation.nodeExecutable,realpathSync(process.execPath));
-  assert.deepEqual(serviceDefinition(managedInstallation({...f.env,ALPACAWORK_MANAGED_RELEASES:f.releases})!, f.store.path),proposed);
+  assert.deepEqual(serviceDefinition(managedInstallation({...f.env,ALPACAWORK_MANAGED_RELEASES:f.releases})!),proposed);
 });
 
 // Confirmation observes the writer; acquiring its lifetime remains the write boundary.

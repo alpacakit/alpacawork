@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
-import { platform } from './dist/index.js';
+import { platform, productFolders } from './dist/index.js';
 import { serviceFixture } from './service-fixture.mjs';
 
 const { service, user, run } = platform;
@@ -60,7 +60,7 @@ async function withTask(failure, exercise, { detachedManager = false } = {}) {
     }
   } catch (error) {
     console.log(scheduler('/Query', task, '/V', '/FO', 'LIST').stdout);
-    const log = join(definition.environment.XDG_CONFIG_HOME, 'alpacawork', 'services', task + '.log');
+    const log = join(productFolders(definition.environment).config, 'services', task + '.log');
     if (existsSync(log)) console.log(readFileSync(log, 'utf8'));
     if (managerRoot) {
       const managerLog = join(managerRoot, 'manager.log');
@@ -203,7 +203,7 @@ test('the scheduled service stays windowless throughout recovery and shutdown', 
         });
         assert.equal(observation.failure?.exitCode, 17);
         assert.equal(observation.failure.restarts, 5);
-        const statePath = join(definition.environment.XDG_CONFIG_HOME, 'alpacawork', 'services', task + '.state.json');
+        const statePath = join(productFolders(definition.environment).config, 'services', task + '.state.json');
         assert.deepEqual(JSON.parse(readFileSync(statePath, 'utf8')), { phase: 'exhausted', restarts: 5, lastExitCode: 17 });
         assert.match(readFileSync(observation.failure.log, 'utf8'), /Restart limit reached.*exit code 17/);
         assert.equal(service.restarts(definition.name, definition.environment), 5);

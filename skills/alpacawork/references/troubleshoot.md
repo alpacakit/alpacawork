@@ -6,7 +6,7 @@ The user runs the recovery on the server machine, typing it in their own termina
 
 Recovery actions can lose data. Read the error text and guide the user only through a procedure below that it matches. When none matches, do not propose deleting or rewriting records or data; tell the user what you found and stop.
 
-The `alpacawork-backend` typed on the server machine belongs to the version installed with npm, which can differ from the running version (`current` in the releases folder). Run maintenance and recovery commands with the running version's `<releases folder>/current/bin/backend.mjs` (during a switch, the one under the `target` in `switch.json`). The default releases folder is `~/.local/share/alpacawork/releases`.
+The `alpacawork-backend` typed on the server machine belongs to the version installed with npm, which can differ from the running version (`current` in the releases folder). Run maintenance and recovery commands with the running version's `<releases folder>/current/bin/backend.mjs` (during a switch, the one under the `target` in `switch.json`). The default releases folder is `~/.alpacawork/releases`.
 
 The paths and commands in this file are written for macOS and Linux. On Windows, read them as follows:
 
@@ -23,7 +23,7 @@ The paths and commands in this file are written for macOS and Linux. On Windows,
 | The state a Run ended in, and the reason | The Run's `state` and `reason` in `alpacawork task get --task <ID> --runs <count>` |
 | A Run's reply, and the agent's error text | `alpacawork run get --run <ID>` |
 | Returns that arrived, and requests not yet handled | `alpacawork task returns --task <ID>`, `alpacawork task get --task <ID> --include openObligations` |
-| The server's output | On Linux, `journalctl --user -u alpacawork.service`. On macOS there is no output file; `launchctl print gui/$(id -u)/alpacawork.service` shows only the status. On Windows, the `alpacawork.service-….log` file in `%USERPROFILE%\.config\alpacawork\services` |
+| The server's output | On Linux, `journalctl --user -u alpacawork.service`. On macOS there is no output file; `launchctl print gui/$(id -u)/alpacawork.service` shows only the status. On Windows, the `alpacawork.service-….log` file in `%USERPROFILE%\.alpacawork\config\services` |
 | How an update has progressed | `switch.json` and `.updates/controller.log` in the releases folder |
 
 To stop and start the server that setup registered, use `alpacawork stop` and `alpacawork start`, or `systemctl --user stop alpacawork.service` and `systemctl --user start alpacawork.service` on Linux, or `launchctl bootout gui/$(id -u)/alpacawork.service` and `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/alpacawork.service.plist` on macOS. On Windows, use only the `alpacawork` commands; after five failed restarts in a row the server stays stopped, and `alpacawork status` says so. Do not find the process by name and kill it.
@@ -109,7 +109,7 @@ Before running anything again, read the current state: `current` and `previous` 
 
 ## Data
 
-The data folder (default `~/alpacawork`) holds all the records of tasks and Runs. It contains secret keys and history, so do not hand it to anyone. The installation record (`~/.config/alpacawork/`), the releases folder (versions, `switch.json`, and the backups taken by switches), the skills, and the place where each AI stores its conversations are outside the data folder.
+The data folder (default `~/alpacawork`) holds all the records of tasks and Runs. It contains secret keys and history, so do not hand it to anyone. The installation record (`~/.alpacawork/config/`), the releases folder (versions, `switch.json`, and the backups taken by switches), the skills, and the place where each AI stores its conversations are outside the data folder.
 
 | Location | Contents |
 |---|---|
@@ -125,7 +125,7 @@ The data folder (default `~/alpacawork`) holds all the records of tasks and Runs
 
 ## Installation record
 
-When the installation record (`${XDG_CONFIG_HOME:-~/.config}/alpacawork/installation.json`) and what actually exists (the data folder and auto-start) do not match, the server refuses to start.
+When the installation record (`~/.alpacawork/config/installation.json`) and what actually exists (the data folder and auto-start) do not match, the server refuses to start.
 
 This procedure resolves the mismatch; it does not guarantee that data is moved or restored. Once the record is moved aside, the registered auto-start refuses to start, and updates no longer work. Tell the user about this consequence first. The steps are as follows.
 

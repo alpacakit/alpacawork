@@ -12,7 +12,7 @@ function fixture() {
   const root = mkdtempSync(join(tmpdir(), 'systemd-service-'));
   const definition: ServiceDefinition = { name: 'fixture.service', executable: process.execPath,
     args: ['--', '/tmp/app space % "quote"/backend.js', '$literal'], workingDirectory: join(root, 'home space % "quote"'),
-    environment: { HOME: join(root, 'home'), XDG_CONFIG_HOME: join(root, 'config'), FIXTURE: 'space % "quote" $literal' } };
+    environment: { HOME: join(root, 'home'), FIXTURE: 'space % "quote" $literal' } };
   return { root, definition };
 }
 
@@ -20,6 +20,7 @@ test('WorkingDirectory uses raw path syntax; ExecStart and Environment keep quot
   const f = fixture();
   try {
     const native = systemdDefinition(f.definition);
+    assert.equal(native.path, join(f.root, 'home/.config/systemd/user/fixture.service'));
     assert(native.text.includes(`WorkingDirectory=${f.definition.workingDirectory.replaceAll('%', '%%')}/\n`));
     assert(native.text.includes('ExecStart=:"' + process.execPath + '" "--" "/tmp/app space %% \\"quote\\"/backend.js" "$literal"\n'));
     assert(native.text.includes('Environment="FIXTURE=space %% \\"quote\\" $literal"\n'));
@@ -36,8 +37,7 @@ test('real systemd parser accepts generated directories with spaces, percent, qu
       const native = systemdDefinition({ ...f.definition, workingDirectory: directory });
       mkdirSync(dirname(native.path), { recursive: true }); writeFileSync(native.path, native.text);
       const out = spawnSync('systemd-analyze', ['--user', '--man=no', 'verify', native.path], {
-        env: { PATH: process.env.PATH, HOME: f.definition.environment.HOME, XDG_RUNTIME_DIR: runtime,
-          XDG_CONFIG_HOME: f.definition.environment.XDG_CONFIG_HOME }, encoding: 'utf8', timeout: 30_000,
+        env: { PATH: process.env.PATH, HOME: f.definition.environment.HOME, XDG_RUNTIME_DIR: runtime }, encoding: 'utf8', timeout: 30_000,
       });
       assert.equal(out.status, 0, out.stderr);
     }

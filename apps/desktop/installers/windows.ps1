@@ -1,8 +1,9 @@
 # Desktop installer contract:
-#   Usage: powershell.exe -File windows.ps1 <language> <installation-path>
+#   Usage: powershell.exe -File windows.ps1 <language> <installation-path> <node-folder>
 #     The arguments, output, exit code and ALPACAWORK_DESKTOP_PACKAGE are those of unix.sh.
 # Runs on the Windows PowerShell 5.1 that ships with Windows. Keep this file ASCII: 5.1 reads it in the PC's code page.
-param([Parameter(Mandatory)][string]$Language, [Parameter(Mandatory)][string]$Config)
+param([Parameter(Mandatory)][string]$Language, [Parameter(Mandatory)][string]$Config,
+    [Parameter(Mandatory)][string]$Data)
 $ErrorActionPreference = 'Stop'
 # The output of the commands below, and this script's own, is UTF-8.
 [Console]::OutputEncoding = New-Object Text.UTF8Encoding $false
@@ -57,8 +58,6 @@ $version = 'v24.24.0'
 $archive = "node-$version-win-x64"
 $sha256 = '97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc'
 $system = [Environment]::SystemDirectory
-$share = if ($env:XDG_DATA_HOME) { $env:XDG_DATA_HOME } else { "$env:USERPROFILE\.local\share" }
-$data = "$share\alpacawork\desktop-node"
 $package = if ($env:ALPACAWORK_DESKTOP_PACKAGE) { $env:ALPACAWORK_DESKTOP_PACKAGE } else { 'alpacawork' }
 
 # The recorded Node identifies an installation we can resume, even if setup stopped before writing our
@@ -66,9 +65,9 @@ $package = if ($env:ALPACAWORK_DESKTOP_PACKAGE) { $env:ALPACAWORK_DESKTOP_PACKAG
 # would download a newer one. Returns the folder of the Node to use, or ends the script when the
 # installation was made from a terminal.
 function Resolve-Node {
-    if (!(Test-Path -LiteralPath $Config)) { return "$data\$archive" }
+    if (!(Test-Path -LiteralPath $Config)) { return "$Data\$archive" }
     $recorded = try { (Get-Content -Raw -Encoding UTF8 -LiteralPath $Config | ConvertFrom-Json).nodeExecutable } catch { Write-Log $_ }
-    foreach ($owned in Get-ChildItem -Directory -Path "$data\node-*" -ErrorAction SilentlyContinue) {
+    foreach ($owned in Get-ChildItem -Directory -Path "$Data\node-*" -ErrorAction SilentlyContinue) {
         $node = $owned.FullName
         if ((Test-Path -LiteralPath "$node\.package") -and (Test-Path -LiteralPath "$node\node.exe") -and
             $recorded -eq (& "$node\node.exe" -p 'fs.realpathSync.native(process.execPath)')) { return $node }
@@ -79,13 +78,13 @@ function Resolve-Node {
 
 $node = Resolve-Node # Check before downloading a runtime for a terminal installation.
 Write-Log "`nInstaller started: $(Get-Date -Format o)`nNode in $node"
-New-Item -ItemType Directory -Force -Path $data | Out-Null
+New-Item -ItemType Directory -Force -Path $Data | Out-Null
 # A forced stop can leave staging behind. Publish only a verified extraction.
-$staging = "$data\.download"
+$staging = "$Data\.download"
 if (Test-Path -LiteralPath $staging) { Remove-Item -Recurse -Force -LiteralPath $staging }
 if (!(Test-Path -LiteralPath "$node\node.exe")) {
     Enter-Step 'download'
-    Assert-Space $data
+    Assert-Space $Data
     New-Item -ItemType Directory -Path $staging | Out-Null
     # curl.exe and tar.exe can't open a path with characters outside the PC's code page, so give them names in this folder.
     Push-Location -LiteralPath $staging

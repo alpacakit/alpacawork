@@ -35,13 +35,13 @@ O alpacawork inicia sozinho quando você faz login no PC. Para controlar por con
 Se você instalou o alpacawork com **Rodar a IA neste PC** no app de desktop, execute antes isto no mesmo terminal. Sem isso, o `alpacawork` não é encontrado.
 
 ```sh
-export PATH="$(ls -d ~/.local/share/alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
+export PATH="$(ls -d ~/.alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
 ```
 
 No Windows, execute isto no PowerShell e digite `alpacawork.cmd` no lugar de `alpacawork`.
 
 ```powershell
-$env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
+$env:Path = (Get-Item "$env:USERPROFILE\.alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
 ```
 
 Parar o servidor não para o trabalho das IAs em atividade. Para parar o trabalho, [pare](guide.md#adiar-e-parar) a tarefa.
@@ -78,14 +78,14 @@ Siga estes passos em ordem no PC de onde quer remover o alpacawork.
      2. Execute isto no terminal. Quando aparecer a lista do que será removido, pressione Enter.
 
         ```sh
-        export PATH="$(ls -d ~/.local/share/alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
+        export PATH="$(ls -d ~/.alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
         alpacawork uninstall
         ```
 
         No Windows, execute isto no PowerShell em vez disso.
 
         ```powershell
-        $env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
+        $env:Path = (Get-Item "$env:USERPROFILE\.alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
         alpacawork.cmd uninstall
         ```
 
@@ -94,13 +94,13 @@ Siga estes passos em ordem no PC de onde quer remover o alpacawork.
      3. Quando aparecer “O alpacawork foi removido deste PC”, ou se a instalação parou antes de instalar o alpacawork, execute isto para apagar o Node.js que o app instalou. O `npm uninstall -g alpacawork` sugerido não é necessário.
 
         ```sh
-        rm -r ~/.local/share/alpacawork/desktop-node
+        rm -r ~/.alpacawork/desktop-node
         ```
 
         No Windows, execute isto no PowerShell em vez disso.
 
         ```powershell
-        Remove-Item -Recurse "$env:USERPROFILE\.local\share\alpacawork\desktop-node"
+        Remove-Item -Recurse "$env:USERPROFILE\.alpacawork\desktop-node"
         ```
 
    - Pelo Claude Code, pelo Codex ou pelo terminal:
@@ -127,9 +127,8 @@ Siga estes passos em ordem no PC de onde quer remover o alpacawork.
 
 4. Apague as configurações do app de desktop.
 
-   - Mac: execute `rm -r ~/Library/Application\ Support/alpacawork-desktop`.
-   - Linux: execute `rm -r ~/.config/alpacawork-desktop`.
-   - Windows: no PowerShell, execute `Remove-Item -Recurse "$env:APPDATA\alpacawork-desktop"`.
+   - Mac e Linux: execute `rm -r ~/.alpacawork/desktop`.
+   - Windows: no PowerShell, execute `Remove-Item -Recurse "$env:USERPROFILE\.alpacawork\desktop"`.
 
    Elas guardam o endereço a que o app se conecta e o texto que você ainda não enviou. Se ficarem, o app se conecta ao mesmo endereço quando for instalado de novo.
 

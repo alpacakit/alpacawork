@@ -110,7 +110,7 @@ function installationServiceFor(workspace: string, env: NodeJS.ProcessEnv) {
   const store = new InstallationStore(installationPath(env));
   const record = store.read();
   if (!record?.service || resolve(record.workspace) !== resolve(workspace)) return null;
-  return serviceDefinition(record, store.path);
+  return serviceDefinition(record);
 }
 
 async function saveInstallationRecord(recordPath: string, next: Installation): Promise<void> {

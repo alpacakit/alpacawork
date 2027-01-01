@@ -22,8 +22,8 @@ for (const mode of [0o750, 0o775]) test(`umask 002 and HOME ${mode.toString(8)} 
   try {
     const made = await initializeInstallation(request, store), root = made.root, id = workspaceIdentity(root);
     const releases = join(home, 'releases'); mkdirSync(releases, { mode: 0o775 }); chmodSync(releases, 0o775);
-    chmodSync(root, 0o775); chmodSync(join(home, '.config/alpacawork'), 0o775);
-    chmodSync(store.path, 0o664); chmodSync(join(home, '.config/alpacawork/installation.lock'), 0o664);
+    chmodSync(root, 0o775); chmodSync(join(home, '.alpacawork/config'), 0o775);
+    chmodSync(store.path, 0o664); chmodSync(join(home, '.alpacawork/config/installation.lock'), 0o664);
     const registered = await registerInstallation(request, releases, store);
     assert.equal(registered.workspaceIdentity, id);
     const definition = await inspectInstallationService(releases, root, env);
@@ -32,7 +32,7 @@ for (const mode of [0o750, 0o775]) test(`umask 002 and HOME ${mode.toString(8)} 
     assert.notEqual(statSync(root).ino, statSync(original).ino);
     assert.equal(readInstallationService({ workspace: root, releases, env }).installation.workspaceIdentity, id);
     assert.equal(statSync(home).mode & 0o777, mode); assert.equal(statSync(releases).mode & 0o777, 0o775);
-    assert.equal(statSync(join(home, '.config/alpacawork')).mode & 0o777, 0o775);
+    assert.equal(statSync(join(home, '.alpacawork/config')).mode & 0o777, 0o775);
     const saved = readFileSync(store.path), db = new DatabaseSync(join(root, '.alpacawork/alpacawork.sqlite'));
     try { db.prepare('UPDATE workspace_identity SET id=?').run(randomUUID()); } finally { db.close(); }
     assert.throws(() => readInstallationService({ workspace: root, releases, env }), /workspace identity changed/);

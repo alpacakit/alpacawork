@@ -6,10 +6,11 @@ import type { HostAdapter } from './types.js';
 import { createDefinition, definitionText, removeDefinition, validateService, type ServiceCommand, type ServiceDefinition } from './service-definition.js';
 // ExecStart and Environment parse quoted words. WorkingDirectory parses one raw path.
 const quoteWord = (value: string) => '"' + value.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/%/g, '%%') + '"';
+/** The manager's default folder. A shell's XDG_CONFIG_HOME does not reach the manager. */
+const unitPath = (home: string, name: string) => join(home, '.config/systemd/user', name);
 export function systemdDefinition(definition: ServiceDefinition): { path: string; text: string } {
   validateService(definition);
-  const home = definition.environment.HOME!;
-  const path = join(definition.environment.XDG_CONFIG_HOME || join(home, '.config'), 'systemd/user', definition.name);
+  const path = unitPath(definition.environment.HOME!, definition.name);
   // A final slash also keeps a literal final backslash from becoming a line continuation.
   const directory = definition.workingDirectory.replace(/%/g, '%%') + '/';
   const text = `[Unit]\nDescription=alpacawork\n[Service]\nType=simple\nWorkingDirectory=${directory}\nExecStart=:${[definition.executable, ...definition.args].map(quoteWord).join(' ')}\n` +
@@ -37,10 +38,9 @@ export function createSystemdService(command: ServiceCommand = (file, args) => s
     manager: 'systemd --user',
     conflictAdvice: ' If its definition file no longer exists, the manager still holds the removed one: reload it first (systemd: systemctl --user daemon-reload).',
     guidance(name, env = process.env, quote = shellQuote) {
-      const config = env.XDG_CONFIG_HOME || join(posixUser.home(env), '.config');
       return { inspect: `systemctl --user status ${name}\njournalctl --user -u ${name} -n 50 --no-pager`,
         start: `systemctl --user start ${name}`,
-        remove: `systemctl --user disable --now ${quote(name)}\nrm -f ${quote(join(config, 'systemd/user', name))}\nsystemctl --user daemon-reload` };
+        remove: `systemctl --user disable --now ${quote(name)}\nrm -f ${quote(unitPath(posixUser.home(env), name))}\nsystemctl --user daemon-reload` };
     },
     onStop: () => () => {},
     observe,

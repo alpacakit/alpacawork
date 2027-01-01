@@ -15,12 +15,12 @@ const outcomes = new Map([
 ]);
 
 /** Runs this OS's installer from `directory`, reports each step it starts, and returns how it ended. */
-export async function runInstaller(directory, language, logPath, recordPath, signal, progress) {
+export async function runInstaller(directory, language, logPath, recordPath, nodeFolder, signal, progress) {
   const log = await open(logPath, 'a', 0o600);
   try {
     if (signal.aborted) return 'cancelled';
     const [command, ...args] = installerHost.command(join(directory, installerHost.script));
-    const child = spawn(command, [...args, language, recordPath], {
+    const child = spawn(command, [...args, language, recordPath, nodeFolder], {
       ...installerHost.options,
       stdio: ['ignore', 'pipe', log.fd],
     });

@@ -432,7 +432,7 @@ test.describe('on a phone', () => {
 test('CLI submits a frozen diff and a placed patch to the server; the report still reads after the branch is gone', async ({ page, runtime }) => {
   const repo = join(runtime.root, 'diff-input-repo'), home = join(runtime.root, 'diff-cli-home');
   mkdirSync(repo); mkdirSync(home);
-  const env = cleanCliEnv({ HOME: home, XDG_STATE_HOME: join(home, 'state'), COREPACK_ENABLE_NETWORK: '0',
+  const env = cleanCliEnv({ HOME: home, COREPACK_ENABLE_NETWORK: '0',
     GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null' });
   const git = (...args: string[]) => {
     const result = spawnSync('git', ['-C', repo, ...args], { env, encoding: 'utf8', timeout: 5000 });

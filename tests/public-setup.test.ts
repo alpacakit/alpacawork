@@ -66,7 +66,7 @@ test('broken same-name release is preserved and cannot initialize or register a 
   mkdirSync(bad, { recursive: true }); writeFileSync(join(bad, 'keep'), 'incomplete release');
   await assert.rejects(s.owner.prepareSetup(f.request, s.owner.inspectSetup(f.request), () => {}), /did not complete/);
   assert.equal(readFileSync(join(bad, 'keep'), 'utf8'), 'incomplete release'); assert.equal(existsSync(plan.workspace), false);
-  assert.equal(existsSync(join(f.home, '.config/alpacawork/installation.json')), false);
+  assert.equal(existsSync(join(f.home, '.alpacawork/config/installation.json')), false);
 });
 
 test('packaged launcher transports setup arguments and refuses non-terminal input without changing HOME', { skip: process.platform !== 'linux' && 'runs a linux-x64-glibc fixture image (Koffi native)' }, t => {
@@ -177,7 +177,7 @@ test('publication failure removes only its own known stage and leaves unrelated 
 });
 
 test('live HOME protection rejects changed records skills definitions requests and releases', async t => {
-  const f = fixture(t), paths = ['.config/alpacawork/installation.json', '.config/systemd/user/alpacawork.service', '.agents/skills/alpacawork/SKILL.md', '.local/share/alpacawork/releases/setup-skills.json', '.local/share/alpacawork/releases/immutable-code.js', 'alpacawork/.alpacawork/alpacawork.sqlite', 'alpacawork/.alpacawork/alpacawork.sqlite-wal'];
+  const f = fixture(t), paths = ['.alpacawork/config/installation.json', '.config/systemd/user/alpacawork.service', '.agents/skills/alpacawork/SKILL.md', '.alpacawork/releases/setup-skills.json', '.alpacawork/releases/immutable-code.js', 'alpacawork/.alpacawork/alpacawork.sqlite', 'alpacawork/.alpacawork/alpacawork.sqlite-wal'];
   for (const p of paths) { mkdirSync(dirname(join(f.home, p)), { recursive: true }); writeFileSync(join(f.home, p), 'before'); }
   const config = join(f.root, 'negative.json'), output = join(f.root, 'negative-result.json');
   const script = `import {writeFileSync} from 'node:fs'; import {join} from 'node:path'; for (const path of process.argv.slice(2)) writeFileSync(join(process.argv[1],path),'changed'); console.log('Enter to start / Ctrl-C to cancel'); process.stdin.once('data',()=>process.stdin.pause());`;

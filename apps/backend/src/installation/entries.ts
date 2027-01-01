@@ -13,7 +13,7 @@ import { runSetup, type InstallationResult } from './public-setup.js';
 import { runUninstall } from './uninstall.js';
 
 const entry = defineEntry({ name: 'setup', parameters: [defineParameter({ name: 'releases',
-  description: 'Releases directory (default: recorded path or ~/.local/share/alpacawork/releases)',
+  description: 'Releases directory (default: recorded path or ~/.alpacawork/releases)',
   codec: codecs.string(), requirement: optional() }),
   defineParameter({ name: 'port', description: 'Loopback port, 1..65535 (default: the recorded port; an available port when new). Another free port replaces the recorded one after confirmation, while no agent is running', codec: codecs.string(), requirement: optional() }),
   defineParameter({ name: 'public-host', description: 'Public host[:port] behind a reverse proxy (default: the recorded host). Another value replaces the recorded one after confirmation', codec: codecs.string(), requirement: optional() }),

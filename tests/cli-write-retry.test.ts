@@ -231,14 +231,14 @@ globalThis.fetch=(url,init={})=>{if(first&&init.method==='POST'){first=false;ini
 });
 
 for(const corruption of ['unsupported','broken'] as const)test(`CLI keeps a ${corruption} saved pin and sends nothing`,async t=>{
- const w=callerWorkspace(t),target=await w.start(),p=await proxy(t,target,[]),state=join(w.root,'isolated-state'),op=randomUUID();
+ const w=callerWorkspace(t),target=await w.start(),p=await proxy(t,target,[]),home=join(w.root,'isolated-home'),op=randomUUID();
  const args=['task','new','--parent',w.project,'--title','Strict saved restore pin','--op-id',op];
- const first=await cliRun(p.url,args,{XDG_STATE_HOME:state});assert.equal(first.code,0,first.stderr);assert.equal(writes(p.sent).length,1);
- const pin=join(state,'alpacawork/write-pins',createHash('sha256').update(p.url).digest('hex'),createHash('sha256').update(op).digest('hex')+'.json');
+ const first=await cliRun(p.url,args,{HOME:home});assert.equal(first.code,0,first.stderr);assert.equal(writes(p.sent).length,1);
+ const pin=join(home,'.alpacawork/state/write-pins',createHash('sha256').update(p.url).digest('hex'),createHash('sha256').update(op).digest('hex')+'.json');
  const original=JSON.parse(readFileSync(pin,'utf8'));
  const raw=corruption==='broken'?'{bad':JSON.stringify({...original,restoreId:'unsupported'});
  writeFileSync(pin,raw);const beforeReceipts=receipts(w.root).length,beforeSent=p.sent.length;
- const refused=await cliRun(p.url,args,{XDG_STATE_HOME:state});assert.notEqual(refused.code,0);assert.equal(p.sent.length,beforeSent);
+ const refused=await cliRun(p.url,args,{HOME:home});assert.notEqual(refused.code,0);assert.equal(p.sent.length,beforeSent);
  assert.equal(receipts(w.root).length,beforeReceipts);assert.equal(readFileSync(pin,'utf8'),raw);
- const current=await cliRun(p.url,['task','get','--task',w.project],{XDG_STATE_HOME:state});assert.equal(current.code,0,current.stderr);
+ const current=await cliRun(p.url,['task','get','--task',w.project],{HOME:home});assert.equal(current.code,0,current.stderr);
 });

@@ -35,13 +35,13 @@ alpacawork 会在你登录电脑时自动启动。要自己操作时，在终端
 如果是用桌面应用的“在这台电脑上运行 AI”安装的，请先在同一个终端执行下面的命令。否则会找不到 `alpacawork`。
 
 ```sh
-export PATH="$(ls -d ~/.local/share/alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
+export PATH="$(ls -d ~/.alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
 ```
 
 在 Windows 上，在 PowerShell 中执行下面的命令，并把 `alpacawork` 输成 `alpacawork.cmd`。
 
 ```powershell
-$env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
+$env:Path = (Get-Item "$env:USERPROFILE\.alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
 ```
 
 停止服务器，正在进行的 AI 工作也不会停。要停止工作，请[中止](guide.md#搁置与中止)那个任务。
@@ -78,14 +78,14 @@ $env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\nod
      2. 在终端执行下面的命令。列出要删除的内容后，按 Enter。
 
         ```sh
-        export PATH="$(ls -d ~/.local/share/alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
+        export PATH="$(ls -d ~/.alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
         alpacawork uninstall
         ```
 
         在 Windows 上，改为在 PowerShell 中执行下面的命令。
 
         ```powershell
-        $env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
+        $env:Path = (Get-Item "$env:USERPROFILE\.alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
         alpacawork.cmd uninstall
         ```
 
@@ -94,13 +94,13 @@ $env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\nod
      3. 看到“已从这台电脑移除 alpacawork”后（如果安装在 alpacawork 装好之前就中断了，则直接进行这一步），执行下面的命令，删除应用一并安装的 Node.js。不需要执行提示中的 `npm uninstall -g alpacawork`。
 
         ```sh
-        rm -r ~/.local/share/alpacawork/desktop-node
+        rm -r ~/.alpacawork/desktop-node
         ```
 
         在 Windows 上，改为在 PowerShell 中执行下面的命令。
 
         ```powershell
-        Remove-Item -Recurse "$env:USERPROFILE\.local\share\alpacawork\desktop-node"
+        Remove-Item -Recurse "$env:USERPROFILE\.alpacawork\desktop-node"
         ```
 
    - 通过 Claude Code、Codex 或终端安装的：
@@ -127,9 +127,8 @@ $env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\nod
 
 4. 删除桌面应用的设置。
 
-   - Mac：执行 `rm -r ~/Library/Application\ Support/alpacawork-desktop`。
-   - Linux：执行 `rm -r ~/.config/alpacawork-desktop`。
-   - Windows：在 PowerShell 中执行 `Remove-Item -Recurse "$env:APPDATA\alpacawork-desktop"`。
+   - Mac 和 Linux：执行 `rm -r ~/.alpacawork/desktop`。
+   - Windows：在 PowerShell 中执行 `Remove-Item -Recurse "$env:USERPROFILE\.alpacawork\desktop"`。
 
    其中保存着应用的连接地址和尚未发送的文字。如果保留，重新安装应用后会连接到之前的地址。
 

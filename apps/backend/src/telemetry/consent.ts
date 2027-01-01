@@ -3,9 +3,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
-import { userConfigDirectory, userStateDirectory } from '@alpacawork/cli-kit';
 import { type TelemetryStatus, TELEMETRY_CONSENT_VERSION, TELEMETRY_FIELDS, telemetryFieldsAdded, telemetryIdSchema, utcDay } from '@alpacawork/contract/telemetry';
-import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
+import { platform, Problem, PROBLEM_CODE, productFolders } from '@alpacawork/core';
 import { thisRelease } from '../release/location.js';
 import { releaseKind } from '../release/edition.js';
 import { readJson, writeJson } from './files.js';
@@ -20,8 +19,8 @@ export const consentSchema = z.object({ version: z.literal(1), choice: z.enum(['
 export type Consent = z.infer<typeof consentSchema>;
 export type TelemetryPaths = { consent: string; state: string };
 export function telemetryPaths(env: NodeJS.ProcessEnv): TelemetryPaths {
-  return { consent: join(userConfigDirectory(env), 'telemetry.json'),
-    state: join(userStateDirectory(env), 'telemetry') };
+  const { config, state } = productFolders(env);
+  return { consent: join(config, 'telemetry.json'), state: join(state, 'telemetry') };
 }
 export type GateFacts = { env: NodeJS.ProcessEnv; source: boolean; edition: string;
   container: boolean; fixture: boolean; consent: Consent | null; now: number; latestDay?: string | null; invalid?: boolean; unsupportedHost?: boolean };

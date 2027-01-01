@@ -148,12 +148,12 @@ async function failing(t: TestContext, answer: (socket: Socket) => void, identit
   const address = server.address(); assert(address && typeof address === 'object');
   return { url: `http://127.0.0.1:${address.port}`, seen, capture };
 }
-function writeState(t: TestContext, capture: (name: string, value: unknown) => void) {
-  const state = mkdtempSync(join(tmpdir(), 'write-attempt-'));
-  const pins = () => readdirSync(state, { recursive: true, withFileTypes: true }).filter(item => item.isFile())
+function writeHome(t: TestContext, capture: (name: string, value: unknown) => void) {
+  const home = mkdtempSync(join(tmpdir(), 'write-attempt-'));
+  const pins = () => readdirSync(home, { recursive: true, withFileTypes: true }).filter(item => item.isFile())
     .map(item => ({ path: join(item.parentPath, item.name), raw: readFileSync(join(item.parentPath, item.name), 'utf8') }));
-  t.after(() => { capture('pins', pins()); rmSync(state, { recursive: true, force: true }); });
-  return { env: { XDG_STATE_HOME: state, ALPACAWORK_RUN: 'R1', ALPACAWORK_RUN_TOKEN: 'a'.repeat(64) }, pins };
+  t.after(() => { capture('pins', pins()); rmSync(home, { recursive: true, force: true }); });
+  return { env: { HOME: home, ALPACAWORK_RUN: 'R1', ALPACAWORK_RUN_TOKEN: 'a'.repeat(64) }, pins };
 }
 const HASH = 'a'.repeat(64);
 for (const [name, answer, read, write, speaksOfASave] of [
@@ -170,7 +170,7 @@ for (const [name, answer, read, write, speaksOfASave] of [
   assert.deepEqual(JSON.parse(result.stderr), { error: { code: 'unavailable', message: read, retry: 'check' } });
   // A write's words depend only on what was lost (SAVE_WORDS), and each of its real attempts waits its real schedule.
   if (!speaksOfASave) return;
-  const state = writeState(t, server.capture), opId = randomUUID();
+  const state = writeHome(t, server.capture), opId = randomUUID();
   const written = await cliRun(server.url, ['task', 'update', '--task', 'T1', '--title', 'x', '--expected-task-hash', HASH, '--op-id', opId], state.env);
   server.capture('write-result', written);
   assert.equal(written.code, 3, written.stderr);
@@ -197,7 +197,7 @@ for (const [name, answer, message] of [
   ['reset', (socket: Socket) => socket.resetAndDestroy(), 'The server gave no answer'],
   ['502', (socket: Socket) => socket.end('HTTP/1.1 502 Bad Gateway\r\nContent-Length: 1\r\nConnection: close\r\n\r\nx'), 'Incomplete server response'],
 ] as const) test(`identity GET ${name} stops the real CLI before any POST or durable pin`, async t => {
-  const server = await failing(t, answer), state = writeState(t, server.capture);
+  const server = await failing(t, answer), state = writeHome(t, server.capture);
   const result = await cliRun(server.url, ['task', 'update', '--task', 'T1', '--title', 'x', '--expected-task-hash', HASH, '--op-id', randomUUID()], state.env);
   server.capture('write-result', result);
   assert.equal(result.code, 3, result.stderr);
@@ -250,7 +250,7 @@ test('temporary real identity GET failure recovers with one operation ID and exa
   });
   await new Promise<void>(done=>server.listen(0,'127.0.0.1',done));t.after(()=>{server.closeAllConnections();server.close();});
   const address=server.address();assert(address&&typeof address==='object');
-  const state=writeState(t,()=>{}),id=randomUUID();
+  const state=writeHome(t,()=>{}),id=randomUUID();
   const result=await cliRun(`http://127.0.0.1:${address.port}`,['task','update','--task','T1','--title','x','--expected-task-hash',HASH,'--op-id',id],state.env);
   assert.equal(result.code,0,result.stderr);assert.deepEqual(JSON.parse(result.stdout),{saved:true});
   assert.deepEqual(seen.map(r=>r.method),['GET','GET','POST']);assert.ok(seen.every(r=>r.id===id));assert.equal(seen[2].pin,IDENTITY.restoreId);assert.equal(state.pins().length,1);
@@ -267,7 +267,7 @@ test('closed identity endpoint retains the explicit operation ID, three attempts
   lines.close();const {port}=JSON.parse(line);assert.ok(port>0);
   const contender=createServer();const refused=once(contender,'error');contender.listen(port,'127.0.0.1');
   assert.equal((await refused)[0].code,'EADDRINUSE','the refusal fixture cannot be stolen by another listener');
-  const state=writeState(t,()=>{}),id=randomUUID(),url=`http://127.0.0.1:${port}`;
+  const state=writeHome(t,()=>{}),id=randomUUID(),url=`http://127.0.0.1:${port}`;
   const result=await cliRun(url,['task','update','--task','T1','--title','x','--expected-task-hash',HASH,'--op-id',id],state.env);
   assert.equal(result.code,3,result.stderr);const {error}=JSON.parse(result.stderr);
   assert.equal(error.message,'Server not reached');assert.equal(error.detail.operation.opId,id);

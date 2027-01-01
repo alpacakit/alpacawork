@@ -9,9 +9,8 @@
 import { uiLocaleFromEnvironment } from '@alpacawork/core/ui-language';
 import { lstatSync, readdirSync, realpathSync, rmdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { userConfigDirectory, userStateDirectory } from '@alpacawork/cli-kit';
 import { localCaller } from '@alpacawork/contract/access-boundaries';
-import { hasCode, platform, Problem, PROBLEM_CODE, redactSecrets, serviceForHost, type ServiceDefinition, type ServiceObservation } from '@alpacawork/core';
+import { hasCode, platform, Problem, PROBLEM_CODE, productFolders, redactSecrets, serviceForHost, type ServiceDefinition, type ServiceObservation } from '@alpacawork/core';
 import { installationPath } from '@alpacawork/core/installation-path';
 import { InstalledSkillsStore, SkillsRefused, skillsReceiptDirectory } from '@alpacawork/core/installed-skills';
 import { serverText, type ServerText } from '@alpacawork/i18n/server';
@@ -20,7 +19,7 @@ import { releasesEntries, tryHoldReleases, users } from '../release/layout.js';
 import { defaultWorkspace, userHome } from '../workspace.js';
 import { confirmUninstall, displayInstallationPath, uninstallKeptRows, type InstallationTerminal,
   type RefusedInstallation, type UninstallKept, type UninstallRemoval } from './confirmation.js';
-import { DEFAULT_SERVICE_NAME, serviceDefinition, defaultReleases, installationSkillsRoot, underSudo } from './setup.js';
+import { DEFAULT_SERVICE_NAME, serviceDefinition, installationSkillsRoot, underSudo } from './setup.js';
 import { inspectAgentSkillLinks, syncAgentSkillLinks } from './agent-skill-links.js';
 import { skillStage } from './skills.js';
 import { InstallationStore, type Installation } from './store.js';
@@ -68,7 +67,7 @@ export function serviceRemovalCommands(name: string, env: Env, host?: string): s
 export function defaultServiceDefinition(env: Env): ServiceDefinition {
   const home = userHome(env);
   return { name: DEFAULT_SERVICE_NAME, executable: process.execPath, args: [], workingDirectory: home,
-    environment: { HOME: home, XDG_CONFIG_HOME: dirname(userConfigDirectory(env)) } };
+    environment: { HOME: home } };
 }
 /** What the person is told is `line`; the error itself only stops the remaining steps. */
 class ServiceLeft extends Error { constructor(readonly line: string) { super('Auto-start registration was not fully removed'); } }
@@ -98,25 +97,25 @@ function serviceStep(recorded: ServiceDefinition | null, env: Env, t: ServerText
 
 /** A record that exists is the only thing that names the data folder, the releases folder and the registration. */
 function unreadableRecord(path: string, env: Env, t: ServerText): string {
-  const show = displayInstallationPath;
+  const show = displayInstallationPath, folders = productFolders(env);
   return t('server:uninstall.unreadableRecord', { path: show(path), alreadyGone: t('server:uninstall.alreadyGone'),
-    commands: serviceRemovalCommands(DEFAULT_SERVICE_NAME, env), releases: show(defaultReleases(userHome(env))), state: show(userStateDirectory(env)),
-    receipt: show(join(skillsReceiptDirectory(installationSkillsRoot(env)), 'installed.json')), config: show(userConfigDirectory(env)) });
+    commands: serviceRemovalCommands(DEFAULT_SERVICE_NAME, env), releases: show(folders.releases), state: show(folders.state),
+    receipt: show(join(skillsReceiptDirectory(installationSkillsRoot(env)), 'installed.json')), config: show(folders.config) });
 }
 
 /** Read-only. Everything listed exists now; `keep` is what uninstall will not touch and why. */
 function inspectUninstall(env: Env, t: ServerText, refuse: (line: string) => never) {
-  const home = userHome(env), store = new InstallationStore(installationPath(env)), config = userConfigDirectory(env);
+  const home = userHome(env), store = new InstallationStore(installationPath(env)), folders = productFolders(env), { config } = folders;
   let record: Installation | null;
   // No record file leaves the default places to look in. A record that is there but unreadable leaves nothing safe to assume.
   try { record = store.read(); }
   catch (error) { if (!(error instanceof Problem)) throw error; return refuse(unreadableRecord(store.path, env, t)); }
-  const releases = record?.releases ?? defaultReleases(home);
-  // The default data folder is protected with or without a record: a product folder `<XDG folder>/alpacawork` can be that very folder.
+  const releases = record?.releases ?? folders.releases;
+  // The default data folder is protected with or without a record: a recorded releases folder can be that very folder.
   // A data folder that is no longer there protects nothing, so a person who deleted it can still finish.
   const data = [...(record ? [record.workspace] : []), defaultWorkspace(home)].filter(exists);
   const keep: UninstallKept[] = record && data.includes(record.workspace) ? [{ kind: 'data', subject: record.workspace }] : [];
-  const service = record?.service ? serviceDefinition(record, store.path) : null;
+  const service = record?.service ? serviceDefinition(record) : null;
   const steps = serviceStep(service, env, t, refuse);
   let journal: { releases: string; workspace: string } | null = null;
   const aboveHome = selfAndAbove(home), aboveData = new Set(data.flatMap(folder => [...selfAndAbove(folder)]));
@@ -150,14 +149,10 @@ function inspectUninstall(env: Env, t: ServerText, refuse: (line: string) => nev
     // The receipt goes after the skills it lists, so an interrupted removal still knows which are alpacawork's.
     path('receipt', skillsReceiptDirectory(root));
   }
-  // Serve keeps its state under the HOME its service definition names; the CLI under the caller's XDG_STATE_HOME.
-  for (const state of new Set([userStateDirectory(env), ...(record?.service ? [userStateDirectory(serviceDefinition(record, store.path).environment)] : [])]))
-    path('state', state);
+  path('state', folders.state);
   // Setup accepts any folder as releases, also one the person uses for other things: only alpacawork's own entries go.
   if (isFolder(releases) && removable(releases)) {
     const found = releasesEntries(releases);
-    // Setup made the default parent only to hold releases; the parent of a folder the person chose is theirs.
-    const parent = dirname(releases), ownParent = identity(parent) !== null && identity(parent) === identity(dirname(defaultReleases(home)));
     if (found.other.length) keep.push({ kind: 'not_ours', subject: releases });
     if (found.own.length || !found.other.length) {
       const place = { releases, workspace: record?.workspace ?? defaultWorkspace(home) };
@@ -168,7 +163,6 @@ function inspectUninstall(env: Env, t: ServerText, refuse: (line: string) => nev
         // Read again: the lock taken after approval is an entry too, and each is still told apart by its name.
         for (const entry of releasesEntries(releases).own) rmSync(entry, { recursive: true, force: true });
         removeIfEmpty(releases);
-        if (ownParent) removeIfEmpty(parent);
       } });
     }
   }
@@ -243,6 +237,8 @@ export async function runUninstall(request: UninstallRequest, say: (line: string
       }
       say(t('server:uninstall.removed', { subject }));
     }
+    // The desktop app keeps its own folders here too; without them nothing is left to hold.
+    removeIfEmpty(productFolders(env).root);
   } finally { unlock(); }
   say(t('server:uninstall.done'));
   for (const row of uninstallKeptRows(plan.keep, t)) say(row);

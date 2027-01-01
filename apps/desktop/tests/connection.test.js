@@ -39,7 +39,7 @@ test('an HTTP page without the identity of an alpacawork server cannot be saved 
 
 test('local discovery connects to the installed server over HTTP', async context => {
   const home = await scratch(context);
-  const env = { HOME: home, XDG_CONFIG_HOME: join(home, 'config'), XDG_DATA_HOME: join(home, 'data') };
+  const env = { HOME: home };
   assert.deepEqual(await discoverLocal(env), { state: 'notInstalled' });
 
   const workspace = join(home, 'workspace');

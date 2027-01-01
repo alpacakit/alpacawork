@@ -8,6 +8,7 @@ import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { installationPath } from '@alpacawork/core/installation-path';
+import { productFolders } from '@alpacawork/core/platform';
 import { runInstaller } from '../electron/installer.js';
 import { installerHost } from '../electron/installer-hosts.js';
 
@@ -19,8 +20,6 @@ test('a stopped terminal installation is kept without installing another runtime
   const bin = join(root, 'bin');
   const env = {
     HOME: root,
-    XDG_CONFIG_HOME: join(root, 'config'),
-    XDG_DATA_HOME: join(root, 'data'),
     ALPACAWORK_SERVER: 'http://127.0.0.1:1',
     ALPACAWORK_DESKTOP_PACKAGE: join(root, 'test-package.tgz'),
     PATH: bin + ':/usr/bin:/bin',
@@ -32,10 +31,10 @@ test('a stopped terminal installation is kept without installing another runtime
   await mkdir(bin);
   await writeFile(join(bin, 'curl'), '#!/bin/sh\nexit 97\n', { mode: 0o700 });
 
-  const { stdout } = await promisify(execFile)('/bin/sh', [unixInstaller, 'en', config], { env });
+  const { stdout } = await promisify(execFile)('/bin/sh', [unixInstaller, 'en', config, productFolders(env).desktopNode], { env });
   assert.equal(stdout, '');
   assert.equal(await readFile(config, 'utf8'), installation);
-  await assert.rejects(stat(env.XDG_DATA_HOME), { code: 'ENOENT' });
+  await assert.rejects(stat(productFolders(env).desktopNode), { code: 'ENOENT' });
 });
 
 test('a stopped installation this app made starts with its own Node after the app moves to a newer one', { skip }, async context => {
@@ -44,13 +43,11 @@ test('a stopped installation this app made starts with its own Node after the ap
   const bin = join(root, 'bin');
   const env = {
     HOME: root,
-    XDG_CONFIG_HOME: join(root, 'config'),
-    XDG_DATA_HOME: join(root, 'data'),
     ALPACAWORK_DESKTOP_PACKAGE: join(root, 'test-package.tgz'),
     PATH: bin + ':/usr/bin:/bin',
   };
   const config = installationPath(env);
-  const runtimes = join(env.XDG_DATA_HOME, 'alpacawork', 'desktop-node');
+  const runtimes = productFolders(env).desktopNode;
   const node = join(runtimes, 'node-v24.0.0-earlier');
   await mkdir(join(node, 'bin'), { recursive: true });
   await symlink(process.execPath, join(node, 'bin', 'node'));
@@ -62,7 +59,7 @@ test('a stopped installation this app made starts with its own Node after the ap
   await mkdir(bin);
   await writeFile(join(bin, 'curl'), '#!/bin/sh\nexit 97\n', { mode: 0o700 });
 
-  const { stdout } = await promisify(execFile)('/bin/sh', [unixInstaller, 'en', config], { env });
+  const { stdout } = await promisify(execFile)('/bin/sh', [unixInstaller, 'en', config, productFolders(env).desktopNode], { env });
   assert.equal(stdout, 'step setup\n');
   assert.equal(await readFile(join(root, 'calls'), 'utf8'), 'start\n');
   assert.deepEqual(await readdir(runtimes), ['node-v24.0.0-earlier']);
@@ -81,7 +78,7 @@ test('the app records installer diagnostics and delivers progress separately', {
   const record = join(root, 'installation.json');
   const steps = [];
   await writeFile(join(root, 'unix.sh'), 'printf "unexpected stdout\\nstep setup\\n"; printf "%s\\n" "$2" >&2');
-  const result = await runInstaller(root, 'en', log, record, new AbortController().signal, step => steps.push(step));
+  const result = await runInstaller(root, 'en', log, record, root, new AbortController().signal, step => steps.push(step));
   assert.equal(result, 'done');
   assert.deepEqual(steps, ['setup']);
   assert.equal(await readFile(log, 'utf8'), record + '\n');
@@ -102,7 +99,7 @@ test('Cancel also stops the commands the installer started', { skip }, async con
   const record = join(root, 'installation.json');
   await writeFile(join(root, 'unix.sh'), 'sleep 60 & echo $! > "$2"; echo "step download"; wait');
   const cancel = new AbortController();
-  const result = await runInstaller(root, 'en', join(root, 'install.log'), record, cancel.signal, () => cancel.abort());
+  const result = await runInstaller(root, 'en', join(root, 'install.log'), record, root, cancel.signal, () => cancel.abort());
   assert.equal(result, 'cancelled');
   const command = Number(await readFile(record, 'utf8'));
   // A stopped command keeps its PID until the OS collects it.

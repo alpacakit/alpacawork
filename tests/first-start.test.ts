@@ -71,7 +71,7 @@ after(() => {
 });
 async function fixture(t: TestContext, existing = false) {
   const root = mkdtempSync(join(suite, 'case-')), home = join(root, 'home'); mkdirSync(home);
-  const env = cleanCliEnv({ HOME: home, XDG_CONFIG_HOME: join(root, 'custom-config'), ALPACAWORK_SERVER: 'http://127.0.0.1:1' });
+  const env = cleanCliEnv({ HOME: home, ALPACAWORK_SERVER: 'http://127.0.0.1:1' });
   delete env.SUDO_USER; delete env.SUDO_UID;
   const request = { cwd: root, env, detectedAgents: [] }, store = new InstallationStore(installationPath(env));
   const workspace = existing ? join(root, 'explicit-data') : join(home, 'alpacawork');
@@ -165,7 +165,7 @@ test('first journal prepared/selected admission and same journal resume retain R
 for (const os of ['systemd', 'launchd']) test(`${os} native definition observation, registration, stop completion and exact removal use fake commands`, () => {
   const root = mkdtempSync(join(tmpdir(), 'service-definition-')); mkdirSync(join(root, 'home'));
   try {
-    const definition: ServiceDefinition = { name: 'fixture.service', executable: process.execPath, args: ['--', '/tmp/current/backend.js'], workingDirectory: root, environment: { HOME: join(root, 'home'), XDG_CONFIG_HOME: join(root, 'config') } };
+    const definition: ServiceDefinition = { name: 'fixture.service', executable: process.execPath, args: ['--', '/tmp/current/backend.js'], workingDirectory: root, environment: { HOME: join(root, 'home') } };
     const native = os === 'systemd' ? systemdDefinition(definition) : launchdDefinition(definition);
     let reachable = true, loaded = false, running = false;
     const command = (_file: string, args: string[]) => {
@@ -283,9 +283,9 @@ test('initial current rename before journal save resumes the same selected gener
   assert(interrupted); const journal = loadJournal(h.place)!; assert.equal(journal.phase, 'maintenance_complete'); assert.equal(linkTarget(h.releases, 'current'), h.target);
   const ready = await switchTo(h.place, h.target); assert.equal(loadJournal(h.place)!.opId, journal.opId); assert(ready.generation);
 });
-test('same installation record derives identical service environment from another HOME/cwd and XDG values', async t => {
+test('same installation record derives identical service environment whatever XDG values the caller has', async t => {
   const h = await fixture(t);
-  const changed = { ...h.env, HOME: h.root, XDG_DATA_HOME: join(h.root, 'other-data'), XDG_STATE_HOME: join(h.root, 'other-state'), XDG_CACHE_HOME: join(h.root, 'other-cache') };
+  const changed = { ...h.env, XDG_CONFIG_HOME: join(h.root, 'other-config'), XDG_DATA_HOME: join(h.root, 'other-data'), XDG_STATE_HOME: join(h.root, 'other-state'), XDG_CACHE_HOME: join(h.root, 'other-cache') };
   assert.deepEqual(installationService(h.releases, h.workspace, h.definition.name, changed), h.definition);
 });
 test('native adapters reject partial observations, process probe faults and name-only macOS stop', () => {

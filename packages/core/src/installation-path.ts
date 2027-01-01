@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { PROBLEM_CODE, Problem } from './errors.js';
-import { platform, userConfigDirectory } from './platform/index.js';
+import { platform, productFolders } from './platform/index.js';
 import type { Environment } from './platform/types.js';
 
 export function absolutePath(value: string): string {
@@ -11,5 +11,5 @@ export function absolutePath(value: string): string {
 }
 
 export function installationPath(env: Environment): string {
-  return absolutePath(join(userConfigDirectory(env), 'installation.json'));
+  return absolutePath(join(productFolders(env).config, 'installation.json'));
 }

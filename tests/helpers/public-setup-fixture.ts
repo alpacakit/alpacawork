@@ -68,7 +68,7 @@ export function publicSetupSuite() {
       if (errors.length) throw new AggregateError(errors, 'Public setup fixture cleanup failed');
     });
     evidence({ kind: 'case-ready', test: t.name, root, home });
-    return { root, home, env, cleanup, request: { cwd: root, env }, releases: join(home, '.local/share/alpacawork/releases') };
+    return { root, home, env, cleanup, request: { cwd: root, env }, releases: join(home, '.alpacawork/releases') };
   }
   function publicFixture(t: TestContext, homeName = 'home') {
     const f = fixture(t, homeName), bin = join(f.root, 'bin'); mkdirSync(bin, { mode: 0o700 });

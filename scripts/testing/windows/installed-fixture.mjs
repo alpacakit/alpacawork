@@ -23,7 +23,7 @@ export async function check(read, label, timeout = 25_000) {
 
 export function installedFixture(root, pathEntries = []) {
   const home = join(root, 'home'), prefix = join(root, 'prefix');
-  const config = join(home, '.config', 'alpacawork');
+  const config = join(home, '.alpacawork', 'config');
   const recordPath = join(config, 'installation.json'), services = join(config, 'services');
   const shim = join(prefix, 'alpacawork.cmd'), node = dirname(process.execPath);
   const cache = join(root, 'npm-cache');
