@@ -457,7 +457,6 @@
     font-variant-numeric: tabular-nums;
   }
   [data-phone-hidden-tabs]:active > span { background: var(--tint); }
-  [data-phone-panel] [data-stage-title] { display: none; }
   [data-phone-tabs-reopen] {
     display: inline-flex;
     flex: 0 1 auto;
