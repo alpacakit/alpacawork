@@ -9,9 +9,10 @@
  */
 import { extendPath, platform } from '@alpacawork/core';
 import { PATH_READ_MS } from '@alpacawork/contract';
+import { terminalPath } from './agents/probe.js';
 
 export function pathRefresher(env: NodeJS.ProcessEnv,
-  read: (env: NodeJS.ProcessEnv) => Promise<string> = env => platform.commands.terminalPath(env, PATH_READ_MS)): () => Promise<void> {
+  read: (env: NodeJS.ProcessEnv) => Promise<string> = env => terminalPath(env, PATH_READ_MS)): () => Promise<void> {
   const started = platform.commands.path(env);
   let reading: Promise<void> | undefined;
   return () => reading ??= (async () => {

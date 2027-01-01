@@ -8,6 +8,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { extendPath } from '@alpacawork/core';
 import { posixTerminalPath } from '../packages/core/dist/platform/posix-terminal-path.js';
 import { pathRefresher } from '@alpacawork/backend/test-dist/current-path.js';
+import { terminalPath } from '@alpacawork/backend/test-dist/agents/probe.js';
 
 function home(t: TestContext, profile: string) {
   const path = realpathSync(mkdtempSync(join(tmpdir(), 'alpacawork-current-path-')));
@@ -46,6 +47,34 @@ test('a shell that ends without its PATH is not waited for past the limit when i
       assert.ok(alive(pidIn(join(path, 'left'))), 'what the profile started is the user\'s, and stays');
     } finally { process.kill(pidIn(join(path, 'left'))); }
   }
+});
+
+test('the kept process starts the shell, never the asking process; when it is lost or the shell is silent the question fails and the next one works', async t => {
+  const path = home(t, ''), env = { HOME: path, PATH: '/usr/bin:/bin' }, parent = join(path, 'parent');
+  // This user's own shell is asked, whichever it is.
+  const profile = (then: string) => {
+    rmSync(parent, { force: true });
+    for (const file of ['.bash_profile', '.zprofile', '.profile']) writeFileSync(join(path, file), `echo $PPID > "$HOME/parent"; ${then}\n`);
+  };
+  const answers = async () => {
+    profile('export PATH="/added:$PATH"');
+    assert.match(await terminalPath(env, 10_000), /(^|:)\/added:/);
+    return pidIn(parent);
+  };
+  const starter = await answers();
+  assert.notEqual(starter, process.pid);
+  assert.equal(await answers(), starter);
+
+  profile('exec sleep 30');
+  await assert.rejects(terminalPath(env, 700), /no answer in 700 ms/);
+  assert.equal(await answers(), starter, 'a silent shell does not cost the kept process');
+
+  profile('exec sleep 3');
+  const lost = assert.rejects(terminalPath(env, 10_000), /ended without its PATH/);
+  while (!existsSync(parent) || !pidIn(parent)) await delay(20);
+  process.kill(starter, 'SIGKILL');
+  await lost;
+  assert.notEqual(await answers(), starter);
 });
 
 test('only folders the PATH does not have are added, after its own', () => {
