@@ -53,7 +53,9 @@ export async function probeLocalConnection(root: string, readIdentity = fetchIde
     const current = readConnection(file);
     if (current.generation !== published.generation || current.url.href !== published.url.href ||
         current.publicUrl !== published.publicUrl) return unverified;
-    if (live.generation !== published.generation || !platform.paths.same(realpathSync(live.root), realpathSync(root)))
+    // The native form also settles letter case, which the desktop app cannot compare on Windows.
+    if (live.generation !== published.generation ||
+        !platform.paths.same(realpathSync.native(live.root), realpathSync.native(root)))
       return unavailable;
     return { status: 'serving', localUrl: published.url.href, publicUrl: published.publicUrl } as const;
   } catch (error) {
