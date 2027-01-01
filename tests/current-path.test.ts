@@ -19,7 +19,7 @@ const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catc
 const pidIn = (file: string) => Number(readFileSync(file, 'utf8'));
 
 test('the shell tells its PATH whatever its startup files print or leave running', async t => {
-  const path = home(t, 'echo welcome; echo warning >&2; sleep 30 & echo $! > "$HOME/left"; export PATH="/added by/the profile:/usr/bin"\n');
+  const path = home(t, 'printf welcome; echo warning >&2; sleep 30 & echo $! > "$HOME/left"; export PATH="/added by/the profile:/usr/bin"\n');
   const started = performance.now();
   try {
     assert.equal(await posixTerminalPath({ HOME: path, PATH: '/usr/bin:/bin' }, 10_000, '/bin/bash'), '/added by/the profile:/usr/bin');

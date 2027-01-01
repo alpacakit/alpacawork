@@ -1,35 +1,38 @@
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { userInfo } from 'node:os';
-import type { Readable } from 'node:stream';
 import type { Environment } from './types.js';
 
 /**
  * The PATH is made by the startup files of the user's shell, so only that shell can tell it. It starts as a terminal
  * starts it (interactive and login: a program may be added in the files of either), without a terminal of its own.
- * The answer comes on a descriptor of its own, because those files may print anything to the usual ones. It ends at
- * the first line: a program they leave running may keep that descriptor open.
+ * Those files may print anything first, so the answer is the line after a mark made for this question. (It cannot come
+ * on a descriptor of its own: bash closes those of an interactive login shell.) Nothing after that line is waited for:
+ * a program the files leave running may keep the output open.
  */
 export function posixTerminalPath(env: Environment, timeoutMs: number, shell = userInfo().shell || '/bin/sh'): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(shell, ['-ilc', '/usr/bin/printenv PATH >&3'], { env, cwd: env.HOME || undefined, detached: true, stdio: ['ignore', 'ignore', 'ignore', 'pipe'] });
-    const answer = child.stdio[3] as Readable;
+    const mark = randomUUID();
+    const child = spawn(shell, ['-ilc', `echo; echo ${mark}; /usr/bin/printenv PATH`],
+      { env, cwd: env.HOME || undefined, detached: true, stdio: ['ignore', 'pipe', 'ignore'] });
     const refuse = (why: string) => reject(new Error(`${shell} did not tell its PATH: ${why}`));
     const timer = setTimeout(() => {
       refuse(`no answer in ${timeoutMs} ms`);
-      answer.destroy();
+      child.stdout.destroy();
       try { process.kill(-child.pid!, 'SIGKILL'); } catch { /* The shell ended as the time ran out. */ }
     }, timeoutMs);
     // A shell that answered keeps the same limit, so none outlives it.
     child.once('exit', () => clearTimeout(timer));
     child.once('error', error => { clearTimeout(timer); refuse(error.message); });
+    const answer = new RegExp(`^${mark}\\n(.*)\\n`, 'm');
     let text = '';
-    answer.setEncoding('utf8').on('data', (part: string) => {
+    child.stdout.setEncoding('utf8').on('data', (part: string) => {
       text += part;
-      const end = text.indexOf('\n');
-      if (end < 0) return;
-      resolve(text.slice(0, end));
-      answer.destroy();
+      const path = answer.exec(text)?.[1];
+      if (path === undefined) return;
+      resolve(path);
+      child.stdout.destroy();
     });
-    answer.once('close', () => refuse('it ended without one'));
+    child.stdout.once('close', () => refuse('it ended without one'));
   });
 }
