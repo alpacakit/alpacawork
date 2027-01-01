@@ -49,6 +49,12 @@
     }
   }
 
+  /* A narrow pane has no room for the turns tab's gear, the pager and the task's number at once. The list names the task
+     too, so the number gives way, on every tab of the pane: the actions stay where they are from tab to tab. */
+  @container (max-width: 390px) {
+    [data-desk-tab-actions]:has([data-check-catalog-open]):has([data-list-pager]) [data-desk-task-id] { display: none; }
+  }
+
   [data-desk-column], [data-desk-row] {
     display: flex;
     flex: 1;

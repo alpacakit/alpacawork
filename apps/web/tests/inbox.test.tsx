@@ -418,6 +418,11 @@ test("Overview offers a jump to History while the URL still names a file on the 
     const turn = view.container.querySelector('[data-widget-page="turns"] [data-turn-index-row]');
     expect(turn?.textContent).toContain("The notes are ready");
     expect(turn?.querySelector('[data-turn-tag="1"]')).not.toBeNull();
+    // The turns' gear stands among the tab row's actions, with no band of its own over the list.
+    const pane = turn!.closest("[data-desk-slot]")!;
+    const rowGear = () => pane.querySelector<HTMLButtonElement>("[data-desk-tab-actions] [data-check-catalog-open]");
+    expect(rowGear()!.closest(".invisible")).toBeNull();
+    expect(pane.querySelector("[data-desk-body] :is([data-panel-bar], [data-check-catalog-open])")).toBeNull();
     fireEvent.click(turn!.querySelector("[data-turn-jump]")!);
     expect(useInboxStore.getState().historyMove).toMatchObject({ taskId: "T1", target: { kind: "turn", turnKey: "first" } });
 
@@ -437,6 +442,14 @@ test("Overview offers a jump to History while the URL still names a file on the 
     const noteTab = view.container.querySelector('[data-desk-tab="file:notes.md"] [role="tab"]');
     expect(view.container.querySelector('[data-desk-tab="files"] [role="tab"]')?.getAttribute("aria-selected")).toBe("false");
     expect(noteTab?.getAttribute("aria-selected")).toBe("true");
+
+    // A pane with no turns tab has no gear in its row; on another tab of the turns' pane the gear only keeps its room.
+    expect(view.container.querySelector('[data-desk-slot="center.top"] [data-desk-tab-actions] [data-check-catalog-open]')).toBeNull();
+    expect(rowGear()!.closest(".invisible")).not.toBeNull();
+    fireEvent.click(pane.querySelector('[data-desk-tab="turns"] [role="tab"]')!);
+    expect(rowGear()!.closest(".invisible")).toBeNull();
+    fireEvent.click(rowGear()!);
+    expect(useViewStore.getState().view).toBe("check-catalog:T1");
   } finally {
     view.unmount();
     deskLayout.set(layout);

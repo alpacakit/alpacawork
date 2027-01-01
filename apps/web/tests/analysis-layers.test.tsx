@@ -21,7 +21,7 @@ import {
 } from "../src/features/analysis/data";
 import { analysisCompareChoicesSchema } from "@alpacawork/contract/analysis-compare";
 import { resolveAnalysisViewCodec } from "../src/features/analysis/codecs";
-import { AnalysisLayerPane } from "../src/features/analysis/AnalysisLayers";
+import { AnalysisLayerPane, AnalysisLayers } from "../src/features/analysis/AnalysisLayers";
 import { ChangeTab } from "../src/features/analysis/ChangeTab";
 import { placeLabels } from "../src/features/analysis/CompareParts";
 import { UsageHistoryDetails } from "../src/features/analysis/UsageHistoryDetails";
@@ -36,7 +36,7 @@ import {
   analysisHome, analysisSurfaces, analysisValues, belowLayer, normalizeDrill, readAnalysis, type DrilldownSelection, type Span,
 } from "../src/features/analysis/place";
 import { useViewStore } from "../src/state/view-store";
-import { indexOf, screenData, tree } from "./fixtures";
+import { indexOf, narrowScreen, screenData, tree } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("ja"); });
 
@@ -526,6 +526,20 @@ test("a check's detail keeps what its filters do not count when they leave no ta
   act(() => view.getByRole("button", { name: i18n.t("analysis:issues.pass") }).click());
   act(() => view.getByRole("button", { name: i18n.t("analysis:issues.catalog") }).click());
   expect(useViewStore.getState()).toMatchObject({ analysis: { check: "K42" }, changes: null, beside: "check-catalog:P100/K42" });
+});
+
+test("a check's number is said once on a phone, by the sheet's title, and before the heading where no title says it", async () => {
+  stubAnalysisFetch();
+  const data = screenData();
+  const place = { ...analysisHome(), check: "K42" };
+  useViewStore.setState({ navigationReady: true, project: "P100", analysis: place });
+  const phone = narrowScreen(true);
+  cleanups.push(() => useViewStore.setState({ project: null, analysis: null }), phone.restore);
+  const view = render(<Surface client={makeClient()} store={createWorkspaceStore(data)} data={data}><AnalysisLayers place={place} project="P100" days={null} /></Surface>);
+  const heading = await view.findByRole("heading", { level: 3, name: "Check 42" });
+  expect(view.getByRole("dialog", { name: `${i18n.t("analysis:overview.checkDetail")} K42` }).textContent!.match(/K42/g)).toHaveLength(1);
+  phone.set(false);
+  expect(heading.textContent).toBe("K42Check 42");
 });
 
 test("a read dropped because the connection was not up yet is made once it is, though nothing has changed since", async () => {
