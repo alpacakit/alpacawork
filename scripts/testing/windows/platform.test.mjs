@@ -11,6 +11,7 @@ import { test } from 'node:test';
 import { platform } from './dist/index.js';
 import { publishImmutable, readImmutable } from './dist/immutable-files.js';
 import { InstalledSkillsStore } from './dist/installed-skills.js';
+import { native } from './dist/platform/windows-native.js';
 import { serviceEventName } from './dist/platform/windows-service.js';
 import { requestWindowsStop } from './dist/platform/windows-events.js';
 import { serviceFixture } from './service-fixture.mjs';
@@ -50,6 +51,18 @@ const withFile = (path, work) => {
   const fd = openSync(path, 'r+');
   try { return work(fd); } finally { closeSync(fd); }
 };
+
+/** Lets only SYSTEM query the process's token, as Windows does for an elevated process. */
+function hideUser(pid) {
+  const kernel = native('kernel32.dll'), security = native('advapi32.dll');
+  const opened = kernel.func('intptr_t OpenProcess(uint32_t, int, uint32_t)')(0x1000, 0, pid);
+  const token = [0], descriptor = [0];
+  assert(security.func('int OpenProcessToken(intptr_t, uint32_t, _Out_ intptr_t *)')(opened, 0x40000, token), 'WRITE_DAC on the token');
+  assert(security.func('int ConvertStringSecurityDescriptorToSecurityDescriptorW(str16, uint32_t, _Out_ intptr_t *, void *)')('D:(A;;GA;;;SY)', 1, descriptor, null));
+  assert(security.func('int SetKernelObjectSecurity(intptr_t, uint32_t, intptr_t)')(token[0], 4, descriptor[0]));
+  const close = kernel.func('int CloseHandle(intptr_t)');
+  close(token[0]); close(opened);
+}
 
 test('shared readers and an exclusive writer arbitrate across processes and release on exit', async t => {
   const path = join(area(t), 'control.lock');
@@ -125,6 +138,16 @@ test('a named Job contains detached children and grandchildren until the stop se
     await until(() => pids.every(pid => run.started(pid) === null));
     assert.equal(run.groupAlive(group), false);
   } finally { await stop(agent); }
+});
+
+test('a process that hides its user is listed by the command it runs', async t => {
+  const marker = join(area(t), 'hidden-user');
+  const child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)', marker], { stdio: 'ignore', windowsHide: true });
+  try {
+    await once(child, 'spawn');
+    hideUser(child.pid);
+    assert.deepEqual(platform.run.processes().filter(row => row.pid === child.pid).map(row => [row.unreadable, row.command.includes(marker)]), [[undefined, true]]);
+  } finally { await stop(child); }
 });
 
 test('an external command has no stop listener and inherits the original standard handles', async t => {

@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { hasCode } from '../errors.js';
 import { claimTransferredLock, releaseForTransfer } from './windows-files.js';
 import { windowsCommands } from './windows-commands.js';
-import { attachHiddenConsole, windowless } from './windows-native.js';
+import { attachHiddenConsole, windowless, type Handle } from './windows-native.js';
 import { age, bootId, commandLine, creation, hasExited, processSnapshot, QUERY_AND_WAIT, QUERY_LIMITED, started, terminateProcess, withProcess } from './windows-processes.js';
 import { inJob, jobMembers, jobName, joinJob, runningJob, serviceJobEnvironment, stopJob } from './windows-jobs.js';
 import { captureGroup, processDescendants } from './posix-process.js';
@@ -51,6 +51,14 @@ function observable<T>(inspect: () => T): T | null {
 
 function groupName(group: ProcessGroup): string {
   return jobName(group.pid, BigInt(group.started!));
+}
+
+/** Some processes, such as elevated ones, refuse only the query for their user. Their command line still tells what they run. */
+function ownedByOther(handle: Handle, own: string): boolean {
+  try { return processOwner(handle) !== own; } catch { return false; }
+}
+function readableCommand(handle: Handle): string | null {
+  try { return commandLine(handle); } catch { return null; }
 }
 
 export const windowsRun: HostAdapter['run'] = {
@@ -144,16 +152,12 @@ export const windowsRun: HostAdapter['run'] = {
   processes() {
     const own = currentUserSid();
     return processSnapshot().flatMap(({ pid }): HostProcess[] => {
-      const unreadable: HostProcess[] = [{ pid, command: '', unreadable: true }];
       try {
-        return withProcess(pid, QUERY_LIMITED, handle => {
-          let command: string | null = null;
-          try {
-            if (processOwner(handle) !== own) return [];
-            command = commandLine(handle);
-          } catch { /* An open process with unavailable identity or arguments may be in use. */ }
+        return withProcess(pid, QUERY_LIMITED, (handle): HostProcess[] => {
+          if (ownedByOther(handle, own)) return [];
+          const command = readableCommand(handle);
           if (hasExited(handle)) return [];
-          return command === null ? unreadable : [{ pid, command }];
+          return [command === null ? { pid, command: '', unreadable: true } : { pid, command }];
         }) ?? [];
       } catch (error) {
         // The release tree is accessible only to its owner and SYSTEM.
