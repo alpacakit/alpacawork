@@ -58,15 +58,23 @@ Se o alpacawork não inicia depois de você atualizar o Node.js, execute `alpaca
 
 O estado aparece em “Configurações → Agentes”.
 
-- “Login necessário”: execute o comando de login no terminal.
+- “Você não fez login”: execute o comando de login em um terminal do PC onde o alpacawork está rodando. Faça o mesmo quando uma tarefa tiver parado com “Sem login”.
 
   | Agente de IA | Comando |
   | --- | --- |
   | Claude Code | `claude auth login` |
   | Codex | `codex login` |
   | GitHub Copilot | `gh auth login` |
+  | Antigravity | `agy login` |
+  | Grok Build | `grok login` |
+  | pi | Inicie o `pi` e digite `/login` |
 
-- “Não encontrado”: se não estiver instalado, instale. Se estiver, indique o local em “Executável”, no cartão.
+- “Executável não encontrado”: se a IA não estiver instalada, instale. No Windows, instale dentro do Ubuntu no WSL2. Se já estiver, indique o local.
+
+  1. Em um terminal, execute um comando como `command -v claude` e anote o local que aparece (um texto que começa com `/`). Troque `claude` pelo nome do comando da IA que você usa (`codex` para o Codex, `agy` para o Antigravity).
+  2. Pressione o nome do projeto, no canto superior esquerdo da tela → “Configurações” → “Agentes” e abra a linha dessa IA.
+  3. Em “Executável”, dentro de “Configurações de inicialização”, digite em “Outro local” o local que você anotou e pressione “Salvar”.
+
 - “Nenhum agente está ativado”: ative os agentes que vai usar.
 
 Depois de corrigir, use “Continuar com a mesma IA” nas tarefas que tinham parado.

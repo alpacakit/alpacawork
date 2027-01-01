@@ -40,10 +40,11 @@ The policy is an agreement with the AI, not something a mechanism enforces. To l
 
 | AI agent | What it needs |
 | --- | --- |
-| Claude Code, Codex | A sign-in through each one's CLI |
+| Claude Code | A sign-in through its CLI, or an [API key](#pass-an-api-key) |
+| Codex | A sign-in through its CLI (`codex login`) |
 | GitHub Copilot | A GitHub CLI sign-in (`gh auth login`). The agent itself is bundled |
 | Antigravity (`agy`) | A sign-in (`agy login`) |
-| Grok Build, pi | A sign-in or an API key |
+| Grok Build, pi | A sign-in or an [API key](#pass-an-api-key) |
 | OpenCode (`opencode`) | An [OpenCode 2](https://opencode.ai/docs/) provider configured on the server machine |
 
 alpacawork runs the official Antigravity CLI in headless mode, which Google allows under the [Antigravity terms](https://antigravity.google/terms/). Gemini 4 Hydrogen works on the free plan. Check [Google’s model list](https://antigravity.google/docs/models) for plans that include Gemini 4 Neon.
@@ -56,8 +57,8 @@ Start OpenCode 2 on the server machine and use `/connect` if your provider requi
 
 After connecting OpenCode Go, open Settings → Agents, open the `opencode` row, add both models below with "Add a model", and save. Then open Settings → Model assignment, add the matching model to each of these, and save.
 
-- **Default for owners and members** — `opencode-go/glm-5.3#high`
-- **Coordinator** — `opencode-go/glm-5.3-flash#low`
+- Default for owners and members: `opencode-go/glm-5.3#high`
+- Coordinator: `opencode-go/glm-5.3-flash#low`
 
 To use OpenCode only when the other AIs are unavailable, keep it below them. When the OpenCode Go usage limit is reached, the OpenCode run fails and the work is not passed on to the next AI. You can add the OpenCode profile and model options in `config.yaml`. Set the order and the model for each role in Settings. [OpenCode Go config example](opencode-go.yaml)
 
@@ -73,12 +74,20 @@ Which models and option values are available is configured under "Settings → A
 
 ## Pass an API key
 
-Don't write keys in the input box or on the screen; write them in a file yourself.
+Don't write keys in the input box or on the screen; write them in a file yourself. This doesn't work for Codex, so sign in to it with `codex login`.
 
-1. Check where the file is under "Environment file" at the very bottom of "Settings → General" (usually `~/.config/alpacawork/env`).
-2. Write one per line, like `ANTHROPIC_API_KEY=...`, and make the file unreadable to other users: `chmod 600 ~/.config/alpacawork/env`
-3. Restart alpacawork ([Stop and start](manage.md#stop-and-start)).
-4. Check that the name is in "Environment variables to pass" on the AI's card. If it isn't, add it and press "Save".
+1. Press the project name at the top left of the screen → "Settings" → "General", and check where the file is under "Environment file" in "Other" (usually `~/.config/alpacawork/env`).
+2. Run this in a terminal to prepare a file only you can read. If the location in step 1 is different, replace `~/.config/alpacawork` with that folder in all three lines.
+
+   ```sh
+   mkdir -p ~/.config/alpacawork
+   touch ~/.config/alpacawork/env
+   chmod 600 ~/.config/alpacawork/env
+   ```
+
+3. Open the file, and write one `NAME=key` per line: `ANTHROPIC_API_KEY=...` for Claude Code, or `XAI_API_KEY=...` for Grok Build.
+4. Open the AI's row under "Settings" → "Agents", and check that the name is in "Environment variables to pass" under "Launch settings". If it isn't, add it and press "Save".
+5. Restart alpacawork ([Stop and start](manage.md#stop-and-start)). When "Environment file" shows "(number) variables set", the file has been read.
 
 ## How many run at once
 

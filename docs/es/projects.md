@@ -40,10 +40,11 @@ La política es algo que la IA se compromete a cumplir, no un mecanismo que la f
 
 | Agente de IA | Qué necesita |
 | --- | --- |
-| Claude Code, Codex | Haber iniciado sesión en su CLI |
+| Claude Code | Haber iniciado sesión en su CLI o una [clave de API](#pasar-claves-de-api) |
+| Codex | Haber iniciado sesión en su CLI (`codex login`) |
 | GitHub Copilot | Haber iniciado sesión en GitHub CLI (`gh auth login`). El agente viene incluido |
 | Antigravity (`agy`) | Haber iniciado sesión (`agy login`) |
-| Grok Build, pi | Haber iniciado sesión o una clave de API |
+| Grok Build, pi | Haber iniciado sesión o una [clave de API](#pasar-claves-de-api) |
 | OpenCode (`opencode`) | Un proveedor de [OpenCode 2](https://opencode.ai/docs/) configurado en el equipo del servidor |
 
 alpacawork ejecuta la CLI oficial de Antigravity en modo sin interfaz, tal como permiten las [condiciones de Antigravity](https://antigravity.google/terms/). Gemini 4 Hydrogen está disponible en el plan gratuito. Consulta la [lista de modelos de Google](https://antigravity.google/docs/models) para saber qué planes incluyen Gemini 4 Neon.
@@ -56,8 +57,8 @@ Si el proveedor requiere iniciar sesión, abre OpenCode 2 en el equipo del servi
 
 Después de conectar OpenCode Go, abre Configuración → Agentes, abre la fila `opencode`, añade los dos modelos de abajo con “Añadir un modelo” y guarda. Luego abre Configuración → Asignación de modelos, añade el modelo correspondiente en cada uno de estos lugares y guarda.
 
-- **Predeterminado de responsables y miembros** — `opencode-go/glm-5.3#high`
-- **Coordinador** — `opencode-go/glm-5.3-flash#low`
+- Predeterminado de responsables y miembros: `opencode-go/glm-5.3#high`
+- Coordinador: `opencode-go/glm-5.3-flash#low`
 
 Para usar OpenCode solo cuando las otras IA no estén disponibles, colócalo después de ellas. Cuando se agota el cupo de OpenCode Go, la ejecución de OpenCode falla y el trabajo no pasa a la siguiente IA. Puedes añadir el perfil de OpenCode y los modelos disponibles en `config.yaml`. Elige el orden y el modelo de cada rol en Configuración. [Ejemplo de configuración de OpenCode Go](../opencode-go.yaml)
 
@@ -73,12 +74,20 @@ Qué modelos y opciones están disponibles se configura en “Configuración →
 
 ## Pasar claves de API
 
-No escribas las claves en el cuadro de texto ni en la pantalla; escríbelas tú en un archivo.
+No escribas las claves en el cuadro de texto ni en la pantalla; escríbelas tú en un archivo. Este método no sirve para Codex: inicia sesión con `codex login`.
 
-1. Comprueba la ruta en “Archivo de entorno”, al final de “Configuración → General” (normalmente `~/.config/alpacawork/env`).
-2. Escribe una por línea, como `ANTHROPIC_API_KEY=...`, y haz que otros usuarios no puedan leer el archivo: `chmod 600 ~/.config/alpacawork/env`
-3. Reinicia alpacawork ([Detener e iniciar](manage.md#detener-e-iniciar)).
-4. Comprueba que el nombre está en “Variables de entorno que se pasan” de la tarjeta de la IA. Si no está, añádelo y pulsa “Guardar”.
+1. Pulsa el nombre del proyecto, arriba a la izquierda de la pantalla → “Configuración” → “General”, y comprueba la ruta en “Archivo de entorno”, dentro de “Otros” (normalmente `~/.config/alpacawork/env`).
+2. Ejecuta esto en una terminal para preparar un archivo que solo tú puedas leer. Si la ruta del paso 1 es distinta, sustituye `~/.config/alpacawork` por esa carpeta en las tres líneas.
+
+   ```sh
+   mkdir -p ~/.config/alpacawork
+   touch ~/.config/alpacawork/env
+   chmod 600 ~/.config/alpacawork/env
+   ```
+
+3. Abre el archivo y escribe un `NOMBRE=clave` por línea: `ANTHROPIC_API_KEY=...` para Claude Code o `XAI_API_KEY=...` para Grok Build.
+4. Abre la fila de la IA en “Configuración” → “Agentes” y comprueba que el nombre está en “Variables de entorno que se pasan”, dentro de “Configuración de inicio”. Si no está, añádelo y pulsa “Guardar”.
+5. Reinicia alpacawork ([Detener e iniciar](manage.md#detener-e-iniciar)). Si en “Archivo de entorno” aparece “(número) variables definidas”, el archivo se ha leído.
 
 ## Cuántas se ejecutan a la vez
 
