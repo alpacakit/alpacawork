@@ -107,8 +107,8 @@ Important limitations:
 
 `alpacawork` 0.1.15 and earlier on npm do not run on Windows without WSL. Until a later version is published, have the app install a package built from this repository:
 
-1. On the **Actions** tab, open a [**Windows host**](https://github.com/alpacakit/alpacawork/actions/workflows/windows.yml) run, and download and unzip `windows-host-packages` from **Artifacts**. Use the `.tgz` file whose name contains `0.0.1`.
-2. Quit the app if it is open, then start it from PowerShell with the full path of that file. The setting lasts until you close PowerShell and does not reach an app opened from the Start menu.
+1. On the **Actions** tab, open the latest successful [**Windows host**](https://github.com/alpacakit/alpacawork/actions/workflows/windows.yml) run of the branch you want to try, and download and unzip `windows-host-packages` from **Artifacts**. Use the `.tgz` file whose name contains `0.0.1`.
+2. Quit the app if it is open, then start it from PowerShell with the full path of that file. These commands start the app [installed from the `.exe`](#windows-x64-exe); if you run from source, replace the second line with `pnpm --filter @alpacawork/desktop start`. The setting lasts until you close PowerShell and does not reach an app opened from the Start menu.
    ```powershell
    $env:ALPACAWORK_DESKTOP_PACKAGE = "<full path of the .tgz file>"
    & "$env:LOCALAPPDATA\Programs\@alpacaworkdesktop\alpacawork.exe"
@@ -120,16 +120,16 @@ Important limitations:
 If you set `XDG_DATA_HOME`, use it in place of `$env:USERPROFILE\.local\share`.
 
 1. Quit the app.
-2. Run this in PowerShell, and press Enter when the list of what will be removed appears. If setup stopped before **Configuring and starting** and the command reports an error because `alpacawork.cmd` does not exist, go to step 3. If it fails for another reason, fix that and run it again before step 3.
+2. Run this in PowerShell, and press Enter when the list of what will be removed appears. If no folder in `desktop-node` contains `alpacawork.cmd`, setup stopped before installing alpacawork; go to step 3. If the command fails, fix the cause and run it again before step 3.
    ```powershell
    & (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\node-*\alpacawork.cmd" | Select-Object -Last 1).FullName uninstall
    ```
-   It removes the Task Scheduler task, the releases, the configuration and the skills alpacawork installed, and keeps the data folder.
-3. When you see "alpacawork was removed from this PC", or if step 2 did not apply, delete the Node.js the app installed. Deleting it earlier can leave you unable to run step 2 again.
+   It removes the Task Scheduler task, the releases, the configuration and the alpacawork skill, and keeps the data folder.
+3. When you see "alpacawork was removed from this PC", or if there was no `alpacawork.cmd` in step 2, delete the Node.js the app installed. Deleting it earlier can leave you unable to run step 2 again.
    ```powershell
    Remove-Item -Recurse "$env:USERPROFILE\.local\share\alpacawork\desktop-node"
    ```
-4. If you installed the app with the `.exe`, uninstall **alpacawork** in **Settings → Apps → Installed apps**. Then delete `%APPDATA%\alpacawork-desktop`.
+4. Delete `%APPDATA%\alpacawork-desktop`. If you installed the app with the `.exe`, also uninstall **alpacawork** in **Settings → Apps → Installed apps**.
 5. If you don't need your tasks and files, delete the data folder (default `%USERPROFILE%\alpacawork`). Deleting it can't be undone.
 
 ## Run the unit tests
