@@ -41,11 +41,15 @@
       <section id="blocked" class="screen" aria-labelledby="blocked-title" hidden>
         <h1 id="blocked-title" tabindex="-1"></h1>
         <p id="blocked-hint" class="sub"></p>
+        <div id="blocked-data" class="note panel">
+          <p id="data-plan"></p>
+          <p id="planned-folder" class="path"></p>
+        </div>
         <p id="log-error" class="msg" role="alert"></p>
         <div class="actions">
           <button id="log" class="quiet left" type="button" data-for="failed" data-text="log"></button>
           <div class="action-group">
-            <button type="button" data-close data-for="agents updating" data-text="cancel"></button>
+            <button type="button" data-close data-text="cancel"></button>
             <button id="app-only" type="button" data-for="failed" data-text="uninstallAppOnly"></button>
             <button id="stop" class="primary" type="button" data-for="agents" data-text="stopAndUninstall"></button>
             <button id="retry" class="primary" type="button" data-for="updating failed" data-text="retry"></button>

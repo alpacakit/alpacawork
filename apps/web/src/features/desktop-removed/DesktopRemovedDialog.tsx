@@ -14,8 +14,8 @@ import { notify, recordFailure } from '@/lib/notify';
 
 /**
  * Asked on this PC once the desktop app that installed the server is gone: the server opens this page for it. Closing it
- * answers nothing; it asks again on the next page load. The server goes away with the removal it starts, so the last
- * thing said here holds whether or not the page can still reach it.
+ * answers nothing; it asks again on the next page load. The server goes away with the removal it starts: once the page
+ * can't reach it, the removal is past what can be in the way.
  */
 export function DesktopRemovedDialog() {
   const { t, i18n } = useTranslation('panels');
@@ -25,25 +25,38 @@ export function DesktopRemovedDialog() {
   const [deleteData, setDeleteData] = useState(false);
   const [closed, setClosed] = useState(false);
   const [sending, setSending] = useState(false);
+  /** This page started the removal, so it knows what becomes of the data. */
+  const [started, setStarted] = useState(false);
+  const [back, setBack] = useState(false);
   const current = status.data;
   if (closed || !current || current.state === 'none') return null;
   const answer = async (choice: DesktopRemovedAnswer) => {
     setSending(true);
     try {
       queryClient.setQueryData(key, await api.request('desktop-removed', desktopRemovedSchema, undefined, choice, undefined, workspaceWriteBasis()));
+      setBack(false);
+      setStarted(choice.answer === 'remove');
     } catch (error) {
       recordFailure(error, 'answer about the removed desktop app');
       notify.error(t('desktopRemoved.answerFailed'), { detail: describeProblem(error).detail });
     } finally { setSending(false); }
   };
   const close = () => setClosed(true);
-  if (current.state === 'removing') return <Dialog open onOpenChange={open => { if (!open) close(); }}>
-    <DialogContent data-desktop-removed="removing">
-      <DialogHeading title={t('desktopRemoved.removingTitle')} description={t('desktopRemoved.removingBody')} />
-    </DialogContent>
-  </Dialog>;
-  const { blocked, dataFolder } = current;
+  const dataPlan = (folder: string) => <p className="text-sm text-muted">
+    {deleteData ? t('desktopRemoved.dataGoes') : <>{t('desktopRemoved.dataKept')}<code className="block [overflow-wrap:anywhere]">{folder}</code></>}
+  </p>;
+  if (current.state === 'removing') {
+    const step = status.isError ? 'stopped' : 'removing';
+    return <Dialog open onOpenChange={open => { if (!open) close(); }}>
+      <DialogContent data-desktop-removed={step}>
+        <DialogHeading title={t(`desktopRemoved.${step}Title`)} description={t(`desktopRemoved.${step}Body`)} />
+        {started && root && <DialogBody>{dataPlan(root)}</DialogBody>}
+      </DialogContent>
+    </Dialog>;
+  }
+  const { dataFolder } = current, blocked = back ? null : current.blocked;
   const keep = <Button variant="outline" disabled={sending} onClick={() => void answer({ answer: 'keep' })}>{t('desktopRemoved.keep')}</Button>;
+  const goBack = <Button variant="outline" disabled={sending} onClick={() => setBack(true)}>{t('desktopRemoved.back')}</Button>;
   const remove = (label: string, stopAgents = false) => <Button disabled={sending}
     onClick={() => void answer({ answer: 'remove', deleteData, stopAgents })}>{label}</Button>;
   return <Dialog open sending={sending} onOpenChange={open => { if (!open) close(); }}>
@@ -62,10 +75,11 @@ export function DesktopRemovedDialog() {
             </span>
           </span>
         </label>}
+        {blocked && dataPlan(dataFolder)}
         {blocked === 'failed' && <a className="inline-link text-sm" href={uninstallGuideUrl(uiLocaleOrDefault(i18n.language))} target="_blank" rel="noreferrer">
           {t('desktopRemoved.guide')}</a>}
         <DialogFooter className="flex-wrap">
-          {keep}
+          {blocked ? goBack : keep}
           {blocked === null ? remove(t('desktopRemoved.remove'))
             : blocked === 'agents' ? remove(t('desktopRemoved.stopAndRemove'), true) : remove(t('desktopRemoved.retry'))}
         </DialogFooter>

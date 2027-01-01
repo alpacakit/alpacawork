@@ -1,10 +1,9 @@
-import { spawn } from 'node:child_process';
 import { closeSync, fstatSync, constants, lstatSync, openSync, readFileSync, renameSync, rmdirSync, symlinkSync } from 'node:fs';
 import { isAbsolute, toNamespacedPath } from 'node:path';
 import { hasCode } from '../errors.js';
 import { fileOperations, releaseName, writePointer, writePrivateFile } from './files.js';
 import { realPathOfFdWin32 } from './windows-boundaries.js';
-import { check, kernel32, native, pause, powerShellArgs, powerShellExecutable, windowless, windowsError } from './windows-native.js';
+import { check, kernel32, native, pause, powerShell, powerShellArgs, powerShellExecutable, windowsError } from './windows-native.js';
 import { restrictPrivateFile } from './windows-security.js';
 import type { HostAdapter } from './types.js';
 
@@ -142,8 +141,11 @@ export const windowsFiles: HostAdapter['files'] = {
   },
   unlinkDirectoryLink: rmdirSync,
   removeAfterExit(pid, paths, folder) {
-    spawn(powerShellExecutable(), powerShellArgs(REMOVE_AFTER_EXIT), { ...windowless, detached: true, stdio: 'ignore',
-      cwd: process.env.SystemRoot, env: { ...process.env, ALPACAWORK_REMOVE_AFTER_EXIT: JSON.stringify({ pid, paths, folder }) } }).unref();
+    // Windows PowerShell without a console, as `detached` starts it, exits with 0 and runs nothing. A process that
+    // Start-Process starts has a hidden one, and outlives this process too.
+    const started = powerShell(`Start-Process -FilePath '${powerShellExecutable()}' -WindowStyle Hidden -WorkingDirectory $env:SystemRoot -ArgumentList '${powerShellArgs(REMOVE_AFTER_EXIT).join(' ')}'`,
+      { ...process.env, ALPACAWORK_REMOVE_AFTER_EXIT: JSON.stringify({ pid, paths, folder }) });
+    if (started.status !== 0) throw new Error(`Cannot start the removal after exit: ${started.stderr}`);
   },
   realPathOfFd: fd => realPathOfFdWin32(fd),
   releasePointer: {

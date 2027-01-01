@@ -10,13 +10,14 @@ import { desktopBridge } from "./desktop-shell-fixture";
 
 const text = (key: string) => i18n.t(`panels:desktopRemoved.${key}`);
 const asking = (blocked: "agents" | "updating" | "failed" | null = null): DesktopRemoved => ({ state: "asking", dataFolder: "/home/person/alpacawork", blocked });
-let status: DesktopRemoved, sent: unknown[];
+let status: DesktopRemoved, sent: unknown[], stopped: boolean;
 
 beforeAll(async () => { startI18n(); await activateLocale("en"); });
 beforeEach(() => {
-  sent = [];
+  sent = []; stopped = false;
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url, init) => {
     if (String(url).split("?")[0] !== "/api/desktop-removed") return Response.json({});
+    if (stopped) throw new TypeError("Failed to fetch");
     if (init?.method === "POST") { sent.push(JSON.parse(String(init.body))); status = { state: "removing" }; }
     return Response.json(status);
   });
@@ -35,9 +36,13 @@ test("it asks with the data kept, and sends what the person chose", async () => 
   fireEvent.click(screen.getByRole("button", { name: text("remove") }));
   expect(await screen.findByText(text("removingTitle"))).toBeTruthy();
   expect(sent).toEqual([{ answer: "remove", deleteData: true, stopAgents: false }]);
+  // The server is gone: this page is the only one left to say how it ends.
+  stopped = true;
+  expect(await screen.findByText(text("stoppedTitle"), undefined, { timeout: 3000 })).toBeTruthy();
+  expect(screen.getByText(text("dataGoes"))).toBeTruthy();
 });
 
-test("working agents are stopped only by the button that says so; the server can always be kept", async () => {
+test("working agents are stopped only by the button that says so; what is in the way leads back to the question", async () => {
   status = asking("agents");
   open();
   fireEvent.click(await screen.findByRole("button", { name: text("stopAndRemove") }));
@@ -47,6 +52,9 @@ test("working agents are stopped only by the button that says so; the server can
   status = asking("failed");
   open();
   expect((await screen.findByRole("link", { name: text("guide") })).getAttribute("href")).toMatch(/docs\/manage\.md/);
+  expect(screen.getByText("/home/person/alpacawork")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: text("back") }));
+  expect(screen.getByRole("checkbox")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: text("keep") }));
   await vi.waitFor(() => expect(sent.at(-1)).toEqual({ answer: "keep" }));
 });
