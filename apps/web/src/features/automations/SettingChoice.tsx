@@ -40,7 +40,7 @@ export function SettingChoice<K extends string>({ name, note, choices, value, di
       <PopoverContent align="end" collisionPadding={8} role="menu" aria-labelledby={id} onKeyDown={moveMenuFocus}
         pad="menu" className="w-80 max-w-[calc(100vw-16px)]">
         {choices.map(each => <button key={each.value} type="button" role="menuitemradio" aria-checked={each.value === value}
-          data-setting-pick={each.value} className={cn(menuRow(each.value === value), "items-start text-sm narrow:py-2")}
+          data-setting-pick={each.value} className={cn(menuRow(each.value === value), "items-start narrow:py-2")}
           onClick={() => { setOpen(false); if (each.value !== value) onChoose(each.value); }}>
           <MenuTick checked={each.value === value} className="mt-0.5" />
           <span className="flex min-w-0 flex-1 flex-col gap-0.5">

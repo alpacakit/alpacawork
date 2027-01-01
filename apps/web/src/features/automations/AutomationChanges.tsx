@@ -9,7 +9,7 @@ import { ChangeLines, useChangeLines } from "./ChangeLines";
 export function AutomationChanges({ automation }: { automation: string }) {
   const { t } = useTranslation("changes");
   const { lines, list } = useChangeLines(automation, { kind: "automation", target: automation });
-  if (list.isError) return <ReadFailure what={t("list.failed")} error={list.error} retry={() => void list.refetch()} />;
+  if (list.isError) return <ReadFailure size="region" what={t("list.failed")} error={list.error} retry={() => void list.refetch()} />;
   if (!lines) return <RegionSkeleton shape="rows" />;
   if (!lines.length) return <Message tone="empty" icon="changeHistory" title={t("automations:changes.emptySettings")} />;
   return <>

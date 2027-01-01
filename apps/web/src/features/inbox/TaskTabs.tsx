@@ -612,7 +612,7 @@ function OpenTaskTurnsBody({ taskId, focusedTurn }: { taskId: string; focusedTur
             onSelectItem={(id, seq) => openInboxCheck(taskId, id, seq)} />
         </NewsList></TurnWordsScope> : checksLoading || turnsLoading ? <RegionSkeleton shape="checklist" />
           : !failure && <Message tone="empty" title={t("turns.navigation.empty")} />}
-        {failure && <ReadFailure error={failure} retry={retry} />}
+        {failure && <ReadFailure size={hasTurns ? "line" : "region"} error={failure} retry={retry} />}
       </div>
     </div>
   );

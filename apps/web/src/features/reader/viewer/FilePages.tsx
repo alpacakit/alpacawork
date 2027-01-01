@@ -81,7 +81,7 @@ function LaterLines({ drawn: { task, file } }: { drawn: DrawnFile }) {
   const root = useWorkspaceInfo(info => info.root);
   const text = useQuery(resources.fileText(root, task.id, file.name, file.revision));
   if (typeof text.data === "string") return <FileLines path={file.name} text={text.data} />;
-  return <div className="px-pane">{text.isError ? <ReadFailure what={t("viewer.cannotOpen")} error={text.error} retry={() => void text.refetch()} />
+  return <div className="px-pane">{text.isError ? <ReadFailure size="region" what={t("viewer.cannotOpen")} error={text.error} retry={() => void text.refetch()} />
     : text.data === null ? <NotText link={savedFileLink(taskFileUrl(task.id, file.name, file.revision))} /> : <RegionSkeleton shape="text" />}</div>;
 }
 

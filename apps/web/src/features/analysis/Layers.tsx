@@ -48,7 +48,7 @@ function ListBody({ place, project, days }: ListProps) {
   const filter = [list.filter?.model, list.filter?.effort && (list.filter.effort === EFFORT_NONE ? `${t("usage.launchEffort")} ${t("usage.effortNone")}` : `${t("usage.launchEffort")} ${list.filter.effort}`)]
     .filter(Boolean).join(t("sep"));
   // Until its first page has come, the list stands as every part does (ReadPart): its shape, its failure, or offline.
-  if (!first) return <ReadPart reads={[query]} skeleton={<RegionSkeleton shape="analysisList" />}>{() => null}</ReadPart>;
+  if (!first) return <ReadPart whole reads={[query]} skeleton={<RegionSkeleton shape="analysisList" />}>{() => null}</ReadPart>;
   // A list of a chart's bin says its days and what it lists on one line; a number's list says its span under it.
   // A waiting list describes its snapshot in the subtitle, whether opened from a number or a bin.
   const waiting = list.set === "waitingForUser";

@@ -68,7 +68,7 @@ function HistoryDialog({ id, onClose }: { id: string | null; onClose: () => void
     <DialogContent size="large" data-telemetry-history>
       <DialogHeading title={t('telemetry.historyTitle')} description={t('telemetry.historyNote')} />
       <DialogBody>
-        {history.isError ? <ReadFailure what={t('telemetry.historyTitle')} error={history.error} retry={() => void history.refetch()} />
+        {history.isError ? <ReadFailure size="region" what={t('telemetry.historyTitle')} error={history.error} retry={() => void history.refetch()} />
           : !data ? <Message tone="waiting" title={t('settings.personal.loading')} />
           : <>
             <h3 className="m-0 mb-1 text-base font-semibold">{t('telemetry.upcoming')}</h3>

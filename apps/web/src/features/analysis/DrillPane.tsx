@@ -86,7 +86,7 @@ function Drill({ place, project, selection, chosen }: { place: AnalysisPlace; pr
         <input type="checkbox" name="subjectMissing" checked={chosen.subjectMissing} onChange={event => update({ subjectMissing: event.target.checked })} />
         {t("overview.metric.subjectMissing")}
       </label>}
-    {!current ? <ReadPart reads={[query]} skeleton={<RegionSkeleton shape="analysisList" />}>
+    {!current ? <ReadPart whole reads={[query]} skeleton={<RegionSkeleton shape="analysisList" />}>
       {() => null}
     </ReadPart> : <>
       {current.tab === "subjects" && <div className="grid gap-x-4 rounded-control border border-line p-2 sm:grid-cols-2">

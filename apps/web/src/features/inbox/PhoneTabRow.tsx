@@ -99,7 +99,7 @@ function PhonePlace({ task, tab, shown, describe, tabProps }: {
       : <Button type="button" variant="quiet" size="icon" data-phone-more aria-label={label} className="flex-none" {...menu}>
         <Icon name="plus" className="size-4" />
       </Button>}
-    {open && <Popup open onOpenChange={setOpen} label={label} heading={label} anchorRef={anchor} className="w-72">
+    {open && <Popup open onOpenChange={setOpen} label={label} heading={label} anchorRef={anchor} pad="menu" className="w-72">
       {opened.length > 0 && <div role="group" aria-label={t("inbox.tabs.opened")}>
         <div aria-hidden="true" className={MENU_GROUP}>{t("inbox.tabs.opened")}</div>
         {opened.map(item => <OtherTab key={item.id} task={task} tab={item} current={item.id === shown?.id} describe={describe} onDone={close} onClose={closeTab} />)}
@@ -137,7 +137,7 @@ function OtherTab({ task, tab, current, describe, onDone, onClose }: {
   task: string; tab: InboxTab; current: boolean; describe: Describe; onDone: () => void; onClose: (id: string) => void;
 }) {
   const { name, icon } = usePresentedTab(tab, describe);
-  return <div className="flex items-center">
+  return <div className="menu-hang flex items-center">
     <button type="button" data-phone-other-tab={tab.kind} aria-current={current ? "page" : undefined} className={cn(menuRow(current), "min-w-0 flex-1")}
       onClick={() => { onDone(); pressPhoneTab(task, tab, current); }}>
       <Icon name={icon} className="size-4 flex-none text-muted" />

@@ -45,21 +45,21 @@ function AutomationHelpMenu() {
     <PopoverContent align="end" collisionPadding={8} role="menu" aria-label={t("help.label")} onKeyDown={moveMenuFocus}
       data-automation-help-menu pad="menu" className="w-auto min-w-60 max-w-[min(20rem,calc(100vw-16px))]">
       <button type="button" role="menuitem" data-automation-guide-start
-        className={cn(menuRow(false), "text-sm")}
+        className={menuRow(false)}
         onClick={() => { setOpen(false); startGuide("automation"); }}>
         <Icon name="play" className="size-3.5 text-muted" />
         <span className="min-w-0 flex-1 whitespace-nowrap">{t("help.tour")}</span>
       </button>
       <a role="menuitem" href={automationDocUrl(AUTOMATION_DOCS_ENTRY)} target="_blank" rel="noreferrer"
         data-automation-docs-entry
-        className={cn(menuRow(false), "text-sm no-underline")}
+        className={cn(menuRow(false), "no-underline")}
         onClick={() => setOpen(false)}>
         <Icon name="file" className="size-3.5 text-muted" />
         <span className="whitespace-nowrap">{t("docs.overview")}</span>
       </a>
       <a role="menuitem" href={automationDocUrl(AUTOMATION_DOCS_TUTORIAL)} target="_blank" rel="noreferrer"
         data-automation-docs-tutorial
-        className={cn(menuRow(false), "text-sm no-underline")}
+        className={cn(menuRow(false), "no-underline")}
         onClick={() => setOpen(false)}>
         <Icon name="book" className="size-3.5 text-muted" />
         <span className="whitespace-nowrap">{t("docs.tutorial")}</span>
