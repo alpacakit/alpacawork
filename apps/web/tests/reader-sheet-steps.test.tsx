@@ -3,13 +3,15 @@
  * it stands, each step as tall as it was left; the sheet itself and the list under it stay.
  */
 import { afterEach, beforeAll, beforeEach, expect, onTestFinished, test, vi } from "vitest";
+import { QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
+import { TooltipProvider } from "../src/features/inbox/ui/tooltip";
 import { queryClient } from "../src/data/query-client";
 import { openAutomation } from "../src/features/automations/open";
 import { Workbench } from "../src/features/shell/Workbench";
 import { openScreenLink } from "../src/state/bootstrap";
-import { closeReaderStep, readerReturns } from "../src/state/history-step";
+import { closeReaderStep, readerReturns, stepEntry } from "../src/state/history-step";
 import { setSheetShare } from "../src/state/sheets";
 import { useViewStore } from "../src/state/view-store";
 import { automation, listOf, seedAutomations } from "./automation-fixture";
@@ -119,6 +121,36 @@ test("a page opened on a task and loaded again keeps the height of each step", a
   expect([shown()[0], tall()]).toEqual(["T2", 0.8]);
   await back();
   expect([shown()[0], tall()]).toEqual(["T1", 0.5]);
+});
+
+test.each([
+  ["opened on a task", undefined, 0.5],
+  ["loaded again where the sheet was left low", { share: 0.8, whole: false }, 0.8],
+  ["loaded again where the sheet was left whole", { share: 0.8, whole: true }, 1],
+])("before the workspace is read, a page %s holds the sheet's place as tall as it will stand", async (_, kept, share) => {
+  onTestFinished(narrowScreen(true).restore);
+  sessionHistory(); fakeNavigation();
+  vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
+  history.replaceState(kept ? stepEntry({ sheet: kept }) : null, "", "/?task=T1");
+  render(<QueryClientProvider client={queryClient}><TooltipProvider><Workbench /></TooltipProvider></QueryClientProvider>);
+  const place = () => document.querySelector<HTMLElement>(".z-\\(--layer-reader\\)");
+  await waitFor(() => expect(place()).not.toBeNull());
+  expect(Number.parseFloat(place()!.style.height)).toBe(Math.round(innerHeight * share));
+});
+
+test.each([
+  ["from the list", () => open("T3")],
+  ["by a link", () => go(() => openScreenLink("/?task=T3"))],
+])("a question let down and opened again where it stands, %s, is low after Back", async (_, again) => {
+  stand(true);
+  await open("T3");
+  await waitFor(() => expect(shown()).toEqual(["T3", true]));
+  await resize(false);
+  await again();
+  expect(shown()).toEqual(["T3", false]);
+  await open("T1");
+  await back();
+  expect(shown()).toEqual(["T3", false]);
 });
 
 test("a question opens its sheet whole, and one let down is left low by Back", async () => {

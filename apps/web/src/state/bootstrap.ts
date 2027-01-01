@@ -347,7 +347,7 @@ export function useUrlBootstrap() {
       const search = useViewStore.getState();
       if (!search.navigationReady && search.queryEditedBeforeNavigation) navigation.query = search.query;
       if (!search.navigationReady) navigation.settings = openSettingsAddress() ?? navigation.settings;
-      whileShowingEntry(() => useViewStore.getState().applyNavigation(navigation, fresh ? nextStand(search, whole) : currentEntry()?.sheet));
+      whileShowingEntry(() => useViewStore.getState().applyNavigation(navigation, fresh ? nextStand(search, readerOn(navigation) ?? navigation.automation?.id ?? null, whole) : currentEntry()?.sheet));
       // A link to a row jumps to it as a time mark does; Back to a reference instead returns to where the reader left.
       if (navigation.task && navigation.event && !readerHistoryPosition(navigation.task)) useHistoryEvent.getState().pick(navigation.task, navigation.event);
       return navigation;

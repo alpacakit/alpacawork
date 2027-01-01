@@ -290,10 +290,15 @@ export function readerFocusReturn(): () => void {
 
 /** Whether the reader's window stands, on a task (known or waited for) or on an automation. */
 const readerStands = ({ reader, automation }: Pick<ViewState, "reader" | "automation">) => reader.open || !!automation;
-/** What is opened next stands as tall as the sheet it opens over, if one is up: whole where that is, else at its share with nothing chosen yet. */
-export const nextStand = ({ reader, automation }: Pick<ViewState, "reader" | "automation">, whole?: boolean): SheetStand => {
-  const under = readerStands({ reader, automation }) ? reader.sheet : undefined;
-  return under ? { share: under.share, whole: whole ?? (under.whole || undefined) } : newStand(whole);
+/**
+ * How tall `opened` (a task or an automation) is to stand. Over a sheet, as tall as that one: whole where it is, else at
+ * its share with nothing chosen yet. Opened again where it stands already, what was chosen for it holds.
+ */
+export const nextStand = (state: FaceReader, opened: string | null, whole?: boolean): SheetStand => {
+  const under = readerStands(state) ? state.reader.sheet : undefined;
+  if (!under) return newStand(whole);
+  const again = opened !== null && opened === (storedReaderAddress(state) ?? state.automation?.id);
+  return { share: under.share, whole: whole ?? (again ? under.whole : under.whole || undefined) };
 };
 
 const pressedReaderEntry = (reader: ViewState["reader"]) => reader.open ? "switch" : "fresh";
@@ -437,7 +442,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
         ...NO_SURFACE, view: kept?.view ?? null, event: nextEvent,
         filePath: here ? state.filePath : kept?.path !== undefined ? { taskId: id, path: kept.path } : null,
         reader: reader ? { ...state.reader, open: true, pane, summary: faceDesk ? false : keptSummary(state.reader.open && state.reader.summary, { event: nextEvent, history: requestedPane === "task" }), entry: pressedReaderEntry(state.reader), turnSequence: here ? state.reader.turnSequence : turnSequence, opening: (state.reader.opening ?? 0) + (turnSequence ? 0 : 1),
-          sheet: nextStand(state, whole),
+          sheet: nextStand(state, id, whole),
           returnTo: returnTo ? { element: returnTo, selected: state.selected } : null }
           : state.reader.open ? closedReader(state.reader) : state.reader,
       };
@@ -478,7 +483,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
       return;
     }
     set((state) => ({ selected: taskId, automation: null, ...NO_SURFACE, image: opening.image, view: opening.view, event: null,
-      filePath: { taskId, path: opening.path }, reader: { ...state.reader, open: true, pane: "files", entry: pressedReaderEntry(state.reader), sheet: nextStand(state) } }));
+      filePath: { taskId, path: opening.path }, reader: { ...state.reader, open: true, pane: "files", entry: pressedReaderEntry(state.reader), sheet: nextStand(state, taskId) } }));
   }),
   setFilePath: faceIntent((taskId, path) => set(state => filePathTransition(state, taskId, path)), true),
   showFileList: faceIntent((taskId, path) => set(state => ({ ...filePathTransition(state, taskId, path), ...NO_SURFACE })), true),
@@ -487,7 +492,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
   // The window shows the automation in a task's place: the task open there closes, as opening another task would.
   openAutomation: faceIntent((id, view = automationResults) => {
     set((state) => ({ automation: { id, ...view }, ...NO_SURFACE, event: null, ...state.reader.open && { selected: null },
-      reader: { ...state.reader.open ? closedReader(state.reader) : state.reader, entry: pressedReaderEntry(state.reader), sheet: nextStand(state) } }));
+      reader: { ...state.reader.open ? closedReader(state.reader) : state.reader, entry: pressedReaderEntry(state.reader), sheet: nextStand(state, id) } }));
   }),
   setAutomationView: faceIntent((view) => set((state) => state.automation ? { automation: { id: state.automation.id, ...view } } : {}), true),
   analysis: null,

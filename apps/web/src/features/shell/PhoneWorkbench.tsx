@@ -31,8 +31,9 @@ import { useDialogStore } from "@/state/dialog-store";
 import { usePhoneChromeAway } from "./phone-chrome-away";
 import { usePhoneTouchPress } from "./phone-touch-press";
 import { useBar } from "@/state/bar";
-import { type SheetStand, useSheetCover } from "@/state/sheets";
+import { newStand, useSheetCover } from "@/state/sheets";
 import { urlValue } from "@/state/screen-settings";
+import { currentEntry } from "@/state/history-step";
 import { awaitedTask, faceOf, storedReaderTask, useViewStore } from "@/state/view-store";
 import type { WorkbenchParts } from "./Workbench";
 import { COORDINATOR_VIEWPORT_FOOT, COORDINATOR_VIEWPORT_FADE, COORDINATOR_PILL_FRAME, COORDINATOR_CAPSULE_FRAME } from "@/components/ui/coordinator-frame";
@@ -44,7 +45,6 @@ export function PhoneWorkbench({ ready, regionReady, progress, settings, dialogs
   const waited = useWaited(!regionReady);
   const height = useBar(state => state.height);
   const reader = useReaderOpen();
-  const stand = useViewStore(state => state.reader.sheet);
   const settingsOpen = useDialogStore(state => state.settingsShown);
   // Keep the list reachable unless a whole sheet actually covers it.
   const covered = useSheetCover(state => state.whole);
@@ -81,7 +81,7 @@ export function PhoneWorkbench({ ready, regionReady, progress, settings, dialogs
       </> : waited ? <>
         <BarRoom />
         <RegionSkeleton shape="inboxList" className="flex min-h-0 flex-1 flex-col" />
-        {reader && stand && <PhoneSheetSkeleton {...stand} />}
+        {reader && <PhoneSheetSkeleton />}
       </> : null}
     </main>
     {/* Left behind another tab in a wide window, the settings are kept without being seen. */}
@@ -97,8 +97,12 @@ const PhoneReader = memo(function PhoneReader() {
   return <Reader mode="sheet" inline={inline} />;
 });
 
-/** Bottom sheet placeholder sized by the same restingHeight rule as TaskSheet. */
-function PhoneSheetSkeleton({ share, whole = false }: SheetStand) {
+/**
+ * Bottom sheet placeholder sized by the same restingHeight rule as TaskSheet. Before the workspace is read the view holds
+ * no height yet: the step's is read where the view will take it from.
+ */
+function PhoneSheetSkeleton() {
+  const [{ share, whole = false }] = useState(() => currentEntry()?.sheet ?? newStand());
   const screen = useScreenHeight();
   const sheetHeight = restingHeight(share, whole, screen);
   return (
