@@ -142,8 +142,12 @@ async function fromTheApp() {
   try {
     const { url } = readServer();
     const server = await app.page(/^http:\/\/127\.0\.0\.1/);
-    await until('the connection to the app', () => server.evaluate('!!window.alpacaworkDesktop?.openUninstall'));
-    await server.evaluate('void window.alpacaworkDesktop.openUninstall()');
+    // The app answers only the window it shows, which the page becomes a moment after it has loaded.
+    await until('the uninstall window', async () => {
+      await server.evaluate('window.alpacaworkDesktop?.openUninstall().catch(() => {})');
+      return (await app.pages()).some(({ url }) => /\/uninstall\.html/.test(url));
+    });
+    server.close();
     const page = await app.page(/\/uninstall\.html/);
     await page.shown('#delete-data');
     writeFileSync(join(evidence, 'confirm.png'), await page.screenshot());

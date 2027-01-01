@@ -42,7 +42,32 @@ permissions:
   contents: read
 
 jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: Pack the server that the app installs in the tests
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --ignore-scripts --package-import-method=copy
+          pnpm build
+          node scripts/testing/windows/pack-fixtures.mjs "${RUNNER_TEMP}/server" alpacawork
+      - uses: actions/upload-artifact@v7
+        with:
+          name: desktop-test-server
+          path: ${{ runner.temp }}/server/alpacawork-0.0.2.tgz
+          if-no-files-found: error
+          retention-days: 1
+
   package:
+    needs: server
     strategy:
       fail-fast: false
       matrix:
@@ -57,7 +82,7 @@ jobs:
             artifact: win-x64
             extension: exe
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
         with:
@@ -117,74 +142,6 @@ jobs:
         shell: bash
         working-directory: apps/desktop/dist-packages
         run: ls -l *.${{ matrix.extension }} latest*.yml
-      # latest*.yml is what an installed app reads to find an update.
-      - uses: actions/upload-artifact@v7
-        with:
-          name: alpacawork-desktop-${{ matrix.artifact }}
-          path: |
-            apps/desktop/dist-packages/*.${{ matrix.extension }}
-            apps/desktop/dist-packages/*.blockmap
-            apps/desktop/dist-packages/latest*.yml
-          if-no-files-found: error
-          retention-days: 7
-
-  server:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version-file: .nvmrc
-          package-manager-cache: false
-      - name: Pack the server that the app installs in the tests
-        run: |
-          corepack enable
-          pnpm install --frozen-lockfile --ignore-scripts --package-import-method=copy
-          pnpm build
-          node scripts/testing/windows/pack-fixtures.mjs "${RUNNER_TEMP}/server" alpacawork
-      - uses: actions/upload-artifact@v7
-        with:
-          name: desktop-test-server
-          path: ${{ runner.temp }}/server/alpacawork-0.0.2.tgz
-          if-no-files-found: error
-          retention-days: 1
-
-  # Installs the package and its server for real, and checks that every way out leaves only the data.
-  uninstall:
-    needs: [package, server]
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-latest
-            artifact: linux-x64
-          - runner: macos-15
-            artifact: mac-arm64
-          - runner: windows-latest
-            artifact: win-x64
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v6
-        with:
-          node-version-file: .nvmrc
-          package-manager-cache: false
-      - name: Install dependencies
-        shell: bash
-        run: |
-          corepack enable
-          pnpm install --frozen-lockfile --ignore-scripts
-          pnpm build:packages
-      - uses: actions/download-artifact@v8
-        with:
-          name: alpacawork-desktop-${{ matrix.artifact }}
-          path: ${{ runner.temp }}/app
       - uses: actions/download-artifact@v8
         with:
           name: desktop-test-server
@@ -198,15 +155,27 @@ jobs:
           echo "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$(id -u)/bus" >> "$GITHUB_ENV"
           echo 'polkit.addRule(() => polkit.Result.YES);' | sudo tee /etc/polkit-1/rules.d/00-tests.rules
           sudo systemctl restart polkit
+      # Installs the package and its server for real, and checks that every way out leaves only the data.
       - name: Uninstall in every way
         shell: bash
         working-directory: apps/desktop
         run: |
-          run=(node tests/packaged/uninstall.mjs "$RUNNER_TEMP/app" "$RUNNER_TEMP/server/alpacawork-0.0.2.tgz" "$RUNNER_TEMP/evidence")
+          run=(node tests/packaged/uninstall.mjs dist-packages "$RUNNER_TEMP/server/alpacawork-0.0.2.tgz" "$RUNNER_TEMP/evidence")
           if [[ "$RUNNER_OS" == Linux ]]; then xvfb-run -a "${run[@]}"; else "${run[@]}"; fi
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: desktop-uninstall-${{ matrix.artifact }}
           path: ${{ runner.temp }}/evidence
+          if-no-files-found: ignore
+          retention-days: 7
+      # latest*.yml is what an installed app reads to find an update.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: alpacawork-desktop-${{ matrix.artifact }}
+          path: |
+            apps/desktop/dist-packages/*.${{ matrix.extension }}
+            apps/desktop/dist-packages/*.blockmap
+            apps/desktop/dist-packages/latest*.yml
+          if-no-files-found: error
           retention-days: 7
