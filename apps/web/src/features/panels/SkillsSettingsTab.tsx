@@ -183,21 +183,29 @@ function SkillRow({ row, checking, busy, missed, onPress, onRemove, onRecheck }:
   </div>;
 }
 
-/** Whether an opened skill has anything to say (SkillDetails); a row without does not open. */
-const hasDetails = ({ offer, status }: SkillRowView) =>
-  hasMore(offer.name) || offer.from.kind === "repo" || !!offer.beta || status.installed;
+/** What an opened skill has to say, part by part (SkillDetails). */
+const detailsOf = ({ offer, status }: SkillRowView) => ({
+  more: hasMore(offer.name),
+  repo: offer.from.kind === "repo" && offer.from.repo,
+  beta: !!offer.beta,
+  installed: status.installed,
+});
+/** A row with none of them does not open. */
+const hasDetails = (row: SkillRowView) => Object.values(detailsOf(row)).some(Boolean);
 
 /** What an opened skill says beyond its row: the rest of what it does, then where from, its version and the press that removes it. */
-function SkillDetails({ row: { offer, status, state, latestAt }, busy, onRemove }: { row: SkillRowView; busy: boolean; onRemove: () => void }) {
+function SkillDetails({ row, busy, onRemove }: { row: SkillRowView; busy: boolean; onRemove: () => void }) {
   const { t } = useTranslation("panels");
   const { t: setup } = useTranslation("setup");
   const day = useDay();
+  const { offer, status, state, latestAt } = row;
+  const says = detailsOf(row);
   return <div className="row-inset pt-2 pb-3 text-sm text-muted">
-    {hasMore(offer.name) && <p className="m-0 mb-2 [word-break:auto-phrase]">{setup(`skills.items.${offer.name}.more`)}</p>}
+    {says.more && <p className="m-0 mb-2 [word-break:auto-phrase]">{setup(`skills.items.${offer.name}.more`)}</p>}
     <SummaryGrid stackOnNarrow className="my-0 gap-y-1.5">
-      {offer.from.kind === "repo" && <>
+      {says.repo && <>
         <dt>{t("settings.skills.details.source")}</dt>
-        <dd>GitHub <a className="inline-link [overflow-wrap:anywhere]" href={`https://github.com/${offer.from.repo}`} target="_blank" rel="noreferrer">{offer.from.repo}</a></dd>
+        <dd>GitHub <a className="inline-link [overflow-wrap:anywhere]" href={`https://github.com/${says.repo}`} target="_blank" rel="noreferrer">{says.repo}</a></dd>
         {/* A row that is behind says both days itself. */}
         {(latestAt || status.installedAt) && state !== "behind" && <><dt>{t("settings.skills.details.version")}</dt>
           <dd><span className={PARTS}>
@@ -205,9 +213,9 @@ function SkillDetails({ row: { offer, status, state, latestAt }, busy, onRemove 
             {latestAt && <span className={cn(status.installedAt && state !== "current" && PARTED)}><LatestLink offer={offer} latestAt={latestAt} /></span>}
           </span></dd></>}
       </>}
-      {offer.beta && <><dt>{t("ui:beta")}</dt><dd className="[word-break:auto-phrase]">{t("ui:betaNote")}</dd></>}
+      {says.beta && <><dt>{t("ui:beta")}</dt><dd className="[word-break:auto-phrase]">{t("ui:betaNote")}</dd></>}
     </SummaryGrid>
-    {status.installed && <BlockedButton data-skill-remove variant="outline" className="mt-2" blocked={busy ? t("settings.skills.busy") : undefined}
+    {says.installed && <BlockedButton data-skill-remove variant="outline" className="mt-2" blocked={busy ? t("settings.skills.busy") : undefined}
       onClick={onRemove}>{t("settings.skills.press.remove.label")}</BlockedButton>}
   </div>;
 }
