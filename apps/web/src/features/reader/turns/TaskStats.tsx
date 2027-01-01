@@ -47,7 +47,7 @@ export function TaskStats({ taskId }: { taskId: string }) {
   // The other choice's figures stand, faded, until its own are read.
   const waiting = below && !all.data, shown = below ? all.data?.stats ?? line : line;
   return <div ref={box} data-run-stats className="flex flex-col gap-4 pb-6">
-    <div><Seg label={t("turns.stats.title")} value={below ? "subtree" : "self"} onChange={next => setBelow(next === "subtree")} items={[["self", t("turns.stats.self")], ["subtree", t("turns.stats.subtree")]]} /></div>
+    <div><Seg track label={t("turns.stats.title")} value={below ? "subtree" : "self"} onChange={next => setBelow(next === "subtree")} items={[["self", t("turns.stats.self")], ["subtree", t("turns.stats.subtree")]]} /></div>
     {waiting && all.isError ? <ReadFailure error={all.error} what={t("turns.stats.unread")} retry={() => all.refetch()} />
       : <div aria-busy={waiting || undefined} className={`transition-opacity duration-(--motion-base) ${waiting ? "opacity-40" : ""}`}>
         {shown.runs ? <Figures key={String(below && !waiting)} stats={shown} checksOf={below && !waiting ? undefined : taskId} />
