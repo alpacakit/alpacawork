@@ -51,7 +51,8 @@
   html[data-inbox-page="columns"] {
     --layout-fold-row-h: calc(var(--control) + --spacing(2) + 1px);
     & [data-coordinator-fold-row] {
-      height: var(--layout-fold-row-h);
+      height: auto;
+      min-height: var(--layout-fold-row-h);
       padding-block-start: --spacing(2);
       border-top: 1px solid var(--line);
     }
