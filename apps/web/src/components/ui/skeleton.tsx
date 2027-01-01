@@ -5,7 +5,7 @@ import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { SummaryGrid } from "./summary-grid";
 import { CHECK_LINE } from "./check-look";
 import { COORDINATOR_THREAD } from "./coordinator-frame";
-import { ON_RAIL } from "./timeline-mark";
+import { ON_DISC, ON_RAIL } from "./timeline-mark";
 import { LIST_BOX } from "./list-row";
 import {
   AUTOMATION_ROW, AUTOMATION_ROW_GRID, LINE_GRID, LINE_NAME_OVER, LINE_TIME, LINE_UNDER, SECTION_BAND, SECTION_BAND_LATER,
@@ -285,7 +285,7 @@ const RunRow = ({ row }: { row: number }) => <div className="flex items-center g
  * the latest exchange open, from the top: "you" and the time, the message on its ground, the reply's words, who answered.
  */
 function ConversationFace() {
-  const mark = <span className={cn(ON_RAIL, "-ml-(--gutter) inset-y-0 flex items-center")}><Bar className="size-3.5 rounded-full" /></span>;
+  const mark = <span className={cn(ON_RAIL, "-ml-(--gutter) inset-y-0 flex items-center")}><span className={ON_DISC}><Bar className="size-3.5 rounded-full" /></span></span>;
   return <ol className={cn(COORDINATOR_THREAD, "text-base")}>
     <li className="relative pl-(--gutter)">
       <div className="flex min-h-11 items-center py-2 text-xs narrow:min-h-12"><span className="relative">{mark}<Bar className="h-3 w-32" /></span></div>
