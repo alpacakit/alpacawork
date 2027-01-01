@@ -48,7 +48,11 @@ const hosts = {
   linux: {
     executable: async () => '/opt/alpacawork/alpacawork-desktop',
     resources: 'resources',
-    install: () => run('sudo', 'apt-get', 'install', '--yes', packageFile('.deb')),
+    async install() {
+      await run('sudo', 'apt-get', 'install', '--yes', 'pkexec', 'polkitd', packageFile('.deb'));
+      // Nobody is there to type the administrator's password that the app asks for.
+      await run('sudo', 'sh', '-c', `echo 'polkit.addRule(action => action.id === "org.freedesktop.policykit.exec" ? polkit.Result.YES : undefined);' > /etc/polkit-1/rules.d/10-tests.rules`);
+    },
     gone: () => !existsSync('/opt/alpacawork'),
     removals: { 'with the package manager': { act: () => run('sudo', 'apt-get', 'remove', '--yes', 'alpacawork-desktop'), serverAsks: true } },
   },
