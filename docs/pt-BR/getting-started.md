@@ -17,6 +17,8 @@ Baixe o guia abaixo, leia-o inteiro e siga as instruções para instalar o alpac
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
 
+Para instalar com o app de desktop, siga [App de desktop](../../README.pt-BR.md#app-de-desktop).
+
 Para instalar pelo seu próprio terminal, instale o Node.js 24.24 ou posterior, execute as duas linhas abaixo, nesta ordem, e pressione Enter quando for perguntado.
 
 ```sh

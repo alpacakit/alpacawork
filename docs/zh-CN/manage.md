@@ -74,7 +74,7 @@ $env:Path = (Get-Item "$env:USERPROFILE\.local\share\alpacawork\desktop-node\nod
 
    - 用桌面应用的“在这台电脑上运行 AI”安装的：
 
-     1. 退出应用。
+     1. 退出应用。在 Windows 上，关闭窗口就会退出。
      2. 在终端执行下面的命令。列出要删除的内容后，按 Enter。
 
         ```sh

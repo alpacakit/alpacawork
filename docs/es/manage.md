@@ -74,7 +74,7 @@ Sigue estos pasos en orden en el PC del que quieras quitar alpacawork.
 
    - Con **Ejecutar la IA en este PC** en la app de escritorio:
 
-     1. Cierra la app.
+     1. Cierra la app. En Windows, se cierra al cerrar la ventana.
      2. Ejecuta esto en una terminal. Cuando aparezca la lista de lo que se va a quitar, pulsa Enter.
 
         ```sh

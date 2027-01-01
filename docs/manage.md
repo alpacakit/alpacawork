@@ -74,7 +74,7 @@ Do these in order on the PC you are removing alpacawork from.
 
    - With **Run AI on this PC** in the desktop app:
 
-     1. Quit the app.
+     1. Quit the app. On Windows, closing the window quits it.
      2. Run these in a terminal. When the list of what will be removed appears, press Enter.
 
         ```sh

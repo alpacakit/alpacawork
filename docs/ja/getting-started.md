@@ -17,6 +17,8 @@ PC の Claude Code や Codex に、次の文をそのまま貼り付けます。
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
 
+デスクトップアプリで入れるときは、[デスクトップアプリ](../../README.ja.md#デスクトップアプリ) に沿います。
+
 自分のターミナルで入れるときは、Node.js 24.24 以降を入れてから、次の2行を順に実行し、聞かれたら Enter を押します。
 
 ```sh

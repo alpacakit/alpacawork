@@ -17,6 +17,8 @@ Descarga la siguiente guía, léela completa y síguela para instalar alpacawork
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
 
+Para instalarlo con la app de escritorio, sigue [App de escritorio](../../README.es.md#app-de-escritorio).
+
 Para instalarlo tú desde una terminal, instala Node.js 24.24 o posterior, ejecuta estas dos líneas en orden y presiona Enter cuando te lo pida.
 
 ```sh

@@ -74,7 +74,7 @@ Siga estes passos em ordem no PC de onde quer remover o alpacawork.
 
    - Com **Rodar a IA neste PC** no app de desktop:
 
-     1. Feche o app.
+     1. Feche o app. No Windows, ele é encerrado ao fechar a janela.
      2. Execute isto no terminal. Quando aparecer a lista do que será removido, pressione Enter.
 
         ```sh

@@ -17,6 +17,8 @@
 https://raw.githubusercontent.com/alpacakit/alpacawork/main/skills/alpacawork/references/setup.md
 ```
 
+要用桌面应用安装时，请按照[桌面应用](../../README.zh-CN.md#桌面应用)操作。
+
 要在自己的终端里安装时，先装好 Node.js 24.24 或更高版本，再依次执行下面两行，出现提示时按 Enter。
 
 ```sh
