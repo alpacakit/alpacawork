@@ -989,7 +989,7 @@ export function TurnCheckIndexList({
     );
   }}</PlayedTurn>;
   const renderRows = (rows: readonly IndexedTurn[]) => rows.length > 0 && (
-    <ul data-turn-index-list className={cn("my-0 list-none p-0", mode === "overview" && CARD_TURNS)}>{rows.map(renderRow)}</ul>
+    <ul data-turn-index-list className="my-0 list-none p-0">{rows.map(renderRow)}</ul>
   );
   // What stands under the rows moves down with them. Outside the fold, older turns come in under it, which moves nothing:
   // it takes the last turn's name, so it is placed anew under them.
@@ -1012,7 +1012,7 @@ export function TurnCheckIndexList({
     </div>
   );
   return (
-    <div ref={list} data-turn-check-index={mode} data-turn-check-task={taskId} className="@container/turns">
+    <div ref={list} data-turn-check-index={mode} data-turn-check-task={taskId} className={cn("@container/turns", mode === "overview" && CARD_TURNS)}>
       {renderRows(foldOlder ? visible.slice(0, initialVisibleTurns) : visible)}
       {foldOlder ? (
         <div data-motion-key="older">

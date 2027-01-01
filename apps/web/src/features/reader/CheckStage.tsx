@@ -218,7 +218,7 @@ export function CheckStage({
                 aria-expanded={historyOpen}
                 onClick={() => setHistoryOpen(prev => !prev)}
                 // Alone at the row's end, its words stand on the pane's line: it reaches past that by its side padding.
-                className={cn("touch-target-y", OPEN_TINT, !gear && "-me-(--hang) [--hang:--spacing(3)]")}
+                className={cn("touch-target-y", OPEN_TINT, !gear && "-me-3")}
               >
                 <Icon name="history" className="size-3.5" />
                 {t("entries.history")}
