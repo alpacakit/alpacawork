@@ -84,6 +84,10 @@ async function readInstalledWorkspace(env) {
   }
 }
 
+export async function isLocalInstalled(env = process.env) {
+  return (await readInstalledWorkspace(env)).state !== 'notInstalled';
+}
+
 export async function discoverLocal(env = process.env) {
   const record = await readInstalledWorkspace(env);
   if (record.state) return record;

@@ -9,7 +9,7 @@ import { installationPath } from '@alpacawork/core/installation-path';
 import { pushPayloadSchema } from '@alpacawork/contract';
 import { desktopWorkspaceChannels as channels } from '@alpacawork/contract/desktop-workspace';
 import { aboutPanelOptions } from './about.js';
-import { discoverLocal, readPreference, savePreference, verifyAddress, webAddress } from './connection.js';
+import { discoverLocal, isLocalInstalled, readPreference, savePreference, verifyAddress, webAddress } from './connection.js';
 import { editMenuItems } from './edit-menu.js';
 import { createFindBar } from './find-bar.js';
 import { runInstaller } from './installer.js';
@@ -89,11 +89,7 @@ function onboardingColor() {
 
 function applyOnboardingAppearance(window, appearance) {
   nativeTheme.themeSource = appearance.theme;
-  window?.setBackgroundColor(onboardingColor());
-  if (!current?.server && current?.window) {
-    current.window.setBackgroundColor(onboardingColor());
-    current.window.webContents.send(onboardingChannels.appearanceChanged, appearance);
-  }
+  window.setBackgroundColor(onboardingColor());
   setMenu();
 }
 
@@ -178,28 +174,33 @@ function onboardingWindow(parent, height = 480) {
   return window;
 }
 
-async function showSettings({ firstRun = false, retry = false } = {}) {
+/** Where the person is choosing a connection: the window over the main one, or the main window itself on the first run. */
+function connectionWindow() {
+  return settings ?? (!current?.server && atOnboardingPage(current?.window.webContents.getURL(), settingsPage)
+    ? current.window : undefined);
+}
+
+async function showSettings({ retry = false } = {}) {
   const parent = current?.window;
   const source = windows.signalFor(parent);
   if (source.aborted) return;
-  if (settings) {
-    settings.focus();
+  const open = connectionWindow();
+  if (open) {
+    open.focus();
     return;
   }
-  const connected = !!current?.server;
-  firstRun = firstRun && !connected;
-  const window = onboardingWindow(parent, firstRun ? 630 : 480);
+  const window = onboardingWindow(parent);
   settings = window;
   window.on('closed', () => { settings = undefined; });
   const loaded = await loadWindow(window, pageUrl(settingsPage, {
-    firstRun: firstRun ? '1' : '',
+    server: preference?.href ?? '',
     retry: retry ? '1' : '',
     ...(serverAppearance && { lang: serverAppearance.language, theme: serverAppearance.theme }),
   }), source);
   if (!loaded || loaded.signal.aborted) return;
   loaded.release();
   window.show();
-  sendOnboardingUpdates(window, settingsPage, updates.read());
+  sendOnboardingUpdates(window, updates.read());
 }
 
 function openFindBar(window) {
@@ -239,11 +240,13 @@ function present(loaded, server, restore) {
   return true;
 }
 
-async function showWaiting(signal = windows.signalFor(current?.window)) {
+/** The main window while no workspace is open: the first-run choices, or the page that waits for the chosen server. */
+async function showDisconnected(signal = windows.signalFor(current?.window)) {
+  const firstRun = !preference && !await isLocalInstalled();
   if (signal.aborted) return false;
-  const server = waitingServer();
-  const options = { server, background: restoration.read()?.backgroundRestore ? '1' : '' };
-  return present(await loadWindow(onboardingWindow(), pageUrl(waitingPage, options), signal), null);
+  return present(firstRun
+    ? await loadWindow(onboardingWindow(undefined, 630), pageUrl(settingsPage, { firstRun: '1' }), signal)
+    : await loadWindow(onboardingWindow(), pageUrl(waitingPage, { server: waitingServer() }), signal), null);
 }
 
 function openExternal(address) {
@@ -293,7 +296,7 @@ async function openWorkspace(url, signal, bounds) {
     if (current?.window === window && shouldWaitForServer(code, isMainFrame)) {
       contents.removeListener('did-fail-load', onLoadFailure);
       restoration.remember(workspaceSnapshot(false));
-      showWaiting(windows.signalFor(window)).catch(fault);
+      showDisconnected(windows.signalFor(window)).catch(fault);
     }
   }
   contents.on('did-fail-load', onLoadFailure);
@@ -327,10 +330,11 @@ function trustedOnboarding(window, event, page) {
     event.senderFrame === window.webContents.mainFrame && atOnboardingPage(event.senderFrame?.url, page);
 }
 
-function onboardingCommand(channel, page, action) {
+function onboardingCommand(channel, pages, action) {
   ipcMain.handle(channel, (event, ...args) => {
-    const window = page === waitingPage ? current?.window : settings;
-    if (!trustedOnboarding(window, event, page)) throw new Error('Unexpected onboarding sender');
+    const window = [settings, current?.server ? undefined : current?.window]
+      .find(candidate => pages.some(page => trustedOnboarding(candidate, event, page)));
+    if (!window) throw new Error('Unexpected onboarding sender');
     return action(window, ...args);
   });
 }
@@ -427,6 +431,10 @@ async function checkConnection(window) {
   const target = preference;
   const result = target ? await verifyAddress(target.href, signal) : await discoverLocal();
   if (signal.aborted || window !== current?.window || preference !== target) return 'waiting';
+  if (result.state === 'notInstalled' && !connectionWindow() && !changingConnection) {
+    await showDisconnected(signal);
+    return 'notInstalled';
+  }
   // While setup or a connection change runs, a silent server is not a failed start.
   if (!result.url) return changingConnection ? 'busy' : result.state ?? 'waiting';
   return changeConnection(async () => {
@@ -454,24 +462,21 @@ function wireUpdateCommands() {
       if (!trustedWorkspace(event)) throw new Error('Unexpected workspace sender');
       return action(...args);
     });
-    ipcMain.handle(onboardingChannels[command], (event, ...args) => {
-      if ((!current?.server && trustedOnboarding(current?.window, event, waitingPage)) ||
-          trustedOnboarding(settings, event, settingsPage)) return action(...args);
-      throw new Error('Unexpected onboarding sender');
-    });
+    onboardingCommand(onboardingChannels[command], [waitingPage, settingsPage], (_window, ...args) => action(...args));
   }
 }
 
-function sendOnboardingUpdates(window, page, state) {
-  if (window && !window.isDestroyed() && atOnboardingPage(window.webContents.getURL(), page)) {
+function sendOnboardingUpdates(window, state) {
+  if (window && !window.isDestroyed() &&
+      [waitingPage, settingsPage].some(page => atOnboardingPage(window.webContents.getURL(), page))) {
     window.webContents.send(onboardingChannels.updatesChanged, state);
   }
 }
 
 function publishWindowUpdates(state) {
   if (connectedOrigin(current?.window.webContents)) current.window.webContents.send(channels.updatesChanged, state);
-  if (!current?.server) sendOnboardingUpdates(current?.window, waitingPage, state);
-  sendOnboardingUpdates(settings, settingsPage, state);
+  if (!current?.server) sendOnboardingUpdates(current?.window, state);
+  sendOnboardingUpdates(settings, state);
 }
 
 function workspaceSnapshot(backgroundRestore) {
@@ -505,11 +510,10 @@ function saveOnQuit() {
 
 function wireCommands() {
   wireUpdateCommands();
-  onboardingCommand(onboardingChannels.openSettings, waitingPage, (_window, options) => showSettings(options));
-  onboardingCommand(onboardingChannels.checkConnection, waitingPage, checkConnection);
-  onboardingCommand(onboardingChannels.readServer, settingsPage, () => preference?.href);
-  onboardingCommand(onboardingChannels.closeSettings, settingsPage, window => window.close());
-  onboardingCommand(onboardingChannels.connect, settingsPage, (window, address) => changeConnection(async () => {
+  onboardingCommand(onboardingChannels.openSettings, [waitingPage], (_window, options) => showSettings(options));
+  onboardingCommand(onboardingChannels.checkConnection, [waitingPage, settingsPage], checkConnection);
+  onboardingCommand(onboardingChannels.closeSettings, [settingsPage], window => window.close());
+  onboardingCommand(onboardingChannels.connect, [settingsPage], (window, address) => changeConnection(async () => {
     const signal = windows.signalFor(window);
     const result = await verifyAddress(address, signal);
     if (result.issue) return result;
@@ -520,19 +524,19 @@ function wireCommands() {
       return { issue: 'unreachable' };
     }
   }));
-  onboardingCommand(onboardingChannels.install, settingsPage, (window, language) => changeConnection(() =>
+  onboardingCommand(onboardingChannels.install, [settingsPage], (window, language) => changeConnection(() =>
     windows.install(window, signal => installLocal(window, language, signal))));
-  onboardingCommand(onboardingChannels.cancelInstall, settingsPage, windows.cancelInstall);
-  onboardingCommand(onboardingChannels.saveAppearance, settingsPage, (window, key, value) => {
+  onboardingCommand(onboardingChannels.cancelInstall, [settingsPage], windows.cancelInstall);
+  onboardingCommand(onboardingChannels.saveAppearance, [settingsPage], (window, key, value) => {
     if (current?.server || new URL(window.webContents.getURL()).searchParams.get('firstRun') !== '1')
       throw new Error('Desktop appearance is chosen during onboarding');
     const appearance = desktopPreferences.saveAppearance(key, value);
     applyOnboardingAppearance(window, appearance);
     return appearance;
   });
-  onboardingCommand(onboardingChannels.openServerGuide, settingsPage, () =>
+  onboardingCommand(onboardingChannels.openServerGuide, [settingsPage], () =>
     shell.openExternal(serverGuide(appLanguage())));
-  onboardingCommand(onboardingChannels.openLog, settingsPage, async () => {
+  onboardingCommand(onboardingChannels.openLog, [settingsPage], async () => {
     const error = await shell.openPath(logPath());
     if (error) throw new Error(error);
   });
@@ -607,7 +611,7 @@ async function installLocal(window, language, signal) {
     if (!await leaveWorkspace(current?.window, 'switch', () => rememberConnection(null), signal)) return 'cancelled';
     if (signal.aborted) return 'cancelled';
     if (current?.server) {
-      if (!await showWaiting(signal)) return 'cancelled';
+      if (!await showDisconnected(signal)) return 'cancelled';
     } else {
       requestWaitingCheck(current.window);
     }
@@ -755,7 +759,7 @@ async function start() {
     restartContext: () => ({
       isInstalling: windows.isInstalling(),
       changingConnection,
-      settingsOpen: !!settings,
+      settingsOpen: !!connectionWindow(),
       leaveDialogOpen: leaving.has(current?.window),
     }),
     readSafety: () => {
@@ -783,7 +787,7 @@ async function start() {
   } catch (error) {
     fault(error);
   }
-  await showWaiting();
+  await showDisconnected();
 }
 
 // Electron's default userData would overlap the server's ~/.config/alpacawork.

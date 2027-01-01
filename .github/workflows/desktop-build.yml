@@ -28,7 +28,9 @@ on:
       - apps/desktop/electron-builder.config.mjs
       - apps/desktop/vite.config.ts
       - apps/desktop/build/**
-      - apps/desktop/electron/installer*.js
+      - apps/desktop/electron/**
+      - apps/desktop/src/**
+      - apps/desktop/tests/packaged/**
       - apps/desktop/installers/**
       - .github/workflows/desktop-build.yml
 
@@ -88,6 +90,16 @@ jobs:
       - name: Test the app on Mac and Linux
         if: runner.os != 'Windows'
         run: pnpm --filter @alpacawork/desktop test
+      # Running from source hides a file the package leaves out.
+      - name: Open the package as a new user
+        shell: bash
+        working-directory: apps/desktop
+        run: |
+          case "$RUNNER_OS" in
+            Linux) xvfb-run -a node tests/packaged/first-run.mjs dist-packages/linux-unpacked/alpacawork-desktop ;;
+            macOS) node tests/packaged/first-run.mjs dist-packages/mac-arm64/alpacawork.app/Contents/MacOS/alpacawork ;;
+            Windows) node tests/packaged/first-run.mjs dist-packages/win-unpacked/alpacawork.exe ;;
+          esac
       - name: Verify the Mac app signature
         if: runner.os == 'macOS'
         run: codesign --verify --deep --strict apps/desktop/dist-packages/mac-arm64/alpacawork.app

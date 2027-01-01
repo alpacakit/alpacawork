@@ -43,9 +43,6 @@ const en = {
   connecting: 'Connecting to alpacawork',
   connectingHint: 'It will open automatically once connected.',
   changeAddress: 'Change connection',
-  setupTitle: 'Set up alpacawork',
-  setupHint: 'Choose whether to run the AI on this PC or connect to another PC.',
-  startSetup: 'Start setup',
   settingsFailed: "Couldn't open connection settings. Try again.",
 };
 
@@ -94,9 +91,6 @@ const ja = {
   connecting: 'alpacawork に接続しています',
   connectingHint: '接続できたら自動で開きます。',
   changeAddress: '接続先を変更',
-  setupTitle: 'alpacawork の準備をします',
-  setupHint: 'この PC で AI を動かすか、別の PC に接続するかを選んでください。',
-  startSetup: '準備を始める',
   settingsFailed: '接続先の設定を開けませんでした。もう一度お試しください。',
 };
 
@@ -145,9 +139,6 @@ const es = {
   connecting: 'Conectando con alpacawork',
   connectingHint: 'Se abrirá automáticamente al conectarse.',
   changeAddress: 'Cambiar conexión',
-  setupTitle: 'Prepara alpacawork',
-  setupHint: 'Elige si quieres ejecutar la IA en este PC o conectar con la IA de otro PC.',
-  startSetup: 'Empezar la preparación',
   settingsFailed: 'No se pudo abrir la configuración de conexión. Inténtalo de nuevo.',
 };
 
@@ -196,9 +187,6 @@ const pt = {
   connecting: 'Conectando ao alpacawork',
   connectingHint: 'Abrirá automaticamente assim que conectar.',
   changeAddress: 'Alterar conexão',
-  setupTitle: 'Prepare o alpacawork',
-  setupHint: 'Escolha se quer rodar a IA neste PC ou conectar à IA de outro PC.',
-  startSetup: 'Iniciar a preparação',
   settingsFailed: 'Não foi possível abrir as configurações de conexão. Tente novamente.',
 };
 
@@ -247,36 +235,27 @@ const zh = {
   connecting: '正在连接 alpacawork',
   connectingHint: '连接成功后会自动打开。',
   changeAddress: '更改连接',
-  setupTitle: '准备使用 alpacawork',
-  setupHint: '请选择在这台电脑上运行 AI，还是连接到另一台电脑上的 AI。',
-  startSetup: '开始准备',
   settingsFailed: '无法打开连接设置。请重试。',
 };
 
 const messages = { en, ja, es, 'pt-BR': pt, 'zh-CN': zh };
 
-export function waitingScreenText(text, server, { noInstallation = false, startFailed = false } = {}) {
+export function waitingScreenText(text, server, { startFailed = false } = {}) {
   if (server) {
     return {
       title: text.connecting, hint: text.connectingHint, address: server,
-      waiting: true, action: 'changeAddress',
-    };
-  }
-  if (noInstallation) {
-    return {
-      title: text.setupTitle, hint: text.setupHint, address: '',
-      waiting: false, action: 'startSetup',
+      waiting: true,
     };
   }
   if (startFailed) {
     return {
       title: text.startFailed, hint: text.startFailedHint, address: '',
-      waiting: false, action: 'changeAddress', retry: true,
+      waiting: false, retry: true,
     };
   }
   return {
     title: text.starting, hint: text.startingHint, address: '',
-    waiting: true, action: 'changeAddress',
+    waiting: true,
   };
 }
 

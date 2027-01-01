@@ -4,7 +4,6 @@ export const onboardingChannels = {
   openSettings: 'onboarding:open-settings',
   closeSettings: 'onboarding:close-settings',
   connect: 'onboarding:connect',
-  readServer: 'onboarding:read-server',
   localConnected: 'onboarding:local-connected',
   install: 'onboarding:install',
   cancelInstall: 'onboarding:cancel-install',
@@ -16,7 +15,6 @@ export const onboardingChannels = {
   applyUpdate: 'onboarding:apply-update',
   openUpdateDownload: 'onboarding:open-update-download',
   saveAppearance: 'onboarding:save-appearance',
-  appearanceChanged: 'onboarding:appearance-changed',
   openServerGuide: 'onboarding:open-server-guide',
   openLog: 'onboarding:open-log',
 };

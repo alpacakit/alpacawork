@@ -1,11 +1,10 @@
-import { applyAppearance, pageSettings, waitingScreenText } from './messages.js';
+import { pageSettings, waitingScreenText } from './messages.js';
 import { connectUpdateBar } from './update-bar.js';
 const shell = window.alpacaworkOnboarding;
 
 const params = new URLSearchParams(location.search);
-const initial = pageSettings(params);
-let { text } = initial;
-const setUpdateLocale = connectUpdateBar(shell.updates, initial.locale);
+const { text, locale } = pageSettings(params);
+connectUpdateBar(shell.updates, locale);
 const waitingTitle = document.getElementById('waiting-title');
 const waitingHint = document.getElementById('waiting-hint');
 const waitingAddress = document.getElementById('waiting-address');
@@ -17,21 +16,17 @@ const retry = document.getElementById('retry');
 const startPatience = 10_000;
 
 let target = params.get('server') ?? '';
-let noInstallation = false;
 let stoppedSince = null;
 let startFailed = false;
 let wake = new AbortController();
 
 function render() {
-  const copy = waitingScreenText(text, target, { noInstallation, startFailed });
+  const copy = waitingScreenText(text, target, { startFailed });
   waitingTitle.textContent = copy.title;
   waitingHint.textContent = copy.hint;
   waitingAddress.textContent = copy.address;
   waitingAddress.hidden = !copy.address;
   waitingSpinner.hidden = !copy.waiting;
-  settings.dataset.text = copy.action;
-  settings.textContent = text[copy.action];
-  settings.className = noInstallation && !target ? 'primary left' : 'quiet left';
   retry.hidden = !copy.retry;
 }
 
@@ -56,10 +51,7 @@ function retryNow() {
 }
 
 function onCheckRequested(server) {
-  if (typeof server === 'string' && server !== target) {
-    target = server;
-    noInstallation = false;
-  }
+  if (typeof server === 'string') target = server;
   stoppedSince = null;
   startFailed = false;
   render();
@@ -70,8 +62,6 @@ async function checkUntilConnected() {
   // Wait for the main process to register this window before sending its first request.
   await waitForWake(wake.signal);
   window.addEventListener('online', retryNow);
-  // A background restart must not open the first-run dialog over another app.
-  let firstRunShown = params.get('background') === '1';
   let delay = 1000;
   while (true) {
     wake = new AbortController();
@@ -79,18 +69,13 @@ async function checkUntilConnected() {
     if (result === 'connected') break;
     if (wake.signal.aborted) continue;
     if (!target) {
-      if (result !== 'busy') noInstallation = result === 'notInstalled';
       stoppedSince = result === 'stopped' ? stoppedSince ?? performance.now() : null;
       startFailed = stoppedSince !== null && performance.now() - stoppedSince >= startPatience;
       render();
     }
-    if (!target && noInstallation && !firstRunShown) {
-      firstRunShown = true;
-      await openSettings({ firstRun: true });
-    }
     if (!wake.signal.aborted) {
       const patienceLeft = stoppedSince === null || startFailed ? Infinity : stoppedSince + startPatience - performance.now();
-      const timeout = AbortSignal.timeout(noInstallation && !target ? 3000 : Math.ceil(Math.max(0, Math.min(delay, patienceLeft))));
+      const timeout = AbortSignal.timeout(Math.ceil(Math.max(0, Math.min(delay, patienceLeft))));
       await waitForWake(AbortSignal.any([wake.signal, timeout]));
       delay = Math.min(delay * 2, 15_000);
     }
@@ -98,13 +83,7 @@ async function checkUntilConnected() {
   window.removeEventListener('online', retryNow);
 }
 
-shell.onAppearanceChanged(({ language, theme }) => {
-  const appearance = applyAppearance(language, theme);
-  text = appearance.text;
-  setUpdateLocale(appearance.locale);
-  render();
-});
 shell.onCheckRequested(onCheckRequested);
 void checkUntilConnected();
-settings.addEventListener('click', () => void openSettings({ firstRun: noInstallation }));
+settings.addEventListener('click', () => void openSettings());
 retry.addEventListener('click', () => void openSettings({ retry: true }));
