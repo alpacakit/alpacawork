@@ -1,22 +1,24 @@
 /**
- * The way out: take off this PC what setup put on it, and keep the data folder.
+ * The way out: take off this PC what setup put on it, and keep the data folder unless the person gives it up too. It is
+ * the one list of what goes: a person's terminal, the desktop app and the server's own page all run this command.
  * It runs from the package that owns the `alpacawork` command and reads no code from the installed release,
  * so a broken or missing release cannot stop it. Each thing is found by its own evidence on disk, and the
  * installation record goes last, so a run that stopped part-way is finished by running it again.
- * The data folder outranks completeness: a folder that is the data folder, or contains it, is never removed, and
- * neither is the record that names it, so every later run protects it the same way.
+ * A data folder that stays outranks completeness: a folder that is the data folder, or contains it, is never removed,
+ * and neither is the record that names it, so every later run protects it the same way.
  */
 import { uiLocaleFromEnvironment } from '@alpacawork/core/ui-language';
 import { lstatSync, readdirSync, realpathSync, rmdirSync, rmSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { localCaller } from '@alpacawork/contract/access-boundaries';
-import { hasCode, platform, Problem, PROBLEM_CODE, productFolders, redactSecrets, serviceForHost, type ServiceDefinition, type ServiceObservation } from '@alpacawork/core';
+import { hasCode, platform, Problem, PROBLEM_CODE, productFolders, redactSecrets, serviceForHost, type ProblemReason, type ServiceDefinition, type ServiceObservation } from '@alpacawork/core';
+import { removeDesktopAppFiles } from '@alpacawork/core/desktop-app';
 import { installationPath } from '@alpacawork/core/installation-path';
 import { InstalledSkillsStore, SkillsRefused, skillsReceiptDirectory } from '@alpacawork/core/installed-skills';
 import { serverText, type ServerText } from '@alpacawork/i18n/server';
 import { backendEntry } from '../app-paths.js';
 import { releasesEntries, tryHoldReleases, users } from '../release/layout.js';
-import { defaultWorkspace, userHome } from '../workspace.js';
+import { defaultWorkspace, inspectWorkspace, userHome } from '../workspace.js';
 import { confirmUninstall, displayInstallationPath, uninstallKeptRows, type InstallationTerminal,
   type RefusedInstallation, type UninstallKept, type UninstallRemoval } from './confirmation.js';
 import { DEFAULT_SERVICE_NAME, serviceDefinition, installationSkillsRoot, underSudo } from './setup.js';
@@ -26,9 +28,18 @@ import { InstallationStore, type Installation } from './store.js';
 import { assertFinishedJournalRemoval, removeFinishedJournal } from '../release/journal.js';
 
 type Env = Readonly<Record<string, string | undefined>>;
-type UninstallRequest = { env: Env; explicit?: string; yes?: boolean };
+export type UninstallRequest = {
+  env: Env; explicit?: string; yes?: boolean;
+  /** Also remove the recorded data folder, with every file in it. */
+  deleteData?: boolean;
+  /** End the agents still working instead of refusing. An update is never ended. */
+  stopAgents?: boolean;
+  /** The desktop app is gone: also remove what it left, its Node.js included. */
+  desktopApp?: boolean;
+};
+type Refuse = (line: string, options?: { code?: Problem['code']; reason?: ProblemReason }) => never;
 type UninstallResult = { uninstalled: true } | { uninstalled: false; reason: 'nothing_to_remove' | RefusedInstallation['reason'] };
-type Step = UninstallRemoval & { run: () => void };
+type Step = UninstallRemoval & { run: () => void | Promise<void> };
 
 const exists = (path: string) => lstatSync(path, { throwIfNoEntry: false }) !== undefined;
 const isFolder = (path: string) => statSync(path, { throwIfNoEntry: false })?.isDirectory() === true;
@@ -72,7 +83,7 @@ export function defaultServiceDefinition(env: Env): ServiceDefinition {
 /** What the person is told is `line`; the error itself only stops the remaining steps. */
 class ServiceLeft extends Error { constructor(readonly line: string) { super('Auto-start registration was not fully removed'); } }
 /** The registration goes first or nothing goes: one left behind would start, at every login, files that are no longer there. */
-function serviceStep(recorded: ServiceDefinition | null, env: Env, t: ServerText, refuse: (line: string) => never): Step[] {
+function serviceStep(recorded: ServiceDefinition | null, env: Env, t: ServerText, refuse: Refuse): Step[] {
   const definition = recorded ?? defaultServiceDefinition(env), name = displayInstallationPath(definition.name);
   const commands = serviceRemovalCommands(definition.name, env), alreadyGone = t('server:uninstall.alreadyGone');
   const blocked = (why: string) => refuse(t('server:uninstall.service.blocked', { why, alreadyGone, commands }));
@@ -103,8 +114,14 @@ function unreadableRecord(path: string, env: Env, t: ServerText): string {
     receipt: show(join(skillsReceiptDirectory(installationSkillsRoot(env)), 'installed.json')), config: show(folders.config) });
 }
 
+/** Whether the folder a record names is alpacawork's data, and not one that only carries its path. */
+function holdsWorkspace(folder: string): boolean {
+  try { return ['initialized', 'legacy'].includes(inspectWorkspace(folder).state); }
+  catch (error) { if (error instanceof Problem) return false; throw error; }
+}
+
 /** Read-only. Everything listed exists now; `keep` is what uninstall will not touch and why. */
-function inspectUninstall(env: Env, t: ServerText, refuse: (line: string) => never) {
+function inspectUninstall({ env, deleteData, stopAgents }: UninstallRequest, t: ServerText, refuse: Refuse) {
   const home = userHome(env), store = new InstallationStore(installationPath(env)), folders = productFolders(env), { config } = folders;
   let record: Installation | null;
   // No record file leaves the default places to look in. A record that is there but unreadable leaves nothing safe to assume.
@@ -113,10 +130,16 @@ function inspectUninstall(env: Env, t: ServerText, refuse: (line: string) => nev
   const releases = record?.releases ?? folders.releases;
   // The default data folder is protected with or without a record: a recorded releases folder can be that very folder.
   // A data folder that is no longer there protects nothing, so a person who deleted it can still finish.
-  const data = [...(record ? [record.workspace] : []), defaultWorkspace(home)].filter(exists);
+  const removed = deleteData && record && exists(record.workspace) ? record.workspace : null;
+  if (removed && !holdsWorkspace(removed))
+    return refuse(t('server:uninstall.unknownData', { path: displayInstallationPath(removed) }));
+  const data = [...(record ? [record.workspace] : []), defaultWorkspace(home)]
+    .filter(folder => exists(folder) && (!removed || identity(folder) !== identity(removed)));
   const keep: UninstallKept[] = record && data.includes(record.workspace) ? [{ kind: 'data', subject: record.workspace }] : [];
   const service = record?.service ? serviceDefinition(record) : null;
   const steps = serviceStep(service, env, t, refuse);
+  // Once the server is stopped it starts no other agent, and nothing has been removed under those still working.
+  if (stopAgents && isFolder(releases)) steps.push({ kind: 'agents', subject: releases, run: () => endAgents(() => runningFrom(releases, null).agents) });
   let journal: { releases: string; workspace: string } | null = null;
   const aboveHome = selfAndAbove(home), aboveData = new Set(data.flatMap(folder => [...selfAndAbove(folder)]));
   const removable = (subject: string): boolean => {
@@ -166,6 +189,7 @@ function inspectUninstall(env: Env, t: ServerText, refuse: (line: string) => nev
       } });
     }
   }
+  if (removed) path('workspace', removed);
   // Last: the record names the data folder, the releases folder and the service definition that a rerun needs.
   if (exists(config) && removable(config)) {
     if (record && keep.some(item => item.kind === 'holds_data')) {
@@ -181,42 +205,72 @@ function inspectUninstall(env: Env, t: ServerText, refuse: (line: string) => nev
  * in its arguments. A Run's real path may differ from how a HOME reached through a link spells it.
  * The process that starts the agents' checks and the shell (agents/probe.ts) is not work to wait for: serve keeps it, and it ends with serve.
  */
-function runningFrom(releases: string, service: ServiceDefinition | null): number[] {
+function runningFrom(releases: string, service: ServiceDefinition | null): { agents: number[]; updates: number[] } {
   const snapshot = platform.run.processes();
   const serve = service && platform.service.activeProcess?.(service);
   const processes = snapshot.filter(row => row.pid !== process.pid && row.pid !== serve);
-  return [...new Set([...new Set([releases, real(releases)])].filter(isFolder).flatMap(folder =>
-    readdirSync(folder, { withFileTypes: true }).filter(entry => entry.isDirectory())
-      .flatMap(entry => {
-        const release = join(folder, entry.name), starter = backendEntry('agents/probe-process', release);
-        return users(release, processes, false).filter(({ command }) => !platform.commands.containsPath(command, starter));
-      }).map(user => user.pid)))];
+  const agents = new Set<number>(), updates = new Set<number>();
+  for (const folder of [...new Set([releases, real(releases)])].filter(isFolder))
+    for (const entry of readdirSync(folder, { withFileTypes: true }).filter(entry => entry.isDirectory())) {
+      const release = join(folder, entry.name), starter = backendEntry('agents/probe-process', release);
+      const controller = backendEntry('release/update-controller', release);
+      for (const { pid, command } of users(release, processes, false)) {
+        if (platform.commands.containsPath(command, starter)) continue;
+        (platform.commands.containsPath(command, controller) ? updates : agents).add(pid);
+      }
+    }
+  return { agents: [...agents], updates: [...updates] };
+}
+
+const STOP_MS = 15_000;
+/** End each agent with every process it started, and return once they have ended. */
+async function endAgents(running: () => number[]): Promise<void> {
+  const own = platform.run.scope(process.pid);
+  for (const deadline = performance.now() + STOP_MS;;) {
+    const pids = running();
+    if (!pids.length) return;
+    if (performance.now() > deadline) throw new Error(`Processes ${pids.join(', ')} are still running after they were ended`);
+    for (const pid of pids) {
+      const scope = platform.run.scope(pid);
+      for (const row of platform.run.commandProcesses(pid, scope === own ? null : scope)) platform.run.signalCommand(row, 'SIGKILL');
+    }
+    await new Promise(resolve => setTimeout(resolve, 200));
+  }
 }
 
 export async function runUninstall(request: UninstallRequest, say: (line: string) => void, terminal?: InstallationTerminal): Promise<UninstallResult> {
   const { env } = request, t = serverText(uiLocaleFromEnvironment(env));
-  const refuse = (line: string, code: Problem['code'] = PROBLEM_CODE.conflict): never => {
+  const refuse: Refuse = (line, { code = PROBLEM_CODE.conflict, reason } = {}) => {
     say(line);
-    throw new Problem(code, 'Uninstall did not start. Nothing was changed.');
+    throw new Problem(code, 'Uninstall did not start. Nothing was changed.', undefined, { reason });
   };
-  if (localCaller.claimsRun(env)) refuse(t('server:uninstall.refused.agent'), PROBLEM_CODE.forbidden);
-  if (underSudo(env)) refuse(t('server:uninstall.refused.sudo'), PROBLEM_CODE.unsafePath);
+  if (localCaller.claimsRun(env)) refuse(t('server:uninstall.refused.agent'), { code: PROBLEM_CODE.forbidden });
+  if (underSudo(env)) refuse(t('server:uninstall.refused.sudo'), { code: PROBLEM_CODE.unsafePath });
   if (!request.yes && (!(terminal?.input ?? process.stdin).isTTY || !(terminal?.output ?? process.stdout).isTTY))
-    refuse(t('server:uninstall.refused.notTerminal'), PROBLEM_CODE.invalidInput);
-  if (request.explicit !== undefined) refuse(t('server:uninstall.refused.workspaceOption'), PROBLEM_CODE.invalidInput);
+    refuse(t('server:uninstall.refused.notTerminal'), { code: PROBLEM_CODE.invalidInput });
+  if (request.explicit !== undefined) refuse(t('server:uninstall.refused.workspaceOption'), { code: PROBLEM_CODE.invalidInput });
 
-  const plan = inspectUninstall(env, t, refuse);
+  const plan = inspectUninstall(request, t, refuse);
+  // Nothing of the app is in use once its program is gone, except by this command: it may run on the app's own Node.js.
+  const removeDesktopApp = () => { if (request.desktopApp) removeDesktopAppFiles(env, process.pid); };
+  // The command itself is npm's to remove, unless it goes with the app's Node.js.
+  const sayRemaining = () => { if (!request.desktopApp) say(t('server:uninstall.remaining')); };
   if (!plan.steps.length) {
     say(plan.recorded ? t('server:uninstall.nothingLeft') : t('server:uninstall.notInstalled'));
     for (const row of uninstallKeptRows(plan.keep, t)) say(row);
-    say(t('server:uninstall.remaining'));
+    removeDesktopApp();
+    sayRemaining();
     return { uninstalled: false, reason: 'nothing_to_remove' };
   }
   // Runs are detached from serve and outlive it. Removing the installation would leave them working with nothing
-  // watching them, on code deleted under them; like a release switch, uninstall waits for them and never ends them.
+  // watching them, on code deleted under them; like a release switch, uninstall waits for them unless it is told to
+  // end them.
   const assertIdle = () => {
-    const pids = runningFrom(plan.releases, plan.service);
-    if (pids.length) refuse(t('server:uninstall.running', { count: pids.length, releases: displayInstallationPath(plan.releases), pids: pids.join(', ') }));
+    const { agents, updates } = runningFrom(plan.releases, plan.service);
+    if (updates.length) refuse(t('server:uninstall.busy'), { reason: { kind: 'uninstall_update_running' } });
+    if (agents.length && !request.stopAgents)
+      refuse(t('server:uninstall.running', { count: agents.length, releases: displayInstallationPath(plan.releases), pids: agents.join(', ') }),
+        { reason: { kind: 'uninstall_agents_running' } });
   };
   assertIdle();
   const approval = await confirmUninstall({ remove: plan.steps, keep: plan.keep }, terminal, { yes: request.yes });
@@ -224,24 +278,25 @@ export async function runUninstall(request: UninstallRequest, say: (line: string
 
   // The same lock as deploy, update and setup: none of them may switch or publish while its folder is removed.
   const unlock = isFolder(plan.releases) ? tryHoldReleases(plan.releases) : () => {};
-  if (!unlock) return refuse(t('server:uninstall.busy'));
+  if (!unlock) return refuse(t('server:uninstall.busy'), { reason: { kind: 'uninstall_update_running' } });
   try {
     assertIdle();
     if (plan.journal) assertFinishedJournalRemoval(plan.journal);
     for (const step of plan.steps) {
       const subject = displayInstallationPath(step.subject);
-      try { step.run(); }
+      try { await step.run(); }
       catch (cause) {
         say(cause instanceof ServiceLeft ? cause.line : t('server:uninstall.stoppedAt', { subject, failure: failure(cause) }));
         throw new Error('Uninstall did not complete', { cause });
       }
-      say(t('server:uninstall.removed', { subject }));
+      say(step.kind === 'agents' ? t('server:uninstall.agentsStopped') : t('server:uninstall.removed', { subject }));
     }
     // The desktop app keeps its own folders here too; without them nothing is left to hold.
     removeIfEmpty(productFolders(env).root);
+    removeDesktopApp();
   } finally { unlock(); }
-  say(t('server:uninstall.done'));
+  say(plan.keep.some(item => item.kind === 'data') ? t('server:uninstall.done') : t('server:uninstall.doneWithoutData'));
   for (const row of uninstallKeptRows(plan.keep, t)) say(row);
-  say(t('server:uninstall.remaining'));
+  sayRemaining();
   return { uninstalled: true };
 }

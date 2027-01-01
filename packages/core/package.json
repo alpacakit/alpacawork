@@ -29,6 +29,10 @@
       "types": "./dist/installation-path.d.ts",
       "default": "./dist/installation-path.js"
     },
+    "./desktop-app": {
+      "types": "./dist/desktop-app.d.ts",
+      "default": "./dist/desktop-app.js"
+    },
     "./platform": {
       "types": "./dist/platform/index.d.ts",
       "default": "./dist/platform/index.js"

@@ -40,6 +40,7 @@ export function createWindowLifecycle(isQuittingForUpdate = () => false) {
     return windows.get(window) ?? appLifetime.signal;
   }
 
+  /** Setup, or uninstall, from `window`: a window closed meanwhile asks `run` to stop, and stays until it has. */
   async function install(window, run) {
     const controller = new AbortController();
     installer = controller;

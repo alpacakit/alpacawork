@@ -2,7 +2,6 @@
 // which opens the server once it runs on this PC.
 // Usage: node first-run.mjs <executable> [screenshot.png]
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -12,6 +11,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import { connectionPath } from '@alpacawork/contract/connection';
 import { installationPath } from '@alpacawork/core/installation-path';
 import { platform, productFolders } from '@alpacawork/core/platform';
+import { startApp, until } from './app.mjs';
 
 const [executable, screenshot] = process.argv.slice(2);
 
@@ -19,14 +19,6 @@ const home = mkdtempSync(join(tmpdir(), 'alpacawork-first-run-'));
 // The app keeps its files in this temporary home, not in the one of the alpacawork on this PC.
 const env = { ...process.env, ...platform.user.homeEnvironment(home) };
 const userData = productFolders(env).desktop;
-
-async function until(what, read) {
-  for (const deadline = Date.now() + 30_000; Date.now() < deadline; await sleep(200)) {
-    const value = await read();
-    if (value) return value;
-  }
-  throw new Error(`Timed out waiting for ${what}`);
-}
 
 function writeJson(file, value) {
   mkdirSync(dirname(file), { recursive: true });
@@ -42,39 +34,20 @@ const server = createServer((request, response) => {
 await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
 const serverUrl = `http://127.0.0.1:${server.address().port}/`;
 
-const app = spawn(executable, ['--remote-debugging-port=0', ...(process.platform === 'linux' ? ['--no-sandbox'] : [])],
-  { env, stdio: ['ignore', 'inherit', 'pipe'] });
+const app = await startApp(executable, [], env);
 try {
-  let stderr = '';
-  app.stderr.on('data', data => { stderr += data; process.stderr.write(data); });
-  const port = await until('the debugging port', () => /DevTools listening on ws:\/\/[^:]+:(\d+)/.exec(stderr)?.[1]);
-  const pages = async () => (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json())
-    .filter(({ type }) => type === 'page');
-  const page = await until('the first window', async () => (await pages()).find(({ url }) => url.startsWith('alpacawork:')));
+  const { pages } = app;
+  const page = await app.page(/^alpacawork:/);
   // A second window used to open once the first one had looked for a server.
   await sleep(5000);
   const urls = (await pages()).map(({ url }) => url);
   assert.equal(urls.length, 1, `Expected one window: ${urls}`);
   assert.match(urls[0], /\/index\.html\?.*firstRun=1/);
 
-  const socket = new WebSocket(page.webSocketDebuggerUrl);
-  await new Promise((resolve, reject) => { socket.onopen = resolve; socket.onerror = reject; });
-  let id = 0;
-  const send = (method, params) => new Promise(resolve => {
-    const call = ++id;
-    socket.addEventListener('message', function receive({ data }) {
-      const message = JSON.parse(data);
-      if (message.id !== call) return;
-      socket.removeEventListener('message', receive);
-      resolve(message.result);
-    });
-    socket.send(JSON.stringify({ id: call, method, params }));
-  });
-  const evaluate = async expression => (await send('Runtime.evaluate', { expression })).result.value;
-  await evaluate('document.querySelector("#theme input[value=dark]").click()');
-  await until('the dark theme', () => evaluate('document.documentElement.dataset.theme === "dark"'));
-  if (screenshot) writeFileSync(screenshot, Buffer.from((await send('Page.captureScreenshot')).data, 'base64'));
-  socket.close();
+  await page.click('#theme input[value=dark]');
+  await until('the dark theme', () => page.evaluate('document.documentElement.dataset.theme === "dark"'));
+  if (screenshot) writeFileSync(screenshot, await page.screenshot());
+  page.close();
 
   const saved = JSON.parse(readFileSync(join(userData, 'desktop-preferences.json'), 'utf8'));
   assert.equal(saved.appearance.theme, 'dark');
@@ -88,11 +61,10 @@ try {
     const open = (await pages()).map(({ url }) => url);
     return open.length === 1 && open[0] === serverUrl;
   });
-  assert.doesNotMatch(stderr, /Error occurred in handler/);
+  assert.doesNotMatch(app.stderr(), /Error occurred in handler/);
   console.log('One window opened, saved the chosen theme, and opened the server.');
 } finally {
-  const exited = new Promise(resolve => app.once('exit', resolve));
-  if (app.exitCode === null && app.kill()) await exited;
+  await app.stop();
   server.closeAllConnections();
   server.close();
   rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });

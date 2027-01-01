@@ -149,31 +149,38 @@ function PersonalReadState() {
 const definitions: readonly SettingDefinition[] = personalSettings;
 const shownIn = (group: SettingDefinition['group']) => definitions.filter(item => item.owner === 'person' && !item.hidden && item.group === group);
 
-function DesktopConnectionRow() {
+/** What opens a window of the desktop app's own: the server this screen is on, and removing alpacawork. */
+function DesktopRows() {
   const shell = desktopShell();
   const { t } = useTranslation('panels');
-  const [failed, setFailed] = useState(false);
   if (!shell) return null;
-  const open = async () => {
+  return <>
+    <DesktopWindowRow id="desktop-connection" label={t('settings.desktopConnection.label')} action={t('settings.desktopConnection.change')}
+      failure={t('settings.desktopConnection.openFailed')} open={() => shell.openConnectionSettings()} />
+    <DesktopWindowRow id="desktop-uninstall" label={t('settings.desktopUninstall.label')} action={t('settings.desktopUninstall.open')}
+      failure={t('settings.desktopUninstall.openFailed')} open={() => shell.openUninstall()} />
+  </>;
+}
+
+function DesktopWindowRow({ id, label, action, failure, open }: { id: string; label: string; action: string; failure: string; open: () => Promise<void> }) {
+  const [failed, setFailed] = useState(false);
+  const show = async () => {
     setFailed(false);
     try {
-      await shell.openConnectionSettings();
+      await open();
     } catch {
       setFailed(true);
     }
   };
-  return <SettingRow id="desktop-connection" label={t('settings.desktopConnection.label')}
-    error={failed ? t('settings.desktopConnection.openFailed') : undefined}>
-    <Button variant="outline" aria-describedby="desktop-connection-label" onClick={() => void open()}>
-      {t('settings.desktopConnection.change')}
-    </Button>
+  return <SettingRow id={id} label={label} error={failed ? failure : undefined}>
+    <Button variant="outline" aria-describedby={`${id}-label`} onClick={() => void show()}>{action}</Button>
   </SettingRow>;
 }
 
 /**
  * General, in six groups: how the screen looks, the ways to learn it, how every project's agents and automations
  * behave unless the project decides otherwise, what is sent by itself, the server's limits (`advanced`, given by the
- * dialog, whose draft holds them), and the rest: the desktop app's connection, then what the dialog adds (`children`:
+ * dialog, whose draft holds them), and the rest: the desktop app's windows, then what the dialog adds (`children`:
  * its folder, environment file and version).
  */
 export function GeneralSettingsTab({ advanced, children }: { advanced?: ReactNode; children?: ReactNode }) {
@@ -199,7 +206,7 @@ export function GeneralSettingsTab({ advanced, children }: { advanced?: ReactNod
     </SettingSection>
     {advanced}
     <SettingSection id="settings-general-other" title={t('settings.general.other')}>
-      <DesktopConnectionRow />
+      <DesktopRows />
       {children}
     </SettingSection>
   </>;

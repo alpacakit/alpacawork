@@ -12,5 +12,5 @@ export function desktopBridge(updates: DesktopUpdatesBridge = {
   applyNow: async () => {},
   openDownload: async () => {},
 }): DesktopWorkspaceBridge {
-  return { openConnectionSettings: async () => {}, registerLeaveCheck: () => () => {}, updates };
+  return { openConnectionSettings: async () => {}, openUninstall: async () => {}, registerLeaveCheck: () => () => {}, updates };
 }

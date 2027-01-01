@@ -66,3 +66,4 @@ export * from './change-groups.js';
 export * from './change-exclusions.js';
 export * from './change-reason.js';
 export * from './resume-continuation.js';
+export * from './desktop-removed.js';

@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import type { HostAdapter } from './types.js';
 import { posixRun } from './posix-process.js';
 import { launchdService } from './launchd-service.js';
+import { DESKTOP_APP_ID, DESKTOP_UPDATER_FOLDER } from './product-folders.js';
 import { claudeManagedPaths } from './user-config.js';
 
 
@@ -29,6 +30,11 @@ export const darwinAdapter: HostAdapter = {
         default: return posixPaths.managedAgentConfigPaths(kind, env);
       }
     },
+    desktopAppFiles: env => [
+      `Caches/${DESKTOP_UPDATER_FOLDER}`, `Caches/${DESKTOP_APP_ID}`, `Caches/${DESKTOP_APP_ID}.ShipIt`,
+      `HTTPStorages/${DESKTOP_APP_ID}`, 'Logs/alpacawork', `Preferences/${DESKTOP_APP_ID}.plist`,
+      `Saved Application State/${DESKTOP_APP_ID}.savedState`,
+    ].map(name => join(posixUser.home(env), 'Library', name)),
   },
   files: posixFiles,
   commands: { ...posixCommands, browser: (url, env) => posixCommands.plan('/usr/bin/open', [url], env) },

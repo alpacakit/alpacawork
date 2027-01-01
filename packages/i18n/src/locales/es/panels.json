@@ -531,6 +531,11 @@
       "label": "Conexión",
       "openFailed": "No se pudo abrir la configuración de conexión. Inténtalo de nuevo."
     },
+    "desktopUninstall": {
+      "label": "alpacawork en este PC",
+      "open": "Desinstalar…",
+      "openFailed": "No se pudo abrir la ventana de desinstalación. Inténtalo de nuevo."
+    },
     "apps": {
       "askBody": "Pega esta instrucción en Claude Code o Codex abierto en una terminal del PC, no en el cuadro de texto de esta pantalla. La IA crea una URL que solo se abre en los dispositivos conectados a tu Tailscale.",
       "askPrompt": "Haz que alpacawork se pueda usar desde mi teléfono. Sigue la guía de configuración de la skill alpacawork (references/setup.md: «Connect» y la parte del sistema operativo de este PC): crea el punto de entrada HTTPS en este PC y dale su nombre a alpacawork con setup. La app de VPN (Tailscale) está instalada y con la sesión iniciada en este PC y en mi teléfono. Avísame cuando haya algo que solo yo pueda hacer, como un comando que necesite sudo. No lo expongas a internet.",
@@ -957,6 +962,27 @@
       "willReset": "Se restablecerá al guardar",
       "undo": "Deshacer"
     }
+  },
+  "desktopRemoved": {
+    "title": "Se eliminó la aplicación de escritorio. ¿Desinstalar también el servidor?",
+    "body": "El servidor que ejecuta la IA sigue en este PC. Al desinstalar se eliminan el servidor y la configuración.",
+    "deleteData": "Eliminar también las tareas y conversaciones",
+    "dataStays": "Si las conservas, podrás continuar donde lo dejaste al volver a instalar alpacawork.",
+    "dataLost": "También se eliminarán los archivos que la IA creó aquí. No se puede deshacer.",
+    "keep": "Conservar el servidor",
+    "remove": "Desinstalar",
+    "stopAndRemove": "Detener el trabajo y desinstalar",
+    "retry": "Intentar de nuevo",
+    "guide": "Guía: Desinstalar alpacawork",
+    "agentsTitle": "La IA sigue trabajando",
+    "agentsBody": "Si desinstalas ahora, se detendrá el trabajo en curso.",
+    "updatingTitle": "alpacawork se está actualizando",
+    "updatingBody": "Espera a que termine la actualización e inténtalo de nuevo.",
+    "failedTitle": "No se pudo desinstalar",
+    "failedBody": "Es posible que parte de alpacawork siga en este PC. Inténtalo de nuevo. Si sigue fallando, sigue la guía.",
+    "removingTitle": "Desinstalando",
+    "removingBody": "El servidor se detiene durante el proceso y esta página dejará de funcionar. El resto termina solo, así que puedes cerrar esta pestaña.",
+    "answerFailed": "No se pudo enviar tu elección. Inténtalo de nuevo."
   },
   "telemetry": {
     "blocked": {

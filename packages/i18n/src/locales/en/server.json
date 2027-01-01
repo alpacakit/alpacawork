@@ -213,9 +213,11 @@
     "conflict": "{{path}}: Link not created; existing content preserved"
   },
   "uninstall": {
+    "agentsStopped": "The agents were stopped.",
     "alreadyGone": "a command that reports the service or file is already gone has nothing left to do",
     "busy": "An update or another release operation is in progress. Run alpacawork uninstall again after it finishes.",
     "done": "alpacawork was removed from this PC. Your tasks, history and files were kept.",
+    "doneWithoutData": "alpacawork and its data were removed from this PC.",
     "note": "What is removed cannot be restored. No backup is kept.",
     "nothingLeft": "Nothing is left to remove.",
     "notInstalled": "No alpacawork installation was found on this PC. There is nothing to remove.",
@@ -223,11 +225,12 @@
       "agent": "Only a person on this PC can run alpacawork uninstall, not an agent.",
       "notTerminal": "Run this in a terminal, or add --yes to go ahead without asking.",
       "sudo": "Run it as yourself, without sudo.",
-      "workspaceOption": "--workspace is not accepted: the installation record decides what is removed, and the data folder is never removed."
+      "workspaceOption": "--workspace is not accepted: the installation record decides what is removed."
     },
     "remaining": "Remaining step (removes the command itself): npm uninstall -g alpacawork",
     "removed": "Removed: {{subject}}",
     "row": {
+      "agents": "Stop    Agents            every agent still working from {{subject}}",
       "config": "Remove  Settings, record  {{subject}}",
       "data": "Keep    Data              {{subject}} (your tasks and history; delete it manually when you no longer need it)",
       "holdsData": "Keep    Holds the data    {{subject}} (not removed: it is the data folder or contains it)",
@@ -241,10 +244,11 @@
       "skill": "Remove  Managed skill     {{subject}} (including local edits)",
       "skillsUnknown": "Keep    Skills            {{subject}} (not removed: the skill record is unreadable, so alpacawork cannot tell which skills are its own)",
       "stage": "Remove  Skill staging     {{subject}}",
-      "state": "Remove  State             {{subject}}"
+      "state": "Remove  State             {{subject}}",
+      "workspace": "Remove  Data              {{subject}} (your tasks, history and every file in it)"
     },
-    "running_one": "Agents or an update are still running ({{count}} process started from {{releases}}: pid {{pids}}). Uninstalling now would leave them running with nothing watching them. Stop them in the app (or with alpacawork run stop --run <Run ID>), or wait until they finish, then run alpacawork uninstall again.",
-    "running_other": "Agents or an update are still running ({{count}} processes started from {{releases}}: pid {{pids}}). Uninstalling now would leave them running with nothing watching them. Stop them in the app (or with alpacawork run stop --run <Run ID>), or wait until they finish, then run alpacawork uninstall again.",
+    "running_one": "Agents are still working ({{count}} process started from {{releases}}: pid {{pids}}). Uninstalling now would leave them running with nothing watching them. Stop them in the app (or with alpacawork run stop --run <Run ID>), wait until they finish, or add --stop-agents, then run alpacawork uninstall again.",
+    "running_other": "Agents are still working ({{count}} processes started from {{releases}}: pid {{pids}}). Uninstalling now would leave them running with nothing watching them. Stop them in the app (or with alpacawork run stop --run <Run ID>), wait until they finish, or add --stop-agents, then run alpacawork uninstall again.",
     "service": {
       "blocked": "{{why}} Nothing was changed.\nTo remove the registration manually, run these ({{alreadyGone}}):\n{{commands}}\nThen run alpacawork uninstall again.",
       "conflict": "The auto-start registration {{name}} differs from what alpacawork registered, so uninstall will not touch it.",
@@ -255,6 +259,7 @@
     },
     "stoppedAt": "Uninstall stopped at {{subject}}: {{failure}}\nWhat was already removed stays removed. Fix the cause, then run alpacawork uninstall again; it removes what is left.",
     "title": "Remove alpacawork from this PC",
+    "unknownData": "The recorded data folder {{path}} does not hold alpacawork's data in a form this version can recognize, so uninstall will not delete it. Nothing was changed.\nRun alpacawork uninstall without --delete-data, then check that folder yourself.",
     "unreadableRecord": "The installation record {{path}} exists, but this version of alpacawork cannot read it: it was written by another version, is damaged, or belongs to another user. Only this record names the data folder, the releases folder and the auto-start registration, so uninstall will not guess at them. Nothing was changed.\nRun alpacawork uninstall with the alpacawork version that wrote it (npm install -g alpacawork@<that version>), as the user it belongs to.\nTo remove alpacawork manually instead, first remove the auto-start registration (the record names it; for the default name these are the commands, and {{alreadyGone}}):\n{{commands}}\nThen, after checking in the record that your data folder is not inside any of them, delete: the releases folder {{releases}} (or the one the record names), {{state}}, the skills listed in {{receipt}}, and last {{config}}."
   }
 }

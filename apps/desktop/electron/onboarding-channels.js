@@ -17,4 +17,8 @@ export const onboardingChannels = {
   saveAppearance: 'onboarding:save-appearance',
   openServerGuide: 'onboarding:open-server-guide',
   openLog: 'onboarding:open-log',
+  uninstall: 'onboarding:uninstall',
+  closeUninstall: 'onboarding:close-uninstall',
+  openDataFolder: 'onboarding:open-data-folder',
+  openUninstallGuide: 'onboarding:open-uninstall-guide',
 };

@@ -1,6 +1,6 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
-import { documentUrl } from '@alpacawork/contract/documents';
+import { documentUrl, uninstallGuideUrl } from '@alpacawork/contract/documents';
 import { isUiLocale } from '@alpacawork/core/ui-language';
 import { writeJson } from './json-file.js';
 
@@ -49,6 +49,6 @@ export function openDesktopPreferences(file, systemLanguage, log) {
   };
 }
 
-export function serverGuide(language) {
-  return documentUrl(isUiLocale(language) ? language : 'en', 'server.md');
-}
+const guide = url => language => url(isUiLocale(language) ? language : 'en');
+export const serverGuide = guide(language => documentUrl(language, 'server.md'));
+export const uninstallGuide = guide(uninstallGuideUrl);

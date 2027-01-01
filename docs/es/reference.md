@@ -79,6 +79,6 @@ Se ejecutan en una terminal. Los demás comandos son para la IA.
 | `alpacawork status` | Mostrar si está en marcha y la URL de la pantalla |
 | `alpacawork workspace url` | Mostrar la URL de la pantalla |
 | `alpacawork deploy npm:alpacawork` | Actualizar a la última versión |
-| `alpacawork uninstall` | Quitarlo de este PC. La carpeta de datos se conserva |
+| `alpacawork uninstall` | Quitarlo de este PC. La carpeta de datos se conserva, salvo que añadas `--delete-data` |
 | `alpacawork --version` | Mostrar la versión instalada |
 | `alpacawork telemetry off` | Dejar de enviar los datos de uso |

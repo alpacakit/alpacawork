@@ -63,7 +63,14 @@ function readableCommand(handle: Handle): string | null {
 
 export const windowsRun: HostAdapter['run'] = {
   supportsCommandTimeout: false,
-  signalCommand() { throw new Error('Windows cannot identify individual command sessions'); },
+  signalCommand(row, signal) {
+    if (signal !== 'SIGKILL') throw new Error(`Windows cannot send ${signal} to one process`);
+    return withProcess(row.pid, QUERY_AND_WAIT | 1, handle => {
+      if (creation(handle)?.toString() !== row.started) return 'stale';
+      terminateProcess(handle);
+      return 'sent';
+    }) ?? 'ESRCH';
+  },
   spawnGroup(command, args, options, entry) {
     const child = entry.kind === 'external' ? detach(command, args, options, entry.bootstrap)
       : entry.nodeEntry ? detach(process.execPath, [entry.nodeEntry, ...args], options)

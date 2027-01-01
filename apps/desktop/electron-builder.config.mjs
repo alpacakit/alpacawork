@@ -97,6 +97,7 @@ export default {
     ],
   },
   nsis: {
+    include: 'build/installer.nsh',
     shortcutName: PROJECT_META.name,
     uninstallDisplayName: PROJECT_META.name,
     uninstallUrlInfoAbout: PROJECT_META.homepageUrl,

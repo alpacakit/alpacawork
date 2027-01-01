@@ -58,95 +58,68 @@ $env:Path = (Get-Item "$env:USERPROFILE\.alpacawork\desktop-node\node-*" | Selec
 
 ## アンインストールする
 
-alpacawork を消す PC で、上から順に行います。
+消し方は、この PC への入れ方で分かれます。
 
-- デスクトップアプリを使っていなければ、手順 3 と 4 は要りません。
-- アプリを別の PC への接続だけに使っていたなら、手順 3 と 4 だけを行います。
+### デスクトップアプリを使っている場合
 
-1. タスクの一覧の「作業中」に何も無いことを確かめます。あれば、終わるのを待つか、[中止](guide.md#保留中止) します。AI が作業している間は、手順 2 の `alpacawork uninstall` が何も消さずに止まります。
+1. アプリの「設定 → 一般」→「その他」で「アンインストール…」を押します。アプリのメニューにもあります。Windows では「設定 → アプリ → インストールされているアプリ」からも始められます。
+2. タスクと会話のデータも削除するかを選び、「アンインストール」を押します。選ばなければデータは残り、入れ直したときに前のタスクが出ます。削除すると、そこにある、AI が作ったファイルも消え、元に戻せません。
 
-2. alpacawork 本体を消します。
+アプリ、アプリの設定、アプリが入れたサーバーが消えます。アプリを別の PC への接続だけに使っている場合、接続先の PC には影響しません。
 
-   - `alpacawork uninstall` を実行したら、「alpacawork をこの PC から外しました」と出るまで次のコマンドには進みません。先に進むと、`alpacawork uninstall` をやり直せなくなることがあります。
-   - セットアップで別のデータの置き場を選んだ場合は、`alpacawork uninstall` が表示する場所を控えます。手順 5 で使います。
+- AI が作業しているときは、作業を止めてアンインストールするか、キャンセルするかを選べます。
+- Mac でアプリをゴミ箱に入れたときや、Linux で `apt` で消したときは、1分ほどのうちにブラウザが開き、サーバーもアンインストールするかを聞きます。
+- サーバーを Claude Code や Codex、ターミナルから入れた場合、サーバーは残ります。次の手順で消します。
 
-   手順は入れ方で分かれます。
+### Claude Code や Codex、ターミナルから入れた場合
 
-   - デスクトップアプリの「この PC で AI を動かす」で入れた場合:
-
-     1. アプリを終了します。ウィンドウを閉じると終了します。
-     2. ターミナルで次を実行します。消すものが表示されたら、Enter を押します。
-
-        ```sh
-        export PATH="$(ls -d ~/.alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
-        alpacawork uninstall
-        ```
-
-        Windows では、代わりに PowerShell で次を実行します。
-
-        ```powershell
-        $env:Path = (Get-Item "$env:USERPROFILE\.alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
-        alpacawork.cmd uninstall
-        ```
-
-        `alpacawork` が見つからない、または認識されないと出たら、alpacawork が入る前に導入が止まっています。すぐ下の、Node.js を消すコマンドへ進みます。
-
-     3. 「alpacawork をこの PC から外しました」と出たら（alpacawork が入る前に導入が止まっていたときは、そのまま）、次を実行して、アプリが一緒に入れた Node.js を消します。案内される `npm uninstall -g alpacawork` は要りません。
-
-        ```sh
-        rm -r ~/.alpacawork/desktop-node
-        ```
-
-        Windows では、代わりに PowerShell で次を実行します。
-
-        ```powershell
-        Remove-Item -Recurse "$env:USERPROFILE\.alpacawork\desktop-node"
-        ```
-
-   - Claude Code や Codex、ターミナルから入れた場合:
-
-     1. ターミナルで次を実行します。消すものが表示されたら、Enter を押します。
-
-        ```sh
-        alpacawork uninstall
-        ```
-
-     2. 「alpacawork をこの PC から外しました」と出たら、次を実行します。
-
-        ```sh
-        npm uninstall -g alpacawork
-        ```
-
-     ターミナルで起動した Claude Code や Codex に「alpacawork をアンインストールして」と頼んでも消せます。
-
-3. デスクトップアプリを消します。先にアプリを終了します。
-
-   - Mac: 「アプリケーション」フォルダの `alpacawork.app` をゴミ箱に入れます。
-   - Linux: `sudo apt remove alpacawork-desktop` を実行します。
-   - Windows: 「設定 → アプリ → インストールされているアプリ」で alpacawork をアンインストールします。
-
-4. デスクトップアプリの設定を消します。
-
-   - Mac・Linux: `rm -r ~/.alpacawork/desktop` を実行します。
-   - Windows: PowerShell で `Remove-Item -Recurse "$env:USERPROFILE\.alpacawork\desktop"` を実行します。
-
-   アプリの接続先と、まだ送っていない書きかけの文が入っています。残すと、アプリを入れ直したときに前と同じ接続先につながります。
-
-5. データが要らないときや、まっさらな状態から入れ直したいときは、データの置き場を消します。タスク、やり取り、AI が作ったファイルが入っています。残すと、入れ直したときに前のタスクが出ます。セットアップで別の場所を選んだ場合は、`~/alpacawork`（Windows では `$env:USERPROFILE\alpacawork`）をその場所に置き換えます。消すと元に戻せません。
+1. ターミナルで次を実行します。消すものが表示されたら、Enter を押します。タスクと会話のデータも消すときは、`--delete-data` を付けます。
 
    ```sh
-   rm -rf ~/alpacawork
+   alpacawork uninstall
    ```
 
-   Windows では、代わりに PowerShell で次を実行します。
+2. 「alpacawork をこの PC から外しました」（`--delete-data` を付けたときは「alpacawork とデータをこの PC から消しました」）と出たら、次を実行します。先に実行すると、`alpacawork uninstall` をやり直せなくなることがあります。
 
-   ```powershell
-   Remove-Item -Recurse -Force "$env:USERPROFILE\alpacawork"
+   ```sh
+   npm uninstall -g alpacawork
    ```
 
-6. セットアップや設定で「ブラウザ操作を AI に任せる」か「PC のアプリ操作を AI に任せる」を入れていて、それも要らないなら、[消し方](browser-and-desktop.md#消す) に沿って消します。alpacawork の外の AI エージェントも使えるため、一緒には消えません。`npm` が見つからない、または認識されないと出た行は、飛ばしてかまいません。
+AI が作業している間は、`alpacawork uninstall` は何も消さずに止まります。終わるのを待つか、[中止](guide.md#保留中止) します。ターミナルで起動した Claude Code や Codex に「alpacawork をアンインストールして」と頼んでも消せます。
 
-手順 2 では、設定と API キーのファイルと、セットアップや設定で入れたほかのスキルも消えます。
+### アプリから消せないとき
+
+アプリは消したのにサーバーが残っているときや、何度試しても失敗するときは、ターミナルから消します。アプリが残っていれば、先に消します。Mac は「アプリケーション」フォルダの `alpacawork.app` をゴミ箱に入れ、Linux は `sudo apt remove alpacawork-desktop` を実行し、Windows は「インストールされているアプリ」から消します。
+
+続けて次を実行します。消すものが表示されたら、Enter を押します。タスクと会話のデータも消すときは、`--delete-data` を付けます。
+
+```sh
+export PATH="$(ls -d ~/.alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
+alpacawork uninstall --desktop-app
+```
+
+Windows では、代わりに PowerShell で次を実行します。
+
+```powershell
+$env:Path = (Get-Item "$env:USERPROFILE\.alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
+alpacawork.cmd uninstall --desktop-app
+```
+
+`alpacawork` が見つからない、または認識されないと出たら、alpacawork が入る前に導入が止まっています。代わりに次を実行します。
+
+```sh
+rm -r ~/.alpacawork/desktop-node ~/.alpacawork/desktop
+```
+
+Windows では、代わりに PowerShell で次を実行します。
+
+```powershell
+Remove-Item -Recurse "$env:USERPROFILE\.alpacawork\desktop-node", "$env:USERPROFILE\.alpacawork\desktop"
+```
+
+### ブラウザや PC のアプリを操作するツール
+
+セットアップや設定で「ブラウザ操作を AI に任せる」か「PC のアプリ操作を AI に任せる」を入れていて、それも要らないなら、[消し方](browser-and-desktop.md#消す) に沿って消します。alpacawork の外の AI エージェントも使えるため、一緒には消えません。`npm` が見つからない、または認識されないと出た行は、飛ばしてかまいません。
 
 ## データの控えを取る
 

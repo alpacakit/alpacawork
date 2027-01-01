@@ -59,12 +59,16 @@ export const setupNode = defineEntryNode({ name: 'setup',
 
 const uninstall = defineEntry({ name: 'uninstall', parameters: [
   defineParameter({ name: 'yes', description: 'Skip confirmation and uninstall', codec: codecs.boolean(), requirement: optional() }),
+  defineParameter({ name: 'delete-data', description: 'Also delete the data folder, with your tasks, history and every file in it', codec: codecs.boolean(), requirement: optional() }),
+  defineParameter({ name: 'stop-agents', description: 'Stop the agents still working instead of refusing', codec: codecs.boolean(), requirement: optional() }),
+  defineParameter({ name: 'desktop-app', description: 'Also remove what the desktop app leaves behind. The app passes this when it uninstalls everything', codec: codecs.boolean(), requirement: optional() }),
 ], project: ({ values }) => values });
 export const uninstallNode = defineEntryNode({ name: 'uninstall',
-  description: 'Remove alpacawork from this PC and keep the data folder',
-  endpoints: [withCliHelp(defineEntryEndpoint(uninstall, { channels: [bindCliOptions(uninstall.parameters, { yes: ['-y', '--yes'] })], handler: (values: { yes?: boolean }, context: Context) => {
+  description: 'Remove alpacawork from this PC; the data folder stays unless --delete-data is given',
+  endpoints: [withCliHelp(defineEntryEndpoint(uninstall, { channels: [bindCliOptions(uninstall.parameters, { yes: ['-y', '--yes'] })], handler: (values: { yes?: boolean; 'delete-data'?: boolean; 'stop-agents'?: boolean; 'desktop-app'?: boolean }, context: Context) => {
     if (!context.cli) throw new Error('Uninstall requires a local CLI');
-    return runUninstall({ env: context.cli.env, explicit: context.root, yes: values.yes === true }, line => console.error(`uninstall: ${line}`));
+    return runUninstall({ env: context.cli.env, explicit: context.root, yes: values.yes === true, deleteData: values['delete-data'] === true,
+      stopAgents: values['stop-agents'] === true, desktopApp: values['desktop-app'] === true }, line => console.error(`uninstall: ${line}`));
   } }), () => [
     'Run it as yourself: not with sudo, not from an agent that alpacawork started.',
     'It lists what it removes and what stays, and starts on Enter. Any other key cancels and changes nothing.',
@@ -72,10 +76,11 @@ export const uninstallNode = defineEntryNode({ name: 'uninstall',
     'Removes: the auto-start registration (stopped first), what alpacawork put in the releases folder,',
     '  alpacawork\'s settings, installation record and state, the managed skills in the skill record (with',
     '  local edits), and the links to them in agents\' own skills folders.',
-    'Keeps: the data folder with your tasks and history. Delete it by hand when you no longer need it.',
-    '  A folder that is the data folder or contains it is kept whole, with the installation record that',
+    'Keeps: the data folder with your tasks and history, unless you add --delete-data: the folder the',
+    '  installation record names then goes too, with every file in it, and cannot be restored.',
+    '  A folder that is a kept data folder or contains it is kept whole, with the installation record that',
     '  names it. Anything else you keep in the releases folder stays, and so does that folder.',
-    'Refuses, changing nothing: while agents or an update are still running (stop them or wait); when the',
+    'Refuses, changing nothing: while agents are still working (wait, or add --stop-agents) or an update is running; when the',
     '  auto-start registration cannot be removed (it prints what to do); when an installation record',
     '  exists that this version cannot read (use the alpacawork version that wrote it).',
     'Safe to run again: a run that stopped part-way removes what is left; with nothing installed it says so.',

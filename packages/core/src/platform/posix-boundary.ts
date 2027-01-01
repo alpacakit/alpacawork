@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process';
 import { mkdirSync, chmodSync, closeSync, constants, fstatSync, lstatSync, openSync, readlinkSync, realpathSync, renameSync, statSync, symlinkSync, unlinkSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
@@ -10,6 +11,7 @@ import { fileOperations, releaseName, writePrivateFile } from './files.js';
 import { tryLock, trySharedLock, unlock } from './posix-locks.js';
 import { posixTerminalPath } from './posix-terminal-path.js';
 import { claudeManagedPaths, grokManagedPaths } from './user-config.js';
+import { DESKTOP_UPDATER_FOLDER } from './product-folders.js';
 import type { HostAdapter, PrivateFileStatus } from './types.js';
 
 function syncDirectory(path: string): void {
@@ -40,6 +42,25 @@ export function posixRealPathOfFd(fd: number, fallbackPath: string, checkProc: b
   } catch { return null; }
 }
 
+// The pid, the folder to remove when it is empty, then what to remove. It gives up on a process that stays.
+const REMOVE_AFTER_EXIT = `
+pid=$1 folder=$2
+shift 2
+waited=0
+while kill -0 "$pid" 2>/dev/null; do
+  [ "$waited" -lt 600 ] || exit 1
+  waited=$((waited + 1))
+  sleep 0.2
+done
+# The process's own helpers may write for a moment after it.
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  rm -rf -- "$@" && break
+  sleep 0.5
+done
+rmdir "$folder" 2>/dev/null
+exit 0
+`;
+
 export const posixFiles: HostAdapter['files'] = {
   ...fileOperations, tryLock, trySharedLock, unlock, syncFilePath, syncDirectory,
   replace: (source, destination) => renameSync(source, destination),
@@ -49,6 +70,10 @@ export const posixFiles: HostAdapter['files'] = {
   linkFile: (target, path) => { symlinkSync(target, path); return true; },
   linkDirectory: (target, path) => symlinkSync(target, path),
   unlinkDirectoryLink: unlinkSync,
+  removeAfterExit(pid, paths, folder) {
+    spawn('/bin/sh', ['-c', REMOVE_AFTER_EXIT, 'sh', String(pid), folder, ...paths],
+      { cwd: '/', detached: true, stdio: 'ignore' }).unref();
+  },
   realPathOfFd: (fd, fallbackPath) => posixRealPathOfFd(fd, fallbackPath, false),
   releasePointer: {
     read(path) {
@@ -89,6 +114,7 @@ export const posixPaths: HostAdapter['paths'] = {
       case 'opencode': return ['/etc/opencode'];
     }
   },
+  desktopAppFiles: env => [join(env.XDG_CACHE_HOME || join(posixUser.home(env), '.cache'), DESKTOP_UPDATER_FOLDER)],
 };
 
 function inspectPrivateFile(fd: number): PrivateFileStatus {

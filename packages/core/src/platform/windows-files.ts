@@ -1,9 +1,10 @@
+import { spawn } from 'node:child_process';
 import { closeSync, fstatSync, constants, lstatSync, openSync, readFileSync, renameSync, rmdirSync, symlinkSync } from 'node:fs';
 import { isAbsolute, toNamespacedPath } from 'node:path';
 import { hasCode } from '../errors.js';
 import { fileOperations, releaseName, writePointer, writePrivateFile } from './files.js';
 import { realPathOfFdWin32 } from './windows-boundaries.js';
-import { check, kernel32, native, pause, windowsError } from './windows-native.js';
+import { check, kernel32, native, pause, powerShellArgs, powerShellExecutable, windowless, windowsError } from './windows-native.js';
 import { restrictPrivateFile } from './windows-security.js';
 import type { HostAdapter } from './types.js';
 
@@ -93,6 +94,22 @@ function retrySharingViolation<T>(operation: () => T): T {
   }
 }
 
+// Node.js packages nest deeper than the 260 characters Windows PowerShell allows in an ordinary path.
+const REMOVE_AFTER_EXIT = `
+  $request = $env:ALPACAWORK_REMOVE_AFTER_EXIT | ConvertFrom-Json
+  $process = Get-Process -Id $request.pid -ErrorAction SilentlyContinue
+  if ($process -and !$process.WaitForExit(120000)) { exit 1 }
+  foreach ($path in $request.paths) {
+    $long = '\\\\?\\' + $path
+    for ($try = 0; $try -lt 20 -and (Test-Path -LiteralPath $long); $try++) {
+      try { Remove-Item -LiteralPath $long -Recurse -Force } catch { Start-Sleep -Milliseconds 500 }
+    }
+  }
+  if ((Test-Path -LiteralPath $request.folder) -and !(Get-ChildItem -LiteralPath $request.folder -Force)) {
+    Remove-Item -LiteralPath $request.folder -Force
+  }
+`;
+
 export const windowsFiles: HostAdapter['files'] = {
   ...fileOperations,
   tryLock: fd => tryLock(fd, true),
@@ -124,6 +141,10 @@ export const windowsFiles: HostAdapter['files'] = {
     symlinkSync(target, path, 'junction');
   },
   unlinkDirectoryLink: rmdirSync,
+  removeAfterExit(pid, paths, folder) {
+    spawn(powerShellExecutable(), powerShellArgs(REMOVE_AFTER_EXIT), { ...windowless, detached: true, stdio: 'ignore',
+      cwd: process.env.SystemRoot, env: { ...process.env, ALPACAWORK_REMOVE_AFTER_EXIT: JSON.stringify({ pid, paths, folder }) } }).unref();
+  },
   realPathOfFd: fd => realPathOfFdWin32(fd),
   releasePointer: {
     read(path) {

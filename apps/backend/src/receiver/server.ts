@@ -35,9 +35,11 @@ import { readMcpFile } from './mcp-file.js';
 import { appRoot } from '../app-paths.js';
 import { uiLocaleOrDefault } from '@alpacawork/core/ui-language';
 import { resumeKnownUpdates } from '../release/update-controller.js';
+import { openBrowser } from '@alpacawork/cli-kit';
 import { TelemetryService } from '../telemetry/service.js';
 import { monitorTelemetry } from '../telemetry/monitor.js';
 import { installTelemetryRoutes } from '../telemetry/routes.js';
+import { DesktopRemovedService, installDesktopRemovedRoutes, monitorDesktopRemoved } from '../installation/desktop-removed.js';
 import { countCliWrites } from '../telemetry/server-writes.js';
 import { placementAgent } from '../telemetry/report.js';
 import { monitorUpdates } from '../release/update-discovery.js';
@@ -400,6 +402,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
     desktopConnection: token => desktopStreams.get(token)?.values().next().value, readOnly: migrationVerifying });
   startupCleanup.push(() => push.close());
   const telemetry = new TelemetryService(root);
+  const desktopRemoved = new DesktopRemovedService(root, process.env, () => openBrowser(serverBaseUrl, process.env));
   const presence = new Presence(() => performance.now(), () => telemetry.mark({ kind: 'activity' }));
   let runs: RunStore | undefined,
     settling: Promise<void> | undefined, settleError: string | undefined;
@@ -911,6 +914,10 @@ export async function startServer(root: string, port: number, options: ServerOpt
   api.use('/api/*', countCliWrites(telemetry, { caller: callerOf, task: id => readControl(db => reportTaskFacts(db, id)),
     agentOf: placement => placementAgent(root, placement),
     recorded: operationRecorded }));
+  // The listener answers only loopback names and the public one, so any other is this PC.
+  const fromThisPc = ({ headers }: Request) => headers.get('host') !== publicHost && headers.get('sec-fetch-site') === 'same-origin';
+  installDesktopRemovedRoutes(api, desktopRemoved, { fromThisPc, readJson: request => body(request, 1024),
+    requirePerson: request => { authorizeRead(callerOf(request), SCREEN); } });
   installTelemetryRoutes(api, telemetry, request => { authorizeRead(callerOf(request), SCREEN); });
   installVoiceRoutes(api, root, request => { authorizeRead(callerOf(request), SCREEN); });
   installChangeHistoryRoutes(api, {
@@ -1158,8 +1165,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
               return new Response(projection.index(), { headers: jsonHeaders });
             },
             readOperation, opId: c.req.header('x-alpacawork-op-id'),
-            // The listener answers only loopback names and the public one, so any other is this PC.
-            local: c.req.header('host') !== publicHost && c.req.header('sec-fetch-site') === 'same-origin', signal: c.req.raw.signal,
+            local: fromThisPc(c.req.raw), signal: c.req.raw.signal,
             grantFileWrite: (task: string) => fileOptions.authorizeWrite(c.req.raw, task),
             fileChanged: attachmentChanged };
           if (runs) {
@@ -1492,6 +1498,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   let timer: ReturnType<typeof setInterval> | undefined;
   let closing: Promise<void> | undefined;
   let stopTelemetry:(()=>Promise<void>)|undefined;
+  let stopDesktopRemoved: (() => void) | undefined;
   // The address everyone uses: its thread answers reads and passes everything else to `server`, on a port of its own.
   let readThread: ReadThread | undefined;
   let starting = true;
@@ -1531,6 +1538,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       report: error => console.error('Update needs attention', error),
     });
     stopTelemetry = monitorTelemetry(telemetry);
+    stopDesktopRemoved = monitorDesktopRemoved(desktopRemoved);
     context.bundleRuntime = new BundleRuntime(root, serverBaseUrl, ordered, {
       prepareHttp: options.prepareAutomationHttp,
       timing: options.automationTiming,
@@ -1592,6 +1600,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
       await updates?.close();
       clearInterval(timer);
       clearInterval(modelRefreshTimer);
+      stopDesktopRemoved?.();
       await Promise.all([releaseModelLists(root), releaseVercelPricing(root)]);
       await closeAutomations();
       recordLoopDelay(); loopDelay?.disable();

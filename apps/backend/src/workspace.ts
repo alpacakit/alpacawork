@@ -60,7 +60,7 @@ export type WorkspaceRequest = {
 export function userHome(env: Readonly<Record<string, string | undefined>>): string {
   return absolutePath(platform.user.home(env));
 }
-/** Where setup puts the data folder unless told otherwise. Uninstall never removes it, record or no record. */
+/** Where setup puts the data folder unless told otherwise. Uninstall keeps it, record or no record, unless the person deletes their data too. */
 export const defaultWorkspace = (home: string): string => join(home, 'alpacawork');
 
 /** One rule for locations that cannot host a workspace's SQLite WAL and locks (network locations, synced folders, unsupported filesystems). */

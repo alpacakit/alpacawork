@@ -214,9 +214,11 @@
     "conflict": "{{path}}: no se creó el enlace; se conserva el contenido existente"
   },
   "uninstall": {
+    "agentsStopped": "Se detuvieron los agentes.",
     "alreadyGone": "si un comando indica que el servicio o el archivo ya no existe, no queda nada por hacer",
     "busy": "Hay una actualización u otra operación de versiones en curso. Vuelve a ejecutar alpacawork uninstall cuando termine.",
     "done": "alpacawork se quitó de este PC. Tus tareas, tu historial y tus archivos se conservaron.",
+    "doneWithoutData": "alpacawork y sus datos se quitaron de este PC.",
     "note": "Lo que se quita no se puede restaurar. No se guarda ninguna copia de seguridad.",
     "nothingLeft": "No queda nada por quitar.",
     "notInstalled": "No se encontró ninguna instalación de alpacawork en este PC. No hay nada que quitar.",
@@ -224,11 +226,12 @@
       "agent": "Solo una persona en este PC puede ejecutar alpacawork uninstall, no un agente.",
       "notTerminal": "Ejecuta esto en una terminal, o añade --yes para continuar sin preguntar.",
       "sudo": "Ejecútalo con tu propio usuario, sin sudo.",
-      "workspaceOption": "--workspace no se acepta: el registro de instalación decide qué se quita, y la carpeta de datos nunca se quita."
+      "workspaceOption": "--workspace no se acepta: el registro de instalación decide qué se quita."
     },
     "remaining": "Paso restante (quita el comando en sí): npm uninstall -g alpacawork",
     "removed": "Quitado: {{subject}}",
     "row": {
+      "agents": "Detener    Agentes                   todos los que sigan trabajando desde {{subject}}",
       "config": "Quitar     Configuración y registro  {{subject}}",
       "data": "Conservar  Datos                     {{subject}} (tus tareas y tu historial; elimina esta carpeta manualmente cuando ya no la necesites)",
       "holdsData": "Conservar  Contiene los datos        {{subject}} (no se quita: es la carpeta de datos o la contiene)",
@@ -242,11 +245,12 @@
       "skill": "Quitar     Skill gestionada          {{subject}} (incluidos los cambios locales)",
       "skillsUnknown": "Conservar  Skills                    {{subject}} (no se quitan: el registro de skills no se puede leer, así que alpacawork no sabe cuáles son suyas)",
       "stage": "Quitar     Preparación de skills     {{subject}}",
-      "state": "Quitar     Estado                    {{subject}}"
+      "state": "Quitar     Estado                    {{subject}}",
+      "workspace": "Quitar     Datos                     {{subject}} (tus tareas, tu historial y todos los archivos que contiene)"
     },
-    "running_one": "Aún hay agentes trabajando o una actualización en curso ({{count}} proceso iniciado desde {{releases}}: pid {{pids}}). Si desinstalas ahora, seguirían en ejecución sin nada que los supervise. Detenlos en la pantalla (o con alpacawork run stop --run <Run ID>), o espera a que terminen, y vuelve a ejecutar alpacawork uninstall.",
-    "running_many": "Aún hay agentes trabajando o una actualización en curso ({{count}} procesos iniciados desde {{releases}}: pid {{pids}}). Si desinstalas ahora, seguirían en ejecución sin nada que los supervise. Detenlos en la pantalla (o con alpacawork run stop --run <Run ID>), o espera a que terminen, y vuelve a ejecutar alpacawork uninstall.",
-    "running_other": "Aún hay agentes trabajando o una actualización en curso ({{count}} procesos iniciados desde {{releases}}: pid {{pids}}). Si desinstalas ahora, seguirían en ejecución sin nada que los supervise. Detenlos en la pantalla (o con alpacawork run stop --run <Run ID>), o espera a que terminen, y vuelve a ejecutar alpacawork uninstall.",
+    "running_one": "Aún hay agentes trabajando ({{count}} proceso iniciado desde {{releases}}: pid {{pids}}). Si desinstalas ahora, seguirían en ejecución sin nada que los supervise. Detenlos en la pantalla (o con alpacawork run stop --run <Run ID>), espera a que terminen o añade --stop-agents, y vuelve a ejecutar alpacawork uninstall.",
+    "running_many": "Aún hay agentes trabajando ({{count}} procesos iniciados desde {{releases}}: pid {{pids}}). Si desinstalas ahora, seguirían en ejecución sin nada que los supervise. Detenlos en la pantalla (o con alpacawork run stop --run <Run ID>), espera a que terminen o añade --stop-agents, y vuelve a ejecutar alpacawork uninstall.",
+    "running_other": "Aún hay agentes trabajando ({{count}} procesos iniciados desde {{releases}}: pid {{pids}}). Si desinstalas ahora, seguirían en ejecución sin nada que los supervise. Detenlos en la pantalla (o con alpacawork run stop --run <Run ID>), espera a que terminen o añade --stop-agents, y vuelve a ejecutar alpacawork uninstall.",
     "service": {
       "blocked": "{{why}} No se cambió nada.\nPara quitar el registro manualmente, ejecuta estos comandos ({{alreadyGone}}):\n{{commands}}\nLuego vuelve a ejecutar alpacawork uninstall.",
       "conflict": "El registro de inicio automático {{name}} difiere del que registró alpacawork, así que la desinstalación no lo tocará.",
@@ -257,6 +261,7 @@
     },
     "stoppedAt": "La desinstalación se detuvo en {{subject}}: {{failure}}\nLo que ya se quitó sigue quitado. Corrige la causa y vuelve a ejecutar alpacawork uninstall; quitará lo que queda.",
     "title": "Quitar alpacawork de este PC",
+    "unknownData": "No se puede confirmar que la carpeta de datos registrada {{path}} contenga datos de alpacawork que esta versión reconozca, así que no se elimina. No se cambió nada.\nEjecuta alpacawork uninstall sin --delete-data y revisa esa carpeta por tu cuenta.",
     "unreadableRecord": "El registro de instalación {{path}} existe, pero esta versión de alpacawork no puede leerlo: lo escribió otra versión, está dañado o es de otro usuario. Solo este registro indica la carpeta de datos, la carpeta de versiones y el registro de inicio automático, así que la desinstalación no intentará adivinarlos. No se cambió nada.\nEjecuta alpacawork uninstall con la versión de alpacawork que lo escribió (npm install -g alpacawork@<esa versión>), con el usuario al que pertenece.\nSi prefieres quitar alpacawork manualmente, quita primero el registro de inicio automático (el registro de instalación lo indica; para el nombre predeterminado los comandos son estos, y {{alreadyGone}}):\n{{commands}}\nLuego, después de comprobar en el registro que tu carpeta de datos no está dentro de ninguna de ellas, elimina: la carpeta de versiones {{releases}} (o la que indique el registro), {{state}}, las skills que figuran en {{receipt}} y, por último, {{config}}."
   }
 }

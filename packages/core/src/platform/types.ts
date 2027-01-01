@@ -60,6 +60,8 @@ export type HostAdapter = {
     workspaceLocationIssue(path: string, env?: Environment): WorkspaceLocationIssue | null;
     /** Paths to system-managed agent configuration files and directories. */
     managedAgentConfigPaths(kind: 'claude' | 'codex' | 'grok' | 'opencode', env?: Environment): string[];
+    /** What this OS and the updater keep for the desktop app outside alpacawork's own folder. */
+    desktopAppFiles(env: Environment): string[];
   };
   files: {
     tryLock(fd: number): boolean;
@@ -83,6 +85,11 @@ export type HostAdapter = {
     linkDirectory(target: string, path: string): void;
     /** Remove a directory link (symlink on POSIX, junction on Windows) without touching its target. */
     unlinkDirectoryLink(path: string): void;
+    /**
+     * Once process `pid` has ended, remove `paths` and then `folder` if nothing is left in it. For what a process cannot
+     * remove while it runs: its own program, and the files it holds open. Nothing is removed while the process stays.
+     */
+    removeAfterExit(pid: number, paths: readonly string[], folder: string): void;
     /** Real path of an open file descriptor, or null when it cannot be verified. */
     realPathOfFd(fd: number, fallbackPath: string): string | null;
     releasePointer: {
@@ -149,8 +156,9 @@ export type HostAdapter = {
     scope(pid: number): string | null;
     /** When process `pid` started, as an opaque value; null when no such process. Tells a reused PID apart. */
     started(pid: number): string | null;
-    /** Scope members (except this manager), or the root and its descendants from one ps snapshot. */
+    /** Signal this one process, unless its PID now names another. Every host can end it (`SIGKILL`); Windows only that. */
     signalCommand(process: RunProcess, signal: NodeJS.Signals): 'sent' | 'stale' | 'EPERM' | 'ESRCH';
+    /** Scope members (except this manager), or the root and its descendants from one ps snapshot. */
     commandProcesses(root: number, scope: string | null): RunProcess[];
     /** Environment names a detached process needs from its caller to place its own children (`unit`). */
     readonly environment: readonly string[];

@@ -12,6 +12,7 @@ import { i18n, startI18n } from "@alpacawork/i18n";
 import { Toaster } from "@/components/ui/toaster";
 import { queryClient } from "@/data/query-client";
 import { Workspace } from "@/data/Workspace";
+import { DesktopRemovedDialog } from "@/features/desktop-removed/DesktopRemovedDialog";
 import { Workbench } from "@/features/shell/Workbench";
 import { useFrameSelector } from "@/data/workspace-store";
 import { useDirectWriteRecovery } from "@/features/reader/recovery";
@@ -65,7 +66,7 @@ createRoot(document.getElementById("root")!).render(
 function Entrance({ Setup }: { Setup: ComponentType | null }) {
   const setup = useEntrance(state => state.setup);
   const ready = useFrameSelector(data => data !== null);
-  return <>{ready && <WriteRecovery />}{setup && Setup ? <Setup /> : <Workbench />}</>;
+  return <>{ready && <><WriteRecovery /><DesktopRemovedDialog /></>}{setup && Setup ? <Setup /> : <Workbench />}</>;
 }
 
 function WriteRecovery() {

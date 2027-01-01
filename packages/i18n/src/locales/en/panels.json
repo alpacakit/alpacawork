@@ -525,6 +525,11 @@
       "label": "Connection",
       "openFailed": "Couldn't open connection settings. Try again."
     },
+    "desktopUninstall": {
+      "label": "alpacawork on this PC",
+      "open": "Uninstall…",
+      "openFailed": "Couldn't open the uninstall window. Try again."
+    },
     "apps": {
       "askBody": "Paste this instruction into Claude Code or Codex opened in a terminal on your PC, not into the input box on this screen. The AI creates a URL that opens only on devices connected to your Tailscale.",
       "askPrompt": "Make alpacawork usable from my phone. Follow the alpacawork skill's setup guide (references/setup.md: \"Connect\", and the part for this PC's OS): create the HTTPS entry point on this PC and give its name to alpacawork with setup. The VPN app (Tailscale) is installed and signed in on this PC and on my phone. Tell me when there is something only I can do, such as a command that needs sudo. Do not expose it to the internet.",
@@ -947,6 +952,27 @@
       "willReset": "Resets on save",
       "undo": "Undo"
     }
+  },
+  "desktopRemoved": {
+    "title": "The desktop app was removed. Uninstall the server too?",
+    "body": "The server that runs the AI is still on this PC. Uninstalling removes the server and the settings.",
+    "deleteData": "Also delete tasks and conversations",
+    "dataStays": "Keep them to pick up where you left off if you install alpacawork again.",
+    "dataLost": "Files the AI made here are deleted too. This can't be undone.",
+    "keep": "Keep the server",
+    "remove": "Uninstall",
+    "stopAndRemove": "Stop the work and uninstall",
+    "retry": "Try again",
+    "guide": "Guide: Uninstall alpacawork",
+    "agentsTitle": "AI is still working",
+    "agentsBody": "If you uninstall now, the work in progress stops.",
+    "updatingTitle": "alpacawork is updating",
+    "updatingBody": "Wait until the update finishes, then try again.",
+    "failedTitle": "Couldn't uninstall",
+    "failedBody": "Part of alpacawork may still be on this PC. Try again. If it keeps failing, follow the guide.",
+    "removingTitle": "Uninstalling",
+    "removingBody": "The server stops partway, and this page can no longer load. The rest finishes by itself, so you can close this tab.",
+    "answerFailed": "Couldn't send your choice. Try again."
   },
   "telemetry": {
     "blocked": {

@@ -519,6 +519,11 @@
       "label": "接続先",
       "openFailed": "接続先の設定を開けませんでした。もう一度お試しください。"
     },
+    "desktopUninstall": {
+      "label": "この PC の alpacawork",
+      "open": "アンインストール…",
+      "openFailed": "アンインストールの画面を開けませんでした。もう一度お試しください。"
+    },
     "apps": {
       "askBody": "この画面の入力欄ではなく、PC のターミナルで開いた Claude Code か Codex に、次の指示を貼り付けます。AI が、同じ Tailscale につないだ端末だけで開ける URL を作ります。",
       "askPrompt": "alpacawork をスマホから使えるようにしてください。alpacawork スキルの手順書（references/setup.md の「Connect」と、この PC の OS の節）に従って、この PC に HTTPS の入口を作り、その名前を setup で alpacawork に設定してください。VPN アプリ（Tailscale）は、この PC とスマホにインストールしてログイン済みです。sudo が必要なコマンドなど、私にしかできないことがあれば教えてください。インターネットには公開しないでください。",
@@ -937,6 +942,27 @@
       "willReset": "保存すると戻ります",
       "undo": "取り消す"
     }
+  },
+  "desktopRemoved": {
+    "title": "デスクトップアプリが削除されました。サーバーもアンインストールしますか？",
+    "body": "AI を動かすサーバーは、まだこの PC にあります。アンインストールすると、サーバーと設定を削除します。",
+    "deleteData": "タスクと会話のデータも削除する",
+    "dataStays": "残しておくと、入れ直したときに続きから使えます。",
+    "dataLost": "ここにある、AI が作ったファイルも消えます。元に戻せません。",
+    "keep": "サーバーを残す",
+    "remove": "アンインストール",
+    "stopAndRemove": "作業を止めてアンインストール",
+    "retry": "もう一度試す",
+    "guide": "ガイド「アンインストール」",
+    "agentsTitle": "AI が作業中です",
+    "agentsBody": "今アンインストールすると、進行中の作業は止まります。",
+    "updatingTitle": "alpacawork を更新しています",
+    "updatingBody": "更新が終わってから、もう一度お試しください。",
+    "failedTitle": "アンインストールできませんでした",
+    "failedBody": "この PC に alpacawork の一部が残っていることがあります。もう一度お試しください。何度も失敗するときは、ガイドに沿って進めてください。",
+    "removingTitle": "アンインストールしています",
+    "removingBody": "途中でサーバーが止まり、この画面は使えなくなります。残りは自動で終わるので、このタブは閉じてかまいません。",
+    "answerFailed": "選んだ内容を送れませんでした。もう一度お試しください。"
   },
   "telemetry": {
     "blocked": {
