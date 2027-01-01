@@ -7,10 +7,11 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { installationPath } from '@alpacawork/core/installation-path';
-import { runInstaller, supportsLocalInstall } from '../electron/installer.js';
+import { localInstaller, runInstaller } from '../electron/installer.js';
 
 const unixInstaller = fileURLToPath(new URL('../installers/unix.sh', import.meta.url));
-test('a stopped terminal installation is kept without installing another runtime', { skip: !supportsLocalInstall }, async context => {
+const skip = localInstaller?.script !== 'unix.sh'; // scripts/testing/windows tests windows.ps1.
+test('a stopped terminal installation is kept without installing another runtime', { skip }, async context => {
   const root = await mkdtemp(join(tmpdir(), 'alpacawork-desktop-installer-'));
   context.after(() => rm(root, { recursive: true, force: true }));
   const bin = join(root, 'bin');
@@ -35,7 +36,7 @@ test('a stopped terminal installation is kept without installing another runtime
   await assert.rejects(stat(env.XDG_DATA_HOME), { code: 'ENOENT' });
 });
 
-test('a stopped installation this app made starts with its own Node after the app moves to a newer one', { skip: !supportsLocalInstall }, async context => {
+test('a stopped installation this app made starts with its own Node after the app moves to a newer one', { skip }, async context => {
   const root = await mkdtemp(join(tmpdir(), 'alpacawork-desktop-installer-'));
   context.after(() => rm(root, { recursive: true, force: true }));
   const bin = join(root, 'bin');
@@ -65,7 +66,7 @@ test('a stopped installation this app made starts with its own Node after the ap
   assert.deepEqual(await readdir(runtimes), ['node-v24.0.0-earlier']);
 });
 
-test('the app records installer diagnostics and delivers progress separately', async context => {
+test('the app records installer diagnostics and delivers progress separately', { skip }, async context => {
   const root = await mkdtemp(join(tmpdir(), 'alpacawork-desktop-log-'));
   context.after(() => rm(root, { recursive: true, force: true }));
   const script = join(root, 'installer.sh');

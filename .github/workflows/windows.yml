@@ -11,6 +11,8 @@ on:
       - package.json
       - packages/core/src/platform/**
       - packages/core/vite.windows.config.ts
+      - apps/desktop/electron/installer.js
+      - apps/desktop/installers/windows.ps1
       - scripts/testing/windows/**
       - .github/workflows/windows.yml
 

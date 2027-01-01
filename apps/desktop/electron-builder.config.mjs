@@ -94,6 +94,7 @@ export default {
     icon: appIconPath,
     executableName: PROJECT_META.name,
     extraResources: [
+      { from: 'installers/windows.ps1', to: 'windows.ps1' },
       { from: appIconPath, to: 'icon.png' },
     ],
   },

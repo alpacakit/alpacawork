@@ -11,6 +11,7 @@ export function serviceFixture(directory, path) {
     mkdirSync(target, { recursive: true });
     copyFileSync(join(kit, 'dist', 'platform', 'windows-service-launcher.mjs'),
       join(target, 'windows-service-launcher.mjs'));
+    platform.files.linkDirectory(join(kit, 'node_modules'), join(target, 'node_modules'));
     writeFileSync(join(target, 'fixture.mjs'), `import ${JSON.stringify(pathToFileURL(join(kit, 'fixture.mjs')).href)};\n`);
     platform.files.releasePointer.write(join(releases, 'current'), name);
     return join(target, 'fixture.mjs');

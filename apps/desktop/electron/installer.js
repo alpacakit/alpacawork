@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import { open } from 'node:fs/promises';
+import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
 const stages = new Map([
@@ -13,25 +14,49 @@ const outcomes = new Map([
   ['fail unsupported', 'unsupported'],
 ]);
 
-export const supportsLocalInstall =
-  (process.platform === 'linux' && process.arch === 'x64') ||
-  (process.platform === 'darwin' && process.arch === 'arm64');
+const unix = {
+  script: 'unix.sh',
+  command: script => ['/bin/sh', script],
+  // A process group of its own lets Cancel stop the commands the script started.
+  options: { detached: true },
+  stop(pid) {
+    try {
+      process.kill(-pid, 'SIGKILL');
+    } catch (error) {
+      if (error.code !== 'ESRCH') console.error('Stop the server installer:', error);
+    }
+  },
+};
+const systemFile = (...path) => join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', ...path);
+const windows = {
+  script: 'windows.ps1',
+  command: script => [systemFile('WindowsPowerShell', 'v1.0', 'powershell.exe'),
+    '-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script],
+  options: { windowsHide: true },
+  stop(pid) {
+    spawn(systemFile('taskkill.exe'), ['/T', '/F', '/PID', String(pid)], { windowsHide: true, stdio: 'ignore' })
+      .once('error', error => console.error('Stop the server installer:', error));
+  },
+};
+
+/** How this PC installs the server, or undefined where it can't run one. */
+export const localInstaller = {
+  'linux-x64': unix,
+  'darwin-arm64': unix,
+  'win32-x64': windows,
+}[`${process.platform}-${process.arch}`];
 
 export async function runInstaller(script, language, logPath, recordPath, signal, progress) {
   const log = await open(logPath, 'a', 0o600);
   try {
     if (signal.aborted) return 'cancelled';
-    const child = spawn('/bin/sh', [script, language, recordPath], {
-      detached: true,
+    const [command, ...args] = localInstaller.command(script);
+    const child = spawn(command, [...args, language, recordPath], {
+      ...localInstaller.options,
       stdio: ['ignore', 'pipe', log.fd],
     });
     function cancel() {
-      if (!child.pid) return;
-      try {
-        process.kill(-child.pid, 'SIGKILL');
-      } catch (error) {
-        if (error.code !== 'ESRCH') console.error('Stop the server installer:', error);
-      }
+      if (child.pid) localInstaller.stop(child.pid);
     }
     signal.addEventListener('abort', cancel, { once: true });
     let terminal;
