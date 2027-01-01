@@ -63,7 +63,7 @@ function AllNg({ read, open }: { read: WholeRead; open: OpenMetric }) {
   const { t } = useTranslation("analysis");
   const row = (ng: number | null) => <Figure label={t("issues.allNg")} value={ng === null ? "…" : format("times", ng)}
     open={ng ? () => open({ source: "checkNg", tab: "tasks" }) : undefined} />;
-  return <div className="mt-3 max-w-md"><ReadPart reads={[read]} skeleton={row(null)}>{([data]) => row((data as ProcessTasksView).checks.counts.ng)}</ReadPart></div>;
+  return <div className="mt-3"><ReadPart reads={[read]} skeleton={row(null)}>{([data]) => row((data as ProcessTasksView).checks.counts.ng)}</ReadPart></div>;
 }
 
 /** Every verdict of the days, and what the counts above leave out. */

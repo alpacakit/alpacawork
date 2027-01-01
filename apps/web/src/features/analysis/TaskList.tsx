@@ -48,7 +48,7 @@ export function TaskList<Row extends TaskRow>({ query, rows, total, zone, days, 
   // list is narrow, the title takes a line of its own over the rest, and the ID keeps its room beside the amounts.
   const line = "col-span-full grid grid-cols-subgrid";
   return <div className="@container/list" data-task-list>
-    {searched && <SearchInput paused maxLength={200} value={text} onSearch={next => set({ text: next })} label={t("list.search")} className="mt-3 max-w-sm" />}
+    {searched && <SearchInput paused maxLength={200} value={text} onSearch={next => set({ text: next })} label={t("list.search")} className="mt-3 @min-pane-sm/list:max-w-sm" />}
     {rows.length ? <>
       <div style={{ "--n": columns.length } as CSSProperties}
         className="mt-3 grid grid-cols-[auto_minmax(0,1fr)_repeat(var(--n),fit-content(8rem))_auto] gap-x-3 @max-pane-sm/list:grid-cols-[minmax(--spacing(12),1fr)_repeat(var(--n),fit-content(8rem))_auto]">
