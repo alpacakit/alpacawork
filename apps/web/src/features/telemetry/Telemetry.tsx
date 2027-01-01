@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { TELEMETRY_DELETE_URL, dayRange } from '@alpacawork/contract/telemetry';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from '@/components/ui/dialog';
+import { DIALOG_SECTION_TITLE, Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
 import { Disclosure } from '@/components/ui/disclosure';
 import { ReadFailure } from '@/components/ui/loadable';
@@ -65,31 +65,37 @@ function HistoryDialog({ id, onClose }: { id: string | null; onClose: () => void
     return again ? t('telemetry.resend', { outcome: t(`telemetry.outcome.${key}`) }) : t(`telemetry.outcome.${key}`);
   };
   return <Dialog open onOpenChange={open => { if (!open) onClose(); }}>
-    <DialogContent size="large" data-telemetry-history>
+    <DialogContent data-telemetry-history>
       <DialogHeading title={t('telemetry.historyTitle')} description={t('telemetry.historyNote')} />
       <DialogBody>
         {history.isError ? <ReadFailure size="region" what={t('telemetry.historyTitle')} error={history.error} retry={() => void history.refetch()} />
           : !data ? <Message tone="waiting" title={t('settings.personal.loading')} />
-          : <>
-            <h3 className="m-0 mb-1 text-base font-semibold">{t('telemetry.upcoming')}</h3>
-            {data.next || data.queue.length ? <ul className="m-0 mb-6 list-none border-b border-line p-0" data-telemetry-upcoming>
+          : <div className="flex flex-col gap-type-section">
+            <section className="flex flex-col gap-type-close">
+            <h3 className={DIALOG_SECTION_TITLE}>{t('telemetry.upcoming')}</h3>
+            {data.next || data.queue.length ? <ul className="m-0 list-none border-b border-line p-0" data-telemetry-upcoming>
               {data.next && <SentRow what={t('telemetry.today', { day: dayName(data.next.day, i18n.language) })}
                 outcome={t('telemetry.counting')} body={json(data.next)} />}
               {data.queue.map(item => <SentRow key={item.day} what={t('telemetry.reportOf', { day: dayName(item.day, i18n.language) })}
                 outcome={t('telemetry.waiting', { time: time.format(new Date(item.notBefore)) })} body={json(item.report)} />)}
-            </ul> : <p className="m-0 mb-6 text-sm text-muted">{data.state === 'on' ? t('telemetry.empty') : t('telemetry.notSendingUpcoming')}</p>}
-            <h3 className="m-0 mb-1 text-base font-semibold">{t('telemetry.sentLog')}</h3>
+            </ul> : <p className="m-0 text-sm text-muted">{data.state === 'on' ? t('telemetry.empty') : t('telemetry.notSendingUpcoming')}</p>}
+            </section>
+            <section className="flex flex-col gap-type-close">
+            <h3 className={DIALOG_SECTION_TITLE}>{t('telemetry.sentLog')}</h3>
             {data.log.length ? <ul className="m-0 list-none border-b border-line p-0" data-telemetry-log>
               {data.log.map((entry, index) => <SentRow key={`${index}-${entry.at}`} when={time.format(new Date(entry.at))}
                 what={entry.kind === 'delete' ? t('telemetry.deleteRequest') : entry.day ? t('telemetry.reportOf', { day: dayName(entry.day, i18n.language) }) : t('telemetry.olderReport')}
                 outcome={outcomeText(entry, resent.has(entry))}
                 request={`${entry.method} ${entry.url}`} body={entry.kind === 'report' ? entry.body : undefined} />)}
             </ul> : <p className="m-0 text-sm text-muted">{t('telemetry.nothingSent')}</p>}
-            {id && <p className="m-0 mt-6 flex flex-wrap items-baseline gap-x-4 text-sm">
+            </section>
+            <div className="flex flex-col gap-2">
+            {id && <p className="m-0 flex flex-wrap items-baseline gap-x-4 text-sm">
               <span className="text-muted">{t('telemetry.idLabel')}</span><code data-telemetry-id className="select-all">{id}</code>
               <a className="inline-link" href={TELEMETRY_DELETE_URL} target="_blank" rel="noreferrer">{t('telemetry.deletePage')}</a></p>}
-            <p className="m-0 mt-2 text-sm text-muted">{t('telemetry.fieldsNote')} <TelemetryDetailsLink /></p>
-          </>}
+            <p className="m-0 text-sm text-muted">{t('telemetry.fieldsNote')} <TelemetryDetailsLink /></p>
+            </div>
+          </div>}
         <DialogFooter><Button variant="outline" onClick={onClose}>{t('telemetry.close')}</Button></DialogFooter>
       </DialogBody>
     </DialogContent>
@@ -111,12 +117,11 @@ function DeleteDialog({ id, sending, onClose }: { id: string; sending: boolean; 
   };
   return <Dialog open sending={busy} onOpenChange={open => { if (!open) onClose(); }}>
     <DialogContent data-telemetry-delete>
-      <DialogHeading title={t('telemetry.delete')} />
+      <DialogHeading title={t('telemetry.delete')}
+        description={<>{t('telemetry.deleteBody')}{sending && <span className="mt-type-close block">{t('telemetry.deleteKeepSending')}</span>}</>} />
       <DialogBody>
-        <p className="m-0 text-base [word-break:auto-phrase]">{t('telemetry.deleteBody')}</p>
-        {sending && <p className="m-0 mt-2 text-base [word-break:auto-phrase]">{t('telemetry.deleteKeepSending')}</p>}
         {/* The ID is only for deleting, so it is shown here: the page takes it when this screen can't be opened. */}
-        <p className="m-0 mt-4 text-sm text-muted [word-break:auto-phrase]">{t('telemetry.deleteElsewhere')}</p>
+        <p className="m-0 text-sm text-muted [word-break:auto-phrase]">{t('telemetry.deleteElsewhere')}</p>
         <p className="m-0 mt-1 flex flex-wrap items-baseline gap-x-4 text-sm">
           <code data-telemetry-id className="select-all">{id}</code>
           <a className="inline-link" href={TELEMETRY_DELETE_URL} target="_blank" rel="noreferrer">{t('telemetry.deletePage')}</a></p>

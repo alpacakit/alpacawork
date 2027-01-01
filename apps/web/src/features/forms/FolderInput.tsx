@@ -356,7 +356,7 @@ export function FolderInput({ value, onChange, onBlur, ref, className, placehold
         onFocus={() => setFocused(true)} onBlur={() => setFocused(false)}
         onKeyDown={onKeyDown} />
       <Button type="button" variant="outline" aria-expanded={walking !== false} data-folder-walk aria-disabled={asking !== null}
-        className="aria-expanded:border-muted aria-expanded:bg-hover"
+        className="aria-expanded:bg-hover"
         // Pressed again, the list closes on the folder it shows, as the form would save it (Cancel puts back).
         onClick={() => asking ? undefined : walking === false ? void choose() : close(value)}>
         <Icon name="folder" className="size-4" />{t("folderInput.choose")}

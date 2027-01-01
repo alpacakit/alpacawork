@@ -604,8 +604,7 @@
    Lines          1px: border-line between rows, border-lit-line for
                   a field's edge; a surface's edge is a hairline, 0.5px
                   (`border-hairline`, `border-t-hairline`); no see-through (`/60`)
-   One-off sizes  w-dialog 460 ·
-                  w-dialog-wide 790 (large dialog) ·
+   One-off sizes  w-dialog 460
    Not steps      calculated values stay as `[calc(...)]` (tree height,
                   dialog and panel limits) and so do lines drawn from another
                   element's size (tree connectors: half the card head + 1px);
@@ -680,7 +679,6 @@
   --spacing-head: calc(var(--spacing-window) + var(--spacing-head-room));
 
   --container-dialog: 460px;
-  --container-dialog-wide: 790px;
 
   /* The widths at which a reading pane changes its layout (`@min-pane-sm/analysis`): two columns, wide tables, and room
      for everything on one line. */

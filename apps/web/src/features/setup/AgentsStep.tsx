@@ -32,7 +32,7 @@ const agentList = "m-0 list-none divide-y divide-line p-0";
 const agentRow = "grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-3 py-3 first:pt-0";
 const switchLabel = "inline-flex min-h-8 items-center gap-2 text-sm narrow:flex-col-reverse narrow:gap-1";
 const switchState = "grid min-w-[3em] whitespace-nowrap text-right narrow:min-w-0 narrow:text-center narrow:text-xs";
-const loadingButton = "hang-start pointer-events-none border-transparent bg-placeholder text-transparent";
+const loadingButton = "pointer-events-none border-transparent bg-placeholder text-transparent";
 const loadingAnimation = "animate-placeholder";
 
 /**
@@ -144,7 +144,7 @@ export function AgentsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
     {!agentsReady ? <RecheckLoading /> : <>
       {/* After installing a CLI or signing in elsewhere, the list is looked at again from here, or from the open way to sign in. */}
       {canRecheck && <div className="pt-1">
-        <Button variant="quiet" className={cn("hang-start", explained && "invisible")} data-setup-recheck disabled={status.isFetching} onClick={() => void recheck()}>{t("agents.recheck")}</Button>
+        <Button variant="outline" className={cn(explained && "invisible")} data-setup-recheck disabled={status.isFetching} onClick={() => void recheck()}>{t("agents.recheck")}</Button>
       </div>}
       {failure?.at === "check" && <FailureLine text={t("agents.failed.check")} detail={failure.detail} />}
     </>}
@@ -164,7 +164,7 @@ function RecheckLoading() {
   const { t } = useTranslation("setup");
   return <Loading className={loadingAnimation}>
     <div className="pt-1">
-      <Button variant="quiet" asChild className={loadingButton}><PlaceholderText>{t("agents.recheck")}</PlaceholderText></Button>
+      <Button variant="outline" asChild className={loadingButton}><PlaceholderText>{t("agents.recheck")}</PlaceholderText></Button>
     </div>
   </Loading>;
 }
@@ -222,7 +222,7 @@ function AgentRow({ row, on, pending, how, onHow, onChange, onRecheck, recheckin
   const ready = canWork(row);
   const name = agentDisplayName(row.name);
   return <li data-fold-surface="" data-setup-agent={row.name} data-setup-agent-status={pending ? "checking" : row.status} className={agentRow}>
-    <span aria-hidden className="grid size-10 place-items-center rounded-control bg-hover">
+    <span aria-hidden className="grid size-10 place-items-center rounded-control bg-well">
       <AgentMark name={row.name} kind={row.adapter ?? undefined} roomy className="text-xl" /></span>
     <AgentRowSummary row={row} name={name} pending={pending} />
     {/* Keep the control column's width when a switch is likely to appear. */}
@@ -234,7 +234,7 @@ function AgentRow({ row, on, pending, how, onHow, onChange, onRecheck, recheckin
       <AgentSwitchState on={on} pending={false} />
       <Switch checked={on} onCheckedChange={onChange} aria-label={name} />
     </label>}
-    {row.status === "signedOut" && <Button variant="outline" asChild={pending} className={cn("touch-target-y narrow:gap-1 narrow:px-2 narrow:text-xs", pending && "invisible")}
+    {row.status === "signedOut" && <Button variant="outline" asChild={pending} className={cn("touch-target-y narrow:gap-1 narrow:px-2", pending && "invisible")}
       aria-expanded={pending ? undefined : how} onClick={pending ? undefined : () => onHow(!how)}>
       {pending ? <span aria-hidden><Words>{t("agents.enable")}</Words><DisclosureChevron open={false} /></span>
         : <><Words>{t("agents.enable")}</Words><DisclosureChevron open={how} /></>}

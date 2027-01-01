@@ -5,12 +5,11 @@ import { parseLaunchOptions, InvalidLaunchOptions, type OptionWord } from '@alpa
 import { AGENT_ADAPTERS, LAUNCH_MODES, type LaunchMode } from '@alpacawork/contract/agent-adapters';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { FieldError } from '@/components/ui/field';
+import { Field, FieldError } from '@/components/ui/field';
 import { Dialog, DialogContent, DialogHeading, DialogBody, DialogFooter } from '@/components/ui/dialog';
 import { AgentSettingsLock } from './AgentSettingsLock';
 import { SettingRow } from '@/components/settings/SettingRow';
 import { useAgentSettingsDisabled } from './agent-settings-editing';
-import { cn } from '@/lib/utils';
 import { agentDraftIssueText } from './agent-settings-issues';
 import { optionPartText } from './agent-options-display';
 import { beginDraftOptionsEdit, draftAdapter, draftOptions, resetDraftOptions, updateDraftOptions,
@@ -50,11 +49,11 @@ export function LaunchOptionsText({ source }: { source: string }) {
   }
 }
 
-export function LockedAgentPrefix({ agent }: { agent: AgentDraft }) {
+export function LockedAgentPrefix({ agent, className }: { agent: AgentDraft; className?: string }) {
   const { t } = useTranslation('panels');
   const adapter = draftAdapter(agent);
   if (!adapter) return null;
-  return <AgentSettingsLock explanation={t('agentSettings.locked')}>{AGENT_ADAPTERS[adapter].prefix.join(' ')}</AgentSettingsLock>;
+  return <AgentSettingsLock explanation={t('agentSettings.locked')} className={className}>{AGENT_ADAPTERS[adapter].prefix.join(' ')}</AgentSettingsLock>;
 }
 
 export function AgentSettingsOptions({ agent, onChange, issues, base }: {
@@ -72,19 +71,19 @@ export function AgentSettingsOptions({ agent, onChange, issues, base }: {
     <div role="group" aria-labelledby={`${id}-label`} className="min-w-0 space-y-2">
       {agent.options && <Message size="line" tone="caution" title={t('agentSettings.editedWarning')}
         action={{ label: t('agentSettings.reset'), run: () => setConfirmReset(true) }} />}
-      {LAUNCH_MODES.map(mode => <div key={mode} className="min-w-0">
-        {agent.options ? <label htmlFor={`${id}-${mode}`} className="mb-1 block text-sm text-muted">{modeLabels[mode]}</label>
-          : <span className="mb-1 block text-sm text-muted">{modeLabels[mode]}</span>}
-        {agent.options ? <div className="space-y-2 rounded-control border border-ink bg-surface p-3">
+      {LAUNCH_MODES.map(mode => <Field key={mode} size="small" label={modeLabels[mode]} htmlFor={`${id}-${mode}`} group={!agent.options} className="min-w-0">
+        {agent.options ? <div className="flex flex-col items-start gap-2 rounded-control border border-field-line bg-surface p-3 focus-within:border-ring">
           <code className="text-sm"><LockedAgentPrefix agent={agent} /></code>
           <Textarea id={`${id}-${mode}`} aria-invalid={!!modeErrors(mode)} aria-describedby={modeErrors(mode) ? `${id}-${mode}-error` : undefined}
-            className="min-h-0 resize-none border-0 bg-transparent font-mono text-base [field-sizing:content]" rows={1} value={options[mode]}
+            // The box is the field: its room is the only one, and its border the only focus.
+            className="block min-h-0 resize-none border-0 bg-transparent p-0 font-mono text-base [field-sizing:content] focus-visible:outline-hidden" rows={1} value={options[mode]}
             onChange={event => onChange(updateDraftOptions(agent, { ...agent.options!, [mode]: event.target.value }))} />
-        </div> : <div className={cn('min-w-0 overflow-x-auto rounded-control border p-3 font-mono text-base', agent.options ? 'border-ink bg-surface' : 'border-line bg-well')}>
-          <LockedAgentPrefix agent={agent} />{' '}<LaunchOptionsText source={options[mode]} />
+        </div> : <div className="min-w-0 overflow-x-auto rounded-control border border-line bg-well p-3 font-mono text-base">
+          {/* A well laid in a well does not sink again, so the chip is parted by a line of its own. */}
+          <LockedAgentPrefix agent={agent} className="border border-line" />{' '}<LaunchOptionsText source={options[mode]} />
         </div>}
-        {modeErrors(mode) && <FieldError id={`${id}-${mode}-error`}>{modeErrors(mode)}</FieldError>}
-      </div>)}
+        {modeErrors(mode) && <FieldError id={`${id}-${mode}-error`} className="mt-0">{modeErrors(mode)}</FieldError>}
+      </Field>)}
       {issues.filter(issue => issue.field === 'base' || issue.field === 'options').map((issue, index) =>
         <FieldError key={index}>{agentDraftIssueText(issue, t, agent)}</FieldError>)}
       {!agent.options && <div className="flex justify-end"><Button type="button" variant="outline"
@@ -92,8 +91,9 @@ export function AgentSettingsOptions({ agent, onChange, issues, base }: {
     </div>
     <Dialog open={confirmReset} onOpenChange={setConfirmReset}>
       {/* Drawn only while open: it gives the focus back to what had it when it was first drawn. */}
-      {confirmReset && <DialogContent><DialogHeading title={t('agentSettings.resetTitle', { name: agent.name })} />
-        <DialogBody><p>{t('agentSettings.resetDescription')}</p><DialogFooter>
+      {confirmReset && <DialogContent><DialogHeading title={t('agentSettings.resetTitle', { name: agent.name })}
+          description={t('agentSettings.resetDescription')} />
+        <DialogBody><DialogFooter>
           <Button type="button" variant="outline" onClick={() => setConfirmReset(false)}>{t('agentSettings.cancel')}</Button>
           <Button type="button" disabled={disabled} onClick={() => { onChange(resetDraftOptions(agent)); setConfirmReset(false); }}>{t('agentSettings.reset')}</Button>
         </DialogFooter></DialogBody>

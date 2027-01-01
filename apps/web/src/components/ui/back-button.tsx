@@ -12,7 +12,7 @@ export function BackButton({ label, className, ...props }: Omit<React.ComponentP
   label: string;
 }) {
   return <Button variant="quiet" aria-label={label} title={label} {...props}
-    className={cn("flex-none gap-0.5 pr-3 pl-1.5 text-ink narrow:min-h-11 narrow:pl-0.5", className)}>
+    className={cn("hang-start flex-none gap-0.5 pr-3 text-ink narrow:min-h-11", className)}>
     <Icon name="left" className="size-4 flex-none" />{label}
   </Button>;
 }

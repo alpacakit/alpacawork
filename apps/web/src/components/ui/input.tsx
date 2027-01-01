@@ -43,7 +43,8 @@ function Input({ className, type, id, title = "", ...props }: React.ComponentPro
       title={title}
       data-slot="input"
       autoComplete="off"
-      className={cn(singleLineControl, className)}
+      // No spinner on a number: its room would draw the digits in from where the ends of the other fields' words stand.
+      className={cn(singleLineControl, type === "number" && "[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none", className)}
       {...props}
       onKeyDown={(event) => {
         // Native composition keeps its default; the shared submit boundary refuses implicit submission.

@@ -2,10 +2,7 @@ import type { MouseEvent, ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { DisclosureChevron, type useOpening } from '@/components/ui/disclosure';
 import { cn } from '@/lib/utils';
-import { SETTING_ROW_SIZE } from './SettingRow';
-
-/** Where the chevron stands, at the row's right end; a row that cannot open keeps the place, so switches line up. */
-const END = 'press-end flex-none [--edge-icon:--spacing(3)] [--edge-press:var(--control)]';
+import { SETTING_ROW_END, SETTING_ROW_SIZE } from './SettingRow';
 
 /**
  * A row that opens what it holds under it: its name, then at the right end what it holds in short (`summary`, which is
@@ -34,9 +31,10 @@ export function SettingOpenRow({ children, summary, control, note, foot, drop = 
       {drop ? <div className="@max-[32rem]/setting-list:order-last @max-[32rem]/setting-list:col-span-full @max-[32rem]/setting-list:mt-2 @max-[32rem]/setting-list:grid">{control}</div> : control}
       {/* The row lights as a whole under the pointer, so the chevron lays no ground of its own over it. The press hangs
           past the row's end itself, so the chevron's own line-end margin is taken off. */}
-      {toggle ? <Button type="button" variant="quiet" size="icon" className={cn(END, 'hover:bg-transparent *:m-0')} aria-expanded={toggle.open} aria-busy={toggle.opening?.busy || undefined}
+      {/* A row that cannot open keeps the chevron's place, so switches line up. */}
+      {toggle ? <Button type="button" variant="quiet" size="icon" className={cn(SETTING_ROW_END, 'hover:bg-transparent *:m-0')} aria-expanded={toggle.open} aria-busy={toggle.opening?.busy || undefined}
         aria-controls={toggle.controls} aria-label={toggle.label} onClick={toggle.onToggle}><DisclosureChevron open={toggle.open} busy={toggle.opening?.waited} /></Button>
-        : <span aria-hidden="true" className={cn(END, 'w-(--control)')} />}
+        : <span aria-hidden="true" className={cn(SETTING_ROW_END, 'w-(--control)')} />}
     </div>
     {foot && <div className="order-last col-span-full empty:hidden">{foot}</div>}
   </div>;

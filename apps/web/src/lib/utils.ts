@@ -14,7 +14,7 @@ const twMerge = extendTailwindMerge<"pane" | "hang" | "hang-start" | "lead" | "s
   extend: {
     // The head line's spacings (styles.css, Head line), so a caller's `right-3` replaces a part's `right-window`; the corner
     // steps (tokens.css), so a caller's `rounded-none` replaces `rounded-surface`.
-    theme: { container: ["dialog", "dialog-wide"], spacing: ["window", "head", "head-room", "pane", "card"], radius: ["mark", "control", "box", "surface", "inner"] },
+    theme: { container: ["dialog"], spacing: ["window", "head", "head-room", "pane", "card"], radius: ["mark", "control", "box", "surface", "inner"] },
     classGroups: {
       h: [{ h: controlHeights }],
       // The app bar's and a head row's heights (styles.css, Head line) are min-height steps too.

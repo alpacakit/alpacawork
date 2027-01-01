@@ -11,7 +11,7 @@ import { SettingList } from "@/components/settings/SettingList";
 import { SETTING_HEADING, SettingSection } from "@/components/settings/SettingSection";
 import { SettingPlaceholder } from "@/components/settings/SettingPlaceholder";
 import { SETTING_ROW_SIZE } from "@/components/settings/SettingRow";
-import { SettingLinkRow } from "@/components/settings/SettingLinkRow";
+import { SettingLinkEnd, SettingLinkRow } from "@/components/settings/SettingLinkRow";
 import { SettingOpenRow } from "@/components/settings/SettingOpenRow";
 import { useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
@@ -19,7 +19,7 @@ import { episodeReasons, episodeWork, formatGigabytes, formatPercent, formatVram
 import { calendarDayOffset, formatCalendarDate, formatClock } from "@/domain/time";
 import { cn } from "@/lib/utils";
 import { useViewStore } from "@/state/view-store";
-import { RegionSkeleton, useHoldsOpening } from "@/components/ui/skeleton";
+import { Bar as SkeletonBar, RegionSkeleton, useHoldsOpening } from "@/components/ui/skeleton";
 import { SettingFailure } from "@/components/settings/SettingReadFailure";
 import { Message } from "@/components/ui/message";
 import { NewsList } from "@/components/ui/news-list";
@@ -60,12 +60,26 @@ function HostPlaceholder() {
   const { t } = useTranslation("panels");
   const { grid } = tileLayout(4);
   return <div>
-    {/* The room of how the PC stands and what it is. */}
-    <div className="h-15" />
-    <div className="@container/host-tiles"><div className={grid}>
-      {[0, 1, 2, 3].map(tile => <div key={tile} className="h-23 rounded-box border border-line" />)}
+    {/* How the PC stands and what it is. */}
+    <div className="animate-placeholder">
+      <div className="mb-1 flex h-lh items-center text-lg"><SkeletonBar className="h-4.5 w-32" /></div>
+      <div className="mb-3 flex h-lh items-center text-xs"><SkeletonBar className="h-3 w-72 max-w-full" /></div>
+    </div>
+    {/* Four tiles, as on a PC with no GPU: two with a chart over two with a bar. How many there are is not known yet. */}
+    <div className="@container/host-tiles animate-placeholder"><div className={grid}>
+      {[true, true, false, false].map((charted, tile) => <div key={tile} className="row-span-3 grid grid-cols-1 grid-rows-subgrid gap-y-0 rounded-box border border-line px-3 py-2">
+        <div>
+          <div className="flex h-lh items-center text-xs"><SkeletonBar className="h-3 w-12" /></div>
+          <div className="flex h-lh items-center text-xl"><SkeletonBar className="h-5 w-16" /></div>
+        </div>
+        <div className="row-start-2 pt-0.5">{charted ? <>
+          <SkeletonBar className="h-7.5" />
+          {/* Two lines in a narrow tile, as the chart's times and limit take there. */}
+          <div className="mt-0.5 flex h-lh items-center text-xs @max-[36rem]/host-tiles:h-[2lh]"><SkeletonBar className="h-3 w-full" /></div>
+        </> : <SkeletonBar className="mt-2 h-1.5" />}</div>
+      </div>)}
     </div></div>
-    {[{ title: t("host.heavy"), rows: 2 }, { title: t("host.episodes"), rows: 1 }].map(({ title, rows }) => <div key={title} className="mt-8">
+    {[{ title: t("host.heavy"), rows: 2 }, { title: t("host.episodes"), rows: 1 }].map(({ title, rows }) => <div key={title} className="mt-6">
       <h2 className={cn("m-0", SETTING_HEADING)}>{title}</h2>
       <SettingPlaceholder className="mt-2"><RegionSkeleton shape="settingRows" rows={rows} /></SettingPlaceholder>
     </div>)}
@@ -260,9 +274,6 @@ function Usage({ cpu, memory }: { cpu: number | null; memory: number | null }) {
   return <Numbers cpu={formatPercent(cpu, i18n.language)} memory={formatGigabytes(memory, i18n.language)} />;
 }
 
-/** The room the mark at a pressed row's end takes, kept by a row that has none, so the numbers line up. */
-const NO_MARK = "me-6";
-
 type RowRun = { runId: string; taskId: string | null; role: RunRole; title: string };
 /**
  * One Run's row: its name, what it takes, and its second line. A Run of a Task is pressed to open it. `past`: a record
@@ -278,8 +289,8 @@ function RunRow({ run, cpu, memory, detail, past = false }: { run: RowRun; past?
   const numbers = <Usage cpu={cpu} memory={memory} />;
   const { taskId } = run;
   return taskId === null
-    ? <div data-host-run={run.runId} className={cn(SETTING_ROW_SIZE, "row-inset flex items-center gap-3")}>{words}<span className={NO_MARK}>{numbers}</span></div>
-    : <SettingLinkRow data-host-run={run.runId} end={numbers} onClick={() => openTask(taskId, { reader: true })}>{words}</SettingLinkRow>;
+    ? <div data-host-run={run.runId} className={cn(SETTING_ROW_SIZE, "row-inset flex items-center gap-3")}>{words}<SettingLinkEnd besideOpening unseen>{numbers}</SettingLinkEnd></div>
+    : <SettingLinkRow besideOpening data-host-run={run.runId} end={numbers} onClick={() => openTask(taskId, { reader: true })}>{words}</SettingLinkRow>;
 }
 
 /** The rows past the first few, under one row that opens them in place; `usage` is what they take together. */
@@ -288,8 +299,7 @@ function MoreRows({ count, usage, children }: { count: number; usage?: ReactNode
   const [open, setOpen] = useState(false);
   const id = useId(), label = t("host.more", { count });
   return <div data-host-more>
-    {/* The press at an opening row's end takes a little more room than a mark: the numbers are drawn back in line. */}
-    <SettingOpenRow control={usage && <span className="-me-1 narrow:-me-1.5">{usage}</span>}
+    <SettingOpenRow control={usage}
       toggle={{ open, onToggle: () => setOpen(!open), controls: id, label }}>{label}</SettingOpenRow>
     <DisclosureBody id={id} open={open} release swap=""><SettingList className="ms-6">{children}</SettingList></DisclosureBody>
   </div>;
@@ -310,17 +320,17 @@ function Heavy({ sample, models }: { sample: Sample; models: readonly string[] }
   const runRow = (run: Sample["runs"][number]) => <RunRow key={run.runId} run={run} cpu={run.cpu} memory={run.memoryBytes}
     detail={runDetail(run, [run.role === "worker" ? t("host.worker") : "", heaviestText(run.heaviest)], models)} />;
   return (
-    <div className="mt-8" onPointerEnter={() => setHeld(now)} onPointerLeave={() => setHeld(null)}>
+    <div className="mt-6" onPointerEnter={() => setHeld(now)} onPointerLeave={() => setHeld(null)}>
       <SettingSection id="host-heavy" title={t("host.heavy")} note={t("host.heavyNote")}>
         {/* What the two columns of numbers are. */}
-        <div className="row-inset flex justify-end py-2 [&_*]:text-xs [&_*]:text-muted"><span className={NO_MARK}><Numbers cpu={t("host.cpu")} memory={t("host.memory")} /></span></div>
+        <div className="row-inset flex justify-end py-2 [&_*]:text-xs [&_*]:text-muted"><SettingLinkEnd besideOpening unseen><Numbers cpu={t("host.cpu")} memory={t("host.memory")} /></SettingLinkEnd></div>
         {order.top.map(key => key !== OUTSIDE ? runRow(runs.get(key)!) : <div key={key} data-host-outside className={cn(SETTING_ROW_SIZE, "row-inset flex items-center gap-3")}>
           <span className="min-w-0 flex-1">
             <span className="block">{t("host.outside")}</span>
             {sample.outside.names.length > 0 &&
               <span className="mt-type-close block truncate text-sm text-muted">{t("host.outsideNames", { names: sample.outside.names.join(" · ") })}</span>}
           </span>
-          <span className={NO_MARK}><Usage cpu={sample.outside.cpu} memory={sample.outside.memoryBytes} /></span>
+          <SettingLinkEnd besideOpening unseen><Usage cpu={sample.outside.cpu} memory={sample.outside.memoryBytes} /></SettingLinkEnd>
         </div>)}
         {rest.length > 0 && <MoreRows count={rest.length} usage={<Usage cpu={sum("cpu")} memory={sum("memoryBytes")} />}>{rest.map(runRow)}</MoreRows>}
       </SettingSection>
@@ -343,7 +353,7 @@ function Episodes({ episodes, now, limits, models, open, setOpen }: { episodes: 
   open: number | null; setOpen: (id: number | null) => void }) {
   const { t } = useTranslation("panels");
   return (
-    <div className="mt-8">
+    <div className="mt-6">
       <SettingSection id="host-episodes" title={t("host.episodes")} note={t("host.episodesNote")}>
         {!episodes.length && <div className="row-inset py-3"><Message tone="empty" size="line" icon="history" title={t("host.noEpisodes")} description={t("host.noEpisodesHint")} /></div>}
         {/* The wrapper draws the lines between the rows the list itself would draw. */}
