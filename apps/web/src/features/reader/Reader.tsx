@@ -9,7 +9,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import { openTaskLink } from "@/state/bootstrap";
-import { closeReaderStep } from "@/state/history-step";
+import { closeReaderStep, readerReturns } from "@/state/history-step";
 import { LiveReaderPeopleContext, ReaderStatusPeopleContext, useHomeList, useLiveReaderPeople, useReaderPeople, useTaskDetail, useTaskHistoryDisplay, useReaderTask, useWorkspaceInfo } from "@/data/queries";
 import type { Task, TaskDetail } from "@/data/types";
 import { historyWindowRefused } from "@/data/history-resource";
@@ -96,29 +96,24 @@ type ReaderTaskTab = { owner: string };
 export function Reader({ mode, chrome = "history", inline, children, deskHistory, taskTab }: {
   mode: ReaderMode; chrome?: ReaderChrome; inline?: ReaderInline; children?: ReactNode; deskHistory?: { showUrlViewer: boolean }; taskTab?: ReaderTaskTab;
 }) {
-  // All of what it shows, not only which: its reading's step is read in the same drawing as the place in it.
-  const automation = useViewStore((state) => taskTab ? null : state.automation), entry = useViewerEntry();
-  const whole = useViewStore((state) => state.reader.whole === true);
-  // An automation open stands in the same window a task does (its frame, width, Expand and ×), with its own head.
-  const sheet = mode === "sheet";
-  return <div data-inbox-center className={sheet ? "contents" : "relative flex min-h-0 min-w-0 flex-1 flex-col"}>
-    {automation
-      ? <ReaderFrame sheet={sheet} whole={whole}><ViewerEntryId value={entry}><LazyAutomationWindow id={automation.id} mode={mode} /></ViewerEntryId></ReaderFrame>
-      : <TaskReader mode={mode} chrome={chrome} inline={inline} deskHistory={deskHistory} taskTab={taskTab} />}
+  return <div data-inbox-center className={mode === "sheet" ? "contents" : "relative flex min-h-0 min-w-0 flex-1 flex-col"}>
+    <ReaderWindow mode={mode} chrome={chrome} inline={inline} deskHistory={deskHistory} taskTab={taskTab} />
     {children}
   </div>;
 }
 
-function TaskReader({ mode, chrome, inline, deskHistory, taskTab }: {
+/** The one window of the reader (a phone's sheet), on a task or an automation: going from one to the other, it stays. */
+function ReaderWindow({ mode, chrome, inline, deskHistory, taskTab }: {
   mode: ReaderMode; chrome: ReaderChrome; inline?: ReaderInline; deskHistory?: { showUrlViewer: boolean }; taskTab?: ReaderTaskTab;
 }) {
+  // All of what it shows, not only which: its reading's step is read in the same drawing as the place in it.
+  const automation = useViewStore((state) => taskTab ? null : state.automation), entry = useViewerEntry();
   const onAddress = useViewStore(state => !taskTab || state.reader.open && state.selected === taskTab.owner);
   const surfaceShown = chrome !== "background";
   const { t } = useTranslation("reader");
   const selected = useViewStore((state) => taskTab?.owner ?? state.selected);
   const people = useReaderPeople(selected);
   const readerOpen = useViewStore((state) => !!taskTab || state.reader.open);
-  const whole = useViewStore((state) => state.reader.whole === true);
   const turnSequence = useViewStore((state) => state.reader.turnSequence);
   const task = useReaderTask(selected);
   const completed = useDeckEmptied(task?.id);
@@ -152,8 +147,10 @@ function TaskReader({ mode, chrome, inline, deskHistory, taskTab }: {
     const { reader, view, event, setReaderWhole } = useViewStore.getState();
     // `summary` stays set under an item opened over it; only the summary itself in view keeps the sheet's own height.
     const summaryInView = reader.summary && view === null;
-    if (waitingQuestion && !whole && reader.pane === "task" && !summaryInView && !event) setReaderWhole(true);
-  }, [card, sheet, waitingQuestion, pendingQuestions, whole]);
+    // Gone back to, or read again, it stands as tall as it was left.
+    const chosen = readerOpenedByPress({ reader }) ? reader.whole : reader.whole !== undefined;
+    if (waitingQuestion && !chosen && reader.pane === "task" && !summaryInView && !event) setReaderWhole(true);
+  }, [card, sheet, waitingQuestion, pendingQuestions]);
   // Navigation may precede the personal checkpoint. A currently visible, qualified reader owns that later observation.
   useObserveRead(task?.id, !!(open && assessment.project && detail && detail.id === task?.id));
   const content = useRef<HTMLDivElement>(null);
@@ -163,10 +160,14 @@ function TaskReader({ mode, chrome, inline, deskHistory, taskTab }: {
   const box = useRef<HTMLElement>(null);
   // The URL's task still being looked up: the reader stands where it stood, waiting for it (`AwaitedSurface`).
   const awaited = useViewStore(state => taskTab?.owner ?? storedReaderAddress(state));
-  if (!open || !task) return <>
-    {awaited && <ReaderCardContext value={null}>
-    <ReaderStatusPeopleContext value={people}><ReaderFrame sheet={sheet} whole={whole}><AwaitedSurface address={awaited} mode={mode} /></ReaderFrame></ReaderStatusPeopleContext>
-    </ReaderCardContext>}{sitting}</>;
+  const framed = (shows: string, card: ReaderCard | null, content: ReactNode) => <>
+    <ReaderCardContext value={card}>
+    <ReaderStatusPeopleContext value={people}><ReaderFrame sheet={sheet} shows={shows}>{content}</ReaderFrame></ReaderStatusPeopleContext>
+    </ReaderCardContext>
+    {sitting}
+  </>;
+  if (automation) return framed(automation.id, null, <ViewerEntryId value={entry}><LazyAutomationWindow id={automation.id} mode={mode} /></ViewerEntryId>);
+  if (!open || !task) return awaited ? framed(awaited, null, <AwaitedSurface address={awaited} mode={mode} />) : <>{null}{sitting}</>;
 
   const inlinePlace = inline?.place ?? null;
   // A task named here is the reader's next step, on a phone too: `follow`.
@@ -215,12 +216,7 @@ function TaskReader({ mode, chrome, inline, deskHistory, taskTab }: {
       <ReaderSwipe key={task.id} task={task} box={box} reading={readArea} content={content} className={mode === "embedded" ? "absolute inset-0" : readerBox(mode)} enabled={swipeable} />
     </PreservedSurface>
   </>;
-  return <>
-    <ReaderCardContext value={card}>
-    <ReaderStatusPeopleContext value={people}><ReaderFrame sheet={sheet} whole={whole}><OpeningForm value={formRef}>{surface}</OpeningForm></ReaderFrame></ReaderStatusPeopleContext>
-    </ReaderCardContext>
-    {sitting}
-  </>;
+  return framed(task.id, card, <OpeningForm value={formRef}>{surface}</OpeningForm>);
 }
 
 type TaskDetailRead = ReturnType<typeof useTaskDetail>;
@@ -520,10 +516,11 @@ function AwaitedSurface({ address, mode }: { address: string; mode: ReaderMode }
 }
 
 /** The phone's reader stands in the page's sheet. On a wider screen the window is the same element, with no sheet round it. */
-function ReaderFrame({ sheet, whole, children }: { sheet: boolean; whole: boolean; children: ReactNode }) {
+function ReaderFrame({ sheet, shows, children }: { sheet: boolean; shows: string; children: ReactNode }) {
+  const whole = useViewStore((state) => state.reader.whole === true);
   const setWhole = useViewStore((state) => state.setReaderWhole);
   const rising = useViewStore(readerOpenedByPress);
-  return <TaskSheet on={sheet} whole={whole} onWhole={setWhole} onClose={closeReaderStep} rising={rising}>{children}</TaskSheet>;
+  return <TaskSheet on={sheet} whole={whole} onWhole={setWhole} onClose={closeReaderStep} shows={shows} returns={readerReturns} rising={rising}>{children}</TaskSheet>;
 }
 
 export function readerBox(mode: ReaderMode) {

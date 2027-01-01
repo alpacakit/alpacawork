@@ -31,11 +31,12 @@ export function sheetMotion(el: HTMLElement, { most = screenHeight, stand = scre
     for (const port of held?.scrolls ?? []) delete port.dataset.sheetScrollHeld;
     held = undefined;
   };
-  const hold = (height: number) => {
+  // `rest`: the height it is on its way to, which what it shows may be put back where it was read for: there is room then.
+  const hold = (height: number, rest?: number) => {
     settling = undefined;
     el.getAnimations().forEach(animation => animation.cancel());
-    const standing = held?.standing ?? el.getBoundingClientRect().height;
-    const scrolls = held?.scrolls ?? [...el.querySelectorAll<HTMLElement>('[data-sheet-scroll]')].filter(port => port.scrollTop > 0);
+    const standing = held?.standing ?? Math.min(rest ?? Infinity, el.getBoundingClientRect().height);
+    const scrolls = held?.scrolls ?? [...el.querySelectorAll<HTMLElement>('[data-sheet-scroll]')].filter(port => rest !== undefined || port.scrollTop > 0);
     if (!held) {
       for (const port of scrolls) port.dataset.sheetScrollHeld = '';
     }
@@ -61,7 +62,7 @@ export function sheetMotion(el: HTMLElement, { most = screenHeight, stand = scre
       return;
     }
     const from = shown();
-    const size = hold(from);
+    const size = hold(from, height);
     const target = Math.min(height, size);
     const distance = target - from;
     const motion = el.animate([{ transform: el.style.transform }, { transform: `translateY(${shift(target)}px)` }],
@@ -74,7 +75,9 @@ export function sheetMotion(el: HTMLElement, { most = screenHeight, stand = scre
       then();
     }, () => {});
   };
-  return { shown, most, foot, hold, follow, settle,
+  /** Goes from where it is drawn to the height of what it shows now, in place of what it was moving for. */
+  const turn = (height: number) => { held = undefined; settle(height, undefined, stand); };
+  return { shown, most, foot, hold, follow, settle, turn, settling: () => !!settling,
     stop: () => release(stand),
   };
 }

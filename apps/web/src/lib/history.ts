@@ -41,6 +41,9 @@ const navigationApi = (): Navigation | null => {
 /** The key of the step the page stands on, or null without the Navigation API. */
 export const currentStepKey = () => navigationApi()?.currentEntry?.key ?? null;
 
+/** The address of the step `key`, while the browser keeps it. */
+export const stepAddress = (key: string) => navigationApi()?.entries().find(entry => entry.key === key)?.url ?? null;
+
 /** An address without its value `name`, which a tab's address within it can hold too. */
 const addressWithout = (address: string | URL, name: string) => {
   const { pathname, searchParams } = new URL(address);

@@ -1,7 +1,7 @@
 import type { DeliverableView } from "@/domain/viewer-target";
 import { closeFaceReaderTab } from "@/features/inbox/desk-tabs";
 import { showApp } from "@/features/course/course-state";
-import { currentStepKey, goBack, guardPersonMove, navigate, pushStep, replaceStep, traverse, type Write } from "@/lib/history";
+import { currentStepKey, goBack, guardPersonMove, navigate, pushStep, replaceStep, stepAddress, traverse, type Write } from "@/lib/history";
 import { slots, type DeskStep } from "@/features/inbox/desk-layout";
 import { isKnownTab, tabFromView } from "@/features/inbox/tab-kinds";
 import { isNarrow, readerFocusReturn, stepMoved, useViewStore, type Navigation, type ReaderPane, type ReaderPlace } from "./view-store";
@@ -39,6 +39,8 @@ export type ViewerPosition = { scroll?: number; pages?: string[]; checkSubject?:
 type ViewerEntry = { id: string; position?: ViewerPosition };
 export type HistoryEntry = { [HISTORY_KEY]: 1; desk?: DeskStep; readerPosition?: ReaderPosition; viewer?: ViewerEntry;
   turnSequence?: boolean; opened?: Opened[];
+  /** Whether the phone's sheet stood whole on this step (the view's `reader.whole`). */
+  whole?: boolean;
   /**
    * The page of the settings the open one (`page`) was opened from: its address (the URL's `settings`) and its step's
    * entry key. The steps that show something else while their tab stays open carry it on, without that key.
@@ -230,6 +232,13 @@ function closeSurface(depth: number, apply: () => void, landed?: () => void, adj
   // When the closing writes a URL, it replaces the entry even after asynchronous traversal.
   const replace = () => navigate(apply, { write: "over" });
   traverse(opened.key, opened.here ? landed : replace, replace);
+}
+
+/** Whether the reader's × comes back to something else it showed (an automation under a task it opened, or the reverse). */
+export function readerReturns() {
+  const depth = readerDepth(location.search), opened = currentEntry()?.opened?.[depth];
+  const from = opened?.here && opened.key ? stepAddress(opened.key) : null;
+  return !!from && surfacesOf(new URL(from).search).length > readerDepth(new URL(from).search);
 }
 
 /** A surface over the reader closed (a picture's ×, the viewer's ×): it and those over it. */

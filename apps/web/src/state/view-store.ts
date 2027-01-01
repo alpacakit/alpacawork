@@ -131,7 +131,12 @@ type ViewState = {
     returnTo: { element: HTMLElement; selected: string | null } | null; turnSequence?: boolean;
     /** Counts the reader's openings by hand (not its moving on to the next question): each is a card of its own. */
     opening?: number;
-    /** On a phone the reader is a sheet from the bottom (`TaskSheet`); pulled to the top it is the whole screen until let down. */
+    /**
+     * On a phone the reader is a sheet from the bottom (`TaskSheet`), the same one while it goes from a task to an
+     * automation and back; pulled to the top it is the whole screen until let down. Kept with the step
+     * (`HistoryEntry.whole`), so going back finds what was there as tall as it was left. Undefined: come to by an
+     * address, at no height chosen yet.
+     */
     whole?: boolean;
     /**
      * The task the URL opens the reader on that is still being looked up, as the URL names it (`awaitedTask`): the
@@ -228,7 +233,7 @@ type FaceReader = Pick<ViewState, "reader" | "selected" | "automation">;
 
 /** A face taking the task's place starts without a reader selection. */
 function readerWithoutSelection(state: FaceReader): FaceReader {
-  return { selected: null, automation: null, reader: { ...state.reader, open: false, address: null, pane: "task", summary: false, returnTo: null, whole: false } };
+  return { selected: null, automation: null, reader: { ...state.reader, open: false, address: null, pane: "task", summary: false, returnTo: null, whole: undefined } };
 }
 
 type CurrentReader = { task: string | null; address: string | null; automation: OpenAutomation | null };
@@ -282,6 +287,11 @@ export function readerFocusReturn(): () => void {
   const element = reader.returnTo?.element ?? null;
   return () => focusReturn(element, [`[data-read="${CSS.escape(selected)}"]`, `[data-unit-row="${CSS.escape(selected)}"]`]);
 }
+
+/** Whether the reader's window stands, on a task (known or waited for) or on an automation. */
+const readerStands = ({ reader, automation }: Pick<ViewState, "reader" | "automation">) => reader.open || !!automation;
+/** How tall what a person opens next stands: as what it opens over does, on a sheet already there. */
+export const wholeKept = (state: Pick<ViewState, "reader" | "automation">) => readerStands(state) && !!state.reader.whole;
 
 const pressedReaderEntry = (reader: ViewState["reader"]) => reader.open ? "switch" : "fresh";
 export const readerOpenedByPress = ({ reader }: Pick<ViewState, "reader">) => reader.entry !== "navigation";
@@ -424,7 +434,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
         ...NO_SURFACE, view: kept?.view ?? null, event: nextEvent,
         filePath: here ? state.filePath : kept?.path !== undefined ? { taskId: id, path: kept.path } : null,
         reader: reader ? { ...state.reader, open: true, pane, summary: faceDesk ? false : keptSummary(state.reader.open && state.reader.summary, { event: nextEvent, history: requestedPane === "task" }), entry: pressedReaderEntry(state.reader), turnSequence: here ? state.reader.turnSequence : turnSequence, opening: (state.reader.opening ?? 0) + (turnSequence ? 0 : 1),
-          whole: whole ?? (state.reader.open && state.reader.whole),
+          whole: whole ?? wholeKept(state),
           returnTo: returnTo ? { element: returnTo, selected: state.selected } : null }
           : state.reader.open ? closedReader(state.reader) : state.reader,
       };
@@ -456,7 +466,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
     const next = readerPaneTransition(state, "task");
     return { ...next, reader: { ...next.reader, pane: "task", summary } };
   }), true),
-  setReaderWhole: (whole) => set((state) => ({ reader: { ...state.reader, whole } })),
+  setReaderWhole: intent((whole) => set((state) => ({ reader: { ...state.reader, whole } })), true),
   openTaskFile: faceIntent((taskId, path) => {
     unfoldLinkedFolder(taskId, path);
     const opening = fileOpeningInReader(taskId, path);
@@ -465,7 +475,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
       return;
     }
     set((state) => ({ selected: taskId, automation: null, ...NO_SURFACE, image: opening.image, view: opening.view, event: null,
-      filePath: { taskId, path: opening.path }, reader: { ...state.reader, open: true, pane: "files", entry: pressedReaderEntry(state.reader), whole: state.reader.open && state.reader.whole } }));
+      filePath: { taskId, path: opening.path }, reader: { ...state.reader, open: true, pane: "files", entry: pressedReaderEntry(state.reader), whole: wholeKept(state) } }));
   }),
   setFilePath: faceIntent((taskId, path) => set(state => filePathTransition(state, taskId, path)), true),
   showFileList: faceIntent((taskId, path) => set(state => ({ ...filePathTransition(state, taskId, path), ...NO_SURFACE })), true),
@@ -473,7 +483,8 @@ export const useViewStore = create<ViewState>((set, get) => ({
   automation: null,
   // The window shows the automation in a task's place: the task open there closes, as opening another task would.
   openAutomation: faceIntent((id, view = automationResults) => {
-    set((state) => ({ automation: { id, ...view }, ...NO_SURFACE, event: null, ...state.reader.open ? { selected: null, reader: { ...closedReader(state.reader), entry: pressedReaderEntry(state.reader) } } : { reader: { ...state.reader, entry: pressedReaderEntry(state.reader) } } }));
+    set((state) => ({ automation: { id, ...view }, ...NO_SURFACE, event: null, ...state.reader.open && { selected: null },
+      reader: { ...state.reader.open ? closedReader(state.reader) : state.reader, entry: pressedReaderEntry(state.reader), whole: wholeKept(state) } }));
   }),
   setAutomationView: faceIntent((view) => set((state) => state.automation ? { automation: { id: state.automation.id, ...view } } : {}), true),
   analysis: null,
@@ -504,7 +515,7 @@ export const useViewStore = create<ViewState>((set, get) => ({
         selected: task, image, view, event,
         reader: { ...state.reader, open: !!shown, address: task ? null : taskAddress, pane,
           summary: !!shown && summary, entry: "navigation", returnTo: shown === state.selected ? state.reader.returnTo : null, turnSequence,
-          whole: !!shown && (whole ?? (state.reader.open && state.reader.whole)) },
+          whole: shown || automation ? whole : undefined },
         filePath: shown && path !== null ? { taskId: shown, path } : null,
       };
     });
