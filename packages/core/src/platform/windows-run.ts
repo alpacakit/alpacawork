@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { hasCode } from '../errors.js';
 import { claimTransferredLock, releaseForTransfer } from './windows-files.js';
 import { windowsCommands } from './windows-commands.js';
-import { attachHiddenConsole, windowless } from './windows-native.js';
+import { attachHiddenConsole, windowless, type Handle } from './windows-native.js';
 import { age, bootId, commandLine, creation, hasExited, processSnapshot, QUERY_AND_WAIT, QUERY_LIMITED, started, terminateProcess, withProcess } from './windows-processes.js';
 import { inJob, jobMembers, jobName, joinJob, runningJob, serviceJobEnvironment, stopJob } from './windows-jobs.js';
 import { captureGroup, processDescendants } from './posix-process.js';
