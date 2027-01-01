@@ -4,6 +4,7 @@ import { mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFi
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { installationPath } from '@alpacawork/core/installation-path';
@@ -80,6 +81,15 @@ test('the app records installer diagnostics and delivers progress separately', {
   assert.equal(await readFile(log, 'utf8'), record + '\n');
 });
 
+function isRunning(pid) {
+  try {
+    return process.kill(pid, 0);
+  } catch (error) {
+    if (error.code === 'ESRCH') return false;
+    throw error;
+  }
+}
+
 test('Cancel also stops the commands the installer started', { skip }, async context => {
   const root = await mkdtemp(join(tmpdir(), 'alpacawork-desktop-cancel-'));
   context.after(() => rm(root, { recursive: true, force: true }));
@@ -89,5 +99,6 @@ test('Cancel also stops the commands the installer started', { skip }, async con
   const result = await runInstaller(root, 'en', join(root, 'install.log'), record, cancel.signal, () => cancel.abort());
   assert.equal(result, 'cancelled');
   const command = Number(await readFile(record, 'utf8'));
-  assert.throws(() => process.kill(command, 0), { code: 'ESRCH' });
+  // A stopped command keeps its PID until the OS collects it.
+  for (const deadline = Date.now() + 10_000; isRunning(command); await setTimeout(20)) assert(Date.now() < deadline);
 });
