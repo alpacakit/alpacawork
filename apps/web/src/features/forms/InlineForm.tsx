@@ -76,11 +76,11 @@ export function InlineForm({
       <div className="mt-2 flex flex-wrap items-center justify-end gap-2" data-draft-actions>
         {note && <span className="mr-auto text-xs text-muted [overflow-wrap:anywhere]">{note}</span>}
         {pending && <span role="status" className="mr-auto text-xs text-muted">{t("draft.saving")}</span>}
-        {onCancel && <Button size="small" type="button" variant="quiet" onClick={onCancel}
+        {onCancel && <Button type="button" variant="outline" onClick={onCancel}
           aria-label={cancelLabel} title={cancelLabel}>
           {cancelLabel}
         </Button>}
-        <Button ref={submitButton} size="small" type="submit" disabled={pending || disabled || steady.disabled} onClick={steady.press()}
+        <Button ref={submitButton} type="submit" disabled={pending || disabled || steady.disabled} onClick={steady.press()}
           aria-label={submitLabel} title={submitLabel}>
           {submitLabel}
         </Button>
