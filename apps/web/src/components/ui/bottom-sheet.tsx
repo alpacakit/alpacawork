@@ -109,7 +109,7 @@ export function useBottomSheet(options: SheetOptions) {
     }
     el.style.height = next;
     el.style.transform = "";
-  }, [height, on, shows, screen, motion, stand]);
+  }, [height, on, shows, screen, motion]);
 
   const toWhole = useCallback((speed?: number) => motion().settle(innerHeight, () => latest.current.onWhole(true), () => innerHeight, speed), [motion]);
   const toRest = useCallback((share: number | null, height: number, speed?: number) =>

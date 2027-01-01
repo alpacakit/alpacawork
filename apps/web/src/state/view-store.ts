@@ -134,8 +134,8 @@ type ViewState = {
     /**
      * On a phone the reader is a sheet from the bottom (`TaskSheet`), the same one while it goes from a task to an
      * automation and back; pulled to the top it is the whole screen until let down. Kept with the step
-     * (`HistoryEntry.whole`), so going back finds what was there as tall as it was left. Undefined: come to by an
-     * address, at no height chosen yet.
+     * (`HistoryEntry.whole`), so going back finds what was there as tall as it was left. Undefined: no height chosen for
+     * what it shows yet, it stands at the sheet's own; false: let down.
      */
     whole?: boolean;
     /**
@@ -290,8 +290,8 @@ export function readerFocusReturn(): () => void {
 
 /** Whether the reader's window stands, on a task (known or waited for) or on an automation. */
 const readerStands = ({ reader, automation }: Pick<ViewState, "reader" | "automation">) => reader.open || !!automation;
-/** How tall what a person opens next stands: as what it opens over does, on a sheet already there. */
-export const wholeKept = (state: Pick<ViewState, "reader" | "automation">) => readerStands(state) && !!state.reader.whole;
+/** What is opened next stands whole over a sheet that does; otherwise no height is chosen for it yet. */
+export const wholeKept = (state: Pick<ViewState, "reader" | "automation">) => readerStands(state) && state.reader.whole || undefined;
 
 const pressedReaderEntry = (reader: ViewState["reader"]) => reader.open ? "switch" : "fresh";
 export const readerOpenedByPress = ({ reader }: Pick<ViewState, "reader">) => reader.entry !== "navigation";

@@ -27,7 +27,7 @@ import { addressesIn, setUrlValue, urlValue } from "./screen-settings";
 import { useHistoryEvent } from "./history-event";
 import { cameToStep, showApp } from "@/features/course/course-state";
 import { openSettingsAddress, settingsAddress, settingsAt } from "./dialog-store";
-import { attachScreen, navigate, onPersonMove, stepBefore, showScreen, traverse, type DeskIntent, type Write } from "@/lib/history";
+import { attachScreen, navigate, onPersonMove, replaceStep, stepBefore, showScreen, traverse, type DeskIntent, type Write } from "@/lib/history";
 import { AUTOMATIONS_KEYS, automationsValues, OPEN_AUTOMATION_KEYS, openAutomationValues, readAutomations, readOpenAutomation } from "@/features/automations/place";
 import { ANALYSIS_KEYS, analysisValues, readAnalysis } from "@/features/analysis/place";
 import { CHANGE_HISTORY_KEYS, changeHistoryValues, readChangeHistory } from "@/features/change-history/place";
@@ -401,8 +401,8 @@ export function useUrlBootstrap() {
       const was = readNavigation(beforeUrl, index, root, projects, missing);
       settleFilesPlace(was, index, root);
       const after = screenNavigation();
-      // The list goes to where a task opened from outside the reader is listed. A phone's sheet lies over the list: what
-      // opens from the sheet is its next step, and leaves the list under it as the person left it.
+      // The list goes to where the task opened is listed. Under a phone's sheet it stays as the person left it: what opens
+      // while the sheet is up is the sheet's next step.
       const onSheet = isNarrow() && (readerOn(beforeScreen) !== null || beforeScreen.automation !== null);
       if (!onSheet && after.task !== beforeScreen.task && !after.analysis && !after.automations && !after.changes && !base?.searchParams.has(TASK_LIST_KEY)) {
         after.list = listForOpenedTask(after.task, store.getState().info.home, index, root) ?? after.list;
@@ -415,7 +415,12 @@ export function useUrlBootstrap() {
       // A landing still waiting keeps its URL as it was spelled: only another place is a move, never the spelling.
       const stood = resume?.waiting() ? writeNavigation(new URL(beforeUrl), was) : beforeUrl;
       const whole = useViewStore.getState().reader.whole;
-      if (nextUrl.href === stood.href && JSON.stringify(beforeDesk) === JSON.stringify(desk) && currentEntry()?.whole === whole) return;
+      if (nextUrl.href === stood.href && JSON.stringify(beforeDesk) === JSON.stringify(desk)) {
+        // The same place: only how tall the sheet stands there is noted on its step.
+        const entry = currentEntry();
+        if (entry && entry.whole !== whole) replaceStep({ ...entry, whole }, beforeUrl);
+        return;
+      }
       resume?.cancel();
       const push = isStep(was, after, beforeUrl, nextUrl, write, beforeDesk, desk);
       const readerPosition = carryReaderPosition(currentEntry(), was, after, push, followed, beforeUrl);

@@ -217,6 +217,9 @@ export function writeStep(push: boolean, entry: HistoryEntry, url: string | URL)
   window.dispatchEvent(new Event(STEP_WRITTEN));
 }
 
+/** Where the surface at `depth` of the stack was opened, and so where closing it goes back to. */
+const openedAt = (depth: number) => surfacesOf(location.search).length > depth ? currentEntry()?.opened?.[depth] : undefined;
+
 /**
  * Closes the surface at `depth` of the stack and every one over it (0: the reader). When this page opened it, the page
  * goes to the step before the one that opened it, past every step taken while it stayed open (`landed` runs there).
@@ -226,7 +229,7 @@ export function writeStep(push: boolean, entry: HistoryEntry, url: string | URL)
  * gone from it, the current step is written over (`apply`): it closes, and Back may show what it showed before.
  */
 function closeSurface(depth: number, apply: () => void, landed?: () => void, adjacent = false) {
-  const opened = surfacesOf(location.search).length > depth ? currentEntry()?.opened?.[depth] : undefined;
+  const opened = openedAt(depth);
   if (adjacent && opened?.here && !opened.key) { goBack(); return; }
   if (!opened?.key || opened.key === currentStepKey()) { apply(); return; }
   // When the closing writes a URL, it replaces the entry even after asynchronous traversal.
@@ -236,7 +239,7 @@ function closeSurface(depth: number, apply: () => void, landed?: () => void, adj
 
 /** Whether the reader's × comes back to something else it showed (an automation under a task it opened, or the reverse). */
 export function readerReturns() {
-  const depth = readerDepth(location.search), opened = currentEntry()?.opened?.[depth];
+  const opened = openedAt(readerDepth(location.search));
   const from = opened?.here && opened.key ? stepAddress(opened.key) : null;
   return !!from && surfacesOf(new URL(from).search).length > readerDepth(new URL(from).search);
 }

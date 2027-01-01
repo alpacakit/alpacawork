@@ -147,9 +147,7 @@ function ReaderWindow({ mode, chrome, inline, deskHistory, taskTab }: {
     const { reader, view, event, setReaderWhole } = useViewStore.getState();
     // `summary` stays set under an item opened over it; only the summary itself in view keeps the sheet's own height.
     const summaryInView = reader.summary && view === null;
-    // Gone back to, or read again, it stands as tall as it was left.
-    const chosen = readerOpenedByPress({ reader }) ? reader.whole : reader.whole !== undefined;
-    if (waitingQuestion && !chosen && reader.pane === "task" && !summaryInView && !event) setReaderWhole(true);
+    if (waitingQuestion && reader.whole === undefined && reader.pane === "task" && !summaryInView && !event) setReaderWhole(true);
   }, [card, sheet, waitingQuestion, pendingQuestions]);
   // Navigation may precede the personal checkpoint. A currently visible, qualified reader owns that later observation.
   useObserveRead(task?.id, !!(open && assessment.project && detail && detail.id === task?.id));

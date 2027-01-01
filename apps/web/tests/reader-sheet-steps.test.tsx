@@ -8,6 +8,7 @@ import { i18n, startI18n } from "@alpacawork/i18n";
 import { queryClient } from "../src/data/query-client";
 import { openAutomation } from "../src/features/automations/open";
 import { Workbench } from "../src/features/shell/Workbench";
+import { openScreenLink } from "../src/state/bootstrap";
 import { closeReaderStep, readerReturns } from "../src/state/history-step";
 import { useViewStore } from "../src/state/view-store";
 import { automation, listOf, seedAutomations } from "./automation-fixture";
@@ -85,6 +86,21 @@ test("a question opens its sheet whole, and one let down is left low by Back", a
   await open("T1");
   await back();
   expect(shown()).toEqual(["T3", false]);
+});
+
+test.each([["with no sheet up", false], ["from a low sheet", true]])("a question a link leads to opens its sheet whole too, %s", async (_, up) => {
+  stand(true);
+  if (up) await open("T1");
+  await go(() => openScreenLink("/?task=T3"));
+  await waitFor(() => expect(shown()).toEqual(["T3", true]));
+});
+
+test("a link to where the sheet stands already, made whole by it, takes no step", async () => {
+  stand(true);
+  await open("T1");
+  const steps = history.length;
+  await go(() => openScreenLink(location.href, { whole: true }));
+  expect([shown(), history.length]).toEqual([["T1", true], steps]);
 });
 
 test.each([
