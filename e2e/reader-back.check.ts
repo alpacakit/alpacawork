@@ -240,7 +240,7 @@ test.describe("automation and change history tabs", () => {
 
     await page.goto(origin + "/?agent=1&face=automations");
     const row = (id: string) => page.locator(`[data-automation-open="${id}"]`);
-    const preview = page.locator('[data-desk-tab="automation-preview"]');
+    const preview = page.locator('[data-desk-tab="automation"]');
     const automationList = page.locator("[data-automations][data-list-scroll]");
     await expect(automationList.locator("[data-automation-open]")).toHaveCount(9);
     await scrollList(automationList);
@@ -263,17 +263,18 @@ test.describe("automation and change history tabs", () => {
       await timeline.locator("[data-change-open-target]").click();
     };
     await openChange("Morning review");
-    await expect(page.locator(`[data-desk-tab="automation:${morning.id}"]`)).toBeVisible();
+    const tab = preview.getByRole("tab", { selected: true });
+    await expect(tab).toContainText("Morning review");
     // Going on along the list keeps what is open beside it.
     await page.locator('[data-change-step="above"]').click();
     await expect(timeline).toContainText("Evening");
     await timeline.locator("[data-change-open-target]").click();
-    const eveningTab = page.locator(`[data-desk-tab="automation:${evening.id}"]`);
-    await expect(eveningTab.getByRole("tab")).toHaveAttribute("aria-selected", "true");
+    await expect(tab).toContainText("Evening summary");
+    await expect(preview).toHaveCount(1);
     await page.goBack();
-    await expect(page.locator(`[data-desk-tab="automation:${morning.id}"] [role="tab"]`)).toHaveAttribute("aria-selected", "true");
+    await expect(tab).toContainText("Morning review");
     await page.goForward();
-    await expect(eveningTab.getByRole("tab")).toHaveAttribute("aria-selected", "true");
+    await expect(tab).toContainText("Evening summary");
     await expect(timeline).toContainText("Evening");
 
     await page.setViewportSize({ width: 390, height: 844 });
@@ -290,9 +291,8 @@ test.describe("automation and change history tabs", () => {
     await expect(sheet.getByRole("tab")).toContainText("Evening summary");
     await sheet.getByRole("button", { name: "Collapse panel" }).click();
     await openChange("Morning review");
-    await expect(sheet.getByRole("tab")).toHaveCount(2);
-    await sheet.getByRole("tab", { name: "Evening summary" }).click();
-    await expect(sheet.getByRole("tab", { name: "Evening summary" })).toHaveAttribute("aria-selected", "true");
+    await expect(sheet.getByRole("tab")).toHaveCount(1);
+    await expect(sheet.getByRole("tab")).toContainText("Morning review");
   });
 
   for (const phone of [false, true]) test(`the header's back and forward walk an automation's pages beside a task${phone ? " on a phone" : ""}`, async ({ page, runtime }) => {
