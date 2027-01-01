@@ -11,7 +11,7 @@ import type { ActionContext } from "./ChangeActions";
 import { EntryFiles } from "./EntryFiles";
 import { actionLabel, formatEntryClock, KIND_ICON } from "./format";
 import { followsFiles, gitRefId } from "./grouping";
-import { LINE_GRID, LINE_UNDER } from "@/components/ui/skeleton";
+import { LINE_GRID, LINE_UNDER } from "@/components/ui/shape-look";
 import { LINE_GRID_ENDED, LineEnd, lineName, lineTime } from "./LineRow";
 
 /** How many references are listed before the rest is folded. */

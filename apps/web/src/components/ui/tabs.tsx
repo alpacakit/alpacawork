@@ -1,7 +1,7 @@
 import * as React from "react";
 import { isHan } from "./words";
 import { cn } from "@/lib/utils";
-import { SEG_BAND, SEG_BAND_CHOICE } from "./skeleton";
+import { SEG_BAND, SEG_BAND_CHOICE } from "./shape-look";
 import { duration, easing, reducedMotion } from "@/lib/motion";
 import { scheduleFrame } from "@/lib/scroll-hub";
 import { Tabs as TabsPrimitive } from "radix-ui";

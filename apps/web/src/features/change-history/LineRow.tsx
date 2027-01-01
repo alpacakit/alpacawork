@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon, type IconName } from "@/components/ui/icon";
 import { readInk } from "@/components/ui/new-mark";
-import { LINE_GRID, LINE_NAME_OVER, LINE_TIME, LINE_UNDER } from "@/components/ui/skeleton";
+import { LINE_GRID, LINE_NAME_OVER, LINE_TIME, LINE_UNDER } from "@/components/ui/shape-look";
 import { Tag } from "@/components/ui/tag";
 import { CHANGE_INK } from "@/components/ui/tone";
 import { capitalized } from "@/domain/day-clock";

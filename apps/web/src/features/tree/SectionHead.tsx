@@ -1,6 +1,6 @@
 import type { ComponentProps, ReactNode } from "react";
 import { DisclosureChevron } from "@/components/ui/disclosure";
-import { SECTION_BAND, SECTION_BAND_LATER, SECTION_PRESS } from "@/components/ui/skeleton";
+import { SECTION_BAND, SECTION_BAND_LATER, SECTION_PRESS } from "@/components/ui/shape-look";
 import { TextMark } from "@/components/ui/text-mark";
 import { cn } from "@/lib/utils";
 
