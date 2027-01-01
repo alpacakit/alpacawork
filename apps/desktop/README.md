@@ -55,19 +55,18 @@ On startup, the desktop app checks three conditions in order and opens the first
      - If the desktop app installed alpacawork, **Try again** continues setup from where it stopped and starts the server.
      - If you installed alpacawork from a terminal, the app leaves your installation untouched and asks you to run `alpacawork start`.
    - Once the local server starts, the desktop app opens the UI automatically.
-3. **No remote server address is saved, and alpacawork is not installed for your user**: The app opens the **Welcome to alpacawork** window with two choices:
+3. **No remote server address is saved, and alpacawork is not installed for your user**: The main window shows **Welcome to alpacawork** with two choices:
    - **Run AI on this PC** — Before selecting **Run AI on this PC**, read [Before clicking "Run AI on this PC"](#before-clicking-run-ai-on-this-pc).
    - **Connect to AI running on another PC** — Enter the URL of any running alpacawork server, including a server on the same PC (for example, `http://127.0.0.1:<port>` or `https://my-pc.example.ts.net`). You can omit `https://` or `http://`; without a prefix, the app tries `https://` and then `http://`. Include the port if the server is not on the default port. Usernames and passwords in the URL are rejected. When the server responds, the app opens its UI and saves the URL.
 
-   If you close **Welcome to alpacawork** without choosing, the main window shows **Set up alpacawork** with **Start setup**, which reopens these choices.
+   Closing it without choosing quits the app, and the choices appear again the next time you open it. If alpacawork starts on this PC while the choices are shown, the app opens its UI.
 
 ### Switch connections, reload, find text, or open developer tools
 
-- To reopen the **Welcome to alpacawork** connection choices after startup, use any of these paths:
+- To change the connection after startup, use any of these paths:
   - Press `Ctrl+Shift+,` on Linux and Windows or `Cmd+Shift+,` on Mac, or open the **alpacawork** menu and choose **Connection Settings**. On Linux and Windows, press `Alt` first if the menu bar is hidden.
   - In a connected alpacawork UI, open **Settings → General → Connection** and click **Change**.
   - On the **Starting alpacawork** or **Connecting to alpacawork** waiting screen, click **Change connection**.
-  - On the **Set up alpacawork** waiting screen, click **Start setup**.
 - To reload the current window (or retry immediately on the waiting screen), press `Ctrl+R` on Linux and Windows or `Cmd+R` on Mac, or choose **View → Reload**.
 - To find text in the connected alpacawork UI, press `Ctrl+F` on Linux and Windows or `Cmd+F` on Mac, or choose **Edit → Find**. `Enter` and `Shift+Enter` move to the next and previous match, and `Esc` closes the search.
 - To open or close Chromium's developer tools for the focused window, use a shortcut or the **View** menu:

@@ -15,7 +15,7 @@ const settingsError = byId('appearance-error');
 const guideError = byId('guide-error');
 const screens = document.querySelectorAll('.screen');
 let current;
-let firstRun = params.get('firstRun') === '1';
+const firstRun = params.get('firstRun') === '1';
 if (!firstRun) {
   byId('welcome').dataset.text = 'changeAddress';
   byId('choose-hint').hidden = true;
@@ -70,7 +70,6 @@ function showAddressError(message = '') {
 }
 
 function showRemote() {
-  firstRun = false;
   showAddressError();
   guideError.textContent = '';
   show('remote');
@@ -112,7 +111,6 @@ async function install() {
     show(previous);
     return;
   }
-  firstRun = false;
   if (result === 'done') {
     await closeSettings();
   } else if (result === 'cancelled') {
@@ -175,14 +173,18 @@ form.addEventListener('submit', async (event) => {
 });
 
 shell.onLocalServerConnected(() => {
-  if ((firstRun && current === 'choose') || current === 'failed') void closeSettings();
+  if (current === 'failed') void closeSettings();
 });
 
-byId('use-remote').disabled = true;
+/** On the first run this is the main window, so it also opens a server that starts on this PC, unless an address is being typed. */
+async function openLocalServer() {
+  while (true) {
+    await new Promise(resolve => setTimeout(resolve, 3000));
+    if (current === 'choose' || current === 'failed') await shell.checkConnection().catch(() => {});
+  }
+}
+
+address.value = params.get('server') ?? '';
 show('choose', false);
 if (params.get('retry') === '1') void install();
-shell.readServerUrl().then((url) => {
-  if (url) address.value = url;
-}).catch(() => {}).finally(() => {
-  byId('use-remote').disabled = false;
-});
+if (firstRun) void openLocalServer();

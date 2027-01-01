@@ -13,29 +13,28 @@ if (process.isMainFrame && location.protocol === 'alpacawork:' && location.hostn
   drawTitlebar(process.platform, webFrame);
   const waiting = location.pathname === '/waiting.html';
   const updates = createUpdatesBridge(ipcRenderer, onboardingChannels);
-  contextBridge.exposeInMainWorld('alpacaworkOnboarding', waiting ? {
+  contextBridge.exposeInMainWorld('alpacaworkOnboarding', {
     updates,
     checkConnection: () => ipcRenderer.invoke(onboardingChannels.checkConnection),
-    openConnectionSettings: options => ipcRenderer.invoke(onboardingChannels.openSettings, options),
-    onAppearanceChanged: listener => { listen(onboardingChannels.appearanceChanged, listener); },
-    onCheckRequested: listener => { listen(onboardingChannels.checkRequested, listener); },
-  } : {
-    updates,
-    saveAppearance: (key, value) => ipcRenderer.invoke(onboardingChannels.saveAppearance, key, value),
-    openServerGuide: () => ipcRenderer.invoke(onboardingChannels.openServerGuide),
-    async installLocal(language, progress) {
-      const stop = listen(onboardingChannels.installProgress, progress);
-      try {
-        return await ipcRenderer.invoke(onboardingChannels.install, language);
-      } finally {
-        stop();
-      }
-    },
-    cancelInstall: () => ipcRenderer.invoke(onboardingChannels.cancelInstall),
-    openInstallLog: () => ipcRenderer.invoke(onboardingChannels.openLog),
-    connectServerUrl: address => ipcRenderer.invoke(onboardingChannels.connect, address),
-    readServerUrl: () => ipcRenderer.invoke(onboardingChannels.readServer),
-    closeSettings: () => ipcRenderer.invoke(onboardingChannels.closeSettings),
-    onLocalServerConnected: listener => { listen(onboardingChannels.localConnected, listener); },
+    ...(waiting ? {
+      openConnectionSettings: options => ipcRenderer.invoke(onboardingChannels.openSettings, options),
+      onCheckRequested: listener => { listen(onboardingChannels.checkRequested, listener); },
+    } : {
+      saveAppearance: (key, value) => ipcRenderer.invoke(onboardingChannels.saveAppearance, key, value),
+      openServerGuide: () => ipcRenderer.invoke(onboardingChannels.openServerGuide),
+      async installLocal(language, progress) {
+        const stop = listen(onboardingChannels.installProgress, progress);
+        try {
+          return await ipcRenderer.invoke(onboardingChannels.install, language);
+        } finally {
+          stop();
+        }
+      },
+      cancelInstall: () => ipcRenderer.invoke(onboardingChannels.cancelInstall),
+      openInstallLog: () => ipcRenderer.invoke(onboardingChannels.openLog),
+      connectServerUrl: address => ipcRenderer.invoke(onboardingChannels.connect, address),
+      closeSettings: () => ipcRenderer.invoke(onboardingChannels.closeSettings),
+      onLocalServerConnected: listener => { listen(onboardingChannels.localConnected, listener); },
+    }),
   });
 }
