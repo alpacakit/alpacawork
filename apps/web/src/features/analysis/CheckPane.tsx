@@ -4,7 +4,7 @@ import { Seg } from "@/components/ui/tabs";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { CheckFolderTag } from "@/features/reader/turns/Checklist";
 import { cn } from "@/lib/utils";
-import { useViewStore } from "@/state/view-store";
+import { useNarrow, useViewStore } from "@/state/view-store";
 import type { AnalysisCompareRow } from "@alpacawork/contract/analysis-compare";
 import { ChangesOf } from "./ChangeParts";
 import { FilterBar } from "./CompareFilters";
@@ -36,6 +36,7 @@ export function CheckPane({ place, project }: { place: AnalysisPlace; project: s
 
 function CheckDetails({ place, project, filters }: { place: AnalysisPlace; project: string | null; filters: CompareFilters }) {
   const { t } = useTranslation("analysis");
+  const narrow = useNarrow();
   const query = useCheckDetail(project, place.span, place.check ?? null), { span: chosen } = useChosenNow();
   const [notes] = useKept<Notes>("notes", "all");
   const problems = useCompare(project, place.span, { by: "check", key: place.check, ...filters, firstOnly: notes === "first" ? "true" : undefined, limit: String(NOTES) });
@@ -46,7 +47,10 @@ function CheckDetails({ place, project, filters }: { place: AnalysisPlace; proje
   if (named.check !== place.check || named.label !== label) setNamed({ check: place.check, label });
   return <>
     {(label || view) && <header className="mb-4">
-      <h3 className="mb-1.5 break-words text-xl font-semibold"><span className="me-2 font-mono text-base font-normal text-soft">{place.check}</span>{label}</h3>
+      {/* A phone's sheet names the check over it: only the check's own words are left to head the detail. */}
+      {(label || !narrow) && <h3 className="mb-1.5 break-words text-xl font-semibold">
+        {!narrow && <span className="me-2 font-mono text-base font-normal text-soft">{place.check}</span>}{label}
+      </h3>}
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         {/* Beside the face its own days are in sight; a phone's sheet covers them. */}
         <Seg className="hidden narrow:flex" label={t("period.label")} value={"period" in chosen ? chosen.period : ""} onChange={period => setSpanHere({ period: period as Period })}
