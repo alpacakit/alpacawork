@@ -19,7 +19,7 @@ test('the desktop installer sets up a server, resumes after Cancel and starts a 
   const log = join(root, 'install.log');
   const install = async (signal = new AbortController().signal, onStep = () => {}) => {
     const steps = [];
-    const outcome = await runInstaller(join(import.meta.dirname, 'windows.ps1'), 'ja', log, recordPath, signal,
+    const outcome = await runInstaller(import.meta.dirname, 'ja', log, recordPath, signal,
       step => { steps.push(step); onStep(step); });
     return { outcome, steps };
   };

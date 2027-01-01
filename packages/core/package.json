@@ -29,6 +29,18 @@
       "types": "./dist/installation-path.d.ts",
       "default": "./dist/installation-path.js"
     },
+    "./platform": {
+      "types": "./dist/platform/index.d.ts",
+      "default": "./dist/platform/index.js"
+    },
+    "./posix-process": {
+      "types": "./dist/platform/posix-process.d.ts",
+      "default": "./dist/platform/posix-process.js"
+    },
+    "./windows-native": {
+      "types": "./dist/platform/windows-native.d.ts",
+      "default": "./dist/platform/windows-native.js"
+    },
     "./host-measurement": {
       "types": "./dist/platform/host-measurement.d.ts",
       "default": "./dist/platform/host-measurement.js"

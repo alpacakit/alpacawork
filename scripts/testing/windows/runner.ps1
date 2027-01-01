@@ -22,7 +22,7 @@ try {
     New-Item -ItemType Directory -Path $kit | Out-Null
     Copy-Item -Path packages/core/src, packages/core/tsconfig.json, packages/core/package.json, packages/core/vite.windows.config.ts -Destination $kit -Recurse
     Copy-Item -Path "$PSScriptRoot\*.mjs", "$PSScriptRoot\user.ps1" -Destination $kit
-    Copy-Item -Path apps/desktop/installers/windows.ps1, apps/desktop/electron/installer.js -Destination $kit
+    Copy-Item -Path apps/desktop/installers/windows.ps1, apps/desktop/electron/installer.js, apps/desktop/electron/installer-hosts.js -Destination $kit
     & npm.cmd install --prefix $kit --no-audit --no-fund --no-package-lock typescript@5.9.3 @types/node@24.10.0 vite@8.3.3
     if ($LASTEXITCODE -ne 0) { throw 'Cannot install core build dependencies' }
     & $nodeSource "$kit\node_modules\typescript\bin\tsc" -p "$kit\tsconfig.json"

@@ -25,6 +25,9 @@ export default {
     'dist/**',
     'src/**',
   ],
+  extraResources: [
+    { from: 'installers', to: 'installers' },
+  ],
   npmRebuild: false,
   publish: {
     provider: 'github',
@@ -50,7 +53,6 @@ export default {
       },
     },
     extraResources: [
-      { from: 'installers/unix.sh', to: 'unix.sh' },
       { from: appIconPath, to: 'icon.png' },
     ],
   },
@@ -83,9 +85,6 @@ export default {
     extraFiles: [
       { from: 'build/macos-locales', to: 'Resources' },
     ],
-    extraResources: [
-      { from: 'installers/unix.sh', to: 'unix.sh' },
-    ],
   },
   win: {
     target: [
@@ -94,7 +93,6 @@ export default {
     icon: appIconPath,
     executableName: PROJECT_META.name,
     extraResources: [
-      { from: 'installers/windows.ps1', to: 'windows.ps1' },
       { from: appIconPath, to: 'icon.png' },
     ],
   },

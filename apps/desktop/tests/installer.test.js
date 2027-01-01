@@ -7,10 +7,11 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { installationPath } from '@alpacawork/core/installation-path';
-import { localInstaller, runInstaller } from '../electron/installer.js';
+import { runInstaller } from '../electron/installer.js';
+import { installerHost } from '../electron/installer-hosts.js';
 
 const unixInstaller = fileURLToPath(new URL('../installers/unix.sh', import.meta.url));
-const skip = localInstaller?.script !== 'unix.sh'; // scripts/testing/windows tests windows.ps1.
+const skip = installerHost.script !== 'unix.sh'; // scripts/testing/windows tests windows.ps1.
 test('a stopped terminal installation is kept without installing another runtime', { skip }, async context => {
   const root = await mkdtemp(join(tmpdir(), 'alpacawork-desktop-installer-'));
   context.after(() => rm(root, { recursive: true, force: true }));
@@ -69,13 +70,24 @@ test('a stopped installation this app made starts with its own Node after the ap
 test('the app records installer diagnostics and delivers progress separately', { skip }, async context => {
   const root = await mkdtemp(join(tmpdir(), 'alpacawork-desktop-log-'));
   context.after(() => rm(root, { recursive: true, force: true }));
-  const script = join(root, 'installer.sh');
   const log = join(root, 'install.log');
   const record = join(root, 'installation.json');
   const steps = [];
-  await writeFile(script, 'printf "unexpected stdout\\nstep setup\\n"; printf "%s\\n" "$2" >&2');
-  const result = await runInstaller(script, 'en', log, record, new AbortController().signal, step => steps.push(step));
+  await writeFile(join(root, 'unix.sh'), 'printf "unexpected stdout\\nstep setup\\n"; printf "%s\\n" "$2" >&2');
+  const result = await runInstaller(root, 'en', log, record, new AbortController().signal, step => steps.push(step));
   assert.equal(result, 'done');
   assert.deepEqual(steps, ['setup']);
   assert.equal(await readFile(log, 'utf8'), record + '\n');
+});
+
+test('Cancel also stops the commands the installer started', { skip }, async context => {
+  const root = await mkdtemp(join(tmpdir(), 'alpacawork-desktop-cancel-'));
+  context.after(() => rm(root, { recursive: true, force: true }));
+  const record = join(root, 'installation.json');
+  await writeFile(join(root, 'unix.sh'), 'sleep 60 & echo $! > "$2"; echo "step download"; wait');
+  const cancel = new AbortController();
+  const result = await runInstaller(root, 'en', join(root, 'install.log'), record, cancel.signal, () => cancel.abort());
+  assert.equal(result, 'cancelled');
+  const command = Number(await readFile(record, 'utf8'));
+  assert.throws(() => process.kill(command, 0), { code: 'ESRCH' });
 });
