@@ -29,10 +29,11 @@ export function ArchivedNotice({ title, shelf, placement, onRestore, onOpenArchi
       {at > 0 && <span aria-hidden="true" className="text-soft">›</span>}
       <span className="inline-flex max-w-full min-w-0 items-baseline gap-1.5">
         <TextMark><ProjectTile name={step.title} color={step.color} size={20} /></TextMark>
-        <span className="min-w-0">
+        {/* The gap, not a margin of each part, so a part that wraps starts where the name does. */}
+        <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5">
           <span dir="auto" className="[overflow-wrap:anywhere]">{step.title}</span>
-          <span className="ml-1.5 whitespace-nowrap text-sm text-muted tabular-nums">{step.id}</span>
-          <ShelfMark lifecycle={step.lifecycle} className="ml-1.5" />
+          <span className="whitespace-nowrap text-sm text-muted tabular-nums">{step.id}</span>
+          <ShelfMark lifecycle={step.lifecycle} />
         </span>
       </span>
     </Fragment>)}
