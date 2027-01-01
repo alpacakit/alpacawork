@@ -144,10 +144,10 @@ function ReaderWindow({ mode, chrome, inline, deskHistory, taskTab }: {
   useLayoutEffect(() => {
     if (!sheet || !card || sizedCard.current === card || (!waitingQuestion && pendingQuestions == null)) return;
     sizedCard.current = card;
-    const { reader, view, event, setReaderWhole } = useViewStore.getState();
+    const { reader, view, event, setReaderSheet } = useViewStore.getState();
     // `summary` stays set under an item opened over it; only the summary itself in view keeps the sheet's own height.
     const summaryInView = reader.summary && view === null;
-    if (waitingQuestion && reader.whole === undefined && reader.pane === "task" && !summaryInView && !event) setReaderWhole(true);
+    if (waitingQuestion && reader.sheet?.whole === undefined && reader.pane === "task" && !summaryInView && !event) setReaderSheet({ whole: true });
   }, [card, sheet, waitingQuestion, pendingQuestions]);
   // Navigation may precede the personal checkpoint. A currently visible, qualified reader owns that later observation.
   useObserveRead(task?.id, !!(open && assessment.project && detail && detail.id === task?.id));
@@ -515,10 +515,11 @@ function AwaitedSurface({ address, mode }: { address: string; mode: ReaderMode }
 
 /** The phone's reader stands in the page's sheet. On a wider screen the window is the same element, with no sheet round it. */
 function ReaderFrame({ sheet, shows, children }: { sheet: boolean; shows: string; children: ReactNode }) {
-  const whole = useViewStore((state) => state.reader.whole === true);
-  const setWhole = useViewStore((state) => state.setReaderWhole);
+  const stand = useViewStore((state) => state.reader.sheet);
+  const setStand = useViewStore((state) => state.setReaderSheet);
   const rising = useViewStore(readerOpenedByPress);
-  return <TaskSheet on={sheet} whole={whole} onWhole={setWhole} onClose={closeReaderStep} shows={shows} returns={readerReturns} rising={rising}>{children}</TaskSheet>;
+  return <TaskSheet on={sheet} share={stand?.share} onShare={(share) => setStand({ share })} whole={!!stand?.whole} onWhole={(whole) => setStand({ whole })}
+    onClose={closeReaderStep} shows={shows} returns={readerReturns} rising={rising}>{children}</TaskSheet>;
 }
 
 export function readerBox(mode: ReaderMode) {

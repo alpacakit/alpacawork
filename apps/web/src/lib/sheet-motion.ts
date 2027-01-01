@@ -76,7 +76,7 @@ export function sheetMotion(el: HTMLElement, { most = screenHeight, stand = scre
     }, () => {});
   };
   /** Goes from where it is drawn to the height of what it shows now, in place of what it was moving for. */
-  const turn = (height: number) => { held = undefined; settle(height, undefined, stand); };
+  const turn = (height: number, speed?: number) => { held = undefined; settle(height, undefined, stand, speed); };
   return { shown, most, foot, hold, follow, settle, turn, settling: () => !!settling,
     stop: () => release(stand),
   };

@@ -421,9 +421,9 @@ test("comparing a quoted document opens the phone sheet and shows deleted and ad
   await waitFor(() => expect(document.querySelector('[data-deliverable-modes] [data-seg="compare"]')).not.toBeNull());
   const compare = document.querySelector('[data-deliverable-modes] [data-seg="compare"]') as HTMLButtonElement;
   expect(compare.getAttribute("aria-current")).toBeNull();
-  expect(useViewStore.getState().reader.whole).toBe(false);
+  expect(useViewStore.getState().reader.sheet?.whole).toBe(false);
   fireEvent.click(compare);
-  expect(useViewStore.getState().reader.whole).toBe(true);
+  expect(useViewStore.getState().reader.sheet?.whole).toBe(true);
   const comparison = () => calls.find(c => c.url.includes("from="));
   await waitFor(() => expect(comparison()).toBeDefined());
   const diff = "--- before\n+++ after\n@@ -1 +1 @@\n-North entrance\n+West entrance\n";

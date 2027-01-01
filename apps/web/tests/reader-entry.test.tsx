@@ -58,7 +58,7 @@ test("a pending question opens the phone reader at full height even when the pla
   const view = render(<TestWorkspace data={data}><Reader mode="sheet" /></TestWorkspace>);
   const grow = view.container.querySelector<HTMLButtonElement>("[data-reader-grow]")!;
   await waitFor(() => expect(grow.getAttribute("aria-label")).toBe("Return to sheet"));
-  act(() => useViewStore.getState().setReaderWhole(false));
+  act(() => useViewStore.getState().setReaderSheet({ whole: false }));
   expect(grow.getAttribute("aria-label")).toBe("Open full screen");
 });
 

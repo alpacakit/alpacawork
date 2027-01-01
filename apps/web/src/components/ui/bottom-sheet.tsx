@@ -35,16 +35,13 @@ type SheetOptions = {
   onAway: () => boolean | void;
   /** What the sheet shows, where one sheet goes from one thing to another. */
   shows?: string;
-  /** Whether closing leaves the sheet up on what it showed before: let go to be closed, it then sinks and comes back with that. */
+  /** Whether closing leaves the sheet up on what it showed before: let go to be closed, it then goes on to that from where it is. */
   returns?: () => boolean;
   /** Rises in when it is first shown. Shown again after another surface hid it, it already stands. */
   rising: boolean;
   on?: boolean;
   unname?: (copy: HTMLElement) => void;
 };
-
-/** The part of its time by which a falling sheet has all but gone: only the slow end of its way is left. */
-const SUNK = 0.6;
 
 const GRIP = { "data-task-sheet-grab": "" } as const;
 
@@ -90,7 +87,7 @@ export function useBottomSheet(options: SheetOptions) {
   }, []);
 
   // The sheet moves to another height it is to stand at from where it is drawn: on its way for what it showed before, or
-  // sunk with it, it goes on from there for what it shows now. A finger's hold is the finger's, and a screen of another
+  // let go to be closed over what it shows now, it goes on from there. A finger's hold is the finger's, and a screen of another
   // size is fitted at once.
   const stood = useRef({ shows, screen });
   useLayoutEffect(() => {
@@ -102,9 +99,9 @@ export function useBottomSheet(options: SheetOptions) {
     if (el.dataset.sheetHeld !== undefined && !moving) return;
     const next = on && height !== null ? `${height}px` : "";
     if (moving || !resized && el.style.height !== "" && next !== "" && el.style.height !== next) {
-      falling.current = null;
+      const speed = sent.current;
       sent.current = undefined;
-      motion().turn(height ?? motion().shown());
+      motion().turn(height ?? motion().shown(), speed);
       return;
     }
     el.style.height = next;
@@ -134,12 +131,13 @@ export function useBottomSheet(options: SheetOptions) {
             sent.current = undefined;
             motion().settle(stand() ?? from, undefined, stand);
           };
+          if (sheet.returns?.()) return close();
           const fall = falling.current = fallSheet(frame.current!, speed);
           if (!fall) return close();
           // Closed once the fall is on the screen and its start is told here: the copy that takes it over goes on from that
           // start, and a sheet slow to draw is told of it later than two frames, already falling. Or as the next press
           // lands if that comes first (a browser takes input ahead of a frame): what that press opens then comes after
-          // the closing, not under it. A sheet that comes back sinks with what it showed first.
+          // the closing, not under it.
           let due = true;
           const finish = () => {
             if (!due) return;
@@ -149,8 +147,7 @@ export function useBottomSheet(options: SheetOptions) {
             if (falling.current === fall) close();
           };
           addEventListener("pointerdown", finish, true);
-          if (sheet.returns?.()) setTimeout(finish, fall.timing.duration * SUNK);
-          else afterPaint(() => void fall.motion.ready.then(finish, finish));
+          afterPaint(() => void fall.motion.ready.then(finish, finish));
           return;
         }
         // Keep a short sheet content-sized when a downward nudge settles at the same height.

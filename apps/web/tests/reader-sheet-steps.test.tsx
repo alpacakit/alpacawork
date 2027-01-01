@@ -10,18 +10,22 @@ import { openAutomation } from "../src/features/automations/open";
 import { Workbench } from "../src/features/shell/Workbench";
 import { openScreenLink } from "../src/state/bootstrap";
 import { closeReaderStep, readerReturns } from "../src/state/history-step";
+import { setSheetShare } from "../src/state/sheets";
 import { useViewStore } from "../src/state/view-store";
 import { automation, listOf, seedAutomations } from "./automation-fixture";
 import { at, decideItem, dto, homeFixture, narrowScreen, questionFixture, screenData, taskFixture, TestWorkspace, tree, userBall } from "./fixtures";
 import { fakeNavigation, sessionHistory } from "./navigation-fake";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
-beforeEach(() => { history.replaceState(null, "", "/"); useViewStore.setState(useViewStore.getInitialState()); });
+beforeEach(() => { setSheetShare(0.5); history.replaceState(null, "", "/"); useViewStore.setState(useViewStore.getInitialState()); });
 afterEach(() => { cleanup(); queryClient.clear(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const stand = (narrow: boolean) => {
   onTestFinished(narrowScreen(narrow).restore);
   sessionHistory(); fakeNavigation();
+  mount();
+};
+const mount = () => {
   vi.spyOn(globalThis, "fetch").mockImplementation(() => new Promise(() => {}));
   const question = questionFixture({ id: "Q1", taskId: "T3", decide: [decideItem("Which time?", [["Morning"], ["Afternoon"]])] });
   const data = screenData(tree({
@@ -36,9 +40,9 @@ const stand = (narrow: boolean) => {
 const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
 const go = async (move: () => void) => { act(move); await settle(); };
 const open = (id: string) => go(() => useViewStore.getState().openTask(id, { reader: true }));
-const resize = (whole: boolean) => go(() => useViewStore.getState().setReaderWhole(whole));
+const resize = (whole: boolean) => go(() => useViewStore.getState().setReaderSheet({ whole }));
 const back = () => go(() => history.back()), forward = () => go(() => history.forward());
-const shown = () => { const { automation, selected, reader } = useViewStore.getState(); return [automation?.id ?? (reader.open ? selected : null), !!reader.whole]; };
+const shown = () => { const { automation, selected, reader } = useViewStore.getState(); return [automation?.id ?? (reader.open ? selected : null), !!reader.sheet?.whole]; };
 const sheet = () => {
   const sheets = document.querySelectorAll("[data-task-sheet]");
   expect(sheets).toHaveLength(1);
@@ -76,6 +80,45 @@ test("a sheet left low is low again after Back from one pulled whole, and Forwar
   expect(shown()).toEqual(["T1", false]);
   await forward();
   expect(shown()).toEqual(["T2", true]);
+});
+
+/** The sheet let go by a finger at this share of the screen: kept as the last one left, too. */
+const leaveAt = (share: number) => go(() => { const kept = setSheetShare(share); useViewStore.getState().setReaderSheet({ share: kept, whole: false }); });
+const tall = () => Math.round(Number.parseFloat((sheet() as HTMLElement).style.height) / innerHeight * 100) / 100;
+
+test.each([["Back", () => history.back()], ["×", () => { closeReaderStep(); }]])("a low sheet left at another height in what was opened from it is as tall as it was after %s", async (_, leave) => {
+  stand(true);
+  await go(() => openAutomation("A1"));
+  await open("T1");
+  expect(tall()).toBe(0.5);
+  await resize(true);
+  await leaveAt(0.8);
+  expect(tall()).toBe(0.8);
+  await go(leave);
+  expect([shown()[0], tall()]).toEqual(["A1", 0.5]);
+  // Opened from the low one, the next stands as it does; the one left at 0.8 is there again by Forward.
+  await forward();
+  expect([shown()[0], tall()]).toEqual(["T1", 0.8]);
+  await back();
+  await open("T2");
+  expect(tall()).toBe(0.5);
+});
+
+test("a page opened on a task and loaded again keeps the height of each step", async () => {
+  history.replaceState(null, "", "/?task=T1");
+  stand(true);
+  await settle();
+  expect(tall()).toBe(0.5);
+  await open("T2");
+  await leaveAt(0.8);
+  cleanup();
+  setSheetShare(0.3);
+  useViewStore.setState(useViewStore.getInitialState());
+  mount();
+  await settle();
+  expect([shown()[0], tall()]).toEqual(["T2", 0.8]);
+  await back();
+  expect([shown()[0], tall()]).toEqual(["T1", 0.5]);
 });
 
 test("a question opens its sheet whole, and one let down is left low by Back", async () => {

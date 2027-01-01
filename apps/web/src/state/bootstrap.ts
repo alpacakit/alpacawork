@@ -18,7 +18,7 @@ import { isHandedOver } from "@/domain/handed-over";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { openMessages } from "@/features/coordinator/handed-home";
 import { fileShelves, folderSheet, isFolderPath, isMedia, pathExists, sheetOfFile } from "@/domain/task-files";
-import { faceOf, fileOpeningInReader, isNarrow, keptSummary, leaveSettingsFace, openingPane, readerOn, storedReaderAddress, screenNavigation, subscribeNarrow, TASK_LISTS, useViewStore, wholeKept, type Navigation, type ReaderPane } from "./view-store";
+import { faceOf, fileOpeningInReader, isNarrow, keptSummary, leaveSettingsFace, openingPane, readerOn, storedReaderAddress, screenNavigation, nextStand, subscribeNarrow, TASK_LISTS, useViewStore, type Navigation, type ReaderPane } from "./view-store";
 import { currentEntry, isStep, isTurnSequenceNavigation, stepEntry, writeStep } from "./history-step";
 import { carryReaderPosition, noteReaderPlace, readerHistoryPosition, takeFollowedReference, whileShowingEntry } from "./reader-position";
 import { unfoldLinkedFolder } from "./files-fold";
@@ -347,7 +347,7 @@ export function useUrlBootstrap() {
       const search = useViewStore.getState();
       if (!search.navigationReady && search.queryEditedBeforeNavigation) navigation.query = search.query;
       if (!search.navigationReady) navigation.settings = openSettingsAddress() ?? navigation.settings;
-      whileShowingEntry(() => useViewStore.getState().applyNavigation(navigation, fresh ? whole ?? wholeKept(search) : currentEntry()?.whole));
+      whileShowingEntry(() => useViewStore.getState().applyNavigation(navigation, fresh ? nextStand(search, whole) : currentEntry()?.sheet));
       // A link to a row jumps to it as a time mark does; Back to a reference instead returns to where the reader left.
       if (navigation.task && navigation.event && !readerHistoryPosition(navigation.task)) useHistoryEvent.getState().pick(navigation.task, navigation.event);
       return navigation;
@@ -361,7 +361,7 @@ export function useUrlBootstrap() {
       showDesk(navigation, prior?.desk);
       const desk = captureDesk(navigation) ?? (prior?.desk?.task === readerOn(navigation) ? prior?.desk : undefined);
       if (canonical.href !== url.href || !prior || !prior.desk && desk) {
-        writeStep(false, stepEntry({ desk, readerPosition: prior?.readerPosition, turnSequence: prior?.turnSequence, whole: prior?.whole }), canonical);
+        writeStep(false, stepEntry({ desk, readerPosition: prior?.readerPosition, turnSequence: prior?.turnSequence, sheet: useViewStore.getState().reader.sheet }), canonical);
       }
       rememberNavigation(root, canonical, !!navigation.taskAddress);
     };
@@ -414,18 +414,18 @@ export function useUrlBootstrap() {
       const nextUrl = writeNavigation(new URL(base ?? beforeUrl), after);
       // A landing still waiting keeps its URL as it was spelled: only another place is a move, never the spelling.
       const stood = resume?.waiting() ? writeNavigation(new URL(beforeUrl), was) : beforeUrl;
-      const whole = useViewStore.getState().reader.whole;
+      const { sheet } = useViewStore.getState().reader;
       if (nextUrl.href === stood.href && JSON.stringify(beforeDesk) === JSON.stringify(desk)) {
         // The same place: only how tall the sheet stands there is noted on its step.
         const entry = currentEntry();
-        if (entry && entry.whole !== whole) replaceStep({ ...entry, whole }, beforeUrl);
+        if (entry && JSON.stringify(entry.sheet) !== JSON.stringify(sheet)) replaceStep({ ...entry, sheet }, beforeUrl);
         return;
       }
       resume?.cancel();
       const push = isStep(was, after, beforeUrl, nextUrl, write, beforeDesk, desk);
       const readerPosition = carryReaderPosition(currentEntry(), was, after, push, followed, beforeUrl);
       const save = () => {
-        writeStep(push, stepEntry({ desk, readerPosition, turnSequence: after.turnSequence, whole }), nextUrl);
+        writeStep(push, stepEntry({ desk, readerPosition, turnSequence: after.turnSequence, sheet }), nextUrl);
         rememberNavigation(root, nextUrl, !!after.taskAddress);
         if (!useViewStore.getState().navigationReady) applyUrl();
       };

@@ -194,7 +194,7 @@ test.each([
 });
 
 test.each([
-  ["sinks with what it showed, then comes back up from there as tall as what it shows now", false],
+  ["goes on from where it was let go, as tall as what it shows now", false],
   ["comes back at once where motion is reduced", true],
 ])("a sheet slid away over what it showed before %s", async (_, calm) => {
   vi.stubGlobal("innerHeight", 915); setSheetShare(2 / 3);
@@ -203,15 +203,14 @@ test.each([
     onTestFinished(() => { window.matchMedia = match; });
     window.matchMedia = (query) => query.includes("reduced-motion") ? { matches: true, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList : match(query);
   }
-  let returned = false;
   const Two = () => {
     const [shows, show] = useState("T2");
     return <TaskSheet whole={shows === "T1"} onWhole={() => {}} shows={shows} returns={() => true} rising={false}
-      onClose={() => { returned = true; show("T1"); }}><Grip /></TaskSheet>;
+      onClose={() => show("T1")}><Grip /></TaskSheet>;
   };
   render(<Two />);
   const frame = control.frame.current!; frame.getAnimations = () => [];
-  // Where the fall has the sheet when it is turned back: 800 px down the screen.
+  // Where it is let go: 800 px down the screen.
   vi.spyOn(frame, "getBoundingClientRect").mockImplementation(() => ({ top: 800, height: Number.parseFloat(frame.style.height) }) as DOMRect);
   let done: (() => void) | undefined;
   const moves: Keyframe[][] = [];
@@ -223,14 +222,11 @@ test.each([
     pressGrip(frame, 310, 100);
     window.dispatchEvent(pointer("pointermove", 900, 300));
     window.dispatchEvent(pointer("pointerup", 900, 500));
-    for (let frames = 0; frames < 3; frames++) await new Promise(next => requestAnimationFrame(next));
   });
-  // The fall is on the screen, and what it showed falls with it.
-  if (!calm) expect([moves.length, returned]).toEqual([1, false]);
-  await act(() => vi.waitFor(() => expect(returned).toBe(true)));
   if (!calm) {
-    expect(moves).toHaveLength(2);
-    expect(moves[1]!.at(-1)).toEqual({ transform: "translateY(0px)" });
+    // One move, and up: it does not fall first.
+    expect(moves).toHaveLength(1);
+    expect(moves[0]!.at(-1)).toEqual({ transform: "translateY(0px)" });
     expect(frame.style.transform).toBe("translateY(800px)");
     await act(async () => done!());
   }

@@ -9,6 +9,7 @@ import { calendarStand, readAutomations, readOpenAutomation, automationResults }
 import { analysisSurfaces, belowLayer, readAnalysis } from "@/features/analysis/place";
 import { readBeside } from "@/features/inbox/beside-tab";
 import { leaveSettingsDraft, settingsAddress, settingsMoved, useDialogStore } from "./dialog-store";
+import type { SheetStand } from "./sheets";
 
 const HISTORY_KEY = "alpacaworkNavigation";
 /**
@@ -39,8 +40,8 @@ export type ViewerPosition = { scroll?: number; pages?: string[]; checkSubject?:
 type ViewerEntry = { id: string; position?: ViewerPosition };
 export type HistoryEntry = { [HISTORY_KEY]: 1; desk?: DeskStep; readerPosition?: ReaderPosition; viewer?: ViewerEntry;
   turnSequence?: boolean; opened?: Opened[];
-  /** Whether the phone's sheet stood whole on this step (the view's `reader.whole`). */
-  whole?: boolean;
+  /** How tall the phone's sheet stood on this step (the view's `reader.sheet`). */
+  sheet?: SheetStand;
   /**
    * The page of the settings the open one (`page`) was opened from: its address (the URL's `settings`) and its step's
    * entry key. The steps that show something else while their tab stays open carry it on, without that key.
