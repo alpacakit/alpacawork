@@ -5,12 +5,14 @@ import { closeTab, defaultAnalysisLayout, defaultLayout, deskFromStep, deskStepO
 import { analysisDeskLayout, deskLayout } from "@/features/inbox/desk-preferences";
 import { activateDeskTab, closeDeskTab, closeDeskTabsBeside, deskModel, moveDeskTab, openDeskTab, resetDeskLayout, showDesk, toggleDeskMaximize, useDeskPlacement, useDeskTabReading, useDeskTabs, useDeskTabTakesKeys } from "@/features/inbox/desk-tabs";
 import { ANALYSIS_DESK } from "@/features/inbox/analysis-desk-address";
-import { tabsToTuck, useDeskTabFit } from "@/features/inbox/DeskWorkspace";
+import { tabsToTuck, useDesk, useDeskShape, useDeskTabFit } from "@/features/inbox/DeskWorkspace";
+import { AnalysisDesk } from "@/features/inbox/AnalysisDesk";
+import { TooltipProvider } from "@/features/inbox/ui/tooltip";
 import { startI18n } from "@alpacawork/i18n";
 import { useTabPresentation } from "@/features/inbox/TaskTabs";
 import { TuckedTabs } from "@/features/inbox/TuckedTabs";
 import { analysisHome, normalizeDrill } from "@/features/analysis/place";
-import { openDeliverableFromCheck, openInboxCheck, openInboxDeliverable, openInboxDeliverableDiff, openInboxOverview, openReaderFile } from "@/features/inbox/state";
+import { openDeliverableFromCheck, openInboxCheck, openInboxDeliverable, openInboxDeliverableDiff, openInboxOverview, openInboxTurns, openReaderFile } from "@/features/inbox/state";
 import { openListedTask } from "@/features/tree/listed-tasks";
 import { openScreenLink, useUrlBootstrap } from "@/state/bootstrap";
 import { screenNavigation, useViewStore } from "@/state/view-store";
@@ -567,6 +569,23 @@ test("the analysis keeps drill-down, check history and deliverable tabs together
   expect(location.search).toContain("drill=checkNg");
   expect(location.search).not.toContain("task=");
   expect(tabs().open.some(tab => tab.ref.kind === "deliverable")).toBe(true);
+});
+
+test("a turns tab beside the analysis has its task's gear in the tab row", () => {
+  history.replaceState(null, "", "/?face=analysis&agent=1");
+  const data = screenData(tree({ tasks: [dto({ id: "T1" }), dto({ id: "T2" })] }));
+  function DeskHost() {
+    useUrlBootstrap();
+    useDeskPlacement(ANALYSIS_DESK, false);
+    return <AnalysisDesk {...useDeskShape(useDesk(ANALYSIS_DESK), false)} />;
+  }
+  const view = render(<TestWorkspace data={data}><TooltipProvider><DeskHost /></TooltipProvider></TestWorkspace>);
+  act(() => openInboxTurns("T2"));
+  const pane = view.container.querySelector('[data-desk-slot="right.top"]')!;
+  expect(pane.querySelector("[data-desk-body] [data-check-catalog-open]")).toBeNull();
+  fireEvent.click(pane.querySelector("[data-desk-tab-actions] [data-check-catalog-open]")!);
+  expect(deskModel(ANALYSIS_DESK).store.getState().tasks[ANALYSIS_DESK]!.open.map(tab => tab.ref))
+    .toContainEqual(expect.objectContaining({ kind: "check-catalog", owner: "T2" }));
 });
 
 test("analysis opens a Git diff over the comparison it came from, which has nothing to its right", () => {

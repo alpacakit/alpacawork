@@ -6,7 +6,6 @@ import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { ViewerEntryId, ViewerReadingScope, useViewerEntry, useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
 import { deliverableFrame, type TaskChecklistView } from "@alpacawork/contract";
-import { PaneBar } from "@/components/ui/pane-bar";
 import { GearButton } from "@/components/ui/gear-button";
 import { HeadAction } from "@/components/ui/head-action";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -413,6 +412,15 @@ export function ItemTab({ kind, icon, tone = "text-muted", mark, name, accessibl
 
 const renderFileProse = (words: string) => <MarkdownBody text={words} task={null} onFollow={openTaskLink} />;
 
+/**
+ * The gear of a desk's turns tab, among the actions of its tab row. A pane holding such a tab keeps the gear's room on
+ * its other tabs too, so choosing a tab moves none of them.
+ */
+export function DeskTurnsGear({ task, entries, active }: { task: string; entries: Entry[]; active: Entry }) {
+  const turns = active.ref.kind === "turns" ? active : entries.find(entry => entry.ref.kind === "turns");
+  return turns && <span className={cn("flex", turns !== active && "invisible")}><CheckCatalogButton taskId={tabOwner(task, turns.ref)} /></span>;
+}
+
 type TabBodyProps = {
   task: string;
   project: string;
@@ -534,8 +542,7 @@ const TabBody = memo(function TabBody({
   if (activeTab.kind === "turns") {
     const owner = tabOwner(task, activeTab);
     return <>
-      {task !== ANALYSIS_DESK && (inPanel ? <HeadAction><CheckCatalogButton taskId={owner} /></HeadAction>
-        : <PaneBar className="pane-side"><div className="flex justify-end"><CheckCatalogButton taskId={owner} /></div></PaneBar>)}
+      {inPanel && <HeadAction><CheckCatalogButton taskId={owner} /></HeadAction>}
       <DeskTabReading key={`${task}:${owner}`} desk={desk} tabId={tabId(activeTab)}><OpenTaskTurnsBody taskId={owner} focusedTurn={activeTab.turnKey} /></DeskTabReading>
     </>;
   }

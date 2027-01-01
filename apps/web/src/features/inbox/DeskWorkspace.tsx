@@ -8,7 +8,7 @@ import { useDeviceValue } from "@/lib/device-storage";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
 import { cn } from "@/lib/utils";
 import { AddTab } from "./AddTab";
-import { OpenItemTabs, SHOWN_ITEM_TAB, useInboxTabEscape, useTabPresentation } from "./TaskTabs";
+import { DeskTurnsGear, OpenItemTabs, SHOWN_ITEM_TAB, useInboxTabEscape, useTabPresentation } from "./TaskTabs";
 import { DeskColumn } from "./DeskColumn";
 import { TuckedTabs } from "./TuckedTabs";
 import { useDeskTabControls } from "./DeskTabControls";
@@ -288,6 +288,7 @@ const DeskSlot = memo(function DeskSlot({
       {!isFaceDesk(desk) && <AddTab task={desk} at={at} />}
       {/* Its room at the start keeps the focus ring of the "+" beside it off its words. */}
       <div data-desk-tab-actions className={cn("ms-auto flex ps-2 flex-none items-center", HEAD_MARK_GAP)}>
+        <DeskTurnsGear task={desk} entries={entries} active={active} />
         {badge}
         <Button type="button" variant="quiet" size="icon" data-desk-maximize aria-label={maxLabel} aria-pressed={maximized}
           onClick={() => toggleDeskMaximize(at)} {...inboxTip(maxLabel)}>
