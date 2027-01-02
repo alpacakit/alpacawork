@@ -89,11 +89,11 @@ alpacawork setup
 
 1. 要在这台电脑上运行 AI 时，先确保这台电脑上已经可以使用 Claude Code、Codex 等 AI 智能体。在 Windows 上，还请阅读[在 Windows 上使用](docs/zh-CN/manage.md#在-windows-上使用)。alpacawork 所需的 Node.js 由应用安装。
 2. 打开 [Releases](https://github.com/alpacakit/alpacawork/releases)，从最新版本的“Assets”中下载适合你电脑的文件。0.2.0 及以后的版本附带应用。
-   - Mac（Apple 芯片）：`alpacawork-<版本>-mac-arm64.zip`
+   - Mac（Apple 芯片）：`alpacawork-<版本>-mac-arm64.dmg`
    - Ubuntu 或 Debian（x64）：`alpacawork-<版本>-linux-amd64.deb`
    - Windows（x64）：`alpacawork-<版本>-win-x64.exe`
 3. 安装并打开应用。
-   - Mac：解压后把 `alpacawork.app` 移到“应用程序”文件夹，然后打开。
+   - Mac：打开下载的文件，在出现的窗口中把 alpacawork 拖到“Applications”文件夹。然后从“应用程序”文件夹打开 alpacawork。
    - Ubuntu 或 Debian：在终端执行下面的命令，然后从应用列表打开 alpacawork。
 
      ```sh

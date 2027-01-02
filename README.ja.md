@@ -89,11 +89,11 @@ alpacawork setup
 
 1. この PC で AI を動かすなら、先に Claude Code や Codex などの AI エージェントを使える状態にしておきます。Windows では [Windows で使うとき](docs/ja/manage.md#windows-で使うとき) も読みます。alpacawork に要る Node.js は、アプリが入れます。
 2. [Releases](https://github.com/alpacakit/alpacawork/releases) を開き、一番新しいバージョンの「Assets」から、PC に合うファイルをダウンロードします。アプリはバージョン 0.2.0 以降に付いています。
-   - Mac（Apple シリコン）: `alpacawork-<バージョン>-mac-arm64.zip`
+   - Mac（Apple シリコン）: `alpacawork-<バージョン>-mac-arm64.dmg`
    - Ubuntu、Debian（x64）: `alpacawork-<バージョン>-linux-amd64.deb`
    - Windows（x64）: `alpacawork-<バージョン>-win-x64.exe`
 3. アプリを入れて開きます。
-   - Mac: 展開した `alpacawork.app` を「アプリケーション」フォルダに移して開きます。
+   - Mac: ダウンロードしたファイルを開き、出てきた画面で alpacawork を「Applications」フォルダへドラッグします。その後、「アプリケーション」フォルダから alpacawork を開きます。
    - Ubuntu、Debian: ターミナルで次を実行してから、アプリの一覧で alpacawork を開きます。
 
      ```sh

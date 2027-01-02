@@ -61,7 +61,15 @@ const hosts = {
   darwin: {
     executable: async () => '/Applications/alpacawork.app/Contents/MacOS/alpacawork',
     resources: '../Resources',
-    install: () => run('ditto', '-xk', packageFile('.zip'), '/Applications'),
+    async install() {
+      const volume = join(evidence, 'volume');
+      mkdirSync(volume, { recursive: true });
+      await run('hdiutil', 'attach', packageFile('.dmg'), '-nobrowse', '-readonly', '-mountpoint', volume);
+      try {
+        // What a person does when they drag the app onto the folder beside it.
+        await run('ditto', join(volume, 'alpacawork.app'), join(volume, 'Applications', 'alpacawork.app'));
+      } finally { await run('hdiutil', 'detach', volume, '-force'); }
+    },
     gone: () => !existsSync('/Applications/alpacawork.app'),
     removals: { 'by moving it to the Trash': { act: () => renameSync('/Applications/alpacawork.app', join(home, '.Trash', `alpacawork-${Date.now()}.app`)), serverAsks: true } },
   },

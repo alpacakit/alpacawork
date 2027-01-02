@@ -89,11 +89,11 @@ O app de desktop abre o alpacawork em uma janela própria. Se o alpacawork ainda
 
 1. Para rodar a IA neste PC, deixe antes pronto para uso nele um agente de IA, como o Claude Code ou o Codex. No Windows, leia também [No Windows](docs/pt-BR/manage.md#no-windows). O app instala o Node.js de que o alpacawork precisa.
 2. Abra [Releases](https://github.com/alpacakit/alpacawork/releases) e baixe o arquivo para o seu PC em **Assets** da versão mais recente. O app está incluído a partir da versão 0.2.0.
-   - Mac (Apple silicon): `alpacawork-<versão>-mac-arm64.zip`
+   - Mac (Apple silicon): `alpacawork-<versão>-mac-arm64.dmg`
    - Ubuntu ou Debian (x64): `alpacawork-<versão>-linux-amd64.deb`
    - Windows (x64): `alpacawork-<versão>-win-x64.exe`
 3. Instale o app e abra-o.
-   - Mac: descompacte o arquivo, mova o `alpacawork.app` para a pasta Aplicativos e abra-o.
+   - Mac: abra o arquivo baixado e, na janela que aparece, arraste o alpacawork para a pasta Applications. Depois, abra o alpacawork na pasta Aplicativos.
    - Ubuntu ou Debian: execute isto no terminal e abra o alpacawork pela lista de aplicativos.
 
      ```sh
