@@ -18,7 +18,7 @@ import { SettingOpenRow } from '@/components/settings/SettingOpenRow';
 import { AgentSettingsDisabled } from './agent-settings-editing';
 import { cn } from '@/lib/utils';
 import { Tag } from '@/components/ui/tag';
-import type { AgentModelLists } from '@alpacawork/contract';
+import { agentOnThisPc, type AgentModelLists } from '@alpacawork/contract';
 import { AgentModelSettings, type SavedAgent } from './AgentModelSettings';
 import { DuplicateAgentDialog, RemoveAgentDialog } from './DuplicateAgentDialog';
 import { AgentSettingsOptions } from './AgentSettingsOptions';
@@ -208,9 +208,7 @@ export function AgentSettings({ draft, onChange, issues = [], disabled = false, 
   const configured = new Set(draft.agents.map(agent => agent.name));
   const found = BUILTIN_ADAPTER_IDS.filter(name => {
     const observation = detected?.[name];
-    return observation && (AGENT_ADAPTERS[name].command === null
-      ? observation.status === 'ready'
-      : observation.command !== null && observation.status !== 'not_found');
+    return observation && agentOnThisPc(name, observation);
   });
   const available: AgentDraft[] = found.filter(name => !configured.has(name))
     .map(name => ({ ...newAgentDraft(name, name, `detected-${name}`), enabled: false }));
