@@ -62,6 +62,7 @@ export * from './deliverables.js';
 export * from './model-rules.js';
 export * from './model-row-edits.js';
 export * from './change-history.js';
+export * from './agent-files.js';
 export * from './change-groups.js';
 export * from './change-exclusions.js';
 export * from './change-reason.js';

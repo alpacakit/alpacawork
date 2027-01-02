@@ -1,14 +1,7 @@
 import { z } from 'zod';
 
-/** alpacawork's own records a group can show. A skill or an instruction file is found where agents read it. */
+/** alpacawork's own records a group can show. A skill or an instruction file is found where agents read it (`AGENT_FILES`). */
 export const changeGroupRecordSchema = z.enum(['policy', 'check', 'automation', 'model-rule', 'skill', 'instructions']);
-/**
- * The instruction files an agent reads at every start, which the record `instructions` is about: they steer it as skills
- * do. The person's own are relative to HOME, and no commit holds them; a project's are relative to its code location.
- */
-export const PERSONAL_INSTRUCTIONS = ['.claude/CLAUDE.md', '.codex/AGENTS.md', '.gemini/GEMINI.md', '.gemini/AGENTS.md', '.grok/AGENTS.md',
-  '.copilot/copilot-instructions.md', '.pi/agent/AGENTS.md', '.config/opencode/AGENTS.md', '.agents/AGENTS.md'] as const;
-export const PROJECT_INSTRUCTIONS = ['CLAUDE.md', 'CLAUDE.local.md', '.claude/CLAUDE.md', 'AGENTS.md', 'GEMINI.md', '.github/copilot-instructions.md'] as const;
 export type ChangeGroupRecord = z.infer<typeof changeGroupRecordSchema>;
 export const CHANGE_GROUP_NAME_LIMIT = 40;
 export const CHANGE_GROUP_PATHS_LIMIT = 50;

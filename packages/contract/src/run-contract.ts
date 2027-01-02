@@ -473,8 +473,8 @@ export const stopResponseSchema = z.object({
 /**
  * What a Run ran under, beyond its launch (`launch` in its record: the agent, its command and the chosen model and
  * effort), observed once by its manager just before the agent started: alpacawork's version and the release it ran
- * from, the commit checked out where the agent worked, and each skill the agent could read (its personal skills folder,
- * and the work folder's own `.claude/skills` and `.agents/skills`) with a digest of its files, and the person's own
+ * from, the commit checked out where the agent worked, and each skill the agent could read (its personal skills folders,
+ * and the work folder's own `PROJECT_SKILL_FOLDERS`) with a digest of its files, and the person's own
  * instruction files. Which skills it opened is in its steps (run steps). Two Runs whose conditions differ ran under a
  * change (a skill or an instruction file updated, alpacawork replaced).
  */

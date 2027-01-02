@@ -7,6 +7,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { checklistId, modelRuleKeySchema, modelWorkOrderStages, policyKey, requestModelPickSchema,
   type ModelRuleKey, type ModelRuleVersion } from '@alpacawork/contract';
 import { isRunEnded, type RunConditions, type RunState } from '@alpacawork/contract/run';
+import { PERSONAL_SKILL_FOLDERS } from '@alpacawork/contract/agent-files';
 import type { SettingEdit } from '@alpacawork/contract/change-results';
 import { TALLY_VERSION } from '../agents/adapters/tally.js';
 import { eventsOfItems, foldChecklist } from '../control/checklist-events.js';
@@ -14,7 +15,6 @@ import { applyCatalogEvent, catalogScopesOf, registeredCheck, type Entry } from 
 import { normalizeHistoryActor, sameCheckContent, type HistoryScope } from '../control/change-history-record.js';
 import { firstActiveModelVersion, modelRuleTitle, readModelVersions } from '../control/model-rules.js';
 import { inProjects, projectChain, projectValues, type Projects } from '../control/task-store.js';
-import { PERSONAL_SKILL_FOLDERS } from '../installation/agent-skill-links.js';
 import type { FactLaunch, TaskNode, Unit } from './facts.js';
 import { iso } from './rules.js';
 import { candidatesOf, chosenForRequest, type Candidate } from './request-candidates.js';
