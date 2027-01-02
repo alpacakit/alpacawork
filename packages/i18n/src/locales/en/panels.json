@@ -1297,9 +1297,9 @@
     "projectLead": "Only the items you change apply to this project and its subprojects. Changes on this tab are saved separately from the other tabs.",
     "worksHint": "Set only the work that needs a different model. Work you do not set here uses the default models.",
     "none": {
-      "title": "Use a different model for each kind of work",
-      "description": "For example, if you add \"{{work}}\" with {{model}}, the coordinator and owners hand work that fits \"{{work}}\" to an AI running on {{model}}. Work that fits none runs on the default models.",
-      "withoutExample": "The coordinator and owners hand work that fits a kind you added to an AI running on the models set for it. Work that fits none runs on the default models.",
+      "title": "Choose a model for each kind of work",
+      "description": "For example, if you set {{model}} for \"{{work}}\", {{model}} is chosen automatically for that kind of work.",
+      "withoutExample": "When you set a model for a kind of work, it is chosen automatically for that work.",
       "addSamples": "Add samples"
     },
     "saved": "Models saved",

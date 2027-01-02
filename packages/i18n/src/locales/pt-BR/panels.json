@@ -1314,9 +1314,9 @@
     "projectLead": "Apenas os itens que você alterar se aplicam a este projeto e aos subprojetos. As alterações desta aba são salvas separadamente das outras abas.",
     "worksHint": "Configure apenas os trabalhos que precisam de outro modelo. Os demais usam os modelos padrão.",
     "none": {
-      "title": "Use um modelo diferente para cada tipo de trabalho",
-      "description": "Por exemplo, se você adicionar “{{work}}” com {{model}}, o coordenador e os responsáveis passarão o trabalho que se encaixar em “{{work}}” a uma IA que use {{model}}. O trabalho que não se encaixar em nenhum tipo usará os modelos padrão.",
-      "withoutExample": "O coordenador e os responsáveis passarão o trabalho que se encaixar em um tipo adicionado a uma IA que use os modelos desse tipo. O trabalho que não se encaixar em nenhum tipo usará os modelos padrão.",
+      "title": "Escolha um modelo para cada tipo de trabalho",
+      "description": "Por exemplo, se você definir {{model}} para “{{work}}”, esse tipo de trabalho usará {{model}} automaticamente.",
+      "withoutExample": "Quando você define um modelo para um tipo de trabalho, esse trabalho o usa automaticamente.",
       "addSamples": "Adicionar exemplos"
     },
     "saved": "Modelos salvos",

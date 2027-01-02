@@ -172,7 +172,7 @@ test.each([null, PROJECT_TASK])('with no work registered, the guide says what on
   </TestWorkspace>);
   const guide = () => document.querySelector<HTMLElement>('[data-works-none]')!;
   await waitFor(() => expect(guide()).not.toBeNull());
-  expect(guide().textContent).toContain('if you add "Research" with sonnet,');
+  expect(guide().textContent).toContain('if you set sonnet for "Research",');
   expect(screen.queryByRole('searchbox')).toBeNull();
   expect(screen.getAllByRole('button', { name: 'Add work' })).toHaveLength(1);
   fireEvent.click(screen.getByRole('button', { name: 'Add samples' }));

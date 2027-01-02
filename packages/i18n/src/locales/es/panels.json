@@ -1314,9 +1314,9 @@
     "projectLead": "Solo los elementos que cambies se aplican a este proyecto y a sus subproyectos. Los cambios de esta pestaña se guardan aparte de las demás pestañas.",
     "worksHint": "Configura solo los trabajos que necesiten otro modelo. Los demás usan los modelos predeterminados.",
     "none": {
-      "title": "Usa un modelo distinto para cada tipo de trabajo",
-      "description": "Por ejemplo, si añades «{{work}}» con {{model}}, el coordinador y los responsables darán el trabajo que encaje en «{{work}}» a una IA que use {{model}}. El trabajo que no encaje en ningún tipo usará los modelos predeterminados.",
-      "withoutExample": "El coordinador y los responsables darán el trabajo que encaje en un tipo añadido a una IA que use los modelos de ese tipo. El trabajo que no encaje en ningún tipo usará los modelos predeterminados.",
+      "title": "Elige un modelo para cada tipo de trabajo",
+      "description": "Por ejemplo, si asignas {{model}} a «{{work}}», ese tipo de trabajo usará {{model}} automáticamente.",
+      "withoutExample": "Cuando asignas un modelo a un tipo de trabajo, ese trabajo lo usa automáticamente.",
       "addSamples": "Añadir ejemplos"
     },
     "saved": "Se guardaron los modelos",
