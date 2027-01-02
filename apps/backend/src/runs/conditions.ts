@@ -13,7 +13,7 @@ import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { RunStore } from '@alpacawork/runs';
 import { readPackageVersion } from '@alpacawork/core/package-version';
 import { optionalRunFile, readRunFile, writeRunFile } from './files.js';
-import { personalSkillsFolder } from '../installation/agent-skill-links.js';
+import { personalSkillFolders, PROJECT_SKILL_FOLDERS } from '../installation/agent-skill-links.js';
 
 /** A file up to this size is digested by its bytes; a larger one (a video, an archive) by its size and time. */
 const WHOLE_FILE = 256 * 1024;
@@ -45,13 +45,11 @@ function commitAt(cwd: string): string | null {
   } catch { return null; }
 }
 
-/** Where a project keeps skills of its own, relative to its code location. */
-export const PROJECT_SKILL_FOLDERS = ['.claude/skills', '.agents/skills'] as const;
-
 /** What an agent of `adapter` working in `cwd` runs under now. */
 export function observeConditions(input: { adapter: string; cwd: string; version: string; release: string | null; home?: string }): RunConditions {
-  const home = input.home ?? platform.user.home(), personal = personalSkillsFolder(input.adapter, home);
-  const folders = [[personal, 'personal'], ...PROJECT_SKILL_FOLDERS.map(folder => [join(input.cwd, folder), 'project'] as const)] as const;
+  const home = input.home ?? platform.user.home();
+  const folders = [...personalSkillFolders(input.adapter, home).map(folder => [folder, 'personal'] as const),
+    ...PROJECT_SKILL_FOLDERS.map(folder => [join(input.cwd, folder), 'project'] as const)];
   const seen: string[] = [];
   const skills = folders.flatMap(([folder, scope]) => {
     if (seen.some(item => platform.paths.same(item, folder))) return [];
