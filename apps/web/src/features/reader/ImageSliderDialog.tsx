@@ -251,7 +251,7 @@ export function ImageSliderDialog({ images, active, select, close, container }: 
                       goOn={goesOn.current && from?.src === item.src} poster={from?.src === item.src ? from.frame : undefined}
                       onError={broken} className={viewerVideoPicture} />
                   : <span {...neighbor} data-video-poster className={cn(viewerVideoBox, look)}>
-                      <VideoPoster src={item.src} className="max-w-full" pictureClassName={viewerVideoPicture} badge={false} />
+                      <VideoPoster atOnce src={item.src} className="max-w-full" pictureClassName={viewerVideoPicture} badge={false} />
                     </span>
                 : current && item.annotations?.length
                 ? <SliderAnnotatedImage src={item.src} alt={item.alt} annotations={item.annotations} onError={broken} className={look} />

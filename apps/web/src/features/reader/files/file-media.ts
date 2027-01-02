@@ -1,4 +1,4 @@
-import { tellMediaSize } from "../media-size";
+import { tellMedia } from "../media-size";
 import { taskFileUrl } from "@/data/task-file-url";
 import { isMedia, type TaskFile } from "@/domain/task-files";
 import type { SliderImage } from "../ImageSlider";
@@ -8,7 +8,7 @@ export type FileMediaSource = { name: string; src: string | null; readable?: fal
 /** The address can be built before the metadata of a referenced Task file arrives. */
 export const taskMediaSource = (owner: string, path: string, file?: TaskFile) => {
   const src = taskFileUrl(owner, path, file?.revision);
-  tellMediaSize(src, file?.pixels);
+  tellMedia(src, file);
   return { name: file?.name ?? path, src, readable: file?.readable };
 };
 

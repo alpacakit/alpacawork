@@ -5,6 +5,7 @@ import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { CoordinatorTurn } from "@/data/coordinator";
 import { useImageViewer, type SliderImage } from "@/features/reader/ImageSlider";
+import { tellMedia } from "@/features/reader/media-size";
 import { MediaThumb } from "@/features/reader/TaskMedia";
 
 /**
@@ -30,6 +31,7 @@ export const answerBodyFiles = (turn: Pick<CoordinatorTurn, "id" | "answerFiles"
   // Only a file that was kept can have been cleaned away.
   if (turn.filesExpired) return { path: file.href, name: file.name, size: file.size, src: null, href: null, removed: true as const };
   const url = coordinatorFileUrl(turn.id, file.name, "answers");
+  tellMedia(url, file);
   return { path: file.href, name: file.name, size: file.size, src: url, href: url };
 });
 export type OpenMessageImages = ReturnType<typeof useImageViewer>["open"];

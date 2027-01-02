@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { turnHeadingSchema } from './history-turns.js';
 import { taskIdSchema } from './fields.js';
+import { mediaFactsFields } from './media-facts.js';
 import { runWorkSummarySchema } from './run-contract.js';
 
 const positive = z.number().int().positive();
@@ -106,7 +107,7 @@ export const deliverableStoredPart = z.looseObject({ label, role: z.enum(['whole
   path: z.string().nullable(), /** For a file: the pull request whose diff it holds. */ ref: z.string().nullable(),
   repo: z.string().nullable().optional(), bound_version: positive.optional(),
   source_label: z.string().nullable().optional(),
-  /** A picture's width and height, which its areas are measured on. */ pixels: z.tuple([z.number().positive(), z.number().positive()]).optional(),
+  /** A picture's areas are measured on its `pixels`. */ ...mediaFactsFields,
   area_x: z.number().int().nullable().optional(), area_y: z.number().int().nullable().optional(),
   area_w: z.number().int().nullable().optional(), area_h: z.number().int().nullable().optional() });
 export const deliverableFrame = z.object({ latest: positive.nullable(), deliverable: z.looseObject({ id: deliverableId, name, note: z.string() }),

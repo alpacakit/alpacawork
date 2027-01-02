@@ -1,56 +1,20 @@
-import { useEffect, useRef, useState, type ComponentProps } from "react";
-import { findScrollContainer } from "@/lib/motion";
+import { useState, type ComponentProps } from "react";
 import { cn } from "@/lib/utils";
-import { settledSize } from "./media-size";
-
-const observers = new WeakMap<Element, IntersectionObserver>();
-const visible = new WeakMap<Element, () => void>();
-
-/** One observer per scroll area, reaching a screen past it each way: measured from the page, that reach would be cut off at the area. */
-function observerFor(image: HTMLImageElement) {
-  const document = image.ownerDocument;
-  const Observer = document.defaultView?.IntersectionObserver;
-  if (!Observer) return;
-  const area = findScrollContainer(image) ?? document.body;
-  let observer = observers.get(area);
-  if (!observer) {
-    observer = new Observer(entries => {
-      for (const { target, isIntersecting } of entries) {
-        if (!isIntersecting) continue;
-        observer?.unobserve(target);
-        visible.get(target)?.();
-        visible.delete(target);
-      }
-    }, { root: area === document.body ? null : area, rootMargin: "100% 0px" });
-    observers.set(area, observer);
-  }
-  return observer;
-}
-
-/** Request the image once it comes within a screen of being seen, so it is there by then. */
-export function ViewportImage({ src, ...props }: Pick<ComponentProps<"img">, "src" | "alt" | "className" | "style" | "onError">) {
-  const image = useRef<HTMLImageElement>(null);
-  const [seen, setSeen] = useState(false);
-  useEffect(() => {
-    const element = image.current;
-    if (!element || seen) return;
-    const observer = observerFor(element);
-    if (!observer) {
-      setSeen(true);
-      return;
-    }
-    visible.set(element, () => setSeen(true));
-    observer.observe(element);
-    return () => {
-      observer.unobserve(element);
-      visible.delete(element);
-    };
-  }, [seen]);
-  return <img ref={image} src={seen ? src : undefined} {...props} />;
-}
+import { emptyPicture, settledSize } from "./media-size";
+import { useNearView } from "./near-view";
 
 /** The room a picture is given when its size was not known as it was first drawn. */
-const UNKNOWN_SHAPE = 4 / 3;
+const UNKNOWN_SIZE = { w: 4, h: 3 };
+
+/**
+ * Request the image once it comes within a screen of being seen, so it is there by then. Until then an empty picture of
+ * its size stands in: without a source a browser lays out its words (`alt`) instead, by other rules than a picture's.
+ */
+export function ViewportImage({ src, ...props }: { src: string } & Pick<ComponentProps<"img">, "alt" | "className" | "style" | "onError">) {
+  const [image, setImage] = useState<HTMLImageElement | null>(null);
+  const near = useNearView(image);
+  return <img ref={setImage} src={near ? src : emptyPicture(settledSize(src) ?? UNKNOWN_SIZE)} {...props} />;
+}
 
 /**
  * A picture in its own shape, never larger than it is, within the width around it and the height `--picture-h` sets.
@@ -59,8 +23,8 @@ const UNKNOWN_SHAPE = 4 / 3;
  */
 export function ShapedImage({ src, className, ...props }: { src: string } & Pick<ComponentProps<"img">, "alt" | "className" | "onError">) {
   const size = settledSize(src);
-  const shape = size ? size.w / size.h : UNKNOWN_SHAPE;
+  const { w, h } = size ?? UNKNOWN_SIZE, shape = w / h;
   const byHeight = `var(--picture-h) * ${shape}`;
   return <ViewportImage src={src} {...props} className={cn("block h-auto max-w-full object-contain", className)}
-    style={{ aspectRatio: shape, width: size ? `min(${size.w}px, ${byHeight})` : `calc(${byHeight})` }} />;
+    style={{ aspectRatio: shape, width: size ? `min(${w}px, ${byHeight})` : `calc(${byHeight})` }} />;
 }

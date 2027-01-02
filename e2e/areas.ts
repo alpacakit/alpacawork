@@ -84,6 +84,7 @@ export const e2eAreas = {
     "work-details-head",
   ],
   "files": [
+    "media-arrival",
     "deliverable-review",
     "deliverable-html",
     "delimited-files",

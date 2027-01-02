@@ -9,6 +9,7 @@ import { isHomeRelativePath, markdownLinks, type AnswerFile } from '@alpacawork/
 import { requirePublished, FileJournal } from '../control/file-journal.js';
 import { attachmentFileName } from '../control/task-files.js';
 import { mediaContentProblem } from '../control/report-media.js';
+import { mediaFacts, type MediaFacts } from '../control/media-facts.js';
 import { attachmentLimit } from '../agents-settings.js';
 import { coordinatorFilePath } from './files.js';
 
@@ -65,13 +66,14 @@ export function captureAnswerFiles(root: string, conversation: string, id: strin
     }
     // Validate the exact copied bytes, not a source that another process can replace during publication.
     const temporary = mkdtempSync(join(tmpdir(), 'alpacawork-answer-'));
-    let invalid: boolean;
+    let invalid: boolean, facts: MediaFacts;
     try {
       const path = join(temporary, name); writeFileSync(path, bytes, { mode: 0o600 });
       invalid = mediaContentProblem(name, path) !== null;
+      facts = mediaFacts(path);
     } finally { rmSync(temporary, { recursive: true, force: true }); }
     if (invalid) { files.push({ state: 'unavailable', href, reason: 'invalid' }); continue; }
-    const file: AnswerFile = { state: 'ready', href, name, size: bytes.length };
+    const file: AnswerFile = { state: 'ready', href, name, size: bytes.length, ...facts };
     const outcome = journal.putManagedFile({ path: coordinatorFilePath(conversation, id, name, 'answers'), opId, bytes,
       expectedDigest: null, result: file, fingerprintKey: ['answer', id, href] });
     requirePublished(outcome);

@@ -13,9 +13,13 @@ export const mediaSize = (src: string): Size | undefined => sizes.get(src);
 export function noteMediaSize(src: string, w: number, h: number) {
   if (w > 0 && h > 0 && !sizes.has(src)) sizes.set(src, { w, h });
 }
-/** Keep the size the server tells of a picture. The areas marked on it are measured by the same size. */
-export function tellMediaSize(src: string, pixels: readonly [number, number] | undefined) {
-  if (pixels) sizes.set(src, { w: pixels[0], h: pixels[1] });
+/** How long each video the server told of plays, by its URL. */
+const lengths = new Map<string, number>();
+export const mediaSeconds = (src: string): number | undefined => lengths.get(src);
+/** Keep what the server tells of a picture or video before it loads. The areas marked on a picture are measured by the same size. */
+export function tellMedia(src: string, told: { pixels?: readonly [number, number]; seconds?: number } | undefined) {
+  if (told?.pixels) sizes.set(src, { w: told.pixels[0], h: told.pixels[1] });
+  if (told?.seconds) lengths.set(src, told.seconds);
 }
 /** The size of the picture that has loaded in `img`, or null when it is none. */
 export function loadedSize(src: string, img: HTMLImageElement): Size | null {

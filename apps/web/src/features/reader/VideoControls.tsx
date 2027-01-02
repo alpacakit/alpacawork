@@ -44,7 +44,7 @@ const seekStep = (duration: number) => duration < 30 ? 1 : 5;
  * a key with a modifier, and Space on a button the keyboard walked to are not. The arrows move in the video; where they
  * already move between items (`paged`), they do so with Shift.
  */
-export function mediaKey(event: KeyboardEvent, media: HTMLMediaElement,
+export function mediaKey(event: KeyboardEvent, media: Pick<HTMLMediaElement, "currentTime" | "duration" | "playbackRate">,
   act: Pick<VideoControlsActs, "toggle" | "seek" | "toggleMute"> & { setSpeed?: VideoControlsActs["setSpeed"]; grow?: () => void }, paged: boolean): boolean {
   if (event.altKey || event.ctrlKey || event.metaKey || isComposingKey(event)) return false;
   const target = event.target as Element | null;

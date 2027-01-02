@@ -6,13 +6,13 @@ import type { DatabaseSync } from 'node:sqlite';
 import { deepFreeze, digestBytes, hasCode, isImmutableScratchName, platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import type { ControlStore } from '@alpacawork/db';
 import { authorize, type Caller } from './authorize.js';
-import { pictureSize } from './picture-size.js';
+import { mediaFacts } from './media-facts.js';
 import { fileTooLarge } from '../agents-settings.js';
 
 export const blobDirectory = (root: string) => join(root, '.alpacawork', 'blobs');
-/** The size of a stored part that is a picture, as `pictureSize` reads it. */
-export const partPictureSize = (root: string, { blob, path }: Record<string, unknown>) =>
-  typeof blob === 'string' && typeof path === 'string' ? pictureSize(join(blobDirectory(root), blob.slice(0, 2), blob), path) : undefined;
+/** What a stored part that is a picture or a video says of itself, as `mediaFacts` reads it. */
+export const partMediaFacts = (root: string, { blob, path }: Record<string, unknown>) =>
+  typeof blob === 'string' && typeof path === 'string' ? mediaFacts(join(blobDirectory(root), blob.slice(0, 2), blob), path) : {};
 const hashName = /^[a-f0-9]{64}$/;
 
 function ensureDirectory(path: string) {

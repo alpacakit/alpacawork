@@ -1,6 +1,6 @@
 /** An SVG read as a browser reads it: as XML, from which both its size and whether it can be drawn follow. */
 import { SaxesParser, type SaxesTagNS } from 'saxes';
-import type { Read } from './picture-size.js';
+import type { Read } from './media-facts.js';
 
 const NAMESPACE = 'http://www.w3.org/2000/svg';
 /** How much is parsed at a time: reading stops at the first fault, or at the root where only that is asked. */

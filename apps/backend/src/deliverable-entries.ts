@@ -2,7 +2,7 @@ import { runIdOf } from '@alpacawork/contract/run';
 import type { CommandInput } from '@alpacawork/contract/commands';
 import type { DeliverableOverviewTurn } from '@alpacawork/contract';
 import { ControlStore } from '@alpacawork/db';
-import { partPictureSize } from './control/deliverable-blobs.js';
+import { partMediaFacts } from './control/deliverable-blobs.js';
 import { prepareVersion } from './control/deliverable-versions.js';
 import { readCheckItemHistory, readDeliverableChecks } from './control/deliverable-checks-read.js';
 import { deliverableVersionSources, itemChangesSincePreviousTurn, owner, taskTurnVersions } from './control/deliverable-reads.js';
@@ -16,7 +16,7 @@ const versionOf = (id: string) => Number(id.split('@')[1]);
 const publicEvent = (row: Record<string, unknown>) => ({ ...row, run_id: runIdOf(row.run_id) });
 
 function publicPart(root: string, { part_id, source_version_id, source_number, source_deliverable, ...part }: Record<string, unknown>) {
-  return { ...part, pixels: partPictureSize(root, part), source_version: source_number == null ? null : 'D' + source_deliverable + '@' + source_number };
+  return { ...part, ...partMediaFacts(root, part), source_version: source_number == null ? null : 'D' + source_deliverable + '@' + source_number };
 }
 
 export function publicReceipt(body: { id: number; number?: number; intervening?: { number: number; run: number | null }[] }) {

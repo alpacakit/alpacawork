@@ -9,6 +9,7 @@ import { selectionSchema } from './agent-settings.js';
 import { runAvailabilitySchema, runFailureSchema } from './run-failure.js';
 import { restoreIdSchema } from './recovery.js';
 import { answerFilesSchema } from './coordinator-files.js';
+import { mediaFactsFields } from './media-facts.js';
 import { projectColorSchema, projectSettingsSchema } from '@alpacawork/raw/project-settings';
 import { selectionOfferSchema } from './agent-selection.js';
 import { coordinatorMarkerSchema } from './coordinator-contract.js';
@@ -83,10 +84,10 @@ const taskStateFields = {
 };
 const TASK_ROW_COPIED = [...Object.keys(taskPlaceFields), ...Object.keys(taskStateFields)] as
   readonly (keyof typeof taskPlaceFields | keyof typeof taskStateFields)[];
-/** One file of a Task's folder, as its list names it. `pixels` is a picture's width and height, where the list tells them. */
+/** One file of a Task's folder, as its list names it. */
 export const taskFileSchema = z.object({ name: z.string(), size: z.number().int().nonnegative(),
   revision: z.string().min(1), at: z.iso.datetime({ offset: true }), readable: z.literal(false).optional(),
-  pixels: z.tuple([z.number().positive(), z.number().positive()]).optional() }).strict();
+  ...mediaFactsFields }).strict();
 const controlTaskHeadFields = {
   ...taskPlaceFields,
   /** Whether the person asked for this Task (a project Task never is). */
