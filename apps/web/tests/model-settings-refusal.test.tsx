@@ -168,7 +168,7 @@ test.each([null, PROJECT_TASK])('with no work registered, the guide says what on
   const served = tree({ tasks: [dto(), project({ id: PROJECT_TASK, title: 'Alpha' })] });
   queryClient.setQueryData(resources.serverSettings(served.root).queryKey, serverSettings());
   render(<TestWorkspace data={screenData(served)}>
-    <ModelSettings project={scope} actions={actions} />
+    <ModelSettings project={scope ?? undefined} actions={actions} />
   </TestWorkspace>);
   const guide = () => document.querySelector<HTMLElement>('[data-works-none]')!;
   await waitFor(() => expect(guide()).not.toBeNull());
