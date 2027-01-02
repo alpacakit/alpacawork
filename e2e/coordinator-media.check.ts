@@ -97,6 +97,8 @@ for (const phone of [false]) test.describe(phone ? 'phone' : 'pc', () => {
         await expect(popup.locator('body')).toContainText('Opened the attached file.'); await popup.close();
         for (const name of ['Conversation video', 'Task video']) {
           const poster = body.locator(`[data-report-image-trigger][data-image-alt="${name}"]`);
+          // So is a video, once it comes near.
+          await poster.scrollIntoViewIfNeeded();
           const still = poster.locator('canvas');
           await expect(still).toBeVisible();
           expect(await still.evaluate((canvas: HTMLCanvasElement) =>
