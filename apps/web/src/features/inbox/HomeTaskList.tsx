@@ -24,7 +24,6 @@ import {
 } from "@/features/tree/listed-tasks";
 import { PullMark, usePullToRefresh } from "@/features/tree/pull-refresh";
 import { type Day, FIRST_DOING, useDayWords } from "@/features/tree/section-fold";
-import { Button } from "@/components/ui/button";
 import { Message } from "@/components/ui/message";
 import { DisclosureButton, DisclosureLabel, SectionHead } from "@/features/tree/SectionHead";
 import { ShelvedRow } from "@/features/tree/ShelvedRow";
@@ -325,10 +324,8 @@ function InboxView({
     <section ref={list} data-inbox-section="review" className="relative">
       <AutomationAttentionRows stacked={stacked} />
       {waitingCount === 0 ? (
-        <div data-motion-key="none" className="flex flex-col items-start gap-1 px-pane py-3">
-          <Message tone="empty" size="line" title={tt("home.turnNone")} />
-          {onOthers && <Button variant="ref" data-inbox-others-open className="text-xs narrow:min-h-11" onClick={onOthers}>{tt("home.seeOthers")}</Button>}
-        </div>
+        <Message data-motion-key="none" tone="empty" size="list" title={tt("home.turnNone")}
+          action={onOthers && { label: tt("home.seeOthers"), run: onOthers, data: { "data-inbox-others-open": "" } }} />
       ) : (
         days.map((day) => (
           <Fragment key={day.key}>
