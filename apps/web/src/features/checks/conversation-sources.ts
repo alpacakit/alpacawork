@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { agentMayWork } from "@alpacawork/contract";
 import { useWorkspaceInfo } from "@/data/queries";
 import { resources } from "@/data/resources";
 
@@ -11,8 +12,8 @@ export function useConversationSources(): boolean | undefined {
   const read = useQuery({ ...resources.agentStatus(root), enabled: !!root });
   if (read.isPending) return undefined;
   const detected = read.data?.detected;
-  return ["claude", "codex"].some(id => {
-    const status = detected?.[id as "claude" | "codex"]?.status;
-    return !!status && status !== "not_found" && status !== "signed_out";
+  return (["claude", "codex"] as const).some(id => {
+    const seen = detected?.[id];
+    return !!seen && agentMayWork(seen);
   });
 }

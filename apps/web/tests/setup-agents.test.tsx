@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react';
 import { parse } from 'yaml';
-import type { AgentAvailability, ServerSettings } from '@alpacawork/contract';
+import { agentAvailabilitySchema, agentMayWork, type AgentAvailability, type ServerSettings } from '@alpacawork/contract';
 import { checkAgentsText, configSetInput } from '@alpacawork/contract/config-yaml';
 import { AgentsStep } from '../src/features/setup/AgentsStep';
-import { chosenAgents, firstAgentOf, startAgents, usableAgents } from '../src/features/setup/rules';
+import { canWork, chosenAgents, firstAgentOf, startAgents, usableAgents } from '../src/features/setup/rules';
 import type { AgentDraft } from '../src/features/panels/agent-settings-draft';
 import { queryClient } from '../src/data/query-client';
 import { serverSettingsFixture, TestWorkspace } from './fixtures';
@@ -47,6 +47,11 @@ const seen = (status: AgentAvailability['status']): AgentAvailability =>
 describe('the setup\'s agents', () => {
   const agents = [agent('codex', true), agent('claude', false), agent('grok', false)];
   const observed = { availability: { codex: seen('ready'), claude: seen('signed_out'), grok: seen('not_found') } };
+
+  it.each(agentAvailabilitySchema.shape.status.options)('offers a switch for %s exactly when the agent may work', status => {
+    const [row] = startAgents([agent('claude', true)], { availability: { claude: seen(status) } }, false);
+    expect(canWork(row!)).toBe(agentMayWork(seen(status)));
+  });
 
   it('lists every supported kind, ready only when the check confirmed it, and the ones whose CLI is missing last', () => {
     expect(startAgents(agents, observed, false)).toEqual([
