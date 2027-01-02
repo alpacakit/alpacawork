@@ -8,8 +8,8 @@ export const SHARED_SKILLS = '.agents/skills';
 
 /**
  * `personal` is relative to HOME, `project` to a project's code location. Only the personal skills are read agent by
- * agent, so they name every folder the agent reads. The rest is read as one list of all agents (below), and an agent
- * that also reads another's file need not repeat it (Grok and pi also read `CLAUDE.md`).
+ * agent. The rest is read as one list of all agents (below), so an agent that also reads another's file need not repeat
+ * it (Grok and pi also read `CLAUDE.md`).
  */
 export const AGENT_FILES: Readonly<Record<BuiltinAdapterId, Readonly<Record<'personal' | 'project', SteeringFiles>>>> = {
   claude: {
