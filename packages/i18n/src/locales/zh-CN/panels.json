@@ -520,7 +520,7 @@
       "openFailed": "无法打开连接设置。请重试。"
     },
     "desktopUninstall": {
-      "label": "这台电脑上的 alpacawork",
+      "label": "删除 alpacawork",
       "open": "卸载…",
       "openFailed": "无法打开卸载窗口。请重试。"
     },
@@ -944,30 +944,31 @@
     }
   },
   "desktopRemoved": {
-    "title": "要卸载 alpacawork 吗？",
-    "body": "应用已删除，但运行 AI 的程序（服务器）仍在这台电脑上运行。卸载会删除服务器和设置。",
-    "deleteData": "同时删除任务和对话数据",
-    "dataStays": "AI 创建的文件也会保留。重新安装后可以继续使用。",
-    "dataLost": "AI 在此处创建的文件也会被删除。此操作无法撤销。",
+    "title": "要同时卸载 alpacawork 的服务器吗？",
+    "body": "应用已删除，但运行 AI 的程序（服务器）和设置仍在这台电脑上。如果要继续通过浏览器或手机使用，请让服务器继续运行。",
+    "deleteData": "同时删除任务、对话和 AI 创建的文件",
+    "dataStays": "如果不删除，重新安装后可以继续使用。",
+    "dataLost": "此文件夹中的所有内容都会被删除，且无法恢复。",
     "keep": "让服务器继续运行",
     "remove": "卸载",
     "stopAndRemove": "停止工作并卸载",
     "retry": "重试",
     "guide": "指南：卸载 alpacawork",
     "agentsTitle": "AI 正在工作",
-    "agentsBody": "尚未删除任何内容。如果现在卸载，正在进行的工作会停止。",
+    "agentsBody": "服务器尚未删除。如果现在卸载，正在进行的工作会停止。",
     "updatingTitle": "alpacawork 正在更新",
-    "updatingBody": "尚未删除任何内容。更新需要几分钟，请稍后重试。",
+    "updatingBody": "服务器尚未删除。更新需要几分钟，请稍后重试。",
     "failedTitle": "无法卸载",
-    "failedBody": "这台电脑上可能还留有 alpacawork 的一部分。如果重试仍然失败，请按照指南操作。",
+    "failedBody": "卸载中途停止。重试会从中断处继续。如果一直失败，请按照指南操作。",
     "removingTitle": "正在卸载",
     "removingBody": "请保持此页面打开，直到卸载完成。",
     "answerFailed": "无法发送你的选择。请重试。",
     "back": "返回",
-    "dataKept": "任务和对话数据保留在这里。",
-    "dataGoes": "任务和对话数据也会被删除。",
-    "stoppedTitle": "alpacawork 已停止",
-    "stoppedBody": "其余文件会自动删除。可以关闭此标签页。"
+    "dataKept": "任务、对话和 AI 创建的文件会保留在这里。重新安装后可以继续使用。",
+    "dataGoes": "任务、对话和 AI 创建的文件也会被删除。",
+    "stoppedTitle": "即将完成",
+    "stoppedBody": "服务器已停止。其余程序和设置会在几秒内自动删除。可以关闭此标签页。",
+    "dataPending": "任务、对话和 AI 创建的文件仍在这里。继续卸载会将其删除。"
   },
   "telemetry": {
     "blocked": {

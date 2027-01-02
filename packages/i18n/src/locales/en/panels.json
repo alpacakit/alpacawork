@@ -526,7 +526,7 @@
       "openFailed": "Couldn't open connection settings. Try again."
     },
     "desktopUninstall": {
-      "label": "alpacawork on this PC",
+      "label": "Remove alpacawork",
       "open": "Uninstall…",
       "openFailed": "Couldn't open the uninstall window. Try again."
     },
@@ -954,30 +954,31 @@
     }
   },
   "desktopRemoved": {
-    "title": "Uninstall alpacawork?",
-    "body": "The app was removed, but the program that runs the AI (the server) is still running on this PC. Uninstalling removes the server and the settings.",
-    "deleteData": "Also delete tasks and conversations",
-    "dataStays": "Files the AI made stay too. You can pick up where you left off if you install alpacawork again.",
-    "dataLost": "Files the AI made here are deleted too. This can't be undone.",
+    "title": "Uninstall the alpacawork server too?",
+    "body": "The app was removed, but the program that runs the AI (the server) and its settings are still on this PC. To go on using alpacawork from a browser or your phone, keep the server running.",
+    "deleteData": "Also delete tasks, conversations, and files the AI made",
+    "dataStays": "If you don't, you can pick up where you left off when you install alpacawork again.",
+    "dataLost": "Everything in this folder is deleted. This can't be undone.",
     "keep": "Keep the server running",
     "remove": "Uninstall",
     "stopAndRemove": "Stop the work and uninstall",
     "retry": "Try again",
     "guide": "Guide: Uninstall alpacawork",
     "agentsTitle": "AI is still working",
-    "agentsBody": "Nothing has been removed yet. If you uninstall now, the work in progress stops.",
+    "agentsBody": "The server has not been removed yet. If you uninstall now, the work in progress stops.",
     "updatingTitle": "alpacawork is updating",
-    "updatingBody": "Nothing has been removed yet. The update takes a few minutes. Wait a little, then try again.",
+    "updatingBody": "The server has not been removed yet. The update takes a few minutes. Wait a little, then try again.",
     "failedTitle": "Couldn't uninstall",
-    "failedBody": "Part of alpacawork may still be on this PC. If trying again fails too, follow the guide.",
+    "failedBody": "The uninstall stopped partway. Trying again continues from there. If it keeps failing, follow the guide.",
     "removingTitle": "Uninstalling",
     "removingBody": "Keep this page open until it finishes.",
     "answerFailed": "Couldn't send your choice. Try again.",
     "back": "Back",
-    "dataKept": "Your tasks and conversations are kept here.",
-    "dataGoes": "Your tasks and conversations will be deleted too.",
-    "stoppedTitle": "alpacawork has stopped",
-    "stoppedBody": "The remaining files are removed automatically. You can close this tab."
+    "dataKept": "Your tasks, conversations, and files the AI made are kept here. You can pick up where you left off if you install alpacawork again.",
+    "dataGoes": "Your tasks, conversations, and files the AI made are deleted too.",
+    "stoppedTitle": "Almost done",
+    "stoppedBody": "The server has stopped. The remaining programs and settings are removed automatically in a few seconds. You can close this tab.",
+    "dataPending": "Your tasks, conversations, and files the AI made are still here. They are deleted if you go on with the uninstall."
   },
   "telemetry": {
     "blocked": {

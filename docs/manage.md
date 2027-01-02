@@ -63,7 +63,7 @@ How to uninstall depends on how you installed alpacawork on this PC.
 ### If you use the desktop app
 
 1. In the app, press **Uninstall…** under **Settings → General → Other**. It is also in the app's menu. On Windows, you can start from **Settings → Apps → Installed apps** too.
-2. Choose whether to also delete your tasks and conversations, then press **Uninstall**. They are kept unless you choose to delete them, and your earlier tasks are there when you install again. Deleting them also deletes the files the AI made there, and can't be undone.
+2. Choose whether to also delete your tasks, conversations, and the files the AI made, then press **Uninstall**. They are kept unless you choose to delete them, and your earlier tasks are there when you install again. Deleting them can't be undone.
 
 This removes the app, its settings, and the server the app installed. If the app only connects to another PC, that PC isn't affected.
 

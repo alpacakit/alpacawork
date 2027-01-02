@@ -20,7 +20,8 @@ const home = homedir(), folders = productFolders(env);
 mkdirSync(evidence, { recursive: true });
 
 const run = async (command, ...args) => (await promisify(execFile)(command, args, { env, timeout: 180_000 })).stdout.trim();
-const powershell = script => run('powershell.exe', '-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference = 'Stop'\n${script}`);
+// An error stops the script. Without the last line, a search that found nothing would end it as a failure.
+const powershell = script => run('powershell.exe', '-NoProfile', '-NonInteractive', '-Command', `$ErrorActionPreference = 'Stop'\n${script}\nexit 0`);
 const packageFile = extension => join(packages, readdirSync(packages).find(name => name.endsWith(extension)));
 const readServer = () => JSON.parse(readFileSync(connectionPath(JSON.parse(readFileSync(installationPath(env), 'utf8')).workspace), 'utf8'));
 
@@ -51,7 +52,8 @@ const hosts = {
     async install() {
       await run('sudo', 'apt-get', 'install', '--yes', 'pkexec', 'polkitd', packageFile('.deb'));
       // Nobody is there to type the administrator's password that the app asks for.
-      await run('sudo', 'sh', '-c', `echo 'polkit.addRule(action => action.id === "org.freedesktop.policykit.exec" ? polkit.Result.YES : undefined);' > /etc/polkit-1/rules.d/10-tests.rules`);
+      // The polkit of Ubuntu reads only ES5.
+      await run('sudo', 'sh', '-c', `echo 'polkit.addRule(function (action) { if (action.id === "org.freedesktop.policykit.exec") return polkit.Result.YES; });' > /etc/polkit-1/rules.d/10-tests.rules`);
     },
     gone: () => !existsSync('/opt/alpacawork'),
     removals: { 'with the package manager': { act: () => run('sudo', 'apt-get', 'remove', '--yes', 'alpacawork-desktop'), serverAsks: true } },

@@ -42,15 +42,16 @@ export function DesktopRemovedDialog() {
     } finally { setSending(false); }
   };
   const close = () => setClosed(true);
-  const dataPlan = (folder: string) => <p className="text-sm text-muted">
-    {deleteData ? t('desktopRemoved.dataGoes') : <>{t('desktopRemoved.dataKept')}<code className="block [overflow-wrap:anywhere]">{folder}</code></>}
+  const dataPlan = (folder: string, chosen: 'dataGoes' | 'dataPending') => <p className="text-sm text-muted [word-break:auto-phrase]">
+    {t(`desktopRemoved.${deleteData ? chosen : 'dataKept'}`)}
+    <code className="block [overflow-wrap:anywhere]">{folder}</code>
   </p>;
   if (current.state === 'removing') {
     const step = status.isError ? 'stopped' : 'removing';
     return <Dialog open onOpenChange={open => { if (!open) close(); }}>
       <DialogContent data-desktop-removed={step}>
         <DialogHeading title={t(`desktopRemoved.${step}Title`)} description={t(`desktopRemoved.${step}Body`)} />
-        {started && root && <DialogBody>{dataPlan(root)}</DialogBody>}
+        {started && root && <DialogBody>{dataPlan(root, 'dataGoes')}</DialogBody>}
       </DialogContent>
     </Dialog>;
   }
@@ -75,7 +76,7 @@ export function DesktopRemovedDialog() {
             </span>
           </span>
         </label>}
-        {blocked && dataPlan(dataFolder)}
+        {blocked && dataPlan(dataFolder, 'dataPending')}
         {blocked === 'failed' && <a className="inline-link text-sm" href={uninstallGuideUrl(uiLocaleOrDefault(i18n.language))} target="_blank" rel="noreferrer">
           {t('desktopRemoved.guide')}</a>}
         <DialogFooter className="flex-wrap">

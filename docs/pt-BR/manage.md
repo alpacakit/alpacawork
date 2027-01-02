@@ -63,7 +63,7 @@ O modo de desinstalar depende de como você instalou o alpacawork neste PC.
 ### Se você usa o app de desktop
 
 1. No app, clique em “Desinstalar…” em “Configurações → Geral” → “Outros”. Também está no menu do app. No Windows, você também pode começar por **Configurações → Aplicativos → Aplicativos instalados**.
-2. Escolha se quer excluir também as tarefas e conversas e clique em “Desinstalar”. Se não escolher, elas são mantidas e as tarefas anteriores aparecem quando você instalar de novo. A exclusão também apaga os arquivos que a IA criou ali e não pode ser desfeita.
+2. Escolha se quer excluir também as tarefas, as conversas e os arquivos que a IA criou e clique em “Desinstalar”. Se não escolher, eles são mantidos e as tarefas anteriores aparecem quando você instalar de novo. A exclusão não pode ser desfeita.
 
 São removidos o app, as configurações dele e o servidor que o app instalou. Se o app só se conecta a outro PC, aquele PC não é afetado.
 

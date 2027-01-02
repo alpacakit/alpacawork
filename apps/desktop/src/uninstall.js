@@ -29,8 +29,7 @@ function showBlocked(reason) {
   byId('blocked-title').textContent = text[title];
   byId('blocked-hint').textContent = text[hint];
   byId('blocked-data').hidden = server !== 'app';
-  byId('data-plan').textContent = deleteData.checked ? text.dataGoes : text.dataKept;
-  byId('planned-folder').hidden = deleteData.checked;
+  byId('data-plan').textContent = deleteData.checked ? text.dataPending : text.dataKept;
   byId('log-error').textContent = '';
   for (const button of document.querySelectorAll('[data-for]')) button.hidden = !button.dataset.for.split(' ').includes(reason);
   // Without a server of its own, the app alone is all there was to remove.
@@ -44,7 +43,7 @@ function showDone({ serverStays, appStays }) {
     : deleteData.checked ? text.dataGone : text.serverGone;
   if (serverStays) offerGuide('done');
   byId('app-stays').hidden = !appStays;
-  byId('kept').hidden = server !== 'app' || deleteData.checked;
+  byId('kept').hidden = server !== 'app' || deleteData.checked && !serverStays;
   show('done');
 }
 
