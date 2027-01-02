@@ -27,7 +27,7 @@ import { createUpdaterStore } from './updater-store.js';
 import { createDesktopUpdates } from './updates.js';
 import { titlebarOptions } from './titlebar.js';
 import { macBundle, quietArgument, removeProgram, removeProgramAfterQuit, uninstallArgument, uninstallExit, uninstallServer, uninstallTarget } from './uninstall.js';
-import iconUrl from '../../web/public/icons/icon-512-x3.png?inline';
+import iconUrl from '../../web/public/icons/icon-512-x4.png?inline';
 import dockIconUrl from '../build/icon-macos.png?inline';
 
 const appIcon = nativeImage.createFromDataURL(iconUrl);
@@ -795,7 +795,7 @@ function setMenu() {
     });
   }
   const aboutIconPath = mac ? undefined : (
-    app.isPackaged ? join(process.resourcesPath, 'icon.png') : assetsPath('..', 'web', 'public', 'icons', 'icon-512-x3.png')
+    app.isPackaged ? join(process.resourcesPath, 'icon.png') : assetsPath('..', 'web', 'public', 'icons', 'icon-512-x4.png')
   );
   app.setAboutPanelOptions(aboutPanelOptions(app.getVersion(), text, aboutIconPath));
   Menu.setApplicationMenu(Menu.buildFromTemplate(menu));
