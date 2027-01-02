@@ -436,10 +436,12 @@ function VideoPosterSource({ src, className, pictureClassName = "size-full objec
     </span>}
   </span>;
   if (!beside) return poster;
-  // Reserve the frame and hh:mm:ss before metadata loads.
+  // Reserve the frame and hh:mm:ss before metadata loads. Late metadata leaves the frame on show, with the room of a short
+  // time beside it, so that it stands still as the time comes.
+  const waiting = duration === undefined && !failed;
   return <span className={cn("flex min-w-25 items-center justify-end gap-1.5 text-xs tabular-nums text-muted",
-    duration === undefined && !failed && "invisible")}>
-    {poster}{time && <span className="whitespace-nowrap">{time}</span>}
+    waiting && "animate-fade [animation-delay:var(--motion-slow)]")}>
+    {poster}{(time || waiting) && <span className={cn("whitespace-nowrap", waiting && "invisible")}>{time ?? durationText(0)}</span>}
   </span>;
 }
 
