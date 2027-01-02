@@ -3,10 +3,12 @@
 // It changes the real home and the installed programs: run it only on a machine that is thrown away afterwards.
 // Usage: node uninstall.mjs <folder with the package> <server package.tgz> <evidence folder>
 import assert from 'node:assert/strict';
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import { connectionPath } from '@alpacawork/contract/connection';
 import { installationPath } from '@alpacawork/core/installation-path';
@@ -86,7 +88,15 @@ const hosts = {
 
         await command((await registered()).uninstall);
         await press('Uninstall');
-        await press('Close');
+        // Something still reads a file of the app as it goes: a process that is closing, or a virus scanner.
+        const reader = spawn('powershell.exe', ['-NoProfile', '-Command',
+          `$file = [IO.File]::Open('${join(dirname(app), 'LICENSES.chromium.html')}', 'Open', 'Read', 'Read'); 'reading'; Start-Sleep 120`], { stdio: ['ignore', 'pipe', 'inherit'] });
+        try {
+          assert.match(String((await once(reader.stdout, 'data'))[0]), /reading/);
+          await press('Close');
+          await until('the uninstaller to start removing files', () => !existsSync(app), 30_000);
+          await setTimeout(2_000);
+        } finally { reader.kill(); }
       } },
       'with nobody there to answer': { act: async () => command((await registered()).quiet) },
     },
