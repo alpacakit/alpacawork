@@ -177,13 +177,17 @@ function Page({ rows, at }: { rows: readonly LearnRow[]; at: string }) {
 function Lesson({ row, rows }: { row: LearnRow; rows: readonly LearnRow[] }) {
   const { t } = useTranslation("chrome"), all = useTranslation(["chrome", "panels", "automations"]).t as TFunction;
   const place = rows.indexOf(row), before = rows[place - 1], after = rows[place + 1];
-  const extra = LESSONS[row.key];
+  const extra = LESSONS[row.key], feature = extra?.feature(all);
   return <>
-    <header className="flex flex-col gap-3">
-      <h1 className="m-0 text-display font-semibold">{row.name}</h1>
-      <p className="m-0 flex flex-col text-md"><span><Sentences words={row.title} /></span><span className="text-muted"><Sentences words={row.lead} /></span></p>
+    <header className="flex flex-col gap-4">
+      <div className="flex flex-col gap-2">
+        <h1 className="m-0 text-display font-semibold">{row.name}</h1>
+        {feature && <p data-lesson-feature className="m-0 flex flex-wrap items-baseline gap-x-3 text-md">
+          <span className="font-semibold">{feature.name}</span><span>{feature.what}</span></p>}
+      </div>
+      <p className="m-0 flex flex-col text-read text-muted"><span><Sentences words={row.title} /></span><span><Sentences words={row.lead} /></span></p>
     </header>
-    {extra && <extra.Picture />}
+    {extra?.Picture && <extra.Picture />}
     <section>
       <h2 className="m-0 mb-3 text-base font-semibold">{t("course.steps")}</h2>
       <ol className="m-0 flex list-none flex-col gap-3 p-0">{row.steps.map((step, index) => <li key={step} className="flex items-start gap-3 text-read">
