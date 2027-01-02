@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { observeConditions, readConditions, recordConditions } from '@alpacawork/backend/test-dist/runs/conditions.js';
 
 test('a Run keeps once what it could read: each skill folder apart, the person\'s instruction files, and a digest that moves with each', t => {
@@ -28,4 +28,15 @@ test('a Run keeps once what it could read: each skill folder apart, the person\'
   assert.deepEqual(first.instructions.map(item => item.path.slice(home.length)), ['/.agents/AGENTS.md']);
   assert.notEqual(first.instructions[0]!.digest, later.instructions[0]!.digest);
   assert.equal(first.cwd.commit, null);
+});
+
+test('the personal instruction file of every agent is among what a Run ran under', () => {
+  const home = mkdtempSync(join(tmpdir(), 'aw-conditions-'));
+  try {
+    const files = ['.claude/CLAUDE.md', '.codex/AGENTS.md', '.gemini/GEMINI.md', '.grok/AGENTS.md', '.copilot/copilot-instructions.md',
+      '.pi/agent/AGENTS.md', '.config/opencode/AGENTS.md'];
+    for (const file of files) { mkdirSync(dirname(join(home, file)), { recursive: true }); writeFileSync(join(home, file), file); }
+    const { instructions } = observeConditions({ adapter: 'codex', cwd: home, version: '0.1.7', release: null, home });
+    assert.deepEqual(instructions.map(item => item.path).sort(), files.map(file => join(home, file)).sort());
+  } finally { rmSync(home, { recursive: true, force: true }); }
 });

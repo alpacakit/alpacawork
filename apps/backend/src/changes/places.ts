@@ -87,7 +87,7 @@ const skillFolders = ({ home, projects }: PlaceEnvironment) => [
   ...projects.flatMap(project => PROJECT_SKILL_FOLDERS.map(folder => join(project, folder))),
 ];
 
-/** Every one of them is called CLAUDE.md or AGENTS.md, so its title says whose it is. */
+/** Most of them share a few names, so a title says whose it is. */
 const instructionPlaces = ({ home, projects }: PlaceEnvironment) => [
   ...PERSONAL_INSTRUCTIONS.map((path): Place => ({ path: canonicalPath(join(home, path)), holds: 'files', title: `~/${path}` })),
   ...projects.flatMap(project => PROJECT_INSTRUCTIONS.map((path): Place => ({ path: canonicalPath(join(project, path)), holds: 'files', title: `${basename(project)}/${path}` }))),
