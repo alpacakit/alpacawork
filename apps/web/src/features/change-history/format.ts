@@ -398,6 +398,13 @@ export function resolveDiffValue(
   return value;
 }
 
+/** Settings read from an automation's code. One can be rewritten there without changing what it means. */
+const CODE_SETTINGS = new Set<HistoryValue["label"]>(["trigger", "limits", "ai"]);
+
+/** Whether a setting was only rewritten in the code, which the code's own diff shows. */
+export const readsTheSame = (change: HistoryValue, t: TFunction<"changes">, language: string): boolean =>
+  CODE_SETTINGS.has(change.label) && resolveDiffValue(change, "before", t, language) === resolveDiffValue(change, "after", t, language);
+
 /** The task or the automation whose changes a list shows, which its lines do not name again. */
 export type ListedFor = { inTask?: string; inAutomation?: string };
 

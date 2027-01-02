@@ -158,6 +158,14 @@
     "task": "Task",
     "affectedProjects": "Affects now: {{projects}}",
     "affected": "Affects now",
+    "place": "Location",
+    "what": {
+      "changed": "What changed",
+      "added": "What was created",
+      "removed": "What was removed"
+    },
+    "changed": "Changed: <part/>",
+    "changedOf": "Changed in “<name/>”: <part/>",
     "reason": "Reason for the change",
     "systemReason": "The app changed it automatically",
     "systemReasons": {

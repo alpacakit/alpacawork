@@ -163,6 +163,14 @@
     "task": "Tarea",
     "affectedProjects": "Afecta ahora a: {{projects}}",
     "affected": "Afecta ahora a",
+    "place": "Ubicación",
+    "what": {
+      "changed": "Qué cambió",
+      "added": "Qué se creó",
+      "removed": "Qué se eliminó"
+    },
+    "changed": "Se cambió: <part/>",
+    "changedOf": "Se cambió en «<name/>»: <part/>",
     "reason": "Motivo del cambio",
     "systemReason": "La app lo cambió automáticamente",
     "systemReasons": {

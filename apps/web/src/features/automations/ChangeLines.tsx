@@ -9,7 +9,7 @@ import type { ActionContext } from "@/features/change-history/ChangeActions";
 import { ChangeHistoryRowDetail, FollowedRowDetail } from "@/features/change-history/ChangeHistoryRowDetail";
 import { useChangeHistoryList, type ChangeHistoryScope } from "@/features/change-history/data";
 import { GitRef } from "@/features/change-history/GitRefs";
-import { followsFiles, gitForm, linesAcrossDays, type HistoryLine } from "@/features/change-history/grouping";
+import { followsFiles, gitForm, isShownThing, linesAcrossDays, type HistoryLine } from "@/features/change-history/grouping";
 import { LineRow } from "@/features/change-history/LineRow";
 import { changeListAddress } from "@/features/change-history/place";
 import { RestoreDrawer } from "@/features/change-history/RestoreDrawer";
@@ -55,6 +55,8 @@ function ChangeLine({ line, shown, reveal, dated, onOpen, onRevealed, goTo, ...c
 } & ActionContext) {
   const row = useRef<HTMLLIElement>(null);
   const { entry } = line, open = shown !== undefined, chosen = line.entries.find(each => each.seq === shown) ?? entry;
+  // The row cuts a long name short. One that is on the page already is not named again.
+  const named = !isShownThing(entry.target, context);
   const opening = useOpening(open), reveals = opening.shown && reveal;
   useEffect(() => {
     if (!reveals) return;
@@ -64,8 +66,8 @@ function ChangeLine({ line, shown, reveal, dated, onOpen, onRevealed, goTo, ...c
   return <li ref={row} className={LIST_BOX}>
     <LineRow line={line} dated={dated} inAutomation={context.shownAutomation} inTask={context.inTask} end={opening.mark} aria-expanded={open} aria-busy={opening.busy || undefined} data-active={open || undefined} onClick={() => onOpen(open ? undefined : entry.seq)} />
     <OpeningBody opening={opening} swap=""><div className="py-2 ps-6 pb-4">
-      {followsFiles(entry) ? <FollowedRowDetail entry={entry} group={undefined} {...context} />
-        : <ChangeHistoryRowDetail shown={chosen === entry ? [...line.entries].reverse() : [chosen]} relatedEntries={[]} onSelectEntry={goTo} {...context} />}
+      {followsFiles(entry) ? <FollowedRowDetail entry={entry} named={named} group={undefined} {...context} />
+        : <ChangeHistoryRowDetail named={named} shown={chosen === entry ? [...line.entries].reverse() : [chosen]} relatedEntries={[]} onSelectEntry={goTo} {...context} />}
     </div></OpeningBody>
   </li>;
 }

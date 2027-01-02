@@ -163,6 +163,14 @@
     "task": "Tarefa",
     "affectedProjects": "Afeta agora: {{projects}}",
     "affected": "Afeta agora",
+    "place": "Local",
+    "what": {
+      "changed": "O que mudou",
+      "added": "O que foi criado",
+      "removed": "O que foi removido"
+    },
+    "changed": "Alterado: <part/>",
+    "changedOf": "Alterado em “<name/>”: <part/>",
     "reason": "Motivo da alteração",
     "systemReason": "O app alterou automaticamente",
     "systemReasons": {

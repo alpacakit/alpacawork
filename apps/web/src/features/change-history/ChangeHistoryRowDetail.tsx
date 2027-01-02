@@ -1,7 +1,7 @@
 import type { HistoryDetail, HistoryEntry, HistoryMaker } from "@alpacawork/contract";
 import type { TFunction } from "i18next";
 import { Fragment, type ReactNode } from "react";
-import { useTranslation } from "react-i18next";
+import { Trans, useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { LIST_BOX } from "@/components/ui/list-row";
@@ -15,7 +15,7 @@ import { ChangeActions, type ActionContext } from "./ChangeActions";
 import { useChangeFiles, useChangeHistoryDetails, useProjectNames, useReadWhileShown } from "./data";
 import { EntryFiles, ExcludeButton, TurnBy } from "./EntryFiles";
 import { FieldDiffList, FieldHelp } from "./FieldDiffList";
-import { actionLabel, formatEntryClock, isCheckFolder, makerOf, modelRuleTargetLabel, projectsNow, reasonText, resolveDiffValue, sameMaker, severalMakers, tasksUnnamed, valuesBesideTitle } from "./format";
+import { actionLabel, fieldLabel, formatEntryClock, historyEntryName, isCheckFolder, lineEffect, makerOf, modelRuleTargetLabel, projectsNow, readsTheSame, reasonText, resolveDiffValue, sameMaker, severalMakers, tasksUnnamed, valuesBesideTitle } from "./format";
 import { changesTogether, isShownThing, linesAcrossDays, type HistoryLine } from "./grouping";
 import { LineRow, TaskLink } from "./LineRow";
 
@@ -86,14 +86,43 @@ function reasonTurns(t: TFunction<"changes">, details: readonly HistoryDetail[])
   return turns;
 }
 
-/** Where alpacawork made a change by itself, the heading names why in place of a maker. */
+/** How many of a skill's files a sentence names before it counts them. */
+const FILES_SAID = 3;
+
+/**
+ * What was done, before why: a thing that came or went is shown whole, and of any other the sentence names the parts that
+ * changed. `name`: the thing, where what stands over this may cut it short.
+ */
+function ChangePart({ entries, name, parts, children }: {
+  /** The entries it tells of, oldest first. */
+  entries: readonly HistoryEntry[];
+  name?: string;
+  /** Each part by its name, and what explains that name. */
+  parts: readonly { name: string; help?: ReactNode }[];
+  /** `stood`: it neither came nor went. `unnamed`: the one part shown is named by the sentence. */
+  children: (shows: { stood: boolean; unnamed: boolean }) => ReactNode;
+}) {
+  const { t } = useTranslation("changes");
+  const { tone } = lineEffect(t, { entry: entries.at(-1)!, refs: [], entries: [...entries].reverse() });
+  const what = tone === "added" || tone === "removed" ? tone : "changed", partsSaid = what === "changed" && parts.length > 0, only = partsSaid && parts.length === 1;
+  const said = !partsSaid ? name && <span dir="auto">{name}</span>
+    : <Trans t={t} i18nKey={name ? "detail.changedOf" : "detail.changed"} components={{ name: <span dir="auto">{name}</span>, part: <strong className="font-semibold">{parts.map((part) => part.name).join(t("join"))}</strong> }} />;
+  return <section data-change-what={what} className="flex min-w-0 flex-col gap-2">
+    <div className="flex flex-col gap-1">
+      <h3 className={cn("m-0", ITEM_LABEL)}>{t(`detail.what.${what}`)}</h3>
+      {said && <div className="flex items-center gap-x-2"><p data-change-said className="m-0 min-w-0 wrap-anywhere">{said}</p>{only && parts[0]!.help}</div>}
+    </div>
+    {children({ stood: what === "changed", unnamed: only })}
+  </section>;
+}
+
+/** Where alpacawork made a change by itself, its reason stands for the maker. */
 const byApp = (maker: HistoryMaker) => makerOf(maker, {})?.by === "app";
 
 /** Why a change was made. A day's reasons each say when and, of several makers, whose. */
 function Reasons({ details }: { details: readonly HistoryDetail[] }) {
   const { t } = useTranslation("changes");
   const turns = reasonTurns(t, details), several = severalMakers(details.map(({ entry }) => entry));
-  if (turns.length === 1 && byApp(turns[0]!.maker)) return null;
   const said = ({ state, text, maker }: ReasonTurn) => state === "recorded"
     ? <p data-change-reason-text className="m-0 whitespace-pre-wrap wrap-anywhere"><ReferencedText text={text} task={maker.task} /></p>
     : <p data-change-reason-none={state} className="m-0 flex items-start gap-1.5 text-muted">
@@ -117,31 +146,41 @@ function ReasonPart({ children }: { children: ReactNode }) {
   </div>;
 }
 
-/** What a row that follows files opens onto: who changed them and when, and the files, rewritten as they change on. */
-export function FollowedRowDetail({ entry, group, ...context }: {
+/** What a row that follows files opens onto: the files, rewritten as they change on, and who changed them and when. */
+export function FollowedRowDetail({ entry, named = false, group, ...context }: {
   entry: HistoryEntry;
+  /** What stands over it may cut the thing's name short. */
+  named?: boolean;
   group: number | undefined;
 } & ActionContext) {
   const { kind, id } = entry.target;
   const { t } = useTranslation("changes");
   const files = useChangeFiles(entry.seq, group).data?.files.length;
+  const names = [...new Set(entry.fileNames)], count = entry.files ?? names.length, maker = makerOf(entry, {});
+  // A file is its own only part. Names that repeat in other folders, or stop short, do not tell all that changed.
+  const parts = kind !== "skill" || count === 0 ? [] : count <= FILES_SAID && names.length === count ? names : [t("live.files", { count })];
+  const place: Fact = { name: t("detail.place"), "data-change-place": true, value: <>
+    <div>{id}</div>{kind === "skill" && !!files && <ExcludeButton path={id} holds="folder" />}
+  </> };
   return (
     <div data-change-detail={entry.seq} className="flex flex-col gap-4 text-sm text-ink">
-      <div className="flex flex-col gap-1">
-        <p data-change-place className="m-0 text-xs text-muted [overflow-wrap:anywhere]">{id}</p>
-        {kind === "skill" && !!files && <ExcludeButton path={id} holds="folder" />}
-      </div>
-      <Facts facts={tasksFact(t, [entry], context.inTask)} />
-      <EntryFiles key={entry.seq} entry={entry} group={group} times />
-      {!byApp(entry) && <ReasonPart><p data-change-reason-none="files" className="m-0 text-muted">{t("detail.reasonFiles")}</p></ReasonPart>}
+      <ChangePart entries={[entry]} name={named ? entry.title : undefined} parts={parts.map((name) => ({ name }))}>
+        {() => <EntryFiles key={entry.seq} entry={entry} group={group} times />}
+      </ChangePart>
+      {/* Where several changed it, the times over the files say which of them alpacawork did, and why. */}
+      {!(maker?.by === "app" && severalMakers([entry])) && <ReasonPart>{maker?.by === "app" ? <p data-change-reason-text className="m-0">{reasonText(t, { source: "system", text: maker.why })}</p>
+        : <p data-change-reason-none="files" className="m-0 text-muted">{t("detail.reasonFiles")}</p>}</ReasonPart>}
+      <Facts facts={[place, ...tasksFact(t, [entry], context.inTask)]} />
       <ChangeActions shown={[entry]} {...context} />
     </div>
   );
 }
 
-export function ChangeHistoryRowDetail({ shown, relatedEntries, onSelectEntry, ...context }: {
+export function ChangeHistoryRowDetail({ shown, named = false, relatedEntries, onSelectEntry, ...context }: {
   /** The entries that are open, oldest first: a day's changes to one setting, or one. */
   shown: readonly HistoryEntry[];
+  /** What stands over it may cut the thing's name short. */
+  named?: boolean;
   relatedEntries: readonly HistoryEntry[];
   onSelectEntry: (seq: number) => void;
 } & ActionContext) {
@@ -173,8 +212,9 @@ export function ChangeHistoryRowDetail({ shown, relatedEntries, onSelectEntry, .
   const sameOperation = (detail.relatedEntries ?? []).filter((related) => related.seq !== entry.seq);
   const sameOperationSeqs = new Set(sameOperation.map((related) => related.seq));
   const together = changesTogether(details), valued = valuesBesideTitle(together, entry, true);
-  // The number a save got is no setting: it is told among the facts, away from what the save changed.
-  const saved = valued.find(({ label }) => label === "savedVersion"), changes = valued.filter((change) => change !== saved);
+  // The number a save got is no setting: beside what the save changed, it is told among the facts.
+  const saved = valued.length > 1 ? valued.find(({ label }) => label === "savedVersion") : undefined;
+  const changes = valued.filter((change) => change !== saved && !readsTheSame(change, t, i18n.language));
 
   const facts: Fact[] = [];
   if (target.kind === "model-rule" && detail.modelKey) {
@@ -204,13 +244,14 @@ export function ChangeHistoryRowDetail({ shown, relatedEntries, onSelectEntry, .
 
   return (
     <div data-change-detail={entry.seq} className="flex flex-col gap-4 text-sm text-ink">
-      {/* Why comes before what changed, which can be long. */}
-      <Reasons details={details} />
+      {/* Values left out because the title gives them are not a change without any. */}
+      {(named || changes.length > 0 || together.length === 0) && <ChangePart entries={shown} name={named ? historyEntryName(entry, t, projectNames) : undefined}
+        parts={changes.map(({ label }) => ({ name: fieldLabel(t, label), help: <FieldHelp field={label} /> }))}>
+        {(shows) => changes.length > 0 ? <FieldDiffList changes={changes} {...shows} />
+          : together.length === 0 && <p className="m-0 text-xs text-muted">{t(shown.length > 1 ? "diff.sameAfterDay" : "diff.noFieldChanges")}</p>}
+      </ChangePart>}
 
-      {/* The one framed block: the field diff. */}
-      {changes.length > 0 ? <FieldDiffList changes={changes} variant="detail" />
-        // Values left out because the title gives them are not a change without any.
-        : together.length === 0 && <p className="m-0 text-xs text-muted">{t(shown.length > 1 ? "diff.sameAfterDay" : "diff.noFieldChanges")}</p>}
+      <Reasons details={details} />
 
       <Facts facts={facts} />
 
