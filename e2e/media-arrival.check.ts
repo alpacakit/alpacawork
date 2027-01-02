@@ -11,13 +11,14 @@ import type { Runtime } from "./server.ts";
 
 const fixture = (name: string) => new URL(`./fixture/${name}`, import.meta.url);
 
-function seed(runtime: Runtime, description: string) {
+function seed(runtime: Runtime, description: string, files: Record<string, string> = {}) {
   const folder = join(taskFolder(runtime.root, "T112"), "media");
   mkdirSync(folder, { recursive: true });
   for (const name of ["first.webm", "far.webm"]) copyFileSync(fixture("swipe-clip.webm"), join(folder, name));
   copyFileSync(fixture("tall-report.png"), join(folder, "tall.png"));
   copyFileSync(fixture("wide-report.png"), join(folder, "wide.png"));
   writeFileSync(join(folder, "page.html"), `<body style="margin:0"><div style="height:1200px">Page</div></body>`);
+  for (const [name, text] of Object.entries(files)) writeFileSync(join(folder, name), text);
   publishFixtureFiles(runtime.root);
   seedReview(runtime.root, "T112", { title: "Media review", description });
 }
@@ -59,6 +60,22 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 
       && document.querySelector<HTMLVideoElement>("[data-video-frame] video")!.readyState >= 2)).toBe(true);
     expect(await places()).toEqual(late);
     expect(await tint()).toBe("rgba(0, 0, 0, 0)");
+  });
+
+  test("a small picture far down has its own height before it is asked for", async ({ page, runtime }) => {
+    const sizes = { icon: [24, 24], crop: [240, 44], strip: [1600, 60] };
+    const alt = (name: string) => `${name}, in words that take more room than the picture itself has`;
+    seed(runtime, [...Array.from({ length: 120 }, (_, i) => `${i}`), ...Object.keys(sizes).map(name => `![${alt(name)}](media/${name}.svg)`), "The end."].join("\n\n"),
+      Object.fromEntries(Object.entries(sizes).map(([name, [w, h]]) => [`${name}.svg`, `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%"/></svg>`])));
+    await open(page, runtime, "?agent=1&task=T112");
+    const pictures = page.locator("[data-markdown-body] img");
+    await expect(pictures).toHaveCount(3);
+    const heights = () => pictures.evaluateAll(all => all.map(img => Math.round(img.getBoundingClientRect().height)));
+    expect(await pictures.evaluateAll(all => all.filter(img => img.hasAttribute("src")).length)).toBe(0);
+    const far = await heights();
+    await page.getByText("The end.", { exact: true }).scrollIntoViewIfNeeded();
+    await expect.poll(() => pictures.evaluateAll(all => all.every(img => (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
+    expect(await heights()).toEqual(far);
   });
 
   test("an answer's late pictures and videos move no words, in the conversation and in a Task's History", async ({ page, runtime }) => {
