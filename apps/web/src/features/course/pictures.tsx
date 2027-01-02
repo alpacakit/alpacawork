@@ -107,16 +107,16 @@ export function ChecksPicture() {
   ]} />;
 }
 
-/** Each kind of work and the model the person has it go to, one under the other. */
+/** Each kind of work and the model the person has it go to, with what that is good for, one under the other. */
 export function ModelPicture() {
   const { t } = useTranslation("chrome");
   const rows = [
-    { work: t("course.picture.model.research"), model: t("course.picture.model.fast") },
-    { work: t("course.picture.model.making"), model: t("course.picture.model.strong") },
+    { work: t("course.picture.model.research"), model: t("course.picture.model.fast"), good: t("course.picture.model.saves") },
+    { work: t("course.picture.model.making"), model: t("course.picture.model.strong"), good: t("course.picture.model.hard") },
   ];
   return <Frame id="model">
-    <div className="mx-auto grid max-w-120 grid-cols-[minmax(0,1fr)_2.5rem_minmax(0,1fr)] gap-y-3">{rows.map(({ work, model }) => <Fragment key={work}>
-      <Card who="you" name={t("course.picture.model.choose")} words={work} /><Arrow dir="right" /><Card who="ai" words={model} />
+    <div className="mx-auto grid max-w-120 grid-cols-[minmax(0,1fr)_2.5rem_minmax(0,1fr)] gap-y-3">{rows.map(({ work, model, good }) => <Fragment key={work}>
+      <Card who="you" name={t("course.picture.model.choose")} words={work} /><Arrow dir="right" /><Card who="ai" name={good} words={model} />
     </Fragment>)}</div>
   </Frame>;
 }

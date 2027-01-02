@@ -22,19 +22,22 @@ const tab = (t: TFunction, id: Tab, what: string) => ({
   what,
   open: () => { openSettings(id); },
 });
-/** The models: in the settings of the project in view, where the order tried stands, or for all with none in view. */
-const models = (t: TFunction, project: InView) => ({ ...tab(t, "models", t("chrome:course.setting.model")), ...project && {
-  name: t("chrome:course.setting.placeIn", { project: project.title, tab: tabName(t, "models") }),
-  open: () => useDialogStore.getState().openProject(project.id, "models"),
-} });
+/** What can also be set for one project: the settings of the one in view, where what was tried stands. */
+const inProject = (t: TFunction, project: NonNullable<InView>, at: "policy" | "models", name: string, what: string) => ({
+  name: t("chrome:course.setting.placeIn", { project: project.title, tab: name }), what,
+  open: () => useDialogStore.getState().openProject(project.id, at),
+});
 
 /** What a walkthrough's page shows besides its words, by the walkthrough's ID. One that sets nothing has no `setting`. */
 export const LESSONS: Partial<Record<string, LessonExtra>> = {
   computer: { Picture: RequestPicture },
   snippet: { Picture: SnippetPicture, setting: t => ({ places: [tab(t, "snippets", t("chrome:course.setting.snippet"))], ask: t("chrome:course.setting.snippetAsk") }) },
-  policy: { Picture: PolicyPicture, setting: t => ({ places: [tab(t, "policy", t("chrome:course.setting.policy"))], ask: t("chrome:course.setting.policyAsk") }) },
+  policy: { Picture: PolicyPicture, setting: (t, project) => ({ places: project ? [
+    inProject(t, project, "policy", t("panels:project.policy"), t("chrome:course.setting.policyOwn")), tab(t, "policy", t("chrome:course.setting.policyAll")),
+  ] : [tab(t, "policy", t("chrome:course.setting.policy"))], ask: t("chrome:course.setting.policyAsk") }) },
   checks: { Picture: ChecksPicture, setting: t => ({ places: [tab(t, "checks", t("chrome:course.setting.checks"))], ask: t("chrome:course.setting.checksAsk"), hint: t("chrome:course.setting.checksHint") }) },
-  model: { Picture: ModelPicture, setting: (t, project) => ({ places: [models(t, project)], ask: t("chrome:course.setting.modelAsk") }) },
+  model: { Picture: ModelPicture, setting: (t, project) => ({ places: [project
+    ? inProject(t, project, "models", tabName(t, "models"), t("chrome:course.setting.model")) : tab(t, "models", t("chrome:course.setting.model"))], ask: t("chrome:course.setting.modelAsk") }) },
   automation: { Picture: AutomationPicture, setting: t => ({ places: [{ name: t("automations:list.title"), what: t("chrome:course.setting.automation"), open: openAutomationsList }],
     ask: t("chrome:course.setting.automationAsk") }) },
   analysis: { Picture: AnalysisPicture },

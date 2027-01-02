@@ -242,7 +242,9 @@
         "research": "Research",
         "making": "Making things",
         "fast": "Fast model",
-        "strong": "Top model"
+        "strong": "Top model",
+        "saves": "Saves your limit",
+        "hard": "For harder work"
       },
       "automation": {
         "every": "Every morning",
@@ -277,6 +279,8 @@
       "checksHint": "To add or change one, ask the AI from the input box.",
       "snippet": "Register a name and the text.",
       "policy": "Write both the rules for every project and the rules for a single project here.",
+      "policyOwn": "Write the rules for this project only.",
+      "policyAll": "Write the rules for every project.",
       "checks": "See the checks you have registered.\nRules on how to work go in the policy.",
       "model": "Choose the model for each kind of work.\nIf you are not sure which one is fast, let the AI choose.",
       "automation": "See what each automation does, and turn it on or off.\nIt starts while alpacawork is running on your PC.",

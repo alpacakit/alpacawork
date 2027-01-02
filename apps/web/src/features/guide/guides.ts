@@ -62,7 +62,7 @@ export const FIRST_GUIDE: GuideDefinition = {
     completed: f => f.drafting, when: f => openTurn(f, "question"),
     say: t => t("tree:guide.say.answer"), again: (t, f) => t(answered(f) ? "tree:guide.again.answer" : "tree:guide.say.answer") },
   { id: "send-answer", turn: true, part: "send", clear: ["words", "overInput", "panel"], side: "right", repeatWhen: f => openTurn(f, "question") && f.drafting, past: reportInstead,
-    completed: f => f.busy && !f.drafting && f.open !== "question", when: f => openTurn(f, "question") && f.drafting, roles: "sent",
+    completed: f => f.busy && !f.drafting && f.open !== "question", when: f => openTurn(f, "question") && f.drafting,
     say: t => t("tree:guide.say.sendAnswer"), again: t => t("tree:guide.again.sendAnswer") },
   { id: "result", turn: true, part: "resultRow", tab: "inbox", side: "bottom", repeatWhen: f => f.results > 0 && f.open !== "result", completed: f => f.open === "result", when: f => f.results > 0,
     say: (t, f) => t(answered(f) ? "tree:guide.say.result" : "tree:guide.again.result"), again: t => t("tree:guide.again.result") },

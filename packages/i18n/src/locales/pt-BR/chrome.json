@@ -250,7 +250,9 @@
         "research": "Pesquisar",
         "making": "Criar",
         "fast": "Modelo rápido",
-        "strong": "Modelo potente"
+        "strong": "Modelo potente",
+        "saves": "Poupa seu limite",
+        "hard": "Para o mais difícil"
       },
       "automation": {
         "every": "Toda manhã",
@@ -285,6 +287,8 @@
       "checksHint": "Para adicionar ou mudar uma, peça à IA pelo campo de mensagem.",
       "snippet": "Registre um nome e o texto.",
       "policy": "Escreva aqui tanto as regras de todos os projetos quanto as de cada um.",
+      "policyOwn": "Escreva as regras só para este projeto.",
+      "policyAll": "Escreva as regras para todos os projetos.",
       "checks": "Veja as verificações registradas.\nAs regras sobre como trabalhar ficam na política.",
       "model": "Escolha o modelo para cada tipo de trabalho.\nSe não souber qual é rápido, deixe a IA escolher.",
       "automation": "Veja o que cada automação faz e ative ou desative.\nEla começa enquanto o alpacawork está rodando no seu PC.",

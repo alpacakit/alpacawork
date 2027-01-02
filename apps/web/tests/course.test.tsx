@@ -141,21 +141,22 @@ test('the last words of a walkthrough stand beside the row it goes on to, whiche
   expect(at('[data-course-place]')!.dataset.courseItem).toBe('automation');
 });
 
-test('the models open in the settings of the project in view, where what was tried stands, and in those of all with none in view', () => {
+test('the policy and the models open in the settings of the project in view, where what was tried stands, and in those of all with none in view', () => {
   const openProject = vi.fn(), shown = () => useDialogStore.getState().settings;
   useDialogStore.setState({ openProject });
-  stageOf('model').set({ stage: 'done', read: true });
-  const opened = (...others: string[]) => {
+  for (const id of ['policy', 'model']) stageOf(id).set({ stage: 'done', read: true });
+  const opened = (page: string, ...others: string[]) => {
     const { unmount } = render(<TestWorkspace data={sample(...others)}><Open /></TestWorkspace>);
-    act(() => openCourse('model'));
+    act(() => openCourse(page));
     press('[data-setting-open]');
     unmount();
     return openProject.mock.calls.splice(0);
   };
-  expect(opened()).toEqual([['P100', 'models']]);
+  expect(opened('policy')).toEqual([['P100', 'policy']]);
+  expect(opened('model')).toEqual([['P100', 'models']]);
   expect(shown()).toBeNull();
   act(() => useViewStore.setState({ project: null }));
-  expect(opened('Mine')).toEqual([]);
+  expect([...opened('policy', 'Mine'), ...opened('model', 'Mine')]).toEqual([]);
   expect(shown()).not.toBeNull();
 });
 
@@ -277,9 +278,9 @@ test('every page has a picture, and once tried, what it sets has a place that op
     // A request sets nothing, and what the analysis page is about is read, not set.
     expect(!!at('[data-course-page] [data-setting-open]'), guide.id).toBe(!['computer', 'analysis'].includes(guide.id));
   }
-  act(() => openCourse('policy'));
+  act(() => openCourse('snippet'));
   press('[data-setting-open]');
-  expect(openDialog).toHaveBeenCalledWith('settings', { tab: 'policy' });
+  expect(openDialog).toHaveBeenCalledWith('settings', { tab: 'snippets' });
   expect(at('[data-course-page]')).toBeNull();
   act(() => openCourse('policy'));
   press('[data-lesson-setting] [data-warm-example]');

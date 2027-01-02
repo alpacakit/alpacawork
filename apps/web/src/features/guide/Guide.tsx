@@ -179,7 +179,7 @@ function BalloonBody({ guide, entry, facts, again, placed, onExit }: { guide: Gu
     <div className="flex items-start gap-1">
       <div className="min-w-0 flex-1">
         {/* At Send, the picture stands over the buttons over the input: a press on it stops there, never reaching them. */}
-        {entry.roles && !again && <div className={cn(entry.part === "send" && "pointer-events-auto")}><RolesPicture lit={entry.roles} /></div>}
+        {entry.roles && !again && <RolesPicture lit={entry.roles} />}
         {/* A little room between sentences, so a sentence's own second line reads as part of it; a lead bold as a whole
             stands a little further apart. */}
         <p ref={words} className="m-0 py-1.5 text-sm [&>span]:py-0.5 [&>span[data-bold]:first-child]:mb-1">
