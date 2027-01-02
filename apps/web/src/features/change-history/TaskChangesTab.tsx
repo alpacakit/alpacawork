@@ -13,7 +13,6 @@ type Tab = {
   current: boolean;
 };
 
-
 /** The change history as a tab beside a task. */
 export function TaskChangesTab({ task, current }: Tab) {
   const place = useTabPlace(CHANGES_TAB), update = useCallback((patch: Partial<ChangeHistoryPlace>) => updateTabFilters(CHANGES_TAB, patch), []);

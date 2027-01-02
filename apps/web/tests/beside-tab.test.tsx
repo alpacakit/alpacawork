@@ -8,7 +8,7 @@ import { openedFaceTab } from "@/features/inbox/desk-reader-address";
 import { drawnDesk, emptyTabs, shownAt, slots } from "@/features/inbox/desk-layout";
 import { activateDeskTab, changeDeskTab, closeDeskTabById, deskModel, useDeskPlacement } from "@/features/inbox/desk-tabs";
 import { ChangeListTab } from "@/features/change-history/TaskChangesTab";
-import { openAutomationBeside, openAutomations, openChange, openChanges, openReaderFile, openAsTab } from "@/features/inbox/state";
+import { openAutomationBeside, openAutomations, openChange, openChanges, openListedAutomation, openReaderFile, openAsTab } from "@/features/inbox/state";
 import { openView } from "@/features/reader/viewer/Viewer";
 import { PhoneBesideSheet } from "@/features/inbox/PhoneBesideSheet";
 import { useUrlBootstrap } from "@/state/bootstrap";
@@ -102,6 +102,16 @@ test("the automations open in the pane that is read, stay as one of them opens b
   expect(onScreen("T1")).toEqual(["automation-list", "automation"]);
   expect(listed().map(tab => tab.ref)).toMatchObject([{ automations: { tab: "runs", result: "failed" }, q: "a b" }]);
   expect(face()).toBe("use");
+});
+
+test("the automation picked in the list at the left is read in History's pane, also when it already shows at the right", () => {
+  stand(task, "T1");
+  act(() => openAutomationBeside("A1"));
+  expect(onScreen("T1")).toEqual(["history", "automation"]);
+  act(() => openListedAutomation("A1", undefined, { fromSlot: "list" }));
+  expect(onScreen("T1")).toEqual(["automation"]);
+  act(() => openAutomationBeside("A1", { view: { pane: "log", run: 1 } }));
+  expect(onScreen("T1")).toEqual(["automation", "automation-run"]);
 });
 
 test("what shows all of the change history is its one tab, wherever it is asked for", () => {

@@ -912,6 +912,23 @@ test("different checklist items of the same task open separate tabs while switch
   expect(checks().find(tab => tab.id === "checklist:T1/C1")?.ref).toMatchObject({ kind: "checklist", owner: "T1", itemId: "C1", seq: 9 });
 });
 
+test("what the list at the left names comes to History's pane from wherever its tab stands", () => {
+  const automation = { kind: "automation", automationId: "A1" } as const, file = { kind: "file", path: "read.md" } as const;
+  const before = openTab(defaultLayout(), emptyTabs, file, { from: "right.top", now: 1 });
+  const beside = openTab(before.layout, before.tabs, automation, { from: "center.top", now: 2 });
+  expect(beside.at).toBe("right.top");
+  const picked = openTab(beside.layout, beside.tabs, { ...automation, automationId: "A2" }, { from: "list", now: 3 });
+  expect(picked.at).toBe("center.top");
+  expect(picked.tabs.open.filter(tab => tab.ref.kind === "automation")).toHaveLength(1);
+  expect(shownAt(picked.layout, picked.tabs, "center.top")?.ref).toMatchObject({ automationId: "A2" });
+  // The pane it left shows what was read there before, and a run pressed in the automation opens there.
+  expect(shownAt(picked.layout, picked.tabs, "right.top")?.ref).toEqual(file);
+  expect(placeFor(picked.layout, picked.tabs, { kind: "automation", automationId: "A2", pane: "log", run: 1 }, { from: "center.top" })).toBe("right.top");
+  // History moved to the right takes the list's picks with it.
+  const moved = { ...defaultLayout(), home: { ...defaultLayout().home, history: "right.top" as const } };
+  expect(placeFor(moved, picked.tabs, automation, { from: "list" })).toBe("right.top");
+});
+
 test("separate checklist tabs of the same task have distinct visible and accessible names", () => {
   startI18n();
   let described!: ReturnType<typeof useTabPresentation>;

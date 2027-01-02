@@ -216,29 +216,30 @@ export function drawnDesk(layout: DeskArrangement, tabs: TaskTabs, oneColumn: bo
 }
 
 /**
- * `from` is where the press was: the slot whose content it is, or the list at the left; `at` is a slot already settled: the one the person chose, as the add menu
- * of a pane does, or where what they read stands. `newColumn`: a column that had nothing in it may appear.
+ * `from` is where the press was: the slot whose content it is, or the list at the left; `at` is a slot already settled:
+ * the one the person chose, as the add menu of a pane does, or where what they read stands. `newColumn`: a column that had nothing in it may appear.
  */
 type DeskDestination = { from?: PressedAt; at?: Slot; oneColumn?: boolean; newColumn?: boolean };
 
 /**
  * Where a tab opens: the one place that decides it, by the way its kind opens (`wayOf`). No column is split.
- * `here` takes the pane that was pressed, or History's from outside the panes, and so does whatever is picked in the list
- * at the left. `beside` goes to the right of what was
- * pressed, never to its left, into a pane of opened items first; the column appears if it had nothing in it and there is
- * room for it (`newColumn`). With nothing to the right it opens over what was pressed. Where one column is drawn, a pane
- * drawn apart from what was pressed goes first. An open tab comes forward where it is, unless it is behind what was pressed.
+ * What is picked in the list at the left always takes History's pane, and its tab comes there from any other. `here`
+ * takes the pane that was pressed, or History's from outside the panes. `beside` goes to the right of what was pressed,
+ * never to its left, into a pane of opened items first; the column appears if it had nothing in it and there is room for
+ * it (`newColumn`). With nothing to the right it opens over what was pressed. Where one column is drawn, a pane drawn
+ * apart from what was pressed goes first. An open tab comes forward where it is, unless it is behind what was pressed.
  */
 export function placeFor(layout: DeskLayout, task: TaskTabs, ref: TabRef, options: DeskDestination): Slot {
   const { from, at, oneColumn = false, newColumn = true } = options;
   if (isFixedKind(ref.kind)) return fixedSlot(layout, ref.kind);
   if (layout.maximized) return layout.maximized;
+  if (from === "list") return at ?? mainSlot(layout);
   const id = tabId(ref);
   const existing = task.open.find((tab) => tab.id === id);
   if (existing && (at || existing.at !== from || shownAt(layout, task, existing.at)?.id === id)) return existing.at;
   if (at) return at;
-  const source = from && from !== "list" ? from : mainSlot(layout);
-  if (from === "list" || wayOf(ref.kind) === "here") return source;
+  const source = from ?? mainSlot(layout);
+  if (wayOf(ref.kind) === "here") return source;
   const visible = visibleSlots(layout, task);
   const reachable = columns.flatMap((column) => {
     const panes = visible.filter((slot) => columnOf(slot) === column);
@@ -294,9 +295,12 @@ export function openTab(layout: DeskArrangement, task: TaskTabs, ref: TabRef, op
   const unused = tabsAt(layout, task, at).filter((tab) => kinds[tab.ref.kind].fixed && !task.open.some((other) => other.id === tab.id));
   const ordered = [...(unused.some((tab) => tab.id === covered || tab.id === id) ? unused : []), ...task.open]
     .map((tab) => tab.id === covered ? { ...tab, lastUsed: options.now - 0.5 } : tab);
+  // The pane the tab leaves goes back to what was read in it before.
+  const left = existing && existing.at !== at && shownAt(layout, task, existing.at)?.id === id
+    ? restoreSelection(layout, task, existing.at, id) : task;
   const tabs: TaskTabs = {
     open: capItems(layout, upsert(ordered, entry), at, id),
-    shown: { ...task.shown, [at]: id },
+    shown: { ...left.shown, [at]: id },
   };
   const nextLayout = options.maximize
     ? (layout.maximized === at ? layout : { ...layout, maximized: at })

@@ -648,7 +648,8 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
     const shown = selected && tabAddress(task, selected.ref);
     const differs = isFaceDesk(task) ? !selected || JSON.stringify(ref) !== JSON.stringify(selected.ref)
       : !shown || shown.pane !== desired.pane || shown.view !== desired.view || shown.path !== desired.path;
-    if (differs || opening?.maximize) {
+    // A pick in the list at the left moves its tab to History's pane, also where it already shows elsewhere.
+    if (differs || opening?.maximize || source === "list") {
       const opened = openOn(task, layout, tabs, ref, { ...options, maximize: opening?.maximize });
       at = opened.at;
       layout = opened.layout;
