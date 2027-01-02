@@ -371,9 +371,6 @@
     "runCount_other": "{{count}} agentes"
   },
   "project": {
-    "alias": "Nombre corto",
-    "aliasHint": "Se muestra como nombre del proyecto en la parte superior de la pantalla cuando hay poco espacio (opcional, hasta {{max}} caracteres).",
-    "aliasPlaceholder": "p. ej. Móvil",
     "color": "Color",
     "copyId": "Copiar {{id}}",
     "create": "Crear",
@@ -1289,9 +1286,8 @@
     "willDelete": "Se eliminará al guardar",
     "willClear": "El orden propio se quitará al guardar",
     "alsoClears": "Al guardar, también se quitará la configuración propia de los trabajos eliminados en {{names}}.",
-    "resetRecommended": "Restaurar los valores recomendados",
     "resetProject": "Usar la configuración global",
-    "resetDraft": "Se ha puesto la configuración recomendada. Guarda para aplicar el cambio.",
+    "samplesDraft": "Se han añadido ejemplos. Guarda para aplicar el cambio.",
     "projectResetDraft": "Se ha puesto la configuración global. Guarda para aplicar el cambio.",
     "restoreDraft": "Se restaurará «{{name}}». Guarda para aplicar el cambio.",
     "restoreNamed": "Restaurar «{{name}}»",
@@ -1314,6 +1310,12 @@
     "chooseTarget": "Elige una comprobación o categoría",
     "projectLead": "Solo los elementos que cambies se aplican a este proyecto y a sus subproyectos. Los cambios de esta pestaña se guardan aparte de las demás pestañas.",
     "worksHint": "Configura solo los trabajos que necesiten otro modelo. Los demás usan los modelos predeterminados.",
+    "none": {
+      "title": "Elige un modelo para cada tipo de trabajo",
+      "description": "Por ejemplo, si asignas {{model}} a «{{work}}», ese tipo de trabajo usará {{model}} automáticamente.",
+      "withoutExample": "Cuando asignas un modelo a un tipo de trabajo, ese trabajo lo usa automáticamente.",
+      "addSamples": "Añadir ejemplos"
+    },
     "saved": "Se guardaron los modelos",
     "onlyRow": "Trabajo solo de este proyecto",
     "onlyTarget": "Asignación solo de este proyecto",

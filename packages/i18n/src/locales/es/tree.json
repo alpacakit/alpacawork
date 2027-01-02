@@ -3,9 +3,11 @@
   "guide": {
     "again": {
       "accept": "<b>Llegó un informe.</b> Si está bien, termina la tarea con este botón.",
-      "answer": "La IA siguió trabajando y tiene otra pregunta. Envía tu respuesta como antes.",
-      "question": "<b>La IA tiene una pregunta para ti.</b> Pulsa esta fila para abrirla.",
-      "result": "<b>La IA envió un informe.</b> Pulsa esta fila para abrirlo."
+      "answer": "El responsable siguió trabajando y tiene otra pregunta. Envía tu respuesta como antes.",
+      "question": "<b>El responsable tiene una pregunta para ti.</b> Pulsa esta fila para abrirla.",
+      "result": "<b>El responsable envió un informe.</b> Pulsa esta fila para abrirlo.",
+      "working": "<b>El responsable sigue con el trabajo.</b> Cuando termine, llegará un informe a «{{section}}».",
+      "sendAnswer": "Envía tu respuesta con este botón."
     },
     "close": "Terminar el tutorial",
     "confirmExitTitle": "¿Terminar el tutorial?",
@@ -20,16 +22,21 @@
     "reopen": "Deshacer",
     "say": {
       "accept": "Si está bien, <b>termina la tarea con este botón.</b> Si quieres cambiar algo, no la termines: pídelo en el cuadro de texto.",
-      "answer": "<b>Elige una opción y pulsa el botón de enviar del cuadro de texto.</b> También puedes responder con tus propias palabras.",
+      "answer": "<b>Elige una opción y tu respuesta aparecerá en el cuadro de texto de abajo.</b> También puedes responder con tus propias palabras.",
       "phoneNotify": "Las notificaciones están desactivadas en este teléfono. Actívalas para recibir un aviso cuando llegue una pregunta o un informe.",
       "phoneQuestion": "<b>Desliza a la derecha o usa este botón para enviar tu respuesta.</b>",
       "phoneResult": "Cuando lo hayas revisado, <b>desliza a la derecha o usa este botón para terminar la tarea.</b>",
-      "question": "<b>Te toca.</b> La IA tiene una pregunta. Pulsa esta fila para abrirla.",
-      "result": "<b>Llegó un informe.</b> Pulsa esta fila para abrirlo.",
+      "question": "<b>Te toca.</b> El responsable tiene una pregunta. Pulsa esta fila para abrirla.",
+      "result": "<b>Ya está listo.</b> Es el resultado, hecho a partir de tu respuesta. Abre esta fila para revisarlo.",
       "send": "<b>Empieza pidiendo una cosa.</b> El botón de abajo inserta una solicitud de ejemplo en el cuadro de texto. Trabaja una IA real y consume parte de tu límite de uso.",
       "sendReady": "Envíalo con este botón.",
-      "working": "Lo que pediste ya es una <b>tarea</b> y la IA está trabajando en ella. Cuando llegue una pregunta o un resultado, <b>pasará a «{{section}}».</b>",
-      "end": "<b>Pedir, responder, recibir.</b> Eso es lo básico. Para probar más cosas, pulsa aquí cuando quieras y abre <b>«{{course}}»</b>."
+      "working": "Esto es una <b>tarea</b>. Cada una tiene su propia IA, el <b>responsable</b>, que llama a otras IA (miembros) cuando las necesita. Pulsa la fila para ver cómo va.",
+      "end": "<b>Pedir, responder, recibir.</b> Eso es lo básico. Para probar más cosas, pulsa aquí cuando quieras y abre <b>«{{course}}»</b>.",
+      "received": "<b>El coordinador</b> lo recibió. Es la IA con la que chateas aquí. Convierte lo que pides en una <b>tarea</b> y se la pasa a la IA que será su <b>responsable</b>.",
+      "opened": "<b>Aquí se ve lo que está haciendo el responsable.</b> Las preguntas y los resultados también llegan aquí.",
+      "openedAgain": "<b>El responsable ya tiene tu respuesta.</b> Cuando termine, el informe aparecerá aquí.",
+      "phoneWorking": "Lo que pediste ya es una <b>tarea</b> y la IA está trabajando en ella. Cuando llegue una pregunta o un resultado, <b>pasará a «{{section}}».</b>",
+      "sendAnswer": "Al pulsar este botón, <b>tu respuesta llega al responsable a través del coordinador.</b>"
     },
     "tryExample": "Insertar la solicitud de ejemplo",
     "automationRequest": "Crea una automatización que me avise cada día a las 9:00 de las tareas por revisar",
@@ -133,6 +140,11 @@
       "stop": "Quitar y terminar",
       "title": "¿Quitar Sample Project?",
       "unused": "No lo habías usado. Cuando hagas una prueba, se creará uno nuevo."
+    },
+    "roles": {
+      "task": "Tarea",
+      "where": "La IA con la que chateas",
+      "optional": "opcional"
     }
   },
   "home": {

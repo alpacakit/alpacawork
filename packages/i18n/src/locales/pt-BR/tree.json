@@ -3,9 +3,11 @@
   "guide": {
     "again": {
       "accept": "<b>Chegou um relatório.</b> Se estiver bom, conclua a tarefa com este botão.",
-      "answer": "A IA continuou o trabalho e tem outra pergunta. Envie sua resposta como antes.",
-      "question": "<b>A IA tem uma pergunta para você.</b> Clique nesta linha para abrir.",
-      "result": "<b>A IA enviou um relatório.</b> Clique nesta linha para abrir."
+      "answer": "A IA responsável continuou o trabalho e tem outra pergunta. Envie sua resposta como antes.",
+      "question": "<b>A IA responsável tem uma pergunta para você.</b> Clique nesta linha para abrir.",
+      "result": "<b>A IA responsável enviou um relatório.</b> Clique nesta linha para abrir.",
+      "working": "<b>A IA responsável continua o trabalho.</b> Quando terminar, um relatório chega em “{{section}}”.",
+      "sendAnswer": "Envie sua resposta com este botão."
     },
     "close": "Encerrar o tutorial",
     "confirmExitTitle": "Encerrar o tutorial?",
@@ -20,16 +22,21 @@
     "reopen": "Desfazer",
     "say": {
       "accept": "Se estiver bom, <b>conclua a tarefa com este botão.</b> Se quiser mudar algo, não conclua: é só pedir no campo de mensagem.",
-      "answer": "<b>Escolha uma opção e clique no botão de enviar do campo de mensagem.</b> Você também pode responder com suas próprias palavras.",
+      "answer": "<b>Escolha uma opção, e sua resposta aparece no campo de mensagem abaixo.</b> Você também pode responder com suas próprias palavras.",
       "phoneNotify": "As notificações estão desativadas neste celular. Ative-as para ser avisado quando chegar uma pergunta ou um relatório.",
       "phoneQuestion": "<b>Deslize para a direita ou use este botão para enviar sua resposta.</b>",
       "phoneResult": "Depois de ver, <b>deslize para a direita ou use este botão para concluir a tarefa.</b>",
-      "question": "<b>Sua vez.</b> A IA tem uma pergunta. Clique nesta linha para abrir.",
-      "result": "<b>Chegou um relatório.</b> Clique nesta linha para abrir.",
+      "question": "<b>Sua vez.</b> A IA responsável tem uma pergunta. Clique nesta linha para abrir.",
+      "result": "<b>Está pronto.</b> É o resultado, finalizado com a sua resposta. Abra esta linha para conferir.",
       "send": "<b>Comece pedindo uma coisa.</b> O botão abaixo insere uma solicitação de exemplo no campo de mensagem. Uma IA de verdade trabalha e consome parte do seu limite de uso.",
       "sendReady": "Envie com este botão.",
-      "working": "O que você pediu virou uma <b>tarefa</b>, e a IA está trabalhando nela. Quando chegar uma pergunta ou um resultado, <b>ela vai para “{{section}}”.</b>",
-      "end": "<b>Pedir, responder, receber.</b> O básico é só isso. Para testar mais, clique aqui quando quiser e abra <b>“{{course}}”</b>."
+      "working": "Isto é uma <b>tarefa</b>. Cada uma tem sua própria IA, a <b>responsável</b>, que chama IAs de apoio (membros) quando precisa. Clique na linha para ver o andamento.",
+      "end": "<b>Pedir, responder, receber.</b> O básico é só isso. Para testar mais, clique aqui quando quiser e abra <b>“{{course}}”</b>.",
+      "received": "<b>O coordenador</b> recebeu. É a IA com quem você conversa aqui. Ele transforma o que você pediu em uma <b>tarefa</b> e a passa para a IA que será a <b>responsável</b>.",
+      "opened": "<b>Aqui aparece o que a IA responsável está fazendo.</b> As perguntas e os resultados também chegam aqui.",
+      "openedAgain": "<b>A IA responsável já tem sua resposta.</b> Quando terminar, o relatório aparece aqui.",
+      "phoneWorking": "O que você pediu virou uma <b>tarefa</b>, e a IA está trabalhando nela. Quando chegar uma pergunta ou um resultado, <b>ela vai para “{{section}}”.</b>",
+      "sendAnswer": "Ao clicar neste botão, <b>sua resposta passa pelo coordenador e chega à IA responsável.</b>"
     },
     "tryExample": "Inserir a solicitação de exemplo",
     "automationRequest": "Crie uma automação que me avise todo dia às 9h das tarefas aguardando revisão",
@@ -133,6 +140,11 @@
       "stop": "Remover e encerrar",
       "title": "Remover o Sample Project?",
       "unused": "Você não o tinha usado. Quando fizer um teste, outro será criado."
+    },
+    "roles": {
+      "task": "Tarefa",
+      "where": "A IA com quem você conversa",
+      "optional": "opcional"
     }
   },
   "home": {

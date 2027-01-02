@@ -59,6 +59,32 @@ test('rows read as a launch reads them: from their own values, their order, then
   expect(read(own, { model: 'opus' }, { effort: 'low' }).launches[1]).toBeNull();
 });
 
+test('a work row reads the choices it leaves out from the orders after it, as its launch does', () => {
+  const agents = readServerAgents(`agents:
+  claude:
+    params:
+      model: [sonnet, opus]
+      effort: [low, medium, high]
+`);
+  if (!agents.ok) throw new Error('Invalid agent fixture');
+  const order = (key: ReturnType<typeof modelOrderKey>, values: Record<string, string>): [string, Draft] =>
+    [modelRuleId(key), draftOf(key, undefined, { content: { ...emptyModelOrder, prefix: [{ agent: 'claude', values }] }, state: 'normal', expiresAt: null, trial: null })];
+  const row = (work: string, parent: string | null): [string, Draft] => {
+    const key = { kind: 'row', project: null, work } as const;
+    return [modelRuleId(key), { key, definition: { name: work, description: '', deleted: false, parent } }];
+  };
+  const effort = (key: ReturnType<typeof modelOrderKey>, ...drafts: [string, Draft][]) =>
+    launched(agents.value.agents, modelTable([], new Map(drafts), ['P2', null], agents.value.agents).read(key).rows[0]!)?.effort;
+  const work = modelOrderKey(null, 'W1'), child = modelOrderKey(null, 'W2');
+  const base = order(modelOrderKey(null), { model: 'opus', effort: 'medium' });
+  expect(effort(work, base, row('W1', null), order(work, { model: 'opus' }))).toBe('medium');
+  expect(effort(work, base, row('W1', null), order(work, { model: 'sonnet' }))).toBe('low');
+  expect(effort(work, base, row('W1', null), order(work, { model: 'opus', effort: 'low' }))).toBe('low');
+  // The nearest order after it wins: the parent's over the default's, and the project's default over the global one.
+  expect(effort(child, base, row('W1', null), row('W2', 'W1'), order(work, { model: 'opus', effort: 'high' }), order(child, { model: 'opus' }))).toBe('high');
+  expect(effort(work, base, order(modelOrderKey('P2'), { model: 'opus', effort: 'high' }), row('W1', null), order(work, { model: 'opus' }))).toBe('high');
+});
+
 test('the continuation uses the parent and default orders, and ends at a fixed parent', () => {
   const parent = modelOrderKey(null, 'W1');
   const child = modelOrderKey(null, 'W2');
@@ -119,16 +145,16 @@ test('the places that use an agent count the default and the coordinator apart, 
   expect(rulesUsingAgent(views, 'grok')).toBe(0);
 });
 
-test('resetting a saved row after staging its deletion cancels the dependent project removal and preserves prior edits', () => {
-  const row = { kind: 'row', project: null, work: 'W1' } as const;
-  const override = modelOrderKey('P2', row.work);
+test('resetting a saved row after staging its deletion cancels the dependent removal in a project inside it and preserves prior edits', () => {
+  const row = { kind: 'row', project: 'P2', work: 'W1' } as const;
+  const override = modelOrderKey('P3', row.work);
   const views = [saved(row, { name: 'Build', description: '', parent: null, deleted: false }),
     saved(override, { ...emptyModelOrder, prefix: [{ agent: 'codex' }] })];
   const prior = draftOf(override, views[1]);
   const drafts = new Map<string, Draft>([[modelRuleId(override), prior]]);
   const stage = stageModelRemoval(row, views, drafts, new Map());
   expect(stage.applied.get(modelRuleId(override))).toMatchObject({ order: { cleared: true } });
-  const reset = resetModelDrafts(null, stage.applied, new Map(), new Map([[modelRuleId(row), stage]]));
+  const reset = resetModelDrafts('P2', stage.applied, new Map(), new Map([[modelRuleId(row), stage]]));
   expect([...reset.drafts.values()]).toEqual([prior]);
 });
 

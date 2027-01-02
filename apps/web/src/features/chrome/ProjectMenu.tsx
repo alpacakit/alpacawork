@@ -17,14 +17,13 @@ import { cn } from "@/lib/utils";
 import { menuRow } from "@/components/ui/menu-rows";
 import { inboxTip } from "@/features/inbox/ui/tooltip";
 import { UpdateMark } from "@/features/update/UpdateView";
-import { HEADER_CONTROL_H, HEADER_SPECS } from "./header-layout";
+import { HEADER_CONTROL_H, HEADER_SPECS, type ProjectHeaderKind } from "./header-layout";
 import { moveMenuFocus } from "@/components/ui/menu-move";
 import { MenuKey, shortcutLabel } from "./shortcut-label";
 import { usePresenceActivity } from "@/data/presence";
 import { countUse } from "@/features/telemetry/count";
 import { openSearchAndFocus } from "./search-ref";
 import { MENU_ACTION_MARK, useMenuUtilities } from "./MenuUtilities";
-import type { ProjectHeaderKind, ProjectHeaderStage } from "./project-header-display";
 
 /** The name of what the list shows: the project in view, else every project (the only one's name while there is one). */
 export function useViewName(): string | null {
@@ -72,12 +71,7 @@ export function useProjectShortcuts() {
 
 const PROJECT_MENU_SURFACES = [projectDialogSurface] as const;
 
-export interface ProjectHeaderDisplay {
-  stage: ProjectHeaderStage;
-  label: string | null;
-}
-
-/** Shared project header label state read by both `ListHeader` (for layout measurement) and `ProjectMenu`. */
+/** Shared project header state read by both `ListHeader` (for layout measurement) and `ProjectMenu`. */
 export function useProjectHeaderData() {
   const name = useViewName() ?? "";
   const projects = useProjects();
@@ -88,8 +82,7 @@ export function useProjectHeaderData() {
     ? (marks.get(activeProject.id) ?? { name: activeProject.title, color: activeProject.color })
     : (project !== null ? marks.get(project) : undefined);
   const kind: ProjectHeaderKind = project !== null ? "single" : "all";
-  const shortLabel = activeProject?.alias?.trim() || undefined;
-  return { name, kind, shortLabel, activeProject, activeMark };
+  return { name, kind, activeProject, activeMark };
 }
 
 /**
@@ -99,12 +92,13 @@ export function useProjectHeaderData() {
  * (`onOpen`, BarMenu). The list keeps its form; it shows only the chosen project's tasks, its nested projects' included.
  * While one project is in view, a small purple dot on the menu icon says one outside it has unread waiting Tasks.
  */
-export function ProjectMenu({ className, onOpen, menuOpen, triggerRef, display }: {
+export function ProjectMenu({ className, onOpen, menuOpen, triggerRef, showName = true }: {
   className?: string;
   onOpen?: () => void;
   menuOpen?: boolean;
   triggerRef?: React.RefObject<HTMLButtonElement | null>;
-  display?: ProjectHeaderDisplay;
+  /** Whether the name is written, or only its mark shown. */
+  showName?: boolean;
 }) {
   const { t } = useTranslation("chrome");
   const { name, kind, activeProject, activeMark } = useProjectHeaderData();
@@ -114,14 +108,13 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef, display }
   const elsewhere = useUnreadWaitingElsewhere();
   const ownTrigger = useRef<HTMLButtonElement>(null);
   const trigger = triggerRef ?? ownTrigger;
-  const resolved: ProjectHeaderDisplay = display ?? { stage: 1, label: name || null };
   const spec = HEADER_SPECS[onOpen ? "phone" : "desktop"];
-  const showAllMark = kind === "all" && resolved.stage === 3;
-  const markSize = resolved.stage === 3 ? spec.projectTileMarkOnlySize : spec.projectTileSize;
+  const showAllMark = kind === "all" && !showName;
+  const markSize = showName ? spec.projectTileSize : spec.projectTileMarkOnlySize;
   const fullName = activeProject ? `${activeProject.title} (${activeProject.id})` : name;
   const tip = onOpen ? undefined
     : elsewhere ? `${fullName} · ${t("projects.elsewhereUnread")}`
-      : kind === "single" || resolved.label !== name ? fullName : undefined;
+      : kind === "single" || !showName ? fullName : undefined;
   return <>
     <h1 data-project-heading className={cn("relative", className)}>
       <button
@@ -130,7 +123,6 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef, display }
         data-project-trigger=""
         data-bar-menu-trigger={onOpen ? "" : undefined}
         data-guide-part="settings"
-        data-project-stage={resolved.stage}
         aria-haspopup={onOpen ? "dialog" : "menu"}
         aria-expanded={onOpen ? (menuOpen ?? false) : open}
         aria-label={name || undefined}
@@ -162,8 +154,8 @@ export function ProjectMenu({ className, onOpen, menuOpen, triggerRef, display }
             <Icon name="rows" className={markSize === 24 ? "size-3.5" : "size-3"} />
           </span>
         )}
-        {resolved.label !== null && (
-          <span dir="auto" className="min-w-0 cap-truncate">{resolved.label}</span>
+        {showName && name && (
+          <span dir="auto" className="min-w-0 cap-truncate">{name}</span>
         )}
       </button>
     </h1>

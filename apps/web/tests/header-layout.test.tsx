@@ -6,22 +6,17 @@ import {
 
 const ACCOUNT_PROJECT = {
   kind: "single" as const,
-  fullLabel: "Accounting Operations",
-  fullWidth: 168,
-  shortLabel: "AC",
-  shortWidth: 24,
+  width: 168,
 };
 
-const NO_ALIAS_PROJECT = {
+const SHORT_PROJECT = {
   kind: "single" as const,
-  fullLabel: "Accounting Operations",
-  fullWidth: 168,
+  width: 24,
 };
 
 const ALL_PROJECTS_JA = {
   kind: "all" as const,
-  fullLabel: "すべてのプロジェクト",
-  fullWidth: 160,
+  width: 160,
 };
 
 const STOPPED_WIDTHS = {
@@ -50,39 +45,26 @@ test("wide and medium desktop columns keep primary views inline without a search
   expect(wide.showSecondaryViewsInline).toBe(true);
   expect(wide.showInboxInline).toBe(true);
   expect(wide.showOverflowMenu).toBe(false);
-  expect(wide.projectStage).toBe(1);
-  expect(wide.projectLabel).toBe("Accounting Operations");
+  expect(wide.showProjectName).toBe(true);
 
-  // 360px column (content 344px) with 2 rings and alias: without a low-priority search button taking 36px, both primary views stay inline
-  const col360 = desktop(344);
-  expect(col360.mode).toBe("full");
-  expect(col360.showSecondaryViewsInline).toBe(true);
-  expect(col360.showInboxInline).toBe(true);
-  expect(col360.showOverflowMenu).toBe(false);
-  expect(col360.projectStage).toBe(2);
-  expect(col360.projectLabel).toBe("AC");
-
-  // Without an alias, never drop the project name to mark-only while secondary views remain inline: fold views first
-  const col324NoAlias = desktop(308, { project: NO_ALIAS_PROJECT });
-  expect(col324NoAlias.mode).toBe("fold-views");
-  expect(col324NoAlias.projectStage).toBe(2);
-  expect(col324NoAlias.projectLabel).toBe("Accounting Operations");
-  // At 1280px default (380px column, content 364px) even a long unaliased project keeps views inline with readable text
-  const col380NoAlias = desktop(364, { project: NO_ALIAS_PROJECT });
-  expect(col380NoAlias.mode).toBe("full");
-  expect(col380NoAlias.projectStage).toBe(2);
-  expect(col380NoAlias.projectLabel).toBe("Accounting Operations");
+  // Never drop the project name to mark-only while secondary views remain inline: fold views first
+  const col324 = desktop(308);
+  expect(col324.mode).toBe("fold-views");
+  expect(col324.showProjectName).toBe(true);
+  // At 1280px default (380px column, content 364px) even a long project name keeps views inline with readable text
+  const col380 = desktop(364);
+  expect(col380.mode).toBe("full");
+  expect(col380.showProjectName).toBe(true);
 });
 
 test("narrower desktop columns fold primary views first, then history, to preserve comfortable spacing", () => {
   // 324px column with history + 2 rings: folds primary views so history and heading stay comfortably spaced
-  const col324Hist = desktop(308, { hasHistory: true });
+  const col324Hist = desktop(308, { hasHistory: true, project: SHORT_PROJECT });
   expect(col324Hist.mode).toBe("fold-views");
   expect(col324Hist.showHistoryInline).toBe(true);
   expect(col324Hist.showSecondaryViewsInline).toBe(false);
   expect(col324Hist.showOverflowMenu).toBe(true);
-  expect(col324Hist.projectStage).toBe(2);
-  expect(col324Hist.projectLabel).toBe("AC");
+  expect(col324Hist.showProjectName).toBe(true);
 
   // 296px column (content 280px) without history + 2 rings: folds views, leaving generous room for the heading
   const col296 = desktop(280);
@@ -91,59 +73,53 @@ test("narrower desktop columns fold primary views first, then history, to preser
   expect(col296.showInboxInline).toBe(true);
   expect(col296.showOverflowMenu).toBe(true);
 
-  // 300px column (content 284px) with history + 2 rings: keeps history & alias inline
-  const col300Hist = desktop(284, { hasHistory: true });
+  // 300px column (content 284px) with history + 2 rings: keeps history & a short name inline
+  const col300Hist = desktop(284, { hasHistory: true, project: SHORT_PROJECT });
   expect(col300Hist.mode).toBe("fold-views");
   expect(col300Hist.showHistoryInline).toBe(true);
-  expect(col300Hist.projectStage).toBe(2);
-  expect(col300Hist.projectLabel).toBe("AC");
+  expect(col300Hist.showProjectName).toBe(true);
 
-  // A name without an alias shares the row with `< >`: readable, even if its end is cut
-  const col390Hist = desktop(374, { hasHistory: true, project: NO_ALIAS_PROJECT });
+  // A name shares the row with `< >`: readable, even if its end is cut
+  const col390Hist = desktop(374, { hasHistory: true });
   expect(col390Hist.mode).toBe("fold-views");
-  expect(col390Hist.projectStage).toBe(2);
-  expect(col390Hist.projectLabel).toBe("Accounting Operations");
+  expect(col390Hist.showProjectName).toBe(true);
 
   // 240px column (content 224px) with history + 2 rings: folds history into overflow menu
-  const col240Hist = desktop(224, { hasHistory: true });
+  const col240Hist = desktop(224, { hasHistory: true, project: SHORT_PROJECT });
   expect(col240Hist.mode).toBe("fold-all");
   expect(col240Hist.showHistoryInline).toBe(false);
   expect(col240Hist.showSecondaryViewsInline).toBe(false);
   expect(col240Hist.showOverflowMenu).toBe(true);
-  expect(col240Hist.projectStage).toBe(2);
-  expect(col240Hist.projectLabel).toBe("AC");
+  expect(col240Hist.showProjectName).toBe(true);
 });
 
 test("< > gives way to the project name, and only where folding it makes the name readable", () => {
-  const single = (fullWidth: number, shortWidth?: number) => ({
-    kind: "single" as const, fullLabel: "Name", fullWidth, ...(shortWidth === undefined ? {} : { shortLabel: "Alias", shortWidth }),
-  });
-  for (const project of [ALL_PROJECTS_JA, single(88), single(168), single(320), single(320, 64), single(320, 120)]) {
+  const single = (width: number) => ({ kind: "single" as const, width });
+  for (const project of [ALL_PROJECTS_JA, single(88), single(168), single(320)]) {
     // From the narrowest column a person can drag to (296px, content 280px) up
     for (let width = 280; width <= 604; width += 1) {
       const shown = desktop(width, { hasHistory: true, project });
-      expect(shown.showHistoryInline || shown.projectLabel !== null).toBe(true);
+      expect(shown.showHistoryInline || shown.showProjectName).toBe(true);
     }
   }
   // The narrowest list a person can have (296px, about 278px inside), whatever its limits show
   for (const count of [1, 2] as const) {
     expect(desktop(278, { hasHistory: true, limits: { kind: "rings", count }, project: single(168) }))
-      .toMatchObject({ projectLabel: "Name", showHistoryInline: false, limitsRingCount: 1 });
+      .toMatchObject({ showProjectName: true, showHistoryInline: false, limitsRingCount: 1 });
   }
   // The list beside two columns in a 1200px window
   const noLimits = { hasHistory: true, limits: { kind: "none" as const }, project: single(168) };
-  expect(desktop(284, noLimits)).toMatchObject({ projectLabel: "Name", showHistoryInline: false });
-  expect(desktop(320, noLimits)).toMatchObject({ projectLabel: "Name", showHistoryInline: true });
+  expect(desktop(284, noLimits)).toMatchObject({ showProjectName: true, showHistoryInline: false });
+  expect(desktop(320, noLimits)).toMatchObject({ showProjectName: true, showHistoryInline: true });
 });
 
 test("narrow desktop columns drop to mark-only rather than truncating a project name into a cryptic stub", () => {
-  const col240NoAlias = desktop(224, { project: NO_ALIAS_PROJECT });
-  expect(col240NoAlias.projectStage).toBe(3);
-  expect(col240NoAlias.projectLabel).toBeNull();
+  const col240 = desktop(224);
+  expect(col240.showProjectName).toBe(false);
 
   // The narrowest column keeps the inbox tray and the offline mark, with and without history
   for (const hasHistory of [true, false]) {
-    const offline = desktop(224, { hasHistory, offline: true, project: NO_ALIAS_PROJECT });
+    const offline = desktop(224, { hasHistory, offline: true });
     expect(offline.mode).toBe(hasHistory ? "fold-all" : "fold-views");
     expect(offline.showInboxInline).toBe(true);
     expect(offline.showOfflineInline).toBe(true);
@@ -161,15 +137,13 @@ test("stopped limits spend only surplus width on desktop reset text and collapse
   const midStopped = desktop(284, {
     hasHistory: true,
     limits: { kind: "stopped", widths: STOPPED_WIDTHS },
-    project: NO_ALIAS_PROJECT,
   });
   expect(midStopped.stoppedForm).toBeNull();
 
-  // 240px desktop (content 224px) with history + stopped: folds history into overflow, ring-only when no alias
+  // 240px desktop (content 224px) with history + stopped: folds history into overflow, ring-only
   const narrowStopped = desktop(224, {
     hasHistory: true,
     limits: { kind: "stopped", widths: STOPPED_WIDTHS },
-    project: NO_ALIAS_PROJECT,
   });
   expect(narrowStopped.mode).toBe("fold-all");
   expect(narrowStopped.showHistoryInline).toBe(false);
@@ -188,7 +162,7 @@ test("phone keeps a single-row layout without an overflow menu and always shows 
     project: ACCOUNT_PROJECT,
   });
   expect(phone390.showOverflowMenu).toBe(false);
-  expect(phone390.projectStage).toBe(1);
+  expect(phone390.showProjectName).toBe(true);
 
   // 390px phone (content 366px) with stopped limits: ring-only preserves full name room instead of squeezing with "Until ..."
   const phone390Stopped = resolveHeaderLayout({
@@ -198,11 +172,10 @@ test("phone keeps a single-row layout without an overflow menu and always shows 
     hasHistory: false,
     offline: false,
     limits: { kind: "stopped", widths: { full: 196, compact: 118, short: 72, brief: 38 } },
-    project: { kind: "single", fullLabel: "Synthetic development", fullWidth: 210 },
+    project: { kind: "single", width: 210 },
   });
   expect(phone390Stopped.stoppedForm).toBeNull();
-  expect(phone390Stopped.projectStage).toBe(1);
-  expect(phone390Stopped.projectLabel).toBe("Synthetic development");
+  expect(phone390Stopped.showProjectName).toBe(true);
 
   // 320px phone (content 296px) with history + offline + 2 rings: drops to mark-only with room to spare
   const phone320Worst = resolveHeaderLayout({
@@ -212,11 +185,11 @@ test("phone keeps a single-row layout without an overflow menu and always shows 
     hasHistory: true,
     offline: true,
     limits: { kind: "rings", count: 2 },
-    project: NO_ALIAS_PROJECT,
+    project: ACCOUNT_PROJECT,
   });
   expect(phone320Worst.showHistoryInline).toBe(true);
   expect(phone320Worst.showOverflowMenu).toBe(false);
-  expect(phone320Worst.projectStage).toBe(3);
+  expect(phone320Worst.showProjectName).toBe(false);
 
   // 320px phone with history + stopped + Japanese "All projects": stays ring-only and shows its mark, never another name
   const phone320Stopped = resolveHeaderLayout({
@@ -230,8 +203,7 @@ test("phone keeps a single-row layout without an overflow menu and always shows 
   });
   expect(phone320Stopped.showHistoryInline).toBe(true);
   expect(phone320Stopped.stoppedForm).toBeNull();
-  expect(phone320Stopped.projectStage).toBe(3);
-  expect(phone320Stopped.projectLabel).toBeNull();
+  expect(phone320Stopped.showProjectName).toBe(false);
 });
 
 test("search open stays single-row, keeps inbox and primary limits entry visible whenever typing room allows, and drops lower-priority items first", () => {

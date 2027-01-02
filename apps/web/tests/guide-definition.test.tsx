@@ -446,7 +446,7 @@ test("the first guide follows the person into the Task they open at work, and af
   const words = ((key: string) => key) as never;
   const at = (seen: string[], cursor: string, over: Partial<GuideFacts>) => {
     const now = facts({ stage: { ...started, cursor, seen, sent: true }, sent: true, tasks: 1, working: 1, ...over }), { entry, again } = advanceGuide(FIRST_GUIDE, now);
-    return entry && [entry.id, again && entry.again ? entry.again(words) : entry.say(words, now), again ? undefined : entry.roles];
+    return entry && [entry.id, again && entry.again ? entry.again(words, now) : entry.say(words, now), again ? undefined : entry.roles];
   };
   const asking = ["send", "send-ready"], received = [...asking, "received"], answered = [...received, "working", "question", "answer", "send-answer"];
   expect(at(asking, "received", { busy: true, working: 0 })).toEqual(["received", "tree:guide.say.received", "sent"]);
@@ -454,6 +454,12 @@ test("the first guide follows the person into the Task they open at work, and af
   expect(at(asking, "received", { open: "working", reading: true })).toEqual(["opened", "tree:guide.say.opened", undefined]);
   expect(at([...received, "working", "question"], "answer", { working: 0, questions: 1, open: "question", reading: true })).toEqual(["answer", "tree:guide.say.answer", undefined]);
   expect(at([...received, "working", "question"], "answer", { working: 0, questions: 1, open: "question", reading: true, drafting: true })).toEqual(["send-answer", "tree:guide.say.sendAnswer", "sent"]);
+  // An answer taken out of the input again is still the first one, until one was sent.
+  const asked = { working: 0, questions: 1, open: "question", reading: true } as const;
+  expect(at([...received, "working", "question", "answer"], "send-answer", asked)).toEqual(["answer", "tree:guide.say.answer", undefined]);
+  expect(at(answered, "result", asked)).toEqual(["answer", "tree:guide.again.answer", undefined]);
+  // A coordinator that failed hands nothing on.
+  expect(at(asking, "received", { failed: true, working: 0 })).toBeNull();
   expect(at(answered, "result", { open: "working", reading: true })).toEqual(["opened", "tree:guide.say.openedAgain", undefined]);
   expect(at(answered, "result", {})).toEqual(["working", "tree:guide.again.working", undefined]);
   // The report comes into the open Task before the list has it: the list's words do not flash by.

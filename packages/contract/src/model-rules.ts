@@ -169,19 +169,15 @@ const modelAvailability = z.strictObject({
   first: availableLaunch.nullable(), candidates: z.array(launchStatus), invalid: z.array(pickExclusion),
 });
 const inspectedRule = modelRuleViewSchema.extend({ availability: modelAvailability.nullable() });
-const recommendedModelRow = z.strictObject({
-  path: z.union([z.tuple([modelRowNameSchema]), z.tuple([modelRowNameSchema, modelRowNameSchema])]),
-  description: modelRuleRowSchema.shape.description,
-  prefix: modelOrderPrefixSchema,
-  /** The row's own name in every language, so a row saved in another one is recognized. */
-  names: z.array(modelRowNameSchema).optional(),
+const modelSample = z.strictObject({
+  name: modelRowNameSchema, description: modelRuleRowSchema.shape.description, prefix: modelOrderPrefixSchema,
 });
-export type RecommendedModelRow = z.infer<typeof recommendedModelRow>;
+export type ModelSample = z.infer<typeof modelSample>;
 export const modelRulesReadResultSchema = z.strictObject({
   editor: z.strictObject({
     nextWork: modelRowIdSchema,
     related: z.array(modelRuleViewSchema).optional(),
-    recommended: z.array(recommendedModelRow).optional(),
+    samples: z.array(modelSample).optional(),
     restoration: z.array(z.strictObject({ base: modelRuleViewSchema, version: ruleVersion })).optional(),
     targets: z.array(z.strictObject({ target: modelRuleTargetSchema, text: z.string() })),
     previews: z.array(z.strictObject({ key: modelRuleKeySchema, first: availableLaunch.nullable() })),

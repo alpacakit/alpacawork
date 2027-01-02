@@ -67,7 +67,7 @@ export function SearchResults() {
         {counted !== null && <span data-results-count role={loading ? "status" : undefined} className="shrink-0 font-medium tabular-nums text-muted">{counted}</span>}
         {scope && <span data-search-project className="flex min-w-0 items-center gap-1" title={scope.title}>
           <ProjectTile name={scope.title} color={scope.color} size={16} />
-          <span dir="auto" className="min-w-0 truncate">{scope.alias?.trim() || scope.title}</span>
+          <span dir="auto" className="min-w-0 truncate">{scope.title}</span>
         </span>}
       </span>
       {/* The press takes no height of the head's line. On a phone a finger's reach runs from its foot upwards, into the

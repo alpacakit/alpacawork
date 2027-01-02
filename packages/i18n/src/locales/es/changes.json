@@ -174,7 +174,6 @@
     "reason": "Motivo del cambio",
     "systemReason": "La app lo cambió automáticamente",
     "systemReasons": {
-      "seed_model_recommendations": "La app incluye ajustes recomendados",
       "consecutive_failures": "Sus ejecuciones fallaron varias veces seguidas",
       "program_contract_changed": "Cambió la especificación de ejecución de las automatizaciones",
       "program_disabled": "El programa de automatización solicitó detenerse",

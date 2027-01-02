@@ -366,9 +366,6 @@
     "runCount_other": "{{count}} agents"
   },
   "project": {
-    "alias": "Short name",
-    "aliasHint": "Shown as the project name at the top of the screen when space is tight (optional, up to {{max}} characters).",
-    "aliasPlaceholder": "e.g. Mobile",
     "color": "Color",
     "copyId": "Copy {{id}}",
     "create": "Create",
@@ -1272,9 +1269,8 @@
     "willDelete": "Deletes on save",
     "willClear": "Clears the custom order on save",
     "alsoClears": "Saving also clears the project settings for the deleted work in {{names}}.",
-    "resetRecommended": "Restore recommended defaults",
     "resetProject": "Match global settings",
-    "resetDraft": "Set to the recommended defaults. Save to apply.",
+    "samplesDraft": "Samples added. Save to apply.",
     "projectResetDraft": "Set to match global settings. Save to apply.",
     "restoreDraft": "\"{{name}}\" will be restored. Save to apply.",
     "restoreNamed": "Restore \"{{name}}\"",
@@ -1297,6 +1293,12 @@
     "chooseTarget": "Choose a check or category",
     "projectLead": "Only the items you change apply to this project and its subprojects. Changes on this tab are saved separately from the other tabs.",
     "worksHint": "Set only the work that needs a different model. Work you do not set here uses the default models.",
+    "none": {
+      "title": "Choose a model for each kind of work",
+      "description": "For example, if you set {{model}} for \"{{work}}\", {{model}} is chosen automatically for that kind of work.",
+      "withoutExample": "When you set a model for a kind of work, it is chosen automatically for that work.",
+      "addSamples": "Add samples"
+    },
     "saved": "Models saved",
     "onlyRow": "Work only in this project",
     "onlyTarget": "Assignment only in this project",

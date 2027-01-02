@@ -12,15 +12,13 @@ import { readChangeHistory } from '@alpacawork/backend/test-dist/control/change-
 import { createModelRowMigrationScene } from '../scripts/dev-fixtures/model-row-migration-scene.ts';
 import { initializeControlFixture } from './helpers/control-fixture.ts';
 
-test('a fresh workspace starts with just the four root work rows', t => {
+test('a fresh workspace starts with no work rows', t => {
   const root = mkdtempSync(join(tmpdir(), 'alpacawork-model-seeds-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   initializeControlFixture(root);
   const store = new ControlStore(root);
   try {
-    const names = store.connection.prepare(`SELECT content->>'$.name' AS name FROM model_rule_versions
-      WHERE kind='row' AND content->>'$.parent' IS NULL ORDER BY work`).all().map(row => row.name);
-    assert.deepEqual(names, ['指揮する', '考える', '実行する', '点検する']);
+    assert.equal(store.connection.prepare('SELECT count(*) AS n FROM model_rule_versions').get()?.n, 0);
   } finally { store.close(); }
 });
 
@@ -39,6 +37,7 @@ test('the preceding model schema migrates orders, row descriptions, frozen choic
   const globalRows = rules.list({ editor: 'settings' }, () => true).rows;
   const workNames = globalRows.filter(row => row.key.kind === 'row').map(row => (row.active?.content as { name: string }).name);
   assert.ok(workNames.includes('実装'), 'An old initial name used by a project order and saved requests is retained');
+  assert.ok(workNames.includes('指揮する'), 'A workspace in use keeps the rows it was given');
   assert.ok(!workNames.includes('設計'), 'An untouched old initial name is omitted');
   const work = rules.commandKey({ project: 'P2', work: '実装' });
   const key = rules.keyFor('T3', 'P2', { work: '実装' });
@@ -73,6 +72,7 @@ test('the preceding model schema migrates orders, row descriptions, frozen choic
   assert.equal(db.prepare(`SELECT count(*) AS n FROM model_rule_versions
     WHERE kind='order' AND json_type(content,'$.exclude') IS NOT NULL`).get()?.n, 0);
   assert.throws(() => db.prepare("UPDATE model_rule_versions SET content='{}'").run(), /immutable/);
+  assert.throws(() => db.prepare('DELETE FROM model_rule_versions').run(), /immutable/);
   assert.throws(() => db.prepare("UPDATE requests SET model_pick=NULL WHERE id='request'").run(), /immutable/);
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(), []);
 });

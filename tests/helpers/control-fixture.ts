@@ -37,6 +37,14 @@ export function initializeControlFixture(root: string): string {
   } finally { store.close(); }
 }
 
+/** Work rows W1 to W4 as an upgrade left them in a workspace already in use: saved by no one, so History has no entry. */
+export function seedFixtureWorkRows(store: ControlStore): void {
+  store.write(db => ['指揮する', '考える', '実行する', '点検する'].forEach((name, at) => db.prepare(`INSERT INTO model_rule_versions
+    (kind,project,coordinator,work,version,content,state,origin,reason,change_id,created_at)
+    VALUES ('row',NULL,0,?,1,?,'normal','automatic','Initialize work rows','model-row-tree','2026-12-21T00:00:00.000Z')`)
+    .run(`W${at + 1}`, JSON.stringify({ name, description: '', parent: null, deleted: false }))));
+}
+
 /**
  * Places a responsible on `task` (its ID and current hash) as a person does with agent assign --role responsible: one
  * write that records the change on the Task, so the Task's hash moves. `profileKey` must be in config.yaml.

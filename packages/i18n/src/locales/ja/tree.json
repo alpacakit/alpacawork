@@ -143,7 +143,6 @@
       "title": "Sample Project を消しますか？",
       "unused": "使っていなかったためです。試すときは、新しい Sample Project を自動で用意します。"
     },
-    "shortRequest": "直前の返事を、専門用語を使わずに3行でまとめ直してください。",
     "roles": {
       "task": "タスク",
       "where": "チャットで対話する AI",
