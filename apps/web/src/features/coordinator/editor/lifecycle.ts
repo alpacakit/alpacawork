@@ -127,12 +127,15 @@ export function observed(values: Values, screen: { panel: Seed | null; project?:
 }
 /**
  * The screen left `id` (the panel closed on a task or automation, or it was the project in view). With its label all
- * that is in the draft (blank words, line breaks and files are nothing), however it came in, the draft is fresh again:
- * prepared, empty, nothing seen on either layer, so what the screen shows next seeds it.
+ * that is in the draft (blank words, line breaks and files are nothing), however it came in, the draft is `fresh` again.
  */
 export function closed(values: Values, id: string): Values | null {
   const left = inlines(draftDocument(values)).filter(node => node.type !== 'hardBreak' && (node.type !== 'text' || node.text.trim()));
   if (!left.length || !left.every(node => (node.type === 'taskLabel' || node.type === 'automationLabel') && node.attrs.id === id)) return null;
+  return fresh(values);
+}
+/** The draft begun anew: prepared, empty, nothing seen on either layer, so what the screen shows next seeds it. */
+function fresh(values: Values): Values {
   const { readerDraftTask: _task, readerDraftTurn: _turn, ...rest } = unasked(values);
   return { ...rest, phase: 'prepared', seen: '', seenProject: '', doc: JSON.stringify(emptyDocument()) };
 }
@@ -195,14 +198,14 @@ export function askedWith(values: Values, words: string, by: string): Values | n
   return { ...values, asked: JSON.stringify([by, doc] satisfies Asked) };
 }
 /**
- * The input once no guide needs it: a guide's request as put in goes, and what was set aside (`aside`) is back where
- * nothing of the person's is. Null where nothing changes, as while it holds anything else: their writing or files, an
- * example, a screen's request.
+ * The input once no guide needs it: a guide's request as put in goes, its labels with it (the project they name may be
+ * gone too), and what was set aside (`aside`) is back where nothing of the person's is. Null where nothing changes, as
+ * while it holds anything else: their writing or files, an example, a screen's request.
  */
 export function givenBack(values: Values, aside: Values | null): Values | null {
   const doc = draftDocument(values), by = askedAsPut(values, doc);
   if (held(values, doc) || doc.content.some(wordsOf) && !by) return null;
-  return aside ? swappedIn({ ...unasked(values), ...aside }) : by ? afterSend(values, doc) : null;
+  return aside ? swappedIn({ ...unasked(values), ...aside }) : by ? fresh(values) : null;
 }
 /** Local submission prepares the visible next input; the outbox still retains the original body until admission. */
 export const submitted = (values: Values, requestId: string): Values => ({ ...values, phase: 'prepared', requestId });

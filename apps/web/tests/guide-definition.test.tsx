@@ -543,11 +543,12 @@ test("a request put in whole is not the person's own while it reads as put in, a
     ["a screen's request taken back", restored(screens, screens), false],
   ];
   expect(rows.map(([name, input]) => [name, givenBack(input, aside!) !== null])).toEqual(rows.map(([name, , back]) => [name, back]));
-  // With nothing set aside, only a guide's request as put in goes, and the labels stay.
+  // With nothing set aside, only a guide's request as put in goes, its label too: the project in view puts its own there again.
   expect(rows.filter(([, input]) => givenBack(input, null)).map(([name]) => name)).toEqual(["as put in", "sent and taken back"]);
   const labelled = replaced({ doc: JSON.stringify(emptyDocument()), phase: "prepared" }, line("Register a check"), "checks", null, { id: "P100", title: SAMPLE_PROJECT_NAME }).values;
-  const taken = draftDocument(givenBack(labelled, null)!);
-  expect([serialize(taken).includes("Register"), [...taskReferencesIn(taken, [])]]).toEqual([false, ["P100"]]);
+  const taken = givenBack(labelled, null)!;
+  const held = (project: { id: string; title: string } | null) => [...taskReferencesIn(draftDocument(observed(taken, { panel: null, project }) ?? taken), [])];
+  expect([serialize(draftDocument(taken)), held(null), held({ id: "P100", title: SAMPLE_PROJECT_NAME })]).toEqual(["", [], ["P100"]]);
   // What the person chose as a guide asked (a snippet) goes the same way, unless they wrote on it or beside it.
   const snippet = edited({ doc: JSON.stringify(emptyDocument()), phase: "prepared" }, written(line("Two"), line("designs")))!.values;
   const noted = askedWith(snippet, "Two\ndesigns", "snippet")!;
