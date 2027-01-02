@@ -1255,9 +1255,8 @@
     "willDelete": "保存后删除",
     "willClear": "保存后清除单独设置",
     "alsoClears": "保存后也会清除以下项目中针对已删除工作的设置：{{names}}。",
-    "resetRecommended": "恢复推荐默认设置",
     "resetProject": "与全局设置一致",
-    "resetDraft": "已设为推荐默认设置。保存后生效。",
+    "samplesDraft": "已添加示例。保存后生效。",
     "projectResetDraft": "已设为与全局设置一致。保存后生效。",
     "restoreDraft": "将恢复“{{name}}”。保存后生效。",
     "restoreNamed": "恢复“{{name}}”",
@@ -1280,6 +1279,12 @@
     "chooseTarget": "选择检查项或类别",
     "projectLead": "仅所更改的项适用于本项目及其子项目。此标签页的更改与其他标签页分开保存。",
     "worksHint": "只为需要更换模型的工作进行设置。未设置的工作使用默认模型。",
+    "none": {
+      "title": "为每类工作指定模型",
+      "description": "例如，为“{{work}}”指定 {{model}} 后，这类工作会自动使用 {{model}}。",
+      "withoutExample": "为某类工作指定模型后，这类工作会自动使用该模型。",
+      "addSamples": "添加示例"
+    },
     "saved": "已保存模型",
     "onlyRow": "仅此项目的工作",
     "onlyTarget": "仅此项目的分配",

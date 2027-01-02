@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import {
-  clearedModelOrder, modelOrderKey, modelRowRemoval, modelRowRestoration, projectModelReset, recommendedModelEdits,
-  type ModelRuleKey, type ModelRuleVersion, type ModelRuleView, type RecommendedModelRow,
+  clearedModelOrder, modelOrderKey, modelRowRemoval, modelRowRestoration, projectModelReset,
+  type ModelRuleKey, type ModelRuleVersion, type ModelRuleView,
 } from '@alpacawork/contract';
 import { parseAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
-import { recommendedModelRows } from '@alpacawork/backend/test-dist/control/recommended-model-rows.js';
+import { modelSamples } from '@alpacawork/backend/test-dist/control/model-samples.js';
 
 const row = (work: string, project: string | null = null) => ({ kind: 'row', work, project }) as const;
 const definition = (name: string, parent: string | null = null) => ({ name, parent, deleted: false, description: '' });
@@ -19,56 +19,12 @@ const view = (latest: ModelRuleVersion): ModelRuleView =>
   ({ key: latest.key, latest, active: latest, latestVersion: latest.version, activeVersion: latest.id,
     expiry: null, unavailable: [], reviewTarget: false });
 
-test('recommended candidates omit missing and disabled profiles, rejected models, and an empty stop', () => {
-  const config = parseAgentsSettings('agents: {claude: {}, codex: {enabled: false}, agy: {params: {model: [gemini-helium]}}}');
-  const rows = recommendedModelRows(config, 'en');
-  const orderFor = (name: string) => rows.find(row => row.path.at(-1) === name)?.prefix;
-  assert.deepEqual(orderFor('Think'), order.prefix);
-  assert.deepEqual(orderFor('Writing'), []);
-  assert.deepEqual(orderFor('Use a browser'), []);
-  assert.deepEqual(orderFor('Do'), []);
-});
-
-test('recommended defaults leave the saved default and coordinator orders in place', () => {
-  const defaultOrder = view(version(modelOrderKey(null), order));
-  const coordinator = view(version(modelOrderKey(null, null, null, true), {
-    ...order, prefix: [{ agent: 'claude', values: { model: 'sonnet' } }],
-  }));
-  const recommended: RecommendedModelRow[] = [{ path: ['Build'], description: '', prefix: [] }];
-  const edits = recommendedModelEdits(recommended, [defaultOrder, coordinator], 'W1');
-  assert.deepEqual(edits.map(edit => edit.key), [row('W1')]);
-});
-
-test('reset matches both names of a path and retains project overrides of kept rows', () => {
-  const recommended: RecommendedModelRow[] = [
-    { path: ['Build'], description: '', prefix: order.prefix },
-    { path: ['Build', 'Verify'], description: 'Check the result', prefix: [] },
-  ];
-  const root = row('W9'), nested = row('W18'), extra = row('W22');
-  const rootOrder = modelOrderKey(null, root.work);
-  const check = modelOrderKey(null, root.work, { kind: 'folder', folder: 'Checks' });
-  const override = modelOrderKey('P1', root.work);
-  const coordinator = modelOrderKey(null, null, null, true);
-  const affected = recommendedModelEdits(recommended, [
-    view(version(root, definition('Build'))), view(version(nested, definition('Verify', 'W9'))),
-    view(version(extra, definition('Verify'))), view(version(check, order)), view(version(override, order)),
-    view(version(coordinator, order)), view(version(rootOrder, order)),
-  ], 'W31');
-  assert.deepEqual(affected.map(edit => edit.key), [nested, extra, check]);
-  assert.ok(affected.some(edit => edit.key === extra && 'content' in edit && 'deleted' in edit.content && edit.content.deleted));
-  assert.ok(affected.some(edit => edit.key.kind === 'order' && edit.key.target?.kind === 'folder' && 'content' in edit && 'cleared' in edit.content && edit.content.cleared));
-
-  const fresh = recommendedModelEdits(recommended, [view(version(root, definition('Build')))], 'W31');
-  assert.ok(fresh.some(edit => edit.key.work === 'W31' && 'content' in edit && 'parent' in edit.content && edit.content.parent === root.work));
-});
-
-test('rows saved in another language are renamed, not replaced', () => {
-  const config = parseAgentsSettings('agents: {claude: {}}');
-  const seeded = recommendedModelEdits(recommendedModelRows(config, 'ja'), [], 'W1');
-  const views = seeded.flatMap(edit => 'content' in edit ? [view(version(edit.key, edit.content))] : []);
-  const edits = recommendedModelEdits(recommendedModelRows(config, 'en'), views, 'W31');
-  assert.deepEqual(edits.map(edit => edit.key.kind === 'row' && edit.key.work), seeded.filter(edit => edit.key.kind === 'row').map(edit => edit.key.work));
-  assert.deepEqual(recommendedModelEdits(recommendedModelRows(config, 'ja'), views, 'W31'), []);
+test('samples leave out missing and disabled profiles, rejected models, and a row left without a model', () => {
+  const orders = (agents: string) => modelSamples(parseAgentsSettings(`agents: ${agents}`), 'en')
+    .map(({ name, prefix }) => [name, ...prefix.map(row => row !== 'stop' && row.values?.model)]);
+  assert.deepEqual(orders('{claude: {}, codex: {enabled: false}}'), [['Research', 'sonnet'], ['Check', 'opus'], ['Small tasks', 'haiku']]);
+  assert.deepEqual(orders('{claude: {params: {model: [opus]}}}'), [['Check', 'opus']]);
+  assert.deepEqual(orders('{agy: {}}'), []);
 });
 
 test('deletion collects children, their check settings, and project overrides, and keeps each row’s own order', () => {

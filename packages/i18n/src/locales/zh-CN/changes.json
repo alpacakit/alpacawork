@@ -164,7 +164,6 @@
     "reason": "变更原因",
     "systemReason": "应用自动进行了更改",
     "systemReasons": {
-      "seed_model_recommendations": "应用自带推荐设置",
       "consecutive_failures": "连续运行失败",
       "program_contract_changed": "自动化运行规范已变更",
       "program_disabled": "自动化程序请求停止",

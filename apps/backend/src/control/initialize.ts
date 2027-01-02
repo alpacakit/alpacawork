@@ -6,8 +6,7 @@ import { defaultUiLocale, matchUiLocale } from '@alpacawork/core/ui-language';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { randomUUID } from 'node:crypto';
 import { basename } from 'node:path';
-import { initialAgentsTemplate, parseAgentsSettings } from '../agents-settings.js';
-import { ModelRules } from './model-rules.js';
+import { initialAgentsTemplate } from '../agents-settings.js';
 import type { DetectedSetupAgent } from '../installation/setup-ai.js';
 import { FileWriter } from '../raw/storage.js';
 import { TaskRepository } from './task-store.js';
@@ -27,7 +26,6 @@ export async function initializeWorkspace(root: string, detected: readonly Detec
           values: {}, settings: { color: newProjectColor([]) },
           meta: initialControlDocument(id, null, SAMPLE_PROJECT_NAME, { kind: 'project', userRequested: false, actor }),
         }));
-        if (options.firstRun === false) new ModelRules(db, parseAgentsSettings(configText)).seedRecommended(screenLanguage);
         return project;
       });
       writer.createFile(writer.root, CONFIG_FILE, Buffer.from(configText));

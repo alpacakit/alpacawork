@@ -164,7 +164,6 @@
     "reason": "理由",
     "systemReason": "アプリが自動で変更したため",
     "systemReasons": {
-      "seed_model_recommendations": "おすすめの設定が標準で入るため",
       "consecutive_failures": "実行が続けて失敗したため",
       "program_contract_changed": "自動化の実行仕様が変わったため",
       "program_disabled": "自動化のプログラムが停止を指定したため",

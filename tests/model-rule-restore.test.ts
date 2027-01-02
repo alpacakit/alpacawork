@@ -9,7 +9,7 @@ import { ModelRules, modelRootKey } from '@alpacawork/backend/test-dist/control/
 import { withControlWrite } from '@alpacawork/backend/test-dist/control/task-transition.js';
 import { readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { ControlStore } from '@alpacawork/db';
-import { initializeControlFixture } from './helpers/control-fixture.ts';
+import { initializeControlFixture, seedFixtureWorkRows } from './helpers/control-fixture.ts';
 import { writeFixtureAgentConfig } from './helpers/model-rules-fixture.ts';
 
 const human = { actor: 'human', caller: { kind: 'human' } } as const;
@@ -24,6 +24,7 @@ function fixture(t: TestContext) {
   writeFixtureAgentConfig(join(root, 'config.yaml'), { agents: { claude: {}, codex: {} } }, {});
   const store = new ControlStore(root, { busyTimeoutMs: 1_000 });
   t.after(() => { store.close(); rmSync(root, { recursive: true, force: true }); });
+  seedFixtureWorkRows(store);
   const settings = readAgentsSettings(root);
   assert.ok(settings.ok);
   const rules = (at?: string) => new ModelRules(store.connection, settings.config, at);

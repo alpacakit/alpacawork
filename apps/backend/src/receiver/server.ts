@@ -111,7 +111,6 @@ import { readAgentsSettings } from '../agents-settings.js';
 import { CHANGES_EVENT, MODEL_LISTS_CHANGED_EVENT, MODEL_LIST_UPDATES_HEADER, type ChangesEventData } from '@alpacawork/contract';
 import { initializeVercelPricing, releaseVercelPricing } from '../agents/vercel-pricing.js';
 import { initializeModelLists, releaseModelLists } from '../agents/model-lists.js';
-import { ModelRules } from '../control/model-rules.js';
 import { readServerSettings, refreshConfiguredModelLists } from '../server-settings.js';
 import type { EnvironmentFile, HostNotice } from '@alpacawork/contract';
 import { Presence, type PresenceStatus } from './presence.js';
@@ -499,13 +498,7 @@ export async function startServer(root: string, port: number, options: ServerOpt
   };
   context.noticeState = noticeState;
   context.snippets = snippets;
-  const firstRun = createFirstRunState(root, () => {
-    const settings = readAgentsSettings(root);
-    if (!settings.ok) throw settings.error;
-    const control = new ControlStore(root);
-    try { control.write(db => new ModelRules(db, settings.config).seedRecommended(uiLocaleOrDefault(personSettings.values().language))); }
-    finally { control.close(); }
-  });
+  const firstRun = createFirstRunState(root);
   context.firstRun = firstRun;
   const firstRunSkills = new FirstRunSkills({ locale: () => uiLocaleOrDefault(personSettings.values().language),
     writing: path => changeWatch?.pressed(path) });

@@ -7,7 +7,6 @@ import {
   modelRuleId,
   MAX_MODEL_RULE_EDITS,
   projectModelReset,
-  recommendedModelEdits,
   modelRowNameSchema,
   modelRuleKeySchema,
   modelRuleReferenceSchema,
@@ -34,6 +33,7 @@ import {
 import { intentKey, useCheckShownHere, useWriteIntent } from '@/data/write-intent';
 import { Button } from '@/components/ui/button';
 import { Words } from '@/components/ui/words';
+import { Sentences } from '@/components/ui/sentences';
 import { useOpeningState } from '@/components/ui/opened-place';
 import { DisclosureBody, DisclosureChevron, TreeDisclosureChevron } from '@/components/ui/disclosure';
 import { Icon } from '@/components/ui/icon';
@@ -84,9 +84,9 @@ import {
   type RowDraft,
   type Scope,
 } from './model-draft';
-import { plannedDrafts, restorationDrafts, stageDrafts, stageModelRemoval, resetModelDrafts, undoStage, type StagedChange } from './model-settings-stage';
+import { plannedDrafts, restorationDrafts, stageDrafts, stageModelRemoval, resetModelDrafts, sampleDrafts, undoStage, type StagedChange } from './model-settings-stage';
 import type { StackKind } from './AiStack';
-import { activeStackRows, writtenRows } from './ai-stack-draft';
+import { activeStackRows, readStack, writtenRows } from './ai-stack-draft';
 import { DeletedModelRows } from './DeletedModelRows';
 import { modelPlaces, ModelRefusalText, refusalDestination, scopeChain } from './model-refusal';
 import { deletedModelsQuery, modelSettingsQuery } from './model-settings-query';
@@ -599,15 +599,22 @@ export function ModelSettings({ project, actions, focus, request }: {
     next.delete(encoded);
     setRemovals(next);
   };
-  const resetRows = () => {
-    const keep = resetModelDrafts(scope, drafts, reasons, removals);
-    const changes = scope ? projectModelReset(scope, ruleViews) :
-      recommendedModelEdits(editor.recommended ?? [], ruleViews, nextDraftWork(editor.nextWork, keep.drafts));
+  const resetProject = (project: string) => {
+    const keep = resetModelDrafts(project, drafts, reasons, removals);
+    const changes = projectModelReset(project, ruleViews);
     const stage = stageDrafts(drafts, reasons, keep.drafts, plannedDrafts(changes, ruleViews), keep.reasons);
     if (!changes.length && stage.applied.size === drafts.size &&
         [...stage.applied].every(([id, draft]) => drafts.get(id) === draft)) return;
     applyStage(stage);
-    if (stage.applied.size) setBatch({ stage, label: t(scope ? 'models.projectResetDraft' : 'models.resetDraft') });
+    if (stage.applied.size) setBatch({ stage, label: t('models.projectResetDraft') });
+  };
+  const samples = editor.samples ?? [];
+  const addSamples = () => {
+    const first = nextDraftWork(editor.nextWork, drafts);
+    const stage = stageDrafts(drafts, reasons, drafts, sampleDrafts(samples, scope, first));
+    applyStage(stage);
+    setBatch({ stage, label: t('models.samplesDraft') });
+    setRemovalFocus({ key: modelRuleId(modelOrderKey(scope, first)), action: 'order' });
   };
   const restoreRow = async (row: ModelRuleView) => {
     if (!row.key.work || restoring) return;
@@ -969,6 +976,10 @@ export function ModelSettings({ project, actions, focus, request }: {
   const failureDestination = failure?.kind === 'refusal' && failure.refusal.kind !== 'duplicate_work_name'
     ? refusalDestination(failure.refusal) : undefined;
   const worksHeading = `${deletedHeading}-works`;
+  const none = !table.works.length;
+  const sampleAi = readStack(samples[0]?.prefix)[0];
+  const noneWords = sampleAi ? t('models.none.description', { work: samples[0]!.name, model: candidateModelName(sampleAi, agents).model })
+    : t('models.none.withoutExample');
   return (
     <div ref={top} className="@container/model-table min-w-0 wrap-anywhere">
       <fieldset disabled={pending || uncertain || !writable || !!restoring} className="grid min-w-0 gap-6 border-0 p-0 [--model-value-width:max(10.5rem,40cqi)]">
@@ -983,10 +994,10 @@ export function ModelSettings({ project, actions, focus, request }: {
         <section aria-labelledby={worksHeading} className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-type-close">
             <h2 id={worksHeading} className={cn('m-0 min-w-0 flex-1 [word-break:auto-phrase]', SETTING_HEADING)}><Words className="block">{t('models.works')}</Words></h2>
-            <SearchInput name="model-work-filter" value={filter} onSearch={setFilter} label={t('models.filter')}
-              className="@max-xl/model-table:order-last @max-xl/model-table:w-full @xl/model-table:w-56" />
+            {!none && <SearchInput name="model-work-filter" value={filter} onSearch={setFilter} label={t('models.filter')}
+              className="@max-xl/model-table:order-last @max-xl/model-table:w-full @xl/model-table:w-56" />}
             <div className="flex items-center gap-2">
-              {adding?.parent !== null && <AddButton onClick={() => startRow(null)}>{t('models.add')}</AddButton>}
+              {!none && adding?.parent !== null && <AddButton onClick={() => startRow(null)}>{t('models.add')}</AddButton>}
               <Popover open={menu} onOpenChange={setMenu}>
                 <PopoverTrigger asChild>
                   <Button type="button" variant="outline" size="icon" aria-label={t('models.actions')} aria-haspopup="menu">
@@ -1000,14 +1011,14 @@ export function ModelSettings({ project, actions, focus, request }: {
                     setShowDeleted(!showDeleted);
                     setRestoreError(false);
                   }}>{t('models.deleted')}</button>
-                  <button type="button" role="menuitem" className={menuRow(false)} onClick={() => {
+                  {scope && <button type="button" role="menuitem" className={menuRow(false)} onClick={() => {
                     setMenu(false);
-                    resetRows();
-                  }}>{t(scope ? 'models.resetProject' : 'models.resetRecommended')}</button>
+                    resetProject(scope);
+                  }}>{t('models.resetProject')}</button>}
                 </PopoverContent>
               </Popover>
             </div>
-            <FieldHint className="mt-0 basis-full">{t('models.worksHint')}</FieldHint>
+            {!none && <FieldHint className="mt-0 basis-full">{t('models.worksHint')}</FieldHint>}
           </div>
           {showDeleted && (
             <DeletedModelRows heading={deletedHeading} scope={scope} query={deleted} live={workById}
@@ -1015,7 +1026,10 @@ export function ModelSettings({ project, actions, focus, request }: {
               disabled={row => !!restoring || drafts.has(modelRuleId(row.key))} />
           )}
           <SettingList className="mt-2">
-            {adding?.parent === null && addRow(null)}
+            {adding?.parent === null ? addRow(null) : none && <Message data-works-none tone="empty" size="section" icon="sliders" quiet
+              title={t('models.none.title')} description={<Sentences words={noneWords} />}
+              action={{ label: t('models.add'), icon: 'plus', run: () => startRow(null) }}
+              secondary={samples.length ? { label: t('models.none.addSamples'), run: addSamples } : undefined} />}
             {topRows.length > 0 && <ul className="row-lines min-w-0 list-none p-0">
               {topRows.map(row => workBranch(row, matches(row)))}
             </ul>}
@@ -1028,7 +1042,7 @@ export function ModelSettings({ project, actions, focus, request }: {
           <>
             {dirty && (
               <div className="mb-2 grid max-h-[30dvh] gap-2 overflow-y-auto wrap-anywhere **:focus-inset">
-                {batch && <Message size="band" tone="info" live title={batch.label} action={{
+                {batch && <Message size="band" tone="info" live title={<Sentences words={batch.label} />} action={{
                   label: t('models.undoDelete'), disabled: pending || uncertain || !!restoring,
                   run: () => { undo(batch.stage); setBatch(undefined); },
                 }} />}

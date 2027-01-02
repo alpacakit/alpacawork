@@ -169,7 +169,6 @@
     "reason": "Reason for the change",
     "systemReason": "The app changed it automatically",
     "systemReasons": {
-      "seed_model_recommendations": "Recommended settings come with the app",
       "consecutive_failures": "Its runs kept failing",
       "program_contract_changed": "The specification for running automations changed",
       "program_disabled": "The automation program requested a stop",
