@@ -367,7 +367,7 @@ function automationPaneRead(): AutomationView {
 }
 
 /** Opens what is pressed in a list of automations: unless the press names a view, it is read on at the pane of the one before. */
-export const openListedAutomation = (id: string, view: AutomationView = automationPaneRead(), options?: OpenItemOptions) => openAutomationBeside(id, { ...options, view });
+export const openListedAutomation = (id: string, view: AutomationView = automationPaneRead()) => openAutomationBeside(id, { view });
 
 /**
  * The desk a list of the whole app joins as a tab: of the task read, or of the face shown, unless that face is the list

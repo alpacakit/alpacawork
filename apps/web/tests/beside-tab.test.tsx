@@ -108,9 +108,10 @@ test("the automation picked in the list at the left is read in History's pane, a
   stand(task, "T1");
   act(() => openAutomationBeside("A1"));
   expect(onScreen("T1")).toEqual(["history", "automation"]);
-  act(() => openListedAutomation("A1", undefined, { fromSlot: "list" }));
+  pressInList();
+  act(() => openListedAutomation("A1"));
   expect(onScreen("T1")).toEqual(["automation"]);
-  act(() => openAutomationBeside("A1", { view: { pane: "log", run: 1 } }));
+  act(() => openAutomationBeside("A1", { view: { pane: "log", run: 1 }, fromSlot: "center.top" }));
   expect(onScreen("T1")).toEqual(["automation", "automation-run"]);
 });
 
@@ -134,6 +135,19 @@ test.each(["automations", "changes", "analysis"] as const)("over the %s, the aut
   act(() => openAutomationBeside("A1", { view: { pane: "log", run: 1 }, fromSlot: "center.top" }));
   expect(onScreen(name)).toEqual(["automation", "automation-run"]);
   expect(face()).toBe(name);
+});
+
+test.each(["automations", "changes", "analysis"] as const)("over the %s, going on to the next automation from the tab at the right stays in that tab", name => {
+  stand(over(name), name);
+  const pane = document.createElement("div");
+  pane.dataset.deskSlot = "right.top";
+  document.body.append(pane);
+  onTestFinished(() => pane.remove());
+  act(() => openAutomationBeside("A1"));
+  const [own] = onScreen(name);
+  pane.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  act(() => openListedAutomation("A2"));
+  expect(onScreen(name)).toEqual([own, "automation"]);
 });
 
 test.each([["T1", task], ["automations", over("automations")]])("a tab at the right stays there as the one before it is closed or chosen after a press in the list at the left: %s", (desk, address) => {
