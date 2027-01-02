@@ -29,7 +29,7 @@ export function watchLayerHeight(layer: HTMLElement, measured: (height: number) 
 }
 
 /** A box's border-box height as laid out, before any transform on it or around it (as a ResizeObserver reads it). */
-function layoutHeight(box: HTMLElement) {
+export function layoutHeight(box: HTMLElement) {
   const style = getComputedStyle(box), height = Number.parseFloat(style.height);
   if (!Number.isFinite(height)) return box.getBoundingClientRect().height;
   if (style.boxSizing === "border-box") return height;
