@@ -23,7 +23,7 @@ const openTurn = (f: GuideFacts, kind: "question" | "result") => f.open === kind
 /** Agents are on what was asked: not while the coordinator still is, nor where it failed on the way. */
 const atWork = (f: GuideFacts) => f.working > 0 && !f.busy && !f.failed;
 /** Its question was answered: what the AI is on now is what comes of the answer. */
-const answered = (f: GuideFacts) => f.stage.seen.includes("answer");
+const answered = (f: GuideFacts) => f.stage.seen.includes("send-answer");
 const close = (t: TFunction) => t("reader:nextQuestion.close");
 
 const existingWork = (f: GuideFacts) => f.tasks > 0 && !f.stage.cursor && !(f.stage.stage === "started" && f.stage.intro);
@@ -56,19 +56,22 @@ export const FIRST_GUIDE: GuideDefinition = {
     say: (t, f) => withDraftKept(t, t("tree:guide.say.send"), f.theirs || f.aside) },
   { id: "send-ready", part: "send", clear: ["words", "overInput", "panel"], side: "right", completed: f => f.sent, past: f => existingWork(f) && !f.drafting, repeatWhen: f => f.drafting, when: f => f.drafting,
     say: (t, f) => withDraftKept(t, t("tree:guide.say.sendReady"), f.aside), again: t => t("tree:guide.say.sendReady") },
+  { id: "received", part: "coordinator", clear: ["foot", "overInput"], side: "top", align: "start", next: true, past: f => f.questions > 0 || f.results > 0, when: f => f.sent, roles: "sent",
+    say: t => t("tree:guide.say.received") },
   // With the Task at work opened, what is said moves into the detail with the person.
   { id: "opened", anytime: true, part: "openWork", side: "bottom", align: "start", when: f => f.sent && atWork(f) && f.open === "working",
-    way: f => ({ of: answered(f) ? "answer" : "ask", at: 1 }), say: (t, f) => t(answered(f) ? "tree:guide.say.openedAgain" : "tree:guide.say.opened") },
+    say: (t, f) => t(answered(f) ? "tree:guide.say.openedAgain" : "tree:guide.say.opened") },
   // Said while the AI is at work, in every turn, until something comes back; beside the list, whose Review tab it names.
   { id: "working", part: "working", side: "right", completed: f => f.questions > 0 || f.results > 0, repeatWhen: f => atWork(f) && !f.questions && !f.results && !f.reading, when: atWork,
-    way: f => ({ of: answered(f) ? "answer" : "ask", at: 1 }),
-    say: t => t("tree:guide.say.working"), again: t => t("tree:guide.again.working", { section: reviewTab(t) }) },
+    roles: "owner", say: t => t("tree:guide.say.working"), again: t => t("tree:guide.again.working", { section: reviewTab(t) }) },
   { id: "question", turn: true, part: "questionRow", tab: "inbox", side: "bottom", repeatWhen: f => f.questions > 0 && f.open !== "question", completed: f => f.open === "question", past: reportInstead, when: f => f.questions > 0,
     say: t => t("tree:guide.say.question"), again: t => t("tree:guide.again.question") },
-  // Said until the answer has gone: choosing one and sending it are one thing to do.
-  { id: "answer", turn: true, part: "asked", clear: ["detail", "foot", "overInput"], side: "left", align: "start", repeatWhen: f => openTurn(f, "question"), past: reportInstead,
-    completed: f => f.busy && !f.drafting && f.open !== "question", when: f => openTurn(f, "question"),
-    way: f => ({ of: "choose", at: f.drafting ? 2 : 0 }), say: t => t("tree:guide.say.answer"), again: t => t("tree:guide.again.answer") },
+  { id: "answer", turn: true, part: "asked", clear: ["detail", "foot", "overInput"], side: "left", align: "start", repeatWhen: f => openTurn(f, "question") && !f.drafting, past: reportInstead,
+    completed: f => f.drafting, when: f => openTurn(f, "question"),
+    say: t => t("tree:guide.say.answer"), again: t => t("tree:guide.again.answer") },
+  { id: "send-answer", turn: true, part: "send", clear: ["words", "overInput", "panel"], side: "right", repeatWhen: f => openTurn(f, "question") && f.drafting, past: reportInstead,
+    completed: f => f.busy && !f.drafting && f.open !== "question", when: f => openTurn(f, "question") && f.drafting, roles: "sent",
+    say: t => t("tree:guide.say.sendAnswer"), again: t => t("tree:guide.again.sendAnswer") },
   { id: "result", turn: true, part: "resultRow", tab: "inbox", side: "bottom", repeatWhen: f => f.results > 0 && f.open !== "result", completed: f => f.open === "result", when: f => f.results > 0,
     say: t => t("tree:guide.say.result"), again: t => t("tree:guide.again.result") },
   { id: "accept", turn: true, part: "finish", side: "top", align: "end", repeatWhen: f => openTurn(f, "result") && !f.drafting, when: f => openTurn(f, "result") && !f.drafting,

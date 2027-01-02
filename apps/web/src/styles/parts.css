@@ -428,8 +428,35 @@
   [data-guide-swipe-stamp] [data-stamp-outline] { animation: guide-swipe-outline var(--guide-swipe) linear infinite; }
   [data-guide-swipe-stamp] [data-stamp-disc] { animation: guide-swipe-disc var(--guide-swipe) var(--ease-out) infinite; }
   [data-guide-swipe-finger] { animation: guide-swipe-finger var(--guide-swipe) var(--ease-in-out) infinite; animation-name: guide-swipe-finger, guide-swipe-tap; }
+  /* The way what is sent goes in the picture of who does what (RolesPicture, lit "sent"), one loop: a box's lit copy
+     comes on at its step; a dot track ([data-roles-flow-dot], sized to the line's length so percentage translate moves it
+     on the compositor) runs its dot (::before) along each line in turn and the line stays lit behind it (::after, the
+     line drawn again); all go out together. With motion reduced, the whole way stands lit, with no dot. */
+  [data-roles-flow], [data-roles-flow-dot], [data-roles-flow-line]::after { --roles-flow: 4s; opacity: 0; animation: var(--roles-flow) linear infinite; }
+  /* Over the line's own border and no further: past its ends it would stick out at the corners. */
+  [data-roles-flow-line]::after { content: ""; position: absolute; inset: 0 0 0 -1px; border: inherit; border-color: var(--raised); }
+  [data-roles-flow-way="right"]::after { inset: -1px 0 0; }
+  [data-roles-flow-dot]::before { content: ""; position: absolute; width: 7px; height: 7px; border-radius: 9999px; background: var(--raised); }
+  [data-roles-flow-way="down"] > [data-roles-flow-dot],
+  [data-roles-flow-way="up"] > [data-roles-flow-dot] { inset-block: 0; left: -1px; width: 1px; }
+  [data-roles-flow-way="down"] > [data-roles-flow-dot]::before,
+  [data-roles-flow-way="up"] > [data-roles-flow-dot]::before { top: -3.5px; left: -3px; }
+  [data-roles-flow-way="right"] > [data-roles-flow-dot] { inset-inline: 0; top: -1px; height: 1px; }
+  [data-roles-flow-way="right"] > [data-roles-flow-dot]::before { top: -3px; left: -3.5px; }
+  [data-roles-flow="1"] { animation-name: roles-flow-1; }
+  /* Line 2 and step 3 appear together, and so do line 6 and step 7: each pair shares one timing. */
+  [data-roles-flow-line="2"]::after, [data-roles-flow="3"] { animation-name: roles-flow-2; }
+  [data-roles-flow-dot="2"] { animation-name: roles-flow-dot-2, roles-flow-run-2; }
+  [data-roles-flow-line="4"]::after { animation-name: roles-flow-4; }
+  [data-roles-flow-dot="4"] { animation-name: roles-flow-dot-4, roles-flow-run-4; }
+  [data-roles-flow-line="5"]::after { animation-name: roles-flow-5; }
+  [data-roles-flow-dot="5"] { animation-name: roles-flow-dot-5, roles-flow-run-5; }
+  [data-roles-flow-line="6"]::after, [data-roles-flow="7"] { animation-name: roles-flow-6; }
+  [data-roles-flow-dot="6"] { animation-name: roles-flow-dot-6, roles-flow-run-6; }
   @media (prefers-reduced-motion: reduce) {
     [data-guide-phone-swipe] *, [data-guide-swipe-choice]::before { animation-delay: calc(-0.5 * var(--guide-swipe)) !important; animation-play-state: paused !important; }
+    [data-roles-flow], [data-roles-flow-line]::after { animation: none !important; opacity: 1; }
+    [data-roles-flow-dot] { animation: none !important; opacity: 0; }
   }
 }
 

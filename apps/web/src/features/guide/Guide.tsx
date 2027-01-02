@@ -28,7 +28,7 @@ import { askToClear, clearPractice, useClearablePractice } from "./clear-practic
 import { useNextRow } from "./learn";
 import { PARTS, partSelector, showHome, stepsLeft, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
-import { WayPicture } from "./WayPicture";
+import { RolesPicture } from "./RolesPicture";
 import { openCourse, useCourse } from "@/features/course/course-state";
 import { useCourseInSight } from "@/features/course/course-surface";
 import { useGuide } from "./use-guide";
@@ -178,13 +178,14 @@ function BalloonBody({ guide, entry, facts, again, placed, onExit }: { guide: Gu
     {/* The × has a column of its own, so it keeps the top right corner beside words and pictures alike. */}
     <div className="flex items-start gap-1">
       <div className="min-w-0 flex-1">
+        {/* At Send, the picture stands over the buttons over the input: a press on it stops there, never reaching them. */}
+        {entry.roles && !again && <div className={cn(entry.part === "send" && "pointer-events-auto")}><RolesPicture lit={entry.roles} /></div>}
         {/* A little room between sentences, so a sentence's own second line reads as part of it; a lead bold as a whole
             stands a little further apart. */}
         <p ref={words} className="m-0 py-1.5 text-sm [&>span]:py-0.5 [&>span[data-bold]:first-child]:mb-1">
           <Sentences words={say} />
         </p>
         {entry.swipe && !again && <PhoneSwipePicture />}
-        {entry.way && <WayPicture {...entry.way(facts)} />}
       </div>
       <BalloonClose data-guide-close aria-haspopup={entry.last ? undefined : "dialog"} aria-label={exit} title={exit}
         onClick={event => { if (entry.last) return finish(); event.currentTarget.focus({ preventScroll: true }); onExit(); }} />

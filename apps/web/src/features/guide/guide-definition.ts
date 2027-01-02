@@ -7,7 +7,6 @@ import { useViewStore } from "@/state/view-store";
 import type { GuideStage } from "./guide-state";
 import { inPractice } from "./practice";
 import type { GuideRecord, RecordKind } from "./records";
-import type { GuideWay } from "./WayPicture";
 
 /**
  * A guide is one definition (guides.ts): its steps, how the lists offer it, and what its request makes. Every guide is
@@ -171,6 +170,9 @@ export type GuideFacts = {
 export const GUIDE_LEVELS = ["first", "rules", "hands-off"] as const;
 export type GuideLevel = typeof GUIDE_LEVELS[number];
 
+/** What a step's picture of who does what lights: a Task's owner, or the way what the person sends goes, to the coordinator and from it on to an owner. */
+export type GuideRole = "owner" | "sent";
+
 /** The kinds of screen: a computer's (a wide screen), and a phone's (a narrow one, touched). */
 export type GuideScreen = "computer" | "phone";
 /**
@@ -248,8 +250,8 @@ export type GuideStep = {
   reads?: readonly GuideRead[];
   /** Its picture of answering on a phone by a swipe (PhoneSwipePicture). */
   swipe?: true;
-  /** Its picture of where the person is on the way through (WayPicture). */
-  way?: (facts: GuideFacts) => GuideWay;
+  /** Its picture of who does what (RolesPicture), and what is lit in it. */
+  roles?: GuideRole;
 };
 
 /** How the lists (How to use, the next steps) offer a guide, and start it. */
