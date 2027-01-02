@@ -96,7 +96,7 @@ export const PARTS = {
   howToUse: "[data-course-place], [data-course-strip], body:not(:has([data-course-contents], [data-course-strip])) [data-project-trigger]",
   /** In settings: what the request registered or changed, or the list it is in. */
   madeSnippet: '[data-snippet="{snippet}"]',
-  madePolicy: '[data-policy-row="{policy}"]',
+  madePolicy: "#project-policy",
   checkCatalog: "[data-check-catalog]",
   madeOrder: "[data-model-row]:has([data-model-order='{order}'])",
 } as const;

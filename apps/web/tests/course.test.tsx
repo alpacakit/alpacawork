@@ -133,12 +133,30 @@ test('taking what was tried to a project of their own asks for it, or first make
   expect(taken('Mine')).toBe(0);
 });
 
-test('the last words of a walkthrough stand beside its own row, whichever page was read meanwhile', () => {
+test('the last words of a walkthrough stand beside the row it goes on to, whichever page was read meanwhile', () => {
   render(<TestWorkspace data={sample()}><Open /></TestWorkspace>);
   act(() => { openCourse('automation'); showApp(); stageOf('snippet').set({ stage: 'started', at: 1, seen: [], cursor: 'snippet-end', read: true }); });
-  expect([...document.querySelectorAll<HTMLElement>('[data-course-place]')].map(each => each.dataset.courseItem)).toEqual(['snippet']);
+  expect([...document.querySelectorAll<HTMLElement>('[data-course-place]')].map(each => each.dataset.courseItem)).toEqual(['policy']);
   act(() => stageOf('snippet').set({ stage: 'done', read: true }));
   expect(at('[data-course-place]')!.dataset.courseItem).toBe('automation');
+});
+
+test('the models open in the settings of the project in view, where what was tried stands, and in those of all with none in view', () => {
+  const openProject = vi.fn(), shown = () => useDialogStore.getState().settings;
+  useDialogStore.setState({ openProject });
+  stageOf('model').set({ stage: 'done', read: true });
+  const opened = (...others: string[]) => {
+    const { unmount } = render(<TestWorkspace data={sample(...others)}><Open /></TestWorkspace>);
+    act(() => openCourse('model'));
+    press('[data-setting-open]');
+    unmount();
+    return openProject.mock.calls.splice(0);
+  };
+  expect(opened()).toEqual([['P100', 'models']]);
+  expect(shown()).toBeNull();
+  act(() => useViewStore.setState({ project: null }));
+  expect(opened('Mine')).toEqual([]);
+  expect(shown()).not.toBeNull();
 });
 
 test('closing puts the walkthrough being tried aside, and taking it back goes on with it', () => {

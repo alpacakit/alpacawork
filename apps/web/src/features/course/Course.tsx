@@ -8,6 +8,7 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { menuRow } from "@/components/ui/menu-rows";
 import { Sentences } from "@/components/ui/sentences";
 import { Tag } from "@/components/ui/tag";
+import { useProjectInView, useProjects } from "@/data/queries";
 import { GUIDE_LEVELS } from "@/features/guide/guide-definition";
 import { askApartFromGuides, lastPutAside, leftPartway, putWalkthroughAside } from "@/features/guide/guide-state";
 import { nextOf, useGuideRows, useOwnProject, type LearnRow } from "@/features/guide/learn";
@@ -96,8 +97,8 @@ function Contents({ rows, at, reading }: { rows: readonly LearnRow[]; at: string
   const own = useOwnProject(rows, showApp);
   // The one read, or the one tried in the app; beside anything else in the app, none is the place the person is at.
   const here = reading || rows.some(row => row.key === at && row.going) ? at : null;
-  // A guide at its last words stands beside its own row, whichever page was read meanwhile.
-  const place = rows.find(row => row.ending)?.key ?? at;
+  // A guide at its last words stands beside the row it goes on to, whichever page was read meanwhile.
+  const ending = rows.find(row => row.ending)?.key, place = ending ? nextOf(rows, ending)?.key ?? ending : at;
   const item = (key: string, label: string, run: () => void, mark: ReactNode, note?: string) =>
     <li key={key}><button type="button" data-course-item={key} data-course-place={key === place || undefined} aria-current={key === here ? "page" : undefined} onClick={run}
       className={cn(menuRow(key === here), "px-3", reading && key === at && "cursor-default")}>
@@ -169,7 +170,7 @@ function Page({ rows, at }: { rows: readonly LearnRow[]; at: string }) {
 /** What it is for and how it works, then trying it; where it is set and what else to ask for, once it was tried. */
 function Lesson({ row }: { row: LearnRow }) {
   const { t } = useTranslation(["chrome", "tree"]), all = useTranslation(["chrome", "panels", "automations"]).t as TFunction;
-  const extra = LESSONS[row.key];
+  const extra = LESSONS[row.key], inView = useProjectInView(), project = useProjects().find(({ id }) => id === inView) ?? null;
   return <>
     <header className="flex flex-col gap-4">
       <h1 className="m-0 text-display font-semibold">{row.name}</h1>
@@ -184,7 +185,7 @@ function Lesson({ row }: { row: LearnRow }) {
       </div>
       <p className="m-0 text-xs text-muted"><Sentences words={t(row.practice ? "howItWorks.practice" : "course.realAi", { project: SAMPLE_PROJECT_NAME })} /></p>
     </section>
-    {row.done && extra?.setting && <Setting setting={extra.setting(all)} />}
+    {row.done && extra?.setting && <Setting setting={extra.setting(all, project)} />}
     {row.done && row.tips.length > 0 && <section data-how-to-tips>
       <h2 className="m-0 text-base font-semibold">{t("howItWorks.tips")}</h2>
       <p className="m-0 mt-1 mb-3 text-sm text-muted"><Sentences words={t("course.tipsHint")} /></p>
@@ -197,11 +198,11 @@ function Lesson({ row }: { row: LearnRow }) {
 const askInApp = (words: string) => { toApp(); askApartFromGuides(words); };
 
 /** Where the page's subject is set: each place opens over the app, and the last row asks for a change in the input. */
-function Setting({ setting: { places, ask } }: { setting: LessonSetting }) {
+function Setting({ setting: { places, ask, hint } }: { setting: LessonSetting }) {
   const { t } = useTranslation("chrome");
   return <section data-lesson-setting>
     <h2 className="m-0 text-base font-semibold">{t("course.setting.title")}</h2>
-    <p className="m-0 mt-1 mb-3 text-sm text-muted"><Sentences words={t("course.setting.hint")} /></p>
+    <p className="m-0 mt-1 mb-3 text-sm text-muted"><Sentences words={hint ?? t("course.setting.hint")} /></p>
     <ExampleList className="text-sm" examples={ask ? [{ name: "setting", lead: t("course.setting.ask"), label: ask, words: ask }] : []}
       onPick={askInApp}>
       {places.map(({ name, what, open }) => <li key={name} className="flex items-center gap-3 px-3 py-2">

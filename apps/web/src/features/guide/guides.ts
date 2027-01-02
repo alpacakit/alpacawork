@@ -5,7 +5,6 @@ import { openAutomation, openAutomationsList } from "@/features/automations/open
 import { useConversation } from "@/features/coordinator/coordinator";
 import { requestInDraft } from "@/features/coordinator/editor/draft";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
-import { useViewStore } from "@/state/view-store";
 import { AT_INPUT, atEnd, reviewTab, tour, wayToPractice, withDraftKept, type GuideDefinition, type GuideFacts } from "./guide-definition";
 
 /**
@@ -103,11 +102,16 @@ const finished = (id: string, sees: (t: TFunction) => string, of: "task" | "deli
 const ofFeature = (id: "snippet" | "policy" | "checks" | "model" | "automation" | "analysis") =>
   ({ name: (t: TFunction) => t(`chrome:course.name.${id}`), what: (t: TFunction) => t(`chrome:course.feature.${id}`, { mark: SNIPPET_MARK, section: reviewTab(t) }) });
 
-const tabName = (t: TFunction, tab: "snippets" | "policy" | "checks" | "models") => t(`panels:settings.tabs.${tab}`);
+const tabName = (t: TFunction, tab: "snippets" | "checks" | "models") => t(`panels:settings.tabs.${tab}`);
 /** A tab of the settings, told from the project's name, whose menu opens them: what was registered stands there. */
-const inSettings = (tab: "snippets" | "policy" | "checks" | "models") => ({
+const inSettings = (tab: "snippets" | "checks") => ({
   from: { part: "settings", side: "bottom", align: "start", say: (t: TFunction) => t("tree:guide.tour.place", { tab: tabName(t, tab) }) },
   open: () => openSettings(tab), side: "bottom", align: "start", say: (t: TFunction) => t("tree:guide.tour.placeEnd"),
+}) as const;
+/** The same for what was set for the practice project alone, which stands in that project's settings: on a tab of them, or at its policy. */
+const inItsSettings = (kind: "policy" | "order", at: "policy" | "models", name: (t: TFunction) => string) => ({ ...inSettings("checks"),
+  from: { part: "settings", side: "bottom", align: "start", say: (t: TFunction) => t("tree:guide.tour.placeIn", { project: SAMPLE_PROJECT_NAME, tab: name(t) }) },
+  open: ({ made }: GuideFacts) => { const project = made[kind]?.project; if (project) useDialogStore.getState().openProject(project, at); else openSettings(at); },
 }) as const;
 const snippetRequest = (t: TFunction) => t("tree:guide.snippetRequest", { name: t("tree:guide.snippetName"), request: t("tree:guide.snippetText") });
 
@@ -130,7 +134,7 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
     offer: { level: "rules", ...ofFeature("policy"), minutes: 2 },
     beats: [{ request: t => t("tree:guide.policyRequest"), ask: { say: t => t("tree:guide.tour.policyAsk") }, wait: t => t("tree:guide.tour.taskWait"),
       makes: ["task", "policy"], open: MADE_REPORT, looks: [finished("policy", t => t("tree:guide.tour.policySees"))] }],
-    place: { ...inSettings("policy"), part: "madePolicy" },
+    place: { ...inItsSettings("policy", "policy", t => t("panels:project.policy")), part: "madePolicy" },
   }),
   tour({
     id: "checks", practice: true,
@@ -142,17 +146,15 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
           when: f => f.on("openTask") && f.on("checkList"), say: t => t("tree:guide.tour.checksList") },
         finished("checks", t => t("tree:guide.tour.checksSees")),
       ] }],
-    place: { ...inSettings("checks"), part: "checkCatalog" },
+    // The list is read here; the AI is who changes it.
+    place: { ...inSettings("checks"), part: "checkCatalog", say: t => t("tree:guide.tour.checksEnd") },
   }),
   tour({
     id: "model", practice: true,
     offer: { level: "rules", ...ofFeature("model"), minutes: 1,
       tips: [{ label: t => t("chrome:howItWorks.twoModels"), request: t => t("tree:guide.twoModelsRequest") }] },
     beats: [{ request: t => t("tree:guide.modelRequest"), ask: { say: t => t("tree:guide.tour.modelAsk") }, makes: ["order"] }],
-    // Set for the practice project alone, it stands in that project's settings.
-    place: { ...inSettings("models"), part: "madeOrder", align: "end", say: t => t("tree:guide.tour.modelEnd"),
-      from: { part: "settings", side: "bottom", align: "start", say: t => t("tree:guide.tour.placeIn", { project: SAMPLE_PROJECT_NAME, tab: tabName(t, "models") }) },
-      open: ({ made: { order } }) => { if (order?.project) useDialogStore.getState().openProject(order.project, "models"); else openSettings("models"); } },
+    place: { ...inItsSettings("order", "models", t => tabName(t, "models")), part: "madeOrder", align: "end", say: t => t("tree:guide.tour.modelEnd") },
   }),
   tour({
     id: "automation", practice: true,
@@ -170,7 +172,6 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
         { id: "automation-working", of: "delivered", part: "sentRow", side: "bottom", align: "start", completed: f => !!f.made.delivered && !f.made.delivered.working,
           say: t => t("tree:guide.tour.automationWorking") },
         { id: "automation-sent", of: "delivered", part: "sentRow", tab: "inbox", until: "openSent", side: "bottom", align: "start", when: f => !!f.made.delivered && !f.made.delivered.working,
-          action: { label: t => t("tree:guide.open"), run: (_t, f) => { if (f.made.delivered) useViewStore.getState().openReader(f.made.delivered.id); } },
           say: t => t("tree:guide.tour.taskOpen") },
         finished("automation", t => t("tree:guide.tour.automationSees"), "delivered"),
       ],
