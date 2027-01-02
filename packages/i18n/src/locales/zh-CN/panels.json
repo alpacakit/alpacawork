@@ -945,7 +945,7 @@
   },
   "desktopRemoved": {
     "title": "要同时卸载 alpacawork 的其余部分吗？",
-    "body": "应用已删除，但alpacawork 的后台程序和设置仍在这台电脑上。如果不卸载，可以继续在此浏览器或手机上使用 alpacawork。以后如何删除，请参阅指南。",
+    "body": "应用已删除，但 alpacawork 的后台程序和设置仍在这台电脑上。如果不卸载，可以继续在此浏览器或手机上使用 alpacawork。以后如何删除，请参阅指南。",
     "deleteData": "同时删除任务、对话和 AI 创建的文件",
     "dataStays": "如果不删除，重新安装后可以继续使用。",
     "dataLost": "此文件夹中的所有内容都会被删除，且无法恢复。",

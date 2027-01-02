@@ -40,7 +40,7 @@
       ; The app could not ask, and a person must still be able to remove it.
       IntOp $R2 $LANGUAGE & 0x3FF
       ${If} $R2 == 0x11
-        StrCpy $R1 "alpacawork の画面を開けませんでした。アプリだけを削除しますか？裏で動く alpacawork のプログラムは、この PC に残ります。"
+        StrCpy $R1 "alpacawork の画面を開けませんでした。アプリだけを削除しますか？バックグラウンドで動くプログラムは、この PC に残ります。"
       ${ElseIf} $R2 == 0x04
         StrCpy $R1 "无法打开 alpacawork 的窗口。要只删除应用吗？alpacawork 的后台程序会保留在这台电脑上。"
       ${ElseIf} $R2 == 0x0A

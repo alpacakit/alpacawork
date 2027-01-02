@@ -986,8 +986,8 @@
     "back": "Voltar",
     "dataKept": "Suas tarefas, suas conversas e os arquivos que a IA criou ficam aqui.",
     "dataGoes": "Esta pasta, com suas tarefas, suas conversas e os arquivos que a IA criou, também será excluída.",
-    "stoppedTitle": "O alpacawork foi interrompido",
-    "stoppedBody": "O restante do programa e as configurações são removidos automaticamente, em geral em alguns segundos. Você pode fechar esta guia do navegador. O guia mostra como conferir se foram removidos.",
+    "stoppedTitle": "O alpacawork foi encerrado",
+    "stoppedBody": "O restante do programa e as configurações são removidos automaticamente, em geral em alguns segundos. Você pode fechar esta aba. O guia mostra como conferir se foram removidos.",
     "dataPending": "Suas tarefas, suas conversas e os arquivos que a IA criou ainda estão aqui. Eles serão excluídos se você continuar a desinstalação."
   },
   "telemetry": {

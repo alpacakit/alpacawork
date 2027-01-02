@@ -248,7 +248,7 @@
       "state": "消す    状態              {{subject}}",
       "workspace": "消す    データ            {{subject}}（タスク・履歴と、中のファイルすべて）"
     },
-    "running_other": "エージェントがまだ動いています（{{releases}} から起動したプロセス {{count}}個: pid {{pids}}）。このまま外すと、見守る相手のいないまま動き続けます。画面で止めるか（コマンドなら alpacawork run stop --run <Run ID>）、終わるのを待つか、--stop-agents を付けて、もう一度 alpacawork uninstall を実行してください。",
+    "running_other": "エージェントがまだ動いています（{{releases}} から起動したプロセス {{count}}個: pid {{pids}}）。このままアンインストールすると、管理されないまま動き続けます。画面で止めるか（コマンドなら alpacawork run stop --run <Run ID>）、終わるのを待つか、--stop-agents を付けて、もう一度 alpacawork uninstall を実行してください。",
     "service": {
       "blocked": "{{why}}何も変えていません。\n手で外すには次を実行してください（{{alreadyGone}}）。\n{{commands}}\nそのあと、もう一度 alpacawork uninstall を実行してください。",
       "conflict": "自動起動の登録 {{name}} が、alpacawork が登録した内容と違うため、手を付けません。",
