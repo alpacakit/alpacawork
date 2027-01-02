@@ -114,12 +114,13 @@ export function coordinatorStart(agent: AgentDraft): Values {
 }
 /** The rows as written, without what was read from their order for showing them. */
 export const writtenRows = (rows: readonly StackRowDraft[]): StackRowDraft[] => rows.map(({ given: _, ...row }) => row);
-/** The rows of an order as a launch reads them, each with what the order gives it. */
-export function withGiven(rows: readonly StackRowDraft[], agents: readonly AgentDraft[], coordinator: boolean): StackRowDraft[] {
+/** The rows of an order as a launch reads them, each with what the order, then the rows `after` it, give it. */
+export function withGiven(rows: readonly StackRowDraft[], agents: readonly AgentDraft[], coordinator: boolean,
+  after: readonly StackRowDraft[] = []): StackRowDraft[] {
   return writtenRows(rows).map(row => {
     const agent = agents.find(each => each.name === row.agent), offer = agent && agentOffer(agent);
     if (!offer) return row;
-    const given = Object.entries(orderRowValues(offer, row, rows, coordinator)).filter(([key]) => !Object.hasOwn(row.values, key));
+    const given = Object.entries(orderRowValues(offer, row, [...rows, ...after], coordinator)).filter(([key]) => !Object.hasOwn(row.values, key));
     return { ...row, given: Object.fromEntries(given) };
   });
 }

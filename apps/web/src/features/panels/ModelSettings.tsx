@@ -86,7 +86,7 @@ import {
 } from './model-draft';
 import { plannedDrafts, restorationDrafts, stageDrafts, stageModelRemoval, resetModelDrafts, sampleDrafts, undoStage, type StagedChange } from './model-settings-stage';
 import type { StackKind } from './AiStack';
-import { activeStackRows, writtenRows } from './ai-stack-draft';
+import { activeStackRows, readStack, writtenRows } from './ai-stack-draft';
 import { DeletedModelRows } from './DeletedModelRows';
 import { modelPlaces, ModelRefusalText, refusalDestination, scopeChain } from './model-refusal';
 import { deletedModelsQuery, modelSettingsQuery } from './model-settings-query';
@@ -977,7 +977,7 @@ export function ModelSettings({ project, actions, focus, request }: {
     ? refusalDestination(failure.refusal) : undefined;
   const worksHeading = `${deletedHeading}-works`;
   const none = !table.works.length;
-  const sampleAi = sampleDrafts(samples.slice(0, 1), scope, editor.nextWork).flatMap(draft => 'rows' in draft ? draft.rows : [])[0];
+  const sampleAi = readStack(samples[0]?.prefix)[0];
   const noneWords = sampleAi ? t('models.none.description', { work: samples[0]!.name, model: candidateModelName(sampleAi, agents).model })
     : t('models.none.withoutExample');
   return (

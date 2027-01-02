@@ -1298,8 +1298,8 @@
     "worksHint": "Set only the work that needs a different model. Work you do not set here uses the default models.",
     "none": {
       "title": "Use a different model for each kind of work",
-      "description": "For example, if you add \"{{work}}\" with {{model}}, an AI given that kind of work runs on {{model}}. Work that fits none runs on the default models.",
-      "withoutExample": "An AI given a kind of work you added runs on the models set for it. Work that fits none runs on the default models.",
+      "description": "For example, if you add \"{{work}}\" with {{model}}, the coordinator and owners hand work that fits \"{{work}}\" to an AI running on {{model}}. Work that fits none runs on the default models.",
+      "withoutExample": "The coordinator and owners hand work that fits a kind you added to an AI running on the models set for it. Work that fits none runs on the default models.",
       "addSamples": "Add samples"
     },
     "saved": "Models saved",

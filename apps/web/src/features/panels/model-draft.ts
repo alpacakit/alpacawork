@@ -86,14 +86,10 @@ export function modelTable(rows: ListingView[], drafts: Map<string, Draft>, scop
     else if (row.active) table.set(modelRuleId(key), { key, base: row, definition: modelRuleRowSchema.parse(row.active.content) });
   }
   for (const [key, draft] of drafts) table.set(key, draft);
-  /** An order as the screen shows it: its rows read as a launch reads them. */
-  const shown = (order: OrderDraft): OrderDraft => ({ ...order, rows: withGiven(order.rows, agents, order.key.coordinator) });
-  for (const [key, row] of table) if ('order' in row) table.set(key, shown(row));
   const ordersById = new Map([...table].filter((entry): entry is [string, OrderDraft] => {
     const [id, row] = entry;
     return 'order' in row && scopes.includes(row.key.project) && !row.order.cleared && (!!row.base?.active || drafts.has(id));
   }));
-  const orders = [...ordersById.values()];
   const works = [...table.values()].filter((row): row is RowDraft =>
     'definition' in row && scopes.includes(row.key.project));
   const definition = (work: string) => works.find(row => row.key.work === work);
@@ -127,6 +123,19 @@ export function modelTable(rows: ListingView[], drafts: Map<string, Draft>, scop
       if (id === defaultId) return { ...draftOf(defaultKey), rows: enabledRows };
     }
   };
+  /** An order as the screen shows it: its rows read as a launch reads them, a work row's with the orders after it. */
+  const shown = (order: OrderDraft): OrderDraft => {
+    const sequence = stages(order.key), own = modelRuleId({ ...order.key, project: null });
+    const after = order.key.work ? sequence.slice(sequence.findIndex(stage => modelRuleId({ ...stage, project: null }) === own) + 1)
+      .flatMap(stage => find(stage)?.rows ?? []) : [];
+    return { ...order, rows: withGiven(order.rows, agents, order.key.coordinator, after) };
+  };
+  for (const [id, row] of table) if ('order' in row) {
+    const order = shown(row);
+    table.set(id, order);
+    if (ordersById.has(id)) ordersById.set(id, order);
+  }
+  const orders = [...ordersById.values()];
   /** An order as `reader` takes it: the coordinator shares the Default order, apart from its effort. */
   const takenBy = (reader: ModelOrderKey, order: OrderDraft) => reader.coordinator && !order.key.coordinator
     ? { ...order, rows: sharedRows(order.rows, agents) } : order;
