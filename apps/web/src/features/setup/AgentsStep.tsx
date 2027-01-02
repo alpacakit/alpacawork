@@ -25,7 +25,7 @@ import { serverSettingsFailureNotice, useServerSettingsWrites } from "@/features
 import { ApiError } from "@/data/client";
 import { agentDefaults, canWork, firstAgentOf, startAgents, usableAgents, type AgentSwitches, type StartAgent } from "./rules";
 import { agentProductName } from "@alpacawork/contract/agent-adapters";
-import { FailureLine, Loading, StepAction, StepButtons } from "./parts";
+import { FailureLine, Loading, PanelBody, StepAction, StepPanel } from "./parts";
 
 type Failure = { at: "agents" | "consent" | "check"; detail: string; notice?: string } | null;
 
@@ -130,12 +130,19 @@ export function AgentsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
     if (after?.status === "error") { fail("check", after.error); return false; }
     return true;
   };
-  if (settings.data?.error) return <ReadFailure size="region" what={t("agents.title")} error={new Error(settings.data.error.message)} retry={() => void settings.refetch()} />;
-  if (readFailure) return <ReadFailure size="region" what={t("agents.title")} error={readFailure.error} retry={() => void readFailure.refetch()} />;
+  if (settings.data?.error) return <PanelBody><ReadFailure size="region" what={t("agents.title")} error={new Error(settings.data.error.message)} retry={() => void settings.refetch()} /></PanelBody>;
+  if (readFailure) return <PanelBody><ReadFailure size="region" what={t("agents.title")} error={readFailure.error} retry={() => void readFailure.refetch()} /></PanelBody>;
   const canRecheck = rows.some(row => row.status === "missing" || row.status === "signedOut");
   const signed = rows.some(canWork);
   const explained = rows.find(row => row.name === how && row.status === "signedOut");
-  return <div data-setup-panel="agents">
+  return <StepPanel name="agents" back={onBack && { onClick: onBack, disabled: busy }}
+    notice={failure?.at === "agents" ? <FailureLine text={failure.notice ?? t("agents.failed.save")} detail={failure.detail} />
+      : failure?.at === "consent" ? <FailureLine text={t("consent.failed")} detail={failure.detail} />
+      // Beside the button it holds back.
+      : agentsReady && !usable.length ? <Message tone="caution" size="line" className="mb-3" data-setup-no-agent
+        title={t(signed ? "agents.noneOnTitle" : "agents.noneReadyTitle")} description={t(signed ? "agents.noneOn" : "agents.noneReady")} /> : null}
+    other={agentsReady && !usable.length && !signed ? <Button variant="quiet" data-setup-without-agent disabled={!canContinue} onClick={() => void next()}>{t("agents.continueWithout")}</Button> : null}
+    action={<StepAction data-setup-next disabled={!canContinue || !usable.length} onClick={() => void next()}>{t("next")}</StepAction>}>
     <span role="status" className="sr-only">{!agentsReady && t("agents.checking")}</span>
     <ul className={agentList}>
       {rows.map(row => <AgentRow key={row.name} row={row} on={!!on[row.name]} pending={!agentsReady}
@@ -150,15 +157,7 @@ export function AgentsStep({ onBack, onNext }: { onBack?: () => void; onNext: ()
       {failure?.at === "check" && <FailureLine text={t("agents.failed.check")} detail={failure.detail} />}
     </>}
     {asksConsent ? <Consent checked={consent} onChange={setConsent} /> : !consentState && <ConsentLoading />}
-    <StepButtons back={onBack && { onClick: onBack, disabled: busy }} notice={failure?.at === "agents" ? <FailureLine text={failure.notice ?? t("agents.failed.save")} detail={failure.detail} />
-      : failure?.at === "consent" ? <FailureLine text={t("consent.failed")} detail={failure.detail} />
-      // Beside the button it holds back.
-      : agentsReady && !usable.length ? <Message tone="caution" size="line" className="mb-3" data-setup-no-agent
-        title={t(signed ? "agents.noneOnTitle" : "agents.noneReadyTitle")} description={t(signed ? "agents.noneOn" : "agents.noneReady")} /> : null}
-      other={agentsReady && !usable.length && !signed ? <Button variant="quiet" data-setup-without-agent disabled={!canContinue} onClick={() => void next()}>{t("agents.continueWithout")}</Button> : null}>
-      <StepAction data-setup-next disabled={!canContinue || !usable.length} onClick={() => void next()}>{t("next")}</StepAction>
-    </StepButtons>
-  </div>;
+  </StepPanel>;
 }
 
 function RecheckLoading() {

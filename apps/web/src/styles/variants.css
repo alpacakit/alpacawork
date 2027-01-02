@@ -19,6 +19,11 @@
     @slot;
   }
 }
+/* The setup's settings beside their description (SetupScreen.tsx), in a window high enough to scroll them in their panel.
+   A lower one would leave them a few lines under the panel's buttons, so there the page scrolls. */
+@custom-variant setup-beside {
+  @media (min-height: 30rem) { @container setup (min-width: 60rem) { @slot; } }
+}
 /* What goes ink with the row round it (group/row): while that row is under the pointer or lit. A box that hangs in a row
    and has rows of its own (data-row-cut: a turn's work under its report) is where the outer row stops; inside it, only
    its own rows answer. */

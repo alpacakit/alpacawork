@@ -221,3 +221,43 @@ test("what the keyboard reaches in a step longer than the screen is never under 
     expect(hidden).toEqual([]);
   }
 });
+
+test("beside their description only the settings scroll; in one column or a low window the page does", async ({ page, runtime }) => {
+  await enroll(page, runtime);
+  await page.goto(runtime.origin);
+  const setup = page.locator("[data-setup-screen]");
+  await setup.locator("[data-setup-language]").selectOption("en");
+  await setup.locator("[data-setup-next]").click();
+  await setup.locator('[data-setup-agent="grok"] [role=switch]').click();
+  await setup.locator("[data-setup-next]").click();
+  await expect(setup.locator("[data-setup-install]")).toBeVisible();
+  const last = setup.locator("[data-setup-skill]").last(), more = setup.locator("[data-setup-more]");
+  const places = () => page.evaluate(() => ["[data-setup-steps]", "[data-setup-buttons]"]
+    .map(part => document.querySelector(part)!.getBoundingClientRect().top));
+  for (const { width, height, panel } of [{ width: 1024, height: 640, panel: true }, { width: 1280, height: 480, panel: true },
+    { width: 1280, height: 420, panel: false }, { width: 900, height: 640, panel: false }, { width: 390, height: 844, panel: false }]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => { scrollTo(0, 0); document.querySelector("[data-setup-body]")!.scrollTop = 0; });
+    await expect(last).not.toBeInViewport();
+    // Only what scrolls inside the panel says that it goes on; the page is cut by the screen itself.
+    await expect(more, `${width}x${height}`).toHaveCount(panel ? 1 : 0);
+    const before = await places();
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport();
+    const size = `${width}x${height}`, after = await places();
+    if (panel) expect(after, size).toEqual(before);
+    else expect(after[0], size).toBeLessThan(before[0]!);
+    expect(await page.evaluate(() => scrollY > 0), size).toBe(!panel);
+  }
+  // The step opens with the keys on its settings, and the mark leads down to the end of them and then goes.
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await setup.locator('[data-setup-step="agents"] button').click();
+  await setup.locator("[data-setup-next]").click();
+  await expect(setup.locator("[data-setup-install]")).toBeVisible();
+  await expect(last).not.toBeInViewport();
+  await more.click();
+  await expect.poll(() => page.evaluate(() => document.querySelector("[data-setup-body]")!.scrollTop)).toBeGreaterThan(0);
+  await page.keyboard.press("End");
+  await expect(last).toBeInViewport();
+  await expect(more).toHaveCount(0);
+});

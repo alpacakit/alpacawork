@@ -14,7 +14,7 @@ import { useSteadySend } from "@/data/send-wait";
 import { resources } from "@/data/resources";
 import { usePersonalSettings, visibleSettingValue } from "@/data/personal-settings";
 import { intentKey, useWriteIntent } from "@/data/write-intent";
-import { StepAction, StepButtons } from "./parts";
+import { StepAction, StepPanel } from "./parts";
 
 /**
  * Step 1: the screen's language, picked from a list, and its theme, each shown with a picture. A choice applies at once and is saved to the
@@ -23,13 +23,10 @@ import { StepAction, StepButtons } from "./parts";
  */
 export function DisplayStep({ onNext }: { onNext: () => void }) {
   const { t } = useTranslation("setup");
-  return <div data-setup-panel="display">
+  return <StepPanel name="display" action={<StepAction data-setup-next onClick={onNext}>{t("next")}</StepAction>}>
     <LanguageChoice />
     <ThemeChoice />
-    <StepButtons>
-      <StepAction data-setup-next onClick={onNext}>{t("next")}</StepAction>
-    </StepButtons>
-  </div>;
+  </StepPanel>;
 }
 
 /**

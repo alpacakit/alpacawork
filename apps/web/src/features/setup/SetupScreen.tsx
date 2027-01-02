@@ -14,7 +14,7 @@ import { usePersonalSaveCheck } from "@/features/panels/PersonalSaveCheck";
 import { useFirstRun, useFirstRunChange } from "@/data/first-run";
 import { useFrameSelector } from "@/data/workspace-store";
 import { useInputMode } from "@/state/input-mode";
-import { Loading } from "./parts";
+import { Loading, PanelBody } from "./parts";
 import { leaveSetup } from "./entrance";
 import { initialSetupAppearance, setupProgress } from "./progress";
 import { DisplayStep } from "./DisplayStep";
@@ -32,7 +32,7 @@ export function SetupScreen() {
   // The shell is not mounted here, and focus rings show only once the keyboard is known to be in use.
   useInputMode();
   const ready = useFrameSelector(data => data !== null);
-  return ready ? <Setup /> : <Frame><Loading /></Frame>;
+  return ready ? <Setup /> : <StatusFrame><Loading /></StatusFrame>;
 }
 
 function Setup() {
@@ -55,12 +55,12 @@ function Setup() {
   }, [read.data, appearance, resume]);
   // A step opens at its heading: its buttons are at the end of a long page, whose scroll the next step would keep.
   useLayoutEffect(() => { if (step) window.scrollTo(0, 0); }, [step]);
-  if (read.isError) return <Frame><ReadFailure size="region" what={t("title")} error={read.error} retry={() => void read.refetch()} /></Frame>;
+  if (read.isError) return <StatusFrame><ReadFailure size="region" what={t("title")} error={read.error} retry={() => void read.refetch()} /></StatusFrame>;
   if (!step && appearance) return <SaveAppearance appearance={appearance} onSaved={async () => {
     await change.mutateAsync({ kind: "step", step: resume });
     setStep(resume);
   }} />;
-  if (!state || !step) return <Frame><Loading /></Frame>;
+  if (!state || !step) return <StatusFrame><Loading /></StatusFrame>;
   /** Where to reopen is only remembered: a failure to note it is not said, and the step is shown all the same. */
   const go = (next: SetupStep) => {
     setStep(next);
@@ -114,15 +114,15 @@ function SaveAppearance({ appearance, onSaved }: { appearance: DesktopAppearance
     started.current = true;
     void save();
   }, [ready]);
-  if (settings.status === "error") return <Frame>
+  if (settings.status === "error") return <StatusFrame>
     <ReadFailure size="region" what={t("display.title")} error={settings.loadError}
       retry={() => { if (settings.root) void settings.load(settings.root, true); }} />
-  </Frame>;
-  if (failure) return <Frame>
+  </StatusFrame>;
+  if (failure) return <StatusFrame>
     <ReadFailure size="region" what={t("display.title")} error={failure.error} retry={() => void save()} disabled={!ready} />
     {check && <FieldError className="mt-3">{check}</FieldError>}
-  </Frame>;
-  return <Frame><Loading /></Frame>;
+  </StatusFrame>;
+  return <StatusFrame><Loading /></StatusFrame>;
 }
 
 /**
@@ -167,19 +167,27 @@ function Heading({ title, lead }: { title: string; lead?: string }) {
   </div>;
 }
 
-/** The header, then the step's description on the left and its settings on the right. */
+/** What stands in the settings' place before a step can be shown: the wait, or the read or save that failed. */
+function StatusFrame({ children }: { children: ReactNode }) {
+  return <Frame><PanelBody>{children}</PanelBody></Frame>;
+}
+
+/** The header, then the step's description on the left and its settings on the right. With room for both (`setup-beside`)
+ * the page stands still and the settings scroll inside their panel; without it they are one column, and the page scrolls. */
 function Frame({ aside, children }: { aside?: ReactNode; children: ReactNode }) {
   // It stands in the workbench's place (main.tsx), so it keeps clear of the screen's edges itself.
-  return <div data-setup-screen className="@container/setup screen-cover min-h-dvh surface-page text-ink">
-    <header className="flex flex-wrap items-center justify-between gap-3 px-8 py-4 narrow:px-4 narrow:py-3">
-      <span className="inline-flex items-center gap-2">
-        <img src={logo} alt="" className="size-7" />
-        <svg role="img" aria-label={WORDMARK.name} viewBox={`${WORDMARK.left} 0 ${WORDMARK.right - WORDMARK.left} ${WORDMARK.side}`} className="h-7">
-          <path d={WORDMARK.d} fill="currentColor" /></svg></span>
-    </header>
-    <main className="mx-auto grid w-full max-w-272 grid-cols-[minmax(16rem,1fr)_minmax(0,37rem)] items-start gap-8 px-8 py-8 @max-[60rem]/setup:grid-cols-1 @max-[60rem]/setup:gap-6 narrow:px-4 narrow:pt-4">
-      <div className="flex min-w-0 flex-col gap-8 narrow:gap-6">{aside}</div>
-      <section className="pane-dialog min-w-0 rounded-surface border-hairline border-lit-line surface-raised p-pane">{children}</section>
-    </main>
+  return <div data-setup-screen className="@container/setup screen-cover surface-page text-ink">
+    <div className="flex min-h-(--screen-height) flex-col setup-beside:h-(--screen-height)">
+      <header className="flex flex-none flex-wrap items-center justify-between gap-3 px-8 py-4 narrow:px-4 narrow:py-3">
+        <span className="inline-flex items-center gap-2">
+          <img src={logo} alt="" className="size-7" />
+          <svg role="img" aria-label={WORDMARK.name} viewBox={`${WORDMARK.left} 0 ${WORDMARK.right - WORDMARK.left} ${WORDMARK.side}`} className="h-7">
+            <path d={WORDMARK.d} fill="currentColor" /></svg></span>
+      </header>
+      <main className="mx-auto grid w-full max-w-272 grid-cols-[minmax(16rem,1fr)_minmax(0,37rem)] items-start gap-8 px-8 py-8 @max-[60rem]/setup:grid-cols-1 @max-[60rem]/setup:gap-6 setup-beside:min-h-0 setup-beside:flex-1 setup-beside:grid-rows-[minmax(0,1fr)] narrow:px-4 narrow:pt-4">
+        <div className="flex min-w-0 flex-col gap-8 narrow:gap-6">{aside}</div>
+        <section className="pane-dialog flex min-w-0 flex-col rounded-surface border-hairline border-lit-line surface-raised setup-beside:max-h-full setup-beside:overflow-hidden">{children}</section>
+      </main>
+    </div>
   </div>;
 }
