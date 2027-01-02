@@ -387,7 +387,7 @@ type Beat = {
  * Where a walkthrough's subject stands once it was tried, mostly its tab of the settings: pointed out from `from`, got to
  * by a button (`label`, or "Open") that opens it, and there, at `part`, the last words.
  */
-type Place = { from: Said; label?: (t: TFunction) => string; open: (f: GuideFacts) => void; part: GuidePart } & Pick<GuideStep, "say"> & Partial<Pick<GuideStep, "clear" | "side" | "align">>;
+type Place = { from: Said & { part: GuidePart }; label?: (t: TFunction) => string; open: (f: GuideFacts) => void; part: GuidePart } & Pick<GuideStep, "say"> & Partial<Pick<GuideStep, "clear" | "side" | "align">>;
 /**
  * A feature's walkthrough, the same shape for every one, started from its page in How to use, which says what it is for:
  * its first request stands in the input to be sent, what came of it is looked at (`beats`), and then where it is set
@@ -457,7 +457,8 @@ export function tour({ id, offer, screen, practice, beats, place }: {
     { id: `${id}-failed`, anytime: true, say: t => t("tree:guide.tour.failed"), part: "failedRow", tab: "inbox", until: "openFailed", side: "bottom", align: "start", when: f => !f.busy && !!f.made.failed },
     ...beats.flatMap(round),
     // What was to be registered may be missing though its Task came: then there is nothing to open, and it finishes here.
-    { id: `${id}-place`, anywhere: true, ...from, past: none, when: f => !!f.made[target] || f.settled, until: last.part,
+    // Said only beside what it points at: once that is closed, the step that opens it comes round again.
+    { id: `${id}-place`, anywhere: true, ...from, past: none, when: f => f.on(from.part) && (!!f.made[target] || f.settled), until: last.part,
       action: { label: label ?? (t => t("tree:guide.open")), run: (_t, f) => { open(f); return f.on(last.part); } },
       next: unset, nextLabel: finish, leave: showHome, say: (t, f) => unset(f) ? t("tree:guide.tour.nothing") : from.say(t, f) },
     { ...atEnd(`${id}-end`, last), past: f => none(f) || unset(f), when: f => f.on(last.part), leave: showHome },

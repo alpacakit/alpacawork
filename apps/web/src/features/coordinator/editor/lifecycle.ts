@@ -188,14 +188,21 @@ function joined(earlier: Values, later: Values): Values {
   const doc = { type: 'doc', content: [...draftDocument(earlier).content, ...draftDocument(later).content] };
   return { ...earlier, ...later, doc: JSON.stringify(doc), ...attachmentsValue([...files.values()]) };
 }
-/**
- * What was set aside, back in an input that holds nothing of the person's: one with no words, or with a guide's request
- * as put in, which goes. Null while it holds anything else: their writing or files, an example, a screen's request.
- */
-export function givenBack(values: Values, aside: Values): Values | null {
+/** The draft noted as `by`'s request where `words`, put there by what its guide asks for, are all it says; null where they are not, or already noted. */
+export function askedWith(values: Values, words: string, by: string): Values | null {
   const doc = draftDocument(values);
-  if (held(values, doc) || doc.content.some(wordsOf) && !askedAsPut(values, doc)) return null;
-  return swappedIn({ ...unasked(values), ...aside });
+  if (askedAsPut(values, doc) !== null || doc.content.map(wordsOf).join('\n').trim() !== words.trim()) return null;
+  return { ...values, asked: JSON.stringify([by, doc] satisfies Asked) };
+}
+/**
+ * The input once no guide needs it: a guide's request as put in goes, and what was set aside (`aside`) is back where
+ * nothing of the person's is. Null where nothing changes, as while it holds anything else: their writing or files, an
+ * example, a screen's request.
+ */
+export function givenBack(values: Values, aside: Values | null): Values | null {
+  const doc = draftDocument(values), by = askedAsPut(values, doc);
+  if (held(values, doc) || doc.content.some(wordsOf) && !by) return null;
+  return aside ? swappedIn({ ...unasked(values), ...aside }) : by ? afterSend(values, doc) : null;
 }
 /** Local submission prepares the visible next input; the outbox still retains the original body until admission. */
 export const submitted = (values: Values, requestId: string): Values => ({ ...values, phase: 'prepared', requestId });

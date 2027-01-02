@@ -55,6 +55,7 @@
     "practice": "This takes place in the practice project, “{{project}}”. A real AI does the work, which counts toward your usage limit.",
     "tips": "More you can ask for",
     "failures": "Tell me when a task fails",
+    "twoModels": "Have two models think separately and combine their ideas (about twice the usage)",
     "handOn": "Read yesterday's note and carry on from there",
     "weekly": "Get one proposed improvement every week",
     "conflicts": "When settings change, look for conflicts with the others",

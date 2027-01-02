@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import { SNIPPET_MARK } from "@alpacawork/contract";
+import { SAMPLE_PROJECT_NAME, SNIPPET_MARK } from "@alpacawork/contract";
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomationsList } from "@/features/automations/open";
 import { useConversation } from "@/features/coordinator/coordinator";
@@ -144,9 +144,12 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
   }),
   tour({
     id: "model", practice: true,
-    offer: { level: "rules", ...ofFeature("model"), minutes: 1 },
+    offer: { level: "rules", ...ofFeature("model"), minutes: 1,
+      tips: [{ label: t => t("chrome:howItWorks.twoModels"), request: t => t("tree:guide.twoModelsRequest") }] },
     beats: [{ request: t => t("tree:guide.modelRequest"), ask: { say: t => t("tree:guide.tour.modelAsk") }, makes: ["order"] }],
+    // Set for the practice project alone, it stands in that project's settings.
     place: { ...inSettings("models"), part: "madeOrder", align: "end", say: t => t("tree:guide.tour.modelEnd"),
+      from: { part: "settings", side: "bottom", align: "start", say: t => t("tree:guide.tour.placeIn", { project: SAMPLE_PROJECT_NAME, tab: tabName(t, "models") }) },
       open: ({ made: { order } }) => { if (order?.project) useDialogStore.getState().openProject(order.project, "models"); else openSettings("models"); } },
   }),
   tour({

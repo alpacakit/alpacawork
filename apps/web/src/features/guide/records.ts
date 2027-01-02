@@ -19,9 +19,9 @@ export type RecordKind = "policy" | "order" | "snippet" | "task" | "check" | "au
  * it is pointed at by, and the project it is in, where it is in one.
  * `pending`: it is there but not yet what was asked for. `working`: it is what was asked for, and an AI is still at it. `gone` (of one already made, as the guide reads it): it is not
  * there any more. `stands`: it already is what a walkthrough's request asks for, so asked again, a request that changes
- * nothing has come to it all the same.
+ * nothing has come to it all the same. `words`: what choosing it puts in the input.
  */
-export type GuideRecord = { key: string; id: string; project?: string; pending?: true; working?: true; gone?: true; stands?: true };
+export type GuideRecord = { key: string; id: string; project?: string; pending?: true; working?: true; gone?: true; stands?: true; words?: string };
 
 /**
  * What a kind is read by: when the walkthrough began, the Tasks (those finished since included, once read), what of it is
@@ -70,7 +70,7 @@ export const RECORDS: Record<RecordKind, (at: RecordAt) => readonly GuideRecord[
   },
   snippet: function useSnippetRecords() {
     const { t } = useTranslation("tree"), asked = t("guide.snippetText");
-    return useSnippets().data?.snippets.map(({ id, text }) => ({ key: id, id, ...text === asked && { stands: true as const } }));
+    return useSnippets().data?.snippets.map(({ id, text }) => ({ key: id, id, words: text, ...text === asked && { stands: true as const } }));
   },
   // A Task made since the walkthrough began; what was asked for once its result has come. One put on hold counts as not
   // there, like one finished or stopped.

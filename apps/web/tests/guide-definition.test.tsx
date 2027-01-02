@@ -11,7 +11,7 @@ import { coordinatorFacts } from "../src/features/guide/coordinator-turns";
 import { awaiting, doneSince, foundDraft, handedOnSince, pushOff, standingSince, useMade } from "../src/features/guide/use-guide";
 import { attachmentsValue } from "../src/domain/attachments";
 import { draftDocument, emptyDocument, serialize, taskLabel, taskReferencesIn } from "../src/features/coordinator/editor/document";
-import { afterSend, edited, givenBack, guideAsked, observed, offered, replaced, restored } from "../src/features/coordinator/editor/lifecycle";
+import { askedWith, holdsTheirs, afterSend, edited, givenBack, guideAsked, observed, offered, replaced, restored } from "../src/features/coordinator/editor/lifecycle";
 import { bringInAt, frontPart, placeBalloon, roomUnder, seenPart } from "../src/features/guide/Guide";
 import { seenBoxOf, useBalloonPlacement } from "../src/features/guide/balloon-frame";
 import { closeCourse, openCourse } from "../src/features/course/course-state";
@@ -174,7 +174,7 @@ test("one definition is all a walkthrough takes: it is offered in the lists, goe
   expect(at({ sent: true, made, on: part => part === "openTask" || part === "checkList" })).toBe("fiction-look");
   press("fiction-look");
   // Where it is set is pointed out, and its last words are said there.
-  expect(at({ sent: true, made })).toBe("fiction-place");
+  expect(at({ sent: true, made, on: part => part === "settings" })).toBe("fiction-place");
   expect(at({ sent: true, made, on: part => part === "flow" })).toBe("fiction-end");
   // Its last words say it is cleared, and so do the lists, before they are put away.
   expect(guideStage(FICTION).get()).toMatchObject({ stage: "started", read: true });
@@ -415,7 +415,7 @@ test("what a walkthrough made and is finished meanwhile stays made: its steps pa
   // The Task is no longer among the Tasks: accepted, then gone from the list.
   const { made } = renderHook(() => useMade(["task"], stage, new Map()), { wrapper: TestWorkspace }).result.current;
   expect(made.task).toEqual({ ...task, gone: true });
-  const over = facts({ stage, sent: true, made });
+  const over = facts({ stage, sent: true, made, on: part => part === "settings" });
   expect([advanceGuide(FICTION, over).entry?.id, FICTION.achieved!(over)]).toEqual(["fiction-place", true]);
 });
 
@@ -475,7 +475,7 @@ test("a report is looked at, then finished: Done on the Task the guide made, and
   const on: GuideFacts["on"] = part => part === "openTask" || part === "checkList" || part === "finishMade";
   expect(at("checks-list", { on })).toBe("checks-list");
   expect(at("checks-finish", { on })).toBe("checks-finish");
-  expect(at("checks-list", { on, made: { check, task: { ...task, gone: true } } })).toBe("checks-place");
+  expect(at("checks-list", { on: part => part === "settings", made: { check, task: { ...task, gone: true } } })).toBe("checks-place");
   // What it was for did not come with the Task: there is nothing to open, and it can be finished there.
   const place = checks.steps.find(step => step.id === "checks-place")!;
   const ends = (made: GuideFacts["made"]) => (place.next as (f: GuideFacts) => boolean)(facts({ sent: true, settled: true, made }));
@@ -543,6 +543,18 @@ test("a request put in whole is not the person's own while it reads as put in, a
     ["a screen's request taken back", restored(screens, screens), false],
   ];
   expect(rows.map(([name, input]) => [name, givenBack(input, aside!) !== null])).toEqual(rows.map(([name, , back]) => [name, back]));
+  // With nothing set aside, only a guide's request as put in goes, and the labels stay.
+  expect(rows.filter(([, input]) => givenBack(input, null)).map(([name]) => name)).toEqual(["as put in", "sent and taken back"]);
+  const labelled = replaced({ doc: JSON.stringify(emptyDocument()), phase: "prepared" }, line("Register a check"), "checks", null, { id: "P100", title: SAMPLE_PROJECT_NAME }).values;
+  const taken = draftDocument(givenBack(labelled, null)!);
+  expect([serialize(taken).includes("Register"), [...taskReferencesIn(taken, [])]]).toEqual([false, ["P100"]]);
+  // What the person chose as a guide asked (a snippet) goes the same way, unless they wrote on it or beside it.
+  const snippet = edited({ doc: JSON.stringify(emptyDocument()), phase: "prepared" }, written(line("Two"), line("designs")))!.values;
+  const noted = askedWith(snippet, "Two\ndesigns", "snippet")!;
+  expect([guideAsked(noted, draftDocument(noted)), holdsTheirs(noted), askedWith(noted, "Two\ndesigns", "snippet"), givenBack(noted, aside!)?.doc])
+    .toEqual(["snippet", false, null, own.doc]);
+  expect(holdsTheirs(edited(noted, written(line("Two designs, in blue")))!.values)).toBe(true);
+  expect(askedWith(edited(snippet, written(line("My own"), line("Two"), line("designs")))!.values, "Two\ndesigns", "snippet")).toBeNull();
   const back = givenBack(takenBack, aside!)!;
   expect(back).toMatchObject({ doc: own.doc, phase: "composing", ...files });
   expect(back.asked).toBeUndefined();
@@ -566,6 +578,18 @@ test("a request put in whole is not the person's own while it reads as put in, a
   // Whose request the input holds, written on too.
   expect([put, takenBack, addedTo, edited(put, emptyDocument)!.values, screens].map(input => guideAsked(input, draftDocument(input))))
     .toEqual(["checks", "checks", "checks", null, null]);
+});
+
+test("where a feature is set is said beside what it points at: that closed or left, the step that opens it comes round", () => {
+  const analysis = guideOf("analysis"), reply = { key: "R1", id: "R1" };
+  const at = (cursor: string, seen: string[], ...on: string[]) =>
+    advanceGuide(analysis, facts({ stage: { ...started, cursor, seen, sent: true }, sent: true, settled: true, made: { reply }, on: part => on.includes(part) })).entry?.id;
+  const read = ["analysis-ask", "analysis-send", "analysis-wait", "analysis-open"];
+  expect(at("analysis-place", read, "panel")).toBe("analysis-place");
+  // The conversation closed there; the analysis left, in the same load or gone on with after a pause.
+  expect(at("analysis-place", read)).toBe("analysis-open");
+  const there = [...read, "analysis-place"];
+  expect([at("analysis-end", there, "figures"), at("analysis-end", there), at("analysis-end", there, "panel")]).toEqual(["analysis-end", "analysis-open", "analysis-place"]);
 });
 
 test("a feature's guide goes by its own request, passes over a Task put on hold, and waits again for one worked on anew", () => {
@@ -613,7 +637,7 @@ test("a Task finished while its walkthrough was put aside counts as made, and on
     return renderHook(() => useMade(["task"], stage, new Map([["T9", task]])), { wrapper: TestWorkspace }).result.current.made.task;
   };
   const made = { automation: { key: "A1", id: "A1" }, task: at({}) };
-  expect(advanceGuide(FICTION, facts({ stage, sent: true, settled: true, made })).entry?.id).toBe("fiction-place");
+  expect(advanceGuide(FICTION, facts({ stage, sent: true, settled: true, made, on: part => part === "settings" })).entry?.id).toBe("fiction-place");
   expect(at({ parent: "T8" })).toBeNull();
 });
 

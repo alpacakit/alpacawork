@@ -14,9 +14,9 @@ import { somethingOpened, useDialogStore } from "@/state/dialog-store";
 import { useDeviceValue } from "@/lib/device-storage";
 import { useNarrow, useCurrentReader, useViewStore } from "@/state/view-store";
 import { useConversation } from "@/features/coordinator/coordinator";
-import { currentInputDraftValues, inputSetAside, returnSetAside, useInputDraftKey, useInputDraftSelector } from "@/features/coordinator/editor/draft";
+import { currentInputDraftValues, inputSetAside, noteRequest, returnSetAside, useInputDraftKey, useInputDraftSelector } from "@/features/coordinator/editor/draft";
 import { hasContent, serialize, taskReferencesIn, textDocument, type Document } from "@/features/coordinator/editor/document";
-import { givenBack, guideAsked, holdsTheirs } from "@/features/coordinator/editor/lifecycle";
+import { askedWith, givenBack, guideAsked, holdsTheirs } from "@/features/coordinator/editor/lifecycle";
 import { outgoing, outgoingItem } from "@/features/coordinator/editor/outbox";
 import { graceReady } from "@/data/send-grace";
 import { useDraftStore } from "@/features/forms/draft-store";
@@ -290,15 +290,15 @@ function usePresent(guide: GuideDefinition, made: GuideFacts["made"], held: bool
 const stillHeld = (item: { stage: string; due?: number }) => item.stage === "queued" && !graceReady(item.due);
 
 /**
- * Puts the person's set-aside writing back once the input holds nothing and nothing sent from here can still be taken
- * back into it. Used while no walkthrough goes on.
+ * Takes a guide's request as put in out of the input, and puts the person's set-aside writing back, once the input holds
+ * nothing of theirs and nothing sent from here can still be taken back into it. Used while no walkthrough goes on.
  */
 export function useReturnSetAside() {
   const key = useInputDraftKey();
   const aside = useDeviceValue(inputSetAside);
   const ready = useConversation(state => state.conversation !== null);
   const root = useConversation(state => state.root);
-  const room = useInputDraftSelector(key, values => !!aside && !!givenBack(values, aside));
+  const room = useInputDraftSelector(key, values => !!givenBack(values, aside));
   const held = useDraftStore(state => outgoing(state.entries, root).some(item => !item.cancelled && !item.taken && stillHeld(item)));
   useEffect(() => { if (ready && room && !held) returnSetAside(key); }, [key, ready, room, held]);
 }
@@ -407,6 +407,10 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   const pressed = closes ? [...new Set([...stage.finished ?? [], ...fresh, ...finished.ids])] : NO_TASKS;
   const doneHere = useFinishedHere(pressed, index.byId, guide.practice && practice);
   const { noting, read, made, found, standing } = useMade(guide.makes ?? [], stage, index.byId, guide.practice && practice, inView);
+  // What the person put in by choosing it is the guide's as much as a request its button puts in: it goes as one does.
+  const words = made.snippet?.words ?? "";
+  const chosen = useInputDraftSelector(draftKey, values => !!words && !!askedWith(values, words, guide.id));
+  useEffect(() => { if (chosen) noteRequest(draftKey, words, guide.id); }, [chosen, draftKey, words]);
   const on = usePresent(guide, made, held);
   // A Task the guide has the person finish, finished by Done pressed on this page (GuideStep.closes).
   const closed = guide.steps.some(({ closes: kind }) => {

@@ -2,8 +2,6 @@ import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeading } from "@/components/ui/dialog";
-import { inputSetAside } from "@/features/coordinator/editor/draft";
-import { useDeviceValue } from "@/lib/device-storage";
 import { defineLazySurface } from "@/lib/lazy-surface";
 import { clearPractice, keepPractice, useClearAsk } from "./clear-practice";
 import { going } from "./guide-state";
@@ -34,17 +32,16 @@ export function GuideHost() {
   const walked = useRef(false);
   walked.current ||= !!course;
   const current = course ?? (walked.current ? undefined : shown[0]);
-  const aside = useDeviceValue(inputSetAside);
   const clearing = useClearAsk(state => state.open);
   return <>
     {clearing && <ClearPractice />}
-    {aside && !course && <ReturnSetAside />}
+    {!course && <ReturnSetAside />}
     {under.filter(each => each.guide.offer?.request && !shown.includes(each)).map(({ guide }) => <ClearElsewhere key={guide.id} guide={guide} />)}
     {current?.stage ? <LazyGoingBalloon key={current.guide.id} guide={current.guide} stage={current.stage} /> : null}
   </>;
 }
 
-/** Mounted while writing of the person's is set aside and no walkthrough goes on here. */
+/** Mounted while no walkthrough goes on here. */
 function ReturnSetAside() {
   useReturnSetAside();
   return null;

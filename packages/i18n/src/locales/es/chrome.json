@@ -56,6 +56,7 @@
     "practice": "Se hace en el proyecto de práctica, «{{project}}». Trabaja una IA real, así que consume parte de tu límite de uso.",
     "tips": "Qué más puedes pedir",
     "failures": "Avisarme cuando falle una tarea",
+    "twoModels": "Que dos modelos piensen por separado y unan sus ideas (cerca del doble de uso)",
     "handOn": "Leer la nota del día anterior y seguir desde ahí",
     "weekly": "Recibir una propuesta de mejora cada semana",
     "conflicts": "Buscar contradicciones cuando cambie la configuración",
