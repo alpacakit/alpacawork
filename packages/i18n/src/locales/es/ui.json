@@ -558,8 +558,8 @@
     },
     "tabs": {
       "automation": "Automatización",
-      "automationRun": "Detalles de la ejecución",
-      "change": "Detalles del cambio",
+      "automationRun": "Ejecución",
+      "change": "Cambio",
       "automationList": "Lista de automatizaciones",
       "closeTab": "Cerrar",
       "closeOthers": "Cerrar las demás pestañas",
