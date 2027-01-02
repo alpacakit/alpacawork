@@ -13,7 +13,8 @@ Si olvidaste la URL, ejecuta `alpacawork open` en una terminal y la pantalla se 
 En Windows necesitas alpacawork 0.2.0 o posterior. Instala alpacawork, Node.js y los agentes de IA directamente en Windows. No se usa WSL.
 
 - Usa una terminal que no hayas abierto como administrador.
-- Pon la carpeta de datos en una unidad NTFS local, fuera de carpetas sincronizadas como OneDrive. La ubicación inicial, `alpacawork` en tu carpeta de usuario, sirve salvo que sincronices toda esa carpeta.
+- Pon la carpeta de datos en una unidad NTFS local, fuera de carpetas sincronizadas como OneDrive. La ubicación inicial, `alpacawork` en tu carpeta de usuario, sirve.
+- alpacawork no se puede instalar en un PC que sincroniza toda la carpeta de usuario, aunque cambies la carpeta de datos.
 - Si PowerShell dice que la ejecución de scripts está deshabilitada, escribe `npm.cmd` en lugar de `npm` y `alpacawork.cmd` en lugar de `alpacawork`.
 - alpacawork solo funciona mientras tengas la sesión de Windows iniciada. Sigue funcionando con la pantalla bloqueada y se detiene al cerrar la sesión.
 

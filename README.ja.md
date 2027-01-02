@@ -89,7 +89,7 @@ alpacawork setup
 デスクトップアプリは、alpacawork を専用のウィンドウで開きます。この PC に alpacawork がまだ無ければ、アプリがインストールします。別の PC の alpacawork にも接続できます。
 
 1. この PC で AI を動かすなら、先に Claude Code や Codex などの AI エージェントを入れて、CLI でサインインしておきます（[AI ごとに要るもの](docs/ja/projects.md#使う-ai)）。alpacawork に要る Node.js は、アプリが入れます。
-   - Windows: AI エージェントを WSL ではなく Windows に直接入れます。ユーザーフォルダ全体を OneDrive などで同期している PC では、アプリから alpacawork をインストールできません。先に [インストール](#インストール) の方法で入れ、データを同期していないフォルダに置きます。
+   - Windows: AI エージェントを WSL ではなく Windows に直接入れます。ユーザーフォルダ全体を OneDrive などで同期している PC には、alpacawork をインストールできません。その PC では、アプリから [別の PC で AI を動かす](docs/ja/server.md) 方法を使います。
 2. PC に合うファイルをダウンロードします。リンクからは、いつも一番新しいバージョンが届きます。
 
    Ubuntu、Debian: ダウンロードフォルダに同じ名前の古いファイルがあれば、先に消します。

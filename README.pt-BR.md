@@ -89,7 +89,7 @@ Os requisitos são macOS (Apple silicon), Linux (x64) ou Windows (x64, com o alp
 O app de desktop abre o alpacawork em uma janela própria. Se o alpacawork ainda não estiver neste PC, o app o instala para você. Ele também pode se conectar ao alpacawork de outro PC.
 
 1. Para rodar a IA neste PC, instale antes nele um agente de IA, como o Claude Code ou o Codex, e entre na sua conta pela CLI dele ([o que cada IA precisa](docs/pt-BR/projects.md#as-ias-que-você-usa)). O app instala o Node.js de que o alpacawork precisa.
-   - Windows: instale o agente diretamente no Windows, não no WSL. Se toda a sua pasta de usuário for sincronizada (pelo OneDrive, por exemplo), o app não consegue instalar o alpacawork. Nesse caso, siga antes [Instalar](#instalar) e guarde os dados em uma pasta que não seja sincronizada.
+   - Windows: instale o agente diretamente no Windows, não no WSL. O alpacawork não pode ser instalado em um PC que sincroniza toda a pasta de usuário (pelo OneDrive, por exemplo). Nesse PC, use o app para [rodar a IA em outro PC](docs/pt-BR/server.md).
 2. Baixe o arquivo para o seu PC. Os links sempre baixam a versão mais recente.
 
    Ubuntu ou Debian: apague antes da pasta de downloads qualquer arquivo anterior com o mesmo nome.

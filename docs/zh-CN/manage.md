@@ -13,7 +13,8 @@
 Windows 需要 alpacawork 0.2.0 或更高版本。alpacawork、Node.js 和 AI 智能体都直接安装在 Windows 上，不使用 WSL。
 
 - 打开终端时，不要以管理员身份运行。
-- 数据存放位置要选在本机的 NTFS 磁盘上，并且不在 OneDrive 等同步文件夹内。只要没有同步整个用户文件夹，就可以使用初始位置（用户文件夹中的 `alpacawork`）。
+- 数据存放位置要选在本机的 NTFS 磁盘上，并且不在 OneDrive 等同步文件夹内。可以直接使用初始位置（用户文件夹中的 `alpacawork`）。
+- 如果电脑同步整个用户文件夹，即使更改数据存放位置，也无法安装 alpacawork。
 - 如果 PowerShell 提示禁止运行脚本，请把 `npm` 输成 `npm.cmd`，把 `alpacawork` 输成 `alpacawork.cmd`。
 - alpacawork 只在你登录 Windows 期间运行。锁定屏幕时会继续运行，注销后停止。
 
