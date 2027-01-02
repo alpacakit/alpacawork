@@ -16,10 +16,10 @@ import { useGuideScreen, useGuideStage } from "./use-guide";
 type LearnAction = { label: string; run: () => void };
 /**
  * A guide as the lists show it: the trouble it takes away (`title`), what the person gets, or can do now that it is cleared
- * (`lead`), about how long it takes, its button, and `restart` for one left partway. `ending`: at its last words. `tips`: further things to ask for on
+ * (`lead`), about how long it takes, its button, and `restart` and where it goes on (`goesOn`) for one left partway. `ending`: at its last words. `tips`: further things to ask for on
  * the same subject. `name` and `steps`: what How to use calls it, and what its page says is done in it.
  */
-export type LearnRow = { key: string; level: GuideLevel; name: string; title: string; lead: string; steps: readonly string[]; practice: boolean; minutes: number; done: boolean; going: boolean; ending: boolean; action: LearnAction; restart?: LearnAction; tips: readonly GuideTip[] };
+export type LearnRow = { key: string; level: GuideLevel; name: string; title: string; lead: string; steps: readonly string[]; practice: boolean; minutes: number; done: boolean; going: boolean; ending: boolean; action: LearnAction; restart?: LearnAction; goesOn?: string; tips: readonly GuideTip[] };
 
 type Offered = GuideDefinition & { offer: GuideOffer };
 /**
@@ -43,7 +43,7 @@ export function useGuideRows(before: () => void = () => {}, guides = GUIDES): Le
     const ask = (words: (t: TFunction) => string, of?: GuideDefinition) => () => { before(); askApartFromGuides(words(t), of); };
     return { shown: offered && (here || !!request), key: guide.id, level, name: name(t), title: trouble(t), lead: (done ? cleared : gain)(t), steps: does(t), practice: !!guide.practice, minutes, done, going: !!going(stage) && !over, ending: !!going(stage) && over,
       action: { label: t(begun ? "chrome:howItWorks.resume" : done ? "chrome:howItWorks.again" : "chrome:howItWorks.try"), run: here || !request ? start(over) : ask(request, guide) },
-      ...begun && { restart: { label: t("chrome:howItWorks.restart"), run: start(true) } }, tips };
+      ...begun && { restart: { label: t("chrome:howItWorks.restart"), run: start(true) }, goesOn: (guide.steps.find(step => step.id === stage.cursor) ?? guide.steps.find(step => step.goesOn))?.goesOn?.(t) }, tips };
   }).filter(row => row.shown);
 }
 

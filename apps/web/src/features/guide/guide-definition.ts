@@ -7,6 +7,7 @@ import { useViewStore } from "@/state/view-store";
 import type { GuideStage } from "./guide-state";
 import { inPractice } from "./practice";
 import type { GuideRecord, RecordKind } from "./records";
+import type { GuideWay } from "./WayPicture";
 
 /**
  * A guide is one definition (guides.ts): its steps, how the lists offer it, and what its request makes. Every guide is
@@ -44,6 +45,8 @@ export const PARTS = {
   resultRow: '[data-row-turn="result"]',
   /** The detail beside the list, where an open Task is read. */
   detail: ":is([data-inbox-center-pane]:not([data-empty]), [data-reader-mode=sheet])",
+  /** What an AI is doing now on the Task open in the detail. */
+  openWork: "[data-reader-task] [data-working-row]",
   /** The open questions in the detail, in their box: each one's number, what it asks and its choices. */
   asked: "[data-waiting-report-actions]",
   /** Done, which accepts a report, once it can be pressed. */
@@ -236,6 +239,8 @@ export type GuideStep = {
    * A report open beside the automations stays until the end step is put away: the reader keeps no Done pressed there.
    */
   closes?: RecordKind;
+  /** What a guide put aside here goes on with, as its page says it. */
+  goesOn?: (t: TFunction) => string;
   /** What the screen does as the step is put away with its own button. */
   leave?: () => void;
   say: (t: TFunction, facts: GuideFacts) => string;
@@ -243,6 +248,8 @@ export type GuideStep = {
   reads?: readonly GuideRead[];
   /** Its picture of answering on a phone by a swipe (PhoneSwipePicture). */
   swipe?: true;
+  /** Its picture of where the person is on the way through (WayPicture). */
+  way?: (facts: GuideFacts) => GuideWay;
 };
 
 /** How the lists (How to use, the next steps) offer a guide, and start it. */
@@ -279,6 +286,8 @@ export type GuideDefinition = {
   /** It starts by itself, on the kind of screen it is said on, on a browser that never had it; only the person starts any other. */
   unasked?: true;
   offer?: GuideOffer;
+  /** What is put in the input as it starts, to be sent first; without it, its first step's button puts it there. */
+  opens?: (t: TFunction) => string;
   /** Puts up the screen it starts on, where that is not the page's own. */
   screen?: () => void;
   /**
@@ -369,12 +378,15 @@ type Look = Omit<GuideStep, "when"> & { part: GuidePart; when?: GuideStep["when"
  * One round of a walkthrough: something is asked for, waited for, opened and looked at. `request` is put in the input by
  * the step's button; without it, the person writes it themselves, at the part `ask` names. `makes`: the kinds of thing
  * it makes or changes; the first is what is waited for. Without `open`, what it made is not opened: the next round (or
- * the end) shows what it does.
+ * the end) shows what it does. `send`: said at the send button in place of the plain words. Without `wait`, the screen
+ * itself shows the AI at work, and only a reply that brought nothing is said. `goesOn`: what is done in it.
  */
 type Beat = {
   request?: (t: TFunction) => string;
+  send?: (t: TFunction) => string;
+  goesOn?: (t: TFunction) => string;
   ask: Pick<GuideStep, "say"> & Partial<Pick<GuideStep, "part" | "side" | "align">>;
-  wait: (t: TFunction) => string;
+  wait?: (t: TFunction) => string;
   makes: readonly [RecordKind, ...RecordKind[]];
   /** `run`, where one button gets there. */
   open?: Pick<GuideStep, "part" | "tab" | "side" | "align" | "say"> & { until: GuidePart; run?: (made: GuideRecord) => void };
@@ -388,9 +400,10 @@ type Beat = {
  * Task finished, say), the steps looking at it are passed over. It is cleared once the last kind of thing its last
  * round makes was made.
  */
-export function tour({ id, offer, screen, practice, beats, end }: {
+export function tour({ id, offer, opens, screen, practice, beats, end }: {
   id: string;
   offer: GuideOffer;
+  opens?: (t: TFunction) => string;
   screen?: () => void;
   practice?: true;
   beats: readonly [Beat, ...Beat[]];
@@ -405,7 +418,7 @@ export function tour({ id, offer, screen, practice, beats, end }: {
   /** Its own request is in the input. */
   const asked = (f: GuideFacts) => f.asked === id;
   const finish = (t: TFunction) => t("tree:guide.finishTour");
-  const round = ({ request, ask, wait, makes, open, looks = [] }: Beat, at: number): GuideStep[] => {
+  const round = ({ request, ask, send, goesOn, wait, makes, open, looks = [] }: Beat, at: number): GuideStep[] => {
     const [kind] = makes, name = at ? `${id}-${at + 1}` : id;
     // Finished at a wait, the steps of that round and of those after it are passed over.
     const over = cameToNothing(at), nothing = cameToNothing(at + 1);
@@ -413,23 +426,24 @@ export function tour({ id, offer, screen, practice, beats, end }: {
     const redoing = (f: GuideFacts) => !!f.made[kind]?.pending;
     /** The input holds what this round sends; not while part of it is still being chosen from a list. */
     const ready = (f: GuideFacts) => request ? asked(f) : f.drafting && !f.on("choosing");
-    return [
+    const said: GuideStep[] = [
       // Its request put in the input (nothing is read or made until it is sent), then sending it.
       { id: `${name}-ask`, part: "input", ...AT_INPUT, align: "end", ...ask, begins: makes, fresh: true, past: over,
-        completed: f => ready(f) || f.sent, repeatWhen: f => !ready(f) && !f.sent, when: f => !ready(f) && !f.sent,
+        completed: f => ready(f) || f.sent, repeatWhen: f => !ready(f) && !f.sent, when: f => !ready(f) && !f.sent && !f.busy,
         ...request && { action: { label: (t: TFunction) => t("tree:guide.fillRequest"), run: (t: TFunction) => requestInDraft(request(t), id) } },
         say: (t, f) => withDraftKept(t, ask.say(t, f), !!request && f.theirs || f.aside) },
       { id: `${name}-send`, part: "send", clear: ["words", "overInput", "panel"], side: "right", past: over,
         completed: f => f.sent, repeatWhen: f => ready(f) && !f.sent, when: ready,
-        say: (t, f) => withDraftKept(t, t("tree:guide.tour.send"), f.aside) },
+        say: (t, f) => withDraftKept(t, send?.(t) ?? t("tree:guide.tour.send"), f.aside) },
       { id: `${name}-wait`, anywhere: true, part: "coordinator", clear: ["foot", "overInput"], side: "top", past: over,
-        completed: f => !!f.made[kind], repeatWhen: redoing, when: f => f.sent && !f.made[kind],
-        next: nothing, nextLabel: finish, leave: showHome, say: (t, f) => nothing(f) ? t("tree:guide.tour.nothing") : wait(t) },
+        completed: f => !!f.made[kind], repeatWhen: redoing, when: f => f.sent && !f.made[kind] && (!!wait || nothing(f)),
+        next: nothing, nextLabel: finish, leave: showHome, say: (t, f) => nothing(f) || !wait ? t("tree:guide.tour.nothing") : wait(t) },
       ...open ? [opening(open)] : [],
       // The last look, put away with its button, goes back to the page's own screen.
       ...looks.map(({ of = kind, when = (f: GuideFacts) => f.on(look.part) || !!look.tab && f.on(TABS[look.tab].part), ...look }, index): GuideStep => ({ ...look, when: f => !redoing(f) && when(f),
-        past: f => nothing(f) || gone(of, f) || !!look.past?.(f), ...look.next && index === looks.length - 1 && { nextLabel: (t: TFunction) => t("tree:guide.closeLook"), leave: showHome } })),
+        past: f => nothing(f) || gone(of, f) || !!look.past?.(f), ...look.next && index === looks.length - 1 && { nextLabel: look.nextLabel ?? ((t: TFunction) => t("tree:guide.closeLook")), leave: look.leave ?? showHome } })),
     ];
+    return said.map(step => ({ ...step, goesOn }));
     function opening({ run, ...pointed }: NonNullable<Beat["open"]>): GuideStep {
       return { id: `${name}-open`, ...pointed, past: f => nothing(f) || gone(kind, f), when: f => !!f.made[kind] && !gone(kind, f) && !redoing(f),
         ...run && { action: { label: t => t("tree:guide.open"), run: (_t, f) => { const made = f.made[kind]; if (made) run(made); } } } };
@@ -447,7 +461,7 @@ export function tour({ id, offer, screen, practice, beats, end }: {
     ...beats.flatMap(round),
     { ...atEnd(`${id}-end`, end), past: cameToNothing(beats.length), leave: showHome },
   ];
-  return { id, kind: "course", offer, screen, practice: practice && wayToPractice(id), achieved: f => !!f.made[target],
+  return { id, kind: "course", offer, opens, screen, practice: practice && wayToPractice(id), achieved: f => !!f.made[target],
     makes: [...new Set([...beats.flatMap(beat => beat.makes), "question" as const, "failed" as const])], steps };
 }
 

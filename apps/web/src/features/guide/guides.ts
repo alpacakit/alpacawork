@@ -22,6 +22,8 @@ import { AT_INPUT, atEnd, reviewTab, tour, wayToPractice, withDraftKept, type Gu
 const openTurn = (f: GuideFacts, kind: "question" | "result") => f.open === kind && !f.busy;
 /** Agents are on what was asked: not while the coordinator still is, nor where it failed on the way. */
 const atWork = (f: GuideFacts) => f.working > 0 && !f.busy && !f.failed;
+/** Its question was answered: what the AI is on now is what comes of the answer. */
+const answered = (f: GuideFacts) => f.stage.seen.includes("answer");
 const close = (t: TFunction) => t("reader:nextQuestion.close");
 
 const existingWork = (f: GuideFacts) => f.tasks > 0 && !f.stage.cursor && !(f.stage.stage === "started" && f.stage.intro);
@@ -54,15 +56,19 @@ export const FIRST_GUIDE: GuideDefinition = {
     say: (t, f) => withDraftKept(t, t("tree:guide.say.send"), f.theirs || f.aside) },
   { id: "send-ready", part: "send", clear: ["words", "overInput", "panel"], side: "right", completed: f => f.sent, past: f => existingWork(f) && !f.drafting, repeatWhen: f => f.drafting, when: f => f.drafting,
     say: (t, f) => withDraftKept(t, t("tree:guide.say.sendReady"), f.aside), again: t => t("tree:guide.say.sendReady") },
+  // With the Task at work opened, what is said moves into the detail with the person.
+  { id: "opened", anytime: true, part: "openWork", side: "bottom", align: "start", when: f => f.sent && atWork(f) && f.open === "working",
+    way: f => ({ of: answered(f) ? "answer" : "ask", at: 1 }), say: (t, f) => t(answered(f) ? "tree:guide.say.openedAgain" : "tree:guide.say.opened") },
   // Said while the AI is at work, in every turn, until something comes back; beside the list, whose Review tab it names.
-  { id: "working", part: "working", side: "right", completed: f => f.questions > 0 || f.results > 0, repeatWhen: f => atWork(f) && !f.questions && !f.results, when: atWork,
-    say: t => t("tree:guide.say.working", { section: reviewTab(t) }) },
+  { id: "working", part: "working", side: "right", completed: f => f.questions > 0 || f.results > 0, repeatWhen: f => atWork(f) && !f.questions && !f.results && !f.reading, when: atWork,
+    way: f => ({ of: answered(f) ? "answer" : "ask", at: 1 }),
+    say: t => t("tree:guide.say.working"), again: t => t("tree:guide.again.working", { section: reviewTab(t) }) },
   { id: "question", turn: true, part: "questionRow", tab: "inbox", side: "bottom", repeatWhen: f => f.questions > 0 && f.open !== "question", completed: f => f.open === "question", past: reportInstead, when: f => f.questions > 0,
     say: t => t("tree:guide.say.question"), again: t => t("tree:guide.again.question") },
   // Said until the answer has gone: choosing one and sending it are one thing to do.
   { id: "answer", turn: true, part: "asked", clear: ["detail", "foot", "overInput"], side: "left", align: "start", repeatWhen: f => openTurn(f, "question"), past: reportInstead,
     completed: f => f.busy && !f.drafting && f.open !== "question", when: f => openTurn(f, "question"),
-    say: t => t("tree:guide.say.answer"), again: t => t("tree:guide.again.answer") },
+    way: f => ({ of: "choose", at: f.drafting ? 2 : 0 }), say: t => t("tree:guide.say.answer"), again: t => t("tree:guide.again.answer") },
   { id: "result", turn: true, part: "resultRow", tab: "inbox", side: "bottom", repeatWhen: f => f.results > 0 && f.open !== "result", completed: f => f.open === "result", when: f => f.results > 0,
     say: t => t("tree:guide.say.result"), again: t => t("tree:guide.again.result") },
   { id: "accept", turn: true, part: "finish", side: "top", align: "end", repeatWhen: f => openTurn(f, "result") && !f.drafting, when: f => openTurn(f, "result") && !f.drafting,
@@ -79,7 +85,7 @@ const PHONE_GUIDE: GuideDefinition = {
   unasked: true,
   steps: [
   { id: "phone-working", part: "doingFolded", side: "bottom", next: true, nextLabel: close, past: f => f.questions > 0 || f.results > 0, when: f => f.working > 0 && !f.failed && !f.reading,
-    say: t => t("tree:guide.say.working", { section: reviewTab(t) }) },
+    say: t => t("tree:guide.say.phoneWorking", { section: reviewTab(t) }) },
   // Said once a choice is made: until then the question is what is read.
   { id: "phone-swipe", part: "send", clear: ["words", "overInput"], side: "top", align: "end", next: true, nextLabel: close, swipe: true,
     past: f => f.open === "result", when: f => f.open === "question" && f.drafting,
@@ -101,22 +107,28 @@ const finished = (id: string, of: "task" | "delivered" = "task") => ({ id: `${id
 /** What a report that came shows, then Done on it. */
 const reported = (id: string, say: (t: TFunction) => string) =>
   [{ id: `${id}-report`, part: "report", side: "left", align: "start", next: true, say }, finished(id)] as const;
-/** Work every walkthrough can ask for: it reads the practice project and shows what it made as a page. */
-const status = (t: TFunction) => t("tree:guide.statusRequest");
+
+const snippetRequest = (t: TFunction) => t("tree:guide.snippetRequest", { request: t("tree:guide.shortRequest") });
+const showConversation = (shown: boolean) => useConversation.getState().setExpanded(shown);
 
 /** The features' walkthroughs, in the order they are offered in: each leans on the one before it. */
 const FEATURE_GUIDES: readonly GuideDefinition[] = [
+  // The snippet is called on what the AI just said, in the conversation: nothing is made, so no practice project either.
   tour({
-    id: "snippet", practice: true,
+    id: "snippet",
     offer: { level: "rules", name: t => t("chrome:course.name.snippet"), does: does("snippet"),
       trouble: t => t("chrome:howItWorks.snippet"), gain: t => t("chrome:howItWorks.snippetLead", { mark: SNIPPET_MARK }),
-      cleared: t => t("chrome:howItWorks.snippetCleared", { mark: SNIPPET_MARK }), minutes: 3 },
+      cleared: t => t("chrome:howItWorks.snippetCleared", { mark: SNIPPET_MARK }), minutes: 2 },
+    opens: snippetRequest,
+    screen: () => showConversation(true),
     beats: [
-      { request: t => t("tree:guide.snippetRequest", { request: status(t) }), ask: { say: t => t("tree:guide.tour.snippetAsk") },
-        wait: t => t("tree:guide.tour.snippetWait"), makes: ["snippet"] },
-      { ask: { part: "snippetMark", align: "start", say: t => t("tree:guide.tour.snippetUse", { mark: SNIPPET_MARK }) },
-        wait: t => t("tree:guide.tour.taskWait"), makes: ["task"], open: MADE_REPORT,
-        looks: reported("snippet", t => t("tree:guide.tour.snippetReport", { mark: SNIPPET_MARK })) },
+      { request: snippetRequest, ask: { say: t => t("tree:guide.tour.snippetAsk") }, send: t => t("tree:guide.tour.snippetSend"),
+        goesOn: t => t("chrome:course.goesOn.snippet"), makes: ["snippet"] },
+      { ask: { part: "snippetMark", side: "right", align: "start", say: t => t("tree:guide.tour.snippetUse", { mark: SNIPPET_MARK }) },
+        send: t => t("tree:guide.tour.snippetSendAgain"),
+        goesOn: t => t("chrome:course.goesOn.snippetUse", { mark: SNIPPET_MARK }), makes: ["reply"],
+        looks: [{ id: "snippet-reply", part: "panel", side: "right", align: "end", next: true, nextLabel: t => t("tree:guide.next"), leave: () => showConversation(false),
+          say: t => t("tree:guide.tour.snippetReport", { mark: SNIPPET_MARK }) }] },
     ],
     end: { say: t => t("tree:guide.tour.snippetEnd") },
   }),

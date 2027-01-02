@@ -59,17 +59,19 @@ function Arrow({ dir, label }: { dir: "right" | "down" | "left"; label?: ReactNo
   </div>;
 }
 
-/** What is typed, beside what the input then holds. */
+/** What is registered once, over what is typed each time and what the input then holds. */
 export function SnippetPicture() {
   const { t } = useTranslation(["chrome", "tree"]);
   return <Frame id="snippet">
+    <Card who="you" name={t("course.picture.snippet.setName")} words={t("tree:guide.shortRequest")} />
+    <Arrow dir="down" label={t("course.picture.snippet.then")} />
     <div className="grid grid-cols-[minmax(0,1fr)_2.5rem_minmax(0,2.2fr)] items-center">
       <Card who="you" name={t("course.picture.snippet.typedName")} words={t("course.picture.snippet.typed", { mark: SNIPPET_MARK })} />
       <Arrow dir="right" />
       {/* Outlined as the app's input is; what fills it is the person's own text. */}
       <div className={cn("flex min-w-0 flex-col gap-1 rounded-box border border-lit-line px-4 py-3", GROUND.yours)}>
         <span className="text-xs text-muted"><Sentences words={t("course.picture.snippet.filledName")} /></span>
-        <span><Sentences words={t("tree:guide.statusRequest")} /></span>
+        <span><Sentences words={t("tree:guide.shortRequest")} /></span>
         <Icon name="plane" className="mt-2 size-4.5 self-end text-accent" />
       </div>
     </div>

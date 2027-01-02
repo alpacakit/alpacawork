@@ -441,6 +441,21 @@ test("a Task that asks or stopped elsewhere is not the guide's: only one in the 
   expect([at("P2", "P2"), at(undefined, "P2"), at(undefined, null)]).toEqual(Array(3).fill(["T9", "T9"]));
 });
 
+test("the first guide follows the person into the Task they open at work, and after their answer says what comes of it", () => {
+  const words = ((key: string) => key) as never;
+  const at = (seen: string[], cursor: string, over: Partial<GuideFacts>) => {
+    const now = facts({ stage: { ...started, cursor, seen, sent: true }, sent: true, tasks: 1, working: 1, ...over }), { entry, again } = advanceGuide(FIRST_GUIDE, now);
+    return entry && [entry.id, again && entry.again ? entry.again(words) : entry.say(words, now), entry.way?.(now).of];
+  };
+  const asking = ["send", "send-ready"], answered = [...asking, "working", "question", "answer"];
+  expect(at(asking, "working", {})).toEqual(["working", "tree:guide.say.working", "ask"]);
+  expect(at(asking, "working", { open: "working", reading: true })).toEqual(["opened", "tree:guide.say.opened", "ask"]);
+  expect(at(answered, "result", { open: "working", reading: true })).toEqual(["opened", "tree:guide.say.openedAgain", "answer"]);
+  expect(at(answered, "result", {})).toEqual(["working", "tree:guide.again.working", "answer"]);
+  // The report comes into the open Task before the list has it: the list's words do not flash by.
+  expect(at(answered, "result", { reading: true })).toBeNull();
+});
+
 test("a report is looked at, then finished: Done on the Task the guide made, and nothing is said of another one's", () => {
   const snippet = guideOf("snippet"), task = { key: "T9", id: "T9" };
   const seen = ["snippet-intro", "snippet-ask", "snippet-send", "snippet-wait", "snippet-2-ask", "snippet-2-send", "snippet-2-wait", "snippet-2-open"];
