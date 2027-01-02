@@ -1,8 +1,8 @@
 import { isItemTab, ofProject, tabAddress, tabFromView, type InboxTab, type ItemKind, type TabRef } from "./tab-kinds";
 
 /**
- * Whether a tab can stand over a face, where no task is read. `always`: what it shows belongs to no task. `ofProject`:
- * only what a project owns. `never`: it is a task's own content.
+ * Whether a tab can stand over a face, where no task is read. `always`: it reads the same whichever task it is opened
+ * for. `ofProject`: only when a project owns what it shows. `never`: it opens only beside a task.
  */
 const OVER_FACE = {
   automation: "always",
@@ -28,15 +28,15 @@ const OVER_FACE = {
 type KindsOver<When> = { [K in ItemKind]: (typeof OVER_FACE)[K] extends When ? K : never }[ItemKind];
 type ProjectTab = Extract<InboxTab, { kind: KindsOver<"ofProject"> }> & { owner: string };
 
-/** A tab over a face of what belongs to no task (`OVER_FACE`). */
+/** A tab that can stand over a face (`OVER_FACE`). */
 export type BesideTab = Extract<InboxTab, { kind: KindsOver<"always"> }> | ProjectTab;
 
 const isProjectTab = (tab: TabRef) => isItemTab(tab) && OVER_FACE[tab.kind] === "ofProject" && "owner" in tab && ofProject(tab.owner);
 const standsOverFace = (tab: InboxTab): tab is BesideTab => OVER_FACE[tab.kind] === "always" || isProjectTab(tab);
 
-/** The tab an address opens beside a face's own content (`Navigation.beside`); null for a task's own content. */
+/** The tab an address opens beside a face's own content (`Navigation.beside`); null for a tab that cannot stand there. */
 export function besideTab(address: string | null | undefined): BesideTab | null {
-  // Only what belongs to no task reads the same whichever task it is addressed for.
+  // The task given here does not matter: a tab that can stand over a face reads the same for any.
   const tab = tabFromView("beside", "task", address ?? null, undefined, "beside");
   return tab && standsOverFace(tab) ? tab : null;
 }
