@@ -70,6 +70,27 @@ test.describe("phone video previews and the shared slider", () => {
     expect(frame!.y).toBeGreaterThanOrEqual(folded!.y + folded!.height);
   });
 
+  test("a report's video whose data does not come still shows its box and play button, then its picture", async ({ page, runtime }) => {
+    await seed(runtime, "T112");
+    seedReview(runtime.root, "T112", { title: "Video review", description: "![Video A](media/a.webm)" });
+    let arrive = () => {};
+    const arrived = new Promise<void>(resolve => { arrive = resolve; });
+    await page.route(/\.webm/, async route => { await arrived; await route.continue(); });
+    await open(page, runtime, "?agent=1&task=T112");
+    const frame = page.locator("[data-video-frame]");
+    // Opacity is the whole fault, and `toBeVisible` passes at 0.
+    const seen = () => frame.locator("[data-video-play]").evaluate(button => {
+      let opacity = 1;
+      for (let each: Element | null = button; each; each = each.parentElement) opacity *= Number(getComputedStyle(each).opacity);
+      return opacity;
+    });
+    await expect.poll(seen).toBe(1);
+    expect(await frame.locator("video").evaluate((v: HTMLVideoElement) => v.readyState)).toBe(0);
+    arrive();
+    await ready(frame.locator("video"));
+    expect(await seen()).toBe(1);
+  });
+
   test("a sent report uses the shared gallery for video swipes and returns to the report on close", async ({ page, runtime }) => {
     await seed(runtime, "T112");
     seedReview(runtime.root, "T112", { title: "Video review", description: "![Video A](media/a.webm)\n![Image](media/c.png)\n![Video B](media/b.webm)" });

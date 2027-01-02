@@ -155,8 +155,7 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
   const [failed, setFailed] = useState(false);
   // Until the video's own size is here, an empty poster of the size it is known to have keeps its room.
   const [room, setRoom] = useState(() => viewer ? undefined : mediaSize(src));
-  // With no size to keep, the player would stand as a small box and then grow. It says so until it has its size, or
-  // until the browser stops loading without one, so that it can still be pressed.
+  // With no size to keep, the player would stand as a small box and then grow. It says so until it has its size.
   const [unsized, setUnsized] = useState(() => !viewer && !mediaSize(src));
   const [restoreAt] = useState(() => {
     players.forEach((player, playing) => { if (player.src === src && plays(playing)) player.keep(); });
@@ -374,7 +373,6 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
       refresh();
     }}
     onClick={event => { if (controls) pressed(); onClick?.(event); }}
-    onSuspend={() => setUnsized(false)}
     onError={event => { setFailed(true); onError?.(event); }} />;
   if (!controls) return player;
   // A press with the mouse leaves the focus on the player, not on the button pressed, so Space still plays and pauses.
@@ -482,12 +480,15 @@ export function MediaThumb({ name, src, className, badge }: { name: string; src:
     : <img src={src} alt="" loading="lazy" className={cn("object-cover object-left-top", className)} />;
 }
 
-/** A body's video that opens in the viewer, shared by MarkdownMedia and DeliverablePartView. */
+/**
+ * A body's video that opens in the viewer, shared by MarkdownMedia and DeliverablePartView. One that does not know its
+ * size is held back only for a wait too short to notice: a slow or stopped load shows the box and its controls.
+ */
 export function ExpandableTaskVideo({ src, label, className, onError, onExpand, triggerProps }: {
   src: string; label: string; className?: string; onError?: () => void;
   onExpand?: (from: HTMLElement | null) => void; triggerProps?: Record<string, string | undefined>;
 }) {
-  return <span className="block w-fit max-w-full has-data-unsized:opacity-0">
+  return <span className="block w-fit max-w-full has-data-unsized:animate-fade has-data-unsized:[animation-delay:var(--motion-slow)]">
     <TaskVideo src={src} aria-label={label} onError={onError} className={className} expand={onExpand && { open: onExpand, props: triggerProps }} />
   </span>;
 }
