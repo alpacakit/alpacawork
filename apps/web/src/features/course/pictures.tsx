@@ -30,7 +30,7 @@ function Face({ who }: { who: Actor }) {
 const GROUND = { yours: "bg-tint", other: "bg-well" };
 /** `who` acts in it, or `icon` marks what it is: before its name and words, or above them (`stacked`) where the card is narrow. */
 function Card({ name, words, who, icon, yours = who === "you", stacked, className }: { name?: string; words: string; who?: Actor; icon?: IconName; yours?: boolean; stacked?: boolean; className?: string }) {
-  return <div className={cn("flex min-w-0 items-center gap-3 rounded-control px-3 py-3", stacked && "flex-col justify-center gap-2 px-2 py-3 text-center", GROUND[yours ? "yours" : "other"], className)}>
+  return <div className={cn("flex min-w-0 items-center gap-3 rounded-control px-3 py-3", stacked && "flex-col gap-2 px-2 py-3 text-center", GROUND[yours ? "yours" : "other"], className)}>
     {who ? <Face who={who} /> : icon && <span className="grid size-7 flex-none place-items-center text-muted"><Icon name={icon} className="size-4.5" /></span>}
     <span className={cn("flex min-w-0 flex-col gap-0.5", stacked && "items-center")}>
       {name && <span className="text-xs text-muted"><Sentences words={name} /></span>}

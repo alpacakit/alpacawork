@@ -82,7 +82,7 @@
     },
     "policyRequest": "Registra en la política de este proyecto: «La primera línea del informe dice cuántas tareas de este proyecto están terminadas y cuántas quedan».\nDespués, crea una tarea que haga una lista de las tareas de este proyecto.",
     "modelRequest": "En este proyecto, configura la investigación para que la haga un modelo que priorice la velocidad.",
-    "minutes": "Unos {{minutes}} min",
+    "minutes": "Aprox. {{minutes}} min",
     "otherTab": "El siguiente paso está en «{{section}}». Pulsa aquí para abrirlo.",
     "toPractice": "Ir al proyecto de práctica",
     "openAnalysis": "Ver Análisis",

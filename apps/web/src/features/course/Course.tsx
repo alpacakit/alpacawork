@@ -173,7 +173,7 @@ function Lesson({ row }: { row: LearnRow }) {
   return <>
     <header className="flex flex-col gap-4">
       <h1 className="m-0 text-display font-semibold">{row.name}</h1>
-      <p className="m-0 text-read text-muted"><Sentences words={row.what} /></p>
+      <p className="m-0 text-read text-muted">{row.what.split("\n").map(line => <span key={line} className="block"><Sentences words={line} /></span>)}</p>
     </header>
     {extra?.Picture && <extra.Picture />}
     <section data-lesson-try className="flex flex-col gap-3">
