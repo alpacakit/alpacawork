@@ -17,10 +17,13 @@ export function agentObservation(agent: AgentDraft, observations: AgentObservati
 
 /** The one line a closed card adds, only when the agent is known not to start: signed out, or no executable. */
 export type AgentNotice = { kind: 'signedOut'; action: string } | { kind: 'notFound'; executable: string };
+const NOTICE_KIND: Readonly<Record<AgentAvailability['status'], AgentNotice['kind'] | null>> =
+  { ready: null, unknown: null, signed_out: 'signedOut', not_found: 'notFound' };
 export function agentNotice(adapter: BuiltinAdapterId | null, observation: AgentAvailability | undefined): AgentNotice | null {
   if (!observation) return null;
-  if (observation.status === 'signed_out' && observation.nextAction) return { kind: 'signedOut', action: observation.nextAction };
-  if (observation.status === 'not_found') return { kind: 'notFound', executable: observation.command ?? (adapter && AGENT_ADAPTERS[adapter].command) ?? '' };
+  const kind = NOTICE_KIND[observation.status];
+  if (kind === 'signedOut' && observation.nextAction) return { kind, action: observation.nextAction };
+  if (kind === 'notFound') return { kind, executable: observation.command ?? (adapter && AGENT_ADAPTERS[adapter].command) ?? '' };
   return null;
 }
 
