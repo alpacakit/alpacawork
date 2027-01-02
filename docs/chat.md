@@ -46,4 +46,4 @@ You can point to a task by its number (such as T12) or by words from its title. 
 | Stop, start or restart | `restart alpacawork` | `alpacawork stop`, `start`, `restart` |
 | Uninstall | `uninstall alpacawork` | `alpacawork uninstall`, then `npm uninstall -g alpacawork` |
 
-Changes to settings, models and the policies can also be requested in the input box on the screen. Stopping, restarting and uninstalling cannot be done from the input box on the screen. For the other commands, run `alpacawork -h` ([Reopen, stop and update](manage.md)).
+Changes to settings, models and the policies can also be requested in the input box on the screen. Stopping, restarting and uninstalling cannot be done from the input box on the screen. For the other commands, run `alpacawork -h` ([Reopen, stop, update and uninstall](manage.md)).

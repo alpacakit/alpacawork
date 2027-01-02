@@ -589,6 +589,16 @@ for (const [where, place] of Object.entries(insideProductFolder))
     assert.equal(existsSync(f.paths.config), false); assert.equal(existsSync(kept), false);
   });
 
+test("with the record kept, the app's leftovers it lists are the ones that go", async t => {
+  const f = fixture(t); await f.install(join(f.paths.state, 'data')); put(join(f.paths.product, 'desktop-node/v24/bin/node'));
+  const gone: string[][] = [], actual = platform.files.removeAfterExit;
+  platform.files.removeAfterExit = (_pid, paths) => { gone.push(paths.filter(path => existsSync(path))); }; t.after(() => { platform.files.removeAfterExit = actual; });
+  const out = await f.uninstall(null, { tty: false, yes: true, deleteAppLeftovers: true });
+  assert.ifError(out.error); assert(existsSync(f.paths.record));
+  assert.deepEqual(gone, [[join(f.paths.product, 'desktop-node')]]);
+  assert.match(out.shown, new RegExp(`Remove +App leftovers +${literal(gone[0]![0]!)} `));
+});
+
 test('a releases folder the person also uses for other things loses only what alpacawork put there', async t => {
   const f = fixture(t), tools = join(f.root, 'tools');
   put(join(tools, 'my-tool/bin/run'), '#!/bin/sh\n'); put(join(tools, 'notes.txt'), 'mine\n'); put(join(tools, 'backups/my-own.tar'), 'my own backup\n');

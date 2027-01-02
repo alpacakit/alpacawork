@@ -9,11 +9,17 @@ const folder = params.get('folder');
 const deleteData = byId('delete-data');
 const retry = byId('retry');
 
+/** The title, what to do about it, and what becomes of data that was to go. */
 const blocked = {
-  agents: ['agentsWorking', 'agentsWorkingHint'],
-  updating: ['serverUpdating', 'serverUpdatingHint'],
-  failed: ['uninstallFailed', 'uninstallFailedHint'],
+  agents: ['agentsWorking', ['agentsWorkingHint'], 'dataPending'],
+  updating: ['serverUpdating', ['serverUpdatingHint'], 'dataPending'],
+  // Without a server of its own, the app alone is all there was to remove.
+  failed: ['uninstallFailed', ['uninstallFailedHint', ...(server === 'app' ? ['uninstallFailedAppOnly'] : []), 'uninstallFailedReuse'], 'dataUnfinished'],
 };
+
+function setLines(id, keys) {
+  byId(id).replaceChildren(...keys.map(key => Object.assign(document.createElement('p'), { textContent: text[key] })));
+}
 
 function show(id) {
   for (const screen of document.querySelectorAll('.screen')) screen.hidden = screen.id !== id;
@@ -25,24 +31,25 @@ function offerGuide(screen) {
 }
 
 function showBlocked(reason) {
-  const [title, hint] = blocked[reason];
+  const [title, hints, dataGoing] = blocked[reason];
   byId('blocked-title').textContent = text[title];
-  byId('blocked-hint').textContent = text[hint];
+  setLines('blocked-hint', hints);
   byId('blocked-data').hidden = server !== 'app';
-  byId('data-plan').textContent = deleteData.checked ? text.dataPending : text.dataKept;
+  byId('data-plan').textContent = text[deleteData.checked ? dataGoing : 'dataKept'];
   byId('log-error').textContent = '';
   for (const part of document.querySelectorAll('[data-for]')) part.hidden = !part.dataset.for.split(' ').includes(reason);
-  // Without a server of its own, the app alone is all there was to remove.
   byId('app-only').hidden ||= server !== 'app';
   show('blocked');
 }
 
 function showDone({ serverStays, appStays }) {
   byId('done-title').textContent = text[appStays ? 'appLeft' : serverStays ? 'appUninstalled' : 'uninstalled'];
-  byId('done-hint').textContent = serverStays ? text.serverStays
-    : deleteData.checked ? text.dataGone : text.serverGone;
+  setLines('done-hint', serverStays ? ['serverStays'] : ['serverGone', ...(deleteData.checked ? ['dataGone'] : [])]);
   if (serverStays) offerGuide('done');
   byId('app-stays').hidden = !appStays;
+  // The app alone went, so what was to go with the server did not.
+  byId('kept-data').textContent = text[deleteData.checked ? 'dataNotDeleted' : 'dataKept'];
+  byId('kept-next').hidden = deleteData.checked;
   byId('kept').hidden = server !== 'app' || deleteData.checked && !serverStays;
   show('done');
 }

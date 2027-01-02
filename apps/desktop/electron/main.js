@@ -220,7 +220,7 @@ async function showUninstall() {
   settings?.destroy();
   const parent = current?.window;
   const source = windows.signalFor(parent);
-  const window = onboardingWindow(parent, 560);
+  const window = onboardingWindow(parent, 640);
   const opened = { window, target: uninstallTarget(), removed: false };
   uninstaller = opened;
   window.on('closed', () => {

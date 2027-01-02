@@ -121,6 +121,18 @@ test("a switch under way in this workspace silences the offline notice", () => {
   expect(offlineToasts()).toHaveLength(0);
 });
 
+test("a removal the person started silences the offline notice; a question about one does not", () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  for (const [state, toasts] of [["removing", 0], ["asking", 1]] as const) {
+    queryClient.clear(); useToasts.setState({ toasts: [] }); set("live");
+    queryClient.setQueryData(["desktop-removed", "/fixture"], { state, blocked: null });
+    mount();
+    set("reconnecting", 1); wait(OFFLINE_SHOWN_AFTER_MS);
+    expect(offlineToasts()).toHaveLength(toasts);
+    cleanup();
+  }
+});
+
 test("an offline notice already shown ends once the switch is known to be under way", () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   queryClient.clear();

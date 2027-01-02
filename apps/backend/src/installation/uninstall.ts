@@ -129,7 +129,7 @@ const holdsNoFile = (folder: string) => readdirSync(folder, { recursive: true, w
 /** The evidence goes after everything else, so the next run knows what a run that stopped part-way left. */
 function removeWorkspace(folder: string): void {
   const place = real(folder);
-  for (let last = workspaceEvidence(place); last && last !== place; last = dirname(last))
+  for (let last = workspaceEvidence(place); last && last !== place && platform.paths.contains(place, last); last = dirname(last))
     for (const name of readdirSync(dirname(last))) {
       const path = join(dirname(last), name);
       if (path !== last) rmSync(path, { recursive: true, force: true });
@@ -216,7 +216,7 @@ function inspectUninstall({ env, deleteData, stopAgents, deleteAppLeftovers }: U
     } else steps.push({ kind: 'config', subject: config, run: () => rmSync(config, { recursive: true, force: true }) });
   }
   const leftovers = deleteAppLeftovers
-    ? desktopAppLeftovers(env, keep.some(item => item.kind === 'record')).filter(exists).map(subject => ({ kind: 'app_leftovers' as const, subject })) : [];
+    ? desktopAppLeftovers(env, keep.some(item => item.kind === 'record') ? undefined : false).filter(exists).map(subject => ({ kind: 'app_leftovers' as const, subject })) : [];
   return { steps, leftovers, keep, dataStays: data.includes(record?.workspace ?? defaultWorkspace(home)), releases, journal, service, recorded: record !== null };
 }
 

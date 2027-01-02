@@ -1,4 +1,6 @@
-# Reopen, stop and update
+# Reopen, stop, update and uninstall
+
+How to look after alpacawork once it is installed: opening its screen, stopping it, updating it, uninstalling it, and backing up your data.
 
 ## Open the screen again
 
@@ -58,7 +60,10 @@ Without the screen, run `alpacawork deploy npm:alpacawork`. `npm install -g alpa
 
 ## Uninstall
 
-On a PC where you use the alpacawork app, uninstall from the app. On a PC where you don't use the app, [uninstall from a terminal](#if-you-dont-use-the-app).
+How you uninstall depends on how alpacawork was installed.
+
+- If you started from the app, [uninstall from the app](#uninstall-from-the-app).
+- If it was installed from Claude Code, Codex or a terminal, [uninstall from a terminal](#uninstall-on-a-pc-set-up-from-a-terminal).
 
 ### Uninstall from the app
 
@@ -68,26 +73,41 @@ On a PC where you use the alpacawork app, uninstall from the app. On a PC where 
 
 | Item | After uninstalling |
 |---|---|
-| The app, its settings, and the program that runs the AI (the server) | Removed |
-| Tasks, conversations, and files the AI made (the data folder) | Deleted only if you ticked the box. Unless you chose another place, this is the `alpacawork` folder in your home folder. If you keep it, you can pick up where you left off when you install again. If you no longer need it later, move the folder to the Trash |
+| The app, its settings, and alpacawork's background program (the server) | Removed |
+| Tasks, conversations, and files the AI made (the data folder) | Deleted only if you ticked the box. If you keep them, you can pick up where you left off when you install again. If you no longer need them later, move the folder to the Trash. The confirmation shows where it is; unless you changed it, it is the `alpacawork` folder in your home folder |
 | Files outside the data folder, such as your own folders the AI worked in | Kept |
 | Claude Code and other AI agents, and the tools that operate a browser or PC apps | Kept. If you installed the tools, you can [remove them separately](browser-and-desktop.md#remove) |
 
-- If the confirmation says that the program that runs the AI stays on this PC, that program (the server) was installed separately from the app. After removing the app, [uninstall the server from a terminal](#if-you-dont-use-the-app).
+- If the confirmation says that alpacawork's background program stays on this PC, that program was installed separately from the app. After removing the app, [uninstall it from a terminal](#uninstall-on-a-pc-set-up-from-a-terminal).
 - If the app was only used to connect to another PC, that PC isn't affected.
 
 ### If you removed only the app first
 
-If you moved the app to the Trash on a Mac, or removed it with `apt` on Linux, the server stays. Within about a minute your browser opens and asks whether to uninstall the rest too. Press **Uninstall**. After "Almost done" appears, the remaining files are usually removed within a few seconds. It is finished when your home folder has no `.alpacawork` folder. That folder is hidden: press Command + Shift + period on a Mac, or usually Ctrl + H on Linux, to see it. If it is still there after a minute, [install the app again](../README.md#desktop-app) and uninstall from it.
+If you moved the app to the Trash on a Mac, or removed it with `apt` on Linux, these stay: alpacawork's background program, its settings, and your tasks, conversations, and files the AI made. Within about a minute your browser opens and asks whether to uninstall the rest too.
 
-If the browser didn't open, or you closed the page without answering, restart the PC and you are asked again. If you chose **Don't uninstall** and want to remove it later, or you aren't asked even after a restart, install the app again and uninstall from it too.
+**When you are asked**
 
-### If uninstalling from the app keeps failing
+1. If you don't need your tasks and conversations either, tick **Also delete tasks, conversations, and files the AI made**. Otherwise they are kept.
+2. Press **Uninstall**. If an AI is working, choose whether to stop the work and go on, or go back.
+3. After "alpacawork has stopped" appears, the rest is removed automatically, usually within a few seconds. It is finished when your home folder has no `.alpacawork` folder. That folder is hidden: press Command + Shift + period on a Mac, or usually Ctrl + H on Linux, to see it.
+4. If `.alpacawork` is still there after a minute, [install the app again](../README.md#desktop-app) and uninstall from it.
 
-If you keep seeing **Couldn't finish uninstalling**, go through these steps in order. If you chose **Remove only the app** and now want to remove the server too, do only step 2.
+**If you weren't asked, or closed the page without answering**
 
-1. Restart the PC and uninstall from the app again.
-2. If that doesn't work, quit the app and run these two lines in a terminal. On a Mac, Terminal is in the Utilities folder inside the Applications folder.
+1. Restart the PC. Your browser opens and you are asked again.
+2. If you still aren't asked, install the app again and uninstall from it.
+
+**If you chose "Don't uninstall" and want to remove it later**
+
+Install the app again and uninstall from it.
+
+### If you see "Couldn't finish uninstalling"
+
+When the app's window shows this, go through these steps in order. If you already pressed **Remove only the app**, do only step 3.
+
+1. Press **Try again** in that window.
+2. If the same message comes back, restart the PC and uninstall from the app again.
+3. If that doesn't work, quit the app and run these two lines in a terminal. The first makes the `alpacawork` command that came with the app available, and the second uninstalls. On a Mac, Terminal is in the Utilities folder inside the Applications folder. To delete your tasks, conversations, and files the AI made too, add `--delete-data` to the end of the second line.
 
    ```sh
    export PATH="$(ls -d ~/.alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
@@ -101,30 +121,35 @@ If you keep seeing **Couldn't finish uninstalling**, go through these steps in o
    alpacawork.cmd uninstall --delete-app-leftovers
    ```
 
-   When the list of what will be removed appears, press Enter to remove it, or press `Ctrl-C` to cancel. To delete your data too, add `--delete-data` to the end of the second line.
-3. When you see "alpacawork was removed from this PC" (if you deleted your data too, "alpacawork and its data were removed from this PC"), remove the app. On a Mac, move `alpacawork.app` in the Applications folder to the Trash. On Linux, run `sudo apt remove alpacawork-desktop`. On Windows, use **Installed apps**.
+   - When the list of what will be removed appears, press Enter to remove it, or press `Ctrl-C` to cancel.
+   - While an AI is working, this stops without removing anything. Wait for the work to finish, or add `--stop-agents` to the end of the second line to stop the work and uninstall.
+   - If it says that `alpacawork` is not found or not recognized, the server isn't installed. Go on to the next step, then delete the `.alpacawork` folder in your home folder. The `alpacawork` folder without the leading dot is your data folder.
+4. When you see "alpacawork was removed from this PC" (if you deleted your data too, "alpacawork and its data were removed from this PC"), remove the app. If **Remove only the app** already removed it, you are done.
+   - Mac: move `alpacawork.app` in the Applications folder to the Trash.
+   - Linux: run `sudo apt remove alpacawork-desktop`.
+   - Windows: remove it from **Settings → Apps → Installed apps**.
 
-If step 2 says that `alpacawork` is not found or not recognized, the server isn't installed. Go on to step 3, then delete the `.alpacawork` folder in your home folder. The `alpacawork` folder without the leading dot is your data folder.
+If it stops while deleting the data folder, uninstall without the box ticked or without `--delete-data`, then move that folder to the Trash yourself.
 
-If it stops while deleting the data folder, uninstall without the box ticked or without `--delete-data`, then move that folder to the Trash yourself. If you still can't uninstall it, report it in [Issues](https://github.com/alpacakit/alpacawork/issues) with the text you saw.
+If you still can't uninstall it, report it in [Issues](https://github.com/alpacakit/alpacawork/issues) with the text you saw. From the app's window, include the end of the log that **View error log** opens.
 
-### If you don't use the app
+### Uninstall on a PC set up from a terminal
 
 If the server was installed from Claude Code, Codex or a terminal, uninstall it from a terminal.
 
-1. Run this in a terminal. When the list of what will be removed appears, press Enter. To delete the data folder (tasks, conversations, and files the AI made) too, add `--delete-data` to the end.
+1. If an AI is working, wait for the work to finish or [stop it](guide.md#put-on-hold-or-stop). While it is working, the next step stops without removing anything.
+2. Run this in a terminal. To delete your tasks, conversations, and files the AI made (the data folder) too, add `--delete-data` to the end.
 
    ```sh
    alpacawork uninstall
    ```
 
-2. When you see "alpacawork was removed from this PC" (if you deleted your data too, "alpacawork and its data were removed from this PC"), run this. If you run it before you see that, you may not be able to repeat step 1.
+   It lists what will be removed and what is kept, with where each is. Press Enter to remove it, or press `Ctrl-C` to cancel.
+3. When you see "alpacawork was removed from this PC" (if you deleted your data too, "alpacawork and its data were removed from this PC"), run this. If you run it before you see that, you may not be able to repeat step 2.
 
    ```sh
    npm uninstall -g alpacawork
    ```
-
-While an AI is working, step 1 stops without removing anything. Wait for the work to finish or [stop it](guide.md#put-on-hold-or-stop).
 
 You can also ask Claude Code or Codex started in a terminal, "Uninstall alpacawork."
 

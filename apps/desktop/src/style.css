@@ -192,6 +192,9 @@ button {
   color: var(--muted);
 }
 
+/* Not a heading: it opens something. */
+#log { text-decoration: underline; text-underline-offset: 3px; }
+
 @media (hover: hover) {
   button:not(:disabled):hover, input:not(:disabled):hover, select:hover { background: var(--hover); }
   .primary:not(:disabled):hover { background: var(--primary-hover); }
@@ -489,7 +492,8 @@ input[aria-invalid="true"] { border-color: var(--error); }
   padding: 14px 18px;
 }
 
-.note p { margin: 0; }
+.note p, .lines p { margin: 0; }
+.lines p + p { margin-top: 8px; }
 .note button { margin-top: 10px; }
 
 .update-bar {

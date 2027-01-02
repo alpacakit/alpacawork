@@ -11,6 +11,7 @@ import { queryClient } from '@/data/query-client';
 import { describeProblem } from '@/features/forms/problem-text';
 import { isAgentView } from '@/lib/agent-view';
 import { notify, recordFailure } from '@/lib/notify';
+import { desktopRemovedKey } from './desktop-removed-state';
 
 /**
  * Asked on this PC once the desktop app that installed the server is gone: the server opens this page for it. Closing it
@@ -19,7 +20,7 @@ import { notify, recordFailure } from '@/lib/notify';
  */
 export function DesktopRemovedDialog() {
   const { t, i18n } = useTranslation('panels');
-  const root = useWorkspaceInfo(info => info.root), key = ['desktop-removed', root];
+  const root = useWorkspaceInfo(info => info.root), key = desktopRemovedKey(root);
   const status = useQuery({ queryKey: key, queryFn: ({ signal }) => api.request('desktop-removed', desktopRemovedSchema, signal),
     enabled: !!root && !isAgentView(), refetchOnWindowFocus: true, refetchInterval: query => query.state.data?.state === 'removing' ? 1000 : false });
   const [deleteData, setDeleteData] = useState(false);

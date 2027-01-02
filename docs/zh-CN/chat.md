@@ -46,4 +46,4 @@
 | 停止、启动、重启 | `重启 alpacawork` | `alpacawork stop`、`start`、`restart` |
 | 卸载 | `卸载 alpacawork` | `alpacawork uninstall`，然后 `npm uninstall -g alpacawork` |
 
-设置、模型和准则的更改，也可以在界面的输入框中提出。停止、重启和卸载无法在界面的输入框中进行。其他命令可用 `alpacawork -h` 查看（[重新打开、停止、更新](manage.md)）。
+设置、模型和准则的更改，也可以在界面的输入框中提出。停止、重启和卸载无法在界面的输入框中进行。其他命令可用 `alpacawork -h` 查看（[重新打开、停止、更新、卸载](manage.md)）。

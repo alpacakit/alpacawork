@@ -40,7 +40,7 @@
 
       <section id="blocked" class="screen" aria-labelledby="blocked-title" hidden>
         <h1 id="blocked-title" tabindex="-1"></h1>
-        <p id="blocked-hint" class="sub"></p>
+        <div id="blocked-hint" class="sub lines"></div>
         <div id="blocked-data" class="note panel">
           <p id="data-plan"></p>
           <p id="planned-folder" class="path"></p>
@@ -62,16 +62,16 @@
 
       <section id="done" class="screen" aria-labelledby="done-title" hidden>
         <h1 id="done-title" tabindex="-1"></h1>
-        <p id="done-hint" class="sub"></p>
+        <div id="done-hint" class="sub lines"></div>
         <div class="server-guide panel" hidden>
           <a href="#guide"><span data-text="uninstallGuide"></span> <span aria-hidden="true">↗</span></a>
           <p class="msg" role="alert"></p>
         </div>
         <p id="app-stays" class="msg" data-text="appStays" hidden></p>
         <div id="kept" class="note panel" hidden>
-          <p data-text="dataKept"></p>
+          <p id="kept-data"></p>
           <p id="kept-folder" class="path"></p>
-          <p data-text="dataReusable"></p>
+          <p id="kept-next" data-text="dataReusable"></p>
           <button id="open-folder" type="button" data-text="openFolder"></button>
           <p id="folder-error" class="msg" role="alert"></p>
         </div>
