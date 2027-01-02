@@ -6,14 +6,16 @@ import { platform } from '@alpacawork/core';
 import { CommandWatch } from '@alpacawork/backend/test-dist/runs/command-watch.js';
 
 test('no-scope collector finds root descendants and their native PID incarnations; the watch signals only the command', { timeout: 10000 }, async () => {
+  // The helper leads a group of its own but no session, as Codex starts its tool host.
   const { child } = platform.run.spawnGroup(process.execPath, ['-e', `
     const {spawn}=require('node:child_process');
     const resident=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});
+    const helper=spawn('perl',['-e','$|=1; setpgrp(0,0); print 1; exec "sleep","30"'],{stdio:['ignore','pipe','inherit']});
     const command=spawn('/bin/bash',['-c','sleep 30'],{detached:true,stdio:'ignore'});
-    console.log(JSON.stringify({root:process.pid,resident:resident.pid,command:command.pid}));
+    helper.stdout.once('data',()=>console.log(JSON.stringify({root:process.pid,resident:resident.pid,helper:helper.pid,command:command.pid})));
     setTimeout(()=>process.exit(),8000);
   `], { stdio: ['ignore', 'pipe', 'inherit'] }, { kind: 'owned' });
-  let pids: {root:number;resident:number;command:number}|undefined;
+  let pids: {root:number;resident:number;helper:number;command:number}|undefined;
   try {
     const [line] = await once(child.stdout!, 'data'); pids = JSON.parse(line.toString());
     const rows = platform.run.commandProcesses(pids!.root, null);
@@ -22,6 +24,7 @@ test('no-scope collector finds root descendants and their native PID incarnation
       assert.ok(row); assert.equal(row.started, platform.run.started(pid));
     }
     assert.equal(rows.find(row => row.pid === pids!.resident)!.session, pids!.root);
+    assert.equal(rows.find(row => row.pid === pids!.helper)!.session, pids!.root);
     assert.equal(rows.find(row => row.pid === pids!.command)!.session, pids!.command);
     const events: unknown[] = [];
     const watch = new CommandWatch(pids!.root, 1, null, { append(...args: unknown[]) { events.push(args); } } as any);
@@ -29,9 +32,10 @@ test('no-scope collector finds root descendants and their native PID incarnation
     for (let n=0; n<50 && platform.run.started(pids!.command)!==null; n++) await delay(20);
     assert.equal(platform.run.started(pids!.command), null);
     assert.ok(platform.run.started(pids!.root)); assert.ok(platform.run.started(pids!.resident));
+    assert.ok(platform.run.started(pids!.helper));
     assert.equal(events.length, 1);
   } finally {
-    for (const pid of [pids?.command, pids?.root, pids?.resident, child.pid]) if (pid) {
+    for (const pid of [pids?.command, pids?.root, pids?.resident, pids?.helper, child.pid]) if (pid) {
       try { process.kill(-pid, 'SIGKILL'); } catch {} try { process.kill(pid, 'SIGKILL'); } catch {}
     }
     if (child.exitCode === null && child.signalCode === null) await once(child, 'exit');
