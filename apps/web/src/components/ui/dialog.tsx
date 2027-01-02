@@ -293,7 +293,7 @@ function DialogTitle({ className, onKeyDown, ...props }: React.ComponentProps<ty
     <DialogPrimitive.Title
       data-slot="dialog-title"
       tabIndex={-1}
-      className={cn("min-w-0 text-balance text-lg outline-none wrap-anywhere", className)}
+      className={cn("min-w-0 text-balance text-lg outline-none wrap-anywhere [word-break:auto-phrase]", className)}
       onKeyDown={(event) => { onKeyDown?.(event); if (!event.defaultPrevented) scrollBodyByKey(event); }}
       {...props}
     />

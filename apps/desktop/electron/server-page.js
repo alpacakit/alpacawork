@@ -12,6 +12,7 @@ if (process.isMainFrame && workspace?.origin === location.origin) {
   /** @type {import('@alpacawork/contract/desktop-workspace').DesktopWorkspaceBridge} */
   const bridge = {
     openConnectionSettings: () => ipcRenderer.invoke(channels.openSettings),
+    openUninstall: () => ipcRenderer.invoke(channels.openUninstall),
     updates: createUpdatesBridge(ipcRenderer, channels),
     registerLeaveCheck(check) {
       leaveCheck = check;

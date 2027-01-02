@@ -13,7 +13,7 @@ If you are new, start with "Getting started" below. In about 15 minutes, you'll 
 - [Phone and notifications](remote.md)
 - [Run the AI on another PC](server.md) — install on a separate PC and connect from the app
 - [Troubleshooting](troubleshooting.md) — a task stopped, the screen doesn't open
-- [Reopen, stop and update](manage.md) — the URL, updating, uninstalling, where your data is
+- [Reopen, stop, update and uninstall](manage.md) — the URL, updating, uninstalling, where your data is
 - [Use it from Claude Code or Codex](chat.md) — request and check tasks, and ask for updates or restarts, from a conversation
 - [Words and commands](reference.md)
 - [The ideas behind alpacawork](concept.md)

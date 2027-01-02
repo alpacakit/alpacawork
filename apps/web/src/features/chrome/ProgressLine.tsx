@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useDesktopRemoving } from "@/features/desktop-removed/desktop-removed-state";
 import { useUpdateSwitching } from "@/features/update/update-state";
 import { useTranslation } from "react-i18next";
 import { cn } from "@/lib/utils";
@@ -40,7 +41,8 @@ export function ProgressLine() {
   const offline = useOfflineShown();
   const live = useConnection((connection) => connection.state === "live");
   const now: Phase = live ? "idle" : offline ? "offline" : "loading";
-  const switching = useUpdateSwitching();
+  // The server goes away on purpose, and what makes it go says so itself.
+  const updating = useUpdateSwitching(), removing = useDesktopRemoving(), expected = updating || removing;
   // Going live from another phase fills the line once; its animation's end lets it go.
   const [phase, setPhase] = useState<Phase>(now);
   const [backSaid, setBackSaid] = useState(false);
@@ -48,11 +50,10 @@ export function ProgressLine() {
   useLayoutEffect(() => {
     // The shared display predicate also ends an observation when the page goes away. Retire its notice before paint,
     // even while the next foreground connection is still being checked; a later real failure is a new notification.
-    // Known only later to be a switch: the notice already shown goes too.
-    if (now !== "offline" || switching) notify.dismiss(OFFLINE_TOAST);
+    // Known only later to be expected: the notice already shown goes too.
+    if (now !== "offline" || expected) notify.dismiss(OFFLINE_TOAST);
     if (now !== "idle") {
-      // An update's switch restarts the serve: out of reach meanwhile is expected and its line says so; no notice then.
-      if (now === "offline" && !troubled.current && !switching) { troubled.current = true; notify.info(t("translation:offline.toast"), { id: OFFLINE_TOAST }); }
+      if (now === "offline" && !troubled.current && !expected) { troubled.current = true; notify.info(t("translation:offline.toast"), { id: OFFLINE_TOAST }); }
       if (now === "loading") troubled.current = false;
       setPhase(now); setBackSaid(false); return;
     }
@@ -63,7 +64,7 @@ export function ProgressLine() {
     setBackSaid(true);
     const timer = setTimeout(() => setBackSaid(false), BACK_SAID_MS);
     return () => clearTimeout(timer);
-  }, [now, t, switching]);
+  }, [now, t, expected]);
   return <>
     <Line phase={phase} name="progress-line" onEnded={() => setPhase("idle")} className="fixed inset-x-0 top-0 z-(--layer-progress)" />
     {/* The end, for a screen reader: the toast already said the start. */}

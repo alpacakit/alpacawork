@@ -214,21 +214,26 @@
     "conflict": "{{path}}: link não criado; conteúdo existente preservado"
   },
   "uninstall": {
+    "agentsStopped": "Os agentes foram parados.",
     "alreadyGone": "um comando que informa que o serviço ou o arquivo já não existe não tem mais nada a fazer",
     "busy": "Uma atualização ou outra operação de versão está em andamento. Execute alpacawork uninstall novamente depois que ela terminar.",
     "done": "O alpacawork foi removido deste PC. Suas tarefas, seu histórico e seus arquivos foram mantidos.",
+    "doneWithoutData": "O alpacawork e seus dados foram removidos deste PC.",
     "note": "O que é removido não pode ser restaurado. Nenhum backup é mantido.",
+    "goesAfterwards": "Será removido quando este comando terminar: {{subject}}",
     "nothingLeft": "Não sobrou nada para remover.",
     "notInstalled": "Nenhuma instalação do alpacawork foi encontrada neste PC. Não há nada para remover.",
     "refused": {
       "agent": "Somente uma pessoa neste PC pode executar alpacawork uninstall, não um agente.",
       "notTerminal": "Execute isto em um terminal ou adicione --yes para prosseguir sem perguntar.",
       "sudo": "Execute com o seu próprio usuário, sem sudo.",
-      "workspaceOption": "--workspace não é aceito: o registro de instalação decide o que é removido, e a pasta de dados nunca é removida."
+      "workspaceOption": "--workspace não é aceito: o registro de instalação decide o que é removido."
     },
     "remaining": "Etapa restante (remove o próprio comando): npm uninstall -g alpacawork",
     "removed": "Removido: {{subject}}",
     "row": {
+      "appLeftovers": "Remover  Restos do app              {{subject}} (o que o app de desktop deixa)",
+      "agents": "Parar    Agentes                   todos os que ainda trabalham a partir de {{subject}}",
       "config": "Remover  Configurações e registro  {{subject}}",
       "data": "Manter   Dados                     {{subject}} (suas tarefas e seu histórico; exclua manualmente quando não precisar mais)",
       "holdsData": "Manter   Contém os dados           {{subject}} (não removido: é a pasta de dados ou a contém)",
@@ -242,11 +247,12 @@
       "skill": "Remover  Skill gerenciada          {{subject}} (incluindo as edições locais)",
       "skillsUnknown": "Manter   Skills                    {{subject}} (não removidas: o registro de skills está ilegível, então o alpacawork não consegue saber quais skills são dele)",
       "stage": "Remover  Preparação de skills      {{subject}}",
-      "state": "Remover  Estado                    {{subject}}"
+      "state": "Remover  Estado                    {{subject}}",
+      "workspace": "Remover  Dados                     {{subject}} (suas tarefas, seu histórico e todos os arquivos contidos nela)"
     },
-    "running_one": "Agentes ou uma atualização ainda estão em execução ({{count}} processo iniciado a partir de {{releases}}: pid {{pids}}). Desinstalar agora os deixaria em execução sem supervisão. Pare-os na tela (ou com alpacawork run stop --run <ID da execução>) ou aguarde terminarem e execute alpacawork uninstall novamente.",
-    "running_many": "Agentes ou uma atualização ainda estão em execução ({{count}} processos iniciados a partir de {{releases}}: pid {{pids}}). Desinstalar agora os deixaria em execução sem supervisão. Pare-os na tela (ou com alpacawork run stop --run <ID da execução>) ou aguarde terminarem e execute alpacawork uninstall novamente.",
-    "running_other": "Agentes ou uma atualização ainda estão em execução ({{count}} processos iniciados a partir de {{releases}}: pid {{pids}}). Desinstalar agora os deixaria em execução sem supervisão. Pare-os na tela (ou com alpacawork run stop --run <ID da execução>) ou aguarde terminarem e execute alpacawork uninstall novamente.",
+    "running_one": "Agentes ainda estão trabalhando ({{count}} processo iniciado a partir de {{releases}}: pid {{pids}}). Desinstalar agora os deixaria em execução sem supervisão. Pare-os na tela (ou com alpacawork run stop --run <ID da execução>), aguarde terminarem ou adicione --stop-agents e execute alpacawork uninstall novamente.",
+    "running_many": "Agentes ainda estão trabalhando ({{count}} processos iniciados a partir de {{releases}}: pid {{pids}}). Desinstalar agora os deixaria em execução sem supervisão. Pare-os na tela (ou com alpacawork run stop --run <ID da execução>), aguarde terminarem ou adicione --stop-agents e execute alpacawork uninstall novamente.",
+    "running_other": "Agentes ainda estão trabalhando ({{count}} processos iniciados a partir de {{releases}}: pid {{pids}}). Desinstalar agora os deixaria em execução sem supervisão. Pare-os na tela (ou com alpacawork run stop --run <ID da execução>), aguarde terminarem ou adicione --stop-agents e execute alpacawork uninstall novamente.",
     "service": {
       "blocked": "{{why}} Nada foi alterado.\nPara remover o registro manualmente, execute estes comandos ({{alreadyGone}}):\n{{commands}}\nDepois, execute alpacawork uninstall novamente.",
       "conflict": "O registro de início automático {{name}} é diferente do que o alpacawork registrou, por isso a desinstalação não o alterará.",
@@ -257,6 +263,7 @@
     },
     "stoppedAt": "A desinstalação parou em {{subject}}: {{failure}}\nO que já foi removido continua removido. Corrija a causa e execute alpacawork uninstall novamente para remover o restante.",
     "title": "Remover o alpacawork deste PC",
+    "unknownData": "Não foi possível confirmar que a pasta de dados registrada {{path}} contém dados do alpacawork que esta versão reconheça, então ela não será excluída. Nada foi alterado.\nExecute alpacawork uninstall sem --delete-data e verifique essa pasta por conta própria.",
     "unreadableRecord": "O registro de instalação {{path}} existe, mas esta versão do alpacawork não consegue lê-lo: ele foi gravado por outra versão, está danificado ou pertence a outro usuário. Só este registro indica a pasta de dados, a pasta de versões e o registro de início automático, por isso a desinstalação não vai tentar adivinhá-los. Nada foi alterado.\nExecute alpacawork uninstall com a versão do alpacawork que o gravou (npm install -g alpacawork@<essa versão>), com o usuário a quem ele pertence.\nPara remover o alpacawork manualmente, remova primeiro o registro de início automático (o registro de instalação indica o nome; para o nome padrão, os comandos são estes, e {{alreadyGone}}):\n{{commands}}\nDepois, após conferir no registro que a sua pasta de dados não está dentro de nenhum deles, exclua: a pasta de versões {{releases}} (ou a que o registro indica), {{state}}, as skills listadas em {{receipt}} e, por último, {{config}}."
   }
 }

@@ -212,21 +212,26 @@
     "conflict": "{{path}}: リンク未作成・既存の内容を保持"
   },
   "uninstall": {
+    "agentsStopped": "エージェントを止めました。",
     "alreadyGone": "「すでにない」と返すコマンドは、もう済んでいます",
     "busy": "更新などの操作が進行中です。終わってから、もう一度 alpacawork uninstall を実行してください。",
     "done": "alpacawork をこの PC から外しました。タスク・履歴・ファイルは残しています。",
+    "doneWithoutData": "alpacawork とデータをこの PC から消しました。",
     "note": "消したものは元に戻せません。控えは残しません。",
+    "goesAfterwards": "このコマンドが終わると消えます: {{subject}}",
     "nothingLeft": "消すものはもう残っていません。",
     "notInstalled": "この PC に alpacawork の設置は見つかりません。消すものはありません。",
     "refused": {
       "agent": "alpacawork uninstall は、この PC の本人だけが実行できます。エージェントからは実行できません。",
       "notTerminal": "端末から打ち直すか、--yes を付けて確認なしで進めてください。",
       "sudo": "sudo を付けずに、使っている本人として実行してください。",
-      "workspaceOption": "--workspace は指定できません。消すものは設置記録で決まり、データのフォルダは消しません。"
+      "workspaceOption": "--workspace は指定できません。消すものは設置記録で決まります。"
     },
     "remaining": "残りの手順（コマンド本体を消す）: npm uninstall -g alpacawork",
     "removed": "消しました: {{subject}}",
     "row": {
+      "appLeftovers": "消す    アプリの残り      {{subject}}（デスクトップアプリが残すもの）",
+      "agents": "止める  エージェント      {{subject}} から動いているものすべて",
       "config": "消す    設定と設置記録    {{subject}}",
       "data": "残す    データ            {{subject}}（タスクと履歴。不要になったら手で消せます）",
       "holdsData": "残す    データを含む      {{subject}}（データのフォルダそのものか、中にデータがあるので消しません）",
@@ -240,9 +245,10 @@
       "skill": "消す    管理スキル        {{subject}}（手で直した内容も消える）",
       "skillsUnknown": "残す    スキル            {{subject}}（スキルの記録が読めず、どれが alpacawork のものか分からないので消しません）",
       "stage": "消す    スキルの作業場所  {{subject}}",
-      "state": "消す    状態              {{subject}}"
+      "state": "消す    状態              {{subject}}",
+      "workspace": "消す    データ            {{subject}}（タスク・履歴と、中のファイルすべて）"
     },
-    "running_other": "エージェントか更新がまだ動いています（{{releases}} から起動したプロセス {{count}}個: pid {{pids}}）。このまま外すと、見守る相手のいないまま動き続けます。画面で止めるか（コマンドなら alpacawork run stop --run <Run ID>）、終わるのを待ってから、もう一度 alpacawork uninstall を実行してください。",
+    "running_other": "エージェントがまだ動いています（{{releases}} から起動したプロセス {{count}}個: pid {{pids}}）。このままアンインストールすると、管理されないまま動き続けます。画面で止めるか（コマンドなら alpacawork run stop --run <Run ID>）、終わるのを待つか、--stop-agents を付けて、もう一度 alpacawork uninstall を実行してください。",
     "service": {
       "blocked": "{{why}}何も変えていません。\n手で外すには次を実行してください（{{alreadyGone}}）。\n{{commands}}\nそのあと、もう一度 alpacawork uninstall を実行してください。",
       "conflict": "自動起動の登録 {{name}} が、alpacawork が登録した内容と違うため、手を付けません。",
@@ -253,6 +259,7 @@
     },
     "stoppedAt": "{{subject}} で止まりました: {{failure}}\nここまでに消したものは消えたままです。原因を直してから、もう一度 alpacawork uninstall を実行してください。残りを消します。",
     "title": "alpacawork をこの PC から外します",
+    "unknownData": "設置記録にあるデータのフォルダ {{path}} の中身が、このバージョンの alpacawork のデータだと確かめられないため、消しません。何も変えていません。\n--delete-data を付けずに alpacawork uninstall を実行し、そのフォルダは自分で確かめてください。",
     "unreadableRecord": "設置記録 {{path}} がありますが、このバージョンの alpacawork では読めません（別のバージョンが書いた・壊れている・別のユーザーのもの、のどれかです）。データ・配布先・自動起動の登録の場所はこの記録だけが記しているので、推測では消しません。何も変えていません。\nこの記録を書いたバージョンの alpacawork で（npm install -g alpacawork@<そのバージョン>）、記録の持ち主のユーザーとして alpacawork uninstall を実行してください。\n手で外す場合は、まず自動起動の登録を外します（登録名は記録にあります。既定の名前なら次のとおり。{{alreadyGone}}）。\n{{commands}}\nそのあと、記録を見てデータのフォルダが中にないことを確かめてから、次を消します: 配布先 {{releases}}（記録が別の場所を記していればそちら）、{{state}}、{{receipt}} に載っているスキル、最後に {{config}}。"
   }
 }

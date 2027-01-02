@@ -13,7 +13,7 @@ Se é a primeira vez, comece por “Primeiros passos”, abaixo. Em uns 15 minut
 - [Celular e notificações](remote.md)
 - [Rodar a IA em outro PC](server.md) — instalar em outro PC e conectar pelo app
 - [Solução de problemas](troubleshooting.md) — uma tarefa parou, a tela não abre
-- [Abrir de novo, parar e atualizar](manage.md) — URL, atualização, desinstalação, onde ficam os dados
+- [Abrir de novo, parar, atualizar e desinstalar](manage.md) — URL, atualização, desinstalação, onde ficam os dados
 - [Usar pelo Claude Code ou Codex](chat.md) — pedir e conferir tarefas e pedir atualizações ou reinícios numa conversa
 - [Termos e comandos](reference.md)
 - [As ideias por trás do alpacawork](concept.md)

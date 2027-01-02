@@ -79,6 +79,6 @@ Execute no terminal. Os outros comandos são para uso da IA.
 | `alpacawork status` | Mostrar se está rodando e a URL da tela |
 | `alpacawork workspace url` | Mostrar a URL da tela |
 | `alpacawork deploy npm:alpacawork` | Atualizar para a versão mais recente |
-| `alpacawork uninstall` | Remover deste PC. A pasta de dados fica |
+| `alpacawork uninstall` | Remover deste PC. A pasta de dados fica, a menos que você acrescente `--delete-data` |
 | `alpacawork --version` | Mostrar a versão instalada |
 | `alpacawork telemetry off` | Parar o envio dos dados de uso |

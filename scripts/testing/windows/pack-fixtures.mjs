@@ -1,3 +1,4 @@
+// Usage: node pack-fixtures.mjs <output folder> [package name]
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -13,7 +14,7 @@ const originals = generated.map(path => existsSync(path) ? readFileSync(path) : 
 const backend = name => join(built, 'apps/backend/dist', name + '.js');
 const run = (file, args) => execFileSync(file, args, { encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
 const assemble = input => run(process.execPath, [backend('release/distribution'), JSON.stringify(input)]);
-const name = 'alpacawork-windows-fixture';
+const name = process.argv[3] ?? 'alpacawork-windows-fixture';
 try {
   mkdirSync(output, { recursive: true });
   writeFileSync('FORMAT', run(process.execPath, [backend('storage-format')]));

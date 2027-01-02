@@ -519,6 +519,11 @@
       "label": "连接",
       "openFailed": "无法打开连接设置。请重试。"
     },
+    "desktopUninstall": {
+      "label": "卸载 alpacawork",
+      "open": "卸载…",
+      "openFailed": "无法打开卸载窗口。请重试。"
+    },
     "apps": {
       "askBody": "把下面的指示粘贴到电脑终端中打开的 Claude Code 或 Codex，而不是此页面的输入框。AI 会创建一个只有连接到你的 Tailscale 的设备才能打开的 URL。",
       "askPrompt": "请让我能在手机上使用 alpacawork。按照 alpacawork 技能的设置指南（references/setup.md 中的“Connect”，以及这台电脑的操作系统对应的部分）操作：在这台电脑上创建 HTTPS 入口，并用 setup 把它的名称告诉 alpacawork。VPN 应用（Tailscale）已在这台电脑和我的手机上安装并登录。如果有只有我才能做的事（例如需要 sudo 的命令），请告诉我。不要把它暴露到互联网上。",
@@ -937,6 +942,33 @@
       "willReset": "保存后恢复",
       "undo": "撤销"
     }
+  },
+  "desktopRemoved": {
+    "title": "要同时卸载 alpacawork 的其余部分吗？",
+    "body": "应用已删除，但 alpacawork 的后台程序和设置仍在这台电脑上。如果不卸载，可以继续在此浏览器或手机上使用 alpacawork。以后如何删除，请参阅指南。",
+    "deleteData": "同时删除任务、对话和 AI 创建的文件",
+    "dataStays": "如果不删除，重新安装后可以继续使用。",
+    "dataLost": "此文件夹中的所有内容都会被删除，且无法恢复。",
+    "keep": "不卸载",
+    "remove": "卸载",
+    "stopAndRemove": "停止工作并卸载",
+    "retry": "重试",
+    "guide": "指南：卸载 alpacawork",
+    "agentsTitle": "AI 正在工作",
+    "agentsBody": "alpacawork 的后台程序尚未删除。如果现在卸载，正在进行的工作会停止。",
+    "updatingTitle": "alpacawork 正在更新",
+    "updatingBody": "alpacawork 的后台程序尚未删除。更新需要几分钟，请稍后重试。",
+    "failedTitle": "未能完成卸载",
+    "failedBody": "alpacawork 的后台程序尚未删除，请重试。如果一直失败，请按照指南操作。",
+    "removingTitle": "正在卸载",
+    "removingBody": "请保持此页面打开，直到卸载完成。",
+    "answerFailed": "无法发送你的选择。请重试。",
+    "back": "返回",
+    "dataKept": "任务、对话和 AI 创建的文件会保留在这里。",
+    "dataGoes": "此文件夹及其中的任务、对话和 AI 创建的文件也会被删除。",
+    "stoppedTitle": "alpacawork 已停止",
+    "stoppedBody": "程序和设置的其余部分会自动删除，通常只需几秒。可以关闭此标签页。如何确认是否已删除，请参阅指南。",
+    "dataPending": "任务、对话和 AI 创建的文件仍在这里。继续卸载会将其删除。"
   },
   "telemetry": {
     "blocked": {

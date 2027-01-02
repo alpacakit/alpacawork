@@ -79,6 +79,6 @@
 | `alpacawork status` | 显示是否在运行，以及界面的 URL |
 | `alpacawork workspace url` | 显示界面的 URL |
 | `alpacawork deploy npm:alpacawork` | 更新到最新版本 |
-| `alpacawork uninstall` | 从这台电脑上移除。数据存放位置会保留 |
+| `alpacawork uninstall` | 从这台电脑上移除。数据存放位置会保留，加上 `--delete-data` 时删除 |
 | `alpacawork --version` | 显示已安装的版本 |
 | `alpacawork telemetry off` | 停止发送使用数据 |

@@ -525,6 +525,11 @@
       "label": "Connection",
       "openFailed": "Couldn't open connection settings. Try again."
     },
+    "desktopUninstall": {
+      "label": "Uninstall alpacawork",
+      "open": "Uninstall…",
+      "openFailed": "Couldn't open the uninstall window. Try again."
+    },
     "apps": {
       "askBody": "Paste this instruction into Claude Code or Codex opened in a terminal on your PC, not into the input box on this screen. The AI creates a URL that opens only on devices connected to your Tailscale.",
       "askPrompt": "Make alpacawork usable from my phone. Follow the alpacawork skill's setup guide (references/setup.md: \"Connect\", and the part for this PC's OS): create the HTTPS entry point on this PC and give its name to alpacawork with setup. The VPN app (Tailscale) is installed and signed in on this PC and on my phone. Tell me when there is something only I can do, such as a command that needs sudo. Do not expose it to the internet.",
@@ -947,6 +952,33 @@
       "willReset": "Resets on save",
       "undo": "Undo"
     }
+  },
+  "desktopRemoved": {
+    "title": "Uninstall the rest of alpacawork too?",
+    "body": "The app was removed, but alpacawork's background program and its settings are still on this PC. If you don't uninstall them, you can go on using alpacawork in this browser or on your phone. The guide shows how to remove them later.",
+    "deleteData": "Also delete tasks, conversations, and files the AI made",
+    "dataStays": "If you don't, you can pick up where you left off when you install alpacawork again.",
+    "dataLost": "Everything in this folder is deleted. This can't be undone.",
+    "keep": "Don't uninstall",
+    "remove": "Uninstall",
+    "stopAndRemove": "Stop the work and uninstall",
+    "retry": "Try again",
+    "guide": "Guide: Uninstall alpacawork",
+    "agentsTitle": "The AI is still working",
+    "agentsBody": "alpacawork's background program has not been removed yet. If you uninstall now, the work in progress stops.",
+    "updatingTitle": "alpacawork is being updated",
+    "updatingBody": "alpacawork's background program has not been removed yet. The update takes a few minutes. Wait a little, then try again.",
+    "failedTitle": "Couldn't finish uninstalling",
+    "failedBody": "alpacawork's background program has not been removed yet. Try again. If it keeps failing, follow the guide.",
+    "removingTitle": "Uninstalling",
+    "removingBody": "Keep this page open until it finishes.",
+    "answerFailed": "Couldn't send your choice. Try again.",
+    "back": "Back",
+    "dataKept": "Your tasks, conversations, and files the AI made are kept here.",
+    "dataGoes": "This folder, with your tasks, conversations, and files the AI made, is deleted too.",
+    "stoppedTitle": "alpacawork has stopped",
+    "stoppedBody": "The rest of the program and its settings are removed automatically, usually within a few seconds. You can close this tab. The guide shows how to check that they are gone.",
+    "dataPending": "Your tasks, conversations, and files the AI made are still here. They are deleted if you go on with the uninstall."
   },
   "telemetry": {
     "blocked": {

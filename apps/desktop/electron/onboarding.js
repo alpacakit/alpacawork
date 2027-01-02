@@ -11,15 +11,27 @@ function listen(channel, listener) {
 
 if (process.isMainFrame && location.protocol === 'alpacawork:' && location.hostname === 'onboarding') {
   drawTitlebar(process.platform, webFrame);
-  const waiting = location.pathname === '/waiting.html';
-  const updates = createUpdatesBridge(ipcRenderer, onboardingChannels);
-  contextBridge.exposeInMainWorld('alpacaworkOnboarding', {
-    updates,
+  const connecting = () => ({
+    updates: createUpdatesBridge(ipcRenderer, onboardingChannels),
     checkConnection: () => ipcRenderer.invoke(onboardingChannels.checkConnection),
-    ...(waiting ? {
+  });
+  const openInstallLog = () => ipcRenderer.invoke(onboardingChannels.openLog);
+  const pages = {
+    '/waiting.html': () => ({
+      ...connecting(),
       openConnectionSettings: options => ipcRenderer.invoke(onboardingChannels.openSettings, options),
       onCheckRequested: listener => { listen(onboardingChannels.checkRequested, listener); },
-    } : {
+    }),
+    '/uninstall.html': () => ({
+      openInstallLog,
+      uninstall: options => ipcRenderer.invoke(onboardingChannels.uninstall, options),
+      closeUninstall: () => ipcRenderer.invoke(onboardingChannels.closeUninstall),
+      openDataFolder: () => ipcRenderer.invoke(onboardingChannels.openDataFolder),
+      openUninstallGuide: () => ipcRenderer.invoke(onboardingChannels.openUninstallGuide),
+    }),
+    '/index.html': () => ({
+      ...connecting(),
+      openInstallLog,
       saveAppearance: (key, value) => ipcRenderer.invoke(onboardingChannels.saveAppearance, key, value),
       openServerGuide: () => ipcRenderer.invoke(onboardingChannels.openServerGuide),
       async installLocal(language, progress) {
@@ -31,10 +43,10 @@ if (process.isMainFrame && location.protocol === 'alpacawork:' && location.hostn
         }
       },
       cancelInstall: () => ipcRenderer.invoke(onboardingChannels.cancelInstall),
-      openInstallLog: () => ipcRenderer.invoke(onboardingChannels.openLog),
       connectServerUrl: address => ipcRenderer.invoke(onboardingChannels.connect, address),
       closeSettings: () => ipcRenderer.invoke(onboardingChannels.closeSettings),
       onLocalServerConnected: listener => { listen(onboardingChannels.localConnected, listener); },
     }),
-  });
+  };
+  contextBridge.exposeInMainWorld('alpacaworkOnboarding', pages[location.pathname]?.());
 }

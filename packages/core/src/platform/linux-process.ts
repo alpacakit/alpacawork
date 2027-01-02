@@ -182,7 +182,8 @@ export const linuxRun: HostAdapter['run'] = {
       try {
         if (statSync(`/proc/${entry}`).uid !== uid) return [];
         const command = readFileSync(`/proc/${entry}/cmdline`, 'utf8').split('\0').filter(Boolean).join(' ');
-        return command ? [{ pid: Number(entry), command }] : [];
+        const stat = command ? processStat(Number(entry)) : null;
+        return stat ? [{ pid: Number(entry), parent: stat.parent, command }] : [];
       } catch { return []; }
     });
   },

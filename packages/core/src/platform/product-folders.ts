@@ -20,3 +20,7 @@ export function productFoldersIn(home: string) {
     desktopNode: join(root, 'desktop-node'),
   };
 }
+
+/** What the desktop app is called where a folder is named after it: by macOS, and by the updater on every OS. */
+export const DESKTOP_APP_ID = 'com.alpacakit.alpacawork';
+export const DESKTOP_UPDATER_FOLDER = '@alpacaworkdesktop-updater';

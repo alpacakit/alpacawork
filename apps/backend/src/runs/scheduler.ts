@@ -15,7 +15,7 @@ import { failedDeliveryBlocked, seatFailed, seatRunBefore } from '../control/wak
 import { COORDINATOR_RUN_TOKEN_ENV } from '@alpacawork/contract/agent-environment';
 import { issueRunCredential } from '../control/credentials.js';
 import { agentEnvironment } from './env.js';
-import { processUnit } from './launch-agent.js';
+import { processUnit } from './process-unit.js';
 import { openRunFile } from './files.js';
 import { RunEventImporter, releaseReserved } from './event-importer.js';
 import { attemptOf, coordinatorCwd, reserveAttempt, planInputs, publishCommands, publishAttempt, queuedInputReservations,

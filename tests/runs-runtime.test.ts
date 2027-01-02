@@ -19,7 +19,7 @@ import { runNumber, type CoordinatorRunRecord } from '@alpacawork/contract/run';
 import type { RunEvent } from '@alpacawork/contract/run-protocol';
 import { coordinatorLaunchSnapshot, launchSnapshot, readAgentsSettings } from '@alpacawork/backend/test-dist/agents-settings.js';
 import { agentEnvironment } from '@alpacawork/backend/test-dist/runs/env.js';
-import { isProcessUnit, processUnit } from '@alpacawork/backend/test-dist/runs/launch-agent.js';
+import { isProcessUnit, processUnit } from '@alpacawork/backend/test-dist/runs/process-unit.js';
 import { closeLaunches, launch, settleTransaction } from '@alpacawork/backend/test-dist/runs/scheduler.js';
 import { openRunFile } from '@alpacawork/backend/test-dist/runs/files.js';
 import { requestStop } from '@alpacawork/backend/test-dist/runs/entry.js';

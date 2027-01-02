@@ -155,10 +155,10 @@ export const posixRun: HostAdapter['run'] = {
   cleanupManagerScope: async () => 'uncontained',
   environment: [],
   processes() {
-    return execFileSync('ps', ['-xww', '-o', 'pid=,command='], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
+    return execFileSync('ps', ['-xww', '-o', 'pid=,ppid=,command='], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
       .split('\n').flatMap(line => {
-        const match = /^\s*(\d+)\s+(.+)$/.exec(line);
-        return match ? [{ pid: Number(match[1]), command: match[2]! }] : [];
+        const match = /^\s*(\d+)\s+(\d+)\s+(.+)$/.exec(line);
+        return match ? [{ pid: Number(match[1]), parent: Number(match[2]), command: match[3]! }] : [];
       });
   },
   /**

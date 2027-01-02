@@ -163,11 +163,20 @@ button {
 
 .action-group {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   gap: var(--space-related);
 }
 
 .actions button { white-space: nowrap; }
 .left { margin-inline-end: auto; }
+
+.help {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  align-items: center;
+}
 
 .primary {
   border-color: var(--ink);
@@ -182,6 +191,9 @@ button {
   background: transparent;
   color: var(--muted);
 }
+
+/* Not a heading: it opens something. */
+#log { text-decoration: underline; text-underline-offset: 3px; }
 
 @media (hover: hover) {
   button:not(:disabled):hover, input:not(:disabled):hover, select:hover { background: var(--hover); }
@@ -427,7 +439,7 @@ input[aria-invalid="true"] { border-color: var(--error); }
 }
 #choose .choices { margin-top: var(--space-related); }
 
-.server-guide {
+.server-guide.panel {
   margin-top: 14px;
   padding: 12px 14px;
 }
@@ -442,6 +454,47 @@ input[aria-invalid="true"] { border-color: var(--error); }
   color: var(--muted);
   font-size: var(--text-sm);
 }
+
+.option {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 12px;
+  margin: var(--space-panel) 0 0;
+  padding: 14px 18px;
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.option input {
+  width: auto;
+  height: 1lh;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.option-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.option:has(:checked) .choice-hint { color: var(--error); }
+
+.path {
+  color: var(--muted);
+  font-size: var(--text-sm);
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+
+.note {
+  margin: var(--space-panel) 0 0;
+  padding: 14px 18px;
+}
+
+.note p, .lines p { margin: 0; }
+.lines p + p { margin-top: 8px; }
+.note button { margin-top: 10px; }
 
 .update-bar {
   display: flex;

@@ -5,6 +5,7 @@ import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { matchUiLocale } from '@alpacawork/core/ui-language';
+import { removeDesktopAppLeftovers, saveDesktopAppLocation } from '@alpacawork/core/desktop-app';
 import { installationPath } from '@alpacawork/core/installation-path';
 import { productFolders } from '@alpacawork/core/platform';
 import { pushPayloadSchema } from '@alpacawork/contract';
@@ -17,7 +18,7 @@ import { runInstaller } from './installer.js';
 import { labels } from './labels.js';
 import { mayLeave, readLeaveStatus } from './leave.js';
 import { onboardingChannels } from './onboarding-channels.js';
-import { openDesktopPreferences, serverGuide, themeSource } from './preferences.js';
+import { openDesktopPreferences, serverGuide, themeSource, uninstallGuide } from './preferences.js';
 import { shouldWaitForServer } from './navigation.js';
 import { restrictPermissions } from './permissions.js';
 import { createWindowLifecycle } from './window-lifecycle.js';
@@ -25,18 +26,22 @@ import { createWindowStateStore, createWorkspaceRestoration, workspaceRestore } 
 import { createUpdaterStore } from './updater-store.js';
 import { createDesktopUpdates } from './updates.js';
 import { titlebarOptions } from './titlebar.js';
+import { macBundle, quietArgument, removeProgram, removeProgramAfterQuit, uninstallArgument, uninstallExit, uninstallServer, uninstallTarget } from './uninstall.js';
 import iconUrl from '../../web/public/icons/icon-512-x3.png?inline';
 import dockIconUrl from '../build/icon-macos.png?inline';
 
 const appIcon = nativeImage.createFromDataURL(iconUrl);
 const dockIcon = nativeImage.createFromDataURL(dockIconUrl);
 const onboardingOrigin = 'alpacawork://onboarding';
-const assets = new Set(['index.html', 'waiting.html', 'find.html', 'main.js', 'waiting.js', 'find.js', 'messages.js', 'update-bar.js', 'style.css', 'icon.png']);
+const assets = new Set(['index.html', 'waiting.html', 'uninstall.html', 'find.html', 'main.js', 'waiting.js', 'uninstall.js', 'find.js', 'messages.js', 'update-bar.js', 'style.css', 'icon.png']);
 const settingsPage = '/index.html';
 const waitingPage = '/waiting.html';
+const uninstallPage = '/uninstall.html';
 const findPage = '/find.html';
 const mac = process.platform === 'darwin';
 const workspacePartition = 'persist:workspace';
+/** The Windows uninstaller runs the app this way to ask, and waits for its exit code. */
+const uninstallOnly = process.argv.includes(uninstallArgument);
 const windows = createWindowLifecycle(() => updates?.quitCommitted());
 const restoration = createWorkspaceRestoration();
 const securePreferences = { nodeIntegration: false, contextIsolation: true, sandbox: true };
@@ -48,6 +53,8 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'alpacawork', privileges: { stan
 
 let current;
 let settings;
+/** The window that takes the app off this PC: what it removes, and whether that is done. */
+let uninstaller;
 let changingConnection = false;
 let preference = null;
 let updates;
@@ -185,7 +192,7 @@ async function showSettings({ retry = false } = {}) {
   const parent = current?.window;
   const source = windows.signalFor(parent);
   if (source.aborted) return;
-  const open = connectionWindow();
+  const open = uninstaller?.window ?? connectionWindow();
   if (open) {
     open.focus();
     return;
@@ -202,6 +209,78 @@ async function showSettings({ retry = false } = {}) {
   loaded.release();
   window.show();
   sendOnboardingUpdates(window, updates.read());
+}
+
+/** The app ends with this window once the uninstall is done. */
+async function showUninstall() {
+  if (uninstaller || changingConnection) {
+    (uninstaller?.window ?? settings ?? current?.window)?.focus();
+    return;
+  }
+  settings?.destroy();
+  const parent = current?.window;
+  const source = windows.signalFor(parent);
+  const window = onboardingWindow(parent, 640);
+  const opened = { window, target: uninstallTarget(), removed: false };
+  uninstaller = opened;
+  window.on('closed', () => {
+    uninstaller = undefined;
+    if (opened.removed) finishUninstall();
+    else if (uninstallOnly) {
+      // The uninstaller closed the app before it asked.
+      app.relaunch({ args: [] });
+      app.exit(uninstallExit.cancel);
+    }
+  });
+  const { server, folder } = opened.target;
+  const loaded = await loadWindow(window, pageUrl(uninstallPage, {
+    ...(server && { server }), ...(folder && { folder }), ...(preference && { remote: '1' }),
+    ...(serverAppearance && { lang: serverAppearance.language, theme: serverAppearance.theme }),
+  }), source);
+  if (!loaded || loaded.signal.aborted) return;
+  loaded.release();
+  window.show();
+  window.focus();
+}
+
+async function uninstall({ deleteData, stopAgents, appOnly }) {
+  const { window, target } = uninstaller;
+  const withServer = !!target.command && !appOnly;
+  if (withServer) {
+    const blocked = await uninstallServer(target.command, { deleteData, stopAgents }, logPath());
+    if (blocked) return { blocked };
+  }
+  const appStays = app.isPackaged && await removeProgram(process.execPath, path => shell.trashItem(path), fault);
+  uninstaller.removed = true;
+  // The workspace has no server any more, or no app to come back to.
+  window.setParentWindow(null);
+  current?.window.destroy();
+  return { serverStays: !!target.server && !withServer, appStays };
+}
+
+/** What cannot go while the app runs. Nothing may write to the app's folder after this. */
+function finishUninstall() {
+  removeDesktopAppLeftovers(process.env, process.pid);
+  if (app.isPackaged && !uninstallOnly) removeProgramAfterQuit(process.execPath);
+  app.exit(uninstallOnly ? uninstallExit.remove : 0);
+}
+
+/** An uninstall nobody is there to answer: everything the window removes by default, or nothing. */
+async function uninstallQuietly() {
+  const { command } = uninstallTarget();
+  const blocked = command && await uninstallServer(command, {}, logPath());
+  if (blocked) app.exit(1);
+  else finishUninstall();
+}
+
+/** Lets the server the app installed notice when the app is gone. Windows runs the app before it removes it. */
+function rememberAppLocation() {
+  if (!app.isPackaged || process.platform === 'win32' || uninstallTarget().server !== 'app') return;
+  // A Mac app outside Applications may be a copy that is about to move, or on a disk image.
+  if (mac && !app.isInApplicationsFolder()) return;
+  try {
+    saveDesktopAppLocation(process.env, mac ? macBundle(process.execPath) : process.execPath);
+  } catch (error) { fault(error); }
 }
 
 function openFindBar(window) {
@@ -226,6 +305,7 @@ function present(loaded, server, restore) {
   loaded.release();
   current = { window, server, findBar: server && openFindBar(window) };
   settings?.setParentWindow(window);
+  uninstaller?.window.setParentWindow(window);
   window.once('closed', () => {
     if (current?.window === window) current = undefined;
   });
@@ -337,7 +417,7 @@ function trustedOnboarding(window, event, page) {
 
 function onboardingCommand(channel, pages, action) {
   ipcMain.handle(channel, (event, ...args) => {
-    const window = [settings, current?.server ? undefined : current?.window]
+    const window = [settings, uninstaller?.window, current?.server ? undefined : current?.window]
       .find(candidate => pages.some(page => trustedOnboarding(candidate, event, page)));
     if (!window) throw new Error('Unexpected onboarding sender');
     return action(window, ...args);
@@ -541,7 +621,16 @@ function wireCommands() {
   });
   onboardingCommand(onboardingChannels.openServerGuide, [settingsPage], () =>
     shell.openExternal(serverGuide(appLanguage())));
-  onboardingCommand(onboardingChannels.openLog, [settingsPage], async () => {
+  onboardingCommand(onboardingChannels.uninstall, [uninstallPage], (window, options) =>
+    changeConnection(() => windows.install(window, () => uninstall(options))));
+  onboardingCommand(onboardingChannels.closeUninstall, [uninstallPage], window => window.close());
+  onboardingCommand(onboardingChannels.openUninstallGuide, [uninstallPage], () =>
+    shell.openExternal(uninstallGuide(appLanguage())));
+  onboardingCommand(onboardingChannels.openDataFolder, [uninstallPage], async () => {
+    const error = await shell.openPath(uninstaller.target.folder);
+    if (error) throw new Error(error);
+  });
+  onboardingCommand(onboardingChannels.openLog, [settingsPage, uninstallPage], async () => {
     const error = await shell.openPath(logPath());
     if (error) throw new Error(error);
   });
@@ -555,6 +644,10 @@ function wireCommands() {
   ipcMain.handle(channels.openSettings, event => {
     if (!trustedWorkspace(event)) throw new Error('Unexpected workspace sender');
     return showSettings();
+  });
+  ipcMain.handle(channels.openUninstall, event => {
+    if (!trustedWorkspace(event)) throw new Error('Unexpected workspace sender');
+    return showUninstall();
   });
   ipcMain.on(channels.appearance, (event, value) => {
     if (!trustedWorkspace(event) || !value || typeof value !== 'object') return;
@@ -606,6 +699,7 @@ async function installLocal(window, language, signal) {
           if (!signal.aborted) window.webContents.send(onboardingChannels.installProgress, step);
         });
       if (outcome !== 'done') return outcome;
+      rememberAppLocation();
       local = await discoverLocal();
     }
     if (signal.aborted) return 'cancelled';
@@ -653,6 +747,7 @@ function setMenu() {
   const item = (role, key = role) => ({ role, label: text[key] });
   const separator = { type: 'separator' };
   const openSettings = { label: text.settings, accelerator: 'CmdOrCtrl+Shift+,', click: () => showSettings().catch(fault) };
+  const uninstallApp = { label: text.uninstall, click: () => showUninstall().catch(fault) };
   const reload = {
     label: text.reload, accelerator: 'CmdOrCtrl+R',
     click: () => { if (current?.window.isFocused()) retry().catch(fault); },
@@ -660,10 +755,10 @@ function setMenu() {
   const update = desktopUpdateMenuItem(text);
   const appMenu = mac ? {
     role: 'appMenu', submenu: [
-      item('about'), update, separator, openSettings, separator, item('services'),
+      item('about'), update, separator, openSettings, uninstallApp, separator, item('services'),
       separator, item('hide'), item('hideOthers'), item('unhide'), separator, item('quit'),
     ],
-  } : { label: 'alpacawork', submenu: [item('about'), separator, openSettings, update, separator, item('quit')] };
+  } : { label: 'alpacawork', submenu: [item('about'), separator, openSettings, update, uninstallApp, separator, item('quit')] };
   const findItem = (label, accelerator, act) => ({
     label, accelerator, enabled: !!current?.findBar,
     click: () => { if (current?.window.isFocused()) act(current.findBar); },
@@ -738,6 +833,7 @@ function desktopUpdateMenuItem(text) {
 }
 
 async function start() {
+  if (uninstallOnly && process.argv.includes(quietArgument)) return uninstallQuietly();
   // Packaged builds use the icon in the app bundle. Override the stock Electron Dock icon in development.
   if (!app.isPackaged) app.dock?.setIcon(dockIcon);
   desktopPreferences = openDesktopPreferences(join(app.getPath('userData'), 'desktop-preferences.json'), systemLocale(), preferencesFault);
@@ -764,7 +860,7 @@ async function start() {
     restartContext: () => ({
       isInstalling: windows.isInstalling(),
       changingConnection,
-      settingsOpen: !!connectionWindow(),
+      settingsOpen: !!(uninstaller ?? connectionWindow()),
       leaveDialogOpen: leaving.has(current?.window),
     }),
     readSafety: () => {
@@ -783,8 +879,7 @@ async function start() {
     },
     fault,
   });
-  const stopUpdates = updates.start();
-  app.once('will-quit', stopUpdates);
+  if (!uninstallOnly) app.once('will-quit', updates.start());
   wireCommands();
   setMenu();
   try {
@@ -792,6 +887,8 @@ async function start() {
   } catch (error) {
     fault(error);
   }
+  if (uninstallOnly) return showUninstall();
+  rememberAppLocation();
   await showDisconnected();
 }
 
@@ -803,13 +900,18 @@ app.setPath('sessionData', userData);
 if (process.platform === 'win32') app.setAppUserModelId('com.alpacakit.alpacawork');
 
 if (!app.requestSingleInstanceLock()) {
-  app.quit();
+  app.exit(uninstallOnly ? 1 : 0);
 } else {
-  app.on('second-instance', () => (settings ?? current?.window)?.focus());
+  app.on('second-instance', () => (uninstaller?.window ?? settings ?? current?.window)?.focus());
   app.on('window-all-closed', () => {
     if (!updates?.quitCommitted()) app.quit();
   });
   app.on('before-quit', event => {
+    if (uninstaller?.removed) return finishUninstall();
+    if (uninstaller && windows.isInstalling()) {
+      event.preventDefault();
+      return;
+    }
     if (updates?.interceptQuit()) {
       event.preventDefault();
       return;

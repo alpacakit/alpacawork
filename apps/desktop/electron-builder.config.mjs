@@ -13,6 +13,9 @@ const appIconPath = `../web/public${pwaIcon.src}`;
 const macDeveloperId = Boolean(process.env.CSC_LINK);
 const macEntitlements = 'build/entitlements.mac.plist';
 
+// The app calls the system through koffi on Windows only.
+const withoutKoffi = ['!**/node_modules/koffi{,/**}', '!**/node_modules/@koromix{,/**}'];
+
 export default {
   appId: 'com.alpacakit.alpacawork',
   productName: PROJECT_META.name,
@@ -24,6 +27,9 @@ export default {
   files: [
     'dist/**',
     'src/**',
+    // koffi runs without its sources.
+    '!**/node_modules/koffi/{vendor,doc,lib}{,/**}',
+    '!**/node_modules/koffi/src/koffi/{CMakeLists.txt,src/abi{,/**},src/*.{cc,hh,inc,def}}',
   ],
   extraResources: [
     { from: 'installers', to: 'installers' },
@@ -36,6 +42,7 @@ export default {
   },
   artifactName: '${productName}-${version}-${os}-${arch}.${ext}',
   linux: {
+    files: withoutKoffi,
     target: [
       { target: 'deb', arch: ['x64'] },
     ],
@@ -61,6 +68,7 @@ export default {
     packageCategory: 'devel',
   },
   mac: {
+    files: withoutKoffi,
     target: [
       { target: 'zip', arch: ['arm64'] },
     ],
@@ -87,6 +95,7 @@ export default {
     ],
   },
   win: {
+    files: ['!**/node_modules/@koromix/koffi-{linux,darwin}-*{,/**}', '!**/koffi.lib'],
     target: [
       { target: 'nsis', arch: ['x64'] },
     ],
@@ -97,6 +106,7 @@ export default {
     ],
   },
   nsis: {
+    include: 'build/installer.nsh',
     shortcutName: PROJECT_META.name,
     uninstallDisplayName: PROJECT_META.name,
     uninstallUrlInfoAbout: PROJECT_META.homepageUrl,

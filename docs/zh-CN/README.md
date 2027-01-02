@@ -13,7 +13,7 @@ alpacawork 是一个 AI 编排工具：把工作交给电脑上的 Claude Code�
 - [手机与通知](remote.md)
 - [在另一台电脑上运行 AI](server.md) — 安装到另一台电脑并从应用连接
 - [遇到问题时](troubleshooting.md) — 任务停住了、界面打不开
-- [重新打开、停止、更新](manage.md) — URL、更新、卸载、数据存放位置
+- [重新打开、停止、更新、卸载](manage.md) — URL、更新、卸载、数据存放位置
 - [从 Claude Code 或 Codex 使用](chat.md) — 在对话中委托、确认任务，请求更新或重启
 - [用语与命令一览](reference.md)
 - [alpacawork 的设计理念](concept.md)

@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { platform, type RunProcess } from '@alpacawork/core';
-import { processUnit, runScope } from '@alpacawork/backend/test-dist/runs/launch-agent.js';
+import { runScope } from '@alpacawork/backend/test-dist/runs/launch-agent.js';
+import { processUnit } from '@alpacawork/backend/test-dist/runs/process-unit.js';
 import { CommandWatch } from '@alpacawork/backend/test-dist/runs/command-watch.js';
 
 const row = (pid: number, session = pid, started = 'first', ageMs = 0): RunProcess => ({ pid, session, started, ageMs, parent: 1 });

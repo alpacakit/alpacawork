@@ -5,6 +5,7 @@ import { workspaceLocationIssueWin32 } from './windows-boundaries.js';
 import { native, windowsError } from './windows-native.js';
 import { createPrivateDirectory, currentToken, currentUserSid, inspectPrivateFileFd, ownsWindowsFile, restrictPrivateFile } from './windows-security.js';
 import type { HostAdapter } from './types.js';
+import { DESKTOP_UPDATER_FOLDER } from './product-folders.js';
 import { claudeManagedPaths, grokManagedPaths } from './user-config.js';
 
 const reserved = /^(?:CON|PRN|AUX|NUL|COM[1-9¹²³]|LPT[1-9¹²³]|CONIN\$|CONOUT\$)$/i;
@@ -65,6 +66,7 @@ export const windowsPaths: HostAdapter['paths'] = {
       case 'opencode': return [path.join(programData, 'opencode')];
     }
   },
+  desktopAppFiles: env => [path.join(env.LOCALAPPDATA || path.join(windowsUser.home(env), 'AppData', 'Local'), DESKTOP_UPDATER_FOLDER)],
 };
 
 export const windowsUser: HostAdapter['user'] = {

@@ -4,6 +4,7 @@ import type { PushPayload } from './push-contract.js';
 export const desktopWorkspaceChannels = {
   bootstrap: "workspace:bootstrap",
   openSettings: "workspace:open-settings",
+  openUninstall: "workspace:open-uninstall",
   appearance: "workspace:appearance",
   readAppearance: "workspace:read-appearance",
   openNotification: "workspace:open-notification",
@@ -57,6 +58,7 @@ export interface DesktopWorkspaceBridge {
     onOpen(open: (path: string) => void): () => void;
   };
   openConnectionSettings(): Promise<void>;
+  openUninstall(): Promise<void>;
   registerLeaveCheck(check: (action: DesktopLeave) => boolean): () => void;
   updates: DesktopUpdatesBridge;
 }

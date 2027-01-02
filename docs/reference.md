@@ -79,7 +79,7 @@ Run these in a terminal. The other commands are for the AI.
 | `alpacawork status` | Show whether it's running, and the screen's URL |
 | `alpacawork workspace url` | Show the screen's URL |
 | `alpacawork deploy npm:alpacawork` | Update to the latest version |
-| `alpacawork uninstall` | Remove it from this PC. The data folder stays |
+| `alpacawork uninstall` | Remove it from this PC. The data folder stays unless you add `--delete-data` |
 | `alpacawork --version` | Show the installed version |
 | `alpacawork telemetry off` | Stop sending usage data |
 

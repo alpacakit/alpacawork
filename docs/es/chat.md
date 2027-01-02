@@ -46,4 +46,4 @@ Puedes señalar una tarea por su número (como T12) o por palabras de su título
 | Detener, iniciar o reiniciar | `reinicia alpacawork` | `alpacawork stop`, `start`, `restart` |
 | Desinstalar | `desinstala alpacawork` | `alpacawork uninstall` y después `npm uninstall -g alpacawork` |
 
-Los cambios de configuración, de modelos y de las políticas también se pueden pedir en el cuadro de entrada de la pantalla. Detener, reiniciar y desinstalar no se pueden hacer desde el cuadro de entrada de la pantalla. Los demás comandos se consultan con `alpacawork -h` ([Volver a abrir, detener y actualizar](manage.md)).
+Los cambios de configuración, de modelos y de las políticas también se pueden pedir en el cuadro de entrada de la pantalla. Detener, reiniciar y desinstalar no se pueden hacer desde el cuadro de entrada de la pantalla. Los demás comandos se consultan con `alpacawork -h` ([Volver a abrir, detener, actualizar y desinstalar](manage.md)).

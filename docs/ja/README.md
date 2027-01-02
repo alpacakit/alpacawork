@@ -16,7 +16,7 @@ alpacawork は、AI オーケストレーションツールです。PC の Claud
 - [スマートフォンと通知](remote.md)
 - [別の PC で AI を動かす](server.md) — 別の PC に入れてアプリからつなぐ
 - [困ったとき](troubleshooting.md) — タスクが止まった、画面が開かない
-- [開き直す・止める・更新する](manage.md) — URL、更新、アンインストール、データの置き場
+- [開き直す・止める・更新する・アンインストールする](manage.md) — URL、更新、アンインストール、データの置き場
 - [Claude Code・Codex から使う](chat.md) — 会話からタスクを頼む・確かめる、更新や再起動を頼む
 - [言葉とコマンドの一覧](reference.md)
 - [alpacawork の考え方](concept.md)

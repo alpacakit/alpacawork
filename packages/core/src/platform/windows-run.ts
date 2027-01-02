@@ -63,7 +63,14 @@ function readableCommand(handle: Handle): string | null {
 
 export const windowsRun: HostAdapter['run'] = {
   supportsCommandTimeout: false,
-  signalCommand() { throw new Error('Windows cannot identify individual command sessions'); },
+  signalCommand(row, signal) {
+    if (signal !== 'SIGKILL') throw new Error(`Windows cannot send ${signal} to one process`);
+    return withProcess(row.pid, QUERY_AND_WAIT | 1, handle => {
+      if (creation(handle)?.toString() !== row.started) return 'stale';
+      terminateProcess(handle);
+      return 'sent';
+    }) ?? 'ESRCH';
+  },
   spawnGroup(command, args, options, entry) {
     const child = entry.kind === 'external' ? detach(command, args, options, entry.bootstrap)
       : entry.nodeEntry ? detach(process.execPath, [entry.nodeEntry, ...args], options)
@@ -151,13 +158,13 @@ export const windowsRun: HostAdapter['run'] = {
   environment: [],
   processes() {
     const own = currentUserSid();
-    return processSnapshot().flatMap(({ pid }): HostProcess[] => {
+    return processSnapshot().flatMap(({ pid, parent }): HostProcess[] => {
       try {
         return withProcess(pid, QUERY_LIMITED, (handle): HostProcess[] => {
           if (ownedByOther(handle, own)) return [];
           const command = readableCommand(handle);
           if (hasExited(handle)) return [];
-          return [command === null ? { pid, command: '', unreadable: true } : { pid, command }];
+          return [command === null ? { pid, parent, command: '', unreadable: true } : { pid, parent, command }];
         }) ?? [];
       } catch (error) {
         // The release tree is accessible only to its owner and SYSTEM.

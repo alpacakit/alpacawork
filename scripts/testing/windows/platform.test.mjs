@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { chmodSync, closeSync, constants, existsSync, mkdirSync, mkdtempSync, openSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, toNamespacedPath } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { setTimeout as delay } from 'node:timers/promises';
 import { test } from 'node:test';
@@ -63,6 +63,19 @@ function hideUser(pid) {
   const close = kernel.func('int CloseHandle(intptr_t)');
   close(token[0]); close(opened);
 }
+
+test('what a process cannot remove of itself goes once it has ended, however deep', async t => {
+  const at = area(t), folder = join(at, 'product'), own = join(folder, 'own'), other = join(at, 'other');
+  mkdirSync(toNamespacedPath(join(own, ...Array(12).fill('a-folder-name-of-some-length'))), { recursive: true });
+  mkdirSync(other);
+  const last = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60_000)'], { windowsHide: true, stdio: 'ignore' });
+  t.after(() => stop(last));
+  files.removeAfterExit(last.pid, [own, join(at, 'missing')], folder);
+  assert(existsSync(own), 'nothing goes while the process runs');
+  await stop(last);
+  await until(() => !existsSync(folder));
+  assert(existsSync(other));
+});
 
 test('shared readers and an exclusive writer arbitrate across processes and release on exit', async t => {
   const path = join(area(t), 'control.lock');
