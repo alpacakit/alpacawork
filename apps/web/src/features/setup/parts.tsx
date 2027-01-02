@@ -1,12 +1,15 @@
-import type { ComponentProps, ReactNode } from "react";
+import { useComposedRefs } from "radix-ui/internal";
+import { useState, type ComponentProps, type ReactNode, type Ref } from "react";
 import { useTranslation } from "react-i18next";
 import type { SetupStep } from "@alpacawork/contract";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
 import { Message } from "@/components/ui/message";
 import { Tag } from "@/components/ui/tag";
+import { reducedMotion } from "@/lib/motion";
 import { watchLayerHeight } from "@/lib/scroll-away";
 import { measureScrollGutter } from "@/lib/scroll-gutter";
+import { useScrollMore } from "@/lib/scroll-more";
 import { cn } from "@/lib/utils";
 
 /** What the keyboard reaches is scrolled clear of the buttons standing over the foot of the page. */
@@ -17,10 +20,28 @@ function roomOverButtons(buttons: HTMLElement | null) {
   return () => { stop(); page.style.scrollPaddingBottom = ""; };
 }
 
+/** Opens a step with the keyboard in its panel: the button that led here is gone, and the keys that scroll then reach the
+ * settings, wherever those scroll. */
+function focusPanel(body: HTMLElement | null) { body?.focus({ preventScroll: true }); }
+
 /** What the panel holds over its buttons, and with room beside the description (`setup-beside`) the one part of the setup
  * that scrolls, as a dialog's body does. */
-export function PanelBody({ children }: { children: ReactNode }) {
-  return <div ref={measureScrollGutter} data-setup-body className="min-h-0 px-pane pt-pane pb-6 setup-beside:scroll-body setup-beside:pb-3">{children}</div>;
+export function PanelBody({ ref, children }: { ref?: Ref<HTMLDivElement>; children: ReactNode }) {
+  return <div ref={useComposedRefs(ref, measureScrollGutter, focusPanel)} tabIndex={-1} data-setup-body
+    className="min-h-0 px-pane pt-pane pb-6 outline-none setup-beside:scroll-body setup-beside:pb-3">{children}</div>;
+}
+
+/** Shows that the settings go on under the buttons, and goes down to them: rows can end right at the panel's foot and read
+ * as all there is, and a Mac hides its scrollbar. For the pointer alone, as a scrollbar is: the keys and a screen reader
+ * reach the settings themselves. */
+function MoreBelow({ body }: { body: HTMLElement | null }) {
+  const more = useScrollMore(body, "y")?.includes("end");
+  if (!body || !more) return null;
+  return <Button type="button" variant="outline" size="icon" aria-hidden tabIndex={-1} data-setup-more
+    className="absolute -top-4 left-1/2 -translate-x-1/2 rounded-full active:-translate-x-1/2"
+    onPointerDown={event => event.preventDefault()}
+    onClick={() => body.scrollBy({ top: body.clientHeight * 0.8, behavior: reducedMotion() ? "auto" : "smooth" })}>
+    <Icon name="arrowDown" className="size-4" /></Button>;
 }
 
 /** A step: its settings, and under them its buttons: Back on the left, then the other way on, then the step's own (`action`).
@@ -30,9 +51,11 @@ export function StepPanel({ name, back, other, action, notice, children }: {
   name: SetupStep; back?: { onClick: () => void; disabled?: boolean }; other?: ReactNode; action: ReactNode; notice?: ReactNode; children: ReactNode;
 }) {
   const { t } = useTranslation("setup");
+  const [body, setBody] = useState<HTMLDivElement | null>(null);
   return <div data-setup-panel={name} className="flex min-h-0 flex-col">
-    <PanelBody>{children}</PanelBody>
+    <PanelBody ref={setBody}>{children}</PanelBody>
     <div ref={roomOverButtons} data-setup-buttons className="sticky bottom-0 mx-pane flex-none border-t border-line surface-raised pt-5 pb-[max(--theme(--spacing-pane),var(--screen-foot))] narrow:pt-3">
+      <MoreBelow body={body} />
       {notice}
       {/* A phone reads it bottom up (the step's own button first), from the order a computer shows. */}
       <div className="flex items-center gap-3 narrow:flex-wrap-reverse narrow:gap-y-2">
