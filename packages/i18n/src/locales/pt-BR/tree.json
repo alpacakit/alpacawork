@@ -43,6 +43,7 @@
     "checksRequest": "Crie uma tarefa que resuma o andamento deste projeto em uma página HTML.\nRegistre “A data e a hora de criação ficam logo abaixo do título da página” como verificação deste projeto e confira antes de me entregar.\nQuero ver como funciona, então deixe a data e a hora de fora de propósito no início e corrija depois que a verificação der NG.",
     "conversationRequest": "Crie uma tarefa que leia as conversas dos últimos 30 dias com o Claude Code e o Codex neste PC e procure o que eu sempre peço para corrigir.\nMostre até 5 itens em uma pergunta, como sugestões de verificação, e registre só os que eu escolher.",
     "fillRequest": "Inserir a solicitação",
+    "againRequest": "Estou testando isto de novo. Faça outra vez, mesmo que eu já tenha pedido o mesmo.",
     "open": "Abrir",
     "finishTour": "Encerrar",
     "tour": {

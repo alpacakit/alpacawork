@@ -43,6 +43,7 @@
     "checksRequest": "Create a task that sums up this project's progress on one HTML page.\nRegister “The date and time it was made are right under the page title” as a check for this project, and go through it before handing the page over.\nI want to see how a check works, so leave the date and time out on purpose at first, and add them after the check comes back NG.",
     "conversationRequest": "Create a task that reads the last 30 days of Claude Code and Codex conversations on this PC and finds what I keep having fixed.\nShow me up to 5 of them in a question as candidate checks, and register only the ones I choose.",
     "fillRequest": "Insert the request",
+    "againRequest": "I am trying this again. Do it anew, even if I asked for the same thing before.",
     "open": "Open",
     "finishTour": "Finish",
     "tour": {

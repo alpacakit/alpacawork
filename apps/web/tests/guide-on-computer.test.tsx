@@ -147,6 +147,26 @@ test("a walkthrough's request waits while a file is being sent: nothing is put i
   act(() => useViewStore.getState().setProject(null));
 });
 
+test("a walkthrough tried again says so in its request, which alone would be taken for the one sent before", { timeout: 20_000 }, async () => {
+  await import("../src/features/guide/Guide");
+  const request = i18n.t("tree:guide.policyRequest"), policy = guideStage(GUIDES.find(guide => guide.id === "policy")!);
+  const put = async (read: object) => {
+    policy.set({ stage: "started", at: 1, seen: [], cursor: "policy-ask", ...read });
+    act(() => useViewStore.getState().setProject("P100"));
+    const { unmount } = render(<TestWorkspace data={screenData(tree({ tasks: [project({ id: "P100", title: SAMPLE_PROJECT_NAME })] }))}><GuideHost /></TestWorkspace>);
+    const input = openInput({ doc: JSON.stringify(emptyDocument()), phase: "composing" });
+    await waitFor(() => expect(document.querySelector("[data-guide-action]")).not.toBeNull());
+    act(() => document.querySelector<HTMLElement>("[data-guide-action]")!.click());
+    const words = serialize(draftDocument(input()));
+    unmount();
+    return words;
+  };
+  const again = `${i18n.t("tree:guide.againRequest")}\n${request}`, first = await put({});
+  expect([first.endsWith(request), first.endsWith(again)]).toEqual([true, false]);
+  expect((await put({ read: true })).endsWith(again)).toBe(true);
+  act(() => useViewStore.getState().setProject(null));
+});
+
 test("asking from past conversations puts the walkthrough going on aside, and says the writing it sets aside comes back", async () => {
   const said = vi.spyOn(notify, "info");
   const policy = GUIDES.find(guide => guide.id === "policy")!;

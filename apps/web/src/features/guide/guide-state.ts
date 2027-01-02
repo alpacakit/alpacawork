@@ -3,8 +3,8 @@ import { hasCoarsePointer } from "@/lib/input-capabilities";
 import { isNarrow } from "@/state/view-store";
 import type { TFunction } from "i18next";
 import { i18n } from "@alpacawork/i18n";
-import { requestFits, requestInDraft } from "@/features/coordinator/editor/draft";
-import { advanceGuide, askingAgain, askOnHome, guideScreen, newRound, saidOn, showHome, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
+import { requestFits } from "@/features/coordinator/editor/draft";
+import { advanceGuide, askingAgain, askOnHome, guideScreen, newRound, putRequest, saidOn, showHome, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
 import { inAnotherPractice, inPractice, isPractised } from "./practice";
 import { GUIDES } from "./guides";
 import type { GuideRecord, RecordKind } from "./records";
@@ -109,7 +109,7 @@ export function startGuide(id: string, guides = GUIDES, afresh = false) {
   const next = afresh ? fromStart(stored.get()) : goingOn(guide, stored.get());
   stored.set(next);
   const { opens, steps } = guide, first = !next.cursor || next.cursor === steps.find(step => step.fresh)?.id;
-  const begin = () => { guide.screen?.(); if (opens && first) requestAnimationFrame(() => requestInDraft(opens(i18n.t as TFunction), id)); };
+  const begin = () => { guide.screen?.(); if (opens && first) requestAnimationFrame(() => putRequest(i18n.t as TFunction, opens, id, !!next.read)); };
   showHome(() => { if (guide.practice) inPractice(begin); else begin(); });
 }
 /** Takes back putting a guide aside by hand: it goes on from `before`, and any other walkthrough begun since is put aside. */

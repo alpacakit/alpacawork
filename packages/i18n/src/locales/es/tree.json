@@ -43,6 +43,7 @@
     "checksRequest": "Crea una tarea que resuma el progreso de este proyecto en una página HTML.\nRegistra «La fecha y la hora de creación están justo debajo del título de la página» como comprobación de este proyecto y verifícala antes de entregarme la página.\nQuiero ver cómo funciona, así que al principio omite a propósito la fecha y la hora, y corrígelo cuando la comprobación dé NG.",
     "conversationRequest": "Crea una tarea que lea las conversaciones de los últimos 30 días con Claude Code y Codex en este PC y busque lo que pido corregir una y otra vez.\nMuéstrame hasta 5 en una pregunta como posibles comprobaciones y registra solo las que yo elija.",
     "fillRequest": "Insertar la solicitud",
+    "againRequest": "Estoy probando esto otra vez. Hazlo de nuevo, aunque ya te haya pedido lo mismo.",
     "open": "Abrir",
     "finishTour": "Terminar",
     "tour": {

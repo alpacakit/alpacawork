@@ -455,7 +455,7 @@ test("the first guide follows the person into the Task they open at work, and af
   expect(at(received, "working", {})).toEqual(["working", "tree:guide.say.working", "owner"]);
   expect(at(asking, "received", { open: "working", reading: true })).toEqual(["opened", "tree:guide.say.opened", undefined]);
   expect(at([...received, "working", "question"], "answer", { working: 0, questions: 1, open: "question", reading: true })).toEqual(["answer", "tree:guide.say.answer", undefined]);
-  expect(at([...received, "working", "question"], "answer", { working: 0, questions: 1, open: "question", reading: true, drafting: true })).toEqual(["send-answer", "tree:guide.say.sendAnswer", "sent"]);
+  expect(at([...received, "working", "question"], "answer", { working: 0, questions: 1, open: "question", reading: true, drafting: true })).toEqual(["send-answer", "tree:guide.say.sendAnswer", undefined]);
   // An answer taken out of the input again is still the first one, until one was sent.
   const asked = { working: 0, questions: 1, open: "question", reading: true } as const;
   expect(at([...received, "working", "question", "answer"], "send-answer", asked)).toEqual(["answer", "tree:guide.say.answer", undefined]);

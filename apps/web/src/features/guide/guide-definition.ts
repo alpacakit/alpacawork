@@ -341,6 +341,9 @@ export function askOnHome(request: string): boolean {
   showHome(() => { requestAnimationFrame(() => askInDraft(request)); });
   return true;
 }
+/** Puts a walkthrough's request in the input. Tried `again`, it says so: the same words alone would be taken for the request made before, sent twice. */
+export const putRequest = (t: TFunction, request: (t: TFunction) => string, id: string, again: boolean) =>
+  requestInDraft(again ? `${t("tree:guide.againRequest")}\n${request(t)}` : request(t), id);
 /** A step's words, followed by what becomes of the person's own writing while it is, or is about to be, set aside. */
 export const withDraftKept = (t: TFunction, words: string, kept: boolean) => kept ? t("tree:guide.draftKept", { words }) : words;
 
@@ -425,7 +428,7 @@ export function tour({ id, offer, screen, practice, beats, place }: {
       // Its request put in the input (nothing is read or made until it is sent), then sending it.
       { id: `${name}-ask`, part: "input", ...AT_INPUT, align: "end", ...ask, begins: makes, fresh: true, past: over,
         completed: f => ready(f) || f.sent, repeatWhen: f => !ready(f) && !f.sent, when: f => !ready(f) && !f.sent && !f.busy,
-        ...request && { action: { label: (t: TFunction) => t("tree:guide.fillRequest"), run: (t: TFunction) => requestInDraft(request(t), id) } },
+        ...request && { action: { label: (t: TFunction) => t("tree:guide.fillRequest"), run: (t: TFunction, f: GuideFacts) => putRequest(t, request, id, !!f.stage.read) } },
         say: (t, f) => withDraftKept(t, ask.say(t, f), !!request && f.theirs || f.aside) },
       { id: `${name}-send`, part: "send", clear: ["words", "overInput", "panel"], side: "right", past: over,
         completed: f => f.sent, repeatWhen: f => ready(f) && !f.sent, when: ready,
