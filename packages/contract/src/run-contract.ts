@@ -40,6 +40,7 @@ export { runStepsPageSchema, runStepDetailSchema, RUN_STEPS_PAGE_LIMIT,
   RUN_STEP_FULL_TEXT_LIMIT, type RunStepsPage, type RunStepEntry, type RunStepDetail, type RunStepText } from './work-contract.js';
 export { stepJournalEntrySchema,
   type StepJournalEntry, type StepTimeSource, type StepFingerprint, type StepGit, type StepOutput } from './work-contract.js';
+export { toolKind, callCommand, callFolder, callPath, callWrites } from './tool-calls.js';
 export { clipRunText, previewRunLine, previewToolInput, toolInputDocument, inputDocument, fullRunText, runOutputSize, toolResultText, toolArgumentText } from './work-preview.js';
 import { runWorkSchema, runStepsSchema, RUN_NOTE_LIMIT, RUN_TOOL_NAME_LIMIT } from './work-contract.js';
 import { runOutputSchema } from './run-output.js';

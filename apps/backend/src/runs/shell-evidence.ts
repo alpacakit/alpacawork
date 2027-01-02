@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { basename, join, resolve, sep } from 'node:path';
-import type { StepHead } from '@alpacawork/contract/run';
+import { callCommand, callFolder, toolKind, type StepHead } from '@alpacawork/contract/run';
 import { platform } from '@alpacawork/core';
-import { shellScript } from '../agents/adapters/activity.js';
-import { object } from '../agents/adapters/output.js';
+import { callOmitted, shellScript } from '../agents/adapters/activity.js';
 import type { ActivityEvent, StepCall } from './activity-events.js';
 import { redirectedInvocations, simpleInvocations } from './shell-command.js';
 
@@ -12,30 +11,26 @@ export const evidenceDigest = (input: string | Buffer) => createHash('sha256').u
 
 export function rawInputDigest(event: ActivityEvent, cwd?: string): string | undefined {
   if (event.dropped) return;
-  const shell = shellInput(event.call, String(event.stepTool ?? event.toolName), event.input);
+  const { call } = event;
+  if (!call || callOmitted(call) > 0) return;
+  const shell = shellInput(call);
   if (shell) {
-    if (shell.script === null || event.call?.clipped?.cwd) return;
+    if (shell.script === null) return;
     const dir = cwd === undefined ? shell.cwd : shellDirectory(cwd, shell)?.dir ?? shell.cwd;
     return evidenceDigest(JSON.stringify([shell.script, dir]));
   }
-  if (event.call && !Object.values(event.call.clipped ?? {}).some(count => count > 0)) {
-    const input = JSON.stringify(event.call.input);
-    return input === undefined ? undefined : evidenceDigest(JSON.stringify([event.call.tool, input]));
-  }
-  if (!event.call && event.input?.text && !event.input.omitted)
-    return evidenceDigest(JSON.stringify([event.toolName, event.input.text]));
+  const input = JSON.stringify(call.input);
+  return input === undefined ? undefined : evidenceDigest(JSON.stringify([call.tool, input]));
 }
 
-const shellTools = new Set(['bash', 'shell', 'powershell', 'command_execution', 'codex:command_execution']);
-export function shellInput(call: StepCall | undefined, tool: string, text?: { text: string; omitted: number }) {
-  if (!shellTools.has((call?.tool ?? tool).toLowerCase()) && !shellTools.has(tool.toLowerCase())) return;
-  if (call) {
-    const { command, cwd } = object(call.input);
-    const raw = call.tool === 'codex:command_execution' ? shellScript(command, !!call.clipped?.command) : command;
-    return { script: typeof raw === 'string' && !call.clipped?.command ? raw : null,
-      cwd: typeof cwd === 'string' && !call.clipped?.cwd ? cwd : null };
-  }
-  return { script: text && text.omitted === 0 ? text.text : null, cwd: null };
+/** The script a command ran and the folder its call names; each null when the call does not hold it whole. */
+export function shellInput(call: StepCall | undefined) {
+  const codex = call?.tool === 'codex:command_execution';
+  if (!call || !codex && toolKind(call.tool) !== 'command') return;
+  const command = callCommand(call.input), cwd = callFolder(call.input);
+  const script = codex ? shellScript(command) : command;
+  return { script: typeof script === 'string' && !call.clipped?.command ? script : null,
+    cwd: typeof cwd === 'string' && !call.clipped?.cwd ? cwd : null };
 }
 
 /** Skip command wrappers with recognized options, leaving unknown command syntax alone. */

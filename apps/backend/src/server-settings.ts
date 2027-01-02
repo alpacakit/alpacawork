@@ -10,7 +10,7 @@ import { randomUUID } from 'node:crypto';
 import { ControlStore, readControlDatabase } from '@alpacawork/db';
 import { CONFIG_FILE, digest, type TaskActor } from '@alpacawork/raw';
 import { PROBLEM_CODE, Problem, errorBody } from '@alpacawork/core';
-import { adapterCatalog, agentSettingSchemaFor, agentsSchema, ABSOLUTE_COMMAND_MESSAGE, modelRuleOrderSchema,
+import { adapterCatalog, agentMayWork, agentSettingSchemaFor, agentsSchema, ABSOLUTE_COMMAND_MESSAGE, modelRuleOrderSchema,
   selectableAgentOffer,
   type ServerAgentChoices, type ServerSettings, type ServerInspection } from '@alpacawork/contract';
 import type { ConfigSetValues } from '@alpacawork/contract/config-yaml';
@@ -194,8 +194,7 @@ export async function inspectServerSettings(root: string, input: { adapter?: Bui
   const { receipt: settings } = readSettingsReceipt(root);
   const observations = input.adapter ? undefined : await inspectAgents(settings.agents, environment);
   if (observations) {
-    const usable = Object.entries(observations.availability).flatMap(([key, { status }]) =>
-      status === 'not_found' || status === 'signed_out' ? [] : [key]);
+    const usable = Object.entries(observations.availability).flatMap(([key, seen]) => agentMayWork(seen) ? [key] : []);
     void readMissingModelLists(root, settings.agents, new Set(usable), () => configuredAgents(root))
       .catch(error => console.error('Cannot refresh agent model lists', error));
   }

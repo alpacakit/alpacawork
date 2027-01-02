@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { emitToolEnd, emitToolStart } from '../apps/agent-cli/test-dist/tool-activity.js';
 import { AGENT_RUNTIME_ADAPTERS } from '@alpacawork/backend/test-dist/agents/registry.js';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
 import { OutputActivityReader } from '@alpacawork/backend/test-dist/runs/activity.js';
@@ -93,6 +94,29 @@ test('Claude and Codex step evidence gives one tally and the tests read from it'
     const observed = testObservations(index.observations()).map(item => item.test);
     assert.deepEqual(observed.map(item => [item.step, item.state, item.commitSource, item.commit, item.dirty, !!item.diffDigest, item.dirSource]),
       [[0, provider === 'claude' ? 'done' : 'failed', 'observed', sha, provider === 'codex', provider === 'codex', provider === 'codex' ? 'tool' : 'command']]);
+  }
+});
+
+test('the files and tests of every other bridge are read from its own tool names', async t => {
+  const patch = '*** Begin Patch\n*** Update File: old.md\n*** Move to: new.md\n@@\n-a\n+b\n*** Delete File: gone.md\n*** End Patch';
+  for (const [provider, edit, input, shell, script, file] of [
+    ['copilot', 'create', { path: 'proof.md' }, 'bash', { command: 'npm test' }, 'proof.md'],
+    ['pi', 'write', { path: 'proof.md' }, 'bash', { command: 'npm test' }, 'proof.md'],
+    ['grok', 'search_replace', { file_path: 'proof.md' }, 'run_terminal_command', { command: 'npm test' }, 'proof.md'],
+    ['agy', 'write_to_file', { TargetFile: 'proof.md' }, 'run_command', { CommandLine: 'npm test' }, 'proof.md'],
+    ['opencode', 'patch', { patchText: patch }, 'bash', { command: 'npm test' }, 'new.md'],
+  ] as const) {
+    const cwd = mkdtempSync(join(tmpdir(), 'summary-bridge-'));
+    t.after(() => rmSync(cwd, { recursive: true, force: true }));
+    const rows: unknown[] = [], io = { emit: (...events: unknown[]) => { rows.push(...events); } };
+    emitToolStart(io, 'file', edit, input); emitToolEnd(io, 'file', 'saved', false);
+    emitToolStart(io, 'test', shell, script); emitToolEnd(io, 'test', 'failed', true);
+    writeFileSync(join(cwd, 'stdout.log'), rows.map(row => JSON.stringify(row)).join('\n') + '\n');
+    const index = new RunStepIndex(cwd, AGENT_RUNTIME_ADAPTERS[provider], cwd);
+    new OutputActivityReader(AGENT_RUNTIME_ADAPTERS[provider], undefined, undefined, undefined, cwd).poll(cwd);
+    await index.update('done');
+    assert.deepEqual(stepTotals(index.observations()).produced.files, [{ step: 0, path: join(cwd, file) }], provider);
+    assert.deepEqual(testObservations(index.observations()).map(item => [item.test.step, item.test.state]), [[1, 'failed']], provider);
   }
 });
 

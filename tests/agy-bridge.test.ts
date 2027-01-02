@@ -105,11 +105,11 @@ test('Antigravity keeps a failed tool step and an unknown step state from stoppi
     assert.equal(events.some(event => event.type === 'turn.failed'), false, prompt);
     assert.equal(events.some(event => event.type === 'turn.completed'), true, prompt);
     // A tool first seen in an unknown state is still a started call, so a failed turn cannot count its tools settled.
-    assert.equal(events.filter(event => event.type === 'item.started' && event.item?.id === 'agy-1').length, 1, prompt);
-    const completed = events.filter(event => event.type === 'item.completed' && event.item?.id === 'agy-1');
+    assert.equal(events.filter(event => event.type === 'tool.started' && event.id === 'agy-1').length, 1, prompt);
+    const completed = events.filter(event => event.type === 'tool.completed' && event.id === 'agy-1');
     if (failed) {
-      assert.deepEqual(completed.map(event => [event.item.status, event.item.error]),
-        [['failed', 'file does not exist']], prompt);
+      assert.deepEqual(completed.map(event => [event.failed, event.result.text]),
+        [[true, 'file does not exist']], prompt);
     } else assert.deepEqual(completed, [], prompt);
     assert.equal(readFileSync(join(h.area, RUN_FILES.resultTemp), 'utf8'), `answer ${prompt}`);
   }

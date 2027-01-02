@@ -1,12 +1,13 @@
 import { partialTokenCounters, usageTimestamp } from '@alpacawork/contract/usage-observations';
 /** GitHub Copilot SDK protocol and options. Admission is distinct from user.message delivery. */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { platform } from '@alpacawork/core';
 import { managedSkillsRoot } from '@alpacawork/core/installed-skills';
 import { CopilotClient, RuntimeConnection, approveAll, type CopilotSession, type SessionEvent } from '@github/copilot-sdk';
+import { saveReply } from './reply.js';
 import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } from './run.js';
 import type { ResumeIdentity } from '@alpacawork/contract';
-import { requiredValue, unknownOption, withUsage } from './options.js';
+import { parseFlags, withUsage } from './options.js';
 import { CallUsageReports, measuredUsage, ModelOutput, outputSpan, usageRecord } from './usage.js';
 import type { AgentUsage } from '@alpacawork/contract/agent-bridge';
 import { limitWindow, type LimitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
@@ -16,25 +17,29 @@ import { signedOutAvailability } from '@alpacawork/contract/agent-adapters';
 import { usageLimitAvailability, type RunFailure } from '@alpacawork/contract/run-failure';
 
 type Options = { model: string | null; output: string | null; resume: string | null; serverUrl: string | null; autoCompactRatio: number | null;
-  instructions: string | null };
-const USAGE = 'Usage: alpacawork-agent copilot [-m MODEL] [-o FILE] [--server-url URL] [--auto-compact-ratio NUMBER] [--instructions FILE] [resume SESSION]';
+  instructions: string | null; subagents: boolean };
+const USAGE = 'Usage: alpacawork-agent copilot [-m MODEL] [-o FILE] [--server-url URL] [--auto-compact-ratio NUMBER] [--instructions FILE] [--no-subagents] [resume SESSION]';
+/** Copilot's own tools for its subagents. */
+const SUBAGENT_TOOLS = ['task', 'read_agent', 'list_agents', 'write_agent'];
 
 function parseOptions(args: string[]): Options {
-  const options: Options = { model: null, output: null, resume: null, serverUrl: null, autoCompactRatio: null, instructions: null };
-  for (let i = 0; i < args.length; i++) {
-    const arg = args[i]!;
-    const value = () => requiredValue(args, ++i, arg);
-    if (arg === '-m' || arg === '--model') options.model = value();
-    else if (arg === '-o' || arg === '--output-last-message') options.output = value();
-    else if (arg === '--server-url') options.serverUrl = value();
-    else if (arg === '--instructions') options.instructions = value();
-    else if (arg === '--auto-compact-ratio') {
-      const ratio = Number(value());
+  const options: Options = { model: null, output: null, resume: null, serverUrl: null, autoCompactRatio: null, instructions: null, subagents: true };
+  const model = (value: string) => { options.model = value; }, output = (value: string) => { options.output = value; };
+  parseFlags(args, new Map([
+    ['-m', model], ['--model', model],
+    ['-o', output], ['--output-last-message', output],
+    ['--server-url', value => { options.serverUrl = value; }],
+    ['--instructions', value => { options.instructions = value; }],
+    ['--auto-compact-ratio', value => {
+      const ratio = Number(value);
       if (!(ratio > 0 && ratio <= 1)) throw new Error('--auto-compact-ratio must be greater than 0 and at most 1');
       options.autoCompactRatio = ratio;
-    } else if (arg === 'resume' && options.resume === null) options.resume = value();
-    else unknownOption(arg);
-  }
+    }],
+    ['resume', value => {
+      if (options.resume !== null) throw new Error('resume takes one SESSION');
+      options.resume = value;
+    }],
+  ]), new Map([['--no-subagents', () => { options.subagents = false; }]]));
   return options;
 }
 
@@ -93,6 +98,7 @@ export class CopilotRuntime implements Runtime {
       skillDirectories: [managedSkillsRoot(platform.user.home())],
       ...(this.options.instructions
         ? { systemMessage: { mode: 'append' as const, content: readFileSync(this.options.instructions, 'utf8') } } : {}),
+      ...(this.options.subagents ? {} : { excludedTools: SUBAGENT_TOOLS }),
       ...(this.options.autoCompactRatio === null ? {} : {
         infiniteSessions: { backgroundCompactionThreshold: this.options.autoCompactRatio },
       }) };
@@ -224,11 +230,11 @@ export class CopilotRuntime implements Runtime {
         this.io.emit({ type: 'item.completed', item: { type: 'agent_message', text: event.data.content } });
       }
     } else if (event.type === 'tool.execution_start') {
-      const { toolCallId, toolName, arguments: args } = event.data;
-      emitToolStart(this.io, 'mcp_tool_call', toolCallId, toolName, args);
+      const { toolCallId, toolName, mcpServerName, mcpToolName, arguments: args } = event.data;
+      emitToolStart(this.io, toolCallId, mcpServerName && mcpToolName ? `mcp__${mcpServerName}__${mcpToolName}` : toolName, args);
     } else if (event.type === 'tool.execution_complete') {
       const { toolCallId, success, result, error } = event.data;
-      emitToolEnd(this.io, 'mcp_tool_call', toolCallId, null, result?.content ?? error?.message, success === false);
+      emitToolEnd(this.io, toolCallId, result?.content ?? error?.message, success === false);
     } else if (event.type === 'session.error') {
       if (event.data.eligibleForAutoSwitch !== true) this.finish(copilotFailure(event.data));
     } else if (event.type === 'session.idle') {
@@ -256,13 +262,12 @@ export class CopilotRuntime implements Runtime {
     this.stopHealth();
     this.turnCount++;
     this.lastFailed = error !== null;
+    saveReply(this.options.output, this.lastMessage, this.lastFailed);
     if (error) {
-      if (this.options.output && this.lastMessage) writeFileSync(this.options.output, this.lastMessage);
       this.io.emit({ type: 'turn.failed', error,
         ...(error.cause === 'weekly_limit' && { timedLimit: { window: 'weekly', resetsAt: null } }) });
     }
     else {
-      if (this.options.output) writeFileSync(this.options.output, this.lastMessage);
       this.io.emit({ type: 'turn.completed', usage: copilotUsage([...this.calls.values()]) });
     }
     this.io.idle();

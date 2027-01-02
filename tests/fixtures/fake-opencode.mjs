@@ -29,11 +29,21 @@ if (command === 'api' && args[1] === 'experimental.usage.limits') {
   let text = '';
   process.stdin.setEncoding('utf8');
   for await (const chunk of process.stdin) text += chunk;
-  const { instructions } = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT ?? '{}');
-  appendFileSync('opencode-prompts.jsonl', JSON.stringify({ text, resumed, ...instructions ? { instructions } : {} }) + '\n');
+  const config = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT ?? '{}');
+  appendFileSync('opencode-prompts.jsonl', JSON.stringify({ text, resumed, config }) + '\n');
   const event = (type, part, timestamp) => send({ type, sessionID, part, ...(timestamp === undefined ? {} : { timestamp }) });
   if (text === 'disconnect') process.exit(2);
-  if (text === 'failed') {
+  const spent = { type: 'provider.go-limit', message: 'Weekly usage limit reached.', response: { status: 429, body: '{"limitName":"weekly"}' } };
+  if (text === 'spent-first') {
+    // Refused at the turn's first model request, OpenCode prints this line alone.
+    send({ type: 'error', sessionID, error: spent });
+    process.exitCode = 1;
+  } else if (text === 'spent-later' || text === 'spent-after-words') {
+    event('tool_use', { id: 'tool', tool: 'write', state: { status: 'completed', input: { path: 'notes.md' }, output: 'ok' } });
+    if (text === 'spent-after-words') event('text', { messageID: 'progress', text: 'Half done' });
+    send({ type: 'error', sessionID, error: spent });
+    process.exitCode = 1;
+  } else if (text === 'failed') {
     send({ type: 'error', sessionID, error: { type: 'provider', message: 'Synthetic provider rejected the prompt' } });
     process.exitCode = 1;
   } else {

@@ -1,5 +1,4 @@
-import { AGENT_NAMES } from "@/domain/agent-names";
-import type { AgentAvailability } from "@alpacawork/contract";
+import { agentOnThisPc, type AgentAvailability } from "@alpacawork/contract";
 import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, type BuiltinAdapterId } from "@alpacawork/contract/agent-adapters";
 import { draftAdapter, newAgentDraft, type AgentDraft } from "@/features/panels/agent-settings-draft";
 import { agentObservation, type AgentObservations } from "@/features/panels/agent-status";
@@ -16,9 +15,11 @@ import { withFirstAgent } from "@/features/panels/agent-settings-order";
 export type StartAgent = { name: string; adapter: BuiltinAdapterId | null; status: "ready" | "found" | "signedOut" | "missing" | "checking";
   signIn: string | null; command: string | null; configured: boolean };
 
+/** The row for each status of the check. `canWork` of the row agrees with the contract's `agentMayWork`. */
+const ROW_STATUS: Readonly<Record<AgentAvailability["status"], StartAgent["status"]>> =
+  { ready: "ready", unknown: "found", signed_out: "signedOut", not_found: "missing" };
 const statusOf = (seen: AgentAvailability | undefined, checking: boolean): StartAgent["status"] =>
-  !seen && checking ? "checking" : seen?.status === "ready" ? "ready" : seen?.status === "signed_out" ? "signedOut"
-    : seen?.status === "not_found" ? "missing" : "found";
+  seen ? ROW_STATUS[seen.status] : checking ? "checking" : "found";
 
 /**
  * Each of `unlisted` placed among `listed` where alpacawork's own order of kinds puts it: before the first listed one of
@@ -51,7 +52,7 @@ export function startAgents(agents: readonly AgentDraft[], observations: AgentOb
   const listedKinds = new Set(configured.map(row => row.adapter));
   const others = BUILTIN_ADAPTER_IDS.flatMap((adapter): StartAgent[] => {
     const command = AGENT_ADAPTERS[adapter].command, seen = observations?.detected?.[adapter];
-    const listedByCheck = command ? !!seen || checking && !observations : seen?.status === "ready";
+    const listedByCheck = command ? !!seen || checking && !observations : !!seen && agentOnThisPc(adapter, seen);
     if (listedKinds.has(adapter) || !listedByCheck) return [];
     return [{ name: adapter, adapter, status: statusOf(seen, checking), signIn: seen?.nextAction ?? null, command, configured: false }];
   });
@@ -117,6 +118,3 @@ export function chosenAgents(agents: readonly AgentDraft[], rows: readonly Start
   const same = next.length === agents.length && next.every((agent, at) => agent === agents[at]);
   return same ? null : next;
 }
-
-/** Product names of the kinds setup finds; an agent config.yaml names otherwise keeps its own name. */
-export const agentDisplayName = (name: string) => Object.hasOwn(AGENT_NAMES, name) ? AGENT_NAMES[name as keyof typeof AGENT_NAMES].product : name;

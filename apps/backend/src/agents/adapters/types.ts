@@ -5,7 +5,7 @@ import type { ContextUpdate } from '@alpacawork/contract/agent-context';
 import type { AgentExit, ReaderResult } from '../../runs/readers/result.js';
 import type { RunFailure } from '@alpacawork/contract/run-failure';
 import type { ActivityEvent } from '../../runs/activity-events.js';
-import type { CompactionLaunch, CompactionOutcome } from '@alpacawork/contract/run-protocol';
+import type { CompactionLaunch, CompactionOutcome, LaunchSnapshot } from '@alpacawork/contract/run-protocol';
 import type { ResumeIdentity, TimedLimit } from '@alpacawork/contract';
 
 /** `compaction`: the ID of the compaction the launch asked for before its initial input (runs/compactions). */
@@ -44,7 +44,17 @@ export type ModelOutputEvent =
   | { kind: 'turn_started' }
   | { kind: 'turn_ended' }
   | { kind: 'call'; tokens: number; id?: string; startedSecond?: number; endedSecond?: number; followsTools?: boolean };
+/** The point at which a launched agent should compact its conversation by itself. */
+export type AutoCompaction = NonNullable<LaunchSnapshot['autoCompaction']>;
+/** What one launch gives an agent beside its configured options. An agent that takes no compaction point has neither of the last two. */
+export type LaunchOptions = {
+  /** The option that names the file with alpacawork's system instructions. */
+  instructions: string;
+  compactionOptions?(point: AutoCompaction): readonly string[];
+  compactionEnv?(point: AutoCompaction): Readonly<Record<string, string>> | undefined;
+};
 export type AgentAdapter = {
+  launch: LaunchOptions;
   input: InputProtocol;
   /** Whether the provider can receive another instruction while its current turn is working. */
   acceptsLiveInput: boolean;

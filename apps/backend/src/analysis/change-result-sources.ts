@@ -388,11 +388,9 @@ function calledRuns(db: DatabaseSync, runs: readonly (readonly [automation: stri
 const personalFolder = (folder: string) =>
   PERSONAL_SKILL_FOLDERS.find(known => folder.replaceAll('\\', '/').endsWith(`/${known}`)) ?? folder;
 
-/** The personal skills a Run read, under the folder's name without the home it is in. */
-function personalSkills(conditions: RunConditions | null) {
-  const found = conditions?.skills.find(folder => folder.scope === 'personal');
-  return found && { folder: personalFolder(found.folder), items: found.items };
-}
+/** The personal skills a Run could read, each folder under its name without the home it is in. */
+const personalSkills = (conditions: RunConditions | null) => (conditions?.skills ?? []).filter(folder => folder.scope === 'personal')
+  .map(({ folder, items }) => ({ folder: personalFolder(folder), items }));
 
 type SkillSetting = SourceTimeline & { folder: string };
 
@@ -408,8 +406,8 @@ type Shown = { digest: string | null | undefined; at: number };
 /** Each change of the digest a folder's Runs read under a name, in the order the Runs started. */
 function skillSettings(read: SettingRead): SkillSetting[] {
   const observing = observers(read).flatMap(({ id, started }) => {
-    const skills = started === null ? undefined : personalSkills(read.conditions(id));
-    return skills ? [{ number: Number(id.slice(1)), at: started!, skills }] : [];
+    if (started === null) return [];
+    return personalSkills(read.conditions(id)).map(skills => ({ number: Number(id.slice(1)), at: started, skills }));
   }).sort((a, b) => a.at - b.at || a.number - b.number);
 
   const folders = new Map<string, { since: number; last: number; names: Map<string, Shown> }>();
@@ -497,11 +495,10 @@ function versionUsed(using: readonly (RunConditions | null)[], name: string, fol
   for (const conditions of using) {
     if (!conditions) { unreadable = true; continue; }
     recorded = true;
-    const personal = personalSkills(conditions), own = personal?.items.find(item => item.name === name);
-    const project = conditions.skills.filter(each => each.scope === 'project').flatMap(each => each.items.filter(item => item.name === name));
-    const found = [...own ? [own] : [], ...project].map(item => item.digest);
-    // A name found only among the project's skills was not used from this personal folder.
-    if (personal?.folder === folder && (own || !project.length)) fromFolder = true;
+    const found = conditions.skills.flatMap(each => each.items).filter(item => item.name === name).map(item => item.digest);
+    const here = personalSkills(conditions).find(each => each.folder === folder);
+    // A name found only in other folders was not used from this one.
+    if (here && (!found.length || here.items.some(item => item.name === name))) fromFolder = true;
     if (!found.length || found.includes(null) || new Set(found).size > 1) unreadable = true;
     else digests.add(found[0]!);
   }

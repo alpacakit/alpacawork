@@ -16,7 +16,7 @@
 import { open, type FileHandle } from 'node:fs/promises';
 import { join } from 'node:path';
 import { Problem, PROBLEM_CODE } from '@alpacawork/core';
-import { RUN_FILES, RUN_STEPS_PAGE_LIMIT, RUN_TOOL_ID_LIMIT, RUN_TOOL_NAME_LIMIT, clipRunText, fullRunText,
+import { RUN_FILES, RUN_STEPS_PAGE_LIMIT, RUN_TOOL_ID_LIMIT, RUN_TOOL_NAME_LIMIT, callCommand, callPath, clipRunText, fullRunText, toolKind,
   type RunStepDetail, type RunStepEntry, type RunStepLine, type RunStepText, type RunStepsPage, type StepGit } from '@alpacawork/contract/run';
 import type { AgentAdapter } from '../agents/adapters/types.js';
 import type { ActivityEvent } from './activity-events.js';
@@ -24,7 +24,7 @@ import { literalInvocation } from './shell-command.js';
 import { runStepKind } from './recent-work.js';
 import { STEP_LINE_LIMIT } from './readers/jsonl.js';
 import { callOmitted, hiddenFiles, joinStepCalls, stepInputDocument } from '../agents/adapters/activity.js';
-import { safeName, skillPathName } from '../agents/adapters/tally.js';
+import { calledSkill, skillPathName } from '../agents/adapters/tally.js';
 import { object } from '../agents/adapters/output.js';
 import { stepEvidence, type ObservedStep } from './step-evidence.js';
 import { readStepJournalFrom } from './step-journal.js';
@@ -53,32 +53,24 @@ export type ObservedSkillStep = {
   state: RunStepEntry['state'];
 };
 
-const FILE_READ_TOOLS = new Set(['read', 'read_file', 'view', 'view_file', 'readfile']);
-const COMMAND_TOOLS = new Set(['bash', 'command_execution', 'run_command', 'shell', 'exec_command']);
-
-function stepSkills(tool: string, kind: RunStepEntry['kind'], event: ActivityEvent): string[] | undefined {
-  if (event.dropped || Object.values(event.call?.clipped ?? {}).some(n => n > 0)) return [];
-  const lower = tool.toLowerCase();
-  const input = object(event.call?.input);
-  if (lower === 'skill') {
+function stepSkills(tool: string, event: ActivityEvent): string[] | undefined {
+  if (event.dropped || event.call && callOmitted(event.call) > 0) return [];
+  const input = object(event.call?.input), kind = toolKind(tool);
+  if (tool.toLowerCase() === 'skill') {
     if (!('skill' in input || 'name' in input)) return;
-    const called = safeName(input.skill ?? input.name);
+    const called = calledSkill(input);
     return called ? [called] : [];
   }
-  // Some bridges provide a complete tool input as text, others only a one-line preview.
-  const text = event.input ? (event.input.omitted === 0 ? event.input.text : undefined)
-    : event.detail?.more === 0 ? event.detail.text : undefined;
-  if (FILE_READ_TOOLS.has(lower)) {
-    const path = input.file_path ?? input.path ?? input.Path ?? input.AbsolutePath ?? input.target_file
-      ?? (!event.call && text && /^(?:[~.]?\/|skills\/)\S+$/.test(text) ? text : undefined);
+  if (kind === 'file') {
+    const path = callPath(input);
     if (path === undefined) return;
     const skill = typeof path === 'string' && skillPathName(path);
     return skill ? [skill] : [];
   }
-  if (kind !== 'command' && !COMMAND_TOOLS.has(lower)) return;
+  if (kind !== 'command') return;
   // A compound command's exit status cannot establish which branch ran. Match file operands
   // only in literal reads; a help flag, search pattern, or arbitrary program argument is not one.
-  const command = input.command ?? input.cmd ?? input.CommandLine ?? (!event.call ? text : undefined);
+  const command = callCommand(input);
   if (command === undefined) return;
   const argv = literalInvocation(command);
   if (!argv) return [];
@@ -164,7 +156,7 @@ export class RunStepIndex {
       if (evidence !== undefined) step.evidence = evidence;
     }
     if (step.parentId === null) {
-      const skills = stepSkills(step.tool, step.kind, event);
+      const skills = stepSkills(step.tool, event);
       if (skills !== undefined) step.skills = skills;
     }
     step.changed = ++this.version;
@@ -337,14 +329,13 @@ export class RunStepIndex {
         return value === undefined ? [] : this.adapter.activity(value, new Date().toISOString()).filter(event => event.id === step.id);
       };
       const started = await events(step.start), ended = step.end === step.start ? started : await events(step.end);
-      // The input is taken from the end's record where it says it (it may hold more, as a Codex edit's diff), else the start's.
-      // The input from the records of its start and end, field by field (joinStepCalls); a bridge's, already one text,
-      // is the end's where it says it.
+      // The input as the bridge wrote it out, else from the records of its start and end, field by field (joinStepCalls:
+      // the end may hold more, as a Codex edit's diff).
       const said = [...ended, ...started];
       const call = joinStepCalls(started.map(event => event.call).find(Boolean), ended.map(event => event.call).find(Boolean));
       const document = call && stepInputDocument(call);
-      const input = document !== undefined ? { text: document, omitted: callOmitted(call!) }
-        : said.map(event => event.input).find(text => !!text && (text.text !== '' || text.omitted > 0))
+      const input = said.map(event => event.input).find(Boolean)
+        ?? (document !== undefined ? { text: document, omitted: callOmitted(call!) } : undefined)
         ?? ({ text: said.map(event => event.detail?.text).find(Boolean) ?? '', omitted: 0 } satisfies RunStepText);
       const outcome = ended.map(event => event.outcome).find(Boolean);
       const output = outcome?.output ?? (outcome?.result.text ? lineText(outcome.result) : null);

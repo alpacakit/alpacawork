@@ -6,7 +6,7 @@ import { modelContextSchema } from './agent-context.js';
 import { modelOrderPrefixSchema } from './ai-stack.js';
 import { modelRuleStampSchema } from './model-rules.js';
 import { agentSettingShapeSchema, agentSettingsSchema, paramsSchema } from './agent-settings.js';
-import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, builtinAdapterIdSchema, defaultParamKeys, optionsBase } from './agent-adapters.js';
+import { AGENT_ADAPTERS, BUILTIN_ADAPTER_IDS, builtinAdapterIdSchema, defaultParamKeys, optionsBase, type BuiltinAdapterId } from './agent-adapters.js';
 import { problemErrorSchema } from './problem.js';
 /**
  * config.yaml as the screen edits it, and the one set of rules that keeps it working: the screen
@@ -89,6 +89,22 @@ export const agentAvailabilitySchema = z.object({
   nextAction: z.string().nullable(), issue: z.string().nullable(),
 }).strict();
 export type AgentAvailability = z.infer<typeof agentAvailabilitySchema>;
+
+/** What each status says about the agent. `unknown` counts as able to work: the check did not answer, or this kind has
+ * none, so nothing says it is signed out. */
+const AGENT_STATUS: Readonly<Record<AgentAvailability['status'], { installed: boolean; mayWork: boolean }>> = {
+  ready: { installed: true, mayWork: true },
+  unknown: { installed: true, mayWork: true },
+  signed_out: { installed: true, mayWork: false },
+  not_found: { installed: false, mayWork: false },
+};
+/** Whether the agent can be given work, as far as the check could tell. */
+export const agentMayWork = (seen: Pick<AgentAvailability, 'status'>): boolean => AGENT_STATUS[seen.status].mayWork;
+/** Whether this PC has an agent of this kind. A kind run from alpacawork's own bundle has no CLI to find, so only a
+ * confirmed sign-in tells that the person uses it. */
+export const agentOnThisPc = (id: BuiltinAdapterId, seen: Pick<AgentAvailability, 'status'>): boolean =>
+  AGENT_ADAPTERS[id].command === null ? seen.status === 'ready' : AGENT_STATUS[seen.status].installed;
+
 export const agentInspectionInput = z.object({
   adapter: builtinAdapterIdSchema.optional(), command: agentSettingShapeSchema.shape.command,
 }).strict().superRefine((value, ctx) => {

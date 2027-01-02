@@ -32,7 +32,7 @@ import { inspectAgentSkillLinks } from './agent-skill-links.js';
 import { canonicalLanguageTag } from '@alpacawork/contract';
 import { localCaller } from '@alpacawork/contract/access-boundaries';
 import { inspectMcpTailnet } from './tailnet-mcp.js';
-import { setupAgentName } from './setup-output.js';
+import { agentProductName } from '@alpacawork/contract/agent-adapters';
 import { switchTo, ServiceStartRequired, ServiceNotReady, assertWorkspaceStopped, assertPortChangeable, replaceService } from '../release/switch.js';
 import { readUpdateRecord, completedUpdate, isReplaceableAutomaticOperation } from '../release/update-record.js';
 
@@ -243,7 +243,7 @@ async function performSetup(plan: SetupPlan, request: SetupRequest, say: (line: 
   const language = uiLocaleFromEnvironment(request.env), t = serverText(language);
   const notes = serviceMcp(service.definition) && !plan.installation?.service
     ? await mcpSetupNotes(servicePort(service.definition), request, t) : [];
-  const approval = await confirmSetup(plan, { notes, service: service.description, agents: agents.map(setupAgentName), links: inspectAgentSkillLinks(root, writeRequest.intent.place, agents),
+  const approval = await confirmSetup(plan, { notes, service: service.description, agents: agents.map(agentProductName), links: inspectAgentSkillLinks(root, writeRequest.intent.place, agents),
     skills: [
       { name: 'alpacawork', destination: join(root, 'alpacawork'), action: alreadyComplete ? 'keep' : statSync(join(root, 'alpacawork'), { throwIfNoEntry: false }) ? 'replace' : 'install' },
       ...(receipt?.state === 'complete' ? receipt.skills : []).filter(s => s.name !== 'alpacawork').map(s => ({ name: s.name, destination: join(root, s.name), action: 'keep' as const })),

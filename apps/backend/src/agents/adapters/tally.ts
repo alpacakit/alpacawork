@@ -1,4 +1,5 @@
 import { BUILTIN_ADAPTER_IDS } from '@alpacawork/contract/agent-adapters';
+import { callCommand, callPath, toolKind } from '@alpacawork/contract/run';
 import { z } from 'zod';
 import { runUsageNameSchema as name, runUsageSummarySchema } from '@alpacawork/contract/run-summary';
 import { noOutputs, noProduced } from '../../runs/step-evidence.js';
@@ -14,8 +15,6 @@ export type Tally = z.infer<typeof tallySchema>;
 
 const builtins = new Set<string>(BUILTIN_ADAPTER_IDS);
 export const supportsTally = (adapter: string) => builtins.has(adapter);
-/** Whether an adapter's tool records name the skill files read; for the others, no skill recorded does not mean none was read. */
-export const talliesSkillReads = (adapter: string) => adapter === 'claude' || adapter === 'codex';
 const nonTools = new Set(['agent_message', 'user_message', 'reasoning', 'error', 'agent_configuration', 'context_compaction', 'plan', 'plan_update']);
 const readVerbs = new Set(['cat', 'sed', 'head', 'tail', 'nl', 'less', 'more', 'wc', 'grep', 'rg', 'awk', 'bat']);
 export const safeName = (value: unknown) => typeof value === 'string' && name.safeParse(value).success ? value : null;
@@ -49,7 +48,17 @@ function mcpKey(name: string) {
   const [prefix, server, ...tool] = name.split('__');
   return prefix === 'mcp' && server && tool.length ? `${server}:${tool.join('__')}` : null;
 }
+/** What a Skill tool's own arguments say was called. */
+export const calledSkill = (input: Record<string, unknown>) => safeName(input.skill ?? input.name);
 type Evidence = { type: string; child?: boolean; tool?: string; mcp?: string; called?: string; read: Set<string> };
+/** One call by the agent's own name for the tool and its arguments; `key` is the name it is counted under. */
+function callEvidence(name: string, input: unknown, key = name): Evidence {
+  const kind = toolKind(name), path = kind === 'file' ? callPath(input) : undefined;
+  const skill = typeof path === 'string' && skillPathName(path);
+  return { type: key, tool: key, mcp: safeName(mcpKey(name)) ?? undefined,
+    called: name.toLowerCase() === 'skill' ? calledSkill(object(input)) ?? undefined : undefined,
+    read: kind === 'command' ? skillReads(callCommand(input)) : new Set(skill ? [skill] : []) };
+}
 
 export class TallyParser {
   private readonly items = new Map<string, Evidence>();
@@ -61,24 +70,32 @@ export class TallyParser {
     if (!supportsTally(this.adapter)) return;
     const row = object(value);
     if (this.session && typeof row.session_id === 'string' && row.session_id !== this.session && !row.parent_tool_use_id) return;
-    if (this.adapter === 'claude') {
-      if (row.type === 'system' && row.subtype === 'init') this.model ??= safeName(row.model);
-      if (row.type !== 'assistant') return;
-      const content = object(row.message).content;
-      if (!Array.isArray(content)) return;
-      for (const value of content) {
-        const block = object(value), tool = safeName(block.name);
-        if (block.type !== 'tool_use' || !tool) continue;
-        const input = object(block.input), called = safeName(input.skill);
-        const path = typeof input.file_path === 'string' ? skillPathName(input.file_path) : null;
-        this.keep(block.id, { type: tool, child: !!row.parent_tool_use_id, tool, mcp: safeName(mcpKey(tool)) ?? undefined,
-          called: tool === 'Skill' ? called ?? undefined : undefined,
-          read: tool === 'Bash' ? skillReads(input.command) : new Set(tool === 'Read' && path ? [path] : []) });
-      }
-      return;
+    if (this.adapter === 'claude') this.observeClaude(row); else this.observeBridge(row);
+  }
+
+  private observeClaude(row: Record<string, unknown>) {
+    if (row.type === 'system' && row.subtype === 'init') this.model ??= safeName(row.model);
+    if (row.type !== 'assistant') return;
+    const content = object(row.message).content;
+    if (!Array.isArray(content)) return;
+    for (const value of content) {
+      const block = object(value), tool = safeName(block.name);
+      if (block.type !== 'tool_use' || !tool) continue;
+      this.keep(block.id, { ...callEvidence(tool, block.input), child: !!row.parent_tool_use_id });
     }
-    const item = object(row.item);
+  }
+
+  private observeBridge(row: Record<string, unknown>) {
+    if (row.type === 'thread.started') this.model ??= safeName(row.model);
+    if (row.type === 'tool.started') {
+      const kind = safeName(row.tool), called = safeName(row.name) ?? kind;
+      if (kind && called) this.keep(row.id, callEvidence(called, row.arguments, kind === 'dynamic_tool_call' ? called : kind));
+      else this.partial = true;
+    }
+    // A call is said at its start: an end whose start is not here is a call this does not know.
+    if (row.type === 'tool.completed' && (typeof row.id !== 'string' || !this.items.has(row.id))) this.partial = true;
     if (row.type !== 'item.started' && row.type !== 'item.completed') return;
+    const item = object(row.item);
     if (item.type === 'agent_configuration') this.model ??= safeName(item.model);
     const type = safeName(item.type);
     if (!type || nonTools.has(type)) return;

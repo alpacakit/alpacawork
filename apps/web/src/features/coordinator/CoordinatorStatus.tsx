@@ -12,7 +12,7 @@ import { TONE_FILL, TONE_TEXT, UsageRing } from "@/components/ui/usage-ring";
 import { useWriteDisabled } from "@/data/queries";
 import { useSteadySend } from "@/data/send-wait";
 import { launchName, modelLabel } from "@/domain/agent-label";
-import { agentShortName } from "@/domain/agent-names";
+import { agentShortName } from "@alpacawork/contract/agent-adapters";
 import { conversationBoundary } from "@alpacawork/contract/agent-context";
 import { AgentLabel } from "@/features/people/AgentLabel";
 import { useContextWords } from "@/features/people/ContextMeter";

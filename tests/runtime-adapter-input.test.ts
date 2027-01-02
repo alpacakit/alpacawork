@@ -7,6 +7,7 @@ import { join } from 'node:path';
 test('launch resolves frozen selections once and forwards only admitted environment names', async () => {
   const { launchArgv } = await import('@alpacawork/backend/test-dist/runs/launch-agent.js');
   const { agentEnvironment } = await import('@alpacawork/backend/test-dist/runs/env.js');
+  const { AGENT_RUNTIME_ADAPTERS } = await import('@alpacawork/backend/test-dist/agents/registry.js');
   const launch = { adapter: 'codex' as const, argv: ['agent', '--model', '{model}', '--session', '{session}', '-o', '{result}'],
     path: '/frozen/bin', values: { model: 'literal-{session}' }, env: ['EXTRA_KEY'] };
   assert.deepEqual(launchArgv({ launch, session: { provider: 'codex', id: 'session-1' } }, '/run'),
@@ -14,6 +15,16 @@ test('launch resolves frozen selections once and forwards only admitted environm
   assert.deepEqual(launchArgv({ launch: { ...launch, argv: ['agent', 'resume', '--', '{session}'] },
     session: { provider: 'codex', id: 'session-1' } }, '/run', { tokens: 237_500, windowTokens: 475_000 }),
   ['agent', 'resume', '-c', 'model_auto_compact_token_limit=237500', '--', 'session-1']);
+  // Where to compact, as each agent is told it.
+  const point = { tokens: 150_000, windowTokens: 200_000 };
+  const added = (adapter: 'copilot' | 'opencode' | 'grok', autoCompaction: { tokens: number; windowTokens: number | null }) =>
+    [launchArgv({ launch: { ...launch, adapter, argv: ['agent'] }, session: null }, '/run', autoCompaction).slice(1),
+      AGENT_RUNTIME_ADAPTERS[adapter].launch.compactionEnv?.(autoCompaction)];
+  assert.deepEqual(added('copilot', point), [['--auto-compact-ratio', '0.75'], undefined]);
+  assert.deepEqual(added('opencode', point), [['--compaction-buffer', '50000'], undefined]);
+  assert.deepEqual(added('grok', point), [[], { GROK_AUTO_COMPACT_THRESHOLD_PERCENT: '75' }]);
+  for (const adapter of ['copilot', 'opencode', 'grok'] as const)
+    assert.deepEqual(added(adapter, { ...point, windowTokens: null }), [[], undefined], adapter);
   // The system instructions file: to Claude as its own flag, to a bridge for its agent, before positional arguments.
   assert.deepEqual(launchArgv({ launch: { ...launch, adapter: 'claude', argv: ['claude', '-p'] }, session: null }, '/run', undefined,
     '/run/instructions/AGENTS.md'), ['claude', '-p', '--append-system-prompt-file', '/run/instructions/AGENTS.md']);

@@ -1,6 +1,5 @@
 /** Events emitted by an adapter for the activity projection. */
 import type { RunActivity, RunStepLine, RunStepText } from '@alpacawork/contract/run';
-/** A tool call's input as given: its tool and its fields as written (put together from its start and end, then said). */
 /**
  * A tool call's input as given: its tool and its fields as written (put together from its start and end, then said).
  * `clipped`: characters the bridge cut from it, by the input's field ("" for an input cut whole).
@@ -17,7 +16,7 @@ export type ActivityEvent = {
   detail?: RunStepLine; about?: string | null;
   /** The tool input as given, where the output holds it so: a step's start and end records are put together field by field. */
   call?: StepCall;
-  /** The tool input as a bridge wrote it (already one text, bounded), where there is no `call`. */
+  /** The whole tool input as a bridge wrote it, one text already bounded. What is opened is this; `call` may leave a long field out. */
   input?: RunStepText;
   /** A tool end: what came back, as a preview and as written. */
   outcome?: { result: RunStepLine; failed: boolean; output?: RunStepText; /** Nothing says how it went. */ unknown?: true };

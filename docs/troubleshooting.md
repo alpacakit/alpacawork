@@ -8,7 +8,7 @@ Don't delete the data folder (`~/alpacawork`) or record files yourself to start 
 
 A task under "Needs attention" has an AI run that stopped. Open it to see the reason under the title.
 
-- "Failed": Press "Continue with the same AI", "Continue with another AI" or "Stop". If you want it done differently, write that in the input box and send it instead of pressing a button. If the model was busy, press "Continue with the same AI" after a while; if it hit a usage limit, press it after the limit resets. To go on without waiting, press "Continue with another AI", add which AI to use to the line it puts in the input box, and send it. It doesn't restart by itself when the limit resets.
+- "Failed": Press "Continue with the same AI", "Continue with another AI" or "Stop". If you want it done differently, write that in the input box and send it instead of pressing a button. If the model was busy, press "Continue with the same AI" after a while; if it hit a usage limit, press it after the limit resets. To go on without waiting, press "Continue with another AI", add which AI to use to the line it puts in the input box, and send it. When the task shows a time it continues automatically, you don't need to press anything. Without one, it doesn't restart by itself when the limit resets.
 - "Limit hit": The automatic back-and-forth between AIs reached its set number of times (20 at first). If it's fine to go on, press "Continue".
 - Reasons with no button ("Receipt unconfirmed", "No launch profile" and so on): Read the message shown, and give an instruction in the input box, such as "Continue." What they mean is in [Why a task stopped](reference.md#why-a-task-stopped).
 
