@@ -10,7 +10,7 @@ import { readRunFile } from '../../runs/files.js';
 import { JsonlReader, MAX_LINE } from '../../runs/readers/jsonl.js';
 import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { object, resultFile, scanOutput } from './output.js';
-import type { AgentAdapter, InputProtocol, LimitsProbe, ModelOutputEvent } from './types.js';
+import type { AgentAdapter, InputProtocol, LaunchOptions, LimitsProbe, ModelOutputEvent } from './types.js';
 import type { CompactionOutcome } from '@alpacawork/contract/run-protocol';
 import { resumeIdentitySchema, timedLimitSchema, type ResumeIdentity, type TimedLimit } from '@alpacawork/contract';
 
@@ -81,18 +81,47 @@ function bridgeModelOutput(value: unknown, followsTools: boolean): ModelOutputEv
   return { kind: 'call', tokens, followsTools, ...(id === undefined ? {} : { id }),
     ...(startedSecond === undefined ? {} : { startedSecond, endedSecond }) };
 }
-/** All bridge built-ins speak this boundary; only codex's known writer-lock exit has a special meaning. */
+/** How one bridge's agent differs. Everything else a bridge says is read the same way for every agent. */
+type BridgeTraits = {
+  /** Whether the agent takes another instruction while its turn is working. */
+  acceptsLiveInput: boolean;
+  /** Whether it says a call's output count after the call's tools have run, so a tool that just ended is the call's own. */
+  countsFollowTools: boolean;
+  /** Whether a tool call is reported as it begins. One reported only once done leaves a failed turn's tools unknown,
+   * unless the turn's failure says they are settled. */
+  reportsToolStarts: boolean;
+  /** Whether its counts are running totals, which stand for the turn only once the turn completes. */
+  countsSettleWithTurn?: true;
+  /** Whether its bridge can prove what conversation and model it reopened (`verifyResume`). */
+  provesResume?: true;
+  /** What its process says on exit when another process holds the conversation. */
+  busy?: string;
+} & Omit<LaunchOptions, 'instructions'>;
+const BRIDGES: Readonly<Record<BridgeAdapterId, BridgeTraits>> = {
+  codex: { acceptsLiveInput: true, countsFollowTools: true, reportsToolStarts: true, countsSettleWithTurn: true, provesResume: true,
+    busy: 'already has an active writer',
+    compactionOptions: ({ tokens }) => ['-c', `model_auto_compact_token_limit=${tokens}`] },
+  copilot: { acceptsLiveInput: true, countsFollowTools: false, reportsToolStarts: true, provesResume: true,
+    compactionOptions: ({ tokens, windowTokens }) => windowTokens === null ? []
+      : ['--auto-compact-ratio', String(Math.min(1, tokens / windowTokens))] },
+  pi: { acceptsLiveInput: true, countsFollowTools: false, reportsToolStarts: true },
+  agy: { acceptsLiveInput: false, countsFollowTools: false, reportsToolStarts: true,
+    compactionEnv: ({ tokens }) => ({ AGY_CLI_AUTO_COMPACT_OVERRIDE: String(tokens) }) },
+  grok: { acceptsLiveInput: false, countsFollowTools: false, reportsToolStarts: true,
+    compactionEnv: ({ tokens, windowTokens }) => windowTokens === null ? undefined : {
+      GROK_AUTO_COMPACT_THRESHOLD_PERCENT: String(Math.min(100, Math.max(1, Math.floor(100 * tokens / windowTokens)))) } },
+  opencode: { acceptsLiveInput: false, countsFollowTools: true, reportsToolStarts: false,
+    compactionOptions: ({ tokens, windowTokens }) => windowTokens !== null && windowTokens > tokens
+      ? ['--compaction-buffer', String(windowTokens - tokens)] : [] },
+};
 export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
-  // These bridges report every tool call's start as it begins and its end, so a failed turn shows whether one was left
-  // unfinished: Codex and Antigravity as items, Copilot, Pi and Grok as tool events. OpenCode reports a tool only once done.
-  const toolEvents = id === 'codex' || id === 'agy' ? 'item' : id === 'copilot' || id === 'pi' || id === 'grok' ? 'tool' : null;
-  // Codex and OpenCode say a call's output count after the call's tools have run, so a tool that just ended is the call's own.
-  const countsFollowTools = id === 'codex' || id === 'opencode';
+  const { acceptsLiveInput, countsFollowTools, reportsToolStarts, countsSettleWithTurn, provesResume, busy, ...compaction } = BRIDGES[id];
   return {
-    input: bridgeInput, acceptsLiveInput: id === 'codex' || id === 'copilot' || id === 'pi',
+    launch: { instructions: '--instructions', ...compaction },
+    input: bridgeInput, acceptsLiveInput,
     activity: bridgeActivity, modelOutputReader: () => value => bridgeModelOutput(value, countsFollowTools),
     contextReader: () => bridgeContext, limits: AGENT_ADAPTERS[id].limits ? bridgeLimits : null,
-    ...(id === 'copilot' ? { readyToResume } : {}),
+    ...(provesResume ? { readyToResume } : {}),
     earlySession(invocation, folder) {
       try {
         let session: string | null = null;
@@ -104,13 +133,14 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
       } catch { return null; }
     },
     read(invocation, folder, exit, collect) {
-      let session: string | null = null, ended: 'completed' | 'failed' | null = null, turnCompleted = false, unsettled = false;
+      let session: string | null = null, ended: 'completed' | 'failed' | null = null, turnCompleted = false;
+      let unsettled = !reportsToolStarts;
       let usage: AgentUsage | null = null, failure: RunFailure | undefined, runFailure: RunFailure | undefined;
       let identity: ResumeIdentity | undefined, timedLimit: TimedLimit | undefined, answered = false;
       let invalid = false, invalidDiagnostic = false;
       let diagnosticSession: string | null = null, diagnosticTurnEnded = false, compaction: CompactionOutcome | null = null;
       const tools = new ToolResults();
-      const evidence = collect && (id === 'codex' || id === 'grok' || id === 'copilot' || id === 'pi') ? new UsageEvidence() : null;
+      const evidence = collect ? new UsageEvidence() : null;
       const pending: UsageObservation[] = [];
       const settleUsage = (completed: boolean) => {
         if (!evidence) return;
@@ -123,7 +153,7 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
         if (evidence && row.type === 'usage.observed') {
           const parsed = usageObservationSchema.safeParse(row.observation);
           if (!parsed.success) evidence.issue('output_unreadable');
-          else if (id !== 'codex') evidence.add(parsed.data);
+          else if (!countsSettleWithTurn) evidence.add(parsed.data);
           else if (pending.length < MAX_USAGE_OBSERVATIONS) pending.push(parsed.data);
           else evidence.issue('limit');
           return;
@@ -169,17 +199,17 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
         if (!session && row.type === 'thread.started' && typeof row.thread_id === 'string' && row.thread_id) session = row.thread_id;
         if (row.type === 'thread.started' && row.thread_id !== session) invalid = true;
         if (row.thread_id != null && (!session || row.thread_id !== session)) return;
-        if (toolEvents === 'item' && (row.type === 'item.started' || row.type === 'item.completed')) {
+        if (row.type === 'item.started' || row.type === 'item.completed') {
           const item = object(row.item);
           if (!textItems.has(String(item.type)))
             tools.observe([{ kind: row.type === 'item.started' ? 'tool_start' : 'tool_end', id: item.id }]);
         }
-        if (toolEvents === 'tool' && (row.type === 'tool.started' || row.type === 'tool.completed'))
+        if (row.type === 'tool.started' || row.type === 'tool.completed')
           tools.observe([{ kind: row.type === 'tool.started' ? 'tool_start' : 'tool_end', id: row.id }]);
         if (!session) return;
         if (row.type === 'turn.started') { settleUsage(false); ended = null; usage = null; }
         if (row.type === 'turn.failed') { settleUsage(false); ended = 'failed'; usage = null; if (row.answered === true) turnCompleted = true;
-          if (row.unsettled === true) unsettled = true; }
+          if (typeof row.unsettled === 'boolean') unsettled = row.unsettled; }
         if (row.type === 'turn.completed') {
           settleUsage(true);
           ended = 'completed';
@@ -197,12 +227,11 @@ export function bridgeAdapter(id: BridgeAdapterId): AgentAdapter {
           ? { failure } : {}),
         // A Run's own cut-off or refusal explains it when no conversation owns a failure. A session-less Run shows only this.
         ...(trusted && runFailure ? { runFailure } : {}),
-        // Only a bridge that reports each tool call's start can tell that none was cut off.
         ...(trusted && sameSession ? { turnCompleted, answered, identity, timedLimit,
-          ...toolEvents ? { toolsSettled: tools.complete && !unsettled, toolsUsed: tools.used || unsettled } : {} } : {}) };
-      if (id === 'codex' && invocation.mode === 'resume' && exit.code === 1 && exit.signal === null) {
+          toolsSettled: tools.complete && !unsettled, toolsUsed: tools.used || unsettled } : {}) };
+      if (busy !== undefined && invocation.mode === 'resume' && exit.code === 1 && exit.signal === null) {
         try {
-          if (readRunFile(folder, RUN_FILES.stderr, MAX_LINE).toString('utf8').includes('already has an active writer'))
+          if (readRunFile(folder, RUN_FILES.stderr, MAX_LINE).toString('utf8').includes(busy))
             return { ...base, outcome: { state: 'needs_review', reason: 'conversation_busy' } };
         } catch { /* The existing special-case evidence is unproved. */ }
       }

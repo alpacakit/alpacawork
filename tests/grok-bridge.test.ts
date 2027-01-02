@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
+import { grokAvailability } from '../apps/agent-cli/test-dist/grok.js';
 import { spawnBridge } from './helpers/bridge-process.ts';
 import { assertInputOutcomes } from './fixtures/input-outcomes.ts';
 import { readEnd } from '@alpacawork/backend/test-dist/runs/result-observation.js';
@@ -139,11 +140,12 @@ test('Grok records a successful automatic compaction with the readings around it
 });
 
 for (const prompt of ['auth', 'malformed', 'disconnect', 'no-end', 'truncated', 'wrong-session', 'false-success', 'refused', 'after-end']) {
-  test(`Grok fails on ${prompt} without saving an answer`, async t => {
+  test(`Grok fails on ${prompt}, keeping only what it had said`, async t => {
     const h = setup(t); h.send('one', prompt); h.child.stdin.end();
     assert.equal(await h.exited, 1, h.stderr());
     assert.equal(h.events().some(row => row.type === 'turn.completed'), false);
-    assert.equal(existsSync(join(h.area, 'result')), false);
+    const said = existsSync(join(h.area, 'result')) ? readFileSync(join(h.area, 'result'), 'utf8') : null;
+    assert.equal(said, ['auth', 'malformed', 'after-end'].includes(prompt) ? null : `answer ${prompt}`);
     assertInputOutcomes(h.events(), { one: ['auth', 'malformed'].includes(prompt) ? 'uncertain' : 'taken' });
     for (const call of h.invocations()) assert.equal(existsSync(call.promptFile), false);
     if (prompt === 'auth') {
@@ -213,4 +215,24 @@ test('Grok tool completion without an ID still reaches handoff safety as used an
     assert.equal(end.outcome.state, 'failed');
     assert.equal(end.handoffSafe, undefined, processCleanup);
   }
+});
+
+test('Grok leaves its own subagents off when told to', async t => {
+  const h = setup(t, undefined, ['--no-subagents']);
+  h.send('one', 'first'); h.child.stdin.end();
+  assert.equal(await h.exited, 0, h.stderr());
+  assert.ok(h.invocations()[0].args.includes('--no-subagents'));
+});
+
+test('Grok names the cause of a failure only when its words leave no doubt', () => {
+  for (const [message, cause] of [
+    ['Not signed in. Run grok login or set XAI_API_KEY.', 'signed_out'],
+    ['API error (status 402 Payment Required): synthetic', 'usage_limit'],
+    ['You have run out of credits or need a Grok subscription.', 'usage_limit'],
+    ["You've reached your free Grok Build usage limit for now.", 'usage_limit'],
+    ['The model is temporarily overloaded. Please try again.', 'model_capacity'],
+    ["You've hit the rate limit for your plan.", undefined],
+    ['Synthetic failure in file 402', undefined],
+  ] as const) assert.equal(grokAvailability(message).availability?.cause, cause, message);
+  assert.deepEqual(grokAvailability(null), {});
 });

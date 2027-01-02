@@ -262,7 +262,7 @@ test('a codex item crosses the bridge with what its step is read by, its line bo
 test('a bridge tool event of any text stays within the line limit, saying what it left out', () => {
   // Control characters take six bytes each once written: the step's own text limit alone would pass the line limit.
   const text = '\u0001'.repeat(256 * 1024);
-  const event = boundBridgeEvent({ type: 'tool.completed', id: 't1', tool: 'command_execution', name: 'bash',
+  const event = boundBridgeEvent({ type: 'tool.completed', id: 't1',
     result: { text: '', more: 0 }, failed: false, output: { text, omitted: 5 } });
   assert.ok(Buffer.byteLength(JSON.stringify(event)) <= BRIDGE_LINE_BYTES);
   const output = (event as { output: { text: string; omitted: number } }).output;

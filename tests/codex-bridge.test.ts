@@ -12,6 +12,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { assertInputOutcomes } from './fixtures/input-outcomes.ts';
+import { codexTimedLimit } from '../apps/agent-cli/test-dist/codex.js';
 
 const bridge = join(import.meta.dirname, '../apps/agent-cli/test-dist/cli.js');
 
@@ -174,8 +175,30 @@ test('resume continues the session, a refused steer is reported, and an instruct
   // A spent plan is told as the cause the next AI takes over on.
   const limit = { cause: 'weekly_limit', resetsAt: '2100-01-01T00:00:00.000Z' };
   assert.deepEqual(b.events().find(event => event.type === 'error'), { type: 'error', message: 'fake failure notification', ...limit });
-  assert.deepEqual(b.events().find(event => event.type === 'turn.failed'), { type: 'turn.failed', error: { message: 'fake failure', ...limit } });
+  assert.deepEqual(b.events().find(event => event.type === 'turn.failed'), { type: 'turn.failed', error: { message: 'fake failure', ...limit },
+    timedLimit: { window: 'weekly', resetsAt: limit.resetsAt } });
   assert.deepEqual(b.events().filter(event => event.type === 'thread.started'), [{ type: 'thread.started', thread_id: 'thread-old' }]);
+});
+
+test('a Codex limit resumes by itself only in the conversation and model it stopped in', async t => {
+  for (const [model, verified] of [['gpt-test', true], ['gpt-other', false]] as const) {
+    const h = setup(t), b = h.start(['-o', join(h.area, 'r.txt'), 'resume', '--', 'thread-old'], { FAKE_CODEX_MODEL: model });
+    b.child.stdin.end(`${JSON.stringify({ id: 'one', text: 'go on', resumeIdentity: { session: 'thread-old', model: 'gpt-test' } })}\n`);
+    assert.equal(await b.exited, verified ? 0 : 1, b.stderr());
+    assertInputOutcomes(b.events(), { one: verified ? 'taken' : 'not_sent' });
+  }
+});
+
+test('a Codex limit says when it lifts only for the one window that is spent', () => {
+  const now = Date.parse('2026-12-20T00:00:00Z'), resetsAt = now / 1000 + 3600;
+  const spent = { usedPercent: 100, windowDurationMins: 300, resetsAt }, error = { codexErrorInfo: 'usageLimitExceeded' };
+  assert.deepEqual(codexTimedLimit(error, { primary: spent }, now), { window: 'session', resetsAt: '2026-12-20T01:00:00.000Z' });
+  for (const [name, failed, limits] of [
+    ['another error', { codexErrorInfo: 'unauthorized' }, { primary: spent }],
+    ['two spent windows', error, { primary: spent, secondary: { ...spent, windowDurationMins: 10_080 } }],
+    ['spent credits', error, { primary: spent, rateLimitReachedType: 'credits_depleted' }],
+    ['no figures', error, null],
+  ] as const) assert.equal(codexTimedLimit(failed, limits, now), undefined, name);
 });
 
 test('a separate Codex limit bucket does not replace the default window', async t => {

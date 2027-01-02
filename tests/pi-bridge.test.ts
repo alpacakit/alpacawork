@@ -9,6 +9,7 @@ import { AGENT_RUNTIME_ADAPTERS } from '@alpacawork/backend/test-dist/agents/reg
 import { OutputActivityReader, readRunActivity } from '@alpacawork/backend/test-dist/runs/activity.js';
 import { RunStepIndex } from '@alpacawork/backend/test-dist/runs/run-steps.js';
 import { RUN_FILES } from '@alpacawork/contract/run';
+import { piFailure } from '../apps/agent-cli/test-dist/pi.js';
 import { spawnBridge } from './helpers/bridge-process.ts';
 import { AgentInputChannel } from '@alpacawork/backend/test-dist/runs/input.js';
 import { assertInputOutcomes } from './fixtures/input-outcomes.ts';
@@ -123,12 +124,13 @@ for (const mode of ['missing', 'wrong-id', 'wrong-cwd', 'wrong-model', 'busy']) 
  assert.equal(h.calls().some(row => row.type === 'prompt'), false); assertInputOutcomes(b.events(), { one: 'not_sent' });
 });
 for (const mode of ['response-only', 'agent-end-only', 'error', 'length', 'aborted', 'abort', 'toolUse', 'pending', 'deferred', 'no-text', 'transform', 'handled'])
- test(`Pi ${mode} cannot produce completion or a result file`, async t => {
+ test(`Pi ${mode} cannot produce completion, and keeps only what it had said`, async t => {
   const h = setup(t, mode), b = h.start(); b.send('one', 'original input');
   if (['handled', 'response-only', 'agent-end-only'].includes(mode)) b.child.stdin.end();
   else { await b.until(rows => rows.some(row => row.type === 'turn.failed')); b.child.stdin.end(); }
   assert.equal(await b.exited, 1, b.stderr()); assert.equal(b.events().some(row => row.type === 'turn.completed'), false);
-  assert.equal(existsSync(join(h.area, RUN_FILES.resultTemp)), false);
+  const said = existsSync(join(h.area, RUN_FILES.resultTemp)) ? readFileSync(join(h.area, RUN_FILES.resultTemp), 'utf8') : null;
+  assert.equal(said, ['response-only', 'agent-end-only', 'no-text', 'handled'].includes(mode) ? null : 'synthetic reply 1\n\u2028\u2029😀');
   const message = b.events().find(row => row.type === 'turn.failed')?.error.message;
   const expected: Record<string, RegExp> = { error: /structured synthetic failure/, length: /length limit/,
    aborted: /aborted/, abort: /aborted/, 'no-text': /final text/, transform: /input.*unconfirmed/ };
@@ -254,4 +256,16 @@ for (const mode of ['normal', 'compact-fail']) test(`Pi ${mode === 'normal' ? 'c
  if (mode !== 'normal') assert.match(b.events().find(row => row.type === 'compaction.failed').message, /Nothing to compact/);
  assertInputOutcomes(b.events(), { one: 'taken' });
  assert.match(readFileSync(join(h.area, RUN_FILES.resultTemp), 'utf8'), /^synthetic reply 1/);
+});
+
+test('Pi names the cause of a failure only when its words leave no doubt', () => {
+ for (const [message, cause] of [
+  ['No API key found for synthetic.', 'signed_out'],
+  ['429 {"type":"GoUsageLimitError","message":"Subscription quota exceeded"}', 'usage_limit'],
+  ['429 insufficient_quota: You exceeded your current quota', 'usage_limit'],
+  ['You have hit your ChatGPT usage limit (plus plan). Try again in ~90 min.', 'usage_limit'],
+  ['529 {"type":"overloaded_error","message":"Overloaded"}', 'model_capacity'],
+  ['429 rate limit exceeded, retry later', undefined],
+  ['400 max_tokens limit is too large', undefined],
+ ] as const) assert.equal(piFailure(message).cause, cause, message);
 });

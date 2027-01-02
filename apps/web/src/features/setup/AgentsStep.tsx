@@ -23,7 +23,8 @@ import { readServerAgents } from "@/features/panels/server-agent-draft";
 import { setupDraft, setupSave } from "./save";
 import { serverSettingsFailureNotice, useServerSettingsWrites } from "@/features/panels/server-settings-write";
 import { ApiError } from "@/data/client";
-import { agentDefaults, agentDisplayName, canWork, firstAgentOf, startAgents, usableAgents, type AgentSwitches, type StartAgent } from "./rules";
+import { agentDefaults, canWork, firstAgentOf, startAgents, usableAgents, type AgentSwitches, type StartAgent } from "./rules";
+import { agentProductName } from "@alpacawork/contract/agent-adapters";
 import { FailureLine, Loading, StepAction, StepButtons } from "./parts";
 
 type Failure = { at: "agents" | "consent" | "check"; detail: string; notice?: string } | null;
@@ -220,7 +221,7 @@ function AgentRow({ row, on, pending, how, onHow, onChange, onRecheck, recheckin
   // A check that answered and still found it signed out says so, so the press is seen to have looked.
   const [checked, setChecked] = useState(false);
   const ready = canWork(row);
-  const name = agentDisplayName(row.name);
+  const name = agentProductName(row.name);
   return <li data-fold-surface="" data-setup-agent={row.name} data-setup-agent-status={pending ? "checking" : row.status} className={agentRow}>
     <span aria-hidden className="grid size-10 place-items-center rounded-control bg-well">
       <AgentMark name={row.name} kind={row.adapter ?? undefined} roomy className="text-xl" /></span>

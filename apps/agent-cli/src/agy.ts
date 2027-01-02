@@ -8,12 +8,14 @@ import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { LIMITS_CALL_MS, limitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
 import { signedOutAvailability } from '@alpacawork/contract/agent-adapters';
 import { usageLimitAvailability } from '@alpacawork/contract/run-failure';
-import { OUTPUT_WINDOW_SECONDS } from '@alpacawork/contract/run';
+import { OUTPUT_WINDOW_SECONDS, toolResultText } from '@alpacawork/contract/run';
+import { partialTokenCounters } from '@alpacawork/contract/usage-observations';
 import { bridgeModelOutputSchema, type BridgeEvent } from '@alpacawork/contract/agent-bridge';
 import { newTurn, OneProcessRuntime, type Purpose, type Turn, type TurnEnd } from './one-process.js';
 import { parseFlags, withUsage } from './options.js';
+import { emitToolEnd, emitToolStart } from './tool-activity.js';
 import type { CompactionResult, RuntimeIO } from './run.js';
-import { measuredUsage, ModelOutput, outputSpan, usageRecord } from './usage.js';
+import { CallUsageReports, measuredUsage, ModelOutput, outputSpan, usageRecord } from './usage.js';
 
 type Options = { output: string | null; conversation: string | null; model: string | null; effort: string | null; instructions: string | null };
 type Active = Turn & {
@@ -41,16 +43,17 @@ function parseOptions(args: string[]): Options {
   return options;
 }
 
-function conversationUsage(value: unknown) {
-  const usage = usageRecord(value);
-  // These totals include earlier invocations of --conversation. The CLI counts thinking in output
-  // and classifies input as uncached or cache read; it reports no separate cache-write counter.
-  return measuredUsage('conversation', { input: usage.input_tokens, cacheRead: usage.cache_read_tokens,
-    cacheWrite: 0, output: usage.output_tokens });
+/** The CLI counts thinking in output and classifies input as uncached or cache read; it reports no separate cache-write
+ * counter. */
+function callCounters(usage: Record<string, unknown>) {
+  return partialTokenCounters({ input: usage.input_tokens, cacheRead: usage.cache_read_tokens, cacheWrite: 0, output: usage.output_tokens });
 }
+/** A result's totals include earlier invocations of --conversation. */
+const conversationUsage = (value: unknown) => measuredUsage('conversation', callCounters(usageRecord(value)));
 
 export class AgyRuntime extends OneProcessRuntime<Active> {
   private readonly output = new ModelOutput();
+  private readonly observations = new CallUsageReports();
   private readonly options: Options;
   private conversation: string | null;
 
@@ -150,6 +153,8 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
     const placed = tokens !== null && typeof seconds === 'number' ? active.output.place(`agy-output-${index}`, tokens, seconds) : null;
     if (placed) this.emit(active, ...placed);
     else this.output.report(event => this.emit(active, event), tokens);
+    if (step.usage !== undefined) this.observations.report(event => this.io.emit(event), callCounters(usage),
+      { outsideTurn: active.purpose.kind === 'compaction' });
     if (type === 'agent_response') {
       const used = callTokens(usage.input_tokens, usage.cache_read_tokens, usage.output_tokens);
       if (used !== null) this.emit(active, { type: 'context.updated', context: { usedTokens: used, compacted: false } });
@@ -157,28 +162,23 @@ export class AgyRuntime extends OneProcessRuntime<Active> {
   }
 
   private tool(active: Active, index: number, end: 'DONE' | 'ERROR' | null, step: Record<string, unknown>): void {
-    const info = usageRecord(step.tool_info), parameters = usageRecord(info.parameters);
+    const info = usageRecord(step.tool_info);
     const given = info.name ?? step.tool_name;
     // A call without a name is still a call: whether it finished decides if another AI may take over a failed turn.
     const name = typeof given === 'string' ? given : 'tool';
-    const command = name === 'run_command';
-    const item = command ? { type: 'command_execution', command: parameters.CommandLine, cwd: parameters.Cwd } :
-      { type: 'dynamic_tool_call', arguments: info.parameters };
-    const identity = { ...item, id: `agy-${index}`, name };
+    const id = `agy-${index}`, io = { emit: (...events: BridgeEvent[]) => this.emit(active, ...events) };
     if (!active.startedTools.has(index)) {
       active.startedTools.add(index);
-      this.emit(active, { type: 'item.started', item: identity });
+      emitToolStart(io, id, name, info.parameters);
     }
     if (end !== null) {
       const output = info.output;
       // run_command may report a shell failure in its status header with no tool_info.error.
-      const exit = command && typeof output === 'string' &&
+      const exit = name === 'run_command' && typeof output === 'string' &&
         /^Created At: [^\r\n]+\r?\nCompleted At: [^\r\n]+\r?\nCommand exited with code (-?\d+)\./.exec(output)?.[1];
       const exitCode = typeof exit === 'string' ? Number(exit) : undefined;
       const failed = end === 'ERROR' || Boolean(info.error) || (exitCode !== undefined && exitCode !== 0);
-      this.emit(active, { type: 'item.completed', item: { ...identity,
-        ...command ? { aggregatedOutput: output, exitCode } : { result: output },
-        status: failed ? 'failed' : 'completed', error: usageRecord(info.error).message } });
+      emitToolEnd(io, id, toolResultText(output) || usageRecord(info.error).message, failed);
     }
   }
 

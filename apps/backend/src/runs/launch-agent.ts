@@ -37,25 +37,21 @@ export const invocationForRun = (run: Pick<RunRecord, 'launch' | 'session' | 're
   ({ launch: agentLaunchSchema.parse(run.launch), session: run.session, mode: run.resumes === null ? 'start' : 'resume' });
 
 /**
- * The argv of one launch. With `instructions` (the file `writeInstructions` wrote), Claude appends the file to its
- * system prompt and a bridge passes it on as its agent takes system instructions (alpacawork-agent `--instructions`).
+ * The argv of one launch. `instructions`: the file `writeInstructions` wrote.
  */
 export function launchArgv(invocation: Pick<AgentInvocation, 'launch' | 'session'>, folder: string,
   autoCompaction?: LaunchSnapshot['autoCompaction'], instructions?: string): string[] {
   const argv = resolveAgentLaunchArgv(invocation.launch, {
     session: invocation.session?.id, result: join(folder, RUN_FILES.resultTemp),
   });
-  const { adapter } = invocation.launch;
+  const { launch } = requireRuntimeAdapter(invocation.launch.adapter);
   // A resume may end with `-- SESSION`. Put added options after configured options and before positional arguments.
   const option = (...words: string[]) => {
     const end = argv.indexOf('--');
     argv.splice(end === -1 ? argv.length : end, 0, ...words);
   };
-  if (instructions !== undefined) option(adapter === 'claude' ? '--append-system-prompt-file' : '--instructions', instructions);
-  if (!autoCompaction) return argv;
-  const { tokens, windowTokens } = autoCompaction;
-  if (adapter === 'codex') option('-c', `model_auto_compact_token_limit=${tokens}`);
-  else if (adapter === 'copilot' && windowTokens !== null) option('--auto-compact-ratio', String(Math.min(1, tokens / windowTokens)));
+  if (instructions !== undefined) option(launch.instructions, instructions);
+  if (autoCompaction) option(...launch.compactionOptions?.(autoCompaction) ?? []);
   return argv;
 }
 
@@ -69,32 +65,6 @@ export class AgentCommandUnavailable extends Error {}
 function agentCommandUnavailable(error: unknown, cwd: string): boolean {
   if (!['ENOENT', 'EACCES', 'ENOTDIR', 'ENOEXEC'].some(code => hasCode(error, code))) return false;
   return workingDirectoryIssue(cwd) === null;
-}
-
-function openCodeCompactionConfig(buffer: number, inline: string | undefined): Record<string, string> {
-  try {
-    const config = inline ? JSON.parse(inline) : {};
-    // Leave invalid inline configuration for OpenCode to diagnose.
-    if (!config || typeof config !== 'object' || Array.isArray(config) ||
-        config.compaction !== undefined && (!config.compaction || typeof config.compaction !== 'object' || Array.isArray(config.compaction))) return {};
-    return { OPENCODE_CONFIG_CONTENT: JSON.stringify({ ...config, compaction: { ...config.compaction, buffer } }) };
-  } catch { return {}; }
-}
-
-function autoCompactionEnvironment(adapter: string, boundary: LaunchSnapshot['autoCompaction'], env: Readonly<Record<string, string>>): Record<string, string> {
-  if (!boundary) return {};
-  const { tokens, windowTokens } = boundary;
-  switch (adapter) {
-    // Claude applies its own minimum window and response headroom to this per-process override.
-    case 'claude': return { CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(tokens) };
-    case 'agy': return { AGY_CLI_AUTO_COMPACT_OVERRIDE: String(tokens) };
-    case 'grok': return windowTokens === null ? {} : {
-      GROK_AUTO_COMPACT_THRESHOLD_PERCENT: String(Math.min(100, Math.max(1, Math.floor(100 * tokens / windowTokens)))),
-    };
-    case 'opencode': return windowTokens !== null && windowTokens > tokens
-      ? openCodeCompactionConfig(windowTokens - tokens, env.OPENCODE_CONFIG_CONTENT) : {};
-    default: return {};
-  }
 }
 
 /** Writes an attempt's system instructions into its Run folder and returns the file. */
@@ -147,7 +117,7 @@ export async function launchAgent<Id extends string>(input: {
     stderr = openRunFile(folder, RUN_FILES.stderr, constants.O_WRONLY | constants.O_CREAT | constants.O_TRUNC);
     const launched = () => platform.run.spawnGroup(command, argv.slice(1), {
       stdio: ['pipe', stdout, stderr], cwd,
-      env: { ...env, ...autoCompactionEnvironment(invocation.launch.adapter, autoCompaction, env) },
+      env: { ...env, ...autoCompaction && adapter.launch.compactionEnv?.(autoCompaction) },
     }, nodeEntry ? { kind: 'owned', nodeEntry } : externalGroupEntry(import.meta.url));
     let result: Awaited<ReturnType<typeof launched>>;
     let exited: Promise<AgentExit>;

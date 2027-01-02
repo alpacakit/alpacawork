@@ -11,7 +11,6 @@ import { Field, FieldError } from '@/components/ui/field';
 import { Popover, PopoverTrigger, PopoverContent } from '@/components/ui/popover';
 import { SettingRow } from '@/components/settings/SettingRow';
 import { AddButton } from '@/components/settings/AddButton';
-import { AGENT_NAMES } from '@/domain/agent-names';
 import { useHoldReload } from '@/features/update/reload-holds';
 import { useAgentSettingsDisabled } from './agent-settings-editing';
 import { draftAdapter, editDraftEnv, followsDefaultEnv, newAgentDraft, resetDraftEnv, validateAgentsDraft, type AgentDraft, type AgentDraftIssue } from './agent-settings-draft';
@@ -77,7 +76,7 @@ export function AddAgentControl({ onAdd, nextId, names, environmentFile }: {
         {/* Each kind by its logo and the service's name; the chosen one keeps its logo's inks on the tint. */}
         {BUILTIN_ADAPTER_IDS.map(id => <Button type="button" variant="outline" key={id} aria-pressed={id === adapter} onClick={() => choose(id)}
           className="w-full justify-start aria-pressed:font-semibold">
-          <AgentMark name={id} kind={id} /><Words cut>{AGENT_NAMES[id].short}</Words></Button>)}
+          <AgentMark name={id} kind={id} /><Words cut>{AGENT_ADAPTERS[id].names.short}</Words></Button>)}
       </div></Field>
       <AddAgentGuideLines adapter={adapter} environmentFile={environmentFile} /></div>
       <Field size="small" label={t('agentSettings.name')} htmlFor={id}><div className="flex items-center gap-2">

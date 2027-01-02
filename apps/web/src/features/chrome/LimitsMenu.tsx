@@ -13,7 +13,7 @@ import { useFrameSelector } from "@/data/workspace-store";
 import { resources } from "@/data/resources";
 import { barLimit, barLimits, type BarLimit, besideModelWindow, limitsReadAt, limitTone, readWords, resetWords, staleWords, stoppedWords, windowLabel } from "@/domain/limits";
 import { HEADER_CONTROL_H, HEADER_STOPPED_FORMS, type HeaderPopupHandle, type HeaderStoppedForm } from "./header-layout";
-import { AGENT_NAMES } from "@/domain/agent-names";
+import { AGENT_ADAPTERS } from "@alpacawork/contract/agent-adapters";
 import { useNow } from "@/state/clock";
 import { openSettings } from "@/state/dialog-store";
 import { cn } from "@/lib/utils";
@@ -88,7 +88,7 @@ function WindowRow({ window, now, scoped, shown }: { window: LimitWindow; now: n
  *  with no windows to show says why under its heading, and one whose latest read failed says from when its windows are. */
 function AgentBlock({ agent, now, shown }: { agent: AgentLimits; now: number; shown: LimitWindow | null }) {
   const { t, i18n } = useTranslation("chrome");
-  const name = AGENT_NAMES[agent.adapter].short;
+  const name = AGENT_ADAPTERS[agent.adapter].names.short;
   const note = agent.state === "unsupported" ? t("limits.unsupported") : agent.state === "unavailable" ? t("limits.unavailable")
     : agent.windows.length === 0 ? t("limits.none") : null;
   return <section data-limit-agent={agent.adapter} aria-label={name}
@@ -170,7 +170,7 @@ export function LimitsMenu({ stoppedForm, maxRings, onPopupHandle }: {
   const visibleBar = maxRings === 1 ? [shown] : maxRings === 2 ? bar.slice(0, 2) : bar;
   // The menu marks the window the bar's agent of now shows, so its figure is found there.
   const shownWindow = "window" in shown ? shown.window : null;
-  const label = bar.map(limit => barWords(limit, AGENT_NAMES[limit.agent.adapter].short, now, i18n.language, t)).join("\n");
+  const label = bar.map(limit => barWords(limit, AGENT_ADAPTERS[limit.agent.adapter].names.short, now, i18n.language, t)).join("\n");
   const stackLabel = t("limits.openStack", { title: t("panels:models.default") });
   const read = readWords(limitsReadAt(agents), now, t);
   const status = refreshing ? t("limits.refreshing") : read;

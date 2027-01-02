@@ -60,7 +60,7 @@ Después de conectar OpenCode Go, abre Configuración → Agentes, abre la fila 
 - Predeterminado de responsables y miembros: `opencode-go/glm-5.3#high`
 - Coordinador: `opencode-go/glm-5.3-flash#low`
 
-Para usar OpenCode solo cuando las otras IA no estén disponibles, colócalo después de ellas. Cuando se agota el cupo de OpenCode Go, la ejecución de OpenCode falla y el trabajo no pasa a la siguiente IA. Puedes añadir el perfil de OpenCode y los modelos disponibles en `config.yaml`. Elige el orden y el modelo de cada rol en Configuración. [Ejemplo de configuración de OpenCode Go](../opencode-go.yaml)
+Para usar OpenCode solo cuando las otras IA no estén disponibles, colócalo después de ellas. Puedes añadir el perfil de OpenCode y los modelos disponibles en `config.yaml`. Elige el orden y el modelo de cada rol en Configuración. [Ejemplo de configuración de OpenCode Go](../opencode-go.yaml)
 
 Con pi también puedes crear un agente que funcione con un modelo local.
 
