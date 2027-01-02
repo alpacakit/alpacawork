@@ -46,11 +46,12 @@ test('release notes shorten all PRs, credit multiple authors, omit the version P
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const changelogPath = join(root, 'CHANGELOG.md'), generatedPath = join(root, 'generated.md');
   writeFileSync(changelogPath, changelog); writeFileSync(generatedPath, generated);
-  const run = (version: string) => spawnSync(process.execPath,
-    [new URL('../scripts/release-notes.ts', import.meta.url).pathname, changelogPath, version, generatedPath, '12'],
+  const run = (version: string, ...options: string[]) => spawnSync(process.execPath,
+    [new URL('../scripts/release-notes.ts', import.meta.url).pathname, ...options, changelogPath, version, generatedPath, '12'],
     { encoding: 'utf8', timeout: 10000 });
   const present = run('1.2.3');
   assert.equal(present.status, 0, present.stderr); assert.equal(present.stdout, notes);
+  assert.equal(run('1.2.3', '--desktop').stdout, createReleaseNotes(changelog, '1.2.3', generated, '12', true));
   const absent = run('1.2.2-old');
   assert.equal(absent.status, 3, absent.stderr); assert.equal(absent.stdout, ''); assert.equal(absent.stderr, '');
 });

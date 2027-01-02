@@ -5,19 +5,20 @@
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+// By path: the release job runs this script without installing packages.
+import { PROJECT_META } from '../packages/contract/src/project.ts';
 
-// The READMEs have the same table for the newest version. The release job runs this script without
-// installing packages, so the names are written out here; tests/release-notes.test.ts checks them all.
+// The READMEs have the same table for the newest version. tests/release-notes.test.ts
+// compares the names in all of them with the ones electron-builder produces.
 function desktopDownloads(version: string): string {
-  const repository = 'https://github.com/alpacakit/alpacawork';
-  const link = (file: string) => `[${file}](${repository}/releases/download/v${version}/${file})`;
+  const link = (file: string) => `[${file}](${PROJECT_META.releasesUrl}/download/v${version}/${file})`;
   return [
     '### Desktop app', '',
     '| Your PC | Download |', '|---|---|',
     `| Mac (Apple silicon) | ${link('alpacawork-mac-arm64.dmg')} |`,
     `| Windows (x64) | ${link('alpacawork-win-x64.exe')} |`,
     `| Ubuntu or Debian (x64) | ${link('alpacawork-linux-amd64.deb')} |`, '',
-    `To install it, see [Desktop app](${repository}#desktop-app) in the README.`,
+    `To install it, see [Desktop app](${PROJECT_META.homepageUrl}#desktop-app) in the README.`,
   ].join('\n');
 }
 

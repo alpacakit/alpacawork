@@ -94,18 +94,18 @@ La app de escritorio abre alpacawork en su propia ventana. Si alpacawork aún no
 | Windows (x64) | [alpacawork-win-x64.exe](https://github.com/alpacakit/alpacawork/releases/latest/download/alpacawork-win-x64.exe) |
 | Ubuntu o Debian (x64) | [alpacawork-linux-amd64.deb](https://github.com/alpacakit/alpacawork/releases/latest/download/alpacawork-linux-amd64.deb) |
 
-Cada enlace descarga la versión más reciente. Las versiones anteriores están en [Releases](https://github.com/alpacakit/alpacawork/releases).
+Cada enlace descarga la versión más reciente.
 
-1. Para ejecutar la IA en este PC, ten antes listo para usar en él un agente de IA, como Claude Code o Codex. En Windows, lee también [Usarlo en Windows](docs/es/manage.md#usarlo-en-windows). La app instala el Node.js que necesita alpacawork.
+1. Para ejecutar la IA en este PC, instala antes en él un agente de IA, como Claude Code o Codex, e inicia sesión desde su CLI ([qué necesita cada IA](docs/es/projects.md#las-ia-que-usas)). En Windows, antes de instalar la app, comprueba en [Usarlo en Windows](docs/es/manage.md#usarlo-en-windows) los requisitos, como dónde se pueden guardar los datos. La app instala el Node.js que necesita alpacawork.
 2. Instala la app y ábrela.
-   - Mac: abre el archivo descargado y, en la ventana que aparece, arrastra alpacawork a la carpeta Applications. Después, abre alpacawork desde la carpeta Aplicaciones.
-   - Ubuntu o Debian: ejecuta esto en una terminal y abre alpacawork desde la lista de aplicaciones.
+   - Mac: abre el archivo descargado y, en la ventana que aparece, arrastra alpacawork a la carpeta Applications (Aplicaciones). Después, abre alpacawork desde esa carpeta.
+   - Ubuntu o Debian: guarda el archivo en la carpeta de descargas; si ya hay uno anterior con el mismo nombre, bórralo primero. Ejecuta esto en una terminal y abre alpacawork desde la lista de aplicaciones.
 
      ```sh
      sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-linux-amd64.deb
      ```
 
-   - Windows: ejecuta el archivo descargado. Si aparece **Windows protegió su PC**, elige **Más información** y luego **Ejecutar de todas formas**. Después, abre alpacawork desde el menú Inicio.
+   - Windows: ejecuta el archivo descargado. La app no está firmada, así que puede aparecer **Windows protegió su PC**. En ese caso, elige **Más información** y luego **Ejecutar de todas formas**. Después, abre alpacawork desde el menú Inicio.
 
 3. Elige en qué PC se ejecuta la IA.
    - En este PC: elige **Ejecutar la IA en este PC**. Cuando se abra la pantalla de configuración inicial, continúa desde [Completar la configuración](docs/es/getting-started.md#3-completar-la-configuración) en la guía de primeros pasos.

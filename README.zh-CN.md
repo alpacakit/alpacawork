@@ -94,18 +94,18 @@ alpacawork setup
 | Windows（x64） | [alpacawork-win-x64.exe](https://github.com/alpacakit/alpacawork/releases/latest/download/alpacawork-win-x64.exe) |
 | Ubuntu 或 Debian（x64） | [alpacawork-linux-amd64.deb](https://github.com/alpacakit/alpacawork/releases/latest/download/alpacawork-linux-amd64.deb) |
 
-这些链接始终下载最新版本。以前的版本见 [Releases](https://github.com/alpacakit/alpacawork/releases)。
+这些链接始终下载最新版本。
 
-1. 要在这台电脑上运行 AI 时，先确保这台电脑上已经可以使用 Claude Code、Codex 等 AI 智能体。在 Windows 上，还请阅读[在 Windows 上使用](docs/zh-CN/manage.md#在-windows-上使用)。alpacawork 所需的 Node.js 由应用安装。
+1. 要在这台电脑上运行 AI 时，先在这台电脑上安装 Claude Code、Codex 等 AI 智能体，并在其 CLI 中登录（[各 AI 所需的条件](docs/zh-CN/projects.md#要使用的-ai)）。在 Windows 上，请在安装前通过[在 Windows 上使用](docs/zh-CN/manage.md#在-windows-上使用)确认数据可以存放的位置等条件。alpacawork 所需的 Node.js 由应用安装。
 2. 安装并打开应用。
-   - Mac：打开下载的文件，在出现的窗口中把 alpacawork 拖到“Applications”文件夹。然后从“应用程序”文件夹打开 alpacawork。
-   - Ubuntu 或 Debian：在终端执行下面的命令，然后从应用列表打开 alpacawork。
+   - Mac：打开下载的文件，在出现的窗口中把 alpacawork 拖到“Applications”（应用程序）文件夹。然后从该文件夹打开 alpacawork。
+   - Ubuntu 或 Debian：把文件保存到下载文件夹。如果有以前下载的同名文件，请先删除。在终端执行下面的命令，然后从应用列表打开 alpacawork。
 
      ```sh
      sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-linux-amd64.deb
      ```
 
-   - Windows：运行下载的文件。如果出现“Windows 已保护你的电脑”，请依次选择“更多信息”和“仍要运行”。然后从开始菜单打开 alpacawork。
+   - Windows：运行下载的文件。由于应用没有签名，可能会出现“Windows 已保护你的电脑”。出现时，请依次选择“更多信息”和“仍要运行”。然后从开始菜单打开 alpacawork。
 
 3. 选择在哪台电脑上运行 AI。
    - 这台电脑：选择“在这台电脑上运行 AI”。初始设置界面打开后，从入门指南的[完成初始设置](docs/zh-CN/getting-started.md#3-完成初始设置)继续。
