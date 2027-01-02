@@ -89,7 +89,7 @@ Enquanto uma IA está trabalhando, o `alpacawork uninstall` para sem remover nad
 
 ### Se não conseguir desinstalar pelo app
 
-Se o app já foi removido mas o servidor continua no PC, ou se a desinstalação falha sempre, remova pelo terminal. Se o app ainda estiver lá, remova-o antes: no Mac, mova para o Lixo o `alpacawork.app`, que fica na pasta Aplicativos; no Linux, execute `sudo apt remove alpacawork-desktop`; no Windows, use **Aplicativos instalados**.
+Se o app já foi removido mas o servidor continua no PC, instale o app de novo e desinstale por ele. Se a desinstalação falhar sempre, remova pelo terminal. Se o app ainda estiver lá, remova-o antes: no Mac, mova para o Lixo o `alpacawork.app`, que fica na pasta Aplicativos; no Linux, execute `sudo apt remove alpacawork-desktop`; no Windows, use **Aplicativos instalados**.
 
 Depois execute isto. Quando aparecer a lista do que será removido, pressione Enter. Para apagar também as tarefas e conversas, acrescente `--delete-data`.
 

@@ -89,7 +89,7 @@ AI 正在工作时，`alpacawork uninstall` 会直接停止，不删除任何内
 
 ### 无法从应用卸载时
 
-应用已删除但服务器仍在，或多次卸载都失败时，请从终端删除。应用还在的话，先删除应用：Mac 把“应用程序”文件夹中的 `alpacawork.app` 移到废纸篓；Linux 执行 `sudo apt remove alpacawork-desktop`；Windows 从“安装的应用”中删除。
+应用已删除但服务器仍在时，请重新安装应用，再从应用卸载。多次卸载都失败时，请从终端删除。应用还在的话，先删除应用：Mac 把“应用程序”文件夹中的 `alpacawork.app` 移到废纸篓；Linux 执行 `sudo apt remove alpacawork-desktop`；Windows 从“安装的应用”中删除。
 
 然后执行以下命令。显示要删除的内容后，按 Enter。要同时删除任务和对话数据时，加上 `--delete-data`。
 

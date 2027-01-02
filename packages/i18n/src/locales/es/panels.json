@@ -964,12 +964,12 @@
     }
   },
   "desktopRemoved": {
-    "title": "¿Desinstalar también el servidor de alpacawork?",
-    "body": "La aplicación se eliminó, pero el programa que ejecuta la IA (el servidor) y su configuración siguen en este PC. Para seguir usando alpacawork desde un navegador o el móvil, mantén el servidor en marcha.",
+    "title": "¿Desinstalar también el resto de alpacawork?",
+    "body": "La aplicación se eliminó, pero el programa que ejecuta la IA (el servidor) y su configuración siguen en este PC. Puedes conservarlos y seguir usando alpacawork desde un navegador o el móvil. La guía explica cómo eliminarlos más adelante.",
     "deleteData": "Eliminar también las tareas, las conversaciones y los archivos que creó la IA",
     "dataStays": "Si no los eliminas, podrás continuar donde lo dejaste al volver a instalar alpacawork.",
     "dataLost": "Se eliminará todo el contenido de esta carpeta. No se puede deshacer.",
-    "keep": "Mantener el servidor en marcha",
+    "keep": "Seguir usándolo",
     "remove": "Desinstalar",
     "stopAndRemove": "Detener el trabajo y desinstalar",
     "retry": "Reintentar",
@@ -985,9 +985,9 @@
     "answerFailed": "No se pudo enviar tu elección. Inténtalo de nuevo.",
     "back": "Volver",
     "dataKept": "Tus tareas, tus conversaciones y los archivos que creó la IA se conservan aquí. Podrás continuar donde lo dejaste al volver a instalar alpacawork.",
-    "dataGoes": "También se eliminarán tus tareas, tus conversaciones y los archivos que creó la IA.",
-    "stoppedTitle": "Ya casi está",
-    "stoppedBody": "El servidor se ha detenido. Los programas y la configuración restantes se eliminan automáticamente en unos segundos. Puedes cerrar esta pestaña.",
+    "dataGoes": "También se eliminarán tus tareas, tus conversaciones y los archivos que creó la IA. Cuando esta carpeta desaparezca, habrá terminado.",
+    "stoppedTitle": "El resto termina solo",
+    "stoppedBody": "alpacawork ya no se está ejecutando en este PC. Los archivos restantes se eliminan en unos segundos. No tienes que hacer nada más y puedes cerrar esta pestaña.",
     "dataPending": "Tus tareas, tus conversaciones y los archivos que creó la IA siguen aquí. Se eliminarán si continúas con la desinstalación."
   },
   "telemetry": {

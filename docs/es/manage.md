@@ -89,7 +89,7 @@ Mientras una IA está trabajando, `alpacawork uninstall` se detiene sin borrar n
 
 ### Si no puedes desinstalar desde la app
 
-Si la app ya no está pero el servidor sigue en el PC, o si la desinstalación falla una y otra vez, quítalo desde una terminal. Si la app sigue ahí, quítala antes: en Mac, mueve a la Papelera `alpacawork.app`, que está en la carpeta Aplicaciones; en Linux, ejecuta `sudo apt remove alpacawork-desktop`; en Windows, usa **Aplicaciones instaladas**.
+Si la app ya no está pero el servidor sigue en el PC, vuelve a instalar la app y desinstala desde ella. Si la desinstalación falla una y otra vez, quítalo desde una terminal. Si la app sigue ahí, quítala antes: en Mac, mueve a la Papelera `alpacawork.app`, que está en la carpeta Aplicaciones; en Linux, ejecuta `sudo apt remove alpacawork-desktop`; en Windows, usa **Aplicaciones instaladas**.
 
 Después ejecuta esto. Cuando aparezca la lista de lo que se va a quitar, pulsa Intro. Para borrar también las tareas y conversaciones, añade `--delete-data`.
 

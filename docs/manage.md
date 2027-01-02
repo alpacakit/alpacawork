@@ -89,7 +89,7 @@ While an AI is working, `alpacawork uninstall` stops without removing anything. 
 
 ### If you can't uninstall from the app
 
-If the app is already gone but the server is still there, or uninstalling keeps failing, remove it from a terminal. If the app is still there, remove it first: on a Mac, move `alpacawork.app` in the Applications folder to the Trash; on Linux, run `sudo apt remove alpacawork-desktop`; on Windows, use **Installed apps**.
+If the app is already gone but the server is still there, install the app again and uninstall from it. If uninstalling keeps failing, remove it from a terminal. If the app is still there, remove it first: on a Mac, move `alpacawork.app` in the Applications folder to the Trash; on Linux, run `sudo apt remove alpacawork-desktop`; on Windows, use **Installed apps**.
 
 Then run this. When the list of what will be removed appears, press Enter. To delete your tasks and conversations too, add `--delete-data`.
 

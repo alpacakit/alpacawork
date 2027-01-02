@@ -31,7 +31,7 @@ function showBlocked(reason) {
   byId('blocked-data').hidden = server !== 'app';
   byId('data-plan').textContent = deleteData.checked ? text.dataPending : text.dataKept;
   byId('log-error').textContent = '';
-  for (const button of document.querySelectorAll('[data-for]')) button.hidden = !button.dataset.for.split(' ').includes(reason);
+  for (const part of document.querySelectorAll('[data-for]')) part.hidden = !part.dataset.for.split(' ').includes(reason);
   // Without a server of its own, the app alone is all there was to remove.
   byId('app-only').hidden ||= server !== 'app';
   show('blocked');
@@ -86,7 +86,7 @@ byId('open-folder').addEventListener('click', () => attempt(shell.openDataFolder
 for (const guide of document.querySelectorAll('.server-guide')) {
   guide.querySelector('a').addEventListener('click', event => {
     event.preventDefault();
-    void attempt(shell.openUninstallGuide, guide.querySelector('.msg'), text.uninstallGuideFailed);
+    void attempt(shell.openUninstallGuide, guide.closest('.screen').querySelector('.msg'), text.uninstallGuideFailed);
   });
 }
 for (const button of document.querySelectorAll('[data-close]')) button.addEventListener('click', () => void shell.closeUninstall());

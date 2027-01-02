@@ -77,7 +77,7 @@ export function DesktopRemovedDialog() {
           </span>
         </label>}
         {blocked && dataPlan(dataFolder, 'dataPending')}
-        {blocked === 'failed' && <a className="inline-link text-sm" href={uninstallGuideUrl(uiLocaleOrDefault(i18n.language))} target="_blank" rel="noreferrer">
+        {(!blocked || blocked === 'failed') && <a className="inline-link mt-3 inline-block text-sm" href={uninstallGuideUrl(uiLocaleOrDefault(i18n.language))} target="_blank" rel="noreferrer">
           {t('desktopRemoved.guide')}</a>}
         <DialogFooter className="flex-wrap">
           {blocked ? goBack : keep}

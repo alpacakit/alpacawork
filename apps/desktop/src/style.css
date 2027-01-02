@@ -171,6 +171,13 @@ button {
 .actions button { white-space: nowrap; }
 .left { margin-inline-end: auto; }
 
+.help {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  align-items: center;
+}
+
 .primary {
   border-color: var(--ink);
   background: var(--ink);
@@ -429,7 +436,7 @@ input[aria-invalid="true"] { border-color: var(--error); }
 }
 #choose .choices { margin-top: var(--space-related); }
 
-.server-guide {
+.server-guide.panel {
   margin-top: 14px;
   padding: 12px 14px;
 }
