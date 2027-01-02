@@ -1,20 +1,14 @@
 import type { CSSProperties, RefObject } from "react";
 import type { ProjectTileSize } from "@/components/ui/project-tile";
 import { resolveStoppedForm, type StoppedForm } from "@/domain/limits";
-import {
-  PROJECT_LABEL_TRUNCATE_MIN,
-  resolveProjectHeaderDisplay,
-  type ProjectHeaderKind,
-  type ProjectHeaderStage,
-} from "./project-header-display";
 
 /**
  * Single authoritative Owner for responsive single-row header layout and geometry across desktop and phone.
  *
  * Every dimension (exposed to CSS via `headerLayoutVars`) and every width decision — progressive folding into the
  * desktop overflow menu (`⋯`), inline vs. menu history navigation (`< >`), desktop-only stopped-limit wording vs.
- * ring-only, single-row search-open preservation of the right-anchored inbox tray, and 3-stage project heading
- * shortening — is computed here from one shared geometry table and measured intrinsic text widths.
+ * ring-only, single-row search-open preservation of the right-anchored inbox tray, and the project's name vs.
+ * its mark alone — is computed here from one shared geometry table and measured intrinsic text widths.
  */
 export type HeaderSurface = "desktop" | "phone";
 
@@ -35,10 +29,16 @@ export type HeaderLimitsMetric =
   | { kind: "rings"; count: number }
   | { kind: "stopped"; widths: Readonly<Record<HeaderStoppedForm, number>> };
 
+/** One project in view, or all of them. */
+export type ProjectHeaderKind = "single" | "all";
+
+/** Minimum text room (px) in which a long project name is cut with an ellipsis rather than dropped for its mark. */
+const PROJECT_NAME_TRUNCATE_MIN = 96;
+
 export interface HeaderProjectMetric {
   kind: ProjectHeaderKind;
-  fullLabel: string;
-  fullWidth: number;
+  /** Intrinsic width of the whole name. */
+  width: number;
 }
 
 export interface HeaderLayoutInput {
@@ -74,8 +74,8 @@ export interface HeaderLayout {
   showSecondaryViewsInline: boolean;
   showInboxInline: boolean;
   showOverflowMenu: boolean;
-  projectStage: ProjectHeaderStage;
-  projectLabel: string | null;
+  /** The project's name is written beside its tile; otherwise its mark stands alone. */
+  showProjectName: boolean;
   stoppedForm: HeaderStoppedForm | null;
 }
 
@@ -128,7 +128,7 @@ export const HEADER_SPECS: Readonly<Record<HeaderSurface, HeaderSpec>> = {
     projectTileSize: 20,
     projectTileMarkOnlySize: 24,
     fullModeHeadingFloor: 112,
-    stoppedProtectText: PROJECT_LABEL_TRUNCATE_MIN,
+    stoppedProtectText: PROJECT_NAME_TRUNCATE_MIN,
   },
   phone: {
     barHeight: 48,
@@ -151,7 +151,7 @@ export const HEADER_SPECS: Readonly<Record<HeaderSurface, HeaderSpec>> = {
     projectTileSize: 20,
     projectTileMarkOnlySize: 24,
     fullModeHeadingFloor: 0,
-    stoppedProtectText: PROJECT_LABEL_TRUNCATE_MIN,
+    stoppedProtectText: PROJECT_NAME_TRUNCATE_MIN,
   },
 };
 
@@ -209,7 +209,7 @@ function projectMarkOnlyWidth(spec: HeaderSpec): number {
 }
 
 /** What stands before the name: the menu icon, then the project's tile (every project's name has none). */
-function projectLabelOverhead(kind: ProjectHeaderKind, spec: HeaderSpec): number {
+function projectNameOverhead(kind: ProjectHeaderKind, spec: HeaderSpec): number {
   const tile = kind === "all" ? 0 : spec.projectGap + spec.projectTileSize;
   return spec.projectMenuSize + spec.projectMenuSep + spec.projectGap + tile + spec.projectPad * 2;
 }
@@ -247,8 +247,14 @@ function actionsTotalWidth(
 /** The room a project's name takes to be read: the single-project truncation floor, or the whole of
  *  "All projects", which is never cut. */
 function readableHeadingWidth({ project }: HeaderLayoutInput, spec: HeaderSpec): number {
-  const text = project.kind === "all" ? project.fullWidth : Math.min(project.fullWidth, PROJECT_LABEL_TRUNCATE_MIN);
-  return projectLabelOverhead(project.kind, spec) + text;
+  const text = project.kind === "all" ? project.width : Math.min(project.width, PROJECT_NAME_TRUNCATE_MIN);
+  return projectNameOverhead(project.kind, spec) + text;
+}
+
+/** Whether the name is written in this text room: whole, or for a single project cut while still readable. Any narrower
+ *  the mark stands alone, so a header never shows a cryptic stub like "Acco…". */
+function showsProjectName({ kind, width }: HeaderProjectMetric, textRoom: number): boolean {
+  return width <= textRoom + 0.5 || (kind === "single" && textRoom >= PROJECT_NAME_TRUNCATE_MIN);
 }
 
 /** The desktop header's form, and the room its heading keeps from the status marks. */
@@ -281,8 +287,8 @@ function chooseStoppedForm(
   // Phone always collapses stopped limits to the ring-only indicator; full reset details live in the limits sheet.
   if (input.surface === "phone" || input.limits.kind !== "stopped") return { form: null, width: 0 };
   if (!Number.isFinite(headingRoom)) return { form: "full", width: 0 };
-  const overhead = projectLabelOverhead(input.project.kind, spec);
-  const fullNeed = overhead + input.project.fullWidth;
+  const overhead = projectNameOverhead(input.project.kind, spec);
+  const fullNeed = overhead + input.project.width;
   const protectedHeading = Math.max(
     projectMarkOnlyWidth(spec),
     Math.min(fullNeed, overhead + spec.stoppedProtectText),
@@ -422,8 +428,7 @@ function resolveSearchHeaderLayout(input: HeaderLayoutInput, spec: HeaderSpec): 
     showSecondaryViewsInline: false,
     showInboxInline,
     showOverflowMenu: false,
-    projectStage: 1,
-    projectLabel: input.project.fullLabel,
+    showProjectName: true,
     stoppedForm: null,
   };
 }
@@ -459,13 +464,7 @@ export function resolveHeaderLayout(input: HeaderLayoutInput): HeaderLayout {
   const headingRoomBeforeStopped = Math.max(0, input.width - baseRight);
   const stopped = chooseStoppedForm(headingRoomBeforeStopped, input, spec);
   const headingRoom = Math.max(0, headingRoomBeforeStopped - stopped.width);
-  const textRoom = Math.max(0, headingRoom - projectLabelOverhead(input.project.kind, spec));
-
-  const projectDisplay = resolveProjectHeaderDisplay(
-    textRoom,
-    { label: input.project.fullLabel, width: input.project.fullWidth },
-    input.project.kind,
-  );
+  const textRoom = Math.max(0, headingRoom - projectNameOverhead(input.project.kind, spec));
 
   return {
     mode,
@@ -476,8 +475,7 @@ export function resolveHeaderLayout(input: HeaderLayoutInput): HeaderLayout {
     showSecondaryViewsInline: isDesktop && mode === "full",
     showInboxInline: true,
     showOverflowMenu: isDesktop && mode !== "full",
-    projectStage: projectDisplay.stage,
-    projectLabel: projectDisplay.label,
+    showProjectName: showsProjectName(input.project, textRoom),
     stoppedForm: stopped.form,
   };
 }
@@ -492,8 +490,7 @@ export function headerLayoutEqual(a: HeaderLayout, b: HeaderLayout): boolean {
     && a.showSecondaryViewsInline === b.showSecondaryViewsInline
     && a.showInboxInline === b.showInboxInline
     && a.showOverflowMenu === b.showOverflowMenu
-    && a.projectStage === b.projectStage
-    && a.projectLabel === b.projectLabel
+    && a.showProjectName === b.showProjectName
     && a.stoppedForm === b.stoppedForm
   );
 }
