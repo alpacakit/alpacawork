@@ -44,6 +44,8 @@ export const PARTS = {
   resultRow: '[data-row-turn="result"]',
   /** The detail beside the list, where an open Task is read. */
   detail: ":is([data-inbox-center-pane]:not([data-empty]), [data-reader-mode=sheet])",
+  /** What an AI is doing now on the Task open in the detail. */
+  openWork: "[data-reader-task] [data-working-row]",
   /** The open questions in the detail, in their box: each one's number, what it asks and its choices. */
   asked: "[data-waiting-report-actions]",
   /** Done, which accepts a report, once it can be pressed. */
@@ -168,6 +170,9 @@ export type GuideFacts = {
 export const GUIDE_LEVELS = ["first", "rules", "hands-off"] as const;
 export type GuideLevel = typeof GUIDE_LEVELS[number];
 
+/** What a step's picture of who does what lights: a Task's owner, or the way what the person sends goes, to the coordinator and from it on to an owner. */
+export type GuideRole = "owner" | "sent";
+
 /** The kinds of screen: a computer's (a wide screen), and a phone's (a narrow one, touched). */
 export type GuideScreen = "computer" | "phone";
 /**
@@ -239,10 +244,12 @@ export type GuideStep = {
   /** What the screen does as the step is put away with its own button. */
   leave?: () => void;
   say: (t: TFunction, facts: GuideFacts) => string;
-  again?: (t: TFunction) => string;
+  again?: (t: TFunction, facts: GuideFacts) => string;
   reads?: readonly GuideRead[];
   /** Its picture of answering on a phone by a swipe (PhoneSwipePicture). */
   swipe?: true;
+  /** Its picture of who does what (RolesPicture), and what is lit in it. */
+  roles?: GuideRole;
 };
 
 /** How the lists (How to use, the next steps) offer a guide, and start it. */

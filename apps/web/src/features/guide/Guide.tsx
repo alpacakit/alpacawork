@@ -28,6 +28,7 @@ import { askToClear, clearPractice, useClearablePractice } from "./clear-practic
 import { useNextRow } from "./learn";
 import { PARTS, partSelector, showHome, stepsLeft, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
 import { PhoneSwipePicture } from "./PhoneSwipePicture";
+import { RolesPicture } from "./RolesPicture";
 import { openCourse, useCourse } from "@/features/course/course-state";
 import { useCourseInSight } from "@/features/course/course-surface";
 import { useGuide } from "./use-guide";
@@ -139,7 +140,7 @@ export function GoingBalloon({ guide, stage }: { guide: GuideDefinition; stage: 
 
 function BalloonBody({ guide, entry, facts, again, placed, onExit }: { guide: GuideDefinition; entry: GuideStep; facts: GuideFacts; again: boolean; placed: Placed | null; onExit: () => void }) {
   const { t } = useTranslation("tree");
-  const say = again && entry.again ? entry.again(t as TFunction) : entry.say(t as TFunction, facts);
+  const say = again && entry.again ? entry.again(t as TFunction, facts) : entry.say(t as TFunction, facts);
   const next = (typeof entry.next === "function" ? entry.next(facts) : !!entry.next) && !again;
   // The balloon is as wide as its longest line: words broken at a sentence's or a phrase's end (Sentences) leave no
   // empty room at their right.
@@ -177,6 +178,8 @@ function BalloonBody({ guide, entry, facts, again, placed, onExit }: { guide: Gu
     {/* The × has a column of its own, so it keeps the top right corner beside words and pictures alike. */}
     <div className="flex items-start gap-1">
       <div className="min-w-0 flex-1">
+        {/* At Send, the picture stands over the buttons over the input: a press on it stops there, never reaching them. */}
+        {entry.roles && !again && <div className={cn(entry.part === "send" && "pointer-events-auto")}><RolesPicture lit={entry.roles} /></div>}
         {/* A little room between sentences, so a sentence's own second line reads as part of it; a lead bold as a whole
             stands a little further apart. */}
         <p ref={words} className="m-0 py-1.5 text-sm [&>span]:py-0.5 [&>span[data-bold]:first-child]:mb-1">

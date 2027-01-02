@@ -405,3 +405,16 @@
   0%, 10%, 18%, 100% { scale: 1; }
   14% { scale: 0.8; }
 }
+@keyframes roles-flow-1 { 0%, 2% { opacity: 0; } 4%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
+@keyframes roles-flow-2 { 0%, 14% { opacity: 0; } 16%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
+@keyframes roles-flow-4 { 0%, 31% { opacity: 0; } 33%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
+@keyframes roles-flow-5 { 0%, 41% { opacity: 0; } 43%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
+@keyframes roles-flow-6 { 0%, 46% { opacity: 0; } 48%, 86% { opacity: 1; } 92%, 100% { opacity: 0; } }
+@keyframes roles-flow-dot-2 { 0%, 5.5% { opacity: 0; } 6%, 16% { opacity: 1; } 16.5%, 100% { opacity: 0; } }
+@keyframes roles-flow-dot-4 { 0%, 27.5% { opacity: 0; } 28%, 33% { opacity: 1; } 33.5%, 100% { opacity: 0; } }
+@keyframes roles-flow-dot-5 { 0%, 32.5% { opacity: 0; } 33%, 43% { opacity: 1; } 43.5%, 100% { opacity: 0; } }
+@keyframes roles-flow-dot-6 { 0%, 42.5% { opacity: 0; } 43%, 48% { opacity: 1; } 48.5%, 100% { opacity: 0; } }
+@keyframes roles-flow-run-2 { 0%, 6% { translate: 0 0; } 16%, 100% { translate: 0 100%; } }
+@keyframes roles-flow-run-4 { 0%, 28% { translate: 0 0; } 33%, 100% { translate: 100% 0; } }
+@keyframes roles-flow-run-5 { 0%, 33% { translate: 0 100%; } 43%, 100% { translate: 0 0; } }
+@keyframes roles-flow-run-6 { 0%, 43% { translate: 0 0; } 48%, 100% { translate: 100% 0; } }
