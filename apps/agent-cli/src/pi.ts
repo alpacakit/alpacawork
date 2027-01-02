@@ -3,7 +3,7 @@ import { partialTokenCounters } from '@alpacawork/contract/usage-observations';
  * No prompt markers, extension installation, or admission-as-receipt.
  */
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
-import { closeSync, existsSync, openSync, readSync, realpathSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, openSync, readSync, realpathSync } from 'node:fs';
 import { externalGroupEntry } from '../../../scripts/app-root.mjs';
 import { isAbsolute } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -12,9 +12,10 @@ import { diagnosticMessage } from '@alpacawork/contract/agent-diagnostics';
 import { parseSkillToken, PI_SKILL_INVOCATION } from '@alpacawork/contract/coordinator';
 import { toolResultText } from '@alpacawork/contract/run';
 import { signedOutAvailability } from '@alpacawork/contract/agent-adapters';
-import type { RunFailure } from '@alpacawork/contract/run-failure';
+import { usageLimitAvailability, type RunFailure } from '@alpacawork/contract/run-failure';
+import { saveReply } from './reply.js';
 import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } from './run.js';
-import { requiredValue, unknownOption, withUsage } from './options.js';
+import { parseFlags, withUsage } from './options.js';
 import { callTokens, type ContextUpdate } from '@alpacawork/contract/agent-context';
 import { CallUsageReports, measuredUsage, ModelOutput, usageRecord as object } from './usage.js';
 import { emitToolEnd, emitToolStart } from './tool-activity.js';
@@ -42,32 +43,46 @@ type Waiter = { command: string; resolve(value: Record<string, unknown>): void; 
 const RESPONSE_MS = 10_000, COMPACTION_MS = 15 * 60_000;
 const THINKING = new Set(['off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']);
 const USAGE = 'Usage: alpacawork-agent pi [-o FILE] [--session ID] [--model PROVIDER/ID] [--thinking LEVEL] [--instructions FILE] [--approve | --no-approve]';
-/** Pi says in words alone that the model's provider has no sign-in and no key. */
-const piFailure = (message: string): RunFailure =>
-  message.includes('No API key found') ? { message, ...signedOutAvailability('pi') } : { message };
+/** The words of a spent allowance, quota or budget that Pi itself does not retry (its `packages/ai/src/utils/retry.ts`),
+ * and those of its ChatGPT sign-in. */
+const LIMIT_REACHED = new RegExp(['GoUsageLimitError', 'FreeUsageLimitError', 'Monthly usage limit reached', 'available balance',
+  'insufficient_quota', 'out of budget', 'quota exceeded', 'billing', 'subscription_sharing_(?:workplace_individual_)?usage_limit_exceeded',
+  '"code"\\s*:\\s*"?1308(?![0-9])', "reached (?:your monthly|today's) .*?(?:allowance|limit)", 'Monthly Google AI Ultra allowance reached',
+  'You have hit your ChatGPT usage limit'].join('|'), 'i');
+/** Pi says why it stopped in words alone: its own, or those of the model's provider. */
+export const piFailure = (message: string): RunFailure => ({ message,
+  ...message.includes('No API key found') ? signedOutAvailability('pi')
+    : LIMIT_REACHED.test(message) ? usageLimitAvailability()
+    : /\boverloaded|model is at capacity/i.test(message) ? { cause: 'model_capacity' as const } : {} });
 const INPUT_UNCONFIRMED = 'Pi input processing is unconfirmed';
 const sessionId = (value: unknown): value is string => typeof value === 'string' && /^[A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?$/.test(value);
+/** What an assistant message says, without its thinking. */
+const assistantText = (message: Record<string, unknown> | null): string => Array.isArray(message?.content)
+  ? message.content.map(object).flatMap(part => part.type === 'text' && typeof part.text === 'string' ? [part.text] : []).join('') : '';
 function options(args: string[]): Options {
   return withUsage(USAGE, () => {
     const result: Options = { output: null, session: null, model: null, thinking: null, trust: null, instructions: null };
-    for (let i = 0; i < args.length; i++) {
-      const flag = args[i]!;
-      if (flag === '--approve' || flag === '--no-approve') {
-        if (result.trust) throw new Error('Only one project trust override is allowed');
-        result.trust = flag; continue;
-      }
-      if (!['-o', '--session', '--model', '--thinking', '--instructions'].includes(flag)) unknownOption(flag);
-      const value = requiredValue(args, ++i, flag);
-      if (flag === '-o') result.output = value;
-      if (flag === '--instructions') result.instructions = value;
-      if (flag === '--session') { if (!sessionId(value)) throw new Error('--session needs a complete ID, not a path'); result.session = value; }
-      if (flag === '--model') {
+    const trust = (flag: string) => () => {
+      if (result.trust) throw new Error('Only one project trust override is allowed');
+      result.trust = flag;
+    };
+    parseFlags(args, new Map([
+      ['-o', value => { result.output = value; }],
+      ['--instructions', value => { result.instructions = value; }],
+      ['--session', value => {
+        if (!sessionId(value)) throw new Error('--session needs a complete ID, not a path');
+        result.session = value;
+      }],
+      ['--model', value => {
         const slash = value.indexOf('/');
         if (slash <= 0 || slash === value.length - 1) throw new Error('--model needs PROVIDER/ID');
         result.model = value; // Keep everything after the first slash, including further slashes.
-      }
-      if (flag === '--thinking') { if (!THINKING.has(value)) throw new Error('Unsupported thinking level'); result.thinking = value; }
-    }
+      }],
+      ['--thinking', value => {
+        if (!THINKING.has(value)) throw new Error('Unsupported thinking level');
+        result.thinking = value;
+      }],
+    ]), new Map(['--approve', '--no-approve'].map(flag => [flag, trust(flag)])));
     return result;
   });
 }
@@ -296,14 +311,15 @@ export class PiRuntime implements Runtime {
           { id: response, at: message.timestamp, final });
       }
       execution.assistant = message;
+      const text = assistantText(message);
+      if (text) this.io.emit({ type: 'item.completed', item: { type: 'agent_message', text } });
     }
     const context = piContext(row);
     if (context) this.io.emit({ type: 'context.updated', context });
     if (row.type === 'tool_execution_start') {
-      emitToolStart(this.io, 'mcp_tool_call', row.toolCallId, row.toolName, row.args);
+      emitToolStart(this.io, row.toolCallId, row.toolName, row.args);
     } else if (row.type === 'tool_execution_end') {
-      emitToolEnd(this.io, 'mcp_tool_call', row.toolCallId, row.toolName,
-        toolResultText(object(row.result).content), row.isError === true);
+      emitToolEnd(this.io, row.toolCallId, toolResultText(object(row.result).content), row.isError === true);
     }
     if (row.type === 'agent_settled' && this.turn?.active) {
       this.turn.active.settled = row;
@@ -375,15 +391,13 @@ export class PiRuntime implements Runtime {
     const replies: string[] = [];
     let failure: string | null = null;
     for (const execution of turn.executions) {
-      const final = execution.assistant, content = final?.content;
-      const texts = Array.isArray(content) ? content.filter(part => object(part).type === 'text').map(part => object(part).text) : [];
+      const final = execution.assistant, reply = assistantText(final);
+      if (reply) replies.push(reply);
       if (execution.settled?.aborted !== false || final?.stopReason === 'aborted') failure ??= 'Pi execution was aborted';
       else if (final?.stopReason === 'error') failure ??= diagnosticMessage(final.errorMessage) ?? 'Pi assistant stopped with an error';
       else if (final?.stopReason === 'length') failure ??= 'Pi assistant reached its output length limit';
       else if (final?.stopReason !== 'stop') failure ??= 'Pi execution has no normally stopped final assistant message';
-      else if (!texts.length || !texts.every(text => typeof text === 'string') || !texts.some(text => String(text).length))
-        failure ??= 'Pi execution has no normal final text';
-      else replies.push(texts.join(''));
+      else if (!reply) failure ??= 'Pi execution has no normal final text';
     }
     failure ??= turn.inputs.find(input => input.failure)?.failure ?? null;
     if (!failure && (!turn.executions.length || turn.inputs.some(input => !input.taken || input.ambiguous)))
@@ -394,13 +408,9 @@ export class PiRuntime implements Runtime {
       usage = await this.readSessionStats();
     }
     this.turnCount++; this.lastFailed = failure !== null;
+    saveReply(this.options.output, replies.join('\n\n'), this.lastFailed);
     if (failure) this.io.emit({ type: 'turn.failed', error: piFailure(diagnosticMessage(failure) ?? 'Pi turn failed') });
-    else {
-      const text = replies.join('\n\n');
-      if (this.options.output) writeFileSync(this.options.output, text);
-      this.io.emit({ type: 'item.completed', item: { type: 'agent_message', text } });
-      this.io.emit({ type: 'turn.completed', usage });
-    }
+    else this.io.emit({ type: 'turn.completed', usage });
     this.turn = null;
   }
   close(): Promise<void> {

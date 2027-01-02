@@ -171,7 +171,7 @@ test('tool completion events without a non-empty ID mark tools as used and unset
       adapter: adapters.grok,
       rows: [
         { type: 'thread.started', thread_id: 'session' },
-        { type: 'tool.completed', tool: 'command_execution', name: 'bash', result: 'ok', failed: false },
+        { type: 'tool.completed', result: 'ok', failed: false },
         { type: 'turn.failed', error: { cause: 'weekly_limit', message: 'Weekly limit reached' } },
       ],
     },
@@ -188,9 +188,9 @@ test('tool completion events without a non-empty ID mark tools as used and unset
     }
   }
   for (const [label, emitInvalid] of [
-    ['missing start id', (emit: (event: unknown) => void) => emitToolStart({ emit }, 'mcp_tool_call', undefined, 'bash', {})],
-    ['empty end id', (emit: (event: unknown) => void) => emitToolEnd({ emit }, 'mcp_tool_call', '', 'bash', 'ok', false)],
-    ['oversized end id', (emit: (event: unknown) => void) => emitToolEnd({ emit }, 'mcp_tool_call', 'x'.repeat(RUN_TOOL_ID_LIMIT + 1), 'bash', 'ok', false)],
+    ['missing start id', (emit: (event: unknown) => void) => emitToolStart({ emit }, undefined, 'bash', {})],
+    ['empty end id', (emit: (event: unknown) => void) => emitToolEnd({ emit }, '', 'ok', false)],
+    ['oversized end id', (emit: (event: unknown) => void) => emitToolEnd({ emit }, 'x'.repeat(RUN_TOOL_ID_LIMIT + 1), 'ok', false)],
   ] as const) {
     const emitted: unknown[] = [];
     emitInvalid((...events: unknown[]) => emitted.push(...events));

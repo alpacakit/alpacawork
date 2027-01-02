@@ -1,13 +1,17 @@
-/** Shared value-flag parsing and errors; each wrapper owns its flag meanings. */
-export function requiredValue(args: readonly string[], index: number, option: string): string {
+/** Shared flag parsing and errors; each wrapper owns its flag meanings. */
+function requiredValue(args: readonly string[], index: number, option: string): string {
   const value = args[index];
   if (!value) throw new Error(`${option} needs a value`);
   return value;
 }
 
-export function parseFlags(args: readonly string[], handlers: ReadonlyMap<string, (value: string) => void>): void {
+/** `handlers` take the value after their flag; `switches` stand alone. */
+export function parseFlags(args: readonly string[], handlers: ReadonlyMap<string, (value: string) => void>,
+  switches: ReadonlyMap<string, () => void> = new Map()): void {
   for (let index = 0; index < args.length; index++) {
     const option = args[index]!;
+    const turnOn = switches.get(option);
+    if (turnOn) { turnOn(); continue; }
     const handler = handlers.get(option);
     if (!handler) unknownOption(option);
     handler(requiredValue(args, ++index, option));

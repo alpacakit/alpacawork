@@ -60,7 +60,7 @@ After connecting OpenCode Go, open Settings → Agents, open the `opencode` row,
 - Default for owners and members: `opencode-go/glm-5.3#high`
 - Coordinator: `opencode-go/glm-5.3-flash#low`
 
-To use OpenCode only when the other AIs are unavailable, keep it below them. When the OpenCode Go usage limit is reached, the OpenCode run fails and the work is not passed on to the next AI. You can add the OpenCode profile and model options in `config.yaml`. Set the order and the model for each role in Settings. [OpenCode Go config example](opencode-go.yaml)
+To use OpenCode only when the other AIs are unavailable, keep it below them. You can add the OpenCode profile and model options in `config.yaml`. Set the order and the model for each role in Settings. [OpenCode Go config example](opencode-go.yaml)
 
 With pi, you can also create an agent that runs on a local model.
 

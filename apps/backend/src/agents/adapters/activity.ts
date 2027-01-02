@@ -1,6 +1,6 @@
 /** Translate native Claude and common bridge stdout events for the activity projection. */
 import { ITEM_READABLE, bridgeToolEventSchema, clippedUnder, fileChangesText, headingsShown } from '@alpacawork/contract/agent-bridge';
-import { RUN_NOTE_LIMIT, inputDocument, previewRunLine, previewToolInput, toolInputDocument, toolResultText, type RunStepText } from '@alpacawork/contract/run';
+import { RUN_NOTE_LIMIT, callCommand, inputDocument, previewRunLine, previewToolInput, toolInputDocument, toolResultText, type RunStepText } from '@alpacawork/contract/run';
 import type { ActivityEvent, StepCall } from '../../runs/activity-events.js';
 import { commandOf } from '../../runs/shell-command.js';
 import { object } from './output.js';
@@ -224,10 +224,13 @@ export function bridgeActivity(value: unknown, received: string): ActivityEvent[
     const parsed = bridgeToolEventSchema.safeParse(row);
     if (!parsed.success) return [];
     const event = parsed.data;
-    const identity = { at, id: event.id, toolName: event.tool, stepTool: event.name };
-    return event.type === 'tool.started'
-      ? [{ ...identity, kind: 'tool_start', detail: event.detail, about: event.about, ...event.input ? { input: event.input } : {} }]
-      : [{ ...identity, kind: 'tool_end', outcome: { result: event.result, failed: event.failed, ...event.output ? { output: event.output } : {} } }];
+    if (event.type === 'tool.completed') return [{ at, id: event.id, kind: 'tool_end',
+      outcome: { result: event.result, failed: event.failed, ...event.output ? { output: event.output } : {} } }];
+    const { arguments: input, omitted } = event;
+    return [{ at, id: event.id, kind: 'tool_start', toolName: event.tool, stepTool: event.name, detail: event.detail, about: event.about,
+      ...event.input ? { input: event.input } : {},
+      ...input === undefined && !omitted ? {} : { call: { tool: event.name ?? '', input, ...omitted ? { clipped: omitted } : {} } },
+      command: event.tool === 'command_execution' ? commandOf(callCommand(input)) : null }];
   }
   const item = object(row.item);
   if (row.type === 'item.completed' && item.type === 'agent_configuration' && typeof item.model === 'string' &&

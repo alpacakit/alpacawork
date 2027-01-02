@@ -1,4 +1,5 @@
 import { RUN_STEP_FULL_TEXT_LIMIT, RUN_STEP_TEXT_LIMIT, type RunStepLine, type RunStepText } from './work-contract.js';
+import { COMMAND_FIELDS, PATH_FIELDS } from './tool-calls.js';
 
 export function clipRunText(value: string, limit: number): string {
   const prefix = value.slice(0, limit);
@@ -42,7 +43,7 @@ function mainFields(tool: unknown, input: Record<string, unknown>): string[] {
     case 'WebFetch': return named('url');
     case 'Agent': case 'Task': return first('description', 'prompt');
     case 'Skill': return named('skill', 'args');
-    default: return first('command', 'file_path', 'path', 'query', 'url');
+    default: return first(...COMMAND_FIELDS, ...PATH_FIELDS, 'query', 'url');
   }
 }
 const SEPARATOR: Record<string, string> = { Grep: '  ', Glob: '  ', Skill: ' ' };

@@ -75,4 +75,9 @@ test('shares a refresh and keeps the last stored prices after a failed refresh a
   assert.deepEqual(Object.keys(pricing.codex!), ['gpt-6.2-sol']);
   assert.equal(pricing.codex?.['gpt-6.2-sol']?.standard?.bands[0]?.input, '2');
   assert.equal(pricing.claude?.opus?.standard?.bands[0]?.input, '5');
+  // An AI that reaches several providers names a model with the provider's prefix, and OpenCode its variant too.
+  const routed = pricingForAgents(root, { pi: { params: { model: ['openrouter/openai/gpt-6.2-sol', 'local/unpublished'] } },
+    opencode: { params: { model: ['openai/gpt-6.2-sol#high'] } } }, {});
+  assert.deepEqual(Object.entries(routed).map(([agent, models]) => [agent, Object.keys(models)]),
+    [['pi', ['openrouter/openai/gpt-6.2-sol']], ['opencode', ['openai/gpt-6.2-sol#high']]]);
 });

@@ -60,7 +60,7 @@ OpenCode Go に接続したら、「設定 → エージェント」で、`openc
 - 責任者・作業者のデフォルト: `opencode-go/glm-5.3#high`
 - コーディネーター: `opencode-go/glm-5.3-flash#low`
 
-ほかの AI が使えないときだけ使う場合は、OpenCode の行をほかの AI の行より後ろに置きます。Go の利用枠が尽きると OpenCode の実行は失敗で終わり、次の AI には引き継がれません。OpenCode のプロファイルとモデル候補は `config.yaml` に書けます。使う順番とモデルは設定画面で選びます。[OpenCode Go の設定例](../opencode-go.yaml)
+ほかの AI が使えないときだけ使う場合は、OpenCode の行をほかの AI の行より後ろに置きます。OpenCode のプロファイルとモデル候補は `config.yaml` に書けます。使う順番とモデルは設定画面で選びます。[OpenCode Go の設定例](../opencode-go.yaml)
 
 pi を使うと、ローカルモデルで動くエージェントも作れます。
 

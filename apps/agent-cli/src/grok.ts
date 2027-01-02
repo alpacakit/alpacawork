@@ -11,19 +11,21 @@ import { join } from 'node:path';
 import { toolArgumentText, toolResultText } from '@alpacawork/contract/run';
 import { limitWindow, type LimitWindow, type LimitsReport } from '@alpacawork/contract/agent-limits';
 import { signedOutAvailability } from '@alpacawork/contract/agent-adapters';
+import { usageLimitAvailability, type RunAvailability } from '@alpacawork/contract/run-failure';
 import type { RuntimeIO } from './run.js';
 import { readJsonRpc } from './json-rpc.js';
 import { newTurn, OneProcessRuntime, type Purpose, type Turn, type TurnEnd } from './one-process.js';
 import { parseFlags, withUsage } from './options.js';
 import { emitToolEnd, emitToolStart } from './tool-activity.js';
 
-type Options = { output: string | null; session: string | null; model: string | null; effort: string | null; instructions: string | null };
+type Options = { output: string | null; session: string | null; model: string | null; effort: string | null; instructions: string | null;
+  subagents: boolean };
 type Active = Turn & { directory: string; text: string; terminal: Record<string, unknown> | null; error: string | null;
   /** Spawn calls still running, by call ID, with the moment the bridge read their start. */
   openSpawns: Map<string, number>;
   /** Spawns have run side by side, and no count has been read since only one was left. */
   spawnsOverlapped: boolean };
-const USAGE = 'Usage: alpacawork-agent grok [-o FILE] [--session UUID] [--model MODEL] [--effort EFFORT] [--instructions FILE]';
+const USAGE = 'Usage: alpacawork-agent grok [-o FILE] [--session UUID] [--model MODEL] [--effort EFFORT] [--instructions FILE] [--no-subagents]';
 
 /**
  * Each model response's own counters (one `usage` row per response, headless-mode docs). streaming-json names no
@@ -81,6 +83,15 @@ export function grokAccount(value: unknown): string | null {
   return typeof email === 'string' && email ? email : null;
 }
 
+/** Grok says why it stopped in words alone. A rate limit is left unnamed: its words are the same for a passing one and a spent plan. */
+export function grokAvailability(error: string | null): { availability?: RunAvailability } {
+  if (error === null) return {};
+  if (error.startsWith('Not signed in')) return { availability: signedOutAvailability('grok') };
+  if (/\bstatus 402\b|\(402\)|\br[ua]n out of credits\b|free Grok Build usage limit|free-usage-exhausted/i.test(error))
+    return { availability: usageLimitAvailability() };
+  return /\btemporarily overloaded\b/i.test(error) ? { availability: { cause: 'model_capacity' } } : {};
+}
+
 export class GrokRuntime extends OneProcessRuntime<Active> {
   private readonly output = new ModelOutput();
   private readonly observations = new CallUsageReports();
@@ -92,14 +103,14 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
 
   constructor(args: string[], io: RuntimeIO, private readonly command: string) {
     const options = withUsage(USAGE, () => {
-      const options: Options = { output: null, session: null, model: null, effort: null, instructions: null };
+      const options: Options = { output: null, session: null, model: null, effort: null, instructions: null, subagents: true };
       parseFlags(args, new Map([
         ['-o', value => { options.output = value; }],
         ['--session', value => { options.session = value; }],
         ['--model', value => { options.model = value; }],
         ['--effort', value => { options.effort = value; }],
         ['--instructions', value => { options.instructions = value; }],
-      ]));
+      ]), new Map([['--no-subagents', () => { options.subagents = false; }]]));
       if (options.session && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(options.session))
         throw new Error('--session needs a Grok session UUID');
       return options;
@@ -128,6 +139,7 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
         ...(this.options.model ? ['--model', this.options.model] : []),
         ...(this.options.effort ? ['--reasoning-effort', this.options.effort] : []),
         ...(this.rules ? ['--rules', this.rules] : []),
+        ...(this.options.subagents ? [] : ['--no-subagents']),
         this.established ? '--resume' : '--session-id', this.session, '--prompt-file', prompt],
       { stdio: ['ignore', 'pipe', 'inherit'] });
     } catch (error) { rmSync(directory, { recursive: true, force: true }); throw error; }
@@ -188,8 +200,9 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
         active.openSpawns.set(event.toolCallId, Date.now());
         active.spawnsOverlapped ||= active.openSpawns.size > 1;
       }
-      // Through the turn's own emit, so a compaction's turn says nothing of its tools.
-      emitToolStart({ emit: value => this.emit(active, value) }, 'command_execution', event.toolCallId, event.toolName, event.rawInput);
+      // Grok names an MCP server's tool `<server>__<tool>`, and no tool of its own so.
+      const name = typeof event.toolName === 'string' && event.toolName.includes('__') ? `mcp__${event.toolName}` : event.toolName;
+      emitToolStart({ emit: value => this.emit(active, value) }, event.toolCallId, name, event.rawInput);
     } else if (event.type === 'tool_call_update' && (event.status === 'completed' || event.status === 'failed')) {
       this.begin(active);
       if (typeof event.toolCallId === 'string') active.openSpawns.delete(event.toolCallId);
@@ -197,7 +210,7 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
       const content = Array.isArray(event.content) ? event.content.map(part => usageRecord(part).content) : [];
       const result = toolResultText(output) || toolResultText(data.output) || toolResultText(data.text) ||
         toolResultText(content) || toolArgumentText(output);
-      emitToolEnd({ emit: value => this.emit(active, value) }, 'command_execution', event.toolCallId, event.toolName, result, event.status === 'failed');
+      emitToolEnd({ emit: value => this.emit(active, value) }, event.toolCallId, result, event.status === 'failed');
     }
   }
   protected conclude(active: Active, code: number | null, signal: NodeJS.Signals | null): TurnEnd {
@@ -206,7 +219,7 @@ export class GrokRuntime extends OneProcessRuntime<Active> {
       : { failed: active.error ?? `Grok Build compaction stopped (${signal ?? `exit ${code}`})` };
     if (code !== 0 || active.terminal?.stopReason !== 'end_turn' || active.error !== null) return { failed: active.error ??
       `Grok Build stopped: ${active.terminal?.stopReason ?? 'missing terminal result'} (${signal ?? `exit ${code}`}). Run grok login or set XAI_API_KEY if authentication is missing.`,
-      ...(active.error?.startsWith('Not signed in') ? { availability: signedOutAvailability('grok') } : {}),
+      reply: active.text, ...grokAvailability(active.error),
       ...(active.terminal?.stopReason === 'end_turn' ? { answered: true as const } : {}) };
     this.begin(active);
     return { output: active.text, events: [{ type: 'turn.completed', usage: tokenUsage(active.terminal?.usage) }] };

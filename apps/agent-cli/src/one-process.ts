@@ -3,8 +3,8 @@ import { stopProvider } from './provider-process.js';
 import type { BridgeEvent } from '@alpacawork/contract/agent-bridge';
 import type { RunAvailability } from '@alpacawork/contract/run-failure';
 import type { ChildProcessByStdio } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
 import type { Readable, Writable } from 'node:stream';
+import { saveReply } from './reply.js';
 import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } from './run.js';
 
 const MAX_BUFFER_BYTES = 16 * 1024 * 1024;
@@ -26,16 +26,18 @@ export type Purpose = { kind: 'instruction'; input: Instruction }
 export type Turn = { purpose: Purpose; child: ChildProcessByStdio<Writable | null, Readable, null>; buffer: string; started: boolean;
   broken: string | null };
 export const newTurn = (purpose: Purpose, child: Turn['child']): Turn => ({ purpose, child, buffer: '', started: false, broken: null });
-/** What one process's exit means, once its agent has read it. */
-/** `answered`: the agent reported the turn finished, yet its process ended with an error. */
-export type TurnEnd = { failed: string; availability?: RunAvailability; answered?: true; unsettled?: true }
+/** What one process's exit means, once its agent has read it.
+ * `reply`: what the agent had said before the turn failed.
+ * `answered`: the agent reported the turn finished, yet its process ended with an error.
+ * `unsettled`: as on `turn.failed`. */
+export type TurnEnd = { failed: string; reply?: string; availability?: RunAvailability; answered?: true; unsettled?: boolean }
   | { output: string; events: BridgeEvent[] };
 export type Shape = {
   /** How messages name the agent. */
   name: string;
   /** How an oversize or unfinished output line names the agent. Null: no limit, and an unfinished last line is ignored. */
   lines: string | null;
-  /** The file that receives each successful turn's reply. */
+  /** The file that receives each turn's reply, a failed turn's as far as it came. */
   output: string | null;
 };
 
@@ -170,12 +172,10 @@ export abstract class OneProcessRuntime<T extends Turn> implements Runtime {
     else {
       if (turn.started) this.turnCount++;
       this.lastFailed = 'failed' in end;
+      saveReply(this.shape.output, 'failed' in end ? end.reply ?? '' : end.output, this.lastFailed);
       if ('failed' in end) this.io.emit({ type: 'turn.failed', error: { message: end.failed, ...end.availability },
-        ...end.answered ? { answered: true } : {}, ...end.unsettled ? { unsettled: true } : {} });
-      else {
-        if (this.shape.output) writeFileSync(this.shape.output, end.output);
-        for (const event of end.events) this.io.emit(event);
-      }
+        ...end.answered ? { answered: true } : {}, ...end.unsettled === undefined ? {} : { unsettled: end.unsettled } });
+      else for (const event of end.events) this.io.emit(event);
     }
     this.active = null;
     if (broken !== null) throw new Error(broken);

@@ -18,6 +18,7 @@ import { Slices } from '@alpacawork/backend/test-dist/analysis/slices.js';
 import type { FactLaunch } from '@alpacawork/backend/test-dist/analysis/facts.js';
 import type { RunFigures } from '@alpacawork/backend/test-dist/analysis/compared-work.js';
 import { orderTasks, type ListedTask } from '@alpacawork/backend/test-dist/analysis/task-rows.js';
+import { emitToolEnd, emitToolStart } from '../apps/agent-cli/test-dist/tool-activity.js';
 import { TallyParser } from '@alpacawork/backend/test-dist/agents/adapters/tally.js';
 import { DailyUsage, warmAnalysisWhenIdle } from '@alpacawork/backend/test-dist/analysis/reads.js';
 import { waitAge, waitAt } from '@alpacawork/backend/test-dist/analysis/waiting.js';
@@ -379,8 +380,8 @@ test('Claude and bridge tally each observed tool once, with skill, MCP and deleg
   assert.equal(observed.mcp['server:search'], 1);
   assert.equal(observed.subagentTools, 1);
 
-  for (const adapter of ['codex', 'pi', 'copilot', 'grok']) {
-    const bridge = new TallyParser(adapter, adapter, null);
+  {
+    const bridge = new TallyParser('codex', 'codex', null);
     bridge.observe({ type: 'item.started', item: { id: 'cmd', type: 'command_execution', command: "bash -lc 'cat /a/skills/b/SKILL.md'" } });
     bridge.observe({ type: 'item.completed', item: { id: 'cmd', type: 'command_execution' } });
     bridge.observe({ type: 'item.completed', item: { id: 'image', type: 'image_view' } });
@@ -393,6 +394,24 @@ test('Claude and bridge tally each observed tool once, with skill, MCP and deleg
     assert.equal(counts.skills.b?.read, 1);
     assert.equal(counts.mcp['server:read'], 1);
     assert.equal(counts.model, 'test-model');
+  }
+
+  // Every other bridge says a call by its agent's own name for the tool, with the arguments as its agent names them.
+  for (const [adapter, command, file] of [['copilot', 'bash', 'view'], ['pi', 'bash', 'read'], ['grok', 'run_terminal_command', 'read_file'],
+    ['agy', 'run_command', 'view_file'], ['opencode', 'bash', 'read']] as const) {
+    const bridge = new TallyParser(adapter, adapter, null);
+    const rows: unknown[] = [], io = { emit: (...events: unknown[]) => { rows.push(...events); } };
+    const done = (id: string) => emitToolEnd(io, id, 'ok', false);
+    emitToolStart(io, 'cmd', command, { [adapter === 'agy' ? 'CommandLine' : 'command']: 'cat /a/skills/b/SKILL.md' }); done('cmd');
+    emitToolStart(io, 'file', file, { [adapter === 'agy' ? 'AbsolutePath' : 'path']: '/a/skills/c/SKILL.md' }); done('file');
+    emitToolStart(io, 'mcp', 'mcp__server__read', {}); done('mcp');
+    emitToolStart(io, 'skill', 'skill', { name: 'd' }); done('skill');
+    for (const row of [{ type: 'item.completed', item: { type: 'agent_configuration', model: 'test-model' } }, ...rows, rows[0]]) bridge.observe(row);
+    const counts = bridge.finish('complete');
+    assert.deepEqual({ ...counts.tools }, { command_execution: 1, [file]: 1, skill: 1 }, adapter);
+    assert.deepEqual({ ...counts.skills }, { b: { call: 0, read: 1 }, c: { call: 0, read: 1 }, d: { call: 1, read: 0 } }, adapter);
+    assert.deepEqual({ ...counts.mcp }, { 'server:read': 1 }, adapter);
+    assert.equal(counts.model, 'test-model', adapter);
   }
 });
 

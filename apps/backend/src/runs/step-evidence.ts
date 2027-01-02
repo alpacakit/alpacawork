@@ -1,7 +1,7 @@
 import { isAbsolute, resolve } from 'node:path';
 import { RUN_SUMMARY_LIMITS as limits, type RunOutputSummary, type RunProduced, type RunSummary, type RunTest } from '@alpacawork/contract/run-summary';
 import { inlineLinks } from '@alpacawork/contract/report-media';
-import { runOutputSize, type RunStepEntry, type StepFingerprint, type StepGit } from '@alpacawork/contract/run';
+import { callWrites, runOutputSize, toolKind, type RunStepEntry, type StepFingerprint, type StepGit } from '@alpacawork/contract/run';
 import { object } from '../agents/adapters/output.js';
 import { stepEventFingerprint } from './step-journal.js';
 import { evidenceDigest, rawInputDigest, isTestCommand, shellInput, shellTargets } from './shell-evidence.js';
@@ -15,7 +15,6 @@ import { prLinks } from '../references.js';
 const CREATES_PR = /(?:^|[\n;&|({`]|\b(?:then|do|else)\b)\s*(?:\w+=\S*\s+)*(?:timeout\s+\S+\s+)?gh\s+pr\s+create\b/g;
 /** The title such a command gives, up to where its next command may begin. */
 const PR_TITLE = /^(?:"(?:\\[\s\S]|[^"\\])*"|'[^']*'|\\[\s\S]|[^"'\\;&|\n])*?\s(?:--title|-t)(?:\s+|=)((?:"(?:\\[\s\S]|[^"\\])*"|'[^']*'|\\[\s\S]|[^\s"'\\;&|])+)/;
-const editTools = new Set(['Write', 'Edit', 'MultiEdit', 'NotebookEdit']);
 const bounded = (ref: string) => ref.length > 0 && ref.length <= 300 && !/[\x00-\x1f]/.test(ref);
 
 type Evidence = {
@@ -37,17 +36,17 @@ type Evidence = {
 function fileWrites(event: ActivityEvent, cwd: string): string[] | undefined {
   if (event.dropped || !event.call) return;
   const { tool, input } = event.call;
-  const data = object(input);
-  const paths = tool === 'codex:file_change' && Array.isArray(data.changes)
-    ? data.changes.slice(-limits.files).map(change => object(change).path)
-    : editTools.has(tool) ? [data.file_path ?? data.notebook_path] : [];
+  const { changes } = object(input);
+  const paths = tool === 'codex:file_change' && Array.isArray(changes)
+    ? changes.slice(-limits.files).map(change => object(change).path)
+    : toolKind(tool) === 'edit' ? callWrites(input).slice(-limits.files) : [];
   const files = [...new Set(paths.flatMap(path => typeof path === 'string' && bounded(path)
     ? [resolve(cwd, path)].filter(bounded) : []))];
   return files.length ? files : undefined;
 }
 
 export function stepEvidence(evidence: Evidence | undefined, event: ActivityEvent, cwd: string, readTests: boolean): Evidence | undefined {
-  const shell = event.dropped ? undefined : shellInput(event.call, String(event.stepTool ?? event.toolName), event.input);
+  const shell = event.dropped ? undefined : shellInput(event.call);
   const script = shell?.script;
   const known = evidence ?? {};
   if (shell && readTests && !known.input) {

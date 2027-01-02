@@ -10,9 +10,11 @@ import { usageLimitAvailability, type RunFailure } from '@alpacawork/contract/ru
 /** Codex-specific exec options and app-server protocol. */
 import { type ChildProcessByStdio } from 'node:child_process';
 import type { Readable, Writable } from 'node:stream';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { platform } from '@alpacawork/core';
+import { saveReply } from './reply.js';
+import { timedLimitSchema, type ResumeIdentity, type TimedLimit } from '@alpacawork/contract';
 import type { Admission, CompactionResult, Instruction, Runtime, RuntimeIO } from './run.js';
 import { StartRefused } from './start-refused.js';
 import { unknownOption, withUsage } from './options.js';
@@ -76,6 +78,8 @@ export class CodexRuntime implements Runtime {
   private pending = new Map<number, Pending>();
   private buffered = '';
   private threadId = '';
+  /** The model Codex opened the thread with. */
+  private model: string | null = null;
   private turnId: string | null = null;
   private compaction: Compaction | null = null;
   /**
@@ -169,8 +173,13 @@ export class CodexRuntime implements Runtime {
       : await this.request('thread/resume', { ...thread, threadId: this.options.resume });
     if (this.options.resume && opened.thread.id !== this.options.resume) throw new Error('Codex resumed a different thread than requested');
     this.threadId = opened.thread.id;
-    this.io.emit({ type: 'thread.started', thread_id: this.threadId,
-      ...(typeof opened.model === 'string' && { model: opened.model }) });
+    if (typeof opened.model === 'string') this.model = opened.model;
+    this.io.emit({ type: 'thread.started', thread_id: this.threadId, ...this.model !== null && { model: this.model } });
+  }
+
+  async verifyResume(identity: ResumeIdentity): Promise<boolean> {
+    return this.options.resume === identity.session && this.threadId === identity.session && this.model === identity.model &&
+      this.turnId === null && this.turnCount === 0;
   }
 
   /** The thread's developer instructions replace the configured ones (the project's included), so alpacawork's follow them. */
@@ -318,12 +327,14 @@ export class CodexRuntime implements Runtime {
       this.syncAuth();
       if (turn.status === 'completed') {
         this.lastFailed = false;
-        if (this.options.output) writeFileSync(this.options.output, this.lastMessage);
+        saveReply(this.options.output, this.lastMessage, false);
         this.io.emit({ type: 'turn.completed', usage: this.usage });
       } else {
         this.lastFailed = true;
-        if (this.options.output && this.lastMessage) writeFileSync(this.options.output, this.lastMessage);
-        this.io.emit({ type: 'turn.failed', error: codexFailure(turn.error, this.defaultRateLimits, `turn ${turn.status}`) });
+        saveReply(this.options.output, this.lastMessage, true);
+        const timedLimit = codexTimedLimit(turn.error, this.defaultRateLimits);
+        this.io.emit({ type: 'turn.failed', error: codexFailure(turn.error, this.defaultRateLimits, `turn ${turn.status}`),
+          ...timedLimit && { timedLimit } });
       }
       this.io.idle();
     } else if (message.method === 'error') {
@@ -419,6 +430,22 @@ function codexWindow(window: Record<string, unknown>) {
     usedPercent: window.usedPercent, resetsAt: window.resetsAt });
 }
 
+/** The window a proven exhaustion is of: only when a single current one accounts for it. */
+function exhaustedWindow(rateLimits: unknown, now: number): LimitWindow | undefined {
+  const { rateLimitReachedType } = usageRecord(rateLimits);
+  if (rateLimitReachedType != null && rateLimitReachedType !== 'rate_limit_reached') return;
+  const windows = codexWindows(rateLimits).map(codexWindow).filter(window => window !== null)
+    .filter(window => isLimitWindowHolding(window, now));
+  return windows.length === 1 ? windows[0] : undefined;
+}
+
+/** The limit that ended a turn, when it lifts by itself with its window. */
+export function codexTimedLimit(error: unknown, rateLimits: unknown, now = Date.now()): TimedLimit | undefined {
+  if (usageRecord(error).codexErrorInfo !== 'usageLimitExceeded') return;
+  const window = exhaustedWindow(rateLimits, now);
+  return window && timedLimitSchema.safeParse({ window: window.kind, resetsAt: window.resetsAt }).data;
+}
+
 export function codexFailure(value: unknown, rateLimits: unknown, fallback: string, now = Date.now()): RunFailure {
   const error = usageRecord(value);
   const message = typeof error.message === 'string' ? error.message : fallback;
@@ -428,11 +455,6 @@ export function codexFailure(value: unknown, rateLimits: unknown, fallback: stri
     return { message, ...signedOutAvailability('codex') };
   if (error.codexErrorInfo !== 'usageLimitExceeded') return { message };
 
-  const { rateLimitReachedType } = usageRecord(rateLimits);
-  if (rateLimitReachedType != null && rateLimitReachedType !== 'rate_limit_reached') return { message, ...usageLimitAvailability() };
-  // The error proves exhaustion. Use the window only when a single current window accounts for it.
-  const windows = codexWindows(rateLimits).map(codexWindow).filter(window => window !== null)
-    .filter(window => isLimitWindowHolding(window, now));
-  const window = windows.length === 1 ? windows[0] : undefined;
+  const window = exhaustedWindow(rateLimits, now);
   return { message, ...usageLimitAvailability(window && { kind: window.kind, modelScoped: window.model !== null, resetsAt: window.resetsAt }) };
 }
