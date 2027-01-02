@@ -5,7 +5,6 @@ import { HeadLine } from "@/components/ui/head-line";
 import { Icon } from "@/components/ui/icon";
 import { AiAddedNote } from "@/components/ui/ai-added-mark";
 import { PendingRegion, ReadFailure } from "@/components/ui/loadable";
-import { navigate } from "@/lib/history";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
 import { ChangeActions, type ActionContext } from "./ChangeActions";
@@ -20,11 +19,11 @@ import { DETAIL_WIDTH } from "./widths";
 type Actions = {
   /** The group it is seen through. */
   group?: number;
-  /** Goes to another change: one of the same line, or a related one. */
-  onOpen: (seq: number) => void;
+  /** Goes to another change: one of the same line, or a related one. `over`: it is the line already open, no step to go back over. */
+  onOpen: (seq: number, over?: boolean) => void;
 } & ActionContext;
 
-/** One change opened from the list, in its place: the line it stands on, or where the list has not read that far, the change alone. */
+/** One change opened from a list: the line it stands on there, or where the list has not read that far, the change alone. */
 export function OpenedChange({ seq, lines, entries, ...actions }: {
   seq: number;
   /** The lines of the list it was opened from. */
@@ -37,8 +36,7 @@ export function OpenedChange({ seq, lines, entries, ...actions }: {
   if (found) stood.current = found.key;
   const next = found ? undefined : lines.find(({ key }) => key === stood.current)?.line.entry.seq;
   const { onOpen } = actions;
-  // The same line is still open: no step to go back over.
-  useEffect(() => { if (next !== undefined) navigate(() => onOpen(next), { write: "over" }); }, [next, onOpen]);
+  useEffect(() => { if (next !== undefined) onOpen(next, true); }, [next]);
   if (found) return <OpenedLine key={found.key} seq={seq} line={found.line} entries={entries} {...actions} />;
   return next === undefined ? <UnlistedChange key={seq} seq={seq} entries={entries} {...actions} /> : null;
 }

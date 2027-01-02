@@ -76,11 +76,11 @@ test.each(places)("the automations of a list take turns in one tab, at the pane 
   press("A3");
   expect(standing()).toEqual([["A3", { pane: "about" }]]);
 
-  // A run is of the one left: the next shows what its own came to.
+  // A run is read in a tab of its own, which the next automation leaves as it is.
   act(() => openAutomationBeside("A3", { view: runView(4) }));
   press("A2");
-  expect(standing()).toEqual([["A2", { pane: "log" }]]);
-  expect(open().map(({ id }) => id)).toEqual(tabs);
+  expect(standing()).toEqual([["A2", { pane: "about" }], ["A3", runView(4)]]);
+  expect(open().map(({ id }) => id)).toEqual([...tabs, "automation-run"]);
 });
 
 test.each(places)("a link to an automation opens its results in the tab open already: %s", (_, address) => {

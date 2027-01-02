@@ -1,5 +1,4 @@
-import type { HistoryEntry, HistoryRestoreInput } from "@alpacawork/contract";
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useState, type ComponentProps, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { DisclosureBody, DisclosureRow, MoreLine } from "@/components/ui/disclosure";
 import { Icon, type IconName } from "@/components/ui/icon";
@@ -12,12 +11,10 @@ import { RegionSkeleton } from "@/components/ui/skeleton";
 import { DayHead } from "@/features/reader/DayHead";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/state/clock";
-import { useReadToEnd, type useChangeHistoryList } from "./data";
+import type { useChangesRead } from "./changes-read";
 import { formatDayHeading, KIND_ICON } from "./format";
-import { chunkLines, foldsRuns, isDayBoundaryTruncated, isUnread, listedLines, type ChangeHistoryDayGroup, type HistoryLine, type LineChunk } from "./grouping";
+import { chunkLines, isDayBoundaryTruncated, isUnread, type ChangeHistoryDayGroup, type HistoryLine, type LineChunk } from "./grouping";
 import { LineRow } from "./LineRow";
-import { OpenedChange } from "./OpenedChange";
-import { RestoreDrawer } from "./RestoreDrawer";
 import { LIST_WIDTH } from "./widths";
 
 /** The line a part of a day is, where it is not a fold. */
@@ -29,80 +26,28 @@ const ROWS = "m-0 flex list-none flex-col gap-0.5 p-0";
 const motionKey = encodeURIComponent;
 
 /**
- * The changes of one read by day, newest first; one that is opened takes the list's place, and closing it gives the list
- * back where it was left. Both are drawn inside the surface that scrolls them (`data-sheet-scroll` or `data-list-scroll`);
- * the way back stands over it, with whoever draws the list.
+ * The changes of one read by day, newest first. They are drawn inside the surface that scrolls them (`data-sheet-scroll`
+ * or `data-list-scroll`).
  */
-export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSeq, onOpen, onOpenView, shownTarget, narrowed, inTask, taskChoice, oneDay = false, empty }: {
-  listQuery: ReturnType<typeof useChangeHistoryList>;
-  /** The read's entries by day. */
-  dayGroups: ChangeHistoryDayGroup[];
-  /** The group they are seen through. */
-  group?: number;
-  openSeq: number | null;
+export function ChangeHistoryList({ read: { listQuery, dayGroups, narrowed, fold }, opened, onOpen, empty }: {
+  read: ReturnType<typeof useChangesRead>;
+  /** The change read beside the list, whose line is marked. */
+  opened: number | undefined;
   onOpen: (seq: number) => void;
-  onOpenView: (view: string) => void;
-  /** The one item whose changes are listed: nothing in it leads to that list again. */
-  shownTarget?: string;
-  /** What a filter or a scope leaves: every line of it is shown, the small changes and the user's own too. */
-  narrowed: boolean;
-  /** The task whose changes, and those of the tasks below it, are listed. */
-  inTask?: string;
-  /** The control that narrows the list to it. */
-  taskChoice?: ReactNode;
-  /** The read is narrowed to one day, which is then read to its end. */
-  oneDay?: boolean;
   empty: Pick<ComponentProps<typeof Message>, "title" | "description" | "secondary">;
 }) {
   const { t, i18n } = useTranslation("changes");
   const today = useNow();
-  const [restore, setRestore] = useState<{ request: HistoryRestoreInput; anchor: HistoryEntry } | null>(null);
   /** The folds the reader pressed; the rest stand open where the list is narrowed. */
   const [pressed, setPressed] = useState<Record<string, boolean>>({});
-  const rootRef = useRef<HTMLDivElement>(null);
-
-  const fold = foldsRuns(narrowed, groupId);
-  const lines = useMemo(() => listedLines(dayGroups, fold), [dayGroups, fold]);
-
-  /** Where the list was left for the change now open. */
-  const leftRef = useRef<{ key: string; top: number } | null>(null);
-  const shownRef = useRef(openSeq);
-  const scroller = () => rootRef.current?.closest<HTMLElement>("[data-sheet-scroll],[data-list-scroll]") ?? null;
-  useLayoutEffect(() => {
-    const was = shownRef.current, area = scroller(), root = rootRef.current;
-    shownRef.current = openSeq;
-    if (was === openSeq || !root) return;
-    if (openSeq !== null) {
-      if (area) area.scrollTop = 0;
-      return;
-    }
-    const left = leftRef.current;
-    leftRef.current = null;
-    // Another change may have been gone on to since: then the list comes back on that one's row.
-    const key = lines.find(({ line }) => line.seqs.has(was!))?.key ?? left?.key;
-    const row = key === undefined ? null : root.querySelector<HTMLElement>(`[data-change-key="${CSS.escape(key)}"]`);
-    if (left && area && (left.key === key || !row)) area.scrollTop = left.top;
-    else row?.scrollIntoView({ block: "center" });
-    row?.focus({ preventScroll: true });
-  }, [openSeq]);
-
-  // Today and the one day a filter asks for are read to their end, as a line stands for all its task did that day. An
-  // opened change at the end of what is read has the next one still to come.
-  const last = dayGroups.at(-1);
-  const readsOn = last !== undefined && (last.isToday || oneDay || openSeq !== null && !!lines.at(-1)?.line.seqs.has(openSeq));
-  const { waiting, hasNextPage, isFetchingNextPage, fetchNextPage } = listQuery, dim = useDimmed(waiting);
-  useReadToEnd(listQuery, readsOn);
-
-  const requestRestore = useCallback((request: HistoryRestoreInput, anchor: HistoryEntry) => setRestore({ request, anchor }), []);
+  const inTask = listQuery.asked.taskTree;
+  const { waiting, hasNextPage, isFetchingNextPage, fetchNextPage } = listQuery, dim = useDimmed(waiting), last = dayGroups.at(-1);
 
   /** One row by itself, not in a list of one, so that a row coming in above does not draw it anew. */
   const row = (day: ChangeHistoryDayGroup, line: HistoryLine, { partial, own = false, above }: { partial: boolean; own?: boolean; above?: HistoryLine }) => {
     const key = `${day.dayKey}-${line.id}`;
     return <li key={line.id} data-motion-key={motionKey(key)} data-motion-row="" className={LIST_BOX}>
-      <LineRow line={line} above={above} data-change-key={key} own={own} partial={partial} inTask={inTask} onClick={() => {
-        leftRef.current = { key, top: scroller()?.scrollTop ?? 0 };
-        onOpen(line.entry.seq);
-      }} />
+      <LineRow line={line} above={above} data-change-key={key} own={own} partial={partial} inTask={inTask} data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => onOpen(line.entry.seq)} />
     </li>;
   };
   const rows = (day: ChangeHistoryDayGroup, lines: readonly HistoryLine[], as: { partial: boolean; own?: boolean }) => lines.map((line, index) => row(day, line, { ...as, above: lines[index - 1] }));
@@ -145,19 +90,11 @@ export function ChangeHistoryList({ listQuery, dayGroups, group: groupId, openSe
   </NewsList>;
 
   return (
-    <div ref={rootRef} className="@container/changes pt-2">
-      {openSeq !== null && !listQuery.isPending ? <OpenedChange seq={openSeq} lines={lines} entries={listQuery.entries} group={groupId}
-          onOpen={onOpen} onRequestRestore={requestRestore} inTask={inTask} taskChoice={taskChoice} onOpenView={onOpenView} shownTarget={shownTarget} />
-        : listQuery.isError ? <ReadFailure size="region" what={t("list.failed")} error={listQuery.error} retry={() => void listQuery.refetch()} />
+    <div className="@container/changes pt-2">
+      {listQuery.isError ? <ReadFailure size="region" what={t("list.failed")} error={listQuery.error} retry={() => void listQuery.refetch()} />
         : listQuery.isPending ? <RegionSkeleton shape="changes" />
         : dayGroups.length === 0 ? <Message tone="empty" icon="changeHistory" {...empty} />
         : days()}
-      <RestoreDrawer
-        request={restore?.request ?? null}
-        anchorEntry={restore?.anchor ?? null}
-        onClose={() => setRestore(null)}
-        onOpenView={onOpenView}
-      />
     </div>
   );
 }

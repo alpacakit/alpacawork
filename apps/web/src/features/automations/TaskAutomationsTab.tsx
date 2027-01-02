@@ -14,6 +14,7 @@ import { useViewerReading, useViewerScroll } from "@/features/reader/viewer/read
 import { measureScrollGutter } from "@/lib/scroll-gutter";
 import { cn } from "@/lib/utils";
 import { useAutomationNames, useResultsBeside } from "./data";
+import { isResultOf, useOpenAutomation } from "./opened";
 import type { ResultFilter } from "./results";
 import { ResultFilters, resultView, RunResults } from "./RunResults";
 
@@ -27,6 +28,7 @@ export function TaskAutomationsTab({ task }: { task: string }) {
   const { result } = useFilter(), names = useAutomationNames();
   const read = useResultsBeside(task, result), { scope, waiting } = read, dim = useDimmed(waiting);
   const { value: listShown } = useVisibleTaskTab(task, ref => ref.kind === "automation-list" || undefined);
+  const run = useOpenAutomation(task, "run");
   const attach = useViewerScroll(useViewerReading());
   const area = useComposedRefs<HTMLDivElement>(attach, measureScrollGutter);
   return <div data-app-content="automations" className="flex min-h-0 flex-1 flex-col">
@@ -40,7 +42,7 @@ export function TaskAutomationsTab({ task }: { task: string }) {
     <div key={scope} ref={area} data-sheet-scroll className="min-h-0 flex-1 overflow-auto pt-(--page-top) pb-8 scroll-gutter [--page-top:--spacing(2)]">
       <div className={cn("mx-auto", DETAIL_WIDTH.column, dim)}>
         <div className="mb-2 flex flex-wrap items-center gap-2"><ResultFilters value={result} onChange={show} /></div>
-        <RunResults read={read} names={names} onOpen={each => openInboxAutomationRun(task, each.automationId, resultView(each))}
+        <RunResults read={read} names={names} onOpen={each => openInboxAutomationRun(task, each.automationId, resultView(each))} isActive={isResultOf(run)}
           empty={result === "all" ? <Message tone="empty" icon="automation" size="region" title={t(scope === "task" ? "taskTab.noRuns" : scope === "project" ? "taskTab.noRunsProject" : "runs.empty")} />
             : <Message tone="empty" icon="automation" size="region" title={t("runs.emptyFiltered")} secondary={{ label: t("list.clearFilters"), run: () => show("all") }} />} />
       </div>

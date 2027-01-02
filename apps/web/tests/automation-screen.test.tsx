@@ -1293,7 +1293,7 @@ test("an automation's changes open what they are about, never the automation alr
   expect(document.querySelector('[data-change-open-target="1"]')).toBeNull();
   // A change saved with it that is not one of this automation's opens in a tab beside it.
   fireEvent.click(document.querySelector('[data-change-related-entry="9"]')!);
-  expect(useViewStore.getState().beside).toBe("change-list?chSeq=9");
+  expect(useViewStore.getState().beside).toBe("change?chSeq=9");
   fireEvent.click(document.querySelector('[data-change-line="2"]')!);
   await waitFor(() => expect(document.querySelector('[data-change-open-target="2"]')).not.toBeNull());
   fireEvent.click(document.querySelector('[data-change-open-target="2"]')!);

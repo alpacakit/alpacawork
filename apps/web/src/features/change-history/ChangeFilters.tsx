@@ -28,7 +28,7 @@ export function ChangeViewFilter({ place, update, groups, groupsOnly = false, se
         update({
           group: what === "group" ? Number(value) : undefined,
           kind: what === "kind" ? value as ChangeHistoryKind : undefined,
-          target: undefined, seq: undefined,
+          target: undefined,
         });
       }} />}
     {settings && <GearButton data-change-group-settings className="flex-none" label={t("group.settings")} onClick={() => update({ settings: "groups" })} />}

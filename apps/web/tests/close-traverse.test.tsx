@@ -59,35 +59,35 @@ test("the list, A, then B, then ×: the browser goes to the list's step, so Back
   expect(session._currentIndex).toBe(0);
 });
 
-test("the change history, a change, one from its links, then its list: the browser goes to the list's step, and only over changes it opened", async () => {
+test("the change history, its settings, another page of them, then closed: the browser goes to the list's step, and only over what it opened", async () => {
   const session = sessionHistory(), navigation = fakeNavigation();
   mount(); await wait(5);
-  const show = async (seq?: number) => { act(() => useViewStore.getState().showChanges({ kind: "git", ...seq && { seq } })); await wait(5); };
-  const toList = async () => { act(() => navigate(() => useViewStore.getState().showChanges({ kind: "git" }), { write: { closes: "chSeq" } })); await wait(20); };
-  await show(); await show(3); await show(2);
+  const show = async (settings?: "groups" | "exclusions") => { act(() => useViewStore.getState().showChanges({ kind: "git", ...settings && { settings } })); await wait(5); };
+  const toList = async () => { act(() => navigate(() => useViewStore.getState().showChanges({ kind: "git" }), { write: { closes: "chSettings" } })); await wait(20); };
+  await show(); await show("groups"); await show("exclusions");
   await toList();
   expect([useViewStore.getState().changes, session._currentIndex]).toEqual([{ kind: "git" }, 1]);
-  // Come straight to a change from another face: the list takes its place, and Back shows that face.
+  // Come straight to the settings from another face: the list takes its place, and Back shows that face.
   act(() => openAnalysis()); await wait(5);
-  await show(3); await toList();
+  await show("groups"); await toList();
   expect([useViewStore.getState().changes, session._currentIndex]).toEqual([{ kind: "git" }, 3]);
   await back();
   expect(useViewStore.getState().analysis).not.toBeNull();
-  // What was opened over the change stays, and does not hide the list it was opened from.
+  // What was opened over them stays, and does not hide the list they were opened from.
   act(() => openAnalysis()); await wait(5);
-  await show(); const list = session._currentIndex; await show(3); await open("T1"); await toList();
+  await show(); const list = session._currentIndex; await show("groups"); await open("T1"); await toList();
   expect([useViewStore.getState().changes, session._currentIndex]).toEqual([{ kind: "git" }, list]);
-  // The same in a tab, whose address holds the change.
+  // The same in a tab, whose address holds them.
   cleanup();
   const tab = (view: string) => `/?task=T2&view=${encodeURIComponent(view)}`;
-  for (const view of ["change-list", "change-list?chSeq=3", "change-list?chSeq=2"]) history.pushState(null, "", tab(view));
+  for (const view of ["change-list", "change-list?chSettings=groups", "change-list?chSettings=exclusions"]) history.pushState(null, "", tab(view));
   const tabList = navigation.entries().at(-3)!;
-  expect(stepBefore(new URL(tab("change-list"), location.href), "chSeq")).toBe(tabList.key);
+  expect(stepBefore(new URL(tab("change-list"), location.href), "chSettings")).toBe(tabList.key);
   // Its tab stands beside the one shown now; in another task, that list is not the one closed to.
   history.pushState(null, "", tab("history"));
-  expect(stepBefore(new URL(tab("history"), location.href), "chSeq")).toBe(tabList.key);
+  expect(stepBefore(new URL(tab("history"), location.href), "chSettings")).toBe(tabList.key);
   history.pushState(null, "", "/?task=T1&view=history");
-  expect(stepBefore(new URL("/?task=T1&view=history", location.href), "chSeq")).toBeUndefined();
+  expect(stepBefore(new URL("/?task=T1&view=history", location.href), "chSettings")).toBeUndefined();
 });
 
 test("an automation opened over the home stands in the reader's window: × goes back to the step before, the home as it was", async () => {

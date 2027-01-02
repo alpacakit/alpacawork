@@ -1,6 +1,7 @@
 import { openListedAutomation } from "@/features/inbox/state";
 import { useViewerReading, useViewerScroll } from "@/features/reader/viewer/reading";
-import { AutomationsBoard, useOpenAutomation } from "./AutomationsFace";
+import { AutomationsBoard } from "./AutomationsFace";
+import { useOpenAutomation } from "./opened";
 import { keepPlaceLeft } from "./open";
 import type { AutomationListView } from "./place";
 

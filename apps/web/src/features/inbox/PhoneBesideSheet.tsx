@@ -7,7 +7,7 @@ import { useViewStore } from "@/state/view-store";
 import { BesidePane } from "./BesidePane";
 import { besideTab } from "./beside-tab";
 import { PanelBody, PhoneDockedTabSheet, useTitledTab } from "./PhoneItemPanels";
-import { closePhoneTab, pressPhoneTab, usePhoneTabReading, usePhoneTabs } from "./phone-tabs";
+import { activatePhoneTab, closePhoneTab, usePhoneTabReading, usePhoneTabs } from "./phone-tabs";
 import { useOpenTaskCore } from "./side-shared";
 import type { FaceDeskKind, InboxTab } from "./tab-kinds";
 import { PresentedItemTab, usePresentedTab, useTabPresentation } from "./TaskTabs";
@@ -31,7 +31,7 @@ export function PhoneBesideSheet({ face }: { face: FaceDeskKind }) {
     tabListLabel={t("inbox.tabs.label")}
     renderTitle={(id, tab) => <SheetTitle id={id} tab={titled ?? tab} describe={describe} />}
     onDismiss={closeBeside}
-    onSelect={tab => pressPhoneTab(face, tab, tab.id === active?.id)}
+    onSelect={tab => activatePhoneTab(face, tab.id)}
     onClose={tab => closePhoneTab(face, tab.id)}
     renderTab={(tab, { active, tabProps, onPick, onClose }) => <PresentedItemTab
       key={tab.id} refOfTab={tab} describe={describe}

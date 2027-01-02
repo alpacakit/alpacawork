@@ -7,9 +7,9 @@ import { deliverableViewOf, viewerAddress, type CheckCatalogView, type Deliverab
 import { openAnalysis } from "@/features/analysis/open";
 import { automationListAddress, automationResults, type AutomationView } from "@/features/automations/place";
 import { leaveCalendarAt, openAutomation, placeLeft, showAutomationsFace, showAutomationsTab, type SoughtRun } from "@/features/automations/open";
-import { openChangeHistory, returnToChangeList } from "@/features/change-history/open";
-import { changeHistoryAddress, changeListAddress, isPartOfHistory, type ChangeHistoryPlace } from "@/features/change-history/place";
-import { CHANGES_TAB, groupTabPlace, updateTabFilters, type ChangesContent } from "@/features/change-history/tab-places";
+import { openChangeHistory } from "@/features/change-history/open";
+import { changeHistoryAddress, changeListAddress, isPartOfHistory, openedChangeAddress, type ChangeHistoryPlace, type OpenedChangePlace } from "@/features/change-history/place";
+import { CHANGES_TAB, updateTabFilters } from "@/features/change-history/tab-places";
 import { dismissSearch } from "@/features/chrome/search-ref";
 import { foldConversation } from "@/features/coordinator/coordinator";
 import { navigate } from "@/lib/history";
@@ -17,13 +17,13 @@ import { scrollMotion } from "@/lib/motion";
 import { closePhonePanel, closeReaderStep } from "@/state/history-step";
 import { faceOf, isNarrow, isSearchShown, leaveSettingsFace, storedReaderTask, useNarrow, useViewStore, type ReaderPane } from "@/state/view-store";
 
-import { activateDeskTab, changeDeskTab, deskModel, showDeskHistoryFrom } from "./desk-tabs";
+import { activateDeskTab, deskModel, showDeskHistoryFrom } from "./desk-tabs";
 import { activatePhoneTab, setPhoneTabOpener, updatePhoneTab, usePhonePanel, usePhoneTabs } from "./phone-tabs";
 import { besideTab } from "./beside-tab";
 import { closeOpenedTab, openBeside } from "./desk-reader-address";
 import type { InboxSectionKey } from "./overview-layout";
 import { returnToTasks } from "./task-face";
-import { ofProject, tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind, type Slot } from "./tab-kinds";
+import { ofProject, tabAddress, tabFromView, tabId, type InboxTab, type InboxPage, type TabRef, type ItemKind, type PressedAt, type Slot } from "./tab-kinds";
 export { tabFromView, type InboxTab, type InboxPage } from "./tab-kinds";
 
 export function expandMobileSheetIfNarrow() {
@@ -139,7 +139,7 @@ export function useHistoryShowing(taskId: string) {
   }, [taskId, showing]);
 }
 
-export type OpenItemOptions = { maximize?: boolean; fromSlot?: Slot | null; at?: Slot };
+export type OpenItemOptions = { maximize?: boolean; fromSlot?: PressedAt | null; at?: Slot };
 
 function openItem(
   taskId: string | null | undefined,
@@ -223,7 +223,7 @@ export function openInboxDeliverableDiff(taskId: string | null | undefined, diff
   openItem(task, itemTab({ kind: "deliverable-diff", ...diff }), source?.deliverableId === diff.deliverableId ? source : null);
 }
 
-export function openInboxDeliverableHtml(taskId: string | null | undefined, part: DeliverablePartAddress, fromSlot: Slot | null) {
+export function openInboxDeliverableHtml(taskId: string | null | undefined, part: DeliverablePartAddress, fromSlot: PressedAt | null) {
   const task = taskId || useViewStore.getState().selected;
   const source = task ? useInboxStore.getState().sourceCheckByTask[task] : null;
   openItem(task, itemTab({ kind: "deliverable-html", ...part }), source?.deliverableId === part.deliverableId ? source : null,
@@ -317,26 +317,20 @@ function showInboxTab(taskId: string, ref: TabRef<ItemKind>, at?: Slot) {
   else openItem(taskId, tab, null, undefined, desk ? undefined : { at });
 }
 
-/** Opens the change history beside a task: on one change where `seq` names it, else on the whole list, or that of `kind`. */
-export function openInboxChanges(taskId: string, seq?: number, kind?: ChangeHistoryKind) {
-  if (seq === undefined) updateTabFilters(CHANGES_TAB, { group: undefined, kind, target: undefined, q: undefined, day: undefined });
-  openItem(taskId, itemTab({ kind: "app-changes", seq }));
+/** Opens the change history beside a task, whole or only the changes of `kind`. */
+export function openInboxChanges(taskId: string, kind?: ChangeHistoryKind) {
+  updateTabFilters(CHANGES_TAB, { group: undefined, kind, target: undefined, q: undefined, day: undefined });
+  openItem(taskId, itemTab({ kind: "app-changes" }));
 }
 
-/** Opens a group of the change history beside a task, on one of its changes where `seq` names it. */
-export function openInboxGroup(taskId: string, group: number, seq?: number, at?: Slot) {
-  if (seq !== undefined) updateTabFilters(groupTabPlace(group), { day: undefined });
-  showInboxTab(taskId, { kind: "app-group", group, ...(seq !== undefined && { seq }) }, at);
+/** Opens one change beside a task, from the list of its changes or of a group of them. */
+export function openInboxChange(taskId: string, seq: number, group?: number) {
+  openItem(taskId, itemTab({ kind: "change", seq, changes: { ...(group !== undefined && { group }) }, ofTask: true }));
 }
 
-/** Gives the list back in a tab of the changes beside a task, shown or covered: what was open may not be in another list of them. */
-export function closeOpenedChange(taskId: string, content: ChangesContent) {
-  const id = tabId(content === CHANGES_TAB ? { kind: "app-changes" } : { kind: "app-group", group: 0 });
-  const ref = isNarrow() ? openedPhoneTab(taskId, id) : openedDeskTab(taskId, id)?.ref;
-  if (ref?.kind !== "app-changes" && ref?.kind !== "app-group") return;
-  if (!ref.seq || ref.kind === "app-group" && groupTabPlace(ref.group) !== content) return;
-  if (isNarrow()) updatePhoneTab(taskId, { ...ref, seq: undefined });
-  else changeDeskTab(taskId, ref, { seq: undefined });
+/** Opens a group of the change history beside a task. */
+export function openInboxGroup(taskId: string, group: number, at?: Slot) {
+  showInboxTab(taskId, { kind: "app-group", group }, at);
 }
 
 /** The task whose own tabs what is opened now joins: the one read, where its tabs are on screen rather than a face's. */
@@ -367,12 +361,13 @@ export function openAutomationBeside(id: string, { view = automationResults, ...
 function automationPaneRead(): AutomationView {
   const state = useViewStore.getState(), desk = hostTask() ?? faceOf(state), id = tabId({ kind: "automation", automationId: "" });
   const tab = isNarrow() ? openedPhoneTab(desk, id) : openedDeskTab(desk, id)?.ref;
-  const read = state.automation ?? (tab?.kind === "automation" || tab?.kind === "automation-preview" ? tab : null);
+  // Over a face a run names the address while the automation stands in a tab of its own.
+  const read = state.automation && state.automation.run === undefined ? state.automation : (tab?.kind === "automation" || tab?.kind === "automation-preview" ? tab : null);
   return read?.pane ? { pane: read.pane } : automationResults;
 }
 
 /** Opens what is pressed in a list of automations: unless the press names a view, it is read on at the pane of the one before. */
-export const openListedAutomation = (id: string, view: AutomationView = automationPaneRead()) => openAutomationBeside(id, { view });
+export const openListedAutomation = (id: string, view: AutomationView = automationPaneRead(), options?: OpenItemOptions) => openAutomationBeside(id, { ...options, view });
 
 /**
  * The desk a list of the whole app joins as a tab: of the task read, or of the face shown, unless that face is the list
@@ -415,6 +410,11 @@ export function openChanges(place: ChangeHistoryPlace) {
   });
 }
 
+/** Opens one change beside what is read, or over the change history where nothing is. */
+export function openChange(place: OpenedChangePlace) {
+  leaveSettingsFace(() => openAsTab(openedChangeAddress(place)));
+}
+
 /** Shows the automations' calendar beside what is on screen: as a tab of the task read, or else on the automations face, before what is open there. Left as it was unless a run is sought. */
 export function openAutomationCalendar(sought?: SoughtRun) {
   const task = hostTask();
@@ -440,7 +440,7 @@ export function pickInboxTarget(target: InboxNavTarget) {
     return;
   }
   if (target === "changes") {
-    returnToChangeList();
+    openChangeHistory();
     return;
   }
   const narrow = isNarrow(), away = faceOf(useViewStore.getState()) !== "use";

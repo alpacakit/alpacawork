@@ -6,6 +6,7 @@ import { Icon } from "@/components/ui/icon";
 import { ReadFailure, useDimmed } from "@/components/ui/loadable";
 import { NewDot } from "@/components/ui/new-mark";
 import { CardGuide, CardWaiting } from "@/features/inbox/CardGuide";
+import { openInboxChange } from "@/features/inbox/state";
 import { useBesideScope } from "@/features/inbox/use-beside-scope";
 import { DayWords } from "@/features/reader/DayHead";
 import { cn } from "@/lib/utils";
@@ -14,7 +15,7 @@ import { useChangeGroups, useChangeHistoryList, useReadToEnd, useTaskChangeVersi
 import { groupEntriesByDay, isUnread, type HistoryLine } from "./grouping";
 import { CARD_LINE, LineRow } from "./LineRow";
 import { dayFilterBounds, localDayKey } from "./place";
-import { groupTabPlace, useOpenedBeside } from "./tab-places";
+import { groupTabPlace, useOpenedChange } from "./tab-places";
 
 /** How many of the day's lines a card shows until it is unfolded. */
 const ROWS = 3;
@@ -35,20 +36,20 @@ export function useGroupDay(task: string, group: number, back = 0) {
   return { now, taskTree: list.asked.taskTree, at, day, list, lines, ownLines, count, unread, more: hasNextPage, before };
 }
 
-/** One group's changes of one day, today's until another is gone to, each opening the group's tab on it. */
-export function GroupRows({ task, group, onOpen }: { task: string; group: number; onOpen: (seq: number) => void }) {
+/** One group's changes of one day, today's until another is gone to, each opening beside it. */
+export function GroupRows({ task, group }: { task: string; group: number }) {
   const { t } = useTranslation("changes");
   const [back, setBack] = useState(0);
   const [whole, setWhole] = useState(false), [ownOpen, setOwnOpen] = useState(false);
   const go = (days: number) => { setBack(days); setWhole(false); setOwnOpen(false); };
   const { now, taskTree, at, day, list, lines, ownLines, count, unread, before } = useGroupDay(task, group, back);
-  const opened = useOpenedBeside(task, groupTabPlace(group)), groups = useChangeGroups();
+  const opened = useOpenedChange(task), groups = useChangeGroups();
   const { data, error, waiting, hasNextPage, isFetchNextPageError, fetchNextPage, refetch } = list, dim = useDimmed(waiting);
   const earlier = !!before.data?.unread;
   const rows = (shown: readonly HistoryLine[], own = false) => <ul className="m-0 flex list-none flex-col p-0">
     {shown.map((line, index) => <li key={line.id} data-motion-key={line.id}>
       <LineRow className={CARD_LINE} line={line} above={shown[index - 1]} own={own} partial={hasNextPage} inTask={taskTree} data-group-row={line.entry.seq}
-        data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => onOpen(line.entry.seq)} />
+        data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => openInboxChange(task, line.entry.seq, group)} />
     </li>)}
   </ul>;
   return <div data-group-day={day} className={cn("@container/changes", dim)}>

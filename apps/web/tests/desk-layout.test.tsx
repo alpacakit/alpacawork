@@ -929,9 +929,9 @@ test("separate checklist tabs of the same task have distinct visible and accessi
   expect(loading1.accessibleName).not.toBe(loading2.accessibleName);
   expect(loading1.name).toContain("C1");
   expect(loading2.name).toContain("C2");
-  // The automations' one tab keeps its name whatever is read in it, whichever kind of tab it is, and apart from their list's.
+  // An automation and one of its runs are named apart, whatever is read in them and whichever kind of tab it is, and apart from their list.
   for (const of of [{ kind: "automation-preview", id: "A1" }, { kind: "automation", automationId: "A1" }] as const) {
-    expect(described({ ...of, pane: "log", run: 11 })).toMatchObject({ name: "Automation", accessibleName: "Automation · Run #11 · A1", tip: "Run #11 · A1" });
+    expect(described({ ...of, pane: "log", run: 11 })).toMatchObject({ name: "Run details", accessibleName: "Run details · Run #11 · A1", tip: "Run #11 · A1" });
     expect(described({ ...of, pane: "log" })).toMatchObject({ name: "Automation", accessibleName: "Automation · A1", tip: "A1" });
   }
   for (const list of [{ kind: "automations" }, { kind: "automation-list", automations: { tab: "list" } }] as const) expect(described(list).name).toBe("Automation list");
@@ -995,9 +995,9 @@ test("the automation tab behind +N still tells whose run it is", () => {
   render(<TestWorkspace data={data}><Menu /></TestWorkspace>);
   fireEvent.click(document.querySelector("[data-desk-more]")!);
   const row = document.querySelector<HTMLElement>("[data-tucked-tab]")!;
-  expect(row.textContent).toBe("Automation");
+  expect(row.textContent).toBe("Run details");
   expect(row.title).toBe("Run #11 · Morning report");
-  expect(row.getAttribute("aria-label")).toBe("Automation · Run #11 · Morning report");
+  expect(row.getAttribute("aria-label")).toBe("Run details · Run #11 · Morning report");
 });
 
 test("a crowded row tucks tabs away from its end and keeps the selected one", () => {

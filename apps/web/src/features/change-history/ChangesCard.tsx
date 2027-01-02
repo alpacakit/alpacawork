@@ -7,13 +7,13 @@ import { ReadFailure, useDimmed } from "@/components/ui/loadable";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { CardGuide, CardWaiting } from "@/features/inbox/CardGuide";
 import { useBesideScope } from "@/features/inbox/use-beside-scope";
-import { openChanges, openInboxChanges } from "@/features/inbox/state";
+import { openChanges, openInboxChange, openInboxChanges } from "@/features/inbox/state";
 import { cn } from "@/lib/utils";
 import { useChangeHistoryList, useChangeHistorySummary, useReadToEnd, useTaskChangeVersion, WHOSE } from "./data";
 import { historyLines, linesAcrossDays, listedForTask, type HistoryLine } from "./grouping";
 import { CARD_LINE, LineRow } from "./LineRow";
 import { changeHistoryPlace } from "./place";
-import { CHANGES_TAB, useOpenedBeside } from "./tab-places";
+import { CHANGES_TAB, useOpenedChange } from "./tab-places";
 
 /** How many lines a card shows at first, as many as the summary names. */
 const ROWS = 3;
@@ -39,9 +39,9 @@ export function ChangesCardBody({ task }: { task: string }) {
 }
 
 function CardRows({ task, taskTree, lines }: { task: string; taskTree?: string; lines: readonly HistoryLine[] }) {
-  const opened = useOpenedBeside(task, CHANGES_TAB);
+  const opened = useOpenedChange(task);
   return <ul className="m-0 list-none p-0">{lines.map((line, index) => <li key={line.id} data-motion-key={line.id}>
-    <LineRow className={CARD_LINE} line={line} above={lines[index - 1]} dated inTask={taskTree} data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => openInboxChanges(task, line.entry.seq)} />
+    <LineRow className={CARD_LINE} line={line} above={lines[index - 1]} dated inTask={taskTree} data-active={opened !== undefined && line.seqs.has(opened) || undefined} onClick={() => openInboxChange(task, line.entry.seq)} />
   </li>)}</ul>;
 }
 
@@ -59,7 +59,7 @@ function ReadRows({ task, git = false, from, count, onward = false }: { task: st
   if (!data || short) return <RegionSkeleton shape="rows" rows={ROWS} />;
   return <>
     <CardRows task={task} taskTree={asked.taskTree} lines={lines.slice(from, from + count)} />
-    {onward && (hasNextPage || lines.length > from + count) && <button type="button" data-card-onward onClick={() => openInboxChanges(task, undefined, kind)}
+    {onward && (hasNextPage || lines.length > from + count) && <button type="button" data-card-onward onClick={() => openInboxChanges(task, kind)}
       className={cn("focus-inset flex cursor-pointer items-center justify-between rounded-control text-start", MORE_LINE)}>
       <span className="on-words">{t("card.all")}</span><Icon name="right" className="size-3 flex-none text-soft" />
     </button>}

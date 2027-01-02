@@ -61,10 +61,10 @@ import { openAutomationInFace } from "@/features/automations/open";
 import { automationsStepped } from "@/features/automations/place";
 import { useAutomationListOpen, useAutomationTab } from "./automation-tab";
 import { automationListSurface, LazyAutomationWindow, taskAutomationsSurface, taskCalendarSurface } from "@/features/automations/lazy";
-import { useChangeGroups } from "@/features/change-history/data";
-import { groupTitle, historyPartName } from "@/features/change-history/format";
+import { useChangeGroups, useChangeHistoryDetails, useProjectNames } from "@/features/change-history/data";
+import { groupTitle, historyEntryName, historyPartName } from "@/features/change-history/format";
 import { changeHistoryMoved } from "@/features/change-history/place";
-import { changeListSurface, taskChangesSurface, taskGroupSurface } from "@/features/change-history/lazy";
+import { changeListSurface, openedChangeSurface, taskChangesSurface, taskGroupSurface } from "@/features/change-history/lazy";
 import { lookOf } from "@/components/ui/check-look";
 import { CheckMark } from "@/components/ui/check-mark";
 
@@ -201,6 +201,10 @@ export function useTabPresentation(
         name = [t("inbox.view.changes"), historyPartName(tc, i18n.language, shown.changes)].filter(Boolean).join(" · ");
         icon = "changeHistory";
         break;
+      case "change":
+        name = t("inbox.tabs.change");
+        icon = "edit";
+        break;
       case "app-group":
         name = groupTitle(tc, changeGroups?.find(({ id }) => id === shown.group));
         icon = "sliders";
@@ -307,18 +311,20 @@ export function useTabPresentation(
 const automationOf = (ref: TabRef) => ref.kind === "automation-preview" ? ref.id : ref.kind === "automation" ? ref.automationId : null;
 
 /**
- * The one tab automations are read in: its name and width stand still from one automation to the next, as History's do
- * from task to task. `subject`: which automation, and which run of it, for its tip, for a screen reader and for a heading.
+ * A tab that goes on from one thing to the next of its kind: its name and width stand still, as History's do from task to
+ * task. `subject`: which one it is on, for its tip, for a screen reader and for a heading.
  */
-function automationTab(t: TFunction<"ui">, run: number | undefined, automation: string) {
-  const name = t("inbox.tabs.automation"), subject = run === undefined ? automation : `${t("automations:runs.number", { number: run })} · ${automation}`;
-  return { name, subject, accessibleName: `${name} · ${subject}`, tip: subject };
-}
+const movingTab = (name: string, subject: string) => ({ name, subject, accessibleName: `${name} · ${subject}`, tip: subject });
+/** The tab automations are read in, or the one of their runs. */
+const automationTab = (t: TFunction<"ui">, run: number | undefined, automation: string) => run === undefined ? movingTab(t("inbox.tabs.automation"), automation)
+  : movingTab(t("inbox.tabs.automationRun"), `${t("automations:runs.number", { number: run })} · ${automation}`);
 
 export function usePresentedTab(ref: TabRef, describe: ReturnType<typeof useTabPresentation>): TabPresentation {
   const { t } = useTranslation("reader");
   const { t: tui } = useTranslation("ui");
+  const { t: tc } = useTranslation("changes");
   const automation = useAutomation(automationOf(ref)).data;
+  const change = useChangeHistoryDetails(ref.kind === "change" ? [ref.seq] : []).data?.[0]?.entry, projectNames = useProjectNames();
   const task = useReaderTask(ref.kind === "task" ? ref.owner : null);
   const check = ref.kind === "checklist" ? ref : undefined;
   const owner = check?.owner ?? "";
@@ -339,6 +345,8 @@ export function usePresentedTab(ref: TabRef, describe: ReturnType<typeof useTabP
     return { ...presentation, name, tip };
   }
   if (automation) return { ...presentation, ...automationTab(tui, "run" in ref ? ref.run : undefined, automation.name) };
+  // A change is headed by its own name in its page, so a heading over it keeps the tab's.
+  if (change) return { ...presentation, ...movingTab(presentation.name, change.target.kind === "git" && change.taskTitle || historyEntryName(change, tc, projectNames)), subject: undefined };
   const name = task?.title ?? deliverable.data?.deliverable.name;
   return name ? { ...presentation, name, tip: name } : presentation;
 }
@@ -566,22 +574,25 @@ const TabBody = memo(function TabBody({
   if (activeTab.kind === "app-changes") {
     const { Surface } = taskChangesSurface;
     return <DeskTabReading key={`${task}:${id}`} desk={desk} tabId={id}>
-      <Surface task={task} seq={activeTab.seq} current={current} onMove={({ seq }) => change(activeTab, { seq }, changeHistoryMoved({ seq: activeTab.seq }, { seq }))} /></DeskTabReading>;
+      <Surface task={task} current={current} /></DeskTabReading>;
   }
 
   if (activeTab.kind === "app-group") {
     const { Surface } = taskGroupSurface;
     return <DeskTabReading key={`${task}:${id}:${activeTab.group}`} desk={desk} tabId={id}>
-      <Surface task={task} group={activeTab.group} seq={activeTab.seq} current={current} onMove={(to) => {
-        const place = { group: activeTab.group, seq: activeTab.seq };
-        change(activeTab, to, changeHistoryMoved(place, { ...place, ...to }));
-      }} /></DeskTabReading>;
+      <Surface task={task} group={activeTab.group} current={current} onGroup={(group) => change(activeTab, { group }, false)} /></DeskTabReading>;
   }
 
   if (activeTab.kind === "change-history" || activeTab.kind === "change-list") {
     const { Surface } = changeListSurface;
     return <DeskTabReading key={id} desk={desk} tabId={id}><Surface whole={activeTab.kind === "change-history"} place={activeTab.changes} current={current}
       onChange={(changes) => change(activeTab, { changes }, changeHistoryMoved(activeTab.changes, changes))} /></DeskTabReading>;
+  }
+
+  if (activeTab.kind === "change") {
+    const { Surface } = openedChangeSurface;
+    return <DeskTabReading key={id} desk={desk} tabId={id}><Surface task={task} place={activeTab}
+      onGo={(seq, over) => change(activeTab, { seq }, !over)} /></DeskTabReading>;
   }
 
   if (activeTab.kind === "automation-list") {
