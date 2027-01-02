@@ -77,7 +77,7 @@ jobs:
             extension: deb
           - runner: macos-15
             artifact: mac-arm64
-            extension: zip
+            extension: dmg
           - runner: windows-latest
             artifact: win-x64
             extension: exe
@@ -141,7 +141,10 @@ jobs:
       - name: Check that the package and its update file were built
         shell: bash
         working-directory: apps/desktop/dist-packages
-        run: ls -l *.${{ matrix.extension }} latest*.yml
+        run: |
+          ls -l *.${{ matrix.extension }} latest*.yml
+          # A Mac app updates itself from the zip, not from the disk image that people install from.
+          if [[ "$RUNNER_OS" == macOS ]]; then ls -l *.zip; fi
       - uses: actions/download-artifact@v8
         with:
           name: desktop-test-server
@@ -175,6 +178,7 @@ jobs:
           name: alpacawork-desktop-${{ matrix.artifact }}
           path: |
             apps/desktop/dist-packages/*.${{ matrix.extension }}
+            apps/desktop/dist-packages/*.zip
             apps/desktop/dist-packages/*.blockmap
             apps/desktop/dist-packages/latest*.yml
           if-no-files-found: error

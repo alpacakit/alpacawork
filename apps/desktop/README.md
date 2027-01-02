@@ -168,7 +168,7 @@ Local packaging produces a `.deb` package and has been verified on Ubuntu 24.04 
 
 ### Build on GitHub (Linux x64, Apple silicon Mac and Windows x64)
 
-The **Build desktop packages** workflow ([`.github/workflows/desktop-build.yml`](../../.github/workflows/desktop-build.yml)) builds the Linux x64 `.deb` package, the Apple silicon Mac `.zip` package and the Windows x64 `.exe` installer. It runs in three cases:
+The **Build desktop packages** workflow ([`.github/workflows/desktop-build.yml`](../../.github/workflows/desktop-build.yml)) builds the Linux x64 `.deb` package, the Apple silicon Mac `.dmg` disk image and `.zip` package and the Windows x64 `.exe` installer. It runs in three cases:
 
 - **On a release**: the **Release** workflow builds the packages from the version's tag before it publishes anything. It attaches them to the GitHub Release when `version` in `apps/desktop/package.json` is the release's version.
 - **On a pull request** that changes the version (the root `package.json`), the installer or how the app is packaged. The workflow file lists the paths.
@@ -183,7 +183,7 @@ To build by hand and download the packages:
 2. Wait for the **Build desktop packages** run to finish on the **Actions** tab (or check status with `gh run list --workflow desktop-build.yml` and `gh run watch <run-id>`).
 3. Open the completed run on the **Actions** tab and download the zip file you need from **Artifacts** within 7 days (`<version>` is the `version` field in `apps/desktop/package.json`):
    - `alpacawork-desktop-linux-x64.zip` contains `alpacawork-<version>-linux-amd64.deb`.
-   - `alpacawork-desktop-mac-arm64.zip` contains `alpacawork-<version>-mac-arm64.zip`.
+   - `alpacawork-desktop-mac-arm64.zip` contains `alpacawork-<version>-mac-arm64.dmg`, which people install from, and `alpacawork-<version>-mac-arm64.zip`, which an installed app updates itself from.
    - `alpacawork-desktop-win-x64.zip` contains `alpacawork-<version>-win-x64.exe`.
 
    Each also contains the update files (`latest*.yml`, and `.blockmap` on Mac and Windows) that an installed app uses to update.
@@ -220,7 +220,7 @@ Extract and run the `.deb` without installing it using `dpkg-deb` (included on D
    ```
    If you launched with a temporary `HOME`, also run `rm -r "$d"` in the terminal where you set `d`.
 
-### Apple silicon Mac (`.zip`)
+### Apple silicon Mac (`.dmg`)
 
 In this section, `<version>` is the `version` field in `apps/desktop/package.json`.
 
@@ -228,11 +228,8 @@ In this section, `<version>` is the `version` field in `apps/desktop/package.jso
    ```sh
    unzip alpacawork-desktop-mac-arm64.zip
    ```
-2. Unzip the inner package archive to extract `alpacawork.app` into any folder (such as `~/Downloads` or a temporary folder; moving `alpacawork.app` to `/Applications` is not required for testing):
-   ```sh
-   unzip alpacawork-<version>-mac-arm64.zip
-   ```
-3. Open `alpacawork.app` by double-clicking `alpacawork.app` in Finder or by running `open alpacawork.app`. A package from a release or from a run started by hand is signed with an Apple Developer ID and notarized. A package from a pull request or a local build has only an ad-hoc signature, a local signature without an Apple Developer ID or notarization, so macOS blocks its first launch if it was downloaded.
+2. Open `alpacawork-<version>-mac-arm64.dmg` and drag `alpacawork.app` onto the **Applications** folder in the window that appears. To test without installing, unzip `alpacawork-<version>-mac-arm64.zip` into any folder instead.
+3. Open `alpacawork.app` by double-clicking it in Finder. A package from a release or from a run started by hand is signed with an Apple Developer ID and notarized. A package from a pull request or a local build has only an ad-hoc signature, a local signature without an Apple Developer ID or notarization, so macOS blocks its first launch if it was downloaded.
 4. If macOS blocks the launch, open **System Settings → Privacy & Security**, click **Open Anyway**, and confirm opening `alpacawork.app`.
 5. The desktop app opens and follows [What opens on startup](#what-opens-on-startup).
 

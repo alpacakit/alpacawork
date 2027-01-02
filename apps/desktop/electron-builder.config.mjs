@@ -70,6 +70,8 @@ export default {
   mac: {
     files: withoutKoffi,
     target: [
+      // People install from the disk image. An installed app updates itself from the zip.
+      { target: 'dmg', arch: ['arm64'] },
       { target: 'zip', arch: ['arm64'] },
     ],
     // The web icon at Apple's 824 px plate size, centred in a transparent 1024 px canvas.
@@ -93,6 +95,18 @@ export default {
     extraFiles: [
       { from: 'build/macos-locales', to: 'Resources' },
     ],
+  },
+  dmg: {
+    title: '${productName}',
+    // White with an arrow between the two icons, and @2x beside it.
+    background: 'build/disk-image.png',
+    iconSize: 112,
+    iconTextSize: 14,
+    contents: [
+      { x: 140, y: 140, type: 'file' },
+      { x: 400, y: 140, type: 'link', path: '/Applications' },
+    ],
+    writeUpdateInfo: false,
   },
   win: {
     files: ['!**/node_modules/@koromix/koffi-{linux,darwin}-*{,/**}', '!**/koffi.lib'],

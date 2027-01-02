@@ -162,7 +162,7 @@ jobs:
       # Re-running only this job after the packages expired downloads nothing; run the whole workflow again then.
       - name: Check that the desktop packages arrived
         if: github.ref_type == 'tag'
-        run: ls -l "$RUNNER_TEMP"/desktop/*.deb "$RUNNER_TEMP"/desktop/*.zip "$RUNNER_TEMP"/desktop/*.exe "$RUNNER_TEMP"/desktop/latest*.yml
+        run: ls -l "$RUNNER_TEMP"/desktop/*.deb "$RUNNER_TEMP"/desktop/*.dmg "$RUNNER_TEMP"/desktop/*.zip "$RUNNER_TEMP"/desktop/*.exe "$RUNNER_TEMP"/desktop/latest*.yml
 
       - name: Publish to npm
         if: steps.release.outputs.published != 'true'
