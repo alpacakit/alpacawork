@@ -3,6 +3,7 @@ import { execFile, execFileSync, spawn, type ChildProcess, type SpawnOptions } f
 import { fstatSync } from 'node:fs';
 import { promisify } from 'node:util';
 import { hasCode } from '../errors.js';
+import { posixLibc } from './posix-locks.js';
 import type { RunProcess, HostAdapter, ProcessGroup, SpawnedGroup } from './types.js';
 
 /**
@@ -16,6 +17,9 @@ function ps(args: string[]): string {
   return execFileSync('/bin/ps', args, { encoding: 'utf8', timeout: 5000,
     env: { ...process.env, LC_ALL: 'C' }, stdio: ['ignore', 'pipe', 'ignore'] });
 }
+let getsid: ((pid: number) => number) | undefined;
+/** The process's session, or -1 when no process has this PID. */
+const sessionOf = (pid: number): number => (getsid ??= posixLibc().func('int getsid(int pid)'))(pid);
 const startIdentity = (value: string): string => value.trim().replace(/\s+/g, ' ');
 
 const SNAPSHOT = ['-axo', 'pid=,pgid=,stat=,command='];
@@ -162,20 +166,24 @@ export const posixRun: HostAdapter['run'] = {
       });
   },
   /**
-   * Darwin's ps reports every session as 0, so the process group stands for it: a command started with setsid
-   * leads both, and its members stay in that group unless they move to a group of their own.
+   * Darwin's ps reports every session as 0, so the session is read from the kernel. The process group cannot stand
+   * for it: an agent starts its own helpers (Codex's tool host, MCP servers) in groups of their own, and only its
+   * commands in sessions of their own.
    */
   commandProcesses(root: number) {
-    const rows: RunProcess[] = ps(['-axo', 'pid=,ppid=,pgid=,lstart=,etime=,stat=']).split('\n').filter(line => line.trim()).flatMap(line => {
-        const match = /^\s*(\d+)\s+(\d+)\s+(\d+)\s+(.{24})\s+([\d:-]+)\s+(\S+)\s*$/.exec(line);
+    const rows = ps(['-axo', 'pid=,ppid=,lstart=,etime=,stat=']).split('\n').filter(line => line.trim()).flatMap(line => {
+        const match = /^\s*(\d+)\s+(\d+)\s+(.{24})\s+([\d:-]+)\s+(\S+)\s*$/.exec(line);
         if (!match) throw new Error('Invalid command process row');
-        if (!isLiveProcess({ state: match[6]! })) return [];
-        const parts = match[5]!.split(/[-:]/).map(Number).reverse();
+        if (!isLiveProcess({ state: match[5]! })) return [];
+        const parts = match[4]!.split(/[-:]/).map(Number).reverse();
         const ageMs = parts.reduce((sum, value, index) => sum + value * [1000, 60_000, 3_600_000, 86_400_000][index]!, 0);
-        return [{ pid: Number(match[1]), parent: Number(match[2]), session: Number(match[3]),
-          started: startIdentity(match[4]!), ageMs }];
+        return [{ pid: Number(match[1]), parent: Number(match[2]), started: startIdentity(match[3]!), ageMs }];
       });
-    return processDescendants(rows, root);
+    // A process that ended since ps ran has no session left.
+    return processDescendants(rows, root).flatMap((row): RunProcess[] => {
+      const session = sessionOf(row.pid);
+      return session < 0 ? [] : [{ ...row, session }];
+    });
   },
   bootId() { return execFileSync('/usr/sbin/sysctl', ['-n', 'kern.boottime'], { encoding: 'utf8' }).trim(); },
   scope: () => null,

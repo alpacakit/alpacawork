@@ -139,8 +139,8 @@ test('POSIX command identity uses one C-locale ps path despite a Japanese caller
   const ps = t.mock.method(childProcess, 'execFileSync', (file: string, args: string[], options: any) => {
     assert.equal(file, '/bin/ps');
     assert.equal(options.env.LC_ALL, 'C');
-    if (args[0] === '-axo') return `321 1 321 ${english} 00:05 Ss\n`;
-    assert.deepEqual(args, ['-o', 'lstart=', '-p', '321']);
+    if (args[0] === '-axo') return `${process.pid} 1 ${english} 00:05 Ss\n`;
+    assert.deepEqual(args, ['-o', 'lstart=', '-p', String(process.pid)]);
     return `  ${english}  \n`;
   });
   syncBuiltinESMExports();
@@ -148,8 +148,8 @@ test('POSIX command identity uses one C-locale ps path despite a Japanese caller
     ps.mock.restore(); syncBuiltinESMExports();
     if (previous === undefined) delete process.env.LC_ALL; else process.env.LC_ALL = previous;
   });
-  const rows = posixRun.commandProcesses(321, null);
+  const rows = posixRun.commandProcesses(process.pid, null);
   assert.equal(rows[0]!.started, 'Sat Oct 3 15:00:00 2026');
-  assert.equal(posixRun.started(321), rows[0]!.started);
+  assert.equal(posixRun.started(process.pid), rows[0]!.started);
   assert.equal(ps.mock.callCount(), 2);
 });
