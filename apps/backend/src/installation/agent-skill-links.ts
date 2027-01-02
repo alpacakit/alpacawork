@@ -6,30 +6,15 @@ import { lstatSync, mkdirSync, readlinkSync, statSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { hasCode, platform } from '@alpacawork/core';
 import { managedSkillsRoot } from '@alpacawork/core/installed-skills';
+import { AGENT_FILES, SHARED_SKILLS } from '@alpacawork/contract/agent-files';
 import type { BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
 
-const SHARED = '.agents/skills';
-/** The personal skills folders each agent reads, relative to HOME. */
-const PERSONAL_SKILLS: Readonly<Record<BuiltinAdapterId, readonly string[]>> = {
-  claude: ['.claude/skills'], // https://code.claude.com/docs/en/skills
-  codex: [SHARED, '.codex/skills'],
-  agy: [SHARED, '.gemini/config/skills', '.gemini/antigravity-cli/skills', '.gemini/skills'], // https://antigravity.google/docs/customization-discovery?tab=cli
-  grok: [SHARED, '.grok/skills', '.claude/skills'],
-  copilot: [SHARED, '.copilot/skills'],
-  pi: [SHARED, '.pi/agent/skills'],
-  opencode: [SHARED, '.config/opencode/skills', '.claude/skills'], // https://opencode.ai/docs/skills
-};
 /** Where a link stands for each managed skill: the folder of an agent that does not read the shared one and follows links. */
 const LINKED_SKILLS: Readonly<Partial<Record<BuiltinAdapterId, string>>> = { claude: '.claude/skills' };
 
-/** Every personal skills folder an agent reads, relative to HOME. */
-export const PERSONAL_SKILL_FOLDERS: readonly string[] = [...new Set(Object.values(PERSONAL_SKILLS).flat())];
-/** Where a project keeps skills of its own for any agent, relative to its code location. */
-export const PROJECT_SKILL_FOLDERS = ['.claude/skills', '.agents/skills', '.agent/skills', '.grok/skills', '.github/skills', '.pi/skills', '.opencode/skills'] as const;
-
 /** The personal skills folders an agent of `kind` reads; the shared one for a kind alpacawork does not know. */
 export const personalSkillFolders = (kind: string, home: string): string[] =>
-  (Object.hasOwn(PERSONAL_SKILLS, kind) ? PERSONAL_SKILLS[kind as BuiltinAdapterId] : [SHARED]).map(folder => join(home, folder));
+  (Object.hasOwn(AGENT_FILES, kind) ? AGENT_FILES[kind as BuiltinAdapterId].personal.skills : [SHARED_SKILLS]).map(folder => join(home, folder));
 
 export type AgentSkillLink = { path: string; target: string; action: 'create-folder' | 'create' | 'keep' | 'conflict' };
 

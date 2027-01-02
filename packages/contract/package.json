@@ -193,6 +193,10 @@
       "types": "./dist/client-contract.d.ts",
       "default": "./dist/client-contract.js"
     },
+    "./agent-files": {
+      "types": "./dist/agent-files.d.ts",
+      "default": "./dist/agent-files.js"
+    },
     "./agent-adapters": {
       "types": "./dist/agent-adapters.d.ts",
       "default": "./dist/agent-adapters.js"

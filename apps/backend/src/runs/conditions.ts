@@ -8,12 +8,12 @@ import { lstatSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { RUN_FILES, runConditionsSchema, runFolder, type RunConditions, type RunConditionsView, type RunRecord } from '@alpacawork/contract/run';
 import type { RunId } from '@alpacawork/contract/fields';
-import { PERSONAL_INSTRUCTIONS } from '@alpacawork/contract';
+import { PERSONAL_INSTRUCTIONS, PROJECT_SKILL_FOLDERS } from '@alpacawork/contract';
 import { platform, Problem, PROBLEM_CODE } from '@alpacawork/core';
 import { RunStore } from '@alpacawork/runs';
 import { readPackageVersion } from '@alpacawork/core/package-version';
 import { optionalRunFile, readRunFile, writeRunFile } from './files.js';
-import { personalSkillFolders, PROJECT_SKILL_FOLDERS } from '../installation/agent-skill-links.js';
+import { personalSkillFolders } from '../installation/agent-skill-links.js';
 
 /** A file up to this size is digested by its bytes; a larger one (a video, an archive) by its size and time. */
 const WHOLE_FILE = 256 * 1024;
