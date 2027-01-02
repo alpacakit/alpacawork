@@ -1,10 +1,8 @@
 import { useTranslation } from "react-i18next";
-import type { TFunction } from "i18next";
 import { Button } from "@/components/ui/button";
 import { FeatureEmpty } from "@/components/ui/feature-empty";
 import { Sentences } from "@/components/ui/sentences";
 import { Tag } from "@/components/ui/tag";
-import { conversationRequest } from "@/features/guide/guides";
 import { askApartFromGuides, startGuide } from "@/features/guide/guide-state";
 import { useConversationSources } from "./conversation-sources";
 
@@ -27,7 +25,7 @@ export function ChecksEmpty() {
     </div>}
     actions={<>
       {conversations && <Button type="button" data-checks-from-conversations
-        onClick={() => askApartFromGuides(conversationRequest(tree as TFunction))}>{t("settings.checks.fromConversations")}</Button>}
+        onClick={() => askApartFromGuides(tree("guide.conversationRequest"))}>{t("settings.checks.fromConversations")}</Button>}
       <Button type="button" variant={conversations ? "outline" : "primary"} data-checks-tour
         onClick={() => startGuide("checks")}>{t("settings.checks.try")}</Button>
     </>} />;

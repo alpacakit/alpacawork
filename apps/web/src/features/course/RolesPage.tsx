@@ -10,7 +10,10 @@ export function RolesPage() {
   const roles = [[name("coordinator"), t("howItWorks.coordinator")], [name("self"), t("howItWorks.owner")],
     [name("member"), t("howItWorks.member")]] as const;
   return <>
-    <h1 className="m-0 text-display font-semibold">{t("howItWorks.title")}</h1>
+    <header className="flex flex-col gap-2">
+      <h1 className="m-0 text-display font-semibold">{t("howItWorks.title")}</h1>
+      <p className="m-0 text-md"><Sentences words={t("course.feature.roles")} /></p>
+    </header>
     <RolesPicture />
     <dl className="m-0 grid grid-cols-[auto_1fr] gap-x-6 gap-y-3 text-read">
       {roles.map(([role, words]) => <div key={role} className="contents">

@@ -133,12 +133,31 @@ test('taking what was tried to a project of their own asks for it, or first make
   expect(taken('Mine')).toBe(0);
 });
 
-test('the last words of a walkthrough stand beside its own row, whichever page was read meanwhile', () => {
+test('the last words of a walkthrough stand beside the row it goes on to, whichever page was read meanwhile', () => {
   render(<TestWorkspace data={sample()}><Open /></TestWorkspace>);
   act(() => { openCourse('automation'); showApp(); stageOf('snippet').set({ stage: 'started', at: 1, seen: [], cursor: 'snippet-end', read: true }); });
-  expect([...document.querySelectorAll<HTMLElement>('[data-course-place]')].map(each => each.dataset.courseItem)).toEqual(['snippet']);
+  expect([...document.querySelectorAll<HTMLElement>('[data-course-place]')].map(each => each.dataset.courseItem)).toEqual(['policy']);
   act(() => stageOf('snippet').set({ stage: 'done', read: true }));
   expect(at('[data-course-place]')!.dataset.courseItem).toBe('automation');
+});
+
+test('the policy and the models open in the settings of the project in view, where what was tried stands, and in those of all with none in view', () => {
+  const openProject = vi.fn(), shown = () => useDialogStore.getState().settings;
+  useDialogStore.setState({ openProject });
+  for (const id of ['policy', 'model']) stageOf(id).set({ stage: 'done', read: true });
+  const opened = (page: string, ...others: string[]) => {
+    const { unmount } = render(<TestWorkspace data={sample(...others)}><Open /></TestWorkspace>);
+    act(() => openCourse(page));
+    press('[data-setting-open]');
+    unmount();
+    return openProject.mock.calls.splice(0);
+  };
+  expect(opened('policy')).toEqual([['P100', 'policy']]);
+  expect(opened('model')).toEqual([['P100', 'models']]);
+  expect(shown()).toBeNull();
+  act(() => useViewStore.setState({ project: null }));
+  expect([...opened('policy', 'Mine'), ...opened('model', 'Mine')]).toEqual([]);
+  expect(shown()).not.toBeNull();
 });
 
 test('closing puts the walkthrough being tried aside, and taking it back goes on with it', () => {
@@ -248,21 +267,20 @@ test('before it has loaded, the column it will stand in is already as wide', () 
   expect([at('[data-course-contents]'), at('[data-course-strip]')!.className]).toEqual([null, expect.stringContaining('w-(--layout-strip-w)')]);
 });
 
-test('every page after the first request has a picture, and what it sets a place that opens from there or is asked in the input', () => {
+test('every page has a picture, and once tried, what it sets has a place that opens from there or is asked in the input', () => {
   const openDialog = vi.fn();
   useDialogStore.setState({ open: openDialog });
   render(<TestWorkspace data={sample()}><Open /></TestWorkspace>);
-  act(() => openCourse('computer'));
-  expect([at('[data-lesson-picture]'), at('[data-lesson-setting]')]).toEqual([null, null]);
-  for (const guide of GUIDES.filter(each => each.offer && each.id !== 'computer')) {
+  for (const guide of GUIDES) stageOf(guide.id).set({ stage: 'done', read: true });
+  for (const guide of GUIDES.filter(each => each.offer)) {
     act(() => openCourse(guide.id));
     expect(at('[data-course-page] [data-lesson-picture]')!.dataset.lessonPicture).toBe(guide.id);
-    // What the analysis page is about is read, not set.
-    expect(!!at('[data-course-page] [data-setting-open]')).toBe(guide.id !== 'analysis');
+    // A request sets nothing, and what the analysis page is about is read, not set.
+    expect(!!at('[data-course-page] [data-setting-open]'), guide.id).toBe(!['computer', 'analysis'].includes(guide.id));
   }
-  act(() => openCourse('policy'));
+  act(() => openCourse('snippet'));
   press('[data-setting-open]');
-  expect(openDialog).toHaveBeenCalledWith('settings', { tab: 'policy' });
+  expect(openDialog).toHaveBeenCalledWith('settings', { tab: 'snippets' });
   expect(at('[data-course-page]')).toBeNull();
   act(() => openCourse('policy'));
   press('[data-lesson-setting] [data-warm-example]');

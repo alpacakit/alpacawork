@@ -1,4 +1,5 @@
 import { useQueries, useQuery } from "@tanstack/react-query";
+import { useTranslation } from "react-i18next";
 import { commandRoute } from "@alpacawork/contract/command-path";
 import { modelRuleId, modelRulesReadResultSchema, taskChecklistViewSchema, userTurn } from "@alpacawork/contract";
 import { usePolicies } from "@/data/policies";
@@ -17,9 +18,10 @@ export type RecordKind = "policy" | "order" | "snippet" | "task" | "check" | "au
  * One thing of a kind, as the screen holds it now: a `key` that is new once a request has made or changed it, the `id`
  * it is pointed at by, and the project it is in, where it is in one.
  * `pending`: it is there but not yet what was asked for. `working`: it is what was asked for, and an AI is still at it. `gone` (of one already made, as the guide reads it): it is not
- * there any more.
+ * there any more. `stands`: it already is what a walkthrough's request asks for, so asked again, a request that changes
+ * nothing has come to it all the same. `words`: what choosing it puts in the input.
  */
-export type GuideRecord = { key: string; id: string; project?: string; pending?: true; working?: true; gone?: true };
+export type GuideRecord = { key: string; id: string; project?: string; pending?: true; working?: true; gone?: true; stands?: true; words?: string };
 
 /**
  * What a kind is read by: when the walkthrough began, the Tasks (those finished since included, once read), what of it is
@@ -53,7 +55,7 @@ export const RECORDS: Record<RecordKind, (at: RecordAt) => readonly GuideRecord[
   // A project's own policy, as saved at a revision.
   policy: function usePolicyRecords() {
     return usePolicies(null).query.data?.policies.flatMap(each => each.project && each.text?.trim()
-      ? [{ key: `${each.project}@${each.revision}`, id: each.project, project: each.project }] : []);
+      ? [{ key: `${each.project}@${each.revision}`, id: each.project, project: each.project, stands: true as const }] : []);
   },
   // A model order, at a version.
   order: function useOrderRecords({ project }) {
@@ -64,10 +66,11 @@ export const RECORDS: Record<RecordKind, (at: RecordAt) => readonly GuideRecord[
         modelRulesReadResultSchema, signal),
     }).data?.rows;
     return rows?.flatMap(row => row.key.kind === "order" ? [{ key: `${modelRuleId(row.key)}@${row.activeVersion}`, id: modelRuleId(row.key),
-      ...row.key.project && { project: row.key.project } }] : []);
+      ...row.key.project && { project: row.key.project, stands: true as const } }] : []);
   },
   snippet: function useSnippetRecords() {
-    return useSnippets().data?.snippets.map(({ id }) => ({ key: id, id }));
+    const { t } = useTranslation("tree"), asked = t("guide.snippetText");
+    return useSnippets().data?.snippets.map(({ id, text }) => ({ key: id, id, words: text, ...text === asked && { stands: true as const } }));
   },
   // A Task made since the walkthrough began; what was asked for once its result has come. One put on hold counts as not
   // there, like one finished or stopped.

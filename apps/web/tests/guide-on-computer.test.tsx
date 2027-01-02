@@ -24,7 +24,7 @@ const practice = (tasks: TaskFixture[] = [], home?: ReturnType<typeof homeFixtur
   screenData(tree({ tasks: [project({ id: "P100", title: SAMPLE_PROJECT_NAME }), ...tasks], ...home && { home } }));
 const PHONE_GUIDE = GUIDES.find(guide => guide.id === "phone")!;
 beforeAll(() => startI18n());
-afterEach(() => { cleanup(); vi.restoreAllMocks(); act(() => { useViewStore.getState().setProject(null); for (const guide of GUIDES) guideStage(guide).set(null); }); });
+afterEach(() => { cleanup(); vi.restoreAllMocks(); act(() => { useClearAsk.setState({ open: false }); useViewStore.getState().setProject(null); for (const guide of GUIDES) guideStage(guide).set(null); }); });
 
 test("at a phone's width the guide shows no balloon and keeps its stage for a computer; the welcome offers its request", () => {
   const original = window.matchMedia;
@@ -134,16 +134,36 @@ test("a walkthrough's request waits while a file is being sent: nothing is put i
   await import("../src/features/guide/Guide");
   const said = vi.spyOn(notify, "info");
   const policy = guideStage(GUIDES.find(guide => guide.id === "policy")!);
-  policy.set({ stage: "started", at: 1, seen: ["policy-intro"], cursor: "policy-ask" });
+  policy.set({ stage: "started", at: 1, seen: [], cursor: "policy-ask" });
   act(() => useViewStore.getState().setProject("P100"));
   render(<TestWorkspace data={screenData(tree({ tasks: [project({ id: "P100", title: SAMPLE_PROJECT_NAME })] }))}><GuideHost /></TestWorkspace>);
   const input = openInput({ doc: JSON.stringify(emptyDocument()), phase: "prepared", uploadOps: "[]" });
   await waitFor(() => expect(document.querySelector("[data-guide-action]")).not.toBeNull());
   const fill = document.querySelector<HTMLElement>("[data-guide-action]")!;
   act(() => fill.click());
-  expect(policy.get()).toMatchObject({ cursor: "policy-ask", seen: ["policy-intro"] });
+  expect(policy.get()).toMatchObject({ cursor: "policy-ask", seen: [] });
   expect(serialize(draftDocument(input()))).toBe("");
   expect(said).toHaveBeenCalledOnce();
+  act(() => useViewStore.getState().setProject(null));
+});
+
+test("a walkthrough tried again says so in its request, which alone would be taken for the one sent before", { timeout: 20_000 }, async () => {
+  await import("../src/features/guide/Guide");
+  const request = i18n.t("tree:guide.policyRequest"), policy = guideStage(GUIDES.find(guide => guide.id === "policy")!);
+  const put = async (read: object) => {
+    policy.set({ stage: "started", at: 1, seen: [], cursor: "policy-ask", ...read });
+    act(() => useViewStore.getState().setProject("P100"));
+    const { unmount } = render(<TestWorkspace data={screenData(tree({ tasks: [project({ id: "P100", title: SAMPLE_PROJECT_NAME })] }))}><GuideHost /></TestWorkspace>);
+    const input = openInput({ doc: JSON.stringify(emptyDocument()), phase: "composing" });
+    await waitFor(() => expect(document.querySelector("[data-guide-action]")).not.toBeNull());
+    act(() => document.querySelector<HTMLElement>("[data-guide-action]")!.click());
+    const words = serialize(draftDocument(input()));
+    unmount();
+    return words;
+  };
+  const again = `${i18n.t("tree:guide.againRequest")}\n${request}`, first = await put({});
+  expect([first.endsWith(request), first.endsWith(again)]).toEqual([true, false]);
+  expect((await put({ read: true })).endsWith(again)).toBe(true);
   act(() => useViewStore.getState().setProject(null));
 });
 
@@ -195,7 +215,7 @@ test("a snippet's mark with nothing chosen yet is not something to send: the ste
   const snippet = guideStage(GUIDES.find(guide => guide.id === "snippet")!);
   act(() => useViewStore.getState().setProject("P100"));
   const at = async (words: string) => {
-    act(() => snippet.set({ stage: "started", at: Date.now(), cursor: "snippet-2-ask", seen: ["snippet-intro", "snippet-ask", "snippet-send", "snippet-wait"], known: [], made: { snippet: { key: "S1", id: "S1" } } }));
+    act(() => snippet.set({ stage: "started", at: Date.now(), cursor: "snippet-use", sent: true, seen: ["snippet-ask", "snippet-send", "snippet-wait"], known: [], made: { snippet: { key: "S1", id: "S1" } } }));
     const { unmount } = render(<TestWorkspace data={screenData(tree({ tasks: [project({ id: "P100", title: SAMPLE_PROJECT_NAME })] }))}><GuideHost /></TestWorkspace>);
     openInput({ doc: JSON.stringify(textDocument(`P100（${SAMPLE_PROJECT_NAME}） ${words}`)), phase: "composing" });
     await act(() => new Promise(resolve => setTimeout(resolve, 400)));
@@ -203,23 +223,22 @@ test("a snippet's mark with nothing chosen yet is not something to send: the ste
     unmount();
     return cursor;
   };
-  expect([await at(";"), await at("Show the status")]).toEqual(["snippet-2-ask", "snippet-2-send"]);
+  expect([await at(";"), await at("Show the status")]).toEqual(["snippet-use", "snippet-place"]);
   act(() => useViewStore.getState().setProject(null));
 });
 
-test("a walkthrough's end closes the report Done was pressed on here, and nothing the person has open otherwise", { timeout: 20_000 }, async () => {
+test("a walkthrough past Done closes the report it was pressed on here, and nothing the person has open otherwise", { timeout: 20_000 }, async () => {
   await import("../src/features/guide/Guide");
-  const snippet = guideStage(GUIDES.find(guide => guide.id === "snippet")!);
+  const policy = guideStage(GUIDES.find(guide => guide.id === "policy")!);
   const tasks = [project({ id: "P100", title: SAMPLE_PROJECT_NAME }), dto({ id: "T1", state: "done", parentId: "P100" }), dto({ id: "T2", state: "todo", parentId: "P100" })];
-  act(() => snippet.set({ stage: "started", at: 1, cursor: "snippet-finish", sent: true, known: [],
-    seen: ["snippet-intro", "snippet-ask", "snippet-send", "snippet-wait", "snippet-2-ask", "snippet-2-send", "snippet-2-wait", "snippet-2-open", "snippet-report"],
-    made: { snippet: { key: "S1", id: "S1" }, task: { key: "T1", id: "T1" } } }));
+  act(() => policy.set({ stage: "started", at: 1, cursor: "policy-finish", sent: true, known: [],
+    seen: ["policy-ask", "policy-send", "policy-wait", "policy-open"], made: { policy: { key: "P100@1", id: "P100" }, task: { key: "T1", id: "T1" } } }));
   render(<TestWorkspace data={screenData(tree({ tasks }))}><GuideHost /></TestWorkspace>);
   openInput({ doc: JSON.stringify(emptyDocument()), phase: "composing" });
   act(() => useViewStore.getState().openReader("T2"));
   const open = () => useViewStore.getState().reader.open;
-  // As on another tab, or on a later load of the page: the end is reached with no Done pressed here.
-  await waitFor(() => expect(snippet.get()).toMatchObject({ cursor: "snippet-end" }), { timeout: 3000 });
+  // As on another tab, or on a later load of the page: what follows is reached with no Done pressed here.
+  await waitFor(() => expect(policy.get()).toMatchObject({ cursor: "policy-place" }), { timeout: 3000 });
   await act(() => new Promise(resolve => setTimeout(resolve, 300)));
   expect(open()).toBe(true);
   act(() => useSitting.setState({ departures: { T1: { answer: "done", id: "press-1", status: () => "confirmed" } } } as never));
@@ -236,8 +255,8 @@ test("at the last words How to use stays as it was: the button names it while cl
   const guide = GUIDES.find(each => each.id === "snippet")!, stage = guideStage(guide), over = { stage: "done", read: true } as const;
   const reach = async (course: CourseState | null) => {
     act(() => { courseState.set(course); stage.set({ stage: "started", at: 1, cursor: "snippet-end", sent: true, read: true, known: [],
-      seen: guide.steps.slice(0, -1).map(step => step.id), made: { snippet: { key: "S1", id: "S1" }, task: { key: "T1", id: "T1" } } }); });
-    render(<TestWorkspace data={practice([taskFixture({ state: "done", projectId: "P100" })])}><GuideHost /></TestWorkspace>);
+      seen: guide.steps.slice(0, -1).map(step => step.id), made: { snippet: { key: "S1", id: "S1" } } }); });
+    render(<TestWorkspace data={practice([taskFixture({ state: "done", projectId: "P100" })])}><p data-snippet="S1" /><GuideHost /></TestWorkspace>);
     openInput({ doc: JSON.stringify(emptyDocument()), phase: "composing" });
     await waitFor(() => expect(document.querySelector("[data-guide-end]")).not.toBeNull(), { timeout: 3000 });
     expect(courseState.get()).toEqual(course);
@@ -266,29 +285,29 @@ test("at the last words How to use stays as it was: the button names it while cl
 
 test("only a message about the practice project counts as a guide's request: one about the person's own work does not", { timeout: 20_000 }, async () => {
   await import("../src/features/guide/Guide");
-  const snippet = guideStage(GUIDES.find(guide => guide.id === "snippet")!), at = Date.now();
+  const model = guideStage(GUIDES.find(guide => guide.id === "model")!), at = Date.now();
   act(() => useViewStore.getState().setProject("P100"));
   const after = async (ask: string) => {
-    act(() => snippet.set({ stage: "started", at, seen: ["snippet-intro"], cursor: "snippet-ask", known: [] }));
+    act(() => model.set({ stage: "started", at, seen: [], cursor: "model-ask", known: [] }));
     const turn = { id: "m1", at: new Date(at + 1000).toISOString(), ask, attachments: [], status: "running" as const, waiting: false, answer: null, seen: true, answeredAt: null, error: null, result: null };
     const { unmount } = render(<TestWorkspace data={practice()}><GuideHost /></TestWorkspace>);
     act(() => setConversationState({ conversation: { id: "c1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: false, turns: [turn] } }));
     await act(() => new Promise(resolve => setTimeout(resolve, 400)));
     unmount();
-    return !!(snippet.get() as { sent?: true }).sent;
+    return !!(model.get() as { sent?: true }).sent;
   };
-  expect([await after("P2（Mine） Fix the menu"), await after("Fix the menu"), await after(`P100（${SAMPLE_PROJECT_NAME}） Register a snippet`)]).toEqual([false, false, true]);
+  expect([await after("P2（Mine） Fix the menu"), await after("Fix the menu"), await after(`P100（${SAMPLE_PROJECT_NAME}） Give research a fast model`)]).toEqual([false, false, true]);
   act(() => useViewStore.getState().setProject(null));
 });
 
 test("a message that names no project counts by the project it was sent from, also once the conversation holds it", { timeout: 20_000 }, async () => {
   await import("../src/features/guide/Guide");
-  const snippet = guideStage(GUIDES.find(guide => guide.id === "snippet")!), at = Date.now(), words = "Register a snippet";
+  const model = guideStage(GUIDES.find(guide => guide.id === "model")!), at = Date.now(), words = "Give research a fast model";
   const talk = (turns: object[]) => act(() => setConversationState({ conversation: { id: "c1", nextLaunch: { agent: "claude", values: {} }, ...SERVED, busy: false, turns: turns as never } }));
   const settle = () => act(() => new Promise(resolve => setTimeout(resolve, 400)));
   const sentFrom = async (project: string) => {
     act(() => useViewStore.getState().setProject("P100"));
-    act(() => snippet.set({ stage: "started", at, seen: ["snippet-intro"], cursor: "snippet-ask", known: [] }));
+    act(() => model.set({ stage: "started", at, seen: [], cursor: "model-ask", known: [] }));
     const { unmount } = render(<TestWorkspace data={practice()}><GuideHost /></TestWorkspace>);
     talk([]);
     act(() => useDraftStore.setState({ entries: { [draftKey("/fixture", "coordinator", "send:m2")]: { status: "editing", values: {
@@ -300,7 +319,7 @@ test("a message that names no project counts by the project it was sent from, al
     talk([{ id: "m2", at: new Date(at + 1000).toISOString(), ask: words, attachments: [], status: "running", waiting: false, answer: null, seen: true, answeredAt: null, error: null, result: null }]);
     await settle();
     unmount();
-    return !!(snippet.get() as { sent?: true }).sent;
+    return !!(model.get() as { sent?: true }).sent;
   };
   expect([await sentFrom("P2"), await sentFrom("P100")]).toEqual([false, true]);
   act(() => useViewStore.getState().setProject(null));

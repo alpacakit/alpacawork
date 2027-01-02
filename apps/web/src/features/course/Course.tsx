@@ -8,6 +8,7 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { menuRow } from "@/components/ui/menu-rows";
 import { Sentences } from "@/components/ui/sentences";
 import { Tag } from "@/components/ui/tag";
+import { useProjectInView, useProjects } from "@/data/queries";
 import { GUIDE_LEVELS } from "@/features/guide/guide-definition";
 import { askApartFromGuides, lastPutAside, leftPartway, putWalkthroughAside } from "@/features/guide/guide-state";
 import { nextOf, useGuideRows, useOwnProject, type LearnRow } from "@/features/guide/learn";
@@ -89,15 +90,15 @@ function Strip({ onUnfold }: { onUnfold: () => void }) {
 /** How far a walkthrough has come, in the marks a Task's state has; going on, or left partway, says so over having been cleared before, and in a word. */
 const markOf = (row: LearnRow) => row.going ? { icon: "doing", tone: "text-working", says: "course.going" } as const
   : row.restart ? { icon: "doing", tone: "text-muted", says: "course.paused" } as const
-  : row.done ? { icon: "done", tone: "text-done" } as const : { icon: "todo", tone: "text-soft" } as const;
+  : row.done ? { icon: "done", tone: "text-done", says: undefined } as const : { icon: "todo", tone: "text-soft", says: undefined } as const;
 
 function Contents({ rows, at, reading }: { rows: readonly LearnRow[]; at: string; reading: boolean }) {
   const { t } = useTranslation(["chrome", "tree"]), close = useClose();
   const own = useOwnProject(rows, showApp);
   // The one read, or the one tried in the app; beside anything else in the app, none is the place the person is at.
   const here = reading || rows.some(row => row.key === at && row.going) ? at : null;
-  // A guide at its last words stands beside its own row, whichever page was read meanwhile.
-  const place = rows.find(row => row.ending)?.key ?? at;
+  // A guide at its last words stands beside the row it goes on to, whichever page was read meanwhile.
+  const ending = rows.find(row => row.ending)?.key, place = ending ? nextOf(rows, ending)?.key ?? ending : at;
   const item = (key: string, label: string, run: () => void, mark: ReactNode, note?: string) =>
     <li key={key}><button type="button" data-course-item={key} data-course-place={key === place || undefined} aria-current={key === here ? "page" : undefined} onClick={run}
       className={cn(menuRow(key === here), "px-3", reading && key === at && "cursor-default")}>
@@ -152,54 +153,44 @@ function Page({ rows, at }: { rows: readonly LearnRow[]; at: string }) {
   useEffect(() => { scroller.current?.focus({ preventScroll: true }); scroller.current?.scrollTo(0, 0); }, [at]);
   const leave = () => { showApp(); focusOn(`[data-course-item="${at}"], [data-course-unfold]`); };
   useEscapeLayer(true, ESCAPE_LAYER.dialog, leave);
-  const row = rows.find(each => each.key === at);
+  const row = rows.find(each => each.key === at), says = row && markOf(row).says;
   return <section data-course-pane data-course-page={at} aria-label={row?.name ?? t("howItWorks.title")} style={COURSE_MEASURES}
     className="surface-sheet absolute end-(--layout-gutter) top-(--screen-top) bottom-0 start-[calc(var(--layout-gutter)+var(--layout-course-w)+var(--desk-gutter))] z-(--layer-course) flex flex-col">
     <div data-course-head className="flex gap-2 ps-5 pe-1.5 text-sm text-muted">
       {row && <><span>{t(`howItWorks.level.${row.level}`)}</span>
-        {row.done && <Tag data-how-to-done tone="ok-tint">{t("howItWorks.done")}</Tag>}</>}
+        {says ? <Tag data-how-to-partway>{t(says)}</Tag> : row.done && <Tag data-how-to-done tone="ok-tint">{t("howItWorks.done")}</Tag>}</>}
       <Button variant="outline" data-course-app className="ms-auto me-1" onClick={leave}>{t("course.toApp")}</Button>
     </div>
     <div ref={scroller} tabIndex={-1} className="min-h-0 flex-1 overflow-y-auto px-8 py-8 outline-none">
-      <div key={at} className="mx-auto flex max-w-160 animate-read-appearance flex-col gap-8">{row ? <Lesson row={row} rows={rows} /> : <RolesPage />}</div>
+      <div key={at} className="mx-auto flex max-w-160 animate-read-appearance flex-col gap-8">{row ? <Lesson row={row} /> : <RolesPage />}</div>
     </div>
-    {row && <div className="flex-none border-t border-line px-8 py-3">
-      <div className="mx-auto flex max-w-160 flex-wrap items-center gap-x-3 gap-y-2">
-        <Button data-how-to-action onClick={row.action.run}>{row.action.label}</Button>
-        {row.restart && <Button variant="outline" data-how-to-restart onClick={row.restart.run}>{row.restart.label}</Button>}
-        <span className="flex-none text-sm">{t("tree:guide.minutes", { minutes: row.minutes })}</span>
-        <p className="m-0 min-w-0 flex-1 basis-60 text-xs text-muted"><Sentences words={t(row.practice ? "howItWorks.practice" : "course.realAi", { project: SAMPLE_PROJECT_NAME })} /></p>
-      </div>
-    </div>}
   </section>;
 }
 
-function Lesson({ row, rows }: { row: LearnRow; rows: readonly LearnRow[] }) {
-  const { t } = useTranslation("chrome"), all = useTranslation(["chrome", "panels", "automations"]).t as TFunction;
-  const place = rows.indexOf(row), before = rows[place - 1], after = rows[place + 1];
-  const extra = LESSONS[row.key];
+/** What it is for and how it works, then trying it; where it is set and what else to ask for, once it was tried. */
+function Lesson({ row }: { row: LearnRow }) {
+  const { t } = useTranslation(["chrome", "tree"]), all = useTranslation(["chrome", "panels", "automations"]).t as TFunction;
+  const extra = LESSONS[row.key], inView = useProjectInView(), project = useProjects().find(({ id }) => id === inView) ?? null;
   return <>
-    <header className="flex flex-col gap-3">
+    <header className="flex flex-col gap-4">
       <h1 className="m-0 text-display font-semibold">{row.name}</h1>
-      <p className="m-0 flex flex-col text-md"><span><Sentences words={row.title} /></span><span className="text-muted"><Sentences words={row.lead} /></span></p>
+      <p className="m-0 text-read text-muted">{row.what.split("\n").map(line => <span key={line} className="block"><Sentences words={line} /></span>)}</p>
     </header>
-    {extra && <extra.Picture />}
-    <section>
-      <h2 className="m-0 mb-3 text-base font-semibold">{t("course.steps")}</h2>
-      <ol className="m-0 flex list-none flex-col gap-3 p-0">{row.steps.map((step, index) => <li key={step} className="flex items-start gap-3 text-read">
-        <span aria-hidden="true" className="flex size-6 flex-none items-center justify-center rounded-full border border-line text-xs font-semibold tabular-nums">{index + 1}</span>
-        <span><Sentences words={step} /></span></li>)}</ol>
+    {extra?.Picture && <extra.Picture />}
+    <section data-lesson-try className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <Button data-how-to-action onClick={row.action.run}>{row.action.label}</Button>
+        {row.restart && <Button variant="outline" data-how-to-restart onClick={row.restart.run}>{row.restart.label}</Button>}
+        <span className="text-sm">{t("tree:guide.minutes", { minutes: row.minutes })}</span>
+      </div>
+      <p className="m-0 text-xs text-muted"><Sentences words={t(row.practice ? "howItWorks.practice" : "course.realAi", { project: SAMPLE_PROJECT_NAME })} /></p>
     </section>
-    {extra?.setting && <Setting setting={extra.setting(all)} />}
-    {row.tips.length > 0 && <section data-how-to-tips>
+    {row.done && extra?.setting && <Setting setting={extra.setting(all, project)} />}
+    {row.done && row.tips.length > 0 && <section data-how-to-tips>
       <h2 className="m-0 text-base font-semibold">{t("howItWorks.tips")}</h2>
       <p className="m-0 mt-1 mb-3 text-sm text-muted"><Sentences words={t("course.tipsHint")} /></p>
       <ExampleList className="text-sm" examples={row.tips.map(({ label, request }) => ({ name: label(all), label: label(all), words: request(all) }))} onPick={askInApp} />
     </section>}
-    <footer className="-mx-3 flex items-center justify-between gap-3">
-      {before ? <Button variant="quiet" data-course-before onClick={() => openCourse(before.key)}><Icon name="left" className="size-4" />{before.name}</Button> : <span />}
-      {after && <Button variant="quiet" data-course-after onClick={() => openCourse(after.key)}>{after.name}<Icon name="right" className="size-4" /></Button>}
-    </footer>
   </>;
 }
 
@@ -207,11 +198,11 @@ function Lesson({ row, rows }: { row: LearnRow; rows: readonly LearnRow[] }) {
 const askInApp = (words: string) => { toApp(); askApartFromGuides(words); };
 
 /** Where the page's subject is set: each place opens over the app, and the last row asks for a change in the input. */
-function Setting({ setting: { places, ask } }: { setting: LessonSetting }) {
+function Setting({ setting: { places, ask, hint } }: { setting: LessonSetting }) {
   const { t } = useTranslation("chrome");
   return <section data-lesson-setting>
     <h2 className="m-0 text-base font-semibold">{t("course.setting.title")}</h2>
-    <p className="m-0 mt-1 mb-3 text-sm text-muted"><Sentences words={t("course.setting.hint")} /></p>
+    <p className="m-0 mt-1 mb-3 text-sm text-muted"><Sentences words={hint ?? t("course.setting.hint")} /></p>
     <ExampleList className="text-sm" examples={ask ? [{ name: "setting", lead: t("course.setting.ask"), label: ask, words: ask }] : []}
       onPick={askInApp}>
       {places.map(({ name, what, open }) => <li key={name} className="flex items-center gap-3 px-3 py-2">

@@ -14,7 +14,6 @@ import { serverReadFacts } from "@/data/read-model";
 import { api, indexKey } from "@/data/resources";
 import { intentKey, watchNewWriteConfirmation } from "@/data/write-intent";
 import { useConversation } from "@/features/coordinator/coordinator";
-import { dropRequest } from "@/features/coordinator/editor/draft";
 import { problemText } from "@/features/forms/problem-text";
 import { deviceValue } from "@/lib/device-storage";
 import { notify, recordFailure } from "@/lib/notify";
@@ -113,7 +112,6 @@ export function clearPractice() {
   if (!id || isLeaving()) return;
   // Put aside until it is gone, so where that fails they go on from there.
   for (const guide of GUIDES) if (guide.practice) pauseGuide(guide);
-  dropRequest();
   showHome();
   useViewStore.getState().setProject(null);
   leaves(take(id, clearPractice));

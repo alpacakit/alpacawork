@@ -11,7 +11,7 @@ import { coordinatorFacts } from "../src/features/guide/coordinator-turns";
 import { awaiting, doneSince, foundDraft, handedOnSince, pushOff, standingSince, useMade } from "../src/features/guide/use-guide";
 import { attachmentsValue } from "../src/domain/attachments";
 import { draftDocument, emptyDocument, serialize, taskLabel, taskReferencesIn } from "../src/features/coordinator/editor/document";
-import { afterSend, edited, givenBack, guideAsked, observed, offered, replaced, restored } from "../src/features/coordinator/editor/lifecycle";
+import { askedWith, holdsTheirs, afterSend, edited, givenBack, guideAsked, observed, offered, replaced, restored } from "../src/features/coordinator/editor/lifecycle";
 import { bringInAt, frontPart, placeBalloon, roomUnder, seenPart } from "../src/features/guide/Guide";
 import { seenBoxOf, useBalloonPlacement } from "../src/features/guide/balloon-frame";
 import { closeCourse, openCourse } from "../src/features/course/course-state";
@@ -106,20 +106,20 @@ test("phone notifications wait through unloaded and closed cards until both card
 });
 
 function Rows({ guides }: { guides: GuideDefinition[] }) {
-  return useGuideRows(undefined, guides).map(row => <p key={row.key}>{row.title} <b>{row.lead}</b> {row.done && <i data-how-to-done />}
+  return useGuideRows(undefined, guides).map(row => <p key={row.key}>{row.name} <b>{row.what}</b> {row.done && <i data-how-to-done />}
     <button onClick={row.action.run}>{row.action.label}</button></p>);
 }
 
 /** A walkthrough of two rounds: one sets something, and one asks as before to see it hold. */
 const FICTION = tour({
-  id: "fiction", offer: { level: "rules", name: () => "A name", does: () => ["One step"], trouble: () => "A trouble", gain: () => "What it gives", cleared: () => "What is there now", minutes: 1,
+  id: "fiction", offer: { level: "rules", name: () => "A name", what: () => "What it does", minutes: 1,
     tips: [{ label: () => "One more thing", request: () => "Do that too" }] },
   beats: [
     { request: () => "Set it", ask: { say: () => "ask" }, wait: () => "wait", makes: ["automation"] },
     { ask: { say: () => "use it", part: "snippetMark" }, wait: () => "wait", makes: ["task"], open: { part: "madeTask", until: "openTask", say: () => "open" },
-      looks: [{ id: "fiction-look", part: "report", next: true, say: () => "look" }] },
+      looks: [{ id: "fiction-look", part: "checkList", next: true, say: () => "look" }] },
   ],
-  end: { say: () => "end" },
+  place: { from: { part: "settings", say: () => "place" }, open: () => {}, part: "flow", say: () => "end" },
 });
 const FICTIONS = [FICTION];
 /** The step said on these facts, stored as the balloon stores it: through a step that only begins a round. */
@@ -136,7 +136,7 @@ const fictionPress = (id: string) => act(() => putAway(FICTION, id));
 test("one definition is all a walkthrough takes: it is offered in the lists, goes through its rounds to its end, and is marked cleared", () => {
   if (!i18n.isInitialized) startI18n();
   render(<I18nextProvider i18n={i18n}><TestWorkspace><Rows guides={FICTIONS} /></TestWorkspace></I18nextProvider>);
-  expect([screen.getByText(/A trouble/), screen.getByText("What it gives")]).toHaveLength(2);
+  expect([screen.getByText(/A name/), screen.getByText("What it does")]).toHaveLength(2);
   const tryIt = (name: "try" | "again") => act(() => { fireEvent.click(screen.getByRole("button", { name: i18n.t(`chrome:howItWorks.${name}`) })); });
   const at = fictionAt, press = fictionPress;
   tryIt("try");
@@ -171,16 +171,18 @@ test("one definition is all a walkthrough takes: it is offered in the lists, goe
   expect(at({ made: set, sent: true })).toBe("fiction-2-wait");
   const made = { ...set, task: { key: "T9", id: "T9" } };
   expect(at({ sent: true, made })).toBe("fiction-2-open");
-  expect(at({ sent: true, made, on: part => part === "openTask" || part === "report" })).toBe("fiction-look");
+  expect(at({ sent: true, made, on: part => part === "openTask" || part === "checkList" })).toBe("fiction-look");
   press("fiction-look");
-  expect(at({ sent: true, made })).toBe("fiction-end");
+  // Where it is set is pointed out, and its last words are said there.
+  expect(at({ sent: true, made, on: part => part === "settings" })).toBe("fiction-place");
+  expect(at({ sent: true, made, on: part => part === "flow" })).toBe("fiction-end");
   // Its last words say it is cleared, and so do the lists, before they are put away.
   expect(guideStage(FICTION).get()).toMatchObject({ stage: "started", read: true });
   expect(document.querySelector("[data-how-to-done]")).not.toBeNull();
   expect(screen.getByRole("button", { name: i18n.t("chrome:howItWorks.again") })).toBeTruthy();
   act(() => endGuide(FICTION, FICTION.steps.at(-1)!, facts({ sent: true, made, stage: guideStage(FICTION).get() as GoingStage })));
   expect(guideStage(FICTION).get()).toEqual({ stage: "done", read: true });
-  expect([document.querySelector("[data-how-to-done]") !== null, !!screen.getByText("What is there now")]).toEqual([true, true]);
+  expect(document.querySelector("[data-how-to-done]")).not.toBeNull();
 });
 
 test("a request that came to nothing can be finished at its wait, in any round, and is not cleared by that", () => {
@@ -409,12 +411,12 @@ test("a reload with work in progress waits for completion before resuming the wa
 
 test("what a walkthrough made and is finished meanwhile stays made: its steps pass over it, and it is cleared all the same", () => {
   const task = { key: "T9", id: "T9" };
-  const stage = { ...started, cursor: "fiction-2-open", seen: ["fiction-intro"], made: { task } };
+  const stage = { ...started, cursor: "fiction-2-open", seen: [], made: { task } };
   // The Task is no longer among the Tasks: accepted, then gone from the list.
   const { made } = renderHook(() => useMade(["task"], stage, new Map()), { wrapper: TestWorkspace }).result.current;
   expect(made.task).toEqual({ ...task, gone: true });
-  const over = facts({ stage, sent: true, made });
-  expect([advanceGuide(FICTION, over).entry?.id, FICTION.achieved!(over)]).toEqual(["fiction-end", true]);
+  const over = facts({ stage, sent: true, made, on: part => part === "settings" });
+  expect([advanceGuide(FICTION, over).entry?.id, FICTION.achieved!(over)]).toEqual(["fiction-place", true]);
 });
 
 test("the first guide asks again once the Task asked for is gone unfinished, at any step, and closes where it was finished", () => {
@@ -453,7 +455,7 @@ test("the first guide follows the person into the Task they open at work, and af
   expect(at(received, "working", {})).toEqual(["working", "tree:guide.say.working", "owner"]);
   expect(at(asking, "received", { open: "working", reading: true })).toEqual(["opened", "tree:guide.say.opened", undefined]);
   expect(at([...received, "working", "question"], "answer", { working: 0, questions: 1, open: "question", reading: true })).toEqual(["answer", "tree:guide.say.answer", undefined]);
-  expect(at([...received, "working", "question"], "answer", { working: 0, questions: 1, open: "question", reading: true, drafting: true })).toEqual(["send-answer", "tree:guide.say.sendAnswer", "sent"]);
+  expect(at([...received, "working", "question"], "answer", { working: 0, questions: 1, open: "question", reading: true, drafting: true })).toEqual(["send-answer", "tree:guide.say.sendAnswer", undefined]);
   // An answer taken out of the input again is still the first one, until one was sent.
   const asked = { working: 0, questions: 1, open: "question", reading: true } as const;
   expect(at([...received, "working", "question", "answer"], "send-answer", asked)).toEqual(["answer", "tree:guide.say.answer", undefined]);
@@ -467,18 +469,22 @@ test("the first guide follows the person into the Task they open at work, and af
 });
 
 test("a report is looked at, then finished: Done on the Task the guide made, and nothing is said of another one's", () => {
-  const snippet = guideOf("snippet"), task = { key: "T9", id: "T9" };
-  const seen = ["snippet-intro", "snippet-ask", "snippet-send", "snippet-wait", "snippet-2-ask", "snippet-2-send", "snippet-2-wait", "snippet-2-open"];
-  const at = (cursor: string, over: Partial<GuideFacts>) => advanceGuide(snippet, facts({ stage: { ...started, cursor, seen, sent: true }, sent: true, made: { snippet: task, task }, ...over })).entry?.id;
-  const on: GuideFacts["on"] = part => part === "openTask" || part === "report" || part === "finishMade";
-  expect(at("snippet-report", { on })).toBe("snippet-report");
-  expect(at("snippet-finish", { on })).toBe("snippet-finish");
-  expect(at("snippet-report", { on, made: { snippet: task, task: { ...task, gone: true } } })).toBe("snippet-end");
-  // Its parts are the made Task's own.
-  expect((["report", "finishMade"] as const).map(part => partSelector(part, { task })?.includes('[data-reader-task="T9"]'))).toEqual([true, true]);
+  const checks = guideOf("checks"), task = { key: "T9", id: "T9" }, check = { key: "K1", id: "K1" };
+  const seen = ["checks-ask", "checks-send", "checks-wait", "checks-open"];
+  const at = (cursor: string, over: Partial<GuideFacts>) => advanceGuide(checks, facts({ stage: { ...started, cursor, seen, sent: true }, sent: true, made: { task, check }, ...over })).entry?.id;
+  const on: GuideFacts["on"] = part => part === "openTask" || part === "checkList" || part === "finishMade";
+  expect(at("checks-list", { on })).toBe("checks-list");
+  expect(at("checks-finish", { on })).toBe("checks-finish");
+  expect(at("checks-list", { on: part => part === "settings", made: { check, task: { ...task, gone: true } } })).toBe("checks-place");
+  // What it was for did not come with the Task: there is nothing to open, and it can be finished there.
+  const place = checks.steps.find(step => step.id === "checks-place")!;
+  const ends = (made: GuideFacts["made"]) => (place.next as (f: GuideFacts) => boolean)(facts({ sent: true, settled: true, made }));
+  expect([ends({ task, check: null }), ends({ task, check })]).toEqual([true, false]);
+  // Done is the made Task's own.
+  expect(partSelector("finishMade", { task })).toContain('[data-reader-task="T9"]');
   // Work that stopped is said until it is open: what can be done there is on it.
   const failed = { ...task, id: "T8" };
-  expect([at("snippet-2-wait", { made: { failed } }), at("snippet-2-wait", { made: { failed }, on: part => part === "openFailed" })]).toEqual(["snippet-failed", undefined]);
+  expect([at("checks-wait", { made: { failed } }), at("checks-wait", { made: { failed }, on: part => part === "openFailed" })]).toEqual(["checks-failed", undefined]);
 });
 
 test("a guide finished once stays finished: started again, put aside, or left for another one", () => {
@@ -492,7 +498,7 @@ test("a guide finished once stays finished: started again, put aside, or left fo
 
 test("a walkthrough left partway goes on from its step, in a round begun anew where that one's request had not gone out", () => {
   const policy = guideOf("policy"), stored = guideStage(policy);
-  const at = { stage: "started", at: 1, seen: ["policy-intro", "policy-ask"], cursor: "policy-wait", known: ["policy:1"] } as const;
+  const at = { stage: "started", at: 1, seen: ["policy-ask"], cursor: "policy-wait", known: ["policy:1"] } as const;
   act(() => { stored.set({ ...at, sent: true }); startGuide("checks"); });
   expect(going(stored.get())).toBeNull();
   // Read back from the browser, as after a reload.
@@ -537,6 +543,19 @@ test("a request put in whole is not the person's own while it reads as put in, a
     ["a screen's request taken back", restored(screens, screens), false],
   ];
   expect(rows.map(([name, input]) => [name, givenBack(input, aside!) !== null])).toEqual(rows.map(([name, , back]) => [name, back]));
+  // With nothing set aside, only a guide's request as put in goes, its label too: the project in view puts its own there again.
+  expect(rows.filter(([, input]) => givenBack(input, null)).map(([name]) => name)).toEqual(["as put in", "sent and taken back"]);
+  const labelled = replaced({ doc: JSON.stringify(emptyDocument()), phase: "prepared" }, line("Register a check"), "checks", null, { id: "P100", title: SAMPLE_PROJECT_NAME }).values;
+  const taken = givenBack(labelled, null)!;
+  const held = (project: { id: string; title: string } | null) => [...taskReferencesIn(draftDocument(observed(taken, { panel: null, project }) ?? taken), [])];
+  expect([serialize(draftDocument(taken)), held(null), held({ id: "P100", title: SAMPLE_PROJECT_NAME })]).toEqual(["", [], ["P100"]]);
+  // What the person chose as a guide asked (a snippet) goes the same way, unless they wrote on it or beside it.
+  const snippet = edited({ doc: JSON.stringify(emptyDocument()), phase: "prepared" }, written(line("Two"), line("designs")))!.values;
+  const noted = askedWith(snippet, "Two\ndesigns", "snippet")!;
+  expect([guideAsked(noted, draftDocument(noted)), holdsTheirs(noted), askedWith(noted, "Two\ndesigns", "snippet"), givenBack(noted, aside!)?.doc])
+    .toEqual(["snippet", false, null, own.doc]);
+  expect(holdsTheirs(edited(noted, written(line("Two designs, in blue")))!.values)).toBe(true);
+  expect(askedWith(edited(snippet, written(line("My own"), line("Two"), line("designs")))!.values, "Two\ndesigns", "snippet")).toBeNull();
   const back = givenBack(takenBack, aside!)!;
   expect(back).toMatchObject({ doc: own.doc, phase: "composing", ...files });
   expect(back.asked).toBeUndefined();
@@ -562,16 +581,28 @@ test("a request put in whole is not the person's own while it reads as put in, a
     .toEqual(["checks", "checks", "checks", null, null]);
 });
 
+test("where a feature is set is said beside what it points at: that closed or left, the step that opens it comes round", () => {
+  const analysis = guideOf("analysis"), reply = { key: "R1", id: "R1" };
+  const at = (cursor: string, seen: string[], ...on: string[]) =>
+    advanceGuide(analysis, facts({ stage: { ...started, cursor, seen, sent: true }, sent: true, settled: true, made: { reply }, on: part => on.includes(part) })).entry?.id;
+  const read = ["analysis-ask", "analysis-send", "analysis-wait", "analysis-open"];
+  expect(at("analysis-place", read, "panel")).toBe("analysis-place");
+  // The conversation closed there; the analysis left, in the same load or gone on with after a pause.
+  expect(at("analysis-place", read)).toBe("analysis-open");
+  const there = [...read, "analysis-place"];
+  expect([at("analysis-end", there, "figures"), at("analysis-end", there), at("analysis-end", there, "panel")]).toEqual(["analysis-end", "analysis-open", "analysis-place"]);
+});
+
 test("a feature's guide goes by its own request, passes over a Task put on hold, and waits again for one worked on anew", () => {
   if (!i18n.isInitialized) startI18n();
   const checks = guideOf("checks");
   const at = (cursor: string, seen: string[], over: Partial<GuideFacts>, guide = checks) =>
     advanceGuide(guide, facts({ stage: { ...started, cursor, seen }, ...over })).entry?.id;
   // The person's own words, or another guide's request, are not this one's.
-  expect([at("checks-ask", ["checks-intro"], { drafting: true }), at("checks-ask", ["checks-intro"], { asked: "policy" }),
-    at("checks-ask", ["checks-intro"], { asked: "checks" })]).toEqual(["checks-ask", "checks-ask", "checks-send"]);
+  expect([at("checks-ask", [], { drafting: true }), at("checks-ask", [], { asked: "policy" }),
+    at("checks-ask", [], { asked: "checks" })]).toEqual(["checks-ask", "checks-ask", "checks-send"]);
 
-  const seen = ["checks-intro", "checks-ask", "checks-send", "checks-wait", "checks-open"];
+  const seen = ["checks-ask", "checks-send", "checks-wait", "checks-open"];
   const task = { key: "T9", id: "T9" };
   const open: GuideFacts["on"] = part => part === "openTask" || part === "checkList";
   expect(at("checks-list", seen, { sent: true, on: open, made: { task } })).toBe("checks-list");
@@ -601,20 +632,20 @@ test("work handed on counts until the person's turn begins there, a report just 
 });
 
 test("a Task finished while its walkthrough was put aside counts as made, and one an agent split it into does not", () => {
-  const stage = { ...started, cursor: "fiction-2-wait", seen: ["fiction-intro"], known: [] };
+  const stage = { ...started, cursor: "fiction-2-wait", seen: [], known: [] };
   const at = (over: object) => {
     const task = { id: "T9", state: "done", ball: null, parent: null, projectId: "P1", stateLog: [], createdAt: new Date().toISOString(), ...over } as unknown as Task;
     return renderHook(() => useMade(["task"], stage, new Map([["T9", task]])), { wrapper: TestWorkspace }).result.current.made.task;
   };
   const made = { automation: { key: "A1", id: "A1" }, task: at({}) };
-  expect(advanceGuide(FICTION, facts({ stage, sent: true, settled: true, made })).entry?.id).toBe("fiction-end");
+  expect(advanceGuide(FICTION, facts({ stage, sent: true, settled: true, made, on: part => part === "settings" })).entry?.id).toBe("fiction-place");
   expect(at({ parent: "T8" })).toBeNull();
 });
 
 test("a walkthrough of the practice project goes on only there: elsewhere it says the way back, and nothing there counts as made", () => {
   const checks = guideOf("checks");
   const at = (cursor: string, over: Partial<GuideFacts>) => {
-    const seen = ["checks-intro", "checks-ask", "checks-send", "checks-wait"].slice(0, ["checks-ask", "checks-send", "checks-wait", "checks-open"].indexOf(cursor) + 1);
+    const seen = ["checks-ask", "checks-send", "checks-wait"].slice(0, ["checks-ask", "checks-send", "checks-wait", "checks-open"].indexOf(cursor));
     return advanceGuide(checks, facts({ stage: { ...started, cursor, seen }, away: true, ...over })).entry?.id;
   };
   expect([at("checks-ask", {}), at("checks-send", { asked: "checks" }), at("checks-wait", { sent: true }), at("checks-open", { sent: true, made: { task: { key: "T9", id: "T9" } } })])
@@ -631,7 +662,7 @@ test("a walkthrough of the practice project goes on only there: elsewhere it say
   act(() => { guideStage(FIRST_GUIDE).set({ ...ready, paused: true }); startGuide(FIRST_GUIDE.id); });
   expect(guideStage(FIRST_GUIDE).get()).toMatchObject({ cursor: "send", seen: [], intro: true });
   // One that asks where the person is has nowhere to go back to.
-  expect(advanceGuide(guideOf("analysis"), facts({ stage: { ...started, cursor: "analysis-ask", seen: ["analysis-intro"] }, away: true })).entry?.id).toBe("analysis-ask");
+  expect(advanceGuide(guideOf("analysis"), facts({ stage: { ...started, cursor: "analysis-ask", seen: [] }, away: true })).entry?.id).toBe("analysis-ask");
   const task = { id: "T9", state: "waiting", ball: { holder: "user", reason: "review" }, parent: null, stateLog: [], projectId: "P1", createdAt: new Date().toISOString() } as unknown as Task;
   const madeIn = (project: string) => renderHook(() => useMade(["task"], { ...started, known: [] }, new Map([["T9", task]]), project), { wrapper: TestWorkspace }).result.current.made.task;
   expect([madeIn("P1")?.id, madeIn("P2")]).toEqual(["T9", null]);
@@ -644,16 +675,13 @@ test("a step whose row is under a tab the list does not show points at that tab,
     return entry && [entry.id, entry.part];
   };
   const policy = guideOf("policy"), automation = guideOf("automation");
-  expect(said(policy, "policy-2-open", ["toReview"], { made })).toEqual(["policy-2-open-tab", "toReview"]);
-  expect(said(policy, "policy-2-open", ["toReview", "madeTask"], { made })).toEqual(["policy-2-open", "madeTask"]);
+  expect(said(policy, "policy-open", ["toReview"], { made })).toEqual(["policy-open-tab", "toReview"]);
+  expect(said(policy, "policy-open", ["toReview", "madeTask"], { made })).toEqual(["policy-open", "madeTask"]);
   // On the right tab already, or with no list on the screen, there is no tab to point at.
-  expect(said(policy, "policy-2-open", [], { made })).toEqual(["policy-2-open", "madeTask"]);
+  expect(said(policy, "policy-open", [], { made })).toEqual(["policy-open", "madeTask"]);
   expect(said(FIRST_GUIDE, "question", ["toReview"], { questions: 1 })).toEqual(["question-tab", "toReview"]);
   expect(said(FIRST_GUIDE, "result", ["toReview"], { results: 1 })).toEqual(["result-tab", "toReview"]);
   expect(said(automation, "automation-open", ["toAutomations", "toReview"], { made })).toEqual(["automation-open-tab", "toAutomations"]);
-  // Its row pressed opens it on its results: what it does stands under another tab of it.
-  expect(said(automation, "automation-about", ["automationWindow", "toAbout"], { made })).toEqual(["automation-about-tab", "toAbout"]);
-  expect(said(automation, "automation-about", ["automationWindow", "flow"], { made })).toEqual(["automation-about", "flow"]);
   // Another project's list is left first.
-  expect(said(policy, "policy-2-open", ["toReview"], { made, away: true })?.[0]).toBe("policy-away");
+  expect(said(policy, "policy-open", ["toReview"], { made, away: true })?.[0]).toBe("policy-away");
 });

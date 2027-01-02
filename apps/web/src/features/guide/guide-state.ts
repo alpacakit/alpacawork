@@ -1,8 +1,10 @@
 import { deviceValue, jsonCodec, type DeviceValue } from "@/lib/device-storage";
 import { hasCoarsePointer } from "@/lib/input-capabilities";
 import { isNarrow } from "@/state/view-store";
+import type { TFunction } from "i18next";
+import { i18n } from "@alpacawork/i18n";
 import { requestFits } from "@/features/coordinator/editor/draft";
-import { advanceGuide, askingAgain, askOnHome, guideScreen, newRound, saidOn, showHome, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
+import { advanceGuide, askingAgain, askOnHome, guideScreen, newRound, putRequest, saidOn, showHome, type GuideDefinition, type GuideFacts, type GuideStep } from "./guide-definition";
 import { inAnotherPractice, inPractice, isPractised } from "./practice";
 import { GUIDES } from "./guides";
 import type { GuideRecord, RecordKind } from "./records";
@@ -97,16 +99,18 @@ inAnotherPractice(() => {
 /**
  * Starts a guide, on the screen it is about: one put aside goes on where it was left, unless asked for `afresh`; any
  * other starts from its first step, whatever the work and with nothing it kept here read (that it was once read
- * stays). Nothing is put in the input until its button is pressed. Walkthroughs go on one at a time, so any other going
+ * stays). Only what it `opens` with is put in the input. Walkthroughs go on one at a time, so any other going
  * is put aside here.
  */
 export function startGuide(id: string, guides = GUIDES, afresh = false) {
   const guide = guides.find(each => each.id === id)!;
   if (guide.kind === "course") pauseOthers(guides, guide);
   const stored = guideStage(guide);
-  stored.set(afresh ? fromStart(stored.get()) : goingOn(guide, stored.get()));
-  showHome(guide.screen);
-  if (guide.practice) inPractice();
+  const next = afresh ? fromStart(stored.get()) : goingOn(guide, stored.get());
+  stored.set(next);
+  const { opens, steps } = guide, first = !next.cursor || next.cursor === steps.find(step => step.fresh)?.id;
+  const begin = () => { guide.screen?.(); if (opens && first) requestAnimationFrame(() => putRequest(i18n.t as TFunction, opens, id, !!next.read)); };
+  showHome(() => { if (guide.practice) inPractice(begin); else begin(); });
 }
 /** Takes back putting a guide aside by hand: it goes on from `before`, and any other walkthrough begun since is put aside. */
 export function resumeGuide(guide: GuideDefinition, before: GoingStage, guides = GUIDES) {

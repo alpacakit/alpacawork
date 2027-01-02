@@ -5,8 +5,9 @@ import { guideStage } from "../src/features/guide/guide-state";
 import { GUIDES } from "../src/features/guide/guides";
 import { act, cleanup, fireEvent, render, waitFor } from "@testing-library/react";
 import { i18n, startI18n } from "@alpacawork/i18n";
+import { SAMPLE_PROJECT_NAME } from "@alpacawork/contract";
 import { ApiError } from "../src/data/client";
-import { api } from "../src/data/resources";
+import { api, receiveFullIndex } from "../src/data/resources";
 import { queryClient } from "../src/data/query-client";
 import { formatLogTime } from "../src/domain/time";
 import { useDialogStore } from "../src/state/dialog-store";
@@ -24,7 +25,7 @@ import { approvalChoices, shortenProjectName } from "../src/features/automations
 import { whenText } from "../src/features/automations/words";
 import { automation, listOf, run, result, seedAutomations, seedOne, seedResults, serverPreview, serverRun, serverCandidate, version } from "./automation-fixture";
 import type { Version } from "../src/features/automations/shape";
-import { dto, logEntry, pointerCanHover, run as taskRun, screenData, TestWorkspace, tree } from "./fixtures";
+import { dto, indexOf, logEntry, pointerCanHover, project, run as taskRun, screenData, TestWorkspace, tree } from "./fixtures";
 
 beforeAll(async () => { startI18n(); await i18n.changeLanguage("en"); });
 /** The window as a tab beside a task holds it. */
@@ -1201,7 +1202,9 @@ test("the task list's column leaves the requests to a view beside it that shows 
 });
 
 test("top-bar help menu starts the walkthrough (switching from history to list) and links to overview and tutorial docs", () => {
-  const data = screenData();
+  // Gone through in the practice project, which is there already.
+  const projects = tree({ tasks: [project({ id: "P100", title: SAMPLE_PROJECT_NAME })] }), data = screenData(projects);
+  receiveFullIndex(queryClient, indexOf(projects));
   seedAutomations(data, listOf([fine]));
   vi.spyOn(api, "request").mockResolvedValue({ runs: [] });
   useViewStore.setState({ automations: { tab: "runs" } });
@@ -1215,10 +1218,11 @@ test("top-bar help menu starts the walkthrough (switching from history to list) 
   expect(document.querySelector("[data-automation-docs-lang-note]")).not.toBeNull();
 
   fireEvent.click(document.querySelector("[data-automation-help-menu] [data-automation-guide-start]")!);
-  expect(useViewStore.getState().automations?.tab).toBe("list");
+  expect(useViewStore.getState()).toMatchObject({ automations: { tab: "list" }, project: "P100" });
   const guide = guideStage(GUIDES.find(each => each.id === "automation")!);
   expect(guide.get()?.stage).toBe("started");
   guide.set(null);
+  useViewStore.getState().setProject(null);
 });
 
 test("deleting an automation can be confirmed with a blank reason", async () => {
