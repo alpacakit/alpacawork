@@ -40,15 +40,15 @@
       ; The app could not ask, and a person must still be able to remove it.
       IntOp $R2 $LANGUAGE & 0x3FF
       ${If} $R2 == 0x11
-        StrCpy $R1 "alpacawork の画面を開けませんでした。アプリだけを削除しますか？この PC のサーバーは残ります。"
+        StrCpy $R1 "alpacawork の画面を開けませんでした。アプリだけを削除しますか？裏で動く alpacawork のプログラムは、この PC に残ります。"
       ${ElseIf} $R2 == 0x04
-        StrCpy $R1 "无法打开 alpacawork 的窗口。要只删除应用吗？这台电脑上的服务器会保留。"
+        StrCpy $R1 "无法打开 alpacawork 的窗口。要只删除应用吗？alpacawork 的后台程序会保留在这台电脑上。"
       ${ElseIf} $R2 == 0x0A
-        StrCpy $R1 "No se pudo abrir alpacawork. ¿Eliminar solo la aplicación? El servidor de este PC se conservará."
+        StrCpy $R1 "No se pudo abrir alpacawork. ¿Eliminar solo la aplicación? El programa en segundo plano de alpacawork se conservará en este PC."
       ${ElseIf} $R2 == 0x16
-        StrCpy $R1 "Não foi possível abrir o alpacawork. Remover só o aplicativo? O servidor deste PC será mantido."
+        StrCpy $R1 "Não foi possível abrir o alpacawork. Remover só o aplicativo? O programa em segundo plano do alpacawork será mantido neste PC."
       ${Else}
-        StrCpy $R1 "alpacawork couldn't be opened. Remove only the app? The server on this PC stays."
+        StrCpy $R1 "alpacawork couldn't be opened. Remove only the app? alpacawork's background program stays on this PC."
       ${EndIf}
       MessageBox MB_OKCANCEL|MB_ICONEXCLAMATION "$R1" IDOK +3
       SetErrorLevel 1
