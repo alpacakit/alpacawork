@@ -62,20 +62,21 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 
     expect(await tint()).toBe("rgba(0, 0, 0, 0)");
   });
 
-  test("a small picture far down has its own height before it is asked for", async ({ page, runtime }) => {
-    const sizes = { icon: [24, 24], crop: [240, 44], strip: [1600, 60] };
+  test("a picture far down, small or in a table, has its own size before it is asked for", async ({ page, runtime }) => {
+    const sizes = { icon: [24, 24], crop: [240, 44], strip: [1600, 60], wide: [900, 600] };
     const alt = (name: string) => `${name}, in words that take more room than the picture itself has`;
-    seed(runtime, [...Array.from({ length: 120 }, (_, i) => `${i}`), ...Object.keys(sizes).map(name => `![${alt(name)}](media/${name}.svg)`), "The end."].join("\n\n"),
+    seed(runtime, [...Array.from({ length: 120 }, (_, i) => `${i}`), ...["icon", "crop", "strip"].map(name => `![${alt(name)}](media/${name}.svg)`),
+      `| Before | After |\n| --- | --- |\n| ![${alt("wide")}](media/wide.svg) | ![${alt("wide")}](media/wide.svg) |`, "The end."].join("\n\n"),
       Object.fromEntries(Object.entries(sizes).map(([name, [w, h]]) => [`${name}.svg`, `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%"/></svg>`])));
     await open(page, runtime, "?agent=1&task=T112");
     const pictures = page.locator("[data-markdown-body] img");
-    await expect(pictures).toHaveCount(3);
-    const heights = () => pictures.evaluateAll(all => all.map(img => Math.round(img.getBoundingClientRect().height)));
-    expect(await pictures.evaluateAll(all => all.filter(img => img.hasAttribute("src")).length)).toBe(0);
-    const far = await heights();
+    await expect(pictures).toHaveCount(5);
+    const places = () => pictures.evaluateAll(all => all.map(img => { const { width, height } = img.getBoundingClientRect(); return [width, height].map(Math.round); }));
+    expect(await pictures.evaluateAll(all => all.filter(img => !(img as HTMLImageElement).src.startsWith("data:")).length)).toBe(0);
+    const far = await places();
     await page.getByText("The end.", { exact: true }).scrollIntoViewIfNeeded();
-    await expect.poll(() => pictures.evaluateAll(all => all.every(img => (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
-    expect(await heights()).toEqual(far);
+    await expect.poll(() => pictures.evaluateAll(all => all.every(img => !(img as HTMLImageElement).src.startsWith("data:") && (img as HTMLImageElement).complete && (img as HTMLImageElement).naturalWidth > 0))).toBe(true);
+    expect(await places()).toEqual(far);
   });
 
   test("an answer's late pictures and videos move no words, in the conversation and in a Task's History", async ({ page, runtime }) => {
