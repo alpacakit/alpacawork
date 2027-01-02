@@ -18,6 +18,7 @@
 
 <p align="center">
   <a href="#インストール"><b>インストール</b></a> ·
+  <a href="#デスクトップアプリ"><b>デスクトップアプリ</b></a> ·
   <a href="docs/ja/getting-started.md">はじめかた</a> ·
   <a href="docs/ja/concept.md">考え方</a>
 </p>
@@ -87,22 +88,26 @@ alpacawork setup
 
 デスクトップアプリは、alpacawork を専用のウィンドウで開きます。この PC に alpacawork がまだ無ければ、アプリがインストールします。別の PC の alpacawork にも接続できます。
 
+| お使いの PC | ダウンロード |
+|---|---|
+| Mac（Apple シリコン） | [alpacawork-mac-arm64.dmg](https://github.com/alpacakit/alpacawork/releases/latest/download/alpacawork-mac-arm64.dmg) |
+| Windows（x64） | [alpacawork-win-x64.exe](https://github.com/alpacakit/alpacawork/releases/latest/download/alpacawork-win-x64.exe) |
+| Ubuntu、Debian（x64） | [alpacawork-linux-amd64.deb](https://github.com/alpacakit/alpacawork/releases/latest/download/alpacawork-linux-amd64.deb) |
+
+リンクからは、いつも一番新しいバージョンをダウンロードできます。前のバージョンは [Releases](https://github.com/alpacakit/alpacawork/releases) にあります。
+
 1. この PC で AI を動かすなら、先に Claude Code や Codex などの AI エージェントを使える状態にしておきます。Windows では [Windows で使うとき](docs/ja/manage.md#windows-で使うとき) も読みます。alpacawork に要る Node.js は、アプリが入れます。
-2. [Releases](https://github.com/alpacakit/alpacawork/releases) を開き、一番新しいバージョンの「Assets」から、PC に合うファイルをダウンロードします。アプリはバージョン 0.2.0 以降に付いています。
-   - Mac（Apple シリコン）: `alpacawork-<バージョン>-mac-arm64.dmg`
-   - Ubuntu、Debian（x64）: `alpacawork-<バージョン>-linux-amd64.deb`
-   - Windows（x64）: `alpacawork-<バージョン>-win-x64.exe`
-3. アプリを入れて開きます。
+2. アプリを入れて開きます。
    - Mac: ダウンロードしたファイルを開き、出てきた画面で alpacawork を「Applications」フォルダへドラッグします。その後、「アプリケーション」フォルダから alpacawork を開きます。
    - Ubuntu、Debian: ターミナルで次を実行してから、アプリの一覧で alpacawork を開きます。
 
      ```sh
-     sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-*-linux-amd64.deb
+     sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-linux-amd64.deb
      ```
 
    - Windows: ダウンロードしたファイルを実行します。「Windows によって PC が保護されました」と出たら、「詳細情報」→「実行」を選びます。その後、スタートメニューから alpacawork を開きます。
 
-4. AI をどの PC で動かすかを選びます。
+3. AI をどの PC で動かすかを選びます。
    - この PC: 「この PC で AI を動かす」を選びます。セットアップの画面が開いたら、はじめかたの [セットアップの画面を進める](docs/ja/getting-started.md#3-セットアップの画面を進める) から続けます。
    - 別の PC: [別の PC で AI を動かす](docs/ja/server.md) に沿って、その PC の準備をしてからつなぎます。
 

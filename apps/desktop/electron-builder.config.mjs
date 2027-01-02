@@ -40,7 +40,8 @@ export default {
     owner: PROJECT_META.repository.owner,
     repo: PROJECT_META.repository.name,
   },
-  artifactName: '${productName}-${version}-${os}-${arch}.${ext}',
+  // No version in the name: the READMEs link to releases/latest/download/<name>.
+  artifactName: '${productName}-${os}-${arch}.${ext}',
   linux: {
     files: withoutKoffi,
     target: [

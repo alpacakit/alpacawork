@@ -1,8 +1,25 @@
-/** Usage: node scripts/release-notes.ts CHANGELOG.md VERSION GENERATED_NOTES_FILE [VERSION_PR]
+/** Usage: node scripts/release-notes.ts [--desktop] CHANGELOG.md VERSION GENERATED_NOTES_FILE [VERSION_PR]
+ * --desktop adds the table of desktop downloads, for a release that has the desktop packages.
  * Exit 3, with no output, means the version has no section; other failures exit 1.
  */
 import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+
+// The READMEs have the same table for the newest version. The release job runs this script without
+// installing packages, so the names are written out here; tests/release-notes.test.ts checks them all.
+function desktopDownloads(version: string): string {
+  const repository = 'https://github.com/alpacakit/alpacawork';
+  const link = (file: string) => `[${file}](${repository}/releases/download/v${version}/${file})`;
+  return [
+    '### Desktop app', '',
+    '| Your PC | Download |', '|---|---|',
+    `| Mac (Apple silicon) | ${link('alpacawork-mac-arm64.dmg')} |`,
+    `| Windows (x64) | ${link('alpacawork-win-x64.exe')} |`,
+    `| Ubuntu or Debian (x64) | ${link('alpacawork-linux-amd64.deb')} |`, '',
+    `To install it, see [Desktop app](${repository}#desktop-app) in the README.`,
+  ].join('\n');
+}
 
 export function changelogSection(changelog: string, version: string): string | null {
   const lines = changelog.replace(/<!--[^]*?-->/g, '').split(/\r?\n/);
@@ -12,7 +29,7 @@ export function changelogSection(changelog: string, version: string): string | n
   return lines.slice(start + 1, next < 0 ? undefined : next).join('\n').trim();
 }
 
-export function createReleaseNotes(changelog: string, version: string, generated: string, versionPr?: string): string | null {
+export function createReleaseNotes(changelog: string, version: string, generated: string, versionPr?: string, desktop = false): string | null {
   const section = changelogSection(changelog, version);
   if (section === null) return null;
   if (!section) throw new Error(`Empty CHANGELOG.md section: ## ${version}`);
@@ -37,15 +54,16 @@ export function createReleaseNotes(changelog: string, version: string, generated
     ? `- ${pr.title}${showAuthors ? ` by @${pr.author}` : ''} ([#${pr.number}](${pr.url}))`
     : line).join('\n').trim();
   const folded = list ? `\n\n<details><summary>All ${prs.length} pull request${prs.length === 1 ? '' : 's'}</summary>\n\n${list}\n\n</details>` : '';
-  return `${section}${folded}\n${fullChangelog.length ? `\n${fullChangelog.join('\n')}\n` : ''}`;
+  return `${section}${desktop ? `\n\n${desktopDownloads(version)}` : ''}${folded}\n${fullChangelog.length ? `\n${fullChangelog.join('\n')}\n` : ''}`;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    const [changelogPath, version, generatedPath, versionPr, ...extra] = process.argv.slice(2);
+    const { values: { desktop }, positionals } = parseArgs({ options: { desktop: { type: 'boolean' } }, allowPositionals: true });
+    const [changelogPath, version, generatedPath, versionPr, ...extra] = positionals;
     if (!changelogPath || !version || !generatedPath || extra.length || (versionPr !== undefined && !/^\d+$/.test(versionPr)))
-      throw new Error('Usage: node scripts/release-notes.ts CHANGELOG.md VERSION GENERATED_NOTES_FILE [VERSION_PR]');
-    const notes = createReleaseNotes(readFileSync(changelogPath, 'utf8'), version, readFileSync(generatedPath, 'utf8'), versionPr);
+      throw new Error('Usage: node scripts/release-notes.ts [--desktop] CHANGELOG.md VERSION GENERATED_NOTES_FILE [VERSION_PR]');
+    const notes = createReleaseNotes(readFileSync(changelogPath, 'utf8'), version, readFileSync(generatedPath, 'utf8'), versionPr, desktop);
     if (notes === null) process.exitCode = 3;
     else process.stdout.write(notes);
   } catch (error) {

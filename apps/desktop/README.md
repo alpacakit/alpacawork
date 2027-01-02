@@ -164,7 +164,7 @@ Local packaging produces a `.deb` package and has been verified on Ubuntu 24.04 
    pnpm --filter @alpacawork/desktop package
    ```
    `pnpm --filter @alpacawork/desktop package` also builds the shared workspace packages and `@alpacawork/desktop`.
-3. Find the built package at `apps/desktop/dist-packages/alpacawork-<version>-linux-amd64.deb` (relative to the repository root), where `<version>` is the `version` field in `apps/desktop/package.json`.
+3. Find the built package at `apps/desktop/dist-packages/alpacawork-linux-amd64.deb` (relative to the repository root).
 
 ### Build on GitHub (Linux x64, Apple silicon Mac and Windows x64)
 
@@ -181,10 +181,10 @@ To build by hand and download the packages:
    gh workflow run desktop-build.yml --ref <branch>
    ```
 2. Wait for the **Build desktop packages** run to finish on the **Actions** tab (or check status with `gh run list --workflow desktop-build.yml` and `gh run watch <run-id>`).
-3. Open the completed run on the **Actions** tab and download the zip file you need from **Artifacts** within 7 days (`<version>` is the `version` field in `apps/desktop/package.json`):
-   - `alpacawork-desktop-linux-x64.zip` contains `alpacawork-<version>-linux-amd64.deb`.
-   - `alpacawork-desktop-mac-arm64.zip` contains `alpacawork-<version>-mac-arm64.dmg`, which people install from, and `alpacawork-<version>-mac-arm64.zip`, which an installed app updates itself from.
-   - `alpacawork-desktop-win-x64.zip` contains `alpacawork-<version>-win-x64.exe`.
+3. Open the completed run on the **Actions** tab and download the zip file you need from **Artifacts** within 7 days:
+   - `alpacawork-desktop-linux-x64.zip` contains `alpacawork-linux-amd64.deb`.
+   - `alpacawork-desktop-mac-arm64.zip` contains `alpacawork-mac-arm64.dmg`, which people install from, and `alpacawork-mac-arm64.zip`, which an installed app updates itself from.
+   - `alpacawork-desktop-win-x64.zip` contains `alpacawork-win-x64.exe`.
 
    Each also contains the update files (`latest*.yml`, and `.blockmap` on Mac and Windows) that an installed app uses to update.
 
@@ -192,15 +192,15 @@ To build by hand and download the packages:
 
 ### Linux x64 (`.deb`)
 
-Extract and run the `.deb` without installing it using `dpkg-deb` (included on Debian and Ubuntu; verified on Ubuntu 24.04 x64). Installing the `.deb` with `apt` is not verified and is not covered in this guide. In this section, `<version>` is the `version` field in `apps/desktop/package.json`.
+Extract and run the `.deb` without installing it using `dpkg-deb` (included on Debian and Ubuntu; verified on Ubuntu 24.04 x64). Installing the `.deb` with `apt` is not verified and is not covered in this guide.
 
-1. If you downloaded `alpacawork-desktop-linux-x64.zip` from GitHub, unzip it to extract `alpacawork-<version>-linux-amd64.deb`:
+1. If you downloaded `alpacawork-desktop-linux-x64.zip` from GitHub, unzip it to extract `alpacawork-linux-amd64.deb`:
    ```sh
    unzip alpacawork-desktop-linux-x64.zip
    ```
 2. Extract the `.deb` into `/tmp/alpacawork-desktop`:
-   - For a local build (from the repository root), replace `<deb-path>` with `apps/desktop/dist-packages/alpacawork-<version>-linux-amd64.deb`.
-   - For a GitHub build, replace `<deb-path>` with the path to `alpacawork-<version>-linux-amd64.deb` extracted in step 1.
+   - For a local build (from the repository root), replace `<deb-path>` with `apps/desktop/dist-packages/alpacawork-linux-amd64.deb`.
+   - For a GitHub build, replace `<deb-path>` with the path to `alpacawork-linux-amd64.deb` extracted in step 1.
    ```sh
    dpkg-deb -x <deb-path> /tmp/alpacawork-desktop
    ```
@@ -222,23 +222,19 @@ Extract and run the `.deb` without installing it using `dpkg-deb` (included on D
 
 ### Apple silicon Mac (`.dmg`)
 
-In this section, `<version>` is the `version` field in `apps/desktop/package.json`.
-
 1. Unzip the GitHub artifact `alpacawork-desktop-mac-arm64.zip`:
    ```sh
    unzip alpacawork-desktop-mac-arm64.zip
    ```
-2. Open `alpacawork-<version>-mac-arm64.dmg` and drag `alpacawork.app` onto the **Applications** folder in the window that appears. To test without installing, unzip `alpacawork-<version>-mac-arm64.zip` into any folder instead.
+2. Open `alpacawork-mac-arm64.dmg` and drag `alpacawork.app` onto the **Applications** folder in the window that appears. To test without installing, unzip `alpacawork-mac-arm64.zip` into any folder instead.
 3. Open `alpacawork.app` by double-clicking it in Finder. A package from a release or from a run started by hand is signed with an Apple Developer ID and notarized. A package from a pull request or a local build has only an ad-hoc signature, a local signature without an Apple Developer ID or notarization, so macOS blocks its first launch if it was downloaded.
 4. If macOS blocks the launch, open **System Settings → Privacy & Security**, click **Open Anyway**, and confirm opening `alpacawork.app`.
 5. The desktop app opens and follows [What opens on startup](#what-opens-on-startup).
 
 ### Windows x64 (`.exe`)
 
-In this section, `<version>` is the `version` field in `apps/desktop/package.json`.
-
 1. Unzip the GitHub artifact `alpacawork-desktop-win-x64.zip`.
-2. Run `alpacawork-<version>-win-x64.exe`. It installs the app for your user in `%LOCALAPPDATA%\Programs`. The installer is not signed, so if Windows shows **Windows protected your PC**, click **More info** and then **Run anyway**.
+2. Run `alpacawork-win-x64.exe`. It installs the app for your user in `%LOCALAPPDATA%\Programs`. The installer is not signed, so if Windows shows **Windows protected your PC**, click **More info** and then **Run anyway**.
 3. To use **Run AI on this PC**, start the app as described in [Choose the alpacawork package on Windows](#choose-the-alpacawork-package-on-windows). Otherwise, open **alpacawork** from the Start menu. The desktop app follows [What opens on startup](#what-opens-on-startup).
 
 ## Where the app stores files
