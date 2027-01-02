@@ -11,7 +11,7 @@ import { useNow } from "@/state/clock";
 import { ChangeActions, type ActionContext } from "./ChangeActions";
 import { ChangeHistoryRowDetail, FollowedRowDetail, LineMembers, RelatedChanges } from "./ChangeHistoryRowDetail";
 import { useChangeHistoryDetails, useProjectNames } from "./data";
-import { formatOpenedTime, gitRefsLabel, historyEntryName, isCheckFolder, KIND_ICON, kindLabel, severalMakers } from "./format";
+import { formatOpenedTime, gitRefsLabel, historyEntryName, isCheckFolder, KIND_ICON, kindLabel, makerOf, severalMakers } from "./format";
 import { GitRefs } from "./GitRefs";
 import { followsFiles, historyLines, listedForTask, relatedTaskEntries, type HistoryLine, type ListedLine } from "./grouping";
 import { Makers, OpenedDeed, TaskLink } from "./LineRow";
@@ -23,9 +23,6 @@ type Actions = {
   /** Goes to another change: one of the same line, or a related one. */
   onOpen: (seq: number) => void;
 } & ActionContext;
-
-/** An opened change names who made it wherever it was opened from. */
-const NOWHERE = {};
 
 /** One change opened from the list, in its place: the line it stands on, or where the list has not read that far, the change alone. */
 export function OpenedChange({ seq, lines, entries, ...actions }: {
@@ -79,6 +76,8 @@ function OpenedLine({ seq, line, entries, group, onOpen, ...context }: {
   // A task's work in Git is listed whole under its name, and any other under what it holds, as each row has a title of its own.
   const refs = gitRefsLabel(t, line.refs, false), branches = [...new Set(line.entries.flatMap((each) => each.git?.branch ?? []))];
   const by = git && line.entry.task && line.entry.taskTitle ? { id: line.entry.task, title: line.entry.taskTitle } : undefined;
+  // Who made it is named wherever it was opened from, but for the task that is the title already.
+  const madeIn = { inTask: by?.id }, maker = makerOf(said.entry, madeIn);
   return <article data-change-opened={line.entry.seq} data-change-kind={entry.target.kind} className={cn("@container/changes mx-auto flex flex-col gap-4 pb-6", DETAIL_WIDTH.column)}>
     <header className="flex flex-col gap-1">
       <HeadLine className="pt-2"><div className="flex min-w-0 items-baseline gap-1.5 text-xs">
@@ -88,9 +87,9 @@ function OpenedLine({ seq, line, entries, group, onOpen, ...context }: {
       </div></HeadLine>
       <h2 dir="auto" className="m-0 text-lg font-semibold wrap-anywhere text-ink">{by ? <TaskLink {...by} /> : git ? refs : historyEntryName(said.entry, t, projectNames)}</h2>
       <div className="flex min-w-0 items-baseline gap-3 text-xs text-soft">
-        {/* Where several made it, each is named with its times below, and opens its task there. */}
-        {!severalMakers(said.entries) && <div data-change-made className="flex min-w-0 items-baseline gap-2">
-          <Makers line={said} linked listedFor={NOWHERE} />
+        {/* Where several made it, each is named with its times below, and opens its task there. Where alpacawork did, the reason below says why. */}
+        {!severalMakers(said.entries) && maker && maker.by !== "app" && <div data-change-made className="flex min-w-0 items-baseline gap-2">
+          <Makers line={said} linked listedFor={madeIn} />
         </div>}
         <span data-change-time className="flex-none tabular-nums">{formatOpenedTime(said.at, now, i18n.language)}</span>
       </div>

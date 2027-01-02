@@ -12,7 +12,7 @@ import { readDiff } from "@/features/reader/diff/diff-files";
 import { buildTextDiff } from "@/features/reader/diff/text-diff";
 import { CHANGE_INK } from "@/components/ui/tone";
 import { cn } from "@/lib/utils";
-import { buildCodeDiff, fieldLabel, resolveDiffValue } from "./format";
+import { buildCodeDiff, fieldLabel, readsTheSame, resolveDiffValue } from "./format";
 import { DIFF_FILE_HEAD } from "@/components/ui/diff-look";
 
 /** Scalar settings whose values are discrete tokens rather than prose, so before -> after reads more clearly than inline word diff. */
@@ -33,9 +33,6 @@ const ATOMIC_DIFF_FIELDS = new Set<HistoryValue["label"]>([
 const SIDE_LINE = "relative before:absolute before:inset-y-0 before:start-0 before:w-0.5";
 const SIDE_INK = { add: "before:bg-diff-add-line", del: "before:bg-diff-del-line" } as const;
 
-/** Settings read from an automation's code. One can be rewritten there without changing what it means. */
-const CODE_SETTINGS = new Set<HistoryValue["label"]>(["trigger", "limits", "ai"]);
-
 /** What a setting is, beside its name, where the name alone does not say it. */
 export function FieldHelp({ field }: { field: HistoryValue["label"] }) {
   const { t } = useTranslation("changes");
@@ -47,9 +44,12 @@ export function FieldHelp({ field }: { field: HistoryValue["label"] }) {
 export function FieldDiffList({
   changes,
   variant = "detail",
+  unnamed = false,
 }: {
   changes: readonly HistoryValue[];
   variant?: "detail" | "restore";
+  /** The one setting it shows is named right over it. */
+  unnamed?: boolean;
 }) {
   const { t, i18n } = useTranslation("changes");
   const compact = variant === "restore";
@@ -62,10 +62,10 @@ export function FieldDiffList({
         code.push(change);
         continue;
       }
+      // The code diff below still shows such a rewrite.
+      if (readsTheSame(change, t, i18n.language)) continue;
       const before = resolveDiffValue(change, "before", t, i18n.language);
       const after = resolveDiffValue(change, "after", t, i18n.language);
-      // The code diff below still shows such a rewrite.
-      if (before === after && CODE_SETTINGS.has(change.label)) continue;
       const model = buildTextDiff(before, after, {
         atomic: ATOMIC_DIFF_FIELDS.has(change.label),
       });
@@ -108,6 +108,7 @@ export function FieldDiffList({
                   variant={variant}
                   compact={compact}
                   comparable={comparable}
+                  unnamed={unnamed}
                 />
               ))}
             </div>
@@ -132,12 +133,14 @@ function FieldDiffRow({
   variant,
   compact,
   comparable,
+  unnamed,
 }: {
   change: HistoryValue;
   model: ReturnType<typeof buildTextDiff>;
   variant: "detail" | "restore";
   compact: boolean;
   comparable: boolean;
+  unnamed: boolean;
 }) {
   const { t } = useTranslation("changes");
   const [openedFolds, setOpenedFolds] = useState<ReadonlySet<string>>(() => new Set());
@@ -192,7 +195,7 @@ function FieldDiffRow({
     </Button>
   ) : null;
 
-  const name = <>
+  const name = !unnamed && <>
     <span className={cn(ITEM_LABEL, "[overflow-wrap:anywhere]")}>{label}</span>
     <FieldHelp field={change.label} />
   </>;
@@ -236,7 +239,7 @@ function FieldDiffRow({
         model.kind === "whole" && comparable && [SIDE_LINE, SIDE_INK[model.side], model.side === "add" ? "bg-diff-add" : "bg-diff-del"],
       )}
     >
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+      {(!unnamed || fullToggle || model.kind === "whole" && comparable) && <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
           {name}
           {model.kind === "whole" && comparable && (
@@ -252,7 +255,7 @@ function FieldDiffRow({
           )}
         </span>
         {fullToggle}
-      </div>
+      </div>}
       <TextDiff
         model={model}
         showFullInline={model.kind === "inline" ? showAllInline : undefined}
