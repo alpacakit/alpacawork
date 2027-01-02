@@ -39,8 +39,6 @@ export interface HeaderProjectMetric {
   kind: ProjectHeaderKind;
   fullLabel: string;
   fullWidth: number;
-  shortLabel?: string;
-  shortWidth?: number;
 }
 
 export interface HeaderLayoutInput {
@@ -246,12 +244,10 @@ function actionsTotalWidth(
   return spec.sectionGap + parts.reduce((sum, part) => sum + part, 0) + internalGaps;
 }
 
-/** The room a project's name takes to be read: its shortest label, the single-project truncation floor, or the whole of
+/** The room a project's name takes to be read: the single-project truncation floor, or the whole of
  *  "All projects", which is never cut. */
 function readableHeadingWidth({ project }: HeaderLayoutInput, spec: HeaderSpec): number {
-  const text = project.shortWidth !== undefined
-    ? Math.min(project.fullWidth, project.shortWidth)
-    : project.kind === "all" ? project.fullWidth : Math.min(project.fullWidth, PROJECT_LABEL_TRUNCATE_MIN);
+  const text = project.kind === "all" ? project.fullWidth : Math.min(project.fullWidth, PROJECT_LABEL_TRUNCATE_MIN);
   return projectLabelOverhead(project.kind, spec) + text;
 }
 
@@ -287,10 +283,9 @@ function chooseStoppedForm(
   if (!Number.isFinite(headingRoom)) return { form: "full", width: 0 };
   const overhead = projectLabelOverhead(input.project.kind, spec);
   const fullNeed = overhead + input.project.fullWidth;
-  const shortNeed = input.project.shortWidth !== undefined ? overhead + input.project.shortWidth : Infinity;
   const protectedHeading = Math.max(
     projectMarkOnlyWidth(spec),
-    Math.min(fullNeed, shortNeed, overhead + spec.stoppedProtectText),
+    Math.min(fullNeed, overhead + spec.stoppedProtectText),
   );
   const stoppedTextChrome = spec.stoppedTextGap + (spec.stoppedTextEndPad - spec.limitsPad);
   const budget = headingRoom - protectedHeading - stoppedTextChrome;
@@ -469,7 +464,6 @@ export function resolveHeaderLayout(input: HeaderLayoutInput): HeaderLayout {
   const projectDisplay = resolveProjectHeaderDisplay(
     textRoom,
     { label: input.project.fullLabel, width: input.project.fullWidth },
-    input.project.shortLabel && input.project.shortWidth !== undefined ? { label: input.project.shortLabel, width: input.project.shortWidth } : undefined,
     input.project.kind,
   );
 

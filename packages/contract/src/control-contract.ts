@@ -9,7 +9,7 @@ import { selectionSchema } from './agent-settings.js';
 import { runAvailabilitySchema, runFailureSchema } from './run-failure.js';
 import { restoreIdSchema } from './recovery.js';
 import { answerFilesSchema } from './coordinator-files.js';
-import { projectAliasSchema, projectColorSchema, projectSettingsSchema } from '@alpacawork/raw/project-settings';
+import { projectColorSchema, projectSettingsSchema } from '@alpacawork/raw/project-settings';
 import { selectionOfferSchema } from './agent-selection.js';
 import { coordinatorMarkerSchema } from './coordinator-contract.js';
 import { coordinatorWorkSchema, latestStepOf, runStepPreviewSchema } from './work-contract.js';
@@ -570,7 +570,7 @@ const indexFields = {
   scopedSettingsRevisions: z.record(z.string(), z.number().int().positive()),
   /** Each saved policy's revision by policyKey: the screen reads the policies again when these move. */
   policyRevisions: z.record(z.string(), z.number().int().positive()),
-  projects: z.array(z.object({ id: projectIdSchema, title: z.string().min(1), alias: projectAliasSchema.optional(),
+  projects: z.array(z.object({ id: projectIdSchema, title: z.string().min(1),
     /** What the project is for, on one line; absent while none is written. */
     summary: z.string().min(1).optional(), parentId: projectIdSchema.nullable(),
     color: projectColorSchema, cwd: z.string().nullable(), depth: z.number().int().nonnegative(), counts: menuCountsSchema }).strict()),

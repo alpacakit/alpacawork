@@ -88,8 +88,7 @@ export function useProjectHeaderData() {
     ? (marks.get(activeProject.id) ?? { name: activeProject.title, color: activeProject.color })
     : (project !== null ? marks.get(project) : undefined);
   const kind: ProjectHeaderKind = project !== null ? "single" : "all";
-  const shortLabel = activeProject?.alias?.trim() || undefined;
-  return { name, kind, shortLabel, activeProject, activeMark };
+  return { name, kind, activeProject, activeMark };
 }
 
 /**

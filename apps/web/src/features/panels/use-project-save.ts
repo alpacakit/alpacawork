@@ -55,7 +55,7 @@ export function useProjectSave(project: Project,
   // In the order they are written: the location first.
   const writes = settingsWrites([placeIntent, moveIntent, taskIntent], send);
   /** The draft as a save sends it. */
-  const sentDraft = (typed: ProjectDraft): ProjectDraft => ({ ...typed, title: typed.title.trim(), alias: typed.alias.trim(), cwd: typed.cwd.trim() });
+  const sentDraft = (typed: ProjectDraft): ProjectDraft => ({ ...typed, title: typed.title.trim(), cwd: typed.cwd.trim() });
   /** Whether any part of `sent` is still to be written over `was`. */
   const unsaved = (was: ProjectDraft, sent: ProjectDraft) => sent.cwd !== was.cwd || sent.parent !== was.parent || schemaChanged(was, sent)
     || Object.keys(projectChange(was, sent)).length > 0 || policyChanged(was.policy, sent.policy)
@@ -164,7 +164,7 @@ export function useProjectSave(project: Project,
     const scopedReady = Boolean(scopedQuery.data && !scopedQuery.isFetching);
     const policy = policiesQuery.isFetching ? undefined : policyOf(project.id);
     if (base !== null || !read || query.isFetching || !detail?.settings || !schema || tasksSchema.isFetching || !scopedReady || !policy) return;
-    const start: ProjectDraft = { title: detail.title, alias: detail.settings.alias ?? "", color: detail.settings.color, parent: detail.parent ?? TOP, cwd: project.cwd ?? "",
+    const start: ProjectDraft = { title: detail.title, color: detail.settings.color, parent: detail.parent ?? TOP, cwd: project.cwd ?? "",
       fields: [...schema.fields], ownFields: schema.from === project.id,
       scoped: scopedDraft(scopedQuery.data?.settings),
       summary: draftSummary(detail.values.values), policy: policy.text };

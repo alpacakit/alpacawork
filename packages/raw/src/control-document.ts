@@ -22,7 +22,7 @@ export function taskMetadata(fields: Omit<ControlMetadata, 'state'>): ControlMet
     get() { return effectiveTaskState(fields); } }) as ControlMetadata;
 }
 /** A project's own color and optional short alias. A task has none. */
-export { MAX_PROJECT_ALIAS_LENGTH, projectAliasSchema, projectColorSchema, projectSettingsSchema, type ProjectSettings } from './project-settings.js';
+export { projectColorSchema, projectSettingsSchema, type ProjectSettings } from './project-settings.js';
 import { projectSettingsSchema, type ProjectSettings } from './project-settings.js';
 /** The same invariant at creation, save and decode; no fallback for old project rows. */
 export function validateTaskSettings(kind: TaskKind, value: unknown): ProjectSettings | null {

@@ -326,8 +326,6 @@ export function run() { return { summary: 'Reviewed' }; }
       allow: proxies },
     { act: 'task.update.color', call: post('/api/commands/task/update', { ...task(f.project), color: '#abcdef' }, true),
       allow: proxies },
-    { act: 'task.update.alias', call: post('/api/commands/task/update', { ...task(f.project), alias: 'q' }, true),
-      allow: proxies },
     { act: 'dependency.write', call: post('/api/commands/dependency/set', { ...task(C.id), after: [h.S.id] }, true),
       allow: ['A', ...proxies] },
     { act: 'task.update.userRequested', call: post('/api/commands/task/update', { ...task(C.id), fromUser: true }, true),

@@ -191,14 +191,8 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
   const trailingControls = useMemo<HeaderTrailingControls>(() => ({ registerPopup }), [registerPopup]);
 
   const fullLabelRef = useRef<HTMLSpanElement>(null);
-  const shortLabelRef = useRef<HTMLSpanElement>(null);
   const fullWidth = useWidthBucket(fullLabelRef, identityWidth, {
     active: ready && Boolean(projectData.name),
-    initialWidth: Infinity,
-    ignoreZero: true,
-  });
-  const shortWidth = useWidthBucket(shortLabelRef, identityWidth, {
-    active: ready && Boolean(projectData.shortLabel),
     initialWidth: Infinity,
     ignoreZero: true,
   });
@@ -237,8 +231,6 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
         kind: projectData.kind,
         fullLabel: projectData.name,
         fullWidth: ready ? fullWidth : 0,
-        shortLabel: projectData.shortLabel,
-        shortWidth: projectData.shortLabel ? shortWidth : undefined,
       },
     }),
     {
@@ -292,15 +284,6 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
           <span ref={fullLabelRef} data-header-probe="project-full" className="inline-block whitespace-nowrap">
             {projectData.name}
           </span>
-          {projectData.shortLabel && (
-            <span
-              ref={shortLabelRef}
-              data-header-probe="project-short"
-              className="inline-block whitespace-nowrap"
-            >
-              {projectData.shortLabel}
-            </span>
-          )}
           {surface === "desktop" && limitsData.stoppedLabels && HEADER_STOPPED_FORMS.map((form) => (
             <span
               key={form}

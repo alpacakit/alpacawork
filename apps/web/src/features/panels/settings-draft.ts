@@ -2,7 +2,7 @@ import { detailWriteBasis, type WriteBasis } from "@/data/connection";
 import type { QueryClient } from "@tanstack/react-query";
 import { stringify } from "yaml";
 import { z } from "zod";
-import { DEFAULT_FIELDS, MAX_PROJECT_ALIAS_LENGTH, PROJECT_SUMMARY, SCOPED_SETTING_KEYS, hardLimit, projectColorSchema, titleSchema,
+import { DEFAULT_FIELDS, PROJECT_SUMMARY, SCOPED_SETTING_KEYS, hardLimit, projectColorSchema, titleSchema,
   type ModelRuleEdit, type ScopedSettingChanges, type ScopedSettingKey, type ScopedSettingValues, type ScopedSettingsResult, type ServerSettings,
   type ValuesPatch } from "@alpacawork/contract";
 import { SCOPED_LIMIT_KEYS, readScopedLimit, type ScopedLimitKey } from "@/data/scoped-settings";
@@ -53,10 +53,6 @@ const summarySchema = z.string().superRefine((value, context) => {
   if (value.length > PROJECT_SUMMARY_LIMIT)
     context.addIssue({ code: "custom", message: `At most ${PROJECT_SUMMARY_LIMIT} characters`, params: { kind: "too_long", maximum: PROJECT_SUMMARY_LIMIT } });
 });
-const aliasSchema = z.string().superRefine((value, context) => {
-  if (value.trim().length > MAX_PROJECT_ALIAS_LENGTH)
-    context.addIssue({ code: "custom", message: `At most ${MAX_PROJECT_ALIAS_LENGTH} characters`, params: { kind: "too_long", maximum: MAX_PROJECT_ALIAS_LENGTH } });
-});
 /**
  * The settings a project decides for itself, as its draft holds them: null follows the scope above, and a limit is
  * the text typed for it, which may not be a number yet.
@@ -83,11 +79,11 @@ export function scopedChanges(was: ScopedDraft, sent: ScopedDraft): ScopedSettin
     .map((key) => [key, value(sent, key)])) as ScopedSettingChanges;
 }
 /**
- * A project's settings as one draft: its Task's title, optional short alias and colour, the project it is in (TOP for none), its code location on this PC, the fields its Tasks
+ * A project's settings as one draft: its Task's title and colour, the project it is in (TOP for none), its code location on this PC, the fields its Tasks
  * use in order (`ownFields` false: inherited from above, as `fields` shows them), its summary and its own policy as typed,
  * and the settings it decides for itself in place of the workspace's.
  */
-export const projectDraftSchema = z.object({ title: titleSchema, alias: aliasSchema, color: projectColorSchema, parent: z.string(), cwd: z.string(),
+export const projectDraftSchema = z.object({ title: titleSchema, color: projectColorSchema, parent: z.string(), cwd: z.string(),
   fields: z.array(z.string()), ownFields: z.boolean(), summary: summarySchema, policy: z.string(),
   scoped: z.custom<ScopedDraft>((value) => typeof value === "object" && value !== null) });
 export type ProjectDraft = z.infer<typeof projectDraftSchema>;
@@ -100,11 +96,10 @@ export function draftSummary(values: Readonly<Record<string, unknown>>): string 
  * What a project's settings change on its Task, against the hash they were read with: its title, colour and summary
  * (null clearing it); in this PC's config.yaml, its code location (`null` inherits it). `parent` moves it, in a write of its own.
  */
-export type ProjectUpdate = { task: string; title?: string; alias?: string | null; color?: string; values?: ValuesPatch; parent?: string; cwd?: string | null; expectedTaskHash: string };
-/** What a save writes on the Task: each key only when it changed; a value or alias emptied is cleared. */
-export function projectChange(was: ProjectDraft, sent: ProjectDraft): Pick<ProjectUpdate, "title" | "alias" | "color" | "values"> {
+export type ProjectUpdate = { task: string; title?: string; color?: string; values?: ValuesPatch; parent?: string; cwd?: string | null; expectedTaskHash: string };
+/** What a save writes on the Task: each key only when it changed; a value emptied is cleared. */
+export function projectChange(was: ProjectDraft, sent: ProjectDraft): Pick<ProjectUpdate, "title" | "color" | "values"> {
   return { ...sent.title === was.title ? {} : { title: sent.title },
-    ...sent.alias === was.alias ? {} : { alias: sent.alias || null },
     ...sent.color === was.color ? {} : { color: sent.color },
     ...sent.summary === was.summary ? {} : { values: { [PROJECT_SUMMARY]: sent.summary.trim() ? sent.summary : null } } };
 }
@@ -112,8 +107,8 @@ export function projectChange(was: ProjectDraft, sent: ProjectDraft): Pick<Proje
 export const schemaChanged = (was: ProjectDraft, sent: ProjectDraft) =>
   was.ownFields !== sent.ownFields || sent.ownFields && JSON.stringify(was.fields) !== JSON.stringify(sent.fields);
 /** The draft once a save sent again is answered: what that save carried, the rest as it was. */
-export function draftAfterResend(draft: ProjectDraft, { title, alias, color, values, parent, cwd }: ProjectUpdate): ProjectDraft {
-  return { ...draft, ...title === undefined ? {} : { title }, ...alias === undefined ? {} : { alias: alias ?? "" }, ...color === undefined ? {} : { color },
+export function draftAfterResend(draft: ProjectDraft, { title, color, values, parent, cwd }: ProjectUpdate): ProjectDraft {
+  return { ...draft, ...title === undefined ? {} : { title }, ...color === undefined ? {} : { color },
     ...values === undefined ? {} : { summary: draftSummary(values) },
     ...parent === undefined ? {} : { parent }, ...cwd === undefined ? {} : { cwd: cwd ?? "" } };
 }
