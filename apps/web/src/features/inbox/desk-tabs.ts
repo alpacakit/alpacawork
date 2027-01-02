@@ -638,8 +638,10 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
     ? destination : null;
   let at: Slot | undefined;
   if (ref) {
+    // Only an opening is a pick in the list at the left: a tab closed or chosen by a key names another from there too.
+    const pressed = fromSlot === "list" && !opening ? null : fromSlot;
     // Tabs opened over a face use their source, as a task's do. A face's own layers use their layout homes.
-    const source = readFrom?.at ?? (sameTask && (!isFaceDesk(task) || ref.kind === "settings" || openedFaceTab(after)) ? sourceOf(task, fromSlot) : undefined);
+    const source = readFrom?.at ?? (sameTask && (!isFaceDesk(task) || ref.kind === "settings" || openedFaceTab(after)) ? sourceOf(task, pressed) : undefined);
     const options = { from: source, at: opening?.at };
     const id = tabId(ref);
     const view = drawnDesk(layout, tabs, oneColumn);

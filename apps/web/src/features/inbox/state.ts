@@ -238,7 +238,7 @@ export function openDeliverableFromCheck(taskId: string, deliverableId: string, 
 export function openInboxAutomationRun(taskId: string, automationId: string, view: AutomationView = automationResults, options?: OpenItemOptions) {
   const { automations, changes } = useViewStore.getState();
   if (!isNarrow() && (automations !== null || changes !== null)) {
-    openAutomation(automationId, view);
+    openAutomation(automationId, view, options?.fromSlot);
     return;
   }
   openItem(taskId, itemTab({ kind: "automation", automationId, ...view }), null, undefined, options);
@@ -354,7 +354,7 @@ export function openAsTab(view: string) {
 export function openAutomationBeside(id: string, { view = automationResults, ...options }: OpenItemOptions & { view?: AutomationView } = {}) {
   const task = hostTask();
   if (task) openInboxAutomationRun(task, id, view, options);
-  else openAutomation(id, view);
+  else openAutomation(id, view, options.fromSlot);
 }
 
 /** The pane the open automation is read at, on screen or in its tab. A run belongs to its automation alone. */

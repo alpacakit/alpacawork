@@ -114,6 +114,42 @@ test("the automation picked in the list at the left is read in History's pane, a
   expect(onScreen("T1")).toEqual(["automation", "automation-run"]);
 });
 
+/** The last press was in the list at the left. */
+function pressInList() {
+  const list = document.createElement("div");
+  list.dataset.inboxLeft = "";
+  list.innerHTML = "<div data-inbox-task-list><button></button></div>";
+  document.body.append(list);
+  onTestFinished(() => list.remove());
+  list.querySelector("button")!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+}
+
+test.each(["automations", "changes", "analysis"] as const)("over the %s, the automation at the right comes to the face's pane as it is picked in the list at the left", name => {
+  stand(over(name), name);
+  act(() => openAutomationBeside("A1"));
+  expect(onScreen(name)).toHaveLength(2);
+  pressInList();
+  act(() => openListedAutomation("A1"));
+  expect(onScreen(name)).toEqual(["automation"]);
+  act(() => openAutomationBeside("A1", { view: { pane: "log", run: 1 }, fromSlot: "center.top" }));
+  expect(onScreen(name)).toEqual(["automation", "automation-run"]);
+  expect(face()).toBe(name);
+});
+
+test.each([["T1", task], ["automations", over("automations")]])("a tab at the right stays there as the one before it is closed or chosen after a press in the list at the left: %s", (desk, address) => {
+  stand(address, desk);
+  const places = () => Object.fromEntries((deskModel(desk).store.getState().tasks[desk]?.open ?? []).map(({ id, at }) => [id, at]));
+  act(() => openAutomationBeside("A1", { view: { pane: "log", run: 1 } }));
+  act(() => openAutomationBeside("A1", { fromSlot: "right.top" }));
+  expect(places()).toMatchObject({ "automation-run": "right.top", automation: "right.top" });
+  pressInList();
+  const run = deskModel(desk).store.getState().tasks[desk]!.open.find(tab => tab.id === "automation-run")!;
+  act(() => activateDeskTab(desk, run));
+  expect(places()).toMatchObject({ "automation-run": "right.top", automation: "right.top" });
+  act(() => { closeDeskTabById(desk, "automation-run"); });
+  expect(places()).toMatchObject({ automation: "right.top" });
+});
+
 test("what shows all of the change history is its one tab, wherever it is asked for", () => {
   stand(task, "T1");
   const kinds = () => deskModel("T1").store.getState().tasks.T1!.open.map(tab => tab.ref.kind).filter(kind => kind.startsWith("change-"));
