@@ -1,7 +1,6 @@
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { useAddressedDeskTab } from "@/features/inbox/desk-tabs";
-import { openAsTab } from "@/features/inbox/state";
 import { ChangeHistoryTimeline } from "./ChangeHistoryTimeline";
 import { updateChangeHistory } from "./open";
 import type { ChangeHistoryPlace } from "./place";
@@ -16,7 +15,7 @@ export const ChangeHistoryFace = memo(function ChangeHistoryFace({ place }: { pl
       aria-label={t("title")}
       className="pane-read flex min-h-0 flex-1 flex-col text-ink"
     >
-      <ChangeHistoryTimeline current={current} place={place} update={updateChangeHistory} onOpenView={openAsTab} />
+      <ChangeHistoryTimeline current={current} place={place} update={updateChangeHistory} />
     </section>
   );
 });

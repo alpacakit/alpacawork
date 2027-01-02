@@ -531,6 +531,8 @@
     },
     "tabs": {
       "automation": "自動化",
+      "automationRun": "実行の詳細",
+      "change": "変更の詳細",
       "automationList": "自動化の一覧",
       "closeTab": "閉じる",
       "closeOthers": "他のタブを閉じる",

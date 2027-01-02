@@ -1,19 +1,15 @@
-import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { Icon } from "@/components/ui/icon";
-import { foldsRuns, listedLines, type ChangeHistoryDayGroup } from "./grouping";
+import type { ListedLine } from "./grouping";
 
 /** From an opened change to those above and below it on its list. A change the list has not read has none. */
-export function ChangeSteps({ dayGroups, narrowed, group, seq, onStep }: {
-  dayGroups: readonly ChangeHistoryDayGroup[];
-  narrowed: boolean;
-  group?: number;
+export function ChangeSteps({ lines, seq, onStep }: {
+  lines: readonly ListedLine[];
   seq: number;
   onStep: (seq: number) => void;
 }) {
   const { t } = useTranslation("changes");
-  const lines = useMemo(() => listedLines(dayGroups, foldsRuns(narrowed, group)), [dayGroups, narrowed, group]);
   const at = lines.findIndex(({ line }) => line.seqs.has(seq));
   if (at === -1 || lines.length === 1) return null;
   const step = (by: -1 | 1) => {

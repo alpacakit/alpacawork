@@ -1,8 +1,9 @@
 import { useContext } from "react";
 import { sameView, type AutomationView } from "@/features/automations/place";
-import { automationViewOf } from "@/domain/viewer-target";
+import { automationAddress, automationViewOf } from "@/domain/viewer-target";
 import { changeDeskTab, deskModel, DeskTabsContext } from "./desk-tabs";
 import { changePhoneTab } from "./phone-tabs";
+import { openAsTab } from "./state";
 import { storedReaderTask, useViewStore } from "@/state/view-store";
 import { tabFromView, type TabRef } from "./tab-kinds";
 
@@ -11,8 +12,10 @@ export function useAutomationTab(task: string, tab: TabRef<"automation">, inPane
   const desk = useContext(DeskTabsContext);
   const view = automationViewOf(tab);
   const show = (next: AutomationView) => {
+    // A run and the automation that lists it are read in a tab each: the other one opens as from anywhere else.
+    if ((next.run === undefined) !== (view.run === undefined)) return openAsTab(automationAddress(tab.automationId, next));
     const change = { pane: next.pane, run: next.run };
-    // A page over the results is a step to go back from; another pane is not, as in the reader's window.
+    // Another run is a step to go back from; another pane is not, as in the reader's window.
     const write = sameView({ ...view, pane: next.pane }, next) ? "over" : "step";
     if (inPanel) changePhoneTab(task, tab, change, write);
     else if (desk) changeDeskTab(desk, tab, change, write);

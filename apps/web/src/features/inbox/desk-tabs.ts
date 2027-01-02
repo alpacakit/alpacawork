@@ -14,7 +14,7 @@ import { ANALYSIS_DESK, addressAnalysisTab, analysisDeskTab, analysisLayerTabs }
 import { roomForNewColumn, startNewColumn } from "./column-width";
 import { openedFaceTab } from "./desk-reader-address";
 import { addressResourceDeskTab, faceDesk, isResourceDesk, resourceDeskTab, type ResourceDeskKind } from "./resource-desk-address";
-import { changeClosed, isFaceDesk, isFixedKind, SETTINGS_DESK, tabAddress, tabFromView, tabId, tabOwner, type Column, type Kind, type Slot, type TabRef } from "./tab-kinds";
+import { isFaceDesk, isFixedKind, SETTINGS_DESK, tabAddress, tabFromView, tabId, tabOwner, type Column, type Kind, type PressedAt, type Slot, type TabRef } from "./tab-kinds";
 
 /**
  * `last` is the desk last shown, whose shared tabs the next task takes over, also across the app's other faces.
@@ -62,13 +62,16 @@ function placeOf(layout: DeskArrangement, tabs: TaskTabs, id: string | undefined
   return slots.find(slot => tabsAt(layout, tabs, slot).some(tab => tab.id === id)) ?? at;
 }
 
-/** The place of the tab that shows where an opening was pressed. */
-function sourceOf(key: string, from: Slot | null | undefined): Slot | undefined {
-  if (!from) return undefined;
+/** The place of the tab that shows in a pane as it is drawn. */
+function placeDrawnAt(key: string, from: Slot): Slot {
   const { store, preferences } = deskModel(key);
   const view = deskInView(key);
   return placeOf(preferences.get(), store.getState().tasks[key] ?? emptyTabs, shownAt(view.layout, view.tabs, from)?.id, from);
 }
+
+/** Where an opening was pressed, as its desk places it. */
+const sourceOf = (key: string, from: PressedAt | null | undefined): PressedAt | undefined =>
+  !from || from === "list" ? from ?? undefined : placeDrawnAt(key, from);
 
 export const DeskTabsContext = createContext<string | null>(null);
 /** Whether the shared surface this is drawn in shows: it stays mounted behind the tab in front of it. */
@@ -91,7 +94,7 @@ export function useDeskTabReading(desk: string | null, id: string) {
 }
 
 let tick = 0;
-let focusedSlot: Slot | undefined;
+let focusedSlot: PressedAt | undefined;
 /** The tick at which the person was last in a slot: a tab opened or chosen since is newer than that. */
 let focusedAt = 0;
 
@@ -99,11 +102,17 @@ function syncTick(items: readonly { lastUsed?: number }[]) {
   tick = Math.max(tick, maxLastUsed(items));
 }
 
-const slotOf = (target: EventTarget | null) =>
-  target instanceof Element ? target.closest<HTMLElement>("[data-desk-slot]")?.dataset.deskSlot as Slot | undefined : undefined;
+/** The tasks and automations at the left, with what is searched in them; the conversation beside them is not among them. */
+const LIST = "[data-inbox-left] :is([data-inbox-pane], [data-inbox-task-list])";
 
-/** The slot at the source of an opening, before any asynchronous lookup or navigation. */
-export const deskSourceSlot = (target?: EventTarget | null): Slot | null =>
+function slotOf(target: EventTarget | null): PressedAt | undefined {
+  if (!(target instanceof Element)) return undefined;
+  const slot = target.closest<HTMLElement>("[data-desk-slot]")?.dataset.deskSlot as Slot | undefined;
+  return slot ?? (target.closest(LIST) ? "list" : undefined);
+}
+
+/** Where an opening was pressed, before any asynchronous lookup or navigation. */
+export const deskSourceSlot = (target?: EventTarget | null): PressedAt | null =>
   (target === undefined ? focusedSlot : slotOf(target)) ?? null;
 
 /** `held` had the focus as the tab was closed. */
@@ -193,7 +202,7 @@ function selectDeskTab(task: string, tab: Entry) {
   applyLayout(task, { layout: opened.layout, tasks: state.tasks[task] === opened.tabs ? state.tasks : { ...state.tasks, [task]: opened.tabs } });
 }
 
-export function openDeskTab(task: string, ref: TabRef, options: { maximize?: boolean; from?: Slot | null } = {}) {
+export function openDeskTab(task: string, ref: TabRef, options: { maximize?: boolean; from?: PressedAt | null } = {}) {
   const { store, preferences } = deskModel(task);
   const state = store.getState();
   const layout = preferences.get();
@@ -214,13 +223,6 @@ export function activateDeskTab(task: string, tab: Entry) {
     if ((tab.ref.kind === "history" || isResourceDesk(tab.ref.kind)) && addressed && addressed.at !== tab.at) return;
     addressTab(task, tab);
   }, { bound: true });
-}
-
-/** A tab pressed: it comes forward, or, there already, gives back the list under its opened change. */
-export function pressDeskTab(task: string, tab: Entry, shown: boolean) {
-  const closed = shown && changeClosed(tab.ref);
-  if (closed) changeDeskTab(task, tab.ref, closed, { closes: "chSeq" });
-  else activateDeskTab(task, tab);
 }
 
 /** Change what an open tab shows, in view or covered, keeping the selection of every slot and, unless `write` says otherwise, the browser step. */
@@ -292,7 +294,7 @@ function frontTab(fitting: (tab: Entry) => boolean) {
   const held = document.activeElement;
   const inFrame = held instanceof HTMLIFrameElement ? slotOf(held) : undefined;
   const at = inFrame ?? (shown[0] && shown[0].lastUsed > focusedAt ? undefined : focusedSlot);
-  const here = at && visible.includes(at) ? shownAt(layout, tabs, at) : undefined;
+  const here = at && at !== "list" && visible.includes(at) ? shownAt(layout, tabs, at) : undefined;
   const tab = [here, ...shown].find(tab => tab && fitting(tab));
   return tab && { desk: key, layout, tabs, tab };
 }
@@ -442,7 +444,7 @@ export function toggleDeskMaximize(at: Slot) {
     const key = deskTask(screenNavigation());
     const { preferences } = deskModel(key);
     const layout = preferences.get();
-    preferences.set(layout.maximized ? restoreMaximize(layout) : toggleMaximize(layout, key ? sourceOf(key, at)! : at));
+    preferences.set(layout.maximized ? restoreMaximize(layout) : toggleMaximize(layout, key ? placeDrawnAt(key, at) : at));
   }, { bound: true, write: "over" });
   requestAnimationFrame(() => {
     if (document.activeElement && document.activeElement !== document.body) return;
@@ -636,8 +638,10 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
     ? destination : null;
   let at: Slot | undefined;
   if (ref) {
+    // Only an opening is a pick in the list at the left: a tab closed or chosen by a key names another from there too.
+    const pressed = fromSlot === "list" && !opening ? null : fromSlot;
     // Tabs opened over a face use their source, as a task's do. A face's own layers use their layout homes.
-    const source = readFrom?.at ?? (sameTask && (!isFaceDesk(task) || ref.kind === "settings" || openedFaceTab(after)) ? sourceOf(task, fromSlot) : undefined);
+    const source = readFrom?.at ?? (sameTask && (!isFaceDesk(task) || ref.kind === "settings" || openedFaceTab(after)) ? sourceOf(task, pressed) : undefined);
     const options = { from: source, at: opening?.at };
     const id = tabId(ref);
     const view = drawnDesk(layout, tabs, oneColumn);
@@ -646,7 +650,8 @@ export function changeDesk(before: Navigation, after: Navigation, linked: boolea
     const shown = selected && tabAddress(task, selected.ref);
     const differs = isFaceDesk(task) ? !selected || JSON.stringify(ref) !== JSON.stringify(selected.ref)
       : !shown || shown.pane !== desired.pane || shown.view !== desired.view || shown.path !== desired.path;
-    if (differs || opening?.maximize) {
+    // A pick in the list at the left moves its tab to History's pane, also where it already shows elsewhere.
+    if (differs || opening?.maximize || source === "list") {
       const opened = openOn(task, layout, tabs, ref, { ...options, maximize: opening?.maximize });
       at = opened.at;
       layout = opened.layout;

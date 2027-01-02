@@ -19,11 +19,9 @@ import { cn } from "@/lib/utils";
 import { offRow } from "@/domain/automations";
 import { formatLogTime } from "@/domain/time";
 import { tokenText } from "@/domain/tokens";
-import { automationViewOf } from "@/domain/viewer-target";
 import { useNow } from "@/state/clock";
 import { useNarrow, useViewStore } from "@/state/view-store";
 import { startGuide } from "@/features/guide/guide-state";
-import { useVisibleTaskTab } from "@/features/inbox/desk-tabs";
 import { SectionHead } from "@/features/tree/SectionHead";
 import { automationAttention } from "./attention";
 import { AutomationCalendar } from "./AutomationCalendar";
@@ -39,7 +37,8 @@ import type { AutomationFacts } from "./filters";
 import { byEvent, hasStage } from "./lifecycle";
 import { GROUP_MARK, toggleAutomationGroup, startsText, useAutomationListLayout } from "./list";
 import { openListedAutomation } from "@/features/inbox/state";
-import type { AutomationsPlace, OpenAutomation } from "./place";
+import { isResultOf, useOpenAutomation } from "./opened";
+import type { AutomationsPlace } from "./place";
 import { RunResults, resultView } from "./RunResults";
 import { clearFilters, type AutomationsStand } from "./stand";
 import { nextText, statsDurationText } from "./words";
@@ -138,13 +137,6 @@ function AutomationDirectory({ view, compact }: { view: View; compact: boolean }
     {shown.length ? <AutomationGroups groups={groups} trigger={stand.place.trigger} compact={compact} selected={stand.opened?.id} onOpen={stand.open} />
       : <NothingShown view={view} narrowed={t("list.noMatches")} otherwise={t("list.noMatches")} />}
   </ViewFrame>;
-}
-
-/** The automation open beside the list, whose rows are marked: on a desk its tab outlives a move to another view of the list. */
-export function useOpenAutomation(desk: string): OpenAutomation | null {
-  const opened = useViewStore(state => state.automation);
-  const { value } = useVisibleTaskTab(desk, ref => ref.kind === "automation-preview" || ref.kind === "automation" ? ref : undefined);
-  return useMemo(() => !value ? opened : value.kind === "automation" ? { id: value.automationId, ...automationViewOf(value) } : value, [value, opened]);
 }
 
 function Calendar({ view }: { view: View }) {
@@ -303,13 +295,13 @@ function recentRuns(item: AutomationFacts, attention: ReturnType<typeof automati
 
 function AllRuns({ view }: { view: View }) {
   const { t } = useTranslation("automations");
-  const { stand: { place, open }, layout: { automations, shown } } = view;
+  const { stand: { place, open, opened }, layout: { automations, shown } } = view;
   const project = useViewStore(state => state.project);
   const names = useMemo(() => new Map(shown.map(({ automation }) => [automation.id, automation.name])), [shown]);
   const ids = useMemo(() => automations && project === null && shown.length === automations.length ? null : [...names.keys()], [automations, names, project, shown.length]);
   const read = useAllResults(project, ids, place.result ?? "all", !!automations);
   return <ViewFrame data-automation-runs-all view={view}>
-    <div className="pt-2"><RunResults read={read} names={names} onOpen={result => open(result.automationId, resultView(result))}
+    <div className="pt-2"><RunResults read={read} names={names} onOpen={result => open(result.automationId, resultView(result))} isActive={isResultOf(opened)}
       empty={<NothingShown view={view} narrowed={t("runs.emptyFiltered")} otherwise={t("runs.empty")} />} /></div>
   </ViewFrame>;
 }

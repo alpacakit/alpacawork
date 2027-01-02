@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import type { Slot } from "@/features/inbox/tab-kinds";
+import type { PressedAt, Slot } from "@/features/inbox/tab-kinds";
 
 /**
  * The browser's history has one writer and one order: every change of what the URL shows is an intent given
@@ -92,7 +92,7 @@ export function useHistoryReach() {
 }
 
 export type DeskIntent = {
-  fromSlot?: Slot | null;
+  fromSlot?: PressedAt | null;
   /** An explicit opening must also be applied when the address already names it. */
   opening?: { maximize: boolean; at?: Slot };
 };
@@ -101,7 +101,7 @@ export type Screen = {
   /** Runs an intent's changes of the screen and writes what it then shows into the URL (as `write` says, if it says). */
   change: (run: () => void, write?: Write, desk?: DeskIntent) => void;
   /** The workspace slot an intent starts from, captured before the intent can be queued. */
-  sourceSlot?: () => Slot | null;
+  sourceSlot?: () => PressedAt | null;
   /** Shows the browser's URL, with the source when the person moved Back or Forward. */
   show: (source?: "history") => void;
   /**

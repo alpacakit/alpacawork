@@ -11,7 +11,7 @@ import { useChangeHistoryList, type ChangeHistoryScope } from "@/features/change
 import { GitRef } from "@/features/change-history/GitRefs";
 import { followsFiles, gitForm, isShownThing, linesAcrossDays, type HistoryLine } from "@/features/change-history/grouping";
 import { LineRow } from "@/features/change-history/LineRow";
-import { changeListAddress } from "@/features/change-history/place";
+import { openedChangeAddress } from "@/features/change-history/place";
 import { RestoreDrawer } from "@/features/change-history/RestoreDrawer";
 import { openAsTab } from "@/features/inbox/state";
 import { revealUnfolding, useRevealUnfolding } from "@/features/reader/reading-position";
@@ -96,7 +96,7 @@ export function ChangeLines({ lines, automation, target, task, whole = false }: 
   /** Goes on to a change another one names: under its own line, or in the change history where it is not among these. */
   const goTo = (seq: number) => {
     const line = lines.find(({ seqs }) => seqs.has(seq));
-    if (!line) return openAsTab(changeListAddress({ seq }));
+    if (!line) return openAsTab(openedChangeAddress({ seq, changes: {} }));
     // First its row is there and in view, then what stands open under it is brought in: that moves on from where the row is.
     flushSync(() => { setAll(true); setOpen({ ...open, [line.id]: seq }); });
     const row = root.current?.querySelector<HTMLElement>(`[data-change-line="${line.entry.seq}"][aria-expanded]`);

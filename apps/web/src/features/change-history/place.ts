@@ -10,8 +10,8 @@ export const isDayPreset = (day: string): day is typeof CHANGE_HISTORY_DAY_PRESE
 export const isOneDay = (day: string | undefined): boolean => day !== undefined && day !== "7d" && day !== "30d";
 
 /**
- * Where the change history stands: its filters and the row expanded (`chGroup`, `chKind`, `chTarget`, `chQ`, `chDay`,
- * `chSeq`) and settings dialog (`chSettings`), both on its face (`face=changes`) and in the address of a tab beside it.
+ * Where the change history stands: its filters (`chGroup`, `chKind`, `chTarget`, `chQ`, `chDay`) and settings dialog
+ * (`chSettings`), both on its face (`face=changes`) and in the address of a tab beside it.
  */
 export type ChangeHistoryPlace = {
   /** The group it is seen through, in place of a kind or a target. */
@@ -20,8 +20,15 @@ export type ChangeHistoryPlace = {
   target?: string;
   q?: string;
   day?: string;
-  seq?: number;
   settings?: "groups" | "exclusions";
+};
+
+/** One change read beside the list it stands on: `changes` are that list's filters, so the changes above and below are the ones it shows. */
+export type OpenedChangePlace = {
+  seq: number;
+  changes: ChangeHistoryPlace;
+  /** The list is the one beside a task, whose changes it follows. */
+  ofTask?: true;
 };
 
 /** Model targets are serialized keys. Keep those in the address, never in the tab or filter label. */
@@ -63,14 +70,12 @@ export function changeHistoryPlace(place: ChangeHistoryPlace): ChangeHistoryPlac
   const target = !group && place.target?.trim() ? place.target.trim().slice(0, 300) : undefined;
   const q = place.q?.trim() ? place.q.trim().slice(0, 200) : undefined;
   const day = isValidDayKey(place.day) ? place.day : undefined;
-  const seq = place.seq && Number.isSafeInteger(place.seq) && place.seq > 0 ? place.seq : undefined;
   return {
     ...(group ? { group } : {}),
     ...(kind ? { kind } : {}),
     ...(target ? { target } : {}),
     ...(q ? { q } : {}),
     ...(day ? { day } : {}),
-    ...(seq ? { seq } : {}),
     ...(place.settings && { settings: place.settings }),
   };
 }
@@ -85,7 +90,6 @@ export function readChangeFilters(url: Values): ChangeHistoryPlace {
     target: url.get("chTarget") ?? undefined,
     q: url.get("chQ") ?? undefined,
     day: url.get("chDay") ?? undefined,
-    seq: validSeq(url.get("chSeq")),
     settings: settings === "groups" || settings === "exclusions" ? settings : undefined,
   });
 }
@@ -94,7 +98,7 @@ export function readChangeFilters(url: Values): ChangeHistoryPlace {
 export const readChangeHistory = (url: Values): ChangeHistoryPlace | null =>
   url.get("face") === "changes" ? readChangeFilters(url) : null;
 
-const CHANGE_HISTORY_FILTER_KEYS = ["chGroup", "chKind", "chTarget", "chQ", "chDay", "chSeq", "chSettings"] as const;
+const CHANGE_HISTORY_FILTER_KEYS = ["chGroup", "chKind", "chTarget", "chQ", "chDay", "chSettings"] as const;
 export const CHANGE_HISTORY_KEYS = ["face", ...CHANGE_HISTORY_FILTER_KEYS] as const;
 
 export function changeFilterValues(place: ChangeHistoryPlace): [typeof CHANGE_HISTORY_FILTER_KEYS[number], string][] {
@@ -105,7 +109,6 @@ export function changeFilterValues(place: ChangeHistoryPlace): [typeof CHANGE_HI
   if (clean.target) values.push(["chTarget", clean.target]);
   if (clean.q) values.push(["chQ", clean.q]);
   if (clean.day) values.push(["chDay", clean.day]);
-  if (clean.seq) values.push(["chSeq", String(clean.seq)]);
   if (clean.settings) values.push(["chSettings", clean.settings]);
   return values;
 }
@@ -124,6 +127,14 @@ const tabAddressOf = (kind: "change-history" | "change-list") => (place: ChangeH
 export const changeHistoryAddress = tabAddressOf("change-history");
 export const changeListAddress = tabAddressOf("change-list");
 
+/** The address of the tab one change is read in: the change, and the filters of the list it stands on. */
+export const openedChangeAddress = ({ seq, changes, ofTask }: OpenedChangePlace): string =>
+  `change?${new URLSearchParams([["chSeq", String(seq)], ...changeFilterValues({ ...changes, settings: undefined }), ...ofTask ? [["ofTask", "1"]] : []])}`;
+export function readOpenedChange(url: Values): OpenedChangePlace | null {
+  const seq = validSeq(url.get("chSeq"));
+  return seq === undefined ? null : { seq, changes: readChangeFilters(url), ...(url.get("ofTask") === "1" && { ofTask: true }) };
+}
+
 /** Whether the change history was entered or left, or is of another item. */
 export function changeScopeMoved(before: ChangeHistoryPlace | null, after: ChangeHistoryPlace | null): boolean {
   if (!before || !after) return before !== after;
@@ -131,11 +142,11 @@ export function changeScopeMoved(before: ChangeHistoryPlace | null, after: Chang
 }
 
 /**
- * Back returns from another scope, an opened change or the settings. Searching and choosing a kind or a day
+ * Back returns from another scope or the settings. Searching and choosing a kind or a day
  * narrow the list where it stands.
  */
 export const changeHistoryMoved = (before: ChangeHistoryPlace | null, after: ChangeHistoryPlace | null): boolean =>
-  changeScopeMoved(before, after) || !!after?.seq && before?.seq !== after.seq || !!after?.settings && before?.settings !== after.settings;
+  changeScopeMoved(before, after) || !!after?.settings && before?.settings !== after.settings;
 
 export function localDayKey(timestampMs: number): string {
   const date = new Date(timestampMs);

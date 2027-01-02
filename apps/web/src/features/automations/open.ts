@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { create } from "zustand";
-import { navigate } from "@/lib/history";
+import { navigate, type DeskIntent } from "@/lib/history";
 import { leaveSettingsFace, useViewStore } from "@/state/view-store";
 import { automationPlace, automationResults, automationsHome, calendarSettings, type AutomationsPane, type AutomationsPlace, type AutomationView, type CalendarSettings } from "./place";
 import { localDay } from "./results";
@@ -60,11 +60,11 @@ export const showAutomationsTab = (tab: AutomationsPane) => useViewStore.getStat
 
 /**
  * Opens one automation in the reader's window over the face shown (the home's list stays under it, as under a task),
- * on what its runs came to unless another view is named.
+ * on what its runs came to unless another view is named. `fromSlot`: where it was pressed, if not where the focus is.
  */
-export const openAutomation = (id: string, view: AutomationView = automationResults) => {
+export const openAutomation = (id: string, view: AutomationView = automationResults, fromSlot?: DeskIntent["fromSlot"]) => {
   useFocusBeforeOn.setState(null, true);
-  useViewStore.getState().openAutomation(id, view);
+  leaveSettingsFace(() => navigate(() => useViewStore.getState().openAutomation(id, view), { fromSlot, opening: { maximize: false } }));
 };
 
 /** Opens an automation's About pane straight onto the before-enable setup/review band. */

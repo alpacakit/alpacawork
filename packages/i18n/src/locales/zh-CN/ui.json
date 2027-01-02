@@ -531,6 +531,8 @@
     },
     "tabs": {
       "automation": "自动化",
+      "automationRun": "运行详情",
+      "change": "变更详情",
       "automationList": "自动化列表",
       "closeTab": "关闭",
       "closeOthers": "关闭其他标签页",

@@ -22,6 +22,7 @@ export function useIsOfTask(tab: TabRef): boolean {
     case "app-changes": return requestedScope(chosen, CHANGES_TAB) === "task";
     case "app-group": return requestedScope(chosen, groupTabPlace(tab.group)) === "task";
     case "app-automations": return requestedScope(chosen, "automations") === "task";
+    case "change": return !!tab.ofTask && requestedScope(chosen, tab.changes.group === undefined ? CHANGES_TAB : groupTabPlace(tab.changes.group)) === "task";
     case "app-automation-calendar":
     case "automation-list":
     case "change-history":

@@ -1,20 +1,21 @@
 import { automationListAddress, readAutomationList, type AutomationListView, type OpenAutomation } from "@/features/automations/place";
 import type { AnalysisLayer } from "@/features/analysis/place";
-import { changeHistoryAddress, changeListAddress, readChangeFilters, type ChangeHistoryPlace } from "@/features/change-history/place";
+import { changeHistoryAddress, changeListAddress, openedChangeAddress, readChangeFilters, readOpenedChange, type ChangeHistoryPlace, type OpenedChangePlace } from "@/features/change-history/place";
 import { automationAddress, automationCalendarAddress, automationsAddress, changesAddress, checkCatalogAddress, checklistAddress, deliverableAddress, deliverableDiffAddress, deliverableHtmlAddress, deliverableViewOf, turnsAddress, automationViewOf, viewerAddress, viewerTarget, type AutomationViewFields, type CheckCatalogView, type DeliverableDiffView, type DeliverablePartAddress, type DeliverableView } from "@/domain/viewer-target";
 import type { ReaderPane } from "@/state/view-store";
-import { followsTask } from "./beside-scope";
 
 export type InboxPage = "stats" | "context";
 export type Column = "center" | "right";
 export type Slot = `${Column}.${"top" | "bottom"}`;
+/** Where an opening was pressed: a pane of the desk, or the list the desk is turned by (the tasks and automations at the left). */
+export type PressedAt = Slot | "list";
 
 type TabFields = {
   history: object;
   analysis: object;
   automations: object;
   changes: object;
-  /** The automation read over a face, in the tab `automation` is. */
+  /** The automation read over a face, in the tabs `automation` has. */
   "automation-preview": OpenAutomation;
   "analysis-check": { place: AnalysisLayer };
   "analysis-drill": { place: AnalysisLayer };
@@ -26,7 +27,7 @@ type TabFields = {
   deliverable: { deliverableId: string; owner?: string } & DeliverableView;
   "deliverable-diff": DeliverableDiffView & { owner?: string };
   "deliverable-html": DeliverablePartAddress & { owner?: string };
-  /** The automation read: one tab, which moves from automation to automation. */
+  /** The automation read, and one of its runs: a tab each, which move from automation to automation and from run to run. */
   automation: { automationId: string; owner?: string } & AutomationViewFields;
   "check-catalog": CheckCatalogView & { owner?: string; specificCheck?: true };
   checklist: { itemId: string; seq?: number; owner?: string };
@@ -34,16 +35,18 @@ type TabFields = {
   stats: { owner?: string };
   context: { owner?: string };
   files: { path?: string; owner?: string };
-  /** The app's change history and automations beside a task. `seq`: the change opened in the list's place. */
-  "app-changes": { seq?: number };
+  /** The app's change history and automations beside a task. */
+  "app-changes": object;
   "app-automations": object;
   "app-automation-calendar": object;
   /** The change history seen through one of its groups: one tab, which moves from group to group. */
-  "app-group": { group: number; seq?: number };
+  "app-group": { group: number };
   /** The change history itself: one tab, which stays as it stands from task to task. */
   "change-history": { changes: ChangeHistoryPlace };
   /** The changes something pressed asks for (a day's, an item's): one tab, which moves to what is asked next. */
   "change-list": { changes: ChangeHistoryPlace };
+  /** The change read, from whichever list of them: one tab, which moves from change to change. */
+  change: OpenedChangePlace;
   /** The automations themselves: one tab, which stays as it stands from task to task. */
   "automation-list": AutomationListView;
   /** The settings, on every desk while they are open. `page`: as the URL's `settings` names it (`settingsAddress`). */
@@ -76,6 +79,7 @@ type Destination = "desk" | "phone" | "analysis" | "beside";
 /**
  * Where a tab opens from what was pressed. `here`: it is what the person goes on to, so it takes the pane they pressed in
  * (History's, from outside the panes). `beside`: it says more about what was pressed, which stays in view to its left.
+ * What is picked in the list at the left is gone on to, whatever its kind: the list stands beside the desk as it is.
  */
 export type Way = "here" | "beside";
 
@@ -92,8 +96,8 @@ interface TabKind<K extends Kind> {
   address: (task: string, tab: TabRef<K>) => Address;
 }
 const historyAddress = () => ({ pane: "task", view: null } as const);
-/** An opened change goes on to the next task with the list it stands in, not where that list is of the task or its project. */
-const openedChange = (content: Parameters<typeof followsTask>[0], seq: number | undefined) => ({ seq: followsTask(content) ? undefined : seq });
+/** A run is read beside the automation that lists it, so it has a tab of its own. */
+const automationTabId = ({ run }: AutomationViewFields) => run === undefined ? "automation" : "automation-run";
 const itemAddress = (view: string): Address => ({ pane: "task", view });
 
 export const kinds: { [K in Kind]: TabKind<K> } = {
@@ -101,7 +105,7 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   analysis: { scope: "task", fixed: "center.top", address: historyAddress },
   automations: { scope: "task", fixed: "center.top", address: historyAddress },
   changes: { scope: "task", fixed: "center.top", address: historyAddress },
-  "automation-preview": { scope: "item", idOf: () => "automation", address: historyAddress },
+  "automation-preview": { scope: "item", idOf: automationTabId, address: historyAddress },
   "analysis-check": { scope: "item", address: historyAddress },
   "analysis-drill": { scope: "item", address: historyAddress },
   "analysis-list": { scope: "item", address: historyAddress },
@@ -147,6 +151,7 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   },
   automation: {
     scope: "item",
+    idOf: automationTabId,
     fromView: (task, _, target, destination) => target?.kind === "automation"
       ? { kind: "automation", automationId: target.automationId, ...automationViewOf(target), ...(destination === "analysis" && { owner: task }) } : null,
     address: (_, tab) => itemAddress(automationAddress(tab.automationId, tab)),
@@ -199,11 +204,10 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   },
   "app-changes": {
     scope: "task",
-    carries: ({ seq }) => openedChange("changes", seq),
     fromView: (task, _, target, destination) =>
       target?.kind === "changes" && target.group === undefined && target.task === task && (destination === "desk" || destination === "phone")
-        ? { kind: "app-changes", seq: target.seq } : null,
-    address: (task, { seq }) => itemAddress(changesAddress(task, { seq })),
+        ? { kind: "app-changes" } : null,
+    address: (task) => itemAddress(changesAddress(task)),
   },
   "app-automations": {
     scope: "task",
@@ -222,11 +226,11 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
   },
   "app-group": {
     scope: "task",
-    carries: ({ group, seq }) => ({ group, ...openedChange(`group-${group}`, seq) }),
+    carries: ({ group }) => ({ group }),
     fromView: (task, _, target, destination) =>
       target?.kind === "changes" && target.group !== undefined && target.task === task && (destination === "desk" || destination === "phone")
-        ? { kind: "app-group", group: target.group, seq: target.seq } : null,
-    address: (task, { group, seq }) => itemAddress(changesAddress(task, { group, seq })),
+        ? { kind: "app-group", group: target.group } : null,
+    address: (task, { group }) => itemAddress(changesAddress(task, group)),
   },
   "change-history": {
     scope: "task",
@@ -241,6 +245,15 @@ export const kinds: { [K in Kind]: TabKind<K> } = {
     fromView: (_task, _pane, target, destination) => target?.kind === "change-list" && destination !== "analysis"
       ? { kind: "change-list", changes: readChangeFilters(new URLSearchParams(target.query)) } : null,
     address: (_, { changes }) => itemAddress(changeListAddress(changes)),
+  },
+  change: {
+    scope: "item",
+    fromView: (_task, _pane, target, destination) => {
+      const opened = target?.kind === "change" && destination !== "analysis" ? readOpenedChange(new URLSearchParams(target.query)) : null;
+      // Over a face there is no task for its list to follow.
+      return opened && { kind: "change", ...opened, ...(destination === "beside" && { ofTask: undefined }) };
+    },
+    address: (_, tab) => itemAddress(openedChangeAddress(tab)),
   },
   "automation-list": {
     scope: "task",
@@ -262,12 +275,6 @@ export const fixedKinds = kindNames.filter(isFixedKind);
 
 export function isFixedKind(kind: Kind): kind is FixedKind {
   return kinds[kind].fixed !== undefined;
-}
-
-/** What gives the list back in a tab where a change stands in its place, or null. */
-export function changeClosed(tab: TabRef): { seq: undefined } | { changes: ChangeHistoryPlace } | null {
-  if (tab.kind === "change-list" || tab.kind === "change-history") return tab.changes.seq ? { changes: { ...tab.changes, seq: undefined } } : null;
-  return (tab.kind === "app-changes" || tab.kind === "app-group") && tab.seq ? { seq: undefined } : null;
 }
 
 /** Whether a tab shows the task in view, whichever that is: it stays open from task to task and holds that task's content. */

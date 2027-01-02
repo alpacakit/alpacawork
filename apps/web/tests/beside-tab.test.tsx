@@ -8,7 +8,7 @@ import { openedFaceTab } from "@/features/inbox/desk-reader-address";
 import { drawnDesk, emptyTabs, shownAt, slots } from "@/features/inbox/desk-layout";
 import { activateDeskTab, changeDeskTab, closeDeskTabById, deskModel, useDeskPlacement } from "@/features/inbox/desk-tabs";
 import { ChangeListTab } from "@/features/change-history/TaskChangesTab";
-import { openAutomationBeside, openAutomations, openChanges, openReaderFile, openAsTab } from "@/features/inbox/state";
+import { openAutomationBeside, openAutomations, openChange, openChanges, openListedAutomation, openReaderFile, openAsTab } from "@/features/inbox/state";
 import { openView } from "@/features/reader/viewer/Viewer";
 import { PhoneBesideSheet } from "@/features/inbox/PhoneBesideSheet";
 import { useUrlBootstrap } from "@/state/bootstrap";
@@ -104,15 +104,74 @@ test("the automations open in the pane that is read, stay as one of them opens b
   expect(face()).toBe("use");
 });
 
+test("the automation picked in the list at the left is read in History's pane, also when it already shows at the right", () => {
+  stand(task, "T1");
+  act(() => openAutomationBeside("A1"));
+  expect(onScreen("T1")).toEqual(["history", "automation"]);
+  pressInList();
+  act(() => openListedAutomation("A1"));
+  expect(onScreen("T1")).toEqual(["automation"]);
+  act(() => openAutomationBeside("A1", { view: { pane: "log", run: 1 }, fromSlot: "center.top" }));
+  expect(onScreen("T1")).toEqual(["automation", "automation-run"]);
+});
+
+/** The last press was in the list at the left. */
+function pressInList() {
+  const list = document.createElement("div");
+  list.dataset.inboxLeft = "";
+  list.innerHTML = "<div data-inbox-task-list><button></button></div>";
+  document.body.append(list);
+  onTestFinished(() => list.remove());
+  list.querySelector("button")!.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+}
+
+test.each(["automations", "changes", "analysis"] as const)("over the %s, the automation at the right comes to the face's pane as it is picked in the list at the left", name => {
+  stand(over(name), name);
+  act(() => openAutomationBeside("A1"));
+  expect(onScreen(name)).toHaveLength(2);
+  pressInList();
+  act(() => openListedAutomation("A1"));
+  expect(onScreen(name)).toEqual(["automation"]);
+  act(() => openAutomationBeside("A1", { view: { pane: "log", run: 1 }, fromSlot: "center.top" }));
+  expect(onScreen(name)).toEqual(["automation", "automation-run"]);
+  expect(face()).toBe(name);
+});
+
+test.each(["automations", "changes", "analysis"] as const)("over the %s, going on to the next automation from the tab at the right stays in that tab", name => {
+  stand(over(name), name);
+  const pane = document.createElement("div");
+  pane.dataset.deskSlot = "right.top";
+  document.body.append(pane);
+  onTestFinished(() => pane.remove());
+  act(() => openAutomationBeside("A1"));
+  const [own] = onScreen(name);
+  pane.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+  act(() => openListedAutomation("A2"));
+  expect(onScreen(name)).toEqual([own, "automation"]);
+});
+
+test.each([["T1", task], ["automations", over("automations")]])("a tab at the right stays there as the one before it is closed or chosen after a press in the list at the left: %s", (desk, address) => {
+  stand(address, desk);
+  const places = () => Object.fromEntries((deskModel(desk).store.getState().tasks[desk]?.open ?? []).map(({ id, at }) => [id, at]));
+  act(() => openAutomationBeside("A1", { view: { pane: "log", run: 1 } }));
+  act(() => openAutomationBeside("A1", { fromSlot: "right.top" }));
+  expect(places()).toMatchObject({ "automation-run": "right.top", automation: "right.top" });
+  pressInList();
+  const run = deskModel(desk).store.getState().tasks[desk]!.open.find(tab => tab.id === "automation-run")!;
+  act(() => activateDeskTab(desk, run));
+  expect(places()).toMatchObject({ "automation-run": "right.top", automation: "right.top" });
+  act(() => { closeDeskTabById(desk, "automation-run"); });
+  expect(places()).toMatchObject({ automation: "right.top" });
+});
+
 test("what shows all of the change history is its one tab, wherever it is asked for", () => {
   stand(task, "T1");
   const kinds = () => deskModel("T1").store.getState().tasks.T1!.open.map(tab => tab.ref.kind).filter(kind => kind.startsWith("change-"));
   act(() => openChanges({ kind: "check" }));
-  act(() => openChanges({ seq: 7 }));
   act(() => changeLink({ kind: "setting", area: "exclusions", project: null }).open());
   expect(kinds()).toEqual(["change-history"]);
   expect(deskModel("T1").store.getState().tasks.T1!.open.find(tab => tab.id === "change-history")!.ref)
-    .toMatchObject({ changes: { seq: 7, settings: "exclusions" } });
+    .toMatchObject({ changes: { kind: "check", settings: "exclusions" } });
   act(() => openChanges({ day: "2026-12-22" }));
   expect(kinds()).toEqual(["change-history", "change-list"]);
 });
@@ -122,13 +181,13 @@ test("what narrows an item's changes is chosen in their own tab, and the change 
   vi.spyOn(globalThis, "fetch").mockImplementation(async input => String(input).includes("change-groups")
     ? Response.json({ groups: [] }) : Response.json({ entries: [], nextBefore: null, through: null }));
   stand(task, "T1");
-  act(() => openChanges({ kind: "policy", seq: 7 }));
+  act(() => openChanges({ kind: "policy" }));
   act(() => openChanges({ kind: "check", target: "K12" }));
   const tab = (kind: string) => deskModel("T1").store.getState().tasks.T1!.open.find(({ ref }) => ref.kind === kind)!.ref as TabRef<"change-list">;
   render(<TestWorkspace data={screenData()}><ChangeListTab whole={false} place={tab("change-list").changes} onChange={changes => changeDeskTab("T1", tab("change-list"), { changes })} current /></TestWorkspace>);
   act(() => document.querySelector<HTMLElement>("[data-change-clear-target]")!.click());
   expect(tab("change-list").changes).toEqual({});
-  expect(tab("change-history").changes).toEqual({ kind: "policy", seq: 7 });
+  expect(tab("change-history").changes).toEqual({ kind: "policy" });
 });
 
 test("the automations opened beside one task stand as they were left beside the next", () => {
@@ -199,6 +258,20 @@ test("a tab covered in a window of one column comes forward when the same mark i
   expect(onScreen("analysis")).toEqual(["change-list"]);
 });
 
+test.each([
+  ["over the change history", over("changes"), "changes", () => {}, "changes"],
+  ["beside a task", task, "T1", () => openChanges({}), "change-history"],
+] as const)("the changes of a list take turns in one tab beside it, which stays: %s", (_, address, desk, list, listTab) => {
+  stand(address, desk);
+  act(list);
+  expect(onScreen(desk)).toEqual([listTab]);
+  for (const seq of [7, 9]) {
+    act(() => openChange({ seq, changes: { kind: "check" } }));
+    expect(onScreen(desk)).toEqual([listTab, "change"]);
+    expect(deskModel(desk).store.getState().tasks[desk]!.open.filter(tab => tab.ref.kind === "change").map(tab => tab.ref)).toMatchObject([{ seq, changes: { kind: "check" } }]);
+  }
+});
+
 test("another mark moves the one change history beside the analysis", () => {
   stand(over("analysis"), "analysis");
   act(() => openHarnessChanges("2026-12-22"));
@@ -207,11 +280,11 @@ test("another mark moves the one change history beside the analysis", () => {
   expect(open.map(tab => tab.ref)).toMatchObject([{ changes: { group: 1, day: "2026-12-24" } }]);
 });
 
-test("successive changes from the task list update the same history view", () => {
+test("successive items from the task list update the same history view", () => {
   stand("/", "changes");
-  act(() => openChanges({ kind: "policy", target: "P1", seq: 1 }));
-  act(() => openChanges({ kind: "automation", target: "A1", seq: 2 }));
-  expect(screenNavigation().changes).toMatchObject({ seq: 2, target: "A1" });
+  act(() => openChanges({ kind: "policy", target: "P1" }));
+  act(() => openChanges({ kind: "automation", target: "A1" }));
+  expect(screenNavigation().changes).toMatchObject({ kind: "automation", target: "A1" });
   expect(openedFaceTab(screenNavigation())).toBeFalsy();
 });
 
@@ -277,11 +350,11 @@ test("reply links select the exact recorded change even when the target still ex
   for (const [kind, id, seq] of [["policy", PROJECT_TASK, 3], ["automation-approval", PROJECT_TASK, 4],
     ["check", "K12", 7], ["check", "/review", 8], ["policy", PROJECT_TASK, 9]] as const) {
     act(() => changeLink({ kind: "history", target: { kind, id }, project: PROJECT_TASK, seq, action: "updated" }).open());
-    expect(openedFaceTab(screenNavigation())).toMatchObject({ kind: "change-list", changes: { kind, target: id, seq } });
+    expect(openedFaceTab(screenNavigation())).toMatchObject({ kind: "change", seq, changes: { kind, target: id } });
   }
   const automation = { kind: "automation", id: "A2", deleted: false } as const;
   act(() => changeLink({ ...automation, action: "edited", seq: 12 }).open());
-  expect(openedFaceTab(screenNavigation())).toMatchObject({ changes: { kind: "automation", target: "A2", seq: 12 } });
+  expect(openedFaceTab(screenNavigation())).toMatchObject({ kind: "change", seq: 12, changes: { kind: "automation", target: "A2" } });
   act(() => changeLink({ ...automation, action: "hook_created", seq: null }).open());
   expect(openedFaceTab(screenNavigation())).toMatchObject({ kind: "automation-preview", id: "A2" });
 });

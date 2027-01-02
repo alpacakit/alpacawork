@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode } from "react";
 import { useComposedRefs } from "radix-ui/internal";
 import { useTranslation } from "react-i18next";
 import { Button, HEAD_MARK_GAP } from "@/components/ui/button";
@@ -22,7 +22,7 @@ import { inlineNodes, nodeWords } from "@/domain/markdown";
 import { groupOf } from "@/domain/automations";
 import { useStayWhileSending } from "@/lib/close-on-back";
 import { useGivenUp } from "@/lib/line-room";
-import { navigate } from "@/lib/history";
+import { DeskTabsContext } from "@/features/inbox/desk-tabs";
 import { notify } from "@/lib/notify";
 import { cn } from "@/lib/utils";
 import { syncScrolled, watchScrollEdge } from "@/lib/scroll-edge";
@@ -58,6 +58,7 @@ import { automationPanes, automationResults, type AutomationPane, type Automatio
 import { localDay, type Result, type ResultFilter } from "./results";
 import { InsertAutomation, RunSteps } from "./RunMarks";
 import { RunPages, RunWaiting } from "./RunPage";
+import { isResultOf, useOpenAutomation } from "./opened";
 import { ResultFilters, resultView, RunResults } from "./RunResults";
 import { missingDestination, type Automation, type Doc, type Version } from "./shape";
 import { aiName, aiPills, limitItems, nextText, programFailed, reasonText, statsDurationText, whenNotes, whenText, changesTexts } from "./words";
@@ -124,7 +125,7 @@ export function AutomationWindow({ id, mode, tab, gear, onDeleted }: {
   const group = automation ? groupOf(automation) : null;
   const beside = inTab && !tab.headed, browsing = !beside;
   useLayoutEffect(() => { if (group && browsing) revealAutomationGroup(group); }, [id, group, browsing]);
-  const onResults = inTab ? () => navigate(() => show(automationResults), { write: "close" }) : closeAutomationRun;
+  const onResults = inTab ? () => show(automationResults) : closeAutomationRun;
   const waiting = view.run !== undefined ? <RunWaiting automation={known} number={view.run} onResults={onResults} /> : <PageWaiting titled={!beside} />;
   return <aside aria-label={t("window.label", { id })} data-reader-mode={mode} data-window="" data-automation-window={id}
     onKeyDown={sheet?.whole ? event => keepFocusInside(event, event.currentTarget) : undefined}
@@ -763,6 +764,7 @@ function LogPane({ automation, onOpen, onTry, onTurnOn }: {
   const read = useAutomationRunResults(automation.id, filter);
   const { counts } = useAutomationRunResults(automation.id);
   useReadResults(automation);
+  const run = useOpenAutomation(useContext(DeskTabsContext), "run");
   const line = useRef<HTMLDivElement>(null);
   // So that no filter's name is cut, the trial gives up its words, and then goes to a line of its own.
   const given = useGivenUp(line, 2, [i18n.language, automation.id, filter, JSON.stringify(counts)].join());
@@ -771,7 +773,7 @@ function LogPane({ automation, onOpen, onTry, onTurnOn }: {
       <div className={cn("flex min-w-0", given > 1 ? "basis-full" : "flex-1")}><ResultFilters track height="control" counts={counts} value={filter} onChange={setFilter} /></div>
       <TryButton onTry={onTry} brief={given === 1} />
     </div>
-    <RunResults read={read} onOpen={onOpen} empty={filter !== "all" ? <Message tone="empty" size="line" title={t("runs.emptyFiltered")} />
+    <RunResults read={read} onOpen={onOpen} isActive={isResultOf(run)} empty={filter !== "all" ? <Message tone="empty" size="line" title={t("runs.emptyFiltered")} />
       : <Message tone="empty" size="line" title={t("runs.empty")} action={onTurnOn && { label: t("runs.openSettings"), run: onTurnOn, data: { "data-automation-turn-on": "" } }} />} />
   </div>;
 }

@@ -2,7 +2,7 @@ import type { HistoryEntry } from "@alpacawork/contract";
 import { i18n, startI18n } from "@alpacawork/i18n";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { act, cleanup, render } from "@testing-library/react";
-import type { ComponentProps, ReactElement } from "react";
+import type { ReactElement } from "react";
 import { afterEach, beforeAll, describe, expect, test } from "vitest";
 import { ApiError } from "../src/data/client";
 import { createWorkspaceStore, WorkspaceContext } from "../src/data/workspace-store";
@@ -11,7 +11,6 @@ import type { useChangeHistoryList } from "../src/features/change-history/data";
 import { ChangeTimes } from "../src/features/change-history/EntryFiles";
 import { Makers } from "../src/features/change-history/LineRow";
 import { viewerTarget } from "../src/domain/viewer-target";
-import { chooseBesideScope, chosenScopes } from "../src/features/inbox/beside-scope";
 import { kinds } from "../src/features/inbox/tab-kinds";
 import {
   buildCodeDiff,
@@ -25,6 +24,8 @@ import {
 } from "../src/features/change-history/format";
 import {
   chunkLines,
+  foldsRuns,
+  listedLines,
   groupEntriesByDay,
   changesTogether,
   historyLines,
@@ -37,6 +38,8 @@ import {
   changeHistoryMoved,
   changeHistoryValues,
   historyScopeLabel,
+  openedChangeAddress,
+  readOpenedChange,
   dayFilterBounds,
   localDayKey,
   readChangeHistory,
@@ -65,11 +68,12 @@ function makeEntry(overrides: Partial<HistoryEntry> & { seq: number; at: number 
 
 afterEach(cleanup);
 
-function renderList(entries: HistoryEntry[], props: Partial<ComponentProps<typeof ChangeHistoryList>> = {}) {
-  const read = { entries, isPending: false, isError: false, hasNextPage: false, isFetchingNextPage: false } as unknown as ReturnType<typeof useChangeHistoryList>;
+function renderList(entries: HistoryEntry[], { group, inTask, narrowed = false }: { group?: number; inTask?: string; narrowed?: boolean } = {}) {
+  const listQuery = { entries, asked: { group, taskTree: inTask }, isPending: false, isError: false, hasNextPage: false, isFetchingNextPage: false } as unknown as ReturnType<typeof useChangeHistoryList>;
+  const dayGroups = groupEntriesByDay(entries, entries[0]!.at, group !== undefined), fold = foldsRuns(narrowed, group);
   return render(<WorkspaceContext value={createWorkspaceStore(screenData())}><QueryClientProvider client={new QueryClient()}>
-    <ChangeHistoryList listQuery={read} dayGroups={groupEntriesByDay(entries, entries[0]!.at, props.group !== undefined)}
-      openSeq={null} onOpen={() => {}} onOpenView={() => {}} narrowed={false} empty={{ title: "" }} {...props} />
+    <ChangeHistoryList read={{ listQuery, dayGroups, narrowed, fold, isFiltered: narrowed, lines: listedLines(dayGroups, fold) }}
+      opened={undefined} onOpen={() => {}} empty={{ title: "" }} />
   </QueryClientProvider></WorkspaceContext>).container;
 }
 
@@ -180,7 +184,6 @@ describe("change history URL place rules", () => {
       chTarget: "A14",
       chQ: "schedule",
       chDay: "2026-12-18",
-      chSeq: "42",
     });
     const place = readChangeHistory(params);
     expect(place).toEqual({
@@ -188,7 +191,6 @@ describe("change history URL place rules", () => {
       target: "A14",
       q: "schedule",
       day: "2026-12-18",
-      seq: 42,
     });
     expect(changeHistoryValues(place)).toEqual([
       ["face", "changes"],
@@ -196,7 +198,6 @@ describe("change history URL place rules", () => {
       ["chTarget", "A14"],
       ["chQ", "schedule"],
       ["chDay", "2026-12-18"],
-      ["chSeq", "42"],
     ]);
 
     const invalid = readChangeHistory(
@@ -204,19 +205,25 @@ describe("change history URL place rules", () => {
         face: "changes",
         chKind: "unknown",
         chDay: "2026-02-31",
-        chSeq: "0",
       }),
     );
     expect(invalid).toEqual({});
   });
 
-  test("opening a change is a step the browser goes back over, narrowing the list is not", () => {
+  test("a change's own address keeps the change and the filters of its list, and is none without a change", () => {
+    const read = (address: string) => readOpenedChange(new URLSearchParams(address.slice(address.indexOf("?"))));
+    for (const place of [{ seq: 42, changes: {} }, { seq: 7, changes: { group: 1, q: "a b&c", day: "today" } }, { seq: 7, changes: { kind: "check", target: "K1" }, ofTask: true }] as const)
+      expect(read(openedChangeAddress(place))).toEqual(place);
+    expect(read(openedChangeAddress({ seq: 7, changes: { settings: "groups" } })), "the settings stay with the list").toEqual({ seq: 7, changes: {} });
+    for (const address of ["change?chSeq=0", "change?chQ=a"]) expect(read(address)).toBeNull();
+  });
+
+  test("another item or the settings is a step the browser goes back over, narrowing the list is not", () => {
     expect(changeHistoryMoved(null, {})).toBe(true);
     expect(changeHistoryMoved({}, null)).toBe(true);
     expect(changeHistoryMoved({}, { q: "check", kind: "check", day: "today" })).toBe(false);
-    expect(changeHistoryMoved({ day: "today" }, { day: "today", seq: 10 })).toBe(true);
-    expect(changeHistoryMoved({ seq: 10 }, { seq: 9 })).toBe(true);
-    expect(changeHistoryMoved({ seq: 10 }, {})).toBe(false);
+    expect(changeHistoryMoved({ day: "today" }, { day: "today", settings: "groups" })).toBe(true);
+    expect(changeHistoryMoved({ settings: "groups" }, {})).toBe(false);
     // Narrowing to an item is a step.
     expect(changeHistoryMoved({}, { target: "K18" })).toBe(true);
   });
@@ -484,17 +491,9 @@ test("a task has a line of its own only where no name on the change opens it", (
   expect(links(told(byAutomation)), "an automation's name does not lead to a task").toEqual([]);
 });
 
-test("a tab's address holds the change open in it, which goes on to the next task unless the list was narrowed to the task or its project", () => {
-  const reread = (view: string | null) => kinds["app-group"].fromView!("T1", "task", viewerTarget(view!), "desk") ?? kinds["app-changes"].fromView!("T1", "task", viewerTarget(view!), "desk");
-  const change = { kind: "app-changes", seq: 41 } as const, inGroup = { kind: "app-group", group: 2, seq: 41 } as const;
-  expect(reread(kinds["app-changes"].address("T1", change).view)).toEqual(change);
+test("a group's tab and a change read on their own are what their addresses say", () => {
+  const reread = (view: string | null) => kinds["app-group"].fromView!("T1", "task", viewerTarget(view!), "desk") ?? kinds.change.fromView!("T1", "task", viewerTarget(view!), "desk");
+  const change = { kind: "change", seq: 41, changes: { group: 2 }, ofTask: true } as const, inGroup = { kind: "app-group", group: 2 } as const;
+  expect(reread(kinds.change.address("T1", change).view)).toEqual(change);
   expect(reread(kinds["app-group"].address("T1", inGroup).view)).toEqual(inGroup);
-  expect(kinds["app-changes"].carries!(change), "the task's until one is chosen").toEqual({ seq: undefined });
-  chooseBesideScope("changes", "all");
-  expect(kinds["app-changes"].carries!(change)).toEqual({ seq: 41 });
-  for (const scope of ["task", "project"] as const) {
-    chooseBesideScope("changes", scope);
-    expect(kinds["app-changes"].carries!(change)).toEqual({ seq: undefined });
-  }
-  chosenScopes.remove();
 });

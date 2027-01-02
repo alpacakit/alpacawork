@@ -140,7 +140,7 @@ test.each([
   try {
     await mount();
     act(() => useDeskTabs.setState({ oneColumn }));
-    act(() => openScreenLink("/?task=T2&view=changes%3AT2%3Fgroup%3D1%26chSeq%3D39")); await flush();
+    act(() => openScreenLink("/?task=T2&view=change%3FchSeq%3D39%26chGroup%3D1%26ofTask%3D1")); await flush();
     if (maximized) { act(() => toggleDeskMaximize("center.top")); await flush(); }
     const read = param("view"), length = history.length;
     expect(read).toContain("chSeq=39");

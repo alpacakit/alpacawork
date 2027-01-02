@@ -5,9 +5,9 @@ import { BESIDE_SCOPES, chooseBesideScope, type AppWideContent } from "./beside-
 import { useBesideScope } from "./use-beside-scope";
 
 /** Chooses whose changes or automations an app-wide content beside a task shows. */
-export function BesideScopeSwitch({ task, content, onSwitch }: { task: string; content: AppWideContent; onSwitch?: () => void }) {
+export function BesideScopeSwitch({ task, content }: { task: string; content: AppWideContent }) {
   const { t } = useTranslation("ui");
   const { scope } = useBesideScope(task, content), ofProject = useTask(task)?.kind === "project";
-  return <Seg track label={t("inbox.scope.title")} value={scope} onChange={(next) => { chooseBesideScope(content, next); onSwitch?.(); }}
+  return <Seg track label={t("inbox.scope.title")} value={scope} onChange={(next) => chooseBesideScope(content, next)}
     items={BESIDE_SCOPES.filter((each) => each !== "task" || !ofProject).map((each) => [each, t(`inbox.scope.${each}`)] as const)} />;
 }

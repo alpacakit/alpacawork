@@ -1,6 +1,6 @@
 import { captureDesk, changeDesk, deskSourceSlot, flashDeskChange, showDesk, showSettingsLeft } from "@/features/inbox/desk-tabs";
 import { readBeside } from "@/features/inbox/beside-tab";
-import { tabFromView, type Slot } from "@/features/inbox/tab-kinds";
+import { tabFromView, type PressedAt } from "@/features/inbox/tab-kinds";
 import { readQuery, taskReadState } from '@/data/read-model';
 import { isMarkdownMediumId } from "@/domain/markdown";
 import { useEffect, useRef } from "react";
@@ -112,7 +112,7 @@ function validImage(value: string | null, pane: ReaderPane, path: string | null,
 function usesTaskPane(target: ViewerTarget | null, task: string | null): boolean {
   if (!target || !task) return false;
   if (target.kind === "checklist" || target.kind === "turns" || target.kind === "changes" || target.kind === "automations" || target.kind === "automation-calendar") return target.task === task;
-  return target.kind === "deliverable" || target.kind === "deliverable-diff" || target.kind === "deliverable-html" || target.kind === "automation" || target.kind === "check-catalog" || target.kind === "change-history" || target.kind === "change-list" || target.kind === "automation-list";
+  return target.kind === "deliverable" || target.kind === "deliverable-diff" || target.kind === "deliverable-html" || target.kind === "automation" || target.kind === "check-catalog" || target.kind === "change-history" || target.kind === "change-list" || target.kind === "change" || target.kind === "automation-list";
 }
 
 /** The phone panel accepts any resource it can place. */
@@ -138,7 +138,7 @@ function linkedReaderPlace(url: URL) {
   };
 }
 
-export type LinkOpening = { whole?: boolean; fromSlot?: Slot | null };
+export type LinkOpening = { whole?: boolean; fromSlot?: PressedAt | null };
 export type FollowLink = (id: string, href?: string, options?: LinkOpening) => void;
 
 /** Follow a task reference in the reader layout chosen by its opener. A named place uses the screen URL. */

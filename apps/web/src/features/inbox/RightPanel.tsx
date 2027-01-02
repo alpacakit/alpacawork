@@ -69,7 +69,6 @@ import { checkShares, ShareBar, type BarPart, type PartTone } from "@/features/r
 import type { Kind, TabRef } from "./tab-kinds";
 import {
   addInboxTab,
-  closeOpenedChange,
   openInboxChanges,
   openInboxCheck,
   openInboxCheckCatalog,
@@ -700,10 +699,10 @@ export const Widgets = memo(function Widgets({
   const draw = (card: Widget, label: string) => {
     const group = groupOfCard(card.key);
     const appWide = { taskId: task.id, card, label, phone };
-    if (group !== undefined) return <AppWideCard {...appWide} scope={<BesideScopeSwitch task={task.id} content={groupTabPlace(group)} onSwitch={() => closeOpenedChange(task.id, groupTabPlace(group))} />} gear={<ChangesCardGear group={group} />}>
-      <GroupRows task={task.id} group={group} onOpen={(seq) => openInboxGroup(task.id, group, seq)} />
+    if (group !== undefined) return <AppWideCard {...appWide} scope={<BesideScopeSwitch task={task.id} content={groupTabPlace(group)} />} gear={<ChangesCardGear group={group} />}>
+      <GroupRows task={task.id} group={group} />
     </AppWideCard>;
-    if (card.key === "changes") return <AppWideCard {...appWide} scope={<BesideScopeSwitch task={task.id} content="changes" onSwitch={() => closeOpenedChange(task.id, "changes")} />} gear={<ChangesCardGear />}><ChangesCardBody task={task.id} /></AppWideCard>;
+    if (card.key === "changes") return <AppWideCard {...appWide} scope={<BesideScopeSwitch task={task.id} content="changes" />} gear={<ChangesCardGear />}><ChangesCardBody task={task.id} /></AppWideCard>;
     if (card.key === "automations") return <AppWideCard {...appWide} scope={<BesideScopeSwitch task={task.id} content="automations" />} gear={<AutomationsCardGear />}><AutomationsCardBody task={task.id} /></AppWideCard>;
     if (card.key === "policy") {
       return <PolicyWidgetCard task={task} card={card} label={label} phone={phone} />;

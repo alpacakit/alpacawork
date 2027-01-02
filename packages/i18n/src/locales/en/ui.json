@@ -545,6 +545,8 @@
     },
     "tabs": {
       "automation": "Automation",
+      "automationRun": "Run details",
+      "change": "Change details",
       "automationList": "Automation list",
       "closeTab": "Close",
       "closeOthers": "Close other tabs",
