@@ -407,7 +407,7 @@ describe("ChangeHistoryFace screen behavior", () => {
       expect(row?.textContent).toContain("Version 2");
       expect(row?.textContent).toContain(formatClock("2026-12-18T06:30:00.000Z"));
     });
-    expect(document.querySelector("[data-change-said]")?.textContent, "a save that changed nothing else is the change itself").toBe("Changed Saved version");
+    expect(document.querySelector("[data-change-said]")?.textContent, "a save that changed nothing else is the change itself").toBe("Changed: Saved version");
     expect(document.querySelector("[data-change-saved-version]"), "and is told once").toBeNull();
     expect(screen.getByRole("button", { name: "About “Saved version”" }), "what a saved version is for stays beside its name").toBeTruthy();
     expect(document.querySelector("[data-change-state]")?.textContent).toBe("Changed");
@@ -1456,7 +1456,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(modelDetail.textContent).toContain("Prefer Japanese review");
     // The work row is named, not shown as its internal ID.
     expect(modelDetail.querySelector("[data-change-applies-to]")?.textContent).toBe("Project Alpha › Release review");
-    expect(modelDetail.querySelector("[data-change-said]")?.textContent).toBe("Changed Models to use");
+    expect(modelDetail.querySelector("[data-change-said]")?.textContent).toBe("Changed: Models to use");
     expect(modelDetail.querySelector('[data-change-restore-undo="204"]')).toBeNull();
     fireEvent.click(modelDetail.querySelector('[data-change-open-target="204"]')!);
     expect(useDialogStore.getState().settings).toMatchObject({ kind: "project", project: "P1", tab: "models" });
@@ -1490,7 +1490,7 @@ describe("ChangeHistoryFace screen behavior", () => {
 
   test("an opened change says which part changed, shows it, and only then says why", async () => {
     const page = await opened({}, { reason: why, changes: [{ label: "pass", before: "Old", after: "New" }, { label: "when", before: "Then", after: "Now" }] });
-    expect(what(page)).toEqual(["What changed", "Changed Applies when, Pass criteria"]);
+    expect(what(page)).toEqual(["What changed", "Changed: Applies when, Pass criteria"]);
     expect(follows(page.querySelector("[data-change-said]"), page.querySelector("[data-change-diff-list]"))).toBe(true);
     expect(follows(page.querySelector("[data-change-diff-list]"), page.querySelector("[data-change-reason]"))).toBe(true);
     // Of several, each is still named over its own values.
@@ -1515,14 +1515,28 @@ describe("ChangeHistoryFace screen behavior", () => {
   });
 
   test.each([
-    [["SKILL.md", "notes.md"], 2, "Changed SKILL.md, notes.md"],
-    [["a.md", "b.md", "c.md", "d.md"], 4, "Changed 4 files"],
-    // The names stop short of the count.
-    [["a.md"], 2, "Changed 2 files"],
+    [["SKILL.md", "notes.md"], 2, "Changed: SKILL.md, notes.md"],
+    [["a.md", "b.md", "c.md", "d.md"], 4, "Changed: 4 files"],
+    // The names stop short of the count, or two folders hold the same one.
+    [["SKILL.md", "SKILL.md"], 2, "Changed: 2 files"],
+    [["a.md"], 2, "Changed: 2 files"],
   ])("a skill names a few changed files and counts many: %j of %i", async (fileNames, files, said) => {
     const page = await opened({ target: { kind: "skill", id: "/skills/one" }, fileNames, files });
     expect(what(page)).toEqual(["What changed", said]);
+    expect(page.querySelector("[data-change-detail]")?.firstElementChild?.hasAttribute("data-change-what"), "nothing stands before it").toBe(true);
     expect(follows(page.querySelector("[data-change-said]"), page.querySelector("[data-change-reason-none=files]"))).toBe(true);
+    expect(follows(page.querySelector("[data-change-reason-none=files]"), page.querySelector("[data-change-place]"))).toBe(true);
+  });
+
+  test("files alpacawork and others changed the same day say why once, beside alpacawork's own time", async () => {
+    const page = await opened({ target: { kind: "file", id: "/notes/one.md" }, actor: "deploy", writers: [{ actor: "user", task: "T1", taskTitle: "Root task", madeBy: null }] });
+    expect(page.querySelector("[data-change-reason]")).toBeNull();
+  });
+
+  test("an automation put to run names its version as the part that changed, explained beside that name", async () => {
+    const page = await opened({ target: { kind: "automation", id: "A1" }, action: "activated" }, { changes: [{ label: "liveVersion", before: "1", after: "2" }] });
+    expect(what(page)).toEqual(["What changed", "Changed: Running version"]);
+    expect(page.querySelector("[data-change-said] + *")?.getAttribute("aria-label")).toBe("About “Running version”");
   });
 
   test("a change inside an automation's result, whose row cuts a name short, names the thing as well", async () => {
@@ -1530,7 +1544,7 @@ describe("ChangeHistoryFace screen behavior", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse({ entry, changes: [{ label: "pass", before: "Old", after: "New" }], laterRestorable: 0 }));
     render(<TestWorkspace data={makeWorkspace()}><ChangeLines lines={linesAcrossDays([entry])} automation="A1" /></TestWorkspace>);
     fireEvent.click(document.querySelector('[data-change-line="105"]')!);
-    await waitFor(() => expect(document.querySelector("[data-change-said]")?.textContent).toBe("Changed Pass criteria of “Names <b>&amp; symbols</b>”"));
+    await waitFor(() => expect(document.querySelector("[data-change-said]")?.textContent).toBe("Changed in “Names <b>&amp; symbols</b>”: Pass criteria"));
   });
 
 });

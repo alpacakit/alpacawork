@@ -128,8 +128,6 @@ export type LineEffect = {
   did: string;
   /** What became of a setting, by itself; not given for Git work. */
   state?: string;
-  /** What `state` says, as the record names it. */
-  deed?: HistoryEntry["action"];
   /** What else a Git line stands for: its other references, and how many files. */
   beside?: string;
   tone: "added" | "removed" | "changed" | "plain";
@@ -162,7 +160,7 @@ export function lineEffect(t: TFunction<"changes">, line: Pick<HistoryLine, "ent
   const makers = deeds.flatMap((deed) => apart || deed.action === action ? [deed.maker] : []), by = makers.find(({ madeBy }) => madeBy) ?? makers[0]!;
   const deed = apart ? "updated" : action;
   return {
-    did: t(`line.what.${deed}`, { thing: thingName(t, entry) }), state: deedState(t, deed), deed, by,
+    did: t(`line.what.${deed}`, { thing: thingName(t, entry) }), state: deedState(t, deed), by,
     tone: deed === "removed" ? "removed" : deed === "created" ? "added" : "changed",
     from: deed === "created" || deed === "updated" || deed === "removed" ? deed : "changed",
   };

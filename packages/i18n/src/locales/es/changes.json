@@ -163,13 +163,11 @@
     "task": "Tarea",
     "affectedProjects": "Afecta ahora a: {{projects}}",
     "affected": "Afecta ahora a",
+    "place": "Ubicación",
     "what": {
-      "updated": "Qué cambió",
-      "created": "Qué se creó",
-      "removed": "Qué se eliminó",
-      "restored": "Qué se deshizo",
-      "activated": "Versión activada",
-      "deactivated": "Versión desactivada"
+      "changed": "Qué cambió",
+      "added": "Qué se creó",
+      "removed": "Qué se eliminó"
     },
     "changed": "Se cambió: <part/>",
     "changedOf": "Se cambió en «<name/>»: <part/>",

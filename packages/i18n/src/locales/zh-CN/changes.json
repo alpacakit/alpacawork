@@ -153,13 +153,11 @@
     "task": "任务",
     "affectedProjects": "当前影响范围：{{projects}}",
     "affected": "当前影响范围",
+    "place": "位置",
     "what": {
-      "updated": "变更内容",
-      "created": "创建的内容",
-      "removed": "删除的内容",
-      "restored": "撤销的内容",
-      "activated": "启用的版本",
-      "deactivated": "停用的版本"
+      "changed": "变更内容",
+      "added": "创建的内容",
+      "removed": "删除的内容"
     },
     "changed": "更改了<part/>",
     "changedOf": "更改了“<name/>”的<part/>",

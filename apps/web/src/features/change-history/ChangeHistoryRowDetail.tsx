@@ -90,28 +90,29 @@ function reasonTurns(t: TFunction<"changes">, details: readonly HistoryDetail[])
 const FILES_SAID = 3;
 
 /**
- * What was done, before why: what became of the thing, and for a change, which part of it. `name`: the thing, where what
- * stands over this may cut it short.
+ * What was done, before why: a thing that came or went is shown whole, and of any other the sentence names the parts that
+ * changed. `name`: the thing, where what stands over this may cut it short.
  */
-function ChangePart({ entries, name, parts, help, children }: {
+function ChangePart({ entries, name, parts, children }: {
   /** The entries it tells of, oldest first. */
   entries: readonly HistoryEntry[];
   name?: string;
-  parts: readonly string[];
-  help?: ReactNode;
-  children: ReactNode;
+  /** Each part by its name, and what explains that name. */
+  parts: readonly { name: string; help?: ReactNode }[];
+  /** `partSaid`: the one part shown is named by the sentence. */
+  children: (partSaid: boolean) => ReactNode;
 }) {
   const { t } = useTranslation("changes");
-  const { deed } = lineEffect(t, { entry: entries.at(-1)!, refs: [], entries: [...entries].reverse() });
-  const whole = deed === "created" || deed === "removed" || deed === "restored" || deed === "activated" || deed === "deactivated";
-  const said = whole || parts.length === 0 ? name && <span dir="auto">{name}</span>
-    : <Trans t={t} i18nKey={name ? "detail.changedOf" : "detail.changed"} components={{ name: <span dir="auto">{name}</span>, part: <strong className="font-semibold">{parts.join(t("join"))}</strong> }} />;
-  return <section data-change-what={whole ? deed : "updated"} className="flex min-w-0 flex-col gap-2">
+  const { tone } = lineEffect(t, { entry: entries.at(-1)!, refs: [], entries: [...entries].reverse() });
+  const what = tone === "added" || tone === "removed" ? tone : "changed", partsSaid = what === "changed" && parts.length > 0, only = partsSaid && parts.length === 1;
+  const said = !partsSaid ? name && <span dir="auto">{name}</span>
+    : <Trans t={t} i18nKey={name ? "detail.changedOf" : "detail.changed"} components={{ name: <span dir="auto">{name}</span>, part: <strong className="font-semibold">{parts.map((part) => part.name).join(t("join"))}</strong> }} />;
+  return <section data-change-what={what} className="flex min-w-0 flex-col gap-2">
     <div className="flex flex-col gap-1">
-      <h3 className={cn("m-0 flex items-center gap-x-2", ITEM_LABEL)}>{t(`detail.what.${whole ? deed : "updated"}`)}{help}</h3>
-      {said && <p data-change-said className="m-0 wrap-anywhere">{said}</p>}
+      <h3 className={cn("m-0", ITEM_LABEL)}>{t(`detail.what.${what}`)}</h3>
+      {said && <div className="flex items-center gap-x-2"><p data-change-said className="m-0 min-w-0 wrap-anywhere">{said}</p>{only && parts[0]!.help}</div>}
     </div>
-    {children}
+    {children(only)}
   </section>;
 }
 
@@ -155,19 +156,21 @@ export function FollowedRowDetail({ entry, named = false, group, ...context }: {
   const { kind, id } = entry.target;
   const { t } = useTranslation("changes");
   const files = useChangeFiles(entry.seq, group).data?.files.length;
-  const { fileNames } = entry, count = entry.files ?? fileNames.length, maker = makerOf(entry, {});
-  // A file is its own only part.
-  const parts = kind !== "skill" || count === 0 ? [] : count <= FILES_SAID && fileNames.length === count ? fileNames : [t("live.files", { count })];
+  const names = [...new Set(entry.fileNames)], count = entry.files ?? names.length, maker = makerOf(entry, {});
+  // A file is its own only part. Names that repeat in other folders, or stop short, do not tell all that changed.
+  const parts = kind !== "skill" || count === 0 ? [] : count <= FILES_SAID && names.length === count ? names : [t("live.files", { count })];
+  const place: Fact = { name: t("detail.place"), "data-change-place": true, value: <>
+    {id}{kind === "skill" && !!files && <ExcludeButton path={id} holds="folder" />}
+  </> };
   return (
     <div data-change-detail={entry.seq} className="flex flex-col gap-4 text-sm text-ink">
-      <div className="flex flex-col gap-1">
-        <p data-change-place className="m-0 text-xs text-muted [overflow-wrap:anywhere]">{id}</p>
-        {kind === "skill" && !!files && <ExcludeButton path={id} holds="folder" />}
-      </div>
-      <ChangePart entries={[entry]} name={named ? entry.title : undefined} parts={parts}><EntryFiles key={entry.seq} entry={entry} group={group} times /></ChangePart>
-      <ReasonPart>{maker?.by === "app" ? <p data-change-reason-text className="m-0">{reasonText(t, { source: "system", text: maker.why })}</p>
-        : <p data-change-reason-none="files" className="m-0 text-muted">{t("detail.reasonFiles")}</p>}</ReasonPart>
-      <Facts facts={tasksFact(t, [entry], context.inTask)} />
+      <ChangePart entries={[entry]} name={named ? entry.title : undefined} parts={parts.map((name) => ({ name }))}>
+        {() => <EntryFiles key={entry.seq} entry={entry} group={group} times />}
+      </ChangePart>
+      {/* Where several changed it, the times over the files say which of them alpacawork did, and why. */}
+      {!(maker?.by === "app" && severalMakers([entry])) && <ReasonPart>{maker?.by === "app" ? <p data-change-reason-text className="m-0">{reasonText(t, { source: "system", text: maker.why })}</p>
+        : <p data-change-reason-none="files" className="m-0 text-muted">{t("detail.reasonFiles")}</p>}</ReasonPart>}
+      <Facts facts={[place, ...tasksFact(t, [entry], context.inTask)]} />
       <ChangeActions shown={[entry]} {...context} />
     </div>
   );
@@ -212,9 +215,6 @@ export function ChangeHistoryRowDetail({ shown, named = false, relatedEntries, o
   // The number a save got is no setting: beside what the save changed, it is told among the facts.
   const saved = valued.length > 1 ? valued.find(({ label }) => label === "savedVersion") : undefined;
   const changes = valued.filter((change) => change !== saved && !readsTheSame(change, t, i18n.language));
-  // A lone setting is named by the sentence over it, and the version an automation runs by the heading.
-  const lone = changes.length === 1 ? changes[0]!.label : undefined, { deed } = lineEffect(t, { entry, refs: [], entries: [...shown].reverse() });
-  const nameSaid = lone !== undefined && (deed === "updated" || lone === "liveVersion");
 
   const facts: Fact[] = [];
   if (target.kind === "model-rule" && detail.modelKey) {
@@ -246,8 +246,8 @@ export function ChangeHistoryRowDetail({ shown, named = false, relatedEntries, o
     <div data-change-detail={entry.seq} className="flex flex-col gap-4 text-sm text-ink">
       {/* Values left out because the title gives them are not a change without any. */}
       {(named || changes.length > 0 || together.length === 0) && <ChangePart entries={shown} name={named ? historyEntryName(entry, t, projectNames) : undefined}
-        parts={changes.map(({ label }) => fieldLabel(t, label))} help={nameSaid && <FieldHelp field={lone} />}>
-        {changes.length > 0 ? <FieldDiffList changes={changes} unnamed={nameSaid} />
+        parts={changes.map(({ label }) => ({ name: fieldLabel(t, label), help: <FieldHelp field={label} /> }))}>
+        {(partSaid) => changes.length > 0 ? <FieldDiffList changes={changes} unnamed={partSaid} />
           : together.length === 0 && <p className="m-0 text-xs text-muted">{t(shown.length > 1 ? "diff.sameAfterDay" : "diff.noFieldChanges")}</p>}
       </ChangePart>}
 

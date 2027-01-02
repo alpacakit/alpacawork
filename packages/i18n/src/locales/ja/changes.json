@@ -153,13 +153,11 @@
     "task": "タスク",
     "affectedProjects": "今の影響先: {{projects}}",
     "affected": "今の影響先",
+    "place": "場所",
     "what": {
-      "updated": "変更点",
-      "created": "作成した内容",
-      "removed": "削除した内容",
-      "restored": "取り消した内容",
-      "activated": "有効にした版",
-      "deactivated": "停止した版"
+      "changed": "変更点",
+      "added": "作成した内容",
+      "removed": "削除した内容"
     },
     "changed": "<part/>を変更",
     "changedOf": "「<name/>」の<part/>を変更",

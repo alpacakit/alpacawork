@@ -163,13 +163,11 @@
     "task": "Tarefa",
     "affectedProjects": "Afeta agora: {{projects}}",
     "affected": "Afeta agora",
+    "place": "Local",
     "what": {
-      "updated": "O que mudou",
-      "created": "O que foi criado",
-      "removed": "O que foi removido",
-      "restored": "O que foi desfeito",
-      "activated": "Versão ativada",
-      "deactivated": "Versão desativada"
+      "changed": "O que mudou",
+      "added": "O que foi criado",
+      "removed": "O que foi removido"
     },
     "changed": "Alterado: <part/>",
     "changedOf": "Alterado em “<name/>”: <part/>",
