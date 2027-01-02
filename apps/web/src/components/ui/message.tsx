@@ -3,6 +3,7 @@ import { Button } from "./button";
 import { Icon, type IconName } from "./icon";
 import { cn } from "@/lib/utils";
 import { TextMark } from "./text-mark";
+import { Words } from "./words";
 
 /**
  * What a message is about, said by one icon and colour everywhere:
@@ -25,11 +26,18 @@ const LOOK: Record<MessageTone, { icon: IconName; color: string }> = {
  * Where it stands; the words and the press are the same in each, only their arrangement changes:
  *   page    the whole page is this message, centred (the workspace could not be shown)
  *   region  in place of a panel's or a list's content, centred in it (nothing found, a panel that could not be read)
+ *   list    in place of a list's rows, centred near their top, with its press as quiet words that lead to another list
  *   pane    a panel with its own gutters, with the action below the words on their leading edge
  *   line    one row among other content (the end of a list whose next page failed, what is not kept on this device)
  *   band    a note set apart in a well beside what it is about (what a final button will do, a notice over the list)
  */
-export type MessageSize = "page" | "region" | "pane" | "line" | "band";
+export type MessageSize = "page" | "region" | "list" | "pane" | "line" | "band";
+/** The centred arrangements: their box, the disc round the mark, the mark, the title, and the press that leads on. */
+const BLOCK = {
+  page: { box: "max-w-md gap-4", disc: "size-14 bg-surface", mark: "size-7", title: "text-lg font-semibold", press: "primary" },
+  region: { box: "max-w-sm gap-4 py-8", disc: "size-10 bg-surface", mark: "size-5", title: "text-md font-medium", press: "primary" },
+  list: { box: "gap-1 px-pane pt-8 pb-6", disc: "mt-2 mb-3 size-11 border-hairline border-lit-line bg-raised", mark: "size-5", title: "text-md font-semibold text-balance", press: "quiet" },
+} as const;
 /** A press; what it returns, if a promise, keeps the button turning until it settles (else a moment, so the press is felt). */
 export type MessageAction = { label: string; run: () => unknown; icon?: IconName; disabled?: boolean;
   /** What it started is still under way elsewhere (an update's answer being sent): turning and not pressed, focus kept. */
@@ -37,9 +45,14 @@ export type MessageAction = { label: string; run: () => unknown; icon?: IconName
   /** The press's own marks, for what finds it (`data-archive-restore`). */
   data?: { [key: `data-${string}`]: string } };
 
+/** Words that lead on, with their chevron: folded, the lines are of even length, no line breaks at a hyphen, and the chevron stays with the last word (U+2060 holds both). */
+function LeadingOn({ words }: { words: string }) {
+  return <Words said={words} className="text-balance">{words.replaceAll("-", "-\u2060")}{"\u2060"}<TextMark className="ms-1.5"><Icon name="right" className="size-3.5" /></TextMark></Words>;
+}
+
 const FELT_MS = 800;
 /** A press, turning while what it started runs, and not pressed again meanwhile. */
-function ActionButton({ action, size, variant }: { action: MessageAction; size: MessageSize; variant: "primary" | "outline" }) {
+function ActionButton({ action, size, variant }: { action: MessageAction; size: MessageSize; variant: "primary" | "outline" | "quiet" }) {
   const [busy, setBusy] = useState(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
@@ -56,7 +69,7 @@ function ActionButton({ action, size, variant }: { action: MessageAction; size: 
   return <Button type="button" {...action.data} data-message-action={variant === "primary" ? "main" : "second"} variant={variant} disabled={action.disabled}
     aria-disabled={busy || action.busy || undefined} onClick={press}
     className={cn("max-w-full whitespace-normal text-center [overflow-wrap:anywhere] aria-disabled:cursor-default", (size === "page" || size === "region") && "px-4 text-base")}>
-    {busy || action.busy ? <Icon name="pending" className="size-3.5 animate-spin" /> : action.icon && <Icon name={action.icon} className="size-3.5" />}{action.label}
+    {busy || action.busy ? <Icon name="pending" className="size-3.5 animate-spin" /> : action.icon && <Icon name={action.icon} className="size-3.5" />}{variant === "quiet" ? <LeadingOn words={action.label} /> : action.label}
   </Button>;
 }
 
@@ -77,12 +90,12 @@ export function Message({ tone, size = "region", title, description, action, sec
 } & { [key: `data-${string}`]: string | boolean | undefined }) {
   const look = LOOK[tone];
   const role = quiet ? undefined : live ? "status" : tone === "error" ? "alert" : size === "page" || size === "region" ? "status" : undefined;
-  const block = size === "page" || size === "region";
+  const block = size === "page" || size === "region" || size === "list" ? BLOCK[size] : undefined;
   const mark = <Icon name={icon ?? look.icon} aria-hidden="true"
-    className={cn("flex-none", look.color, tone === "waiting" && "animate-spin-slow", size === "page" ? "size-7" : block ? "size-5" : "size-4")} />;
+    className={cn("flex-none", look.color, tone === "waiting" && "animate-spin-slow", block?.mark ?? "size-4")} />;
   // Narrow band actions stack below the text, indented by the icon (size-4) and the gap beside it (gap-x-2), 6 in all, to align with the text column.
   const buttons = (action || secondary) && <div data-message-actions className={cn("flex flex-wrap gap-2", block && "justify-center", size === "pane" && "col-start-2", size === "band" && "narrow:ps-6")}>
-    {action && <ActionButton action={action} size={size} variant={block ? "primary" : "outline"} />}
+    {action && <ActionButton action={action} size={size} variant={block?.press ?? "outline"} />}
     {secondary && <ActionButton action={secondary} size={size} variant="outline" />}
   </div>;
   const common = { ...data, role, "aria-live": live ? "polite" as const : undefined, "data-message": tone, "data-message-size": size };
@@ -106,12 +119,12 @@ export function Message({ tone, size = "region", title, description, action, sec
     </div>
     {buttons}
   </div>;
-  return <div {...common} className={cn("mx-auto flex w-full min-w-0 flex-col items-center gap-4 text-center",
-      size === "page" ? "max-w-md" : "max-w-sm py-8", className)}>
-    <span className={cn("grid place-items-center rounded-full bg-surface", size === "page" ? "size-14" : "size-10")}>{mark}</span>
+  const words = cn("m-0 text-ink [overflow-wrap:anywhere] [word-break:auto-phrase]", block.title);
+  return <div {...common} className={cn("mx-auto flex w-full min-w-0 flex-col items-center text-center", block.box, className)}>
+    <span className={cn("grid place-items-center rounded-full", block.disc)}>{mark}</span>
     <div className="flex min-w-0 flex-col gap-1">
-      {size === "page" ? <h2 className="m-0 text-lg font-semibold text-ink [overflow-wrap:anywhere] [word-break:auto-phrase]">{title}</h2>
-        : <p className="m-0 text-md font-medium text-ink [overflow-wrap:anywhere] [word-break:auto-phrase]">{title}</p>}
+      {size === "page" ? <h2 className={words}>{title}</h2>
+        : <p className={words}>{title}</p>}
       {description && <div className={cn("m-0 text-muted [overflow-wrap:anywhere] [word-break:auto-phrase]", size === "page" ? "text-base" : "text-sm")}>{description}</div>}
     </div>
     {buttons}
