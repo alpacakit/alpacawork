@@ -70,6 +70,37 @@ test.describe("phone video previews and the shared slider", () => {
     expect(frame!.y).toBeGreaterThanOrEqual(folded!.y + folded!.height);
   });
 
+  test("a report's video whose data does not come still shows its box and play button, open or folded", async ({ page, runtime }) => {
+    await seed(runtime, "T112");
+    seedReview(runtime.root, "T112", { title: "Video review", description: "![Video A](media/a.webm)" });
+    let arrive = () => {};
+    const arrived = new Promise<void>(resolve => { arrive = resolve; });
+    await page.route(/\.webm/, async route => { await arrived; await route.continue(); });
+    await open(page, runtime, "?agent=1&task=T112");
+    const frame = page.locator("[data-video-frame]");
+    // Opacity is the whole fault, and `toBeVisible` passes at 0.
+    const seen = (mark: Locator) => mark.evaluate(element => {
+      let opacity = getComputedStyle(element).visibility === "visible" ? 1 : 0;
+      for (let each: Element | null = element; each; each = each.parentElement) opacity *= Number(getComputedStyle(each).opacity);
+      return opacity;
+    });
+    const play = frame.locator("[data-video-play]");
+    await expect.poll(() => seen(play)).toBe(1);
+    expect(await frame.locator("video").evaluate((v: HTMLVideoElement) => v.readyState)).toBe(0);
+    // Folded, the row's small picture of the same video waits for the same data.
+    const head = page.locator("[data-record-head]").filter({ hasText: "Video review" });
+    await head.locator('[data-record-toggle][aria-expanded="true"]').tap();
+    const small = head.locator("canvas").locator("xpath=..");
+    await expect.poll(() => seen(small)).toBe(1);
+    const late = (await small.boundingBox())!;
+    arrive();
+    await expect(head.getByText("0:08", { exact: true })).toBeVisible();
+    expect((await small.boundingBox())!.x).toBeCloseTo(late.x, 0);
+    await head.locator('[data-record-toggle][aria-expanded="false"]').tap();
+    await ready(frame.locator("video"));
+    expect(await seen(play)).toBe(1);
+  });
+
   test("a sent report uses the shared gallery for video swipes and returns to the report on close", async ({ page, runtime }) => {
     await seed(runtime, "T112");
     seedReview(runtime.root, "T112", { title: "Video review", description: "![Video A](media/a.webm)\n![Image](media/c.png)\n![Video B](media/b.webm)" });
