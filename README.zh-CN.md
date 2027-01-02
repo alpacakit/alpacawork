@@ -88,8 +88,10 @@ alpacawork setup
 
 桌面应用在专用窗口中打开 alpacawork。这台电脑上还没有 alpacawork 时，应用会为你安装。也可以连接到另一台电脑上的 alpacawork。
 
-1. 要在这台电脑上运行 AI 时，先在这台电脑上安装 Claude Code、Codex 等 AI 智能体，并在其 CLI 中登录（[各 AI 所需的条件](docs/zh-CN/projects.md#要使用的-ai)）。在 Windows 上，请把 AI 智能体直接安装在 Windows 中，而不是 WSL 中。如果整个用户文件夹都在同步（例如通过 OneDrive），请在[在 Windows 上使用](docs/zh-CN/manage.md#在-windows-上使用)中确认数据的存放位置。alpacawork 所需的 Node.js 由应用安装。
-2. 下载适合你电脑的文件。这些链接始终提供最新版本。在 Ubuntu 或 Debian 上，如果下载文件夹中有同名的旧文件，请先删除。
+1. 要在这台电脑上运行 AI 时，先在这台电脑上安装 Claude Code、Codex 等 AI 智能体，并在其 CLI 中登录（[各 AI 所需的条件](docs/zh-CN/projects.md#要使用的-ai)）。alpacawork 所需的 Node.js 由应用安装。
+   - Windows：请把 AI 智能体直接安装在 Windows 中，而不是 WSL 中。如果整个用户文件夹都在同步（例如通过 OneDrive），应用无法安装 alpacawork。请先按[安装](#安装)中的方法安装，并把数据放在不同步的文件夹中。
+2. 下载适合你电脑的文件。这些链接始终提供最新版本。
+   - Ubuntu 或 Debian：如果下载文件夹中有同名的旧文件，请先删除。
 
    | 你的电脑 | 下载 |
    |---|---|
@@ -99,15 +101,14 @@ alpacawork setup
 
 3. 安装并打开应用。
    - Mac：打开下载的文件，在出现的窗口中把 alpacawork 拖到“Applications”（应用程序）文件夹。然后从该文件夹打开 alpacawork。
+   - Windows：运行下载的文件。由于 Windows 版应用没有签名，可能会出现“Windows 已保护你的电脑”。出现时，请依次选择“更多信息”和“仍要运行”。然后从开始菜单打开 alpacawork。
    - Ubuntu 或 Debian：确认文件在下载文件夹中，在终端执行下面的命令。然后从应用列表打开 alpacawork。
 
      ```sh
      sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-linux-amd64.deb
      ```
 
-   - Windows：运行下载的文件。由于 Windows 版应用没有签名，可能会出现“Windows 已保护你的电脑”。出现时，请依次选择“更多信息”和“仍要运行”。然后从开始菜单打开 alpacawork。
-
-4. 在应用打开后显示的界面中，选择在哪台电脑上运行 AI。
+4. 如果这台电脑上还没有 alpacawork，应用打开后会显示界面，让你选择在哪台电脑上运行 AI。
    - 这台电脑：选择“在这台电脑上运行 AI”。初始设置界面打开后，从入门指南的[完成初始设置](docs/zh-CN/getting-started.md#3-完成初始设置)继续。
    - 另一台电脑：按照[在另一台电脑上运行 AI](docs/zh-CN/server.md)准备好那台电脑，然后连接。
 

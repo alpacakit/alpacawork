@@ -121,8 +121,10 @@ It runs on macOS (Apple silicon), Linux (x64) and Windows (x64, alpacawork 0.2.0
 
 The desktop app opens alpacawork in its own window. If alpacawork is not on this PC yet, the app installs it for you. It can also connect to alpacawork on another PC.
 
-1. To run the AI on this PC, first install an AI agent such as Claude Code or Codex on it and sign in from its CLI ([what each AI needs](https://github.com/alpacakit/alpacawork/blob/main/docs/projects.md#ais-to-use)). On Windows, install the agent on Windows itself, not in WSL. If your whole user folder is synced (by OneDrive, for example), see [On Windows](https://github.com/alpacakit/alpacawork/blob/main/docs/manage.md#on-windows) for where to keep the data. The app installs the Node.js that alpacawork needs.
-2. Download the file for your PC. The links always give you the newest version. On Ubuntu or Debian, first delete any earlier file with the same name from your Downloads folder.
+1. To run the AI on this PC, first install an AI agent such as Claude Code or Codex on it and sign in from its CLI ([what each AI needs](https://github.com/alpacakit/alpacawork/blob/main/docs/projects.md#ais-to-use)). The app installs the Node.js that alpacawork needs.
+   - Windows: install the agent on Windows itself, not in WSL. If your whole user folder is synced (by OneDrive, for example), the app cannot set up alpacawork. In that case, follow [Install](#install) first and put the data in a folder that is not synced.
+2. Download the file for your PC. The links always give you the newest version.
+   - Ubuntu or Debian: first delete any earlier file with the same name from your Downloads folder.
 
    | Your PC | Download |
    |---|---|
@@ -132,15 +134,14 @@ The desktop app opens alpacawork in its own window. If alpacawork is not on this
 
 3. Install and open it.
    - Mac: open the downloaded file and drag alpacawork onto the Applications folder in the window that appears. Then open alpacawork from the Applications folder.
+   - Windows: run the downloaded file. The Windows app is not signed, so Windows may show **Windows protected your PC**. If it does, select **More info** and then **Run anyway**. Then open alpacawork from the Start menu.
    - Ubuntu or Debian: with the file in your Downloads folder, run this in a terminal. Then open alpacawork from the app list.
 
      ```sh
      sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-linux-amd64.deb
      ```
 
-   - Windows: run the downloaded file. The Windows app is not signed, so Windows may show **Windows protected your PC**. If it does, select **More info** and then **Run anyway**. Then open alpacawork from the Start menu.
-
-4. On the screen the app opens with, choose which PC runs the AI.
+4. If alpacawork is not on this PC yet, the app opens with a screen where you choose which PC runs the AI.
    - This PC: choose **Run AI on this PC**. When the setup screen opens, continue from [Finish the setup screen](https://github.com/alpacakit/alpacawork/blob/main/docs/getting-started.md#3-finish-the-setup-screen) in Getting started.
    - Another PC: follow [Run the AI on another PC](https://github.com/alpacakit/alpacawork/blob/main/docs/server.md) to prepare that PC and connect to it.
 
