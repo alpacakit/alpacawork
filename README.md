@@ -124,7 +124,8 @@ The desktop app opens alpacawork in its own window. If alpacawork is not on this
 1. To run the AI on this PC, first install an AI agent such as Claude Code or Codex on it and sign in from its CLI ([what each AI needs](https://github.com/alpacakit/alpacawork/blob/main/docs/projects.md#ais-to-use)). The app installs the Node.js that alpacawork needs.
    - Windows: install the agent on Windows itself, not in WSL. If your whole user folder is synced (by OneDrive, for example), the app cannot set up alpacawork. In that case, follow [Install](#install) first and put the data in a folder that is not synced.
 2. Download the file for your PC. The links always give you the newest version.
-   - Ubuntu or Debian: first delete any earlier file with the same name from your Downloads folder.
+
+   Ubuntu or Debian: first delete any earlier file with the same name from your Downloads folder.
 
    | Your PC | Download |
    |---|---|

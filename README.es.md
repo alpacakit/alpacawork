@@ -91,7 +91,8 @@ La app de escritorio abre alpacawork en su propia ventana. Si alpacawork aún no
 1. Para ejecutar la IA en este PC, instala antes en él un agente de IA, como Claude Code o Codex, e inicia sesión desde su CLI ([qué necesita cada IA](docs/es/projects.md#las-ia-que-usas)). La app instala el Node.js que necesita alpacawork.
    - Windows: instala el agente directamente en Windows, no en WSL. Si toda tu carpeta de usuario se sincroniza (con OneDrive, por ejemplo), la app no puede instalar alpacawork. En ese caso, sigue antes [Instalar](#instalar) y guarda los datos en una carpeta que no se sincronice.
 2. Descarga el archivo para tu PC. Los enlaces siempre descargan la versión más reciente.
-   - Ubuntu o Debian: borra antes cualquier archivo anterior con el mismo nombre de la carpeta de descargas.
+
+   Ubuntu o Debian: borra antes cualquier archivo anterior con el mismo nombre de la carpeta de descargas.
 
    | Tu PC | Descarga |
    |---|---|
