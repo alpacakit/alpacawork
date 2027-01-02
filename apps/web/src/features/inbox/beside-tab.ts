@@ -1,23 +1,49 @@
-import { ofProject, tabAddress, tabFromView, type InboxTab, type TabRef } from "./tab-kinds";
+import { isItemTab, ofProject, tabAddress, tabFromView, type InboxTab, type ItemKind, type TabRef } from "./tab-kinds";
 
-/** A tab over a face of what belongs to no task: a project's check or file, a deliverable, an automation or the list of them, the change history. */
-export type BesideTab = Extract<InboxTab, { kind: "automation" | "deliverable" | "change-history" | "change-list" | "change" | "automation-list" }>
-  | (ProjectTab & { owner: string });
-type ProjectTab = Extract<InboxTab, { kind: "check-catalog" | "file" }>;
+/**
+ * Whether a tab can stand over a face, where no task is read. `always`: what it shows belongs to no task. `ofProject`:
+ * only what a project owns. `never`: it is a task's own content.
+ */
+const OVER_FACE = {
+  automation: "always",
+  "automation-list": "always",
+  change: "always",
+  "change-history": "always",
+  "change-list": "always",
+  deliverable: "always",
+  "check-catalog": "ofProject",
+  file: "ofProject",
+  "app-automation-calendar": "never",
+  "app-automations": "never",
+  "app-changes": "never",
+  "app-group": "never",
+  checklist: "never",
+  context: "never",
+  "deliverable-diff": "never",
+  "deliverable-html": "never",
+  files: "never",
+  stats: "never",
+  turns: "never",
+} as const satisfies Record<ItemKind, "always" | "ofProject" | "never">;
+type KindsOver<When> = { [K in ItemKind]: (typeof OVER_FACE)[K] extends When ? K : never }[ItemKind];
+type ProjectTab = Extract<InboxTab, { kind: KindsOver<"ofProject"> }> & { owner: string };
 
-const projectTab = (tab: TabRef) => (tab.kind === "check-catalog" || tab.kind === "file") && ofProject(tab.owner);
+/** A tab over a face of what belongs to no task (`OVER_FACE`). */
+export type BesideTab = Extract<InboxTab, { kind: KindsOver<"always"> }> | ProjectTab;
+
+const isProjectTab = (tab: TabRef) => isItemTab(tab) && OVER_FACE[tab.kind] === "ofProject" && "owner" in tab && ofProject(tab.owner);
+const standsOverFace = (tab: InboxTab): tab is BesideTab => OVER_FACE[tab.kind] === "always" || isProjectTab(tab);
 
 /** The tab an address opens beside a face's own content (`Navigation.beside`); null for a task's own content. */
 export function besideTab(address: string | null | undefined): BesideTab | null {
   // Only what belongs to no task reads the same whichever task it is addressed for.
   const tab = tabFromView("beside", "task", address ?? null, undefined, "beside");
-  if (tab?.kind === "check-catalog" || tab?.kind === "file") return ofProject(tab.owner) ? { ...tab, owner: tab.owner } : null;
-  return tab?.kind === "automation" || tab?.kind === "deliverable" || tab?.kind === "change-history" || tab?.kind === "change-list" || tab?.kind === "change" || tab?.kind === "automation-list" ? tab : null;
+  return tab && standsOverFace(tab) ? tab : null;
 }
 
 /** The address of a tab that stands beside a face's own content; null for any other tab. */
 export function besideAddress(tab: TabRef): string | null {
-  if ("owner" in tab && tab.owner && !projectTab(tab)) return null;
+  if ("owner" in tab && tab.owner && !isProjectTab(tab)) return null;
   const { view } = tabAddress("beside", tab);
   return besideTab(view) && view;
 }
