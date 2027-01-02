@@ -3,9 +3,11 @@
   "guide": {
     "again": {
       "accept": "<b>A report arrived.</b> If you are happy with it, finish the task with this button.",
-      "answer": "The AI kept working and has another question. Send your answer as before.",
-      "question": "<b>The AI has a question for you.</b> Press this row to open it.",
-      "result": "<b>The AI sent a report.</b> Press this row to open it."
+      "answer": "The owner kept working and has another question. Send your answer as before.",
+      "question": "<b>The owner has a question for you.</b> Press this row to open it.",
+      "result": "<b>The owner sent a report.</b> Press this row to open it.",
+      "working": "<b>The owner is carrying on with the work.</b> When it is ready, a report arrives in “{{section}}”.",
+      "sendAnswer": "Send your answer with this button."
     },
     "close": "End the tutorial",
     "confirmExitTitle": "End the tutorial?",
@@ -20,16 +22,21 @@
     "reopen": "Undo",
     "say": {
       "accept": "If you are happy with it, <b>finish the task with this button.</b> If you want something changed, leave it unfinished and just ask in the input box.",
-      "answer": "<b>Choose one, then press the send button in the input box.</b> You can also answer in your own words.",
+      "answer": "<b>Choose one to put your answer in the input box below.</b> You can also answer in your own words.",
       "phoneNotify": "Notifications are off on this phone. Turn them on to be notified when a question or a report arrives.",
       "phoneQuestion": "<b>Swipe right, or use this button, to send your answer.</b>",
       "phoneResult": "When you have looked it over, <b>swipe right, or use this button, to finish the task.</b>",
-      "question": "<b>Your turn.</b> The AI has a question. Press this row to open it.",
-      "result": "<b>A report arrived.</b> Press this row to open it.",
+      "question": "<b>Your turn.</b> The owner has a question. Press this row to open it.",
+      "result": "<b>It is ready.</b> This is the result, finished with your answer. Open this row to check it.",
       "send": "<b>Start by asking for one thing.</b> The button below puts a sample request in the input box. A real AI does the work, which counts toward your usage limit.",
       "sendReady": "Send it with this button.",
-      "working": "Your request became a <b>task</b>, and the AI is working on it. When a question or result arrives, <b>it moves to “{{section}}”.</b>",
-      "end": "<b>Ask, answer, receive.</b> That is all there is to the basics. To try more, press here any time and open <b>“{{course}}”</b>."
+      "working": "This is a <b>task</b>. Each one has its own AI, the <b>owner</b>, which calls in helper AIs (members) when it needs them. Press the row to see how it is going.",
+      "end": "<b>Ask, answer, receive.</b> That is all there is to the basics. To try more, press here any time and open <b>“{{course}}”</b>.",
+      "received": "<b>The coordinator</b> has it. This is the AI you chat with here. It turns your request into a <b>task</b> and hands it to an AI that becomes its <b>owner</b>.",
+      "opened": "<b>This shows what the owner is doing.</b> Questions and results arrive here too.",
+      "openedAgain": "<b>The owner has your answer.</b> When the work is ready, the report appears here.",
+      "phoneWorking": "Your request became a <b>task</b>, and the AI is working on it. When a question or result arrives, <b>it moves to “{{section}}”.</b>",
+      "sendAnswer": "Press this button, and <b>your answer goes through the coordinator to the owner.</b>"
     },
     "tryExample": "Insert the sample request",
     "automationRequest": "Create an automation that tells me the tasks waiting for review every day at 9:00",
@@ -133,6 +140,11 @@
       "stop": "Remove and end",
       "title": "Remove Sample Project?",
       "unused": "You had not used it. A new one is made when you try things out."
+    },
+    "roles": {
+      "task": "Task",
+      "where": "The AI you chat with",
+      "optional": "optional"
     }
   },
   "home": {

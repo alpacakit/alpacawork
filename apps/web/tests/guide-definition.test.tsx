@@ -29,12 +29,13 @@ const step = (cursor: string, over: Partial<GuideFacts> = {}, guide: GuideDefini
   advanceGuide(guide, facts({ stage: { ...started, cursor }, ...over }));
 afterEach(() => { cleanup(); act(() => { for (const guide of GUIDES) guideStage(guide).set(null); }); });
 
-test("nothing is said between sending the first request and its work", () => {
+test("the first request, once it has reached the coordinator, is said to be there, until it is read or something comes back", () => {
   expect(step("send").entry?.id).toBe("send");
   expect(step("send", { drafting: true }).entry?.id).toBe("send-ready");
   expect(step("send-ready", { sent: true, soon: true }).entry).toBeNull();
-  expect(step("send-ready", { sent: true, busy: true }).entry).toBeNull();
-  expect(step("send-ready", { sent: true, tasks: 1, working: 1 }).entry?.id).toBe("working");
+  expect(step("send-ready", { sent: true, busy: true }).entry?.id).toBe("received");
+  expect(step("send-ready", { sent: true, tasks: 1, working: 1 }).entry?.id).toBe("received");
+  expect(step("working", { sent: true, tasks: 1, working: 1 }).entry?.id).toBe("working");
   expect(step("send-ready", { sent: true, tasks: 1, questions: 1 }).entry?.id).toBe("question");
 });
 
@@ -66,12 +67,12 @@ test("waiting instructions keep their position and point back to a completed act
   expect(advanceGuide(FIRST_GUIDE, facts({ stage: draft })).entry?.id).toBe("send");
 });
 
-test("choosing an answer and sending it are one step, over once the answer has gone", () => {
+test("an answer chosen is sent at the send button, over once it has gone", () => {
   const card = { open: "question", questions: 1, reading: true } as const;
   expect(step("answer", card).entry?.id).toBe("answer");
-  expect(step("answer", { ...card, drafting: true }).entry?.id).toBe("answer");
-  const sent = step("answer", { busy: true }).next;
-  expect(sent).toMatchObject({ cursor: "result", seen: ["answer"] });
+  expect(step("answer", { ...card, drafting: true }).entry?.id).toBe("send-answer");
+  const sent = step("send-answer", { busy: true }).next;
+  expect(sent).toMatchObject({ cursor: "result", seen: ["send-answer"] });
 });
 
 test("a report with no question leads to the report steps, and confirmed completion releases all task-only steps", () => {
@@ -439,6 +440,24 @@ test("a Task that asks or stopped elsewhere is not the guide's: only one in the 
   };
   expect([at("P1", "P1"), at(undefined, "P1")]).toEqual([[undefined, undefined], [undefined, undefined]]);
   expect([at("P2", "P2"), at(undefined, "P2"), at(undefined, null)]).toEqual(Array(3).fill(["T9", "T9"]));
+});
+
+test("the first guide follows the person into the Task they open at work, and after their answer says what comes of it", () => {
+  const words = ((key: string) => key) as never;
+  const at = (seen: string[], cursor: string, over: Partial<GuideFacts>) => {
+    const now = facts({ stage: { ...started, cursor, seen, sent: true }, sent: true, tasks: 1, working: 1, ...over }), { entry, again } = advanceGuide(FIRST_GUIDE, now);
+    return entry && [entry.id, again && entry.again ? entry.again(words) : entry.say(words, now), again ? undefined : entry.roles];
+  };
+  const asking = ["send", "send-ready"], received = [...asking, "received"], answered = [...received, "working", "question", "answer", "send-answer"];
+  expect(at(asking, "received", { busy: true, working: 0 })).toEqual(["received", "tree:guide.say.received", "sent"]);
+  expect(at(received, "working", {})).toEqual(["working", "tree:guide.say.working", "owner"]);
+  expect(at(asking, "received", { open: "working", reading: true })).toEqual(["opened", "tree:guide.say.opened", undefined]);
+  expect(at([...received, "working", "question"], "answer", { working: 0, questions: 1, open: "question", reading: true })).toEqual(["answer", "tree:guide.say.answer", undefined]);
+  expect(at([...received, "working", "question"], "answer", { working: 0, questions: 1, open: "question", reading: true, drafting: true })).toEqual(["send-answer", "tree:guide.say.sendAnswer", "sent"]);
+  expect(at(answered, "result", { open: "working", reading: true })).toEqual(["opened", "tree:guide.say.openedAgain", undefined]);
+  expect(at(answered, "result", {})).toEqual(["working", "tree:guide.again.working", undefined]);
+  // The report comes into the open Task before the list has it: the list's words do not flash by.
+  expect(at(answered, "result", { reading: true })).toBeNull();
 });
 
 test("a report is looked at, then finished: Done on the Task the guide made, and nothing is said of another one's", () => {
