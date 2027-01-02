@@ -15,7 +15,7 @@ import { AgentInputReceipts } from './input.js';
 import { runtimeAdapter, unavailableRuntimeMessage } from '../agents/registry.js';
 import { appendReceipt, endOutcome, publishCompletion, readEnd, runExpired, type EndObservation } from './result-observation.js';
 import { RunReviewState } from './reviews.js';
-import { isProcessUnit } from './launch-agent.js';
+import { isProcessUnit } from './process-unit.js';
 import { closeUnrecoverableAutomationRun } from './automation-lifetime.js';
 import { initialResumeInput } from '../control/resume-stop.js';
 /**

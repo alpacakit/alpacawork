@@ -55,7 +55,7 @@ function installationRows(request: InstallationConfirmationRequest, t: ServerTex
 }
 
 /** What uninstall removes, in the order it removes it, and what it leaves. `subject` is a path, or the service as its manager names it. */
-export type UninstallRemoval = { kind: 'service' | 'agents' | 'workspace' | 'link' | 'skill' | 'receipt' | 'stage' | 'state' | 'releases' | 'setting' | 'config'; subject: string };
+export type UninstallRemoval = { kind: 'service' | 'agents' | 'workspace' | 'link' | 'skill' | 'receipt' | 'stage' | 'state' | 'releases' | 'setting' | 'config' | 'app_leftovers'; subject: string };
 export type UninstallKept = { kind: 'data' | 'holds_data' | 'record' | 'not_ours' | 'skills_unknown'; subject: string };
 export type UninstallConfirmationRequest = { remove: readonly UninstallRemoval[]; keep: readonly UninstallKept[] };
 type UninstallItem = UninstallRemoval | UninstallKept;
@@ -65,7 +65,7 @@ function uninstallRow(item: UninstallItem, t: ServerText): string {
   const rows: Record<UninstallItem['kind'], string> = {
     service: t('server:uninstall.row.service', { subject }), agents: t('server:uninstall.row.agents', { subject }), workspace: t('server:uninstall.row.workspace', { subject }), link: t('server:uninstall.row.link', { subject }), skill: t('server:uninstall.row.skill', { subject }),
     receipt: t('server:uninstall.row.receipt', { subject }), stage: t('server:uninstall.row.stage', { subject }), state: t('server:uninstall.row.state', { subject }),
-    releases: t('server:uninstall.row.releases', { subject }), setting: t('server:uninstall.row.setting', { subject }), config: t('server:uninstall.row.config', { subject }),
+    releases: t('server:uninstall.row.releases', { subject }), setting: t('server:uninstall.row.setting', { subject }), config: t('server:uninstall.row.config', { subject }), app_leftovers: t('server:uninstall.row.appLeftovers', { subject }),
     data: t('server:uninstall.row.data', { subject }), holds_data: t('server:uninstall.row.holdsData', { subject }), record: t('server:uninstall.row.record', { subject }),
     not_ours: t('server:uninstall.row.notOurs', { subject }), skills_unknown: t('server:uninstall.row.skillsUnknown', { subject }),
   };

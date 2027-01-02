@@ -38,7 +38,7 @@ function showBlocked(reason) {
 }
 
 function showDone({ serverStays, appStays }) {
-  byId('done-title').textContent = text[serverStays ? 'appUninstalled' : 'uninstalled'];
+  byId('done-title').textContent = text[appStays ? 'appLeft' : serverStays ? 'appUninstalled' : 'uninstalled'];
   byId('done-hint').textContent = serverStays ? text.serverStays
     : deleteData.checked ? text.dataGone : text.serverGone;
   if (serverStays) offerGuide('done');

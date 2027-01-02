@@ -218,6 +218,7 @@
     "done": "已从这台电脑移除 alpacawork。你的任务、历史和文件都已保留。",
     "doneWithoutData": "已从这台电脑移除 alpacawork 及其数据。",
     "note": "移除的内容无法恢复。不保留备份。",
+    "goesAfterwards": "此命令结束后移除：{{subject}}",
     "nothingLeft": "没有可移除的内容了。",
     "notInstalled": "在这台电脑上没有找到 alpacawork 的安装。没有可移除的内容。",
     "refused": {
@@ -229,6 +230,7 @@
     "remaining": "剩余步骤（移除命令本身）：npm uninstall -g alpacawork",
     "removed": "已移除：{{subject}}",
     "row": {
+      "appLeftovers": "移除    应用残留          {{subject}}（桌面应用留下的内容）",
       "agents": "停止    智能体            所有仍从 {{subject}} 运行的智能体",
       "config": "移除    设置和安装记录    {{subject}}",
       "data": "保留    数据              {{subject}}（你的任务和历史；不再需要时请手动删除）",

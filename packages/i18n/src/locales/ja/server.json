@@ -218,6 +218,7 @@
     "done": "alpacawork をこの PC から外しました。タスク・履歴・ファイルは残しています。",
     "doneWithoutData": "alpacawork とデータをこの PC から消しました。",
     "note": "消したものは元に戻せません。控えは残しません。",
+    "goesAfterwards": "このコマンドが終わると消えます: {{subject}}",
     "nothingLeft": "消すものはもう残っていません。",
     "notInstalled": "この PC に alpacawork の設置は見つかりません。消すものはありません。",
     "refused": {
@@ -229,6 +230,7 @@
     "remaining": "残りの手順（コマンド本体を消す）: npm uninstall -g alpacawork",
     "removed": "消しました: {{subject}}",
     "row": {
+      "appLeftovers": "消す    アプリの残り      {{subject}}（デスクトップアプリが残すもの）",
       "agents": "止める  エージェント      {{subject}} から動いているものすべて",
       "config": "消す    設定と設置記録    {{subject}}",
       "data": "残す    データ            {{subject}}（タスクと履歴。不要になったら手で消せます）",

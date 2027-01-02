@@ -9,7 +9,7 @@ import { TestWorkspace } from "./fixtures";
 import { desktopBridge } from "./desktop-shell-fixture";
 
 const text = (key: string) => i18n.t(`panels:desktopRemoved.${key}`);
-const asking = (blocked: "agents" | "updating" | "failed" | null = null): DesktopRemoved => ({ state: "asking", dataFolder: "/home/person/alpacawork", blocked });
+const asking = (blocked: "agents" | "updating" | "failed" | null = null): DesktopRemoved => ({ state: "asking", blocked });
 let status: DesktopRemoved, sent: unknown[], stopped: boolean;
 
 beforeAll(async () => { startI18n(); await activateLocale("en"); });
@@ -30,7 +30,7 @@ test("it asks with the data kept, and sends what the person chose", async () => 
   open();
   const data = await screen.findByRole("checkbox", { name: new RegExp(text("deleteData")) });
   expect((data as HTMLInputElement).checked).toBe(false);
-  expect(screen.getByText("/home/person/alpacawork")).toBeTruthy();
+  expect(screen.getByText("/fixture")).toBeTruthy();
   fireEvent.click(data);
   expect(screen.getByText(text("dataLost"))).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: text("remove") }));
@@ -40,6 +40,7 @@ test("it asks with the data kept, and sends what the person chose", async () => 
   stopped = true;
   expect(await screen.findByText(text("stoppedTitle"), undefined, { timeout: 3000 })).toBeTruthy();
   expect(screen.getByText(text("dataGoes"))).toBeTruthy();
+  expect(screen.getByRole("link", { name: text("guide") })).toBeTruthy();
 });
 
 test("working agents are stopped only by the button that says so; what is in the way leads back to the question", async () => {
@@ -52,7 +53,7 @@ test("working agents are stopped only by the button that says so; what is in the
   status = asking("failed");
   open();
   expect((await screen.findByRole("link", { name: text("guide") })).getAttribute("href")).toMatch(/docs\/manage\.md/);
-  expect(screen.getByText("/home/person/alpacawork")).toBeTruthy();
+  expect(screen.getByText("/fixture")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: text("back") }));
   expect(screen.getByRole("checkbox")).toBeTruthy();
   fireEvent.click(screen.getByRole("button", { name: text("keep") }));

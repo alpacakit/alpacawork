@@ -58,68 +58,75 @@ Sem usar a tela, execute `alpacawork deploy npm:alpacawork`. Só `npm install -g
 
 ## Desinstalar
 
-O modo de desinstalar depende de como você instalou o alpacawork neste PC.
+Em um PC em que você usa o app do alpacawork, desinstale pelo app. Em um PC em que você não usa o app, [desinstale pelo terminal](#se-você-não-usa-o-app).
 
-### Se você usa o app de desktop
+### Desinstalar pelo app
 
-1. No app, clique em “Desinstalar…” em “Configurações → Geral” → “Outros”. Também está no menu do app. No Windows, você também pode começar por **Configurações → Aplicativos → Aplicativos instalados**.
-2. Escolha se quer excluir também as tarefas, as conversas e os arquivos que a IA criou e clique em “Desinstalar”. Se não escolher, eles são mantidos e as tarefas anteriores aparecem quando você instalar de novo. A exclusão não pode ser desfeita.
+1. No app, clique em “Desinstalar…” em “Configurações → Geral” → “Outros”. No Windows, você também pode começar por **Configurações → Aplicativos → Aplicativos instalados**.
+2. Se também não precisa das tarefas e conversas, marque “Excluir também as tarefas, as conversas e os arquivos que a IA criou”. A exclusão não pode ser desfeita.
+3. Clique em “Desinstalar”. Se uma IA estiver trabalhando, escolha entre parar o trabalho e continuar, ou cancelar.
 
-São removidos o app, as configurações dele e o servidor que o app instalou. Se o app só se conecta a outro PC, aquele PC não é afetado.
+| Item | Depois de desinstalar |
+|---|---|
+| O app, as configurações dele e o programa que executa a IA (o servidor) | São removidos |
+| As tarefas, as conversas e os arquivos que a IA criou (a pasta de dados) | São excluídos só se você marcou a caixa. Se você não escolheu outro lugar, é a pasta `alpacawork` na sua pasta de usuário. Se a mantiver, poderá continuar de onde parou ao instalar de novo. Se depois não precisar mais dela, mova a pasta para o Lixo |
+| Arquivos fora da pasta de dados, como as suas próprias pastas em que a IA trabalhou | São mantidos |
+| O Claude Code e outros agentes de IA, e as ferramentas que operam o navegador ou os apps do PC | São mantidos. Se você instalou as ferramentas, pode [removê-las separadamente](browser-and-desktop.md#remover) |
 
-- Se uma IA estiver trabalhando, você pode parar o trabalho e desinstalar, ou cancelar.
-- Se você moveu o app para o Lixo no Mac, ou o removeu com `apt` no Linux, em cerca de um minuto o navegador abre e pergunta se quer desinstalar também o servidor.
-- Se você instalou o servidor pelo Claude Code, pelo Codex ou pelo terminal, o servidor fica. Remova-o como descrito a seguir.
+- Se a confirmação disser que o programa que executa a IA será mantido, esse programa (o servidor) foi instalado separadamente do app. Depois de remover o app, [desinstale o servidor pelo terminal](#se-você-não-usa-o-app).
+- Se o app era usado só para se conectar a outro PC, aquele PC não é afetado.
 
-### Se você instalou pelo Claude Code, pelo Codex ou pelo terminal
+### Se você removeu só o app primeiro
 
-1. Execute isto no terminal. Quando aparecer a lista do que será removido, pressione Enter. Para apagar também as tarefas e conversas, acrescente `--delete-data`.
+Se você moveu o app para o Lixo no Mac, ou o removeu com `apt` no Linux, o servidor fica. Em cerca de um minuto, o navegador abre e pergunta se quer desinstalar também o restante. Clique em “Desinstalar”. Depois que “Quase concluído” aparecer, os arquivos restantes costumam ser removidos em alguns segundos. Terminou quando a sua pasta de usuário não tem nenhuma pasta `.alpacawork`. Essa pasta fica oculta: para vê-la, pressione Command + Shift + ponto no Mac ou, em geral, Ctrl + H no Linux. Se ela ainda estiver lá depois de um minuto, [instale o app de novo](../../README.pt-BR.md#app-de-desktop) e desinstale por ele.
+
+Se o navegador não abriu, ou se você fechou a página sem responder, reinicie o PC e a pergunta aparecerá de novo. Se você escolheu “Não desinstalar” e depois quer remover, ou se a pergunta não aparece nem depois de reiniciar, também instale o app de novo e desinstale por ele.
+
+### Se a desinstalação pelo app continuar falhando
+
+Se “Não foi possível concluir a desinstalação” continuar aparecendo, siga estes passos na ordem. Se você escolheu “Remover só o aplicativo” e agora quer remover também o servidor, faça só o passo 2.
+
+1. Reinicie o PC e desinstale de novo pelo app.
+2. Se não funcionar, feche o app e execute estas duas linhas no terminal. No Mac, o app Terminal fica na pasta Utilitários, dentro de Aplicativos.
+
+   ```sh
+   export PATH="$(ls -d ~/.alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
+   alpacawork uninstall --delete-app-leftovers
+   ```
+
+   No Windows, abra o PowerShell pelo menu Iniciar e execute estas duas linhas no lugar.
+
+   ```powershell
+   $env:Path = (Get-Item "$env:USERPROFILE\.alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
+   alpacawork.cmd uninstall --delete-app-leftovers
+   ```
+
+   Quando aparecer a lista do que será removido, pressione Enter para remover ou `Ctrl-C` para cancelar. Para excluir também os dados, acrescente `--delete-data` ao final da segunda linha.
+3. Quando aparecer “O alpacawork foi removido deste PC” (se também excluiu os dados, “O alpacawork e seus dados foram removidos deste PC”), remova o app. No Mac, mova para o Lixo o `alpacawork.app`, que fica na pasta Aplicativos. No Linux, execute `sudo apt remove alpacawork-desktop`. No Windows, use **Aplicativos instalados**.
+
+Se, no passo 2, o `alpacawork` não for encontrado ou reconhecido, o servidor não está instalado. Siga para o passo 3 e, no fim, exclua a pasta `.alpacawork` da sua pasta de usuário. A pasta `alpacawork`, sem o ponto inicial, é a pasta de dados.
+
+Se parar ao excluir a pasta de dados, desinstale sem marcar a caixa ou sem `--delete-data` e depois mova essa pasta para o Lixo. Se ainda assim não conseguir desinstalar, avise em [Issues](https://github.com/alpacakit/alpacawork/issues) e inclua o texto que apareceu.
+
+### Se você não usa o app
+
+Se o servidor foi instalado pelo Claude Code, pelo Codex ou pelo terminal, desinstale-o pelo terminal.
+
+1. Execute isto no terminal. Quando aparecer a lista do que será removido, pressione Enter. Para excluir também a pasta de dados (as tarefas, as conversas e os arquivos que a IA criou), acrescente `--delete-data` ao final.
 
    ```sh
    alpacawork uninstall
    ```
 
-2. Quando aparecer “O alpacawork foi removido deste PC” (com `--delete-data`, “O alpacawork e seus dados foram removidos deste PC”), execute isto. Se executar antes, talvez não consiga executar `alpacawork uninstall` de novo.
+2. Quando aparecer “O alpacawork foi removido deste PC” (se também excluiu os dados, “O alpacawork e seus dados foram removidos deste PC”), execute isto. Se executar antes de ver esse texto, talvez não consiga repetir o passo 1.
 
    ```sh
    npm uninstall -g alpacawork
    ```
 
-Enquanto uma IA está trabalhando, o `alpacawork uninstall` para sem remover nada. Espere terminar ou [pare a tarefa](guide.md#adiar-e-parar). Você também pode pedir “Desinstale o alpacawork” ao Claude Code ou ao Codex aberto no terminal.
+Enquanto uma IA está trabalhando, o passo 1 para sem remover nada. Espere terminar ou [pare a tarefa](guide.md#adiar-e-parar).
 
-### Se não conseguir desinstalar pelo app
-
-Se o app já foi removido mas o servidor continua no PC, instale o app de novo e desinstale por ele. Se a desinstalação falhar sempre, remova pelo terminal. Se o app ainda estiver lá, remova-o antes: no Mac, mova para o Lixo o `alpacawork.app`, que fica na pasta Aplicativos; no Linux, execute `sudo apt remove alpacawork-desktop`; no Windows, use **Aplicativos instalados**.
-
-Depois execute isto. Quando aparecer a lista do que será removido, pressione Enter. Para apagar também as tarefas e conversas, acrescente `--delete-data`.
-
-```sh
-export PATH="$(ls -d ~/.alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
-alpacawork uninstall --desktop-app
-```
-
-No Windows, execute isto no PowerShell.
-
-```powershell
-$env:Path = (Get-Item "$env:USERPROFILE\.alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
-alpacawork.cmd uninstall --desktop-app
-```
-
-Se o `alpacawork` não for encontrado ou reconhecido, a instalação parou antes de instalar o alpacawork. Execute isto no lugar.
-
-```sh
-rm -r ~/.alpacawork/desktop-node ~/.alpacawork/desktop
-```
-
-No Windows, execute isto no PowerShell.
-
-```powershell
-Remove-Item -Recurse "$env:USERPROFILE\.alpacawork\desktop-node", "$env:USERPROFILE\.alpacawork\desktop"
-```
-
-### Ferramentas para o navegador e os apps do PC
-
-Se você marcou “Deixar a IA operar o navegador” ou “Deixar a IA operar apps do PC” na configuração inicial ou em Configurações e também não precisa deles, remova-os como descrito em [Remover](browser-and-desktop.md#remover). Eles ficam porque agentes de IA fora do alpacawork também podem usá-los. Se uma linha falhar porque o `npm` não foi encontrado ou reconhecido, pule-a.
+Você também pode pedir “Desinstale o alpacawork” ao Claude Code ou ao Codex aberto no terminal.
 
 ## Fazer uma cópia de segurança dos dados
 

@@ -40,9 +40,9 @@ export function desktopServer(env: Environment): DesktopServer {
 }
 
 /** How an app or a server asks the alpacawork command to take the server away; the person has already answered there. */
-export const uninstallArguments = (options: { deleteData?: boolean; stopAgents?: boolean; desktopApp?: boolean }): string[] =>
+export const uninstallArguments = (options: { deleteData?: boolean; stopAgents?: boolean; deleteAppLeftovers?: boolean }): string[] =>
   ['uninstall', '--yes', ...(options.deleteData ? ['--delete-data'] : []), ...(options.stopAgents ? ['--stop-agents'] : []),
-    ...(options.desktopApp ? ['--desktop-app'] : [])];
+    ...(options.deleteAppLeftovers ? ['--delete-app-leftovers'] : [])];
 
 const BLOCKERS: Partial<Record<string, 'agents' | 'updating'>> = { uninstall_agents_running: 'agents', uninstall_update_running: 'updating' };
 /** What was in the way of that command: it gives its reason in the last line it writes to stderr. */
@@ -68,14 +68,18 @@ export function saveDesktopAppLocation(env: Environment, path: string): void {
 }
 export const forgetDesktopApp = (env: Environment): void => rmSync(locationPath(env), { force: true });
 
+const needsAppNode = (env: Environment) => !['none', 'terminal'].includes(desktopServer(env).from);
+/** Everything the app leaves beside its own program. Its Node.js stays as long as an installation needs it. */
+export function desktopAppLeftovers(env: Environment, nodeStays = needsAppNode(env)): string[] {
+  const folders = productFolders(env);
+  return [folders.desktop, ...(nodeStays ? [] : [folders.desktopNode]), ...platform.paths.desktopAppFiles(env)];
+}
 /**
- * Everything the app leaves beside its own program, removed once process `pid` has ended: that process is the app, or
- * runs on the app's Node.js. That Node.js stays as long as an installation needs it. alpacawork's folder goes with its
- * last part.
+ * Removed once process `pid` has ended: that process is the app, or runs on the app's Node.js. alpacawork's folder goes
+ * with its last part.
  */
-export function removeDesktopAppFiles(env: Environment, pid: number): void {
-  const folders = productFolders(env), { from } = desktopServer(env);
+export function removeDesktopAppLeftovers(env: Environment, pid: number): void {
+  const leftovers = desktopAppLeftovers(env);
   forgetDesktopApp(env);
-  platform.files.removeAfterExit(pid, [folders.desktop,
-    ...(from === 'none' || from === 'terminal' ? [folders.desktopNode] : []), ...platform.paths.desktopAppFiles(env)], folders.root);
+  platform.files.removeAfterExit(pid, leftovers, productFolders(env).root);
 }

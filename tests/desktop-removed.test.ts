@@ -45,7 +45,7 @@ test('the page opens once, after the app was missing twice in a row; an app that
   writeFileSync(f.location, 'updated app'); await service.look();
   rmSync(f.location); await service.look(); assert.deepEqual(service.status(), { state: 'none' }); assert.equal(f.opened.length, 0);
   await service.look(); await service.look();
-  assert.deepEqual(service.status(), { state: 'asking', dataFolder: f.workspace, blocked: null }); assert.equal(f.opened.length, 1);
+  assert.deepEqual(service.status(), { state: 'asking', blocked: null }); assert.equal(f.opened.length, 1);
   writeFileSync(f.location, 'installed again'); await service.look(); assert.deepEqual(service.status(), { state: 'none' });
 });
 
@@ -67,12 +67,12 @@ test('keeping the server settles it for good; removing runs the one uninstall co
   for (const [kind, blocked] of [['uninstall_agents_running', 'agents'], ['uninstall_update_running', 'updating'], ['other', 'failed']] as const) {
     f.refuse(kind);
     assert.deepEqual(service.answer({ answer: 'remove', deleteData: false, stopAgents: false }), { state: 'removing' });
-    assert.deepEqual(await settled(service), { state: 'asking', dataFolder: f.workspace, blocked });
-    assert.equal(f.asked(), `${f.script} uninstall --yes --desktop-app`);
+    assert.deepEqual(await settled(service), { state: 'asking', blocked });
+    assert.equal(f.asked(), `${f.script} uninstall --yes --delete-app-leftovers`);
   }
   f.refuse(null);
   service.answer({ answer: 'remove', deleteData: true, stopAgents: true }); await settled(service);
-  assert.equal(f.asked(), `${f.script} uninstall --yes --delete-data --stop-agents --desktop-app`);
+  assert.equal(f.asked(), `${f.script} uninstall --yes --delete-data --stop-agents --delete-app-leftovers`);
   assert(existsSync(f.workspace) === false);
 });
 

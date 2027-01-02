@@ -58,68 +58,75 @@ $env:Path = (Get-Item "$env:USERPROFILE\.alpacawork\desktop-node\node-*" | Selec
 
 ## 卸载
 
-卸载方法取决于当初如何把 alpacawork 安装到这台电脑上。
+在使用 alpacawork 应用的电脑上，请从应用卸载。在不使用应用的电脑上，请[从终端卸载](#不使用应用时)。
 
-### 使用桌面应用的情况
+### 从应用卸载
 
-1. 在应用的“设置 → 通用”→“其他”中点击“卸载…”。应用的菜单中也有。在 Windows 上，也可以从“设置 → 应用 → 安装的应用”开始。
-2. 选择是否同时删除任务、对话和 AI 创建的文件，然后点击“卸载”。不选择时会保留，重新安装后会看到之前的任务。删除后无法恢复。
+1. 在应用的“设置 → 通用”→“其他”中点击“卸载…”。在 Windows 上，也可以从“设置 → 应用 → 安装的应用”开始。
+2. 如果任务和对话也不再需要，请勾选“同时删除任务、对话和 AI 创建的文件”。删除后无法恢复。
+3. 点击“卸载”。如果 AI 正在工作，请选择停止工作并继续，或者取消。
 
-会删除应用、应用设置以及应用安装的服务器。应用只用来连接另一台电脑时，那台电脑不受影响。
+| 内容 | 卸载之后 |
+|---|---|
+| 应用、应用设置、运行 AI 的程序（服务器） | 会删除 |
+| 任务、对话和 AI 创建的文件（数据文件夹） | 只有勾选后才会删除。如果没有选择其他位置，就是用户文件夹中的 `alpacawork` 文件夹。保留的话，重新安装后可以继续使用。以后不再需要时，把这个文件夹移到废纸篓或回收站即可 |
+| 数据文件夹以外的文件（例如让 AI 处理过的你自己的文件夹） | 会保留 |
+| Claude Code 等 AI 智能体，以及操作浏览器和电脑应用的工具 | 会保留。如果安装过这些工具，可以[单独卸载](browser-and-desktop.md#卸载) |
 
-- AI 正在工作时，可以选择停止工作并卸载，或取消。
-- 在 Mac 上把应用移到废纸篓，或在 Linux 上用 `apt` 删除后，大约一分钟内浏览器会打开，询问是否同时卸载服务器。
-- 服务器是通过 Claude Code、Codex 或终端安装的话，服务器会保留。请按下面的步骤删除。
+- 如果确认画面提示运行 AI 的程序会保留，说明这个程序（服务器）不是由应用安装的。删除应用后，请[从终端卸载服务器](#不使用应用时)。
+- 如果应用只用来连接另一台电脑，那台电脑不受影响。
 
-### 通过 Claude Code、Codex 或终端安装的情况
+### 先只删除了应用时
 
-1. 在终端执行以下命令。显示要删除的内容后，按 Enter。要同时删除任务和对话数据时，加上 `--delete-data`。
+在 Mac 上把应用移到废纸篓，或在 Linux 上用 `apt` 删除应用后，服务器会保留。大约一分钟内浏览器会打开，询问是否同时卸载其余部分，请点击“卸载”。显示“即将完成”后，其余文件通常会在几秒内删除。用户文件夹中没有 `.alpacawork` 文件夹，就表示已完成。这个文件夹是隐藏的：在 Mac 上按 Command + Shift + 句点，在 Linux 上通常按 Ctrl + H 即可看到。如果一分钟后仍然存在，请[重新安装应用](../../README.zh-CN.md#桌面应用)，再从应用卸载。
+
+如果浏览器没有打开，或者没有回答就关闭了页面，重启电脑后会再次询问。如果选择了“不卸载”后又想卸载，或者重启后也没有询问，也请重新安装应用，再从应用卸载。
+
+### 从应用卸载一直失败时
+
+如果一直显示“未能完成卸载”，请按顺序执行以下步骤。如果选择了“只删除应用”，之后又想删除服务器，只需执行步骤 2。
+
+1. 重启电脑，再次从应用卸载。
+2. 如果仍然无法卸载，请退出应用，在终端执行以下两行。Mac 的“终端”位于“应用程序”文件夹的“实用工具”中。
+
+   ```sh
+   export PATH="$(ls -d ~/.alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
+   alpacawork uninstall --delete-app-leftovers
+   ```
+
+   在 Windows 上，从“开始”菜单打开 PowerShell，改为执行以下两行。
+
+   ```powershell
+   $env:Path = (Get-Item "$env:USERPROFILE\.alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
+   alpacawork.cmd uninstall --delete-app-leftovers
+   ```
+
+   显示要删除的内容后，按 Enter 删除，按 `Ctrl-C` 取消。要同时删除数据时，在第二行末尾加上 `--delete-data`。
+3. 看到“已从这台电脑移除 alpacawork”（同时删除数据时为“已从这台电脑移除 alpacawork 及其数据”）后，删除应用。Mac 把“应用程序”文件夹中的 `alpacawork.app` 移到废纸篓；Linux 执行 `sudo apt remove alpacawork-desktop`；Windows 从“安装的应用”中删除。
+
+如果步骤 2 提示找不到或无法识别 `alpacawork`，说明服务器没有安装。请继续执行步骤 3，最后删除用户文件夹中的 `.alpacawork` 文件夹。名称开头没有点的 `alpacawork` 文件夹是数据文件夹。
+
+如果在删除数据文件夹时停止，请不勾选删除数据或不加 `--delete-data` 进行卸载，之后再自行把该文件夹移到废纸篓或回收站。如果仍然无法卸载，请附上显示的文字，在 [Issues](https://github.com/alpacakit/alpacawork/issues) 中告诉我们。
+
+### 不使用应用时
+
+如果服务器是通过 Claude Code、Codex 或终端安装的，请从终端卸载。
+
+1. 在终端执行以下命令。显示要删除的内容后，按 Enter。要同时删除数据文件夹（任务、对话和 AI 创建的文件）时，在末尾加上 `--delete-data`。
 
    ```sh
    alpacawork uninstall
    ```
 
-2. 看到“已从这台电脑移除 alpacawork”（加上 `--delete-data` 时为“已从这台电脑移除 alpacawork 及其数据”）后，执行以下命令。提前执行的话，可能无法再执行 `alpacawork uninstall`。
+2. 看到“已从这台电脑移除 alpacawork”（同时删除数据时为“已从这台电脑移除 alpacawork 及其数据”）后，执行以下命令。如果在看到这段文字之前执行，可能无法重新执行步骤 1。
 
    ```sh
    npm uninstall -g alpacawork
    ```
 
-AI 正在工作时，`alpacawork uninstall` 会直接停止，不删除任何内容。请等它结束，或[中止](guide.md#搁置与中止)它。也可以委托在终端启动的 Claude Code 或 Codex“卸载 alpacawork”。
+AI 正在工作时，步骤 1 会直接停止，不删除任何内容。请等它结束，或[中止](guide.md#搁置与中止)它。
 
-### 无法从应用卸载时
-
-应用已删除但服务器仍在时，请重新安装应用，再从应用卸载。多次卸载都失败时，请从终端删除。应用还在的话，先删除应用：Mac 把“应用程序”文件夹中的 `alpacawork.app` 移到废纸篓；Linux 执行 `sudo apt remove alpacawork-desktop`；Windows 从“安装的应用”中删除。
-
-然后执行以下命令。显示要删除的内容后，按 Enter。要同时删除任务和对话数据时，加上 `--delete-data`。
-
-```sh
-export PATH="$(ls -d ~/.alpacawork/desktop-node/node-*/bin | tail -n 1):$PATH"
-alpacawork uninstall --desktop-app
-```
-
-在 Windows 上，改为在 PowerShell 中执行以下命令。
-
-```powershell
-$env:Path = (Get-Item "$env:USERPROFILE\.alpacawork\desktop-node\node-*" | Select-Object -Last 1).FullName + ";$env:Path"
-alpacawork.cmd uninstall --desktop-app
-```
-
-如果提示找不到或无法识别 `alpacawork`，说明安装在装好 alpacawork 之前就停止了。改为执行以下命令。
-
-```sh
-rm -r ~/.alpacawork/desktop-node ~/.alpacawork/desktop
-```
-
-在 Windows 上，改为在 PowerShell 中执行以下命令。
-
-```powershell
-Remove-Item -Recurse "$env:USERPROFILE\.alpacawork\desktop-node", "$env:USERPROFILE\.alpacawork\desktop"
-```
-
-### 操作浏览器和电脑应用的工具
-
-如果在初始设置或“设置”中勾选过“让 AI 操作浏览器”或“让 AI 操作电脑上的应用”，并且也不再需要，请按照[卸载方法](browser-and-desktop.md#卸载)删除。alpacawork 之外的 AI 智能体也能使用它们，所以不会一并删除。如果某一行提示找不到或无法识别 `npm`，可以跳过。
+也可以委托在终端启动的 Claude Code 或 Codex“卸载 alpacawork”。
 
 ## 备份数据
 

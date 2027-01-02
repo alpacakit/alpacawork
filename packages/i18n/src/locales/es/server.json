@@ -220,6 +220,7 @@
     "done": "alpacawork se quitó de este PC. Tus tareas, tu historial y tus archivos se conservaron.",
     "doneWithoutData": "alpacawork y sus datos se quitaron de este PC.",
     "note": "Lo que se quita no se puede restaurar. No se guarda ninguna copia de seguridad.",
+    "goesAfterwards": "Se quitará al terminar este comando: {{subject}}",
     "nothingLeft": "No queda nada por quitar.",
     "notInstalled": "No se encontró ninguna instalación de alpacawork en este PC. No hay nada que quitar.",
     "refused": {
@@ -231,6 +232,7 @@
     "remaining": "Paso restante (quita el comando en sí): npm uninstall -g alpacawork",
     "removed": "Quitado: {{subject}}",
     "row": {
+      "appLeftovers": "Quitar     Restos de la app          {{subject}} (lo que deja la app de escritorio)",
       "agents": "Detener    Agentes                   todos los que sigan trabajando desde {{subject}}",
       "config": "Quitar     Configuración y registro  {{subject}}",
       "data": "Conservar  Datos                     {{subject}} (tus tareas y tu historial; elimina esta carpeta manualmente cuando ya no la necesites)",

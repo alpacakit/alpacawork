@@ -1,5 +1,4 @@
 /** One agent process launch for a Run, inside its manager's unit. Run ownership stays with the caller. */
-import { createHash, randomBytes } from 'node:crypto';
 import { closeSync, constants, mkdirSync, writeFileSync } from 'node:fs';
 import { externalGroupEntry } from '../app-paths.js';
 import type { ProcessGroup } from '@alpacawork/core';
@@ -12,19 +11,10 @@ import { agentLaunchSchema, externalBridgeCommand, resolveAgentLaunchArgv, type 
 import { requireRuntimeAdapter } from '../agents/registry.js';
 import { agentEnvironment } from './env.js';
 import { openRunFile } from './files.js';
+import { isProcessUnit } from './process-unit.js';
 import { fileURLToPath } from 'node:url';
 import { AgentInputChannel } from './input.js';
 import type { AgentExit } from './readers/result.js';
-
-/**
- * The unit name a Run's manager gets apart from serve (platform manager launch). A Run's own agent, a coordinator
- * turn's included, is launched without one and stays in its manager's unit.
- */
-const unitPrefix = (root: string, id: string) => `alpacawork-run-${createHash('sha256').update(root).digest('hex').slice(0, 8)}-${id}-`;
-export const processUnit = (root: string, id: string) => `${unitPrefix(root, id)}${randomBytes(3).toString('hex')}`;
-/** Whether `unit` is a name `processUnit` gives Run `id`'s manager, so recovery stops that unit and no other. */
-export const isProcessUnit = (root: string, id: string, unit: string) =>
-  unit.startsWith(unitPrefix(root, id)) && /^[0-9a-f]{6}$/.test(unit.slice(unitPrefix(root, id).length));
 
 /** Only this Run's dedicated scope can be inspected; inherited terminal scopes contain unrelated work. */
 export function runScope(root: string, id: string, scope: string | null): string | null {

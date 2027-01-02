@@ -61,14 +61,14 @@ const uninstall = defineEntry({ name: 'uninstall', parameters: [
   defineParameter({ name: 'yes', description: 'Skip confirmation and uninstall', codec: codecs.boolean(), requirement: optional() }),
   defineParameter({ name: 'delete-data', description: 'Also delete the data folder, with your tasks, history and every file in it', codec: codecs.boolean(), requirement: optional() }),
   defineParameter({ name: 'stop-agents', description: 'Stop the agents still working instead of refusing', codec: codecs.boolean(), requirement: optional() }),
-  defineParameter({ name: 'desktop-app', description: 'Also remove what the desktop app leaves behind. The app passes this when it uninstalls everything', codec: codecs.boolean(), requirement: optional() }),
+  defineParameter({ name: 'delete-app-leftovers', description: 'Also delete what the desktop app leaves behind: its settings, its Node.js and downloaded updates. Use it when the app is gone or about to be removed', codec: codecs.boolean(), requirement: optional() }),
 ], project: ({ values }) => values });
 export const uninstallNode = defineEntryNode({ name: 'uninstall',
   description: 'Remove alpacawork from this PC; the data folder stays unless --delete-data is given',
-  endpoints: [withCliHelp(defineEntryEndpoint(uninstall, { channels: [bindCliOptions(uninstall.parameters, { yes: ['-y', '--yes'] })], handler: (values: { yes?: boolean; 'delete-data'?: boolean; 'stop-agents'?: boolean; 'desktop-app'?: boolean }, context: Context) => {
+  endpoints: [withCliHelp(defineEntryEndpoint(uninstall, { channels: [bindCliOptions(uninstall.parameters, { yes: ['-y', '--yes'] })], handler: (values: { yes?: boolean; 'delete-data'?: boolean; 'stop-agents'?: boolean; 'delete-app-leftovers'?: boolean }, context: Context) => {
     if (!context.cli) throw new Error('Uninstall requires a local CLI');
     return runUninstall({ env: context.cli.env, explicit: context.root, yes: values.yes === true, deleteData: values['delete-data'] === true,
-      stopAgents: values['stop-agents'] === true, desktopApp: values['desktop-app'] === true }, line => console.error(`uninstall: ${line}`));
+      stopAgents: values['stop-agents'] === true, deleteAppLeftovers: values['delete-app-leftovers'] === true }, line => console.error(`uninstall: ${line}`));
   } }), () => [
     'Run it as yourself: not with sudo, not from an agent that alpacawork started.',
     'It lists what it removes and what stays, and starts on Enter. Any other key cancels and changes nothing.',

@@ -21,7 +21,7 @@ export function DesktopRemovedDialog() {
   const { t, i18n } = useTranslation('panels');
   const root = useWorkspaceInfo(info => info.root), key = ['desktop-removed', root];
   const status = useQuery({ queryKey: key, queryFn: ({ signal }) => api.request('desktop-removed', desktopRemovedSchema, signal),
-    enabled: !isAgentView(), refetchOnWindowFocus: true, refetchInterval: query => query.state.data?.state === 'removing' ? 1000 : false });
+    enabled: !!root && !isAgentView(), refetchOnWindowFocus: true, refetchInterval: query => query.state.data?.state === 'removing' ? 1000 : false });
   const [deleteData, setDeleteData] = useState(false);
   const [closed, setClosed] = useState(false);
   const [sending, setSending] = useState(false);
@@ -42,20 +42,25 @@ export function DesktopRemovedDialog() {
     } finally { setSending(false); }
   };
   const close = () => setClosed(true);
-  const dataPlan = (folder: string, chosen: 'dataGoes' | 'dataPending') => <p className="text-sm text-muted [word-break:auto-phrase]">
+  const dataPlan = (chosen: 'dataGoes' | 'dataPending') => <p className="text-sm text-muted [word-break:auto-phrase]">
     {t(`desktopRemoved.${deleteData ? chosen : 'dataKept'}`)}
-    <code className="block [overflow-wrap:anywhere]">{folder}</code>
+    <code className="block [overflow-wrap:anywhere]">{root}</code>
   </p>;
+  const guide = <a className="inline-link mt-3 inline-block text-sm" href={uninstallGuideUrl(uiLocaleOrDefault(i18n.language))} target="_blank" rel="noreferrer">
+    {t('desktopRemoved.guide')}</a>;
   if (current.state === 'removing') {
     const step = status.isError ? 'stopped' : 'removing';
     return <Dialog open onOpenChange={open => { if (!open) close(); }}>
       <DialogContent data-desktop-removed={step}>
         <DialogHeading title={t(`desktopRemoved.${step}Title`)} description={t(`desktopRemoved.${step}Body`)} />
-        {started && root && <DialogBody>{dataPlan(root, 'dataGoes')}</DialogBody>}
+        {(started || step === 'stopped') && <DialogBody>
+          {started && dataPlan('dataGoes')}
+          {step === 'stopped' && guide}
+        </DialogBody>}
       </DialogContent>
     </Dialog>;
   }
-  const { dataFolder } = current, blocked = back ? null : current.blocked;
+  const blocked = back ? null : current.blocked;
   const keep = <Button variant="outline" disabled={sending} onClick={() => void answer({ answer: 'keep' })}>{t('desktopRemoved.keep')}</Button>;
   const goBack = <Button variant="outline" disabled={sending} onClick={() => setBack(true)}>{t('desktopRemoved.back')}</Button>;
   const remove = (label: string, stopAgents = false) => <Button disabled={sending}
@@ -69,16 +74,15 @@ export function DesktopRemovedDialog() {
           <input type="checkbox" name="delete-data" className="mt-1 size-4 flex-none accent-ink" checked={deleteData} disabled={sending}
             aria-describedby="desktop-removed-data" onChange={event => setDeleteData(event.target.checked)} />
           <span className="min-w-0">
-            <span className="block text-base">{t('desktopRemoved.deleteData')}</span>
+            <span className="block text-base [word-break:auto-phrase]">{t('desktopRemoved.deleteData')}</span>
             <span id="desktop-removed-data" className="block text-sm text-muted [word-break:auto-phrase]">
-              <code className="block [overflow-wrap:anywhere]">{dataFolder}</code>
+              <code className="block [overflow-wrap:anywhere]">{root}</code>
               <span className={deleteData ? 'text-error' : undefined}>{t(deleteData ? 'desktopRemoved.dataLost' : 'desktopRemoved.dataStays')}</span>
             </span>
           </span>
         </label>}
-        {blocked && dataPlan(dataFolder, 'dataPending')}
-        {(!blocked || blocked === 'failed') && <a className="inline-link mt-3 inline-block text-sm" href={uninstallGuideUrl(uiLocaleOrDefault(i18n.language))} target="_blank" rel="noreferrer">
-          {t('desktopRemoved.guide')}</a>}
+        {blocked && dataPlan('dataPending')}
+        {(!blocked || blocked === 'failed') && guide}
         <DialogFooter className="flex-wrap">
           {blocked ? goBack : keep}
           {blocked === null ? remove(t('desktopRemoved.remove'))

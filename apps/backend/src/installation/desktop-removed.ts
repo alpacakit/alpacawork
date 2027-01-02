@@ -36,7 +36,7 @@ export class DesktopRemovedService {
 
   status(): DesktopRemoved {
     if (this.removing) return { state: 'removing' };
-    return this.missing >= 2 ? { state: 'asking', dataFolder: this.root, blocked: this.blocked } : { state: 'none' };
+    return this.missing >= 2 ? { state: 'asking', blocked: this.blocked } : { state: 'none' };
   }
 
   answer(answer: DesktopRemovedAnswer): DesktopRemoved {
@@ -56,7 +56,7 @@ export class DesktopRemovedService {
     // A file, not a pipe: the command goes on after this server, which would be the reader, has ended.
     const path = join(folder, 'uninstall.log'), log = openSync(path, 'w', 0o600);
     try {
-      const { child } = platform.run.spawnGroup(executable, [script, ...uninstallArguments({ deleteData, stopAgents, desktopApp: true })],
+      const { child } = platform.run.spawnGroup(executable, [script, ...uninstallArguments({ deleteData, stopAgents, deleteAppLeftovers: true })],
         { env: { ...this.env }, cwd: platform.user.home(this.env), stdio: ['ignore', log, log] },
         { kind: 'owned', unit: `alpacawork-uninstall-${randomUUID()}` });
       this.removing = true;

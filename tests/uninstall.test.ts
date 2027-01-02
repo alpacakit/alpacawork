@@ -71,7 +71,7 @@ function fixture(t: TestContext, lang = 'en') {
   const paths = { config: join(home, '.alpacawork/config'), record: join(home, '.alpacawork/config/installation.json'),
     state: join(home, '.alpacawork/state'), product: join(home, '.alpacawork'), releases: join(home, '.alpacawork/releases'),
     skills: join(home, '.agents/skills'), receipt: join(home, '.agents/skills/.alpacawork'), linked: ['.claude/skills'].map(folder => join(home, folder)), workspace: join(home, 'alpacawork') };
-  type Overrides = { env?: NodeJS.ProcessEnv; tty?: boolean; explicit?: string; yes?: boolean; deleteData?: boolean; stopAgents?: boolean; desktopApp?: boolean; beforeAnswer?: () => Promise<unknown> | unknown };
+  type Overrides = { env?: NodeJS.ProcessEnv; tty?: boolean; explicit?: string; yes?: boolean; deleteData?: boolean; stopAgents?: boolean; deleteAppLeftovers?: boolean; beforeAnswer?: () => Promise<unknown> | unknown };
   async function uninstall(answer: string | null = '\r', overrides: Overrides = {}) {
     const terminal = installationTerminal(answer, overrides.tty ?? true); terminal.value.env = overrides.env ?? env;
     if (overrides.beforeAnswer) {
@@ -84,7 +84,7 @@ function fixture(t: TestContext, lang = 'en') {
     }
     const said: string[] = [];
     const outcome = await runUninstall({ env: overrides.env ?? env, explicit: overrides.explicit, yes: overrides.yes,
-      deleteData: overrides.deleteData, stopAgents: overrides.stopAgents, desktopApp: overrides.desktopApp }, line => said.push(line), terminal.value)
+      deleteData: overrides.deleteData, stopAgents: overrides.stopAgents, deleteAppLeftovers: overrides.deleteAppLeftovers }, line => said.push(line), terminal.value)
       .then(result => ({ result, error: null }), (error: Error) => ({ result: null, error }));
     return { ...outcome, said: said.join('\n'), shown: terminal.shown() };
   }
@@ -480,6 +480,37 @@ test('a recorded folder that is not recognizably alpacawork\'s data, or is HOME,
   assert.ok(home.error); assert.deepEqual(snapshot(g.home), kept);
 });
 
+test('data whose deletion stopped part-way is still known as alpacawork\'s, and the next run finishes it', async t => {
+  const f = fixture(t); await f.install(); const locked = join(f.paths.workspace, 'zz-made-by-an-agent'); put(join(locked, 'file')); chmodSync(locked, 0o500);
+  const out = await f.uninstall(null, { tty: false, yes: true, deleteData: true });
+  assert.ok(out.error); assert.match(out.said, new RegExp(`stopped at ${literal(f.paths.workspace)}`)); assert(existsSync(f.paths.record));
+  chmodSync(locked, 0o700);
+  assert.deepEqual((await f.uninstall(null, { tty: false, yes: true, deleteData: true })).result, { uninstalled: true });
+  assert.equal(existsSync(f.paths.workspace), false); assert.equal(existsSync(f.paths.product), false);
+
+  // Only folders were left, which a program that had one open kept on Windows.
+  const g = fixture(t); await g.install(); rmSync(g.paths.workspace, { recursive: true }); mkdirSync(join(g.paths.workspace, '.alpacawork/runs'), { recursive: true });
+  assert.deepEqual((await g.uninstall(null, { tty: false, yes: true, deleteData: true })).result, { uninstalled: true }); assert.equal(existsSync(g.paths.workspace), false);
+
+  const h = fixture(t), place = join(h.root, 'another disk'); await h.install(place);
+  const link = join(h.root, 'link'), record = JSON.parse(readFileSync(h.paths.record, 'utf8')); symlinkSync(place, link); writeFileSync(h.paths.record, JSON.stringify({ ...record, workspace: link }));
+  h.service.state = 'matching'; const through = await h.uninstall(null, { tty: false, yes: true, deleteData: true });
+  assert.ifError(through.error); assert.equal(existsSync(place), false, 'the data goes, not only the link to it'); assert.equal(lstatSync(link, { throwIfNoEntry: false }), undefined);
+});
+
+test('a process that cannot be read makes uninstall wait, and is never ended; of the units only a Run\'s is', async t => {
+  const f = fixture(t), { release } = await f.install(), running = await f.agent(release), other = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], { stdio: 'ignore' });
+  const actual = { processes: platform.run.processes, scope: platform.run.scope, cleanup: platform.run.cleanupManagerScope }, asked: NonNullable<Parameters<typeof actual.cleanup>[0]>[] = [];
+  t.after(() => { Object.assign(platform.run, { processes: actual.processes, scope: actual.scope, cleanupManagerScope: actual.cleanup }); other.kill(); });
+  platform.run.processes = () => [...actual.processes.call(platform.run), { pid: other.pid!, parent: 1, command: '', unreadable: true }];
+  platform.run.scope = () => 'the unit it is in'; platform.run.cleanupManagerScope = async recorded => { asked.push(recorded!); return 'uncontained'; };
+  const refused = await f.uninstall(null, { tty: false, yes: true }); assert.equal(reason(refused.error), 'uninstall_agents_running'); assert.match(refused.said, new RegExp(String(other.pid)));
+  const out = await f.uninstall(null, { tty: false, yes: true, stopAgents: true });
+  assert.ifError(out.error); await running.end(); assert.notEqual(platform.run.started(other.pid!), null);
+  assert.equal(asked[0]!.scope, 'the unit it is in');
+  assert.deepEqual(['alpacawork-run-0123abcd-R12-9f8e7d', 'vte-spawn-1', 'session-3', 'alpacawork-uninstall-1'].map(unit => asked[0]!.ours(unit)), [true, false, false, false]);
+});
+
 test('with the desktop app gone, what it left goes too, its Node.js included, and nothing else', async t => {
   const f = fixture(t); await f.install();
   const cache = join(f.home, '.cache/@alpacaworkdesktop-updater'), other = join(f.home, '.cache/other');
@@ -490,8 +521,11 @@ test('with the desktop app gone, what it left goes too, its Node.js included, an
 
   const removed: Parameters<typeof platform.files.removeAfterExit>[] = [], actual = platform.files.removeAfterExit;
   platform.files.removeAfterExit = (...args) => { removed.push(args); }; t.after(() => { platform.files.removeAfterExit = actual; });
-  const out = await f.uninstall(null, { tty: false, yes: true, desktopApp: true });
+  const out = await f.uninstall(null, { tty: false, yes: true, deleteAppLeftovers: true });
   assert.ifError(out.error); assert.doesNotMatch(out.said, /npm uninstall/, 'the command goes with that Node.js');
+  for (const path of [join(f.paths.product, 'desktop'), join(f.paths.product, 'desktop-node'), cache]) {
+    assert.match(out.shown, new RegExp(`Remove +App leftovers +${literal(path)} `)); assert.match(out.said, new RegExp(`Goes when this command ends: ${literal(path)}$`, 'm'));
+  }
   const [[pid, paths, folder]] = removed as [typeof removed[number]];
   assert.equal(pid, process.pid); assert.equal(folder, f.paths.product);
   // The real removal, after a process that ends.

@@ -178,11 +178,7 @@ async function fromOutside(name, { act, serverAsks }) {
     return check(name, workspace);
   }
   const at = new URL('/api/desktop-removed', url), headers = { 'sec-fetch-site': 'same-origin', origin: new URL(url).origin, 'content-type': 'application/json' };
-  const asked = await until('the server to ask', async () => {
-    const status = await (await fetch(at, { headers })).json();
-    return status.state === 'asking' && status;
-  }, 60_000);
-  assert.equal(asked.dataFolder, join(home, workspace));
+  await until('the server to ask', async () => (await (await fetch(at, { headers })).json()).state === 'asking', 60_000);
   const answered = await fetch(at, { method: 'POST', headers, body: JSON.stringify({ answer: 'remove', deleteData: true, stopAgents: false }) });
   assert.deepEqual(await answered.json(), { state: 'removing' });
   await serverStopped(url);

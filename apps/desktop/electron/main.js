@@ -5,7 +5,7 @@ import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { matchUiLocale } from '@alpacawork/core/ui-language';
-import { removeDesktopAppFiles, saveDesktopAppLocation } from '@alpacawork/core/desktop-app';
+import { removeDesktopAppLeftovers, saveDesktopAppLocation } from '@alpacawork/core/desktop-app';
 import { installationPath } from '@alpacawork/core/installation-path';
 import { productFolders } from '@alpacawork/core/platform';
 import { pushPayloadSchema } from '@alpacawork/contract';
@@ -220,7 +220,7 @@ async function showUninstall() {
   settings?.destroy();
   const parent = current?.window;
   const source = windows.signalFor(parent);
-  const window = onboardingWindow(parent, 520);
+  const window = onboardingWindow(parent, 560);
   const opened = { window, target: uninstallTarget(), removed: false };
   uninstaller = opened;
   window.on('closed', () => {
@@ -260,7 +260,7 @@ async function uninstall({ deleteData, stopAgents, appOnly }) {
 
 /** What cannot go while the app runs. Nothing may write to the app's folder after this. */
 function finishUninstall() {
-  removeDesktopAppFiles(process.env, process.pid);
+  removeDesktopAppLeftovers(process.env, process.pid);
   if (app.isPackaged && !uninstallOnly) removeProgramAfterQuit(process.execPath);
   app.exit(uninstallOnly ? uninstallExit.remove : 0);
 }

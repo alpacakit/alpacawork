@@ -219,6 +219,7 @@
     "done": "alpacawork was removed from this PC. Your tasks, history and files were kept.",
     "doneWithoutData": "alpacawork and its data were removed from this PC.",
     "note": "What is removed cannot be restored. No backup is kept.",
+    "goesAfterwards": "Goes when this command ends: {{subject}}",
     "nothingLeft": "Nothing is left to remove.",
     "notInstalled": "No alpacawork installation was found on this PC. There is nothing to remove.",
     "refused": {
@@ -230,6 +231,7 @@
     "remaining": "Remaining step (removes the command itself): npm uninstall -g alpacawork",
     "removed": "Removed: {{subject}}",
     "row": {
+      "appLeftovers": "Remove  App leftovers     {{subject}} (what the desktop app leaves behind)",
       "agents": "Stop    Agents            every agent still working from {{subject}}",
       "config": "Remove  Settings, record  {{subject}}",
       "data": "Keep    Data              {{subject}} (your tasks and history; delete it manually when you no longer need it)",
