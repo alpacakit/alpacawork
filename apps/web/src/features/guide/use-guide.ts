@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useInfiniteQuery, useIsMutating, useQueries } from "@tanstack/react-query";
 import { z } from "zod";
 import { userTurn } from "@alpacawork/contract";
@@ -83,6 +83,8 @@ function usePushOff(guide: GuideDefinition, enabled: boolean): boolean | undefin
 
 /** Longer than the slowest read of what a request makes (records.ts), so a reply that changed something is not taken for one that did not. */
 const SETTLE_MS = 3000;
+/** A step that comes round stands this long before it is said again: what the person just opened may be on its way in. */
+const AGAIN_MS = 400;
 /** `value`, once it has held for `ms`; false until then, and as soon as it no longer holds. */
 function useHeldFor(value: boolean, ms: number): boolean {
   const [held, setHeld] = useState(false);
@@ -410,7 +412,7 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   // What the person put in by choosing it is the guide's as much as a request its button puts in: it goes as one does.
   const words = made.snippet?.words ?? "";
   const chosen = useInputDraftSelector(draftKey, values => !!words && !!askedWith(values, words, guide.id));
-  useEffect(() => { if (chosen) noteRequest(draftKey, words, guide.id); }, [chosen, draftKey, words]);
+  useLayoutEffect(() => { if (chosen) noteRequest(draftKey, words, guide.id); }, [chosen, draftKey, words]);
   const on = usePresent(guide, made, held);
   // A Task the guide has the person finish, finished by Done pressed on this page (GuideStep.closes).
   const closed = guide.steps.some(({ closes: kind }) => {
@@ -436,5 +438,6 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   const saved = next.stage === "done" ? next : { ...next, ...adding.length && { finished: [...stage.finished ?? [], ...adding] } };
   const from = JSON.stringify(stage), to = JSON.stringify(saved);
   useEffect(() => { if (ready && from !== to) moveGuide(guide, stage, saved); }, [ready, from, to]);
-  return { entry: progress?.entry, again: !!progress?.again, facts, closed };
+  const again = !!progress?.again, stands = useHeldFor(again, AGAIN_MS);
+  return { entry: again && !stands ? null : progress?.entry, again, facts, closed };
 }

@@ -121,7 +121,9 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
       looks: [{ id: "snippet-use", part: "snippetMark", side: "right", align: "start", completed: f => f.drafting && !f.on("choosing"),
         say: t => t("tree:guide.tour.snippetUse", { mark: SNIPPET_MARK, name: t("tree:guide.snippetName") }) }] }],
     place: { ...inSettings("snippets"), part: "madeSnippet",
-      from: { ...AT_INPUT, align: "end", part: "input", say: t => t("tree:guide.tour.snippetFilled", { tab: tabName(t, "snippets") }) } },
+      from: { ...AT_INPUT, align: "end", part: "input",
+        // Gone on with after a pause, the words are no longer in the input.
+        say: (t, f) => t(f.asked === "snippet" ? "tree:guide.tour.snippetFilled" : "tree:guide.tour.place", { tab: tabName(t, "snippets") }) } },
   }),
   tour({
     id: "policy", practice: true,
