@@ -371,9 +371,6 @@
     "runCount_other": "{{count}} agentes"
   },
   "project": {
-    "alias": "Nome curto",
-    "aliasHint": "Exibido como nome do projeto no topo da tela quando há pouco espaço (opcional, até {{max}} caracteres).",
-    "aliasPlaceholder": "ex.: Celular",
     "color": "Cor",
     "copyId": "Copiar {{id}}",
     "create": "Criar",

@@ -190,15 +190,9 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
   );
   const trailingControls = useMemo<HeaderTrailingControls>(() => ({ registerPopup }), [registerPopup]);
 
-  const fullLabelRef = useRef<HTMLSpanElement>(null);
-  const shortLabelRef = useRef<HTMLSpanElement>(null);
-  const fullWidth = useWidthBucket(fullLabelRef, identityWidth, {
+  const projectNameRef = useRef<HTMLSpanElement>(null);
+  const projectNameWidth = useWidthBucket(projectNameRef, identityWidth, {
     active: ready && Boolean(projectData.name),
-    initialWidth: Infinity,
-    ignoreZero: true,
-  });
-  const shortWidth = useWidthBucket(shortLabelRef, identityWidth, {
-    active: ready && Boolean(projectData.shortLabel),
     initialWidth: Infinity,
     ignoreZero: true,
   });
@@ -235,10 +229,7 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
       limits: limitsMetric,
       project: {
         kind: projectData.kind,
-        fullLabel: projectData.name,
-        fullWidth: ready ? fullWidth : 0,
-        shortLabel: projectData.shortLabel,
-        shortWidth: projectData.shortLabel ? shortWidth : undefined,
+        width: ready ? projectNameWidth : 0,
       },
     }),
     {
@@ -289,18 +280,9 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
           data-header-probes
           className="pointer-events-none invisible absolute top-0 start-0 h-0 w-0 overflow-clip whitespace-nowrap"
         >
-          <span ref={fullLabelRef} data-header-probe="project-full" className="inline-block whitespace-nowrap">
+          <span ref={projectNameRef} data-header-probe="project-name" className="inline-block whitespace-nowrap">
             {projectData.name}
           </span>
-          {projectData.shortLabel && (
-            <span
-              ref={shortLabelRef}
-              data-header-probe="project-short"
-              className="inline-block whitespace-nowrap"
-            >
-              {projectData.shortLabel}
-            </span>
-          )}
           {surface === "desktop" && limitsData.stoppedLabels && HEADER_STOPPED_FORMS.map((form) => (
             <span
               key={form}
@@ -336,7 +318,7 @@ export const ListHeader = memo(function ListHeader({ ready, lead, trailing, onPr
           onOpen={onProjectOpen}
           menuOpen={menuOpen}
           triggerRef={menuTriggerRef}
-          display={{ stage: layout.projectStage, label: layout.projectLabel }}
+          showName={layout.showProjectName}
           className="flex-1 text-left"
         />
       ) : (

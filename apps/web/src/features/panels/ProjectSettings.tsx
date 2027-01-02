@@ -14,7 +14,7 @@ import { Input } from "@/components/ui/input";
 import { RegionSkeleton } from "@/components/ui/skeleton";
 import { useSteadySend } from "@/data/send-wait";
 import { notify } from "@/lib/notify";
-import { DEFAULT_SCHEMA, MAX_PROJECT_ALIAS_LENGTH, SCOPED_SETTING_KEYS, type ResolvedScopedSettings } from "@alpacawork/contract";
+import { DEFAULT_SCHEMA, SCOPED_SETTING_KEYS, type ResolvedScopedSettings } from "@alpacawork/contract";
 import { useFieldCatalog, useTaskSchema } from "@/data/fields";
 import { policyChanged as isPolicyChanged, type PolicyNotSaved } from "@/data/policies";
 import { useScopedSettings } from "@/data/scoped-settings";
@@ -77,7 +77,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
   const approvalChanged = base !== null && draft.scoped !== undefined && draft.scoped[APPROVAL] !== base.draft.scoped[APPROVAL];
   const showReason = policyChanged || approvalChanged;
   // A save refused for a field of Basic shows that field, whichever tab the save was pressed on.
-  const basicRefused = !!(errors.title || errors.alias || errors.summary || errors.parent || errors.cwd);
+  const basicRefused = !!(errors.title || errors.summary || errors.parent || errors.cwd);
   useEffect(() => { if (submitCount && basicRefused) onTab("basic"); }, [submitCount]);
   useEffect(() => { if (policyProblem) onTab("basic"); }, [policyProblem]);
   useShowPolicyProblem("project-policy", policyProblem, tab === "basic");
@@ -116,7 +116,7 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
   const inheritedFrom = parentId !== null && above.data?.from ? projects.find(({ id }) => id === above.data!.from)?.title ?? above.data.from : null;
   const fields = (draft.ownFields ? draft.fields : inheritedFields ?? draft.fields) ?? [];
   const issues = errors.root?.server || unconfirmed;
-  const partNames = { title: t("project.name"), alias: t("project.alias"), summary: t("project.summary"), color: t("project.color"),
+  const partNames = { title: t("project.name"), summary: t("project.summary"), color: t("project.color"),
     parent: t("project.parent"), cwd: t("project.cwd"), policy: t("project.policy"), fields: t("settings.tabs.fields"), ownFields: t("settings.tabs.fields") };
   const differs = (now: unknown, was: unknown) => JSON.stringify(now) !== JSON.stringify(was);
   const changed = [...(Object.keys(partNames) as (keyof typeof partNames)[]).filter(part => differs(draft[part], base.draft[part])).map(part => partNames[part]),
@@ -137,7 +137,6 @@ export function ProjectSettings({ project, projects, actions, tab, onTab, focus,
       <fieldset disabled={saving} data-project-fields className="m-0 min-w-0 border-0 p-0">
       <SettingList className="mb-6">
         <ProjectNameRow />
-        <ProjectAliasRow />
         <ProjectSummaryRow />
         <SettingRow id="project-color" group label={t("project.color")} layout="stack">
           <ProjectColorField id="project-color" labelledBy="project-color-label" name={draft.title ?? project.title} value={draft.color}
@@ -196,16 +195,6 @@ function ProjectNameRow() {
   const { register, formState: { errors } } = useFormContext<ProjectDraft>();
   return <SettingRow id="project-name" label={t("project.name")} layout="field" error={errors.title?.message}>
     <Input id="project-name" dir="auto" autoComplete="off" aria-invalid={!!errors.title} {...register("title")} />
-  </SettingRow>;
-}
-
-/** Optional short display name used in narrow headers before falling back to the tile mark alone. */
-function ProjectAliasRow() {
-  const { t } = useTranslation("panels");
-  const { register, formState: { errors } } = useFormContext<ProjectDraft>();
-  return <SettingRow id="project-alias" layout="field" label={t("project.alias")} hint={t("project.aliasHint", { max: MAX_PROJECT_ALIAS_LENGTH })} error={errors.alias?.message}>
-    <Input id="project-alias" dir="auto" autoComplete="off" maxLength={MAX_PROJECT_ALIAS_LENGTH}
-      placeholder={t("project.aliasPlaceholder")} aria-invalid={!!errors.alias} {...register("alias")} />
   </SettingRow>;
 }
 

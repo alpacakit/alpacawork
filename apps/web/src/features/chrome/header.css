@@ -34,7 +34,7 @@
     gap: var(--header-cluster-gap);
   }
   /* Intrinsic text probes inherit exact heading typography inside the zero-footprint probe wrapper. */
-  [data-header-probe^="project-"] {
+  [data-header-probe="project-name"] {
     font-size: var(--text-md);
     line-height: var(--text-md--line-height);
     font-weight: 600;

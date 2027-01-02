@@ -166,7 +166,6 @@ const cases: { act: Act; action: Action; task: TaskFacts | null; allow: readonly
     note: 'a responsible Run of a Task in the project, never a member or another project\'s' },
   ...(['update.review', 'update.confirm', 'update.cancel', 'update.automatic', 'update.check', 'screen', 'coordinator.screen', 'runtime', 'admin'] as const)
     .map(name => ({ act: name, action: { name }, task: null, allow: ['human'] as Who[] })),
-  { act: 'task.update.alias', action: { name: 'task.update', fields: ['alias'] }, task: project, allow: proxies },
   { act: 'task.decide', action: { name: 'task.decide' }, task: child(), allow: ['own', 'parent', ...proxies] },
   { act: 'task.decide', action: { name: 'task.decide' }, task: held, allow: ['parent', ...proxies] },
   { act: 'dependency.write', action: { name: 'dependency.write' }, task: child(), allow: ['parent', ...proxies] },

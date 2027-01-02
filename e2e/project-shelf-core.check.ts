@@ -103,11 +103,11 @@ test('a shelved next page refused because the list changed is read again from it
     const offset = () => archive.evaluate(button =>
       button.getBoundingClientRect().top - document.getElementById('project-archive-label')!.getBoundingClientRect().top);
     const original = await offset();
-    const alias = page.locator('#project-alias');
-    await alias.fill('Draft');
+    const summary = page.locator('#project-summary');
+    await summary.fill('Draft');
     await expect(archive).toBeDisabled();
     expect(await offset()).toBe(original);
-    await alias.fill('');
+    await summary.fill('');
     await expect(archive).toBeEnabled();
     await archive.click();
     const requests: { body: string | null; operationId?: string }[] = [];

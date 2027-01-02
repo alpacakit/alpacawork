@@ -26,7 +26,6 @@ setupForms();
  * config.yaml and nothing of a project.
  */
 const OPEN = "c".repeat(64), LATEST = "d".repeat(64), SAVED_1 = "1".repeat(64);
-const COLOR = "#39659b";
 
 /** The fixture's project Task with this goal (its body) at this hash. */
 const goal = (body: string, hash: string, more: Partial<ControlTaskDTO> = {}): ControlTaskDTO => project({ body, hash, ...more });
@@ -111,31 +110,6 @@ test("the context's fields say what context is for, from the mark beside their h
   expect(origin()).toBeFalsy();
   fireEvent.click(section.getByRole("button", { name: "About context" }));
   expect(await screen.findByText("Task owner")).toBeTruthy();
-});
-
-test("short name (alias) is saved, cleared to null when emptied, and refused above 12 characters", async () => {
-  const aliased = goal("# Goal\n", SAVED_1, { settings: { color: COLOR, alias: "Launch" } });
-  let saved = false;
-  const fetcher = serve([() => { saved = true; return written(aliased); }, written(goal("# Goal\n", LATEST))],
-    () => saved ? goalView("# Goal\n", SAVED_1, { settings: { color: COLOR, alias: "Launch" } }) : goalView("# Goal\n", OPEN));
-  await openProject();
-  const field = document.getElementById("project-alias") as HTMLInputElement;
-  fireEvent.change(field, { target: { value: "x".repeat(13) } });
-  fireEvent.click(save());
-  await waitFor(() => expect(field.getAttribute("aria-invalid")).toBe("true"));
-  expect(updateCalls(fetcher)).toHaveLength(0);
-  fireEvent.change(field, { target: { value: "  Launch  " } });
-  fireEvent.click(save());
-  await waitFor(() => expect(updateCalls(fetcher)).toHaveLength(1));
-  expect(updateBody(fetcher)).toEqual({ task: PROJECT_TASK, alias: "Launch", expectedTaskHash: OPEN });
-  await screen.findByText("Saved");
-  receiveFullIndex(queryClient, { ...indexOf(tree({ tasks: [dto(), aliased] })), rev: 2 });
-  await queryClient.refetchQueries();
-  fireEvent.change(field, { target: { value: "   " } });
-  await waitFor(() => expect(save().disabled).toBe(false));
-  fireEvent.click(save());
-  await waitFor(() => expect(updateCalls(fetcher)).toHaveLength(2));
-  expect(updateBody(fetcher, 1)).toEqual({ task: PROJECT_TASK, alias: null, expectedTaskHash: SAVED_1 });
 });
 
 test("the summary is saved as a value of its own, cleared when emptied, and one too long is refused before it is sent", async () => {
