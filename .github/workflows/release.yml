@@ -8,7 +8,7 @@ name: Release
 #   A plain version goes to the `latest` dist-tag (the only tag the in-app update reads);
 #   a version with `-` goes to `beta`, or to `latest` while `latest` is itself a prerelease
 #   (no plain version yet), so installs and the in-app update reach the newest beta.
-#   A GitHub Release uses the version's CHANGELOG.md section and a folded list of pull requests.
+#   A GitHub Release uses the version's CHANGELOG.md section, a table of desktop downloads and a folded list of pull requests.
 #   The desktop packages are built before anything is published, and are attached to the GitHub Release
 #   when apps/desktop/package.json has the release's version.
 # - Run this workflow by hand on a branch: publishes `0.0.0-canary.<UTC time>.<sha>` to the
@@ -187,6 +187,14 @@ jobs:
           version_pr="$(git log -1 --format=%s "${GITHUB_REF_NAME}^{commit}" | sed -nE 's/^Release .* \(#([0-9]+)\)$/\1/p')"
           args=(CHANGELOG.md "${GITHUB_REF_NAME#v}" "$generated")
           if [[ -n "$version_pr" ]]; then args+=("$version_pr"); fi
+          files=()
+          desktop="$(node -p "require('./apps/desktop/package.json').version")"
+          if [[ "$desktop" == "${GITHUB_REF_NAME#v}" ]]; then
+            files=("$RUNNER_TEMP"/desktop/*)
+            args+=(--desktop)
+          else
+            echo "::notice::The desktop app is at $desktop, so this release has no desktop packages."
+          fi
           # npm already has this version, so a missing or broken section falls back to the generated notes
           # instead of failing a step that a re-run could not fix.
           if gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" -f "tag_name=$GITHUB_REF_NAME" --jq .body > "$generated" &&
@@ -195,13 +203,6 @@ jobs:
           else
             echo "::warning::No usable CHANGELOG.md section for ${GITHUB_REF_NAME#v} (exit $?); using GitHub's generated notes."
             flags+=(--generate-notes)
-          fi
-          files=()
-          desktop="$(node -p "require('./apps/desktop/package.json').version")"
-          if [[ "$desktop" == "${GITHUB_REF_NAME#v}" ]]; then
-            files=("$RUNNER_TEMP"/desktop/*)
-          else
-            echo "::notice::The desktop app is at $desktop, so this release has no desktop packages."
           fi
           # gh uploads the files to a draft and publishes it last, so an installed app never finds a release without them.
           gh release create "$GITHUB_REF_NAME" "${files[@]}" "${flags[@]}"

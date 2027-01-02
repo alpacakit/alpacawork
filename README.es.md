@@ -18,6 +18,7 @@
 
 <p align="center">
   <a href="#instalar"><b>Instalar</b></a> ·
+  <a href="#app-de-escritorio"><b>App de escritorio</b></a> ·
   <a href="docs/es/getting-started.md">Primeros pasos</a> ·
   <a href="docs/es/concept.md">Cómo funciona</a>
 </p>
@@ -87,22 +88,28 @@ Funciona en macOS (Apple silicon), Linux (x64) y Windows (x64, con alpacawork 0.
 
 La app de escritorio abre alpacawork en su propia ventana. Si alpacawork aún no está en este PC, la app lo instala por ti. También puede conectarse al alpacawork de otro PC.
 
-1. Para ejecutar la IA en este PC, ten antes listo para usar en él un agente de IA, como Claude Code o Codex. En Windows, lee también [Usarlo en Windows](docs/es/manage.md#usarlo-en-windows). La app instala el Node.js que necesita alpacawork.
-2. Abre [Releases](https://github.com/alpacakit/alpacawork/releases) y descarga el archivo para tu PC desde **Assets** de la versión más reciente. La app está incluida a partir de la versión 0.2.0.
-   - Mac (Apple silicon): `alpacawork-<versión>-mac-arm64.dmg`
-   - Ubuntu o Debian (x64): `alpacawork-<versión>-linux-amd64.deb`
-   - Windows (x64): `alpacawork-<versión>-win-x64.exe`
+1. Para ejecutar la IA en este PC, instala antes en él un agente de IA, como Claude Code o Codex, e inicia sesión desde su CLI ([qué necesita cada IA](docs/es/projects.md#las-ia-que-usas)). La app instala el Node.js que necesita alpacawork.
+   - Windows: instala el agente directamente en Windows, no en WSL. alpacawork no se puede instalar en un PC que sincroniza toda la carpeta de usuario (con OneDrive, por ejemplo). Desde ese PC, usa la app para [ejecutar la IA en otro PC](docs/es/server.md).
+2. Descarga el archivo para tu PC. Los enlaces siempre descargan la versión más reciente.
+
+   Ubuntu o Debian: borra antes cualquier archivo anterior con el mismo nombre de la carpeta de descargas.
+
+   | Tu PC | Descarga |
+   |---|---|
+   | Mac (Apple silicon) | [alpacawork-mac-arm64.dmg](https://github.com/alpacakit/alpacawork/releases/latest/download/alpacawork-mac-arm64.dmg) |
+   | Windows (x64) | [alpacawork-win-x64.exe](https://github.com/alpacakit/alpacawork/releases/latest/download/alpacawork-win-x64.exe) |
+   | Ubuntu o Debian (x64) | [alpacawork-linux-amd64.deb](https://github.com/alpacakit/alpacawork/releases/latest/download/alpacawork-linux-amd64.deb) |
+
 3. Instala la app y ábrela.
-   - Mac: abre el archivo descargado y, en la ventana que aparece, arrastra alpacawork a la carpeta Applications. Después, abre alpacawork desde la carpeta Aplicaciones.
-   - Ubuntu o Debian: ejecuta esto en una terminal y abre alpacawork desde la lista de aplicaciones.
+   - Mac: abre el archivo descargado y, en la ventana que aparece, arrastra alpacawork a la carpeta Applications (Aplicaciones). Después, abre alpacawork desde esa carpeta.
+   - Windows: ejecuta el archivo descargado. La app para Windows no está firmada, así que puede aparecer **Windows protegió su PC**. En ese caso, elige **Más información** y luego **Ejecutar de todas formas**. Después, abre alpacawork desde el menú Inicio.
+   - Ubuntu o Debian: con el archivo en la carpeta de descargas, ejecuta esto en una terminal. Después, abre alpacawork desde la lista de aplicaciones.
 
      ```sh
-     sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-*-linux-amd64.deb
+     sudo apt install "$(xdg-user-dir DOWNLOAD)"/alpacawork-linux-amd64.deb
      ```
 
-   - Windows: ejecuta el archivo descargado. Si aparece **Windows protegió su PC**, elige **Más información** y luego **Ejecutar de todas formas**. Después, abre alpacawork desde el menú Inicio.
-
-4. Elige en qué PC se ejecuta la IA.
+4. Si alpacawork aún no está en este PC, al abrir la app aparece una pantalla para elegir en qué PC se ejecuta la IA.
    - En este PC: elige **Ejecutar la IA en este PC**. Cuando se abra la pantalla de configuración inicial, continúa desde [Completar la configuración](docs/es/getting-started.md#3-completar-la-configuración) en la guía de primeros pasos.
    - En otro PC: sigue [Ejecutar la IA en otro PC](docs/es/server.md) para preparar ese PC y conectarte a él.
 

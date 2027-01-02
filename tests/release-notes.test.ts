@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import desktopBuild from '../apps/desktop/electron-builder.config.mjs';
 import { changelogSection, createReleaseNotes } from '../scripts/release-notes.ts';
 
 test('the current version has release notes in CHANGELOG.md', () => {
@@ -45,11 +46,30 @@ test('release notes shorten all PRs, credit multiple authors, omit the version P
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const changelogPath = join(root, 'CHANGELOG.md'), generatedPath = join(root, 'generated.md');
   writeFileSync(changelogPath, changelog); writeFileSync(generatedPath, generated);
-  const run = (version: string) => spawnSync(process.execPath,
-    [new URL('../scripts/release-notes.ts', import.meta.url).pathname, changelogPath, version, generatedPath, '12'],
+  const run = (version: string, ...options: string[]) => spawnSync(process.execPath,
+    [new URL('../scripts/release-notes.ts', import.meta.url).pathname, ...options, changelogPath, version, generatedPath, '12'],
     { encoding: 'utf8', timeout: 10000 });
   const present = run('1.2.3');
   assert.equal(present.status, 0, present.stderr); assert.equal(present.stdout, notes);
+  assert.equal(run('1.2.3', '--desktop').stdout, createReleaseNotes(changelog, '1.2.3', generated, '12', true));
   const absent = run('1.2.2-old');
   assert.equal(absent.status, 3, absent.stderr); assert.equal(absent.stdout, ''); assert.equal(absent.stderr, '');
+});
+
+test('the READMEs and the release notes link to the desktop packages that are built', () => {
+  const name = (os: string, arch: string, ext: string) => desktopBuild.artifactName
+    .replace('${productName}', desktopBuild.productName).replace('${os}', os).replace('${arch}', arch).replace('${ext}', ext);
+  const files = [name('mac', 'arm64', 'dmg'), name('win', 'x64', 'exe'), name('linux', 'amd64', 'deb')];
+  const releases = `https://github.com/${desktopBuild.publish.owner}/${desktopBuild.publish.repo}/releases`;
+  const links = (text: string) => [...text.matchAll(/\]\(([^)]+\.(?:dmg|exe|deb))\)/g)].map(match => match[1]);
+
+  for (const readme of ['README.md', 'README.ja.md', 'README.zh-CN.md', 'README.es.md', 'README.pt-BR.md']) {
+    const text = readFileSync(new URL(`../${readme}`, import.meta.url), 'utf8');
+    assert.deepEqual(links(text), files.map(file => `${releases}/latest/download/${file}`), readme);
+    assert.ok(text.includes(`"$(xdg-user-dir DOWNLOAD)"/${files[2]}`), `${readme}: apt install command`);
+  }
+
+  const changelog = '## 1.2.3\nA useful update.\n';
+  assert.deepEqual(links(createReleaseNotes(changelog, '1.2.3', '', undefined, true)!), files.map(file => `${releases}/download/v1.2.3/${file}`));
+  assert.deepEqual(links(createReleaseNotes(changelog, '1.2.3', '')!), []);
 });

@@ -13,7 +13,8 @@ If you forgot the URL, run `alpacawork open` in a terminal and the screen opens 
 Windows needs alpacawork 0.2.0 or later. Install alpacawork, Node.js and the AI agents on Windows itself. WSL is not used.
 
 - Use a terminal that was not opened as administrator.
-- Put the data folder on a local NTFS drive, outside synced folders such as OneDrive. The default, `alpacawork` in your user folder, is fine unless that whole folder is synced.
+- Put the data folder on a local NTFS drive, outside synced folders such as OneDrive. The default, `alpacawork` in your user folder, is fine.
+- alpacawork cannot be installed on a PC whose whole user folder is synced, even with the data folder elsewhere.
 - If PowerShell says running scripts is disabled, type `npm.cmd` for `npm` and `alpacawork.cmd` for `alpacawork`.
 - alpacawork runs only while you are signed in to Windows. It keeps running while the screen is locked, and stops when you sign out.
 
