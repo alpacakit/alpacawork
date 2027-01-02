@@ -11,7 +11,7 @@ import { notify } from "@/lib/notify";
 import { problemText } from "@/features/forms/problem-text";
 import { useSkillInstall, useSkills } from "@/data/skills";
 import { isUsable, skillState, type SkillOfferEntry } from "@/domain/skill-version";
-import { FailureLine, StepAction, StepButtons } from "./parts";
+import { FailureLine, StepAction, StepPanel } from "./parts";
 import { SkillOfferText } from "./SkillOfferRow";
 
 /**
@@ -59,7 +59,17 @@ export function SkillsStep({ onBack, onFinish }: { onBack?: () => void; onFinish
   const showInstall = toInstall.length > 0 || installing, busy = installing || finishing;
   const loadingText = t("loading", { ns: "ui" });
   const toggle = (name: SkillName, on: boolean) => setTicked(before => { const next = new Set(before); if (on) next.add(name); else next.delete(name); return next; });
-  return <div data-setup-panel="skills">
+  return <StepPanel name="skills" back={onBack && { onClick: onBack, disabled: busy }}
+    notice={readFailed ? <ReadFailure className="mb-3" what={t("skills.title")} error={skills.error} retry={() => void skills.refetch()} />
+      : install.phase === "failed" ? <FailureLine text={t("skills.failedRequest")} detail={problemText(install.error)} />
+      : unfinished ? <FailureLine text={t("finishFailed")} detail={problemText(unfinished.error)} /> : null}
+    other={loading || toInstall.length > 0
+      ? <Button variant="quiet" size="touch" data-setup-skip disabled={!catalog || busy} onClick={() => void finish()}>{t("skills.skip")}</Button> : null}
+    action={!readFailed && <StepAction data-setup-install={showInstall ? "" : undefined} data-setup-finish={catalog && !showInstall ? "" : undefined}
+      className={cn((loading || showInstall) && "min-w-55 narrow:min-w-0")}
+      disabled={!catalog || busy} onClick={showInstall ? () => void start({ press: "install", names: toInstall }) : () => void finish()}>
+      {loading ? loadingText : installing ? t("skills.installing") : showInstall ? t("skills.install", { count: toInstall.length }) : t("finish")}
+    </StepAction>}>
     <span role="status" className="sr-only">{loading && loadingText}</span>
     <ul className="m-0 list-none p-0">
       {SKILL_OFFERS.map(offer => {
@@ -92,17 +102,5 @@ export function SkillsStep({ onBack, onFinish }: { onBack?: () => void; onFinish
     {!readFailed && <p className="mt-4 mb-0 min-h-[2lh] text-sm text-muted [overflow-wrap:anywhere] [word-break:auto-phrase] narrow:min-h-[4lh]">
       {t("skills.where", { place: catalog?.place ?? loadingText })}
     </p>}
-    <StepButtons back={onBack && { onClick: onBack, disabled: busy }}
-      notice={readFailed ? <ReadFailure className="mb-3" what={t("skills.title")} error={skills.error} retry={() => void skills.refetch()} />
-        : install.phase === "failed" ? <FailureLine text={t("skills.failedRequest")} detail={problemText(install.error)} />
-        : unfinished ? <FailureLine text={t("finishFailed")} detail={problemText(unfinished.error)} /> : null}
-      other={loading || toInstall.length > 0
-        ? <Button variant="quiet" size="touch" data-setup-skip disabled={!catalog || busy} onClick={() => void finish()}>{t("skills.skip")}</Button> : null}>
-      {!readFailed && <StepAction data-setup-install={showInstall ? "" : undefined} data-setup-finish={catalog && !showInstall ? "" : undefined}
-        className={cn((loading || showInstall) && "min-w-55 narrow:min-w-0")}
-        disabled={!catalog || busy} onClick={showInstall ? () => void start({ press: "install", names: toInstall }) : () => void finish()}>
-        {loading ? loadingText : installing ? t("skills.installing") : showInstall ? t("skills.install", { count: toInstall.length }) : t("finish")}
-      </StepAction>}
-    </StepButtons>
-  </div>;
+  </StepPanel>;
 }

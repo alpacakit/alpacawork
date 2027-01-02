@@ -221,3 +221,30 @@ test("what the keyboard reaches in a step longer than the screen is never under 
     expect(hidden).toEqual([]);
   }
 });
+
+test("beside their description only the settings scroll; in one column or a low window the page does", async ({ page, runtime }) => {
+  await enroll(page, runtime);
+  await page.goto(runtime.origin);
+  const setup = page.locator("[data-setup-screen]");
+  await setup.locator("[data-setup-language]").selectOption("en");
+  await setup.locator("[data-setup-next]").click();
+  await setup.locator('[data-setup-agent="grok"] [role=switch]').click();
+  await setup.locator("[data-setup-next]").click();
+  await expect(setup.locator("[data-setup-install]")).toBeVisible();
+  const last = setup.locator("[data-setup-skill]").last();
+  const places = () => page.evaluate(() => ["[data-setup-steps]", "[data-setup-buttons]"]
+    .map(part => document.querySelector(part)!.getBoundingClientRect().top));
+  for (const { width, height, panel } of [{ width: 1024, height: 640, panel: true }, { width: 1280, height: 480, panel: true },
+    { width: 1280, height: 420, panel: false }, { width: 900, height: 640, panel: false }, { width: 390, height: 844, panel: false }]) {
+    await page.setViewportSize({ width, height });
+    await page.evaluate(() => { scrollTo(0, 0); document.querySelector("[data-setup-body]")!.scrollTop = 0; });
+    await expect(last).not.toBeInViewport();
+    const before = await places();
+    await last.scrollIntoViewIfNeeded();
+    await expect(last).toBeInViewport();
+    const size = `${width}x${height}`, after = await places();
+    if (panel) expect(after, size).toEqual(before);
+    else expect(after[0], size).toBeLessThan(before[0]!);
+    expect(await page.evaluate(() => scrollY > 0), size).toBe(!panel);
+  }
+});
