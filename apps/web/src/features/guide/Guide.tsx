@@ -140,7 +140,7 @@ export function GoingBalloon({ guide, stage }: { guide: GuideDefinition; stage: 
 
 function BalloonBody({ guide, entry, facts, again, placed, onExit }: { guide: GuideDefinition; entry: GuideStep; facts: GuideFacts; again: boolean; placed: Placed | null; onExit: () => void }) {
   const { t } = useTranslation("tree");
-  const say = again && entry.again ? entry.again(t as TFunction) : entry.say(t as TFunction, facts);
+  const say = again && entry.again ? entry.again(t as TFunction, facts) : entry.say(t as TFunction, facts);
   const next = (typeof entry.next === "function" ? entry.next(facts) : !!entry.next) && !again;
   // The balloon is as wide as its longest line: words broken at a sentence's or a phrase's end (Sentences) leave no
   // empty room at their right.

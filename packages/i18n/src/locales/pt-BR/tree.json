@@ -36,7 +36,7 @@
       "opened": "<b>Aqui aparece o que a IA responsável está fazendo.</b> As perguntas e os resultados também chegam aqui.",
       "openedAgain": "<b>A IA responsável já tem sua resposta.</b> Quando terminar, o relatório aparece aqui.",
       "phoneWorking": "O que você pediu virou uma <b>tarefa</b>, e a IA está trabalhando nela. Quando chegar uma pergunta ou um resultado, <b>ela vai para “{{section}}”.</b>",
-      "sendAnswer": "Ao clicar neste botão, <b>sua resposta chega à IA responsável pelo coordenador.</b>"
+      "sendAnswer": "Ao clicar neste botão, <b>sua resposta passa pelo coordenador e chega à IA responsável.</b>"
     },
     "tryExample": "Inserir a solicitação de exemplo",
     "automationRequest": "Crie uma automação que me avise todo dia às 9h das tarefas aguardando revisão",

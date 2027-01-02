@@ -27,7 +27,7 @@
       "phoneQuestion": "<b>Desliza a la derecha o usa este botón para enviar tu respuesta.</b>",
       "phoneResult": "Cuando lo hayas revisado, <b>desliza a la derecha o usa este botón para terminar la tarea.</b>",
       "question": "<b>Te toca.</b> El responsable tiene una pregunta. Pulsa esta fila para abrirla.",
-      "result": "<b>Ya está listo.</b> Es el resultado, terminado con tu respuesta. Abre esta fila para revisarlo.",
+      "result": "<b>Ya está listo.</b> Es el resultado, hecho a partir de tu respuesta. Abre esta fila para revisarlo.",
       "send": "<b>Empieza pidiendo una cosa.</b> El botón de abajo inserta una solicitud de ejemplo en el cuadro de texto. Trabaja una IA real y consume parte de tu límite de uso.",
       "sendReady": "Envíalo con este botón.",
       "working": "Esto es una <b>tarea</b>. Cada una tiene su propia IA, el <b>responsable</b>, que llama a otras IA (miembros) cuando las necesita. Pulsa la fila para ver cómo va.",

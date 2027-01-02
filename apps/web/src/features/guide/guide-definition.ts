@@ -244,7 +244,7 @@ export type GuideStep = {
   /** What the screen does as the step is put away with its own button. */
   leave?: () => void;
   say: (t: TFunction, facts: GuideFacts) => string;
-  again?: (t: TFunction) => string;
+  again?: (t: TFunction, facts: GuideFacts) => string;
   reads?: readonly GuideRead[];
   /** Its picture of answering on a phone by a swipe (PhoneSwipePicture). */
   swipe?: true;

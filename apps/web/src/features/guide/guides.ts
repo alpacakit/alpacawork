@@ -56,7 +56,7 @@ export const FIRST_GUIDE: GuideDefinition = {
     say: (t, f) => withDraftKept(t, t("tree:guide.say.send"), f.theirs || f.aside) },
   { id: "send-ready", part: "send", clear: ["words", "overInput", "panel"], side: "right", completed: f => f.sent, past: f => existingWork(f) && !f.drafting, repeatWhen: f => f.drafting, when: f => f.drafting,
     say: (t, f) => withDraftKept(t, t("tree:guide.say.sendReady"), f.aside), again: t => t("tree:guide.say.sendReady") },
-  { id: "received", part: "coordinator", clear: ["foot", "overInput"], side: "top", align: "start", next: true, past: f => f.questions > 0 || f.results > 0, when: f => f.sent, roles: "sent",
+  { id: "received", part: "coordinator", clear: ["foot", "overInput"], side: "top", align: "start", next: true, past: f => f.questions > 0 || f.results > 0 || f.failed, when: f => f.sent, roles: "sent",
     say: t => t("tree:guide.say.received") },
   // With the Task at work opened, what is said moves into the detail with the person.
   { id: "opened", anytime: true, part: "openWork", side: "bottom", align: "start", when: f => f.sent && atWork(f) && f.open === "working",
@@ -68,7 +68,7 @@ export const FIRST_GUIDE: GuideDefinition = {
     say: t => t("tree:guide.say.question"), again: t => t("tree:guide.again.question") },
   { id: "answer", turn: true, part: "asked", clear: ["detail", "foot", "overInput"], side: "left", align: "start", repeatWhen: f => openTurn(f, "question") && !f.drafting, past: reportInstead,
     completed: f => f.drafting, when: f => openTurn(f, "question"),
-    say: t => t("tree:guide.say.answer"), again: t => t("tree:guide.again.answer") },
+    say: t => t("tree:guide.say.answer"), again: (t, f) => t(answered(f) ? "tree:guide.again.answer" : "tree:guide.say.answer") },
   { id: "send-answer", turn: true, part: "send", clear: ["words", "overInput", "panel"], side: "right", repeatWhen: f => openTurn(f, "question") && f.drafting, past: reportInstead,
     completed: f => f.busy && !f.drafting && f.open !== "question", when: f => openTurn(f, "question") && f.drafting, roles: "sent",
     say: t => t("tree:guide.say.sendAnswer"), again: t => t("tree:guide.again.sendAnswer") },
