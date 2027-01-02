@@ -1272,9 +1272,8 @@
     "willDelete": "Deletes on save",
     "willClear": "Clears the custom order on save",
     "alsoClears": "Saving also clears the project settings for the deleted work in {{names}}.",
-    "resetRecommended": "Restore recommended defaults",
     "resetProject": "Match global settings",
-    "resetDraft": "Set to the recommended defaults. Save to apply.",
+    "samplesDraft": "Samples added. Save to apply.",
     "projectResetDraft": "Set to match global settings. Save to apply.",
     "restoreDraft": "\"{{name}}\" will be restored. Save to apply.",
     "restoreNamed": "Restore \"{{name}}\"",
@@ -1297,6 +1296,12 @@
     "chooseTarget": "Choose a check or category",
     "projectLead": "Only the items you change apply to this project and its subprojects. Changes on this tab are saved separately from the other tabs.",
     "worksHint": "Set only the work that needs a different model. Work you do not set here uses the default models.",
+    "none": {
+      "title": "Use a different model for each kind of work",
+      "description": "When work is handed out, the AI picks the kind that fits. For example, if you add \"{{work}}\" with {{model}}, that kind of work runs on {{model}}. If nothing fits, the default models are used.",
+      "withoutExample": "When work is handed out, the AI picks the kind that fits. If nothing fits, the default models are used.",
+      "addSamples": "Add samples"
+    },
     "saved": "Models saved",
     "onlyRow": "Work only in this project",
     "onlyTarget": "Assignment only in this project",

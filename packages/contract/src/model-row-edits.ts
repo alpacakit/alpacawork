@@ -1,7 +1,7 @@
 import {
-  modelOrderKey, modelRuleKeySchema, modelRuleOrderSchema, modelRuleRowSchema,
+  modelRuleKeySchema, modelRuleOrderSchema, modelRuleRowSchema,
   type ModelRuleView, type ModelRuleVersion, type ModelRuleKey, type ModelRuleEdit, type ModelRowKey,
-  type ModelRuleOrder, type RecommendedModelRow,
+  type ModelRuleOrder,
 } from './model-rules.js';
 
 export const modelRuleId = (key: ModelRuleKey) => JSON.stringify(modelRuleKeySchema.parse(key));
@@ -35,60 +35,6 @@ export function modelRowRemoval(roots: readonly ModelRowKey[], views: readonly M
     // The row's own order stays in history and takes effect again when the row returns.
     return key.target || key.project !== owners.get(key.work) ? [{ ...stamp, content: clearedModelOrder }] : [];
   });
-}
-
-function sameContent(left: unknown, right: unknown): boolean {
-  if (Object.is(left, right)) return true;
-  if (!left || !right || typeof left !== 'object' || typeof right !== 'object') return false;
-  const keys = Object.keys(left);
-  return keys.length === Object.keys(right).length && keys.every(key => Object.hasOwn(right, key) &&
-    sameContent(Reflect.get(left, key), Reflect.get(right, key)));
-}
-
-export function recommendedModelEdits(recommended: readonly RecommendedModelRow[], views: readonly ModelRuleView[], nextWork: string) {
-  const byKey = new Map(views.map(view => [modelRuleId(view.key), view]));
-  const definitions = views.flatMap(view => {
-    if (view.key.kind !== 'row' || view.key.project !== null || !view.active) return [];
-    const row = modelRuleRowSchema.parse(view.active.content);
-    return row.deleted ? [] : [{ key: view.key, row }];
-  });
-  const edits: ModelRuleEdit[] = [];
-  const workByPath = new Map<string, string>();
-  let next = Number(nextWork.slice(1));
-  const keep = new Set<string>();
-  const matchingOrders = new Map<string, ModelRuleOrder>();
-  for (const entry of recommended) {
-    const path = entry.path.join('/');
-    const parent = entry.path.length === 2 ? workByPath.get(entry.path[0])! : null;
-    const name = entry.path.at(-1)!;
-    const names = entry.names ?? [name];
-    const found = definitions.find(item => item.row.parent === parent && names.includes(item.row.name));
-    const key = found?.key ?? { kind: 'row', project: null, work: `W${next++}` } as const;
-    workByPath.set(path, key.work);
-    keep.add(key.work);
-    if (found?.row.name !== name || found.row.description !== entry.description) {
-      edits.push({ ...modelEditStamp(key, byKey.get(modelRuleId(key))),
-        content: { name, description: entry.description, parent, deleted: false } });
-    }
-    if (entry.prefix.length) matchingOrders.set(modelRuleId(modelOrderKey(null, key.work)), { ...emptyModelOrder, prefix: entry.prefix });
-  }
-
-  const remove = modelRowRemoval(definitions.filter(({ key }) => !keep.has(key.work)).map(({ key }) => key), views);
-  edits.push(...remove);
-  for (const view of views) {
-    const { key, active, latest } = view;
-    if (key.kind !== 'order' || key.project !== null || key.coordinator || !key.work || !keep.has(key.work) ||
-        (!active && (!latest || modelRuleOrderSchema.parse(latest.content).cleared))) continue;
-    if (!matchingOrders.has(modelRuleId(key))) matchingOrders.set(modelRuleId(key), clearedModelOrder);
-  }
-  for (const [encoded, content] of matchingOrders) {
-    const view = byKey.get(encoded);
-    const current = view?.active ?? view?.latest;
-    if ((!current && !content.prefix.length) ||
-        (current?.state === 'normal' && !view?.latest?.expiresAt && sameContent(modelRuleOrderSchema.parse(current.content), content))) continue;
-    edits.push({ ...modelEditStamp(modelRuleKeySchema.parse(JSON.parse(encoded)), view), content });
-  }
-  return edits;
 }
 
 export function projectModelReset(project: string, views: readonly ModelRuleView[]) {

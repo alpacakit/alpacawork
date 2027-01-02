@@ -119,16 +119,16 @@ test('the places that use an agent count the default and the coordinator apart, 
   expect(rulesUsingAgent(views, 'grok')).toBe(0);
 });
 
-test('resetting a saved row after staging its deletion cancels the dependent project removal and preserves prior edits', () => {
-  const row = { kind: 'row', project: null, work: 'W1' } as const;
-  const override = modelOrderKey('P2', row.work);
+test('resetting a saved row after staging its deletion cancels the dependent removal in a project inside it and preserves prior edits', () => {
+  const row = { kind: 'row', project: 'P2', work: 'W1' } as const;
+  const override = modelOrderKey('P3', row.work);
   const views = [saved(row, { name: 'Build', description: '', parent: null, deleted: false }),
     saved(override, { ...emptyModelOrder, prefix: [{ agent: 'codex' }] })];
   const prior = draftOf(override, views[1]);
   const drafts = new Map<string, Draft>([[modelRuleId(override), prior]]);
   const stage = stageModelRemoval(row, views, drafts, new Map());
   expect(stage.applied.get(modelRuleId(override))).toMatchObject({ order: { cleared: true } });
-  const reset = resetModelDrafts(null, stage.applied, new Map(), new Map([[modelRuleId(row), stage]]));
+  const reset = resetModelDrafts('P2', stage.applied, new Map(), new Map([[modelRuleId(row), stage]]));
   expect([...reset.drafts.values()]).toEqual([prior]);
 });
 

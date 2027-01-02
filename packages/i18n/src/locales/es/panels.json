@@ -1289,9 +1289,8 @@
     "willDelete": "Se eliminará al guardar",
     "willClear": "El orden propio se quitará al guardar",
     "alsoClears": "Al guardar, también se quitará la configuración propia de los trabajos eliminados en {{names}}.",
-    "resetRecommended": "Restaurar los valores recomendados",
     "resetProject": "Usar la configuración global",
-    "resetDraft": "Se ha puesto la configuración recomendada. Guarda para aplicar el cambio.",
+    "samplesDraft": "Se han añadido ejemplos. Guarda para aplicar el cambio.",
     "projectResetDraft": "Se ha puesto la configuración global. Guarda para aplicar el cambio.",
     "restoreDraft": "Se restaurará «{{name}}». Guarda para aplicar el cambio.",
     "restoreNamed": "Restaurar «{{name}}»",
@@ -1314,6 +1313,12 @@
     "chooseTarget": "Elige una comprobación o categoría",
     "projectLead": "Solo los elementos que cambies se aplican a este proyecto y a sus subproyectos. Los cambios de esta pestaña se guardan aparte de las demás pestañas.",
     "worksHint": "Configura solo los trabajos que necesiten otro modelo. Los demás usan los modelos predeterminados.",
+    "none": {
+      "title": "Usa un modelo distinto para cada tipo de trabajo",
+      "description": "Al repartir el trabajo, la IA elige el tipo que encaja. Por ejemplo, si añades «{{work}}» con {{model}}, ese tipo de trabajo se hace con {{model}}. Si nada encaja, se usan los modelos predeterminados.",
+      "withoutExample": "Al repartir el trabajo, la IA elige el tipo que encaja. Si nada encaja, se usan los modelos predeterminados.",
+      "addSamples": "Añadir ejemplos"
+    },
     "saved": "Se guardaron los modelos",
     "onlyRow": "Trabajo solo de este proyecto",
     "onlyTarget": "Asignación solo de este proyecto",

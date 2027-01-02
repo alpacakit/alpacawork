@@ -206,7 +206,7 @@ export function sameOrder(one: OrderDraft, other: OrderDraft, agents: AgentDraft
   return terms(one) === terms(other);
 }
 
-const workAt = (first: string, offset: number) => `W${Number(first.slice(1)) + offset}`;
+export const workAt = (first: string, offset: number) => `W${Number(first.slice(1)) + offset}`;
 const newDefinitions = (drafts: ReadonlyMap<string, Draft>) => [...drafts.values()].filter((row): row is RowDraft => 'definition' in row && !row.base);
 export const nextDraftWork = (first: string, drafts: ReadonlyMap<string, Draft>) =>
   `W${Math.max(Number(first.slice(1)), ...newDefinitions(drafts).map(row => Number(row.key.work.slice(1)) + 1))}`;

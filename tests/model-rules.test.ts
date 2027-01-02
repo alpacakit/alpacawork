@@ -12,7 +12,7 @@ import { parseAgentsSettings, readAgentsSettings } from '@alpacawork/backend/tes
 import { defaultCoordinatorAiStack, ModelRules, modelRootKey } from '@alpacawork/backend/test-dist/control/model-rules.js';
 import { appendChecklistEvent } from '@alpacawork/backend/test-dist/control/checklist-events.js';
 import { ControlTaskCommands } from '@alpacawork/backend/test-dist/control/task-commands.js';
-import { assignResponsible, currentTaskHash, initializeControlFixture, seedFixtureTask } from './helpers/control-fixture.ts';
+import { assignResponsible, currentTaskHash, initializeControlFixture, seedFixtureWorkRows, seedFixtureTask } from './helpers/control-fixture.ts';
 import { call, callerWorkspace } from './coordinator-caller.fixture.ts';
 
 const at = '2026-12-20T00:00:00.000Z';
@@ -30,6 +30,7 @@ function fixture(t: TestContext) {
   const project = initializeControlFixture(root);
   const store = new ControlStore(root, { busyTimeoutMs: 1_000 });
   t.after(() => { store.close(); rmSync(root, { recursive: true, force: true }); });
+  seedFixtureWorkRows(store);
   const model = (now = at, config = configure()) => new ModelRules(store.connection, config, now);
   const add = (changes: ModelRuleEdit[], now = at) => store.write(() => model(now).set(changes, humanWrite));
   add([edit({ kind: 'row', project: null, work: 'W5' }, definition('Build'))]);

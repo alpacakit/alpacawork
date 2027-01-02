@@ -1,6 +1,6 @@
-import { clearedModelOrder, modelEditStamp, modelRowRemoval, modelRuleId, modelRuleRowSchema,
-  type ModelRuleEdit, type ModelRuleKey, type ModelRuleView, type ModelRuleVersion } from '@alpacawork/contract';
-import { draftFromEdit, draftIdentity, draftOf, fromVersion, identifyNewWork, type Draft, type OrderDraft, type Scope } from './model-draft';
+import { clearedModelOrder, emptyModelOrder, modelEditStamp, modelOrderKey, modelRowRemoval, modelRuleId, modelRuleRowSchema,
+  type ModelRuleEdit, type ModelRuleKey, type ModelRuleView, type ModelRuleVersion, type ModelSample } from '@alpacawork/contract';
+import { draftFromEdit, draftIdentity, draftOf, fromVersion, identifyNewWork, workAt, type Draft, type OrderDraft, type Scope } from './model-draft';
 
 export function plannedDrafts(edits: readonly ModelRuleEdit[], views: readonly ModelRuleView[]) {
   const byKey = new Map(views.map(view => [modelRuleId(view.key), view]));
@@ -11,6 +11,15 @@ export function restorationDrafts(restoration: readonly { base: ModelRuleView; v
   return restoration.map(({ base, version }): Draft => base.key.kind === 'row'
     ? { key: base.key, base, definition: modelRuleRowSchema.parse(version.content), restore: version.version }
     : fromVersion(base.key, base, version));
+}
+
+/** New rows of `scope` from the samples, numbered from `first`, each with its own order. */
+export function sampleDrafts(samples: readonly ModelSample[], scope: Scope, first: string): Draft[] {
+  return samples.flatMap(({ name, description, prefix }, at): Draft[] => {
+    const work = workAt(first, at);
+    return [{ key: { kind: 'row', project: scope, work }, definition: { name, description, parent: null, deleted: false } },
+      draftOf(modelOrderKey(scope, work), undefined, { content: { ...emptyModelOrder, prefix }, state: 'normal', expiresAt: null, trial: null })];
+  });
 }
 
 export type Drafts = Map<string, Draft>;
@@ -42,16 +51,15 @@ export function stageModelRemoval(key: ModelRuleKey, views: readonly ModelRuleVi
   return stageDrafts(drafts, reasons, keep, changes);
 }
 
-export function resetModelDrafts(scope: Scope, drafts: Drafts, reasons: Map<string, string>, removals: ReadonlyMap<string, StagedChange>) {
+export function resetModelDrafts(project: string, drafts: Drafts, reasons: Map<string, string>, removals: ReadonlyMap<string, StagedChange>) {
   let current = { drafts, reasons };
   for (const [key, removal] of [...removals].reverse()) {
     const row = current.drafts.get(key);
-    if (row && 'definition' in row && row.definition.deleted && row.key.project === scope) {
+    if (row && 'definition' in row && row.definition.deleted && row.key.project === project) {
       current = undoStage(removal, current.drafts, current.reasons);
     }
   }
-  return { drafts: new Map([...current.drafts].filter(([, row]) => row.key.project !== scope ||
-    (row.key.kind === 'order' && (row.key.coordinator || scope === null && !row.key.work)))), reasons: current.reasons };
+  return { drafts: new Map([...current.drafts].filter(([, row]) => row.key.project !== project)), reasons: current.reasons };
 }
 
 const equal = (a: unknown, b: unknown) => a === b || JSON.stringify(a) === JSON.stringify(b);

@@ -4,7 +4,7 @@ import type { DatabaseSync, SQLInputValue, SQLOutputValue } from 'node:sqlite';
 import { isDeepStrictEqual } from 'node:util';
 import {
   AgentUnavailable, InvalidAgentSelection, SelectionRequired, aiStackPrefixSchema, checklistNumber, clearedModelOrder, emptyModelOrder,
-  modelWorkOrderStages, modelRowRestoration, modelOrderKey, modelRowNameSchema, modelExclusionMatches, restoredModelContent, modelRulesResultSchema, offeredChoices, selectionOffer, sharedWithCoordinator, recommendedModelEdits,
+  modelWorkOrderStages, modelRowRestoration, modelOrderKey, modelRowNameSchema, modelExclusionMatches, restoredModelContent, modelRulesResultSchema, offeredChoices, selectionOffer, sharedWithCoordinator,
   modelRuleKeySchema, modelRuleOrderSchema, modelRuleRowSchema, modelRuleTrialSchema, placementModelPickSchema,
   type AiRow, type AiStackPrefix, type ModelExclusion, type ModelPickInputs, type ModelRuleEdit, type ModelRuleKey,
   type ModelAvailability, type ModelRuleListInput, type ModelRuleSelector, type ModelRuleSetInput,
@@ -14,10 +14,10 @@ import {
 import { Problem, PROBLEM_CODE, parseInput, type ProblemReason } from '@alpacawork/core';
 import { defaultUiLocale, type UiLocale } from '@alpacawork/core/ui-language';
 import { compileProfile, type AgentsSettings } from '../agents-settings.js';
-import { recommendedModelRows } from './recommended-model-rows.js';
+import { modelSamples } from './model-samples.js';
 import { aiLaunchIdentity, completeRootRows, InvalidAiRow, resolveAiRow, sameAiLaunch, type AiPrefixRow } from '../ai-stack.js';
 import { globalScope, allCatalogProjects, catalogProjects, catalogView } from './check-catalog-state.js';
-import { type CanReadHistory, readStoredChangeReason, recordModelRuleHistory, startChangeOperation, systemChangeReason, validateChangeReason } from './change-history-record.js';
+import { type CanReadHistory, readStoredChangeReason, recordModelRuleHistory, startChangeOperation, validateChangeReason } from './change-history-record.js';
 import { taskChecklistEvents } from './checklist-events.js';
 import { inProjects, projectChain, projectValues, type Projects } from './task-store.js';
 import { aiHolds, checkAiStart, heldAi, type AiHold } from '../runs/ai-holds.js';
@@ -200,8 +200,7 @@ type SolveInput = {
 
 type OrderKey = Extract<ModelRuleKey, { kind: 'order' }>;
 type RuleWrite = { changeId?: string; actor?: unknown; caller: Caller };
-type RuleBatchWrite = (RuleWrite & { reason?: string; systemReason?: never })
-  | { changeId?: string; actor: { kind: 'system' }; caller?: never; reason?: never; systemReason: ReturnType<typeof systemChangeReason> };
+type RuleBatchWrite = RuleWrite & { reason?: string };
 type RulePatch = Partial<ModelRuleOrder>;
 type RuleEdit = ModelRuleEdit | (Omit<Extract<ModelRuleEdit, { to: number }>, 'to'> & { patch: RulePatch });
 type ViewCache = {
@@ -764,7 +763,7 @@ export class ModelRules {
       .map(version => this.editView(version));
     return { rows, editor: { nextWork, targets, previews: [...previews, ...retainedPreviews],
       related: [...related, ...retained.map(version => this.editView(version))],
-      ...(scope === null && !deleted && { recommended: recommendedModelRows(this.config, locale) }) } };
+      ...(!deleted && { samples: modelSamples(this.config, locale) }) } };
   }
 
   private editorVersions(canRead: (key: ModelRuleKey) => boolean) {
@@ -934,15 +933,6 @@ export class ModelRules {
     return row;
   }
 
-  seedRecommended(locale: UiLocale) {
-    // Setup can already save the root orders. Work-row edits take precedence over seeding.
-    if (this.db.prepare(`SELECT 1 FROM change_history h JOIN model_rule_versions v ON v.id=h.after_model_version_id
-      WHERE h.kind='model-rule' AND v.work IS NOT NULL LIMIT 1`).get()) return;
-    const edits = recommendedModelEdits(recommendedModelRows(this.config, locale),
-      this.editorVersions(() => true).map(version => this.editView(version)), this.nextWork());
-    if (edits.length) this.set(edits, { actor: { kind: 'system' }, systemReason: systemChangeReason('seed_model_recommendations') });
-  }
-
   set(changes: RuleEdit[], write: RuleBatchWrite) {
     return this.save(changes, write).result;
   }
@@ -953,12 +943,11 @@ export class ModelRules {
   }
 
   private save(changes: RuleEdit[], write: RuleBatchWrite & { reasonId?: number | null }) {
-    const { changeId = randomUUID(), actor, caller, reason, systemReason } = write;
-    const shared = systemReason?.system ?? reason?.trim();
+    const { changeId = randomUUID(), actor, caller, reason } = write;
+    const shared = reason?.trim();
     if (shared && changes.some(edit => edit.reason?.trim()))
       throw invalid('Provide one change reason or reasons for individual rules');
-    const reasons = systemReason ? changes.map(() => systemReason.system)
-      : changes.map(edit => validateChangeReason(caller, shared || edit.reason));
+    const reasons = changes.map(edit => validateChangeReason(caller, shared || edit.reason));
     const unique = new Set(changes.map(edit => keyId(edit.key)));
     if (unique.size !== changes.length) throw invalid('A batch may edit each model rule only once');
     const newWork = changes.flatMap(({ key, expectedVersion }) =>
@@ -993,7 +982,7 @@ export class ModelRules {
       const { key, active } = rows[index]!;
       const previous = latest[index];
       const text = reasons[index] ?? null;
-      const reasonId = sharedId !== undefined ? sharedId : text === null ? null : operation.addReason({ source: systemReason ? 'system' : 'user', text });
+      const reasonId = sharedId !== undefined ? sharedId : text === null ? null : operation.addReason({ source: 'user', text });
       if (shared && reasonId !== null) sharedId = reasonId;
       recorded.push(recordModelRuleHistory(this.db, {
         at, actor, project: key.project, targetId: JSON.stringify(key),
