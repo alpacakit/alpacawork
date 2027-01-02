@@ -2,7 +2,6 @@ import type { TFunction } from "i18next";
 import { SNIPPET_MARK } from "@alpacawork/contract";
 import { openAnalysis } from "@/features/analysis/open";
 import { openAutomation, openAutomationsList } from "@/features/automations/open";
-import { useConversationSources } from "@/features/checks/conversation-sources";
 import { useConversation } from "@/features/coordinator/coordinator";
 import { requestInDraft } from "@/features/coordinator/editor/draft";
 import { openSettings, useDialogStore } from "@/state/dialog-store";
@@ -29,8 +28,6 @@ const close = (t: TFunction) => t("reader:nextQuestion.close");
 const existingWork = (f: GuideFacts) => f.tasks > 0 && !f.stage.cursor && !(f.stage.stage === "started" && f.stage.intro);
 const reportInstead = (f: GuideFacts) => !f.unknownReviews && f.questions === 0 && f.results > 0;
 
-/** Also offered in settings, over the checks. */
-export const conversationRequest = (t: TFunction) => t("tree:guide.conversationRequest");
 /** The first guide's request, which a new person on a phone can also send from the welcome. */
 export const firstRequest = (t: TFunction) => t("tree:guide.example");
 
@@ -103,7 +100,7 @@ const MADE_REPORT = { part: "madeTask", tab: "inbox", until: "openTask", side: "
 /** What to see on a report that came, said at Done on it, so what was tried does not pile up. */
 const finished = (id: string, sees: (t: TFunction) => string, of: "task" | "delivered" = "task") => ({ id: `${id}-finish`, of, closes: of, part: of === "task" ? "finishMade" : "finishSent", side: "top", align: "end",
   completed: (f: GuideFacts) => !!f.made[of]?.gone, say: (t: TFunction) => t("tree:guide.tour.finish", { words: sees(t) }) }) as const;
-const ofFeature = (id: "snippet" | "policy" | "checks" | "model" | "review" | "conversations" | "automation" | "analysis") =>
+const ofFeature = (id: "snippet" | "policy" | "checks" | "model" | "automation" | "analysis") =>
   ({ name: (t: TFunction) => t(`chrome:course.name.${id}`), what: (t: TFunction) => t(`chrome:course.feature.${id}`, { mark: SNIPPET_MARK, section: reviewTab(t) }) });
 
 const tabName = (t: TFunction, tab: "snippets" | "policy" | "checks" | "models") => t(`panels:settings.tabs.${tab}`);
@@ -151,22 +148,6 @@ const FEATURE_GUIDES: readonly GuideDefinition[] = [
     beats: [{ request: t => t("tree:guide.modelRequest"), ask: { say: t => t("tree:guide.tour.modelAsk") }, makes: ["order"] }],
     place: { ...inSettings("models"), part: "madeOrder", align: "end", say: t => t("tree:guide.tour.modelEnd"),
       open: ({ made: { order } }) => { if (order?.project) useDialogStore.getState().openProject(order.project, "models"); else openSettings("models"); } },
-  }),
-  tour({
-    id: "review", practice: true,
-    offer: { level: "rules", ...ofFeature("review"), minutes: 5,
-      tips: [{ label: t => t("chrome:howItWorks.twoModels"), request: t => t("tree:guide.twoModelsRequest") }] },
-    beats: [{ request: t => t("tree:guide.reviewRequest"), ask: { say: t => t("tree:guide.tour.reviewAsk") }, wait: t => t("tree:guide.tour.reviewWait"),
-      makes: ["task", "policy"], open: MADE_REPORT, looks: [finished("review", t => t("tree:guide.tour.reviewSees"))] }],
-    place: { ...inSettings("policy"), part: "madePolicy" },
-  }),
-  // Its subject is what the person really said, so it asks where they are, not in the practice project.
-  tour({
-    id: "conversations",
-    offer: { level: "rules", ...ofFeature("conversations"), minutes: 7, useShown: useConversationSources },
-    beats: [{ request: conversationRequest, ask: { say: t => t("tree:guide.tour.conversationsAsk") }, wait: t => t("tree:guide.tour.conversationsWait"), makes: ["task"], open: MADE_REPORT,
-      looks: [finished("conversations", t => t("tree:guide.tour.conversationsSees"))] }],
-    place: { ...inSettings("checks"), part: "checkCatalog" },
   }),
   tour({
     id: "automation", practice: true,

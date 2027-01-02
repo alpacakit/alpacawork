@@ -68,9 +68,9 @@ test("each time it is gone back to, after going forward again too, it shows the 
 test("a page picked over the settings is the one come back to, on the same tab of them and on another", async () => {
   for (const tab of ["policy", "checks"] as const) for (const leave of [() => useDialogStore.getState().closeSettings(), () => history.back()]) {
     await from(() => openSettings("policy"), "policy");
-    await from(() => openSettings(tab), "review");
+    await from(() => openSettings(tab), "model");
     act(leave); await wait(20);
-    expect([shown(), settings()]).toEqual([["review", true], null]);
+    expect([shown(), settings()]).toEqual([["model", true], null]);
   }
 });
 
@@ -79,18 +79,18 @@ test("on a phone, a move a draft holds back changes nothing; let go later, it is
   let held: (() => void) | null = null;
   await from(() => openSettings("policy"), "policy");
   const off = guardSettingsLeave("settings", leave => { held = leave; });
-  await from(openAutomationsList, "review");
+  await from(openAutomationsList, "model");
   off();
   act(() => useDialogStore.getState().closeSettings()); await wait(20);
   expect(shown()).toEqual(["policy", true]);
   await from(() => openSettings("policy"), "policy");
   const again = guardSettingsLeave("settings", leave => { held = leave; });
-  await from(openAutomationsList, "review");
+  await from(openAutomationsList, "model");
   again();
   act(() => held!()); await wait(5);
-  expect([shown(), !!useViewStore.getState().automations]).toEqual([["review", false], true]);
+  expect([shown(), !!useViewStore.getState().automations]).toEqual([["model", false], true]);
   await back();
-  expect([shown(), settings()]).toEqual([["review", true], "settings"]);
+  expect([shown(), settings()]).toEqual([["model", true], "settings"]);
 });
 
 test("another browser tab's page neither covers this one nor changes where it goes back to", async () => {

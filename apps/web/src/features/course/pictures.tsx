@@ -121,26 +121,6 @@ export function ModelPicture() {
   </Frame>;
 }
 
-/** What one AI made, looked over by another before it is handed over. */
-export function ReviewPicture() {
-  const { t } = useTranslation("chrome");
-  return <Flow id="review" stages={[
-    { who: "ai", name: t("course.picture.review.maker"), words: t("course.picture.review.make") },
-    { who: "ai", name: t("course.picture.review.reviewer"), words: t("course.picture.review.verify") },
-    { who: "you", name: t("course.picture.toReview"), words: t("course.picture.review.receive") },
-  ]} />;
-}
-
-/** What the person said again and again, the check the AI makes of it, and who decides on it. */
-export function ConversationsPicture() {
-  const { t } = useTranslation("chrome");
-  return <Flow id="conversations" stages={[
-    { who: "you", name: t("course.picture.conversations.past"), words: t("course.picture.conversations.said") },
-    { who: "ai", name: t("course.picture.conversations.candidate"), words: t("course.picture.conversations.rule") },
-    { who: "you", name: t("course.picture.conversations.you"), words: t("course.picture.conversations.choose") },
-  ]} />;
-}
-
 /** The time it starts at, what the AI does by itself then, and where it arrives. */
 export function AutomationPicture() {
   const { t } = useTranslation("chrome");

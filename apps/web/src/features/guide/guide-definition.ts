@@ -260,8 +260,6 @@ export type GuideOffer = {
   minutes: number;
   /** What it asks for, to send from a kind of screen its steps are not said on; without it, it is not offered there. */
   request?: (t: TFunction) => string;
-  /** Where it can be offered at all; everywhere, without. A hook. */
-  useShown?: () => boolean | undefined;
   /** Further things to ask for on the same subject: each puts its `request` in the input. */
   tips?: readonly GuideTip[];
 };
