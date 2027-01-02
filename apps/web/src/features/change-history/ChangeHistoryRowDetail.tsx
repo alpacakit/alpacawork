@@ -99,8 +99,8 @@ function ChangePart({ entries, name, parts, children }: {
   name?: string;
   /** Each part by its name, and what explains that name. */
   parts: readonly { name: string; help?: ReactNode }[];
-  /** `partSaid`: the one part shown is named by the sentence. */
-  children: (partSaid: boolean) => ReactNode;
+  /** `stood`: it neither came nor went. `unnamed`: the one part shown is named by the sentence. */
+  children: (shows: { stood: boolean; unnamed: boolean }) => ReactNode;
 }) {
   const { t } = useTranslation("changes");
   const { tone } = lineEffect(t, { entry: entries.at(-1)!, refs: [], entries: [...entries].reverse() });
@@ -112,7 +112,7 @@ function ChangePart({ entries, name, parts, children }: {
       <h3 className={cn("m-0", ITEM_LABEL)}>{t(`detail.what.${what}`)}</h3>
       {said && <div className="flex items-center gap-x-2"><p data-change-said className="m-0 min-w-0 wrap-anywhere">{said}</p>{only && parts[0]!.help}</div>}
     </div>
-    {children(only)}
+    {children({ stood: what === "changed", unnamed: only })}
   </section>;
 }
 
@@ -160,7 +160,7 @@ export function FollowedRowDetail({ entry, named = false, group, ...context }: {
   // A file is its own only part. Names that repeat in other folders, or stop short, do not tell all that changed.
   const parts = kind !== "skill" || count === 0 ? [] : count <= FILES_SAID && names.length === count ? names : [t("live.files", { count })];
   const place: Fact = { name: t("detail.place"), "data-change-place": true, value: <>
-    {id}{kind === "skill" && !!files && <ExcludeButton path={id} holds="folder" />}
+    <div>{id}</div>{kind === "skill" && !!files && <ExcludeButton path={id} holds="folder" />}
   </> };
   return (
     <div data-change-detail={entry.seq} className="flex flex-col gap-4 text-sm text-ink">
@@ -247,7 +247,7 @@ export function ChangeHistoryRowDetail({ shown, named = false, relatedEntries, o
       {/* Values left out because the title gives them are not a change without any. */}
       {(named || changes.length > 0 || together.length === 0) && <ChangePart entries={shown} name={named ? historyEntryName(entry, t, projectNames) : undefined}
         parts={changes.map(({ label }) => ({ name: fieldLabel(t, label), help: <FieldHelp field={label} /> }))}>
-        {(partSaid) => changes.length > 0 ? <FieldDiffList changes={changes} unnamed={partSaid} />
+        {(shows) => changes.length > 0 ? <FieldDiffList changes={changes} {...shows} />
           : together.length === 0 && <p className="m-0 text-xs text-muted">{t(shown.length > 1 ? "diff.sameAfterDay" : "diff.noFieldChanges")}</p>}
       </ChangePart>}
 

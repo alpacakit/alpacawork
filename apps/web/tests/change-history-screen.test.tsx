@@ -1528,6 +1528,18 @@ describe("ChangeHistoryFace screen behavior", () => {
     expect(follows(page.querySelector("[data-change-reason-none=files]"), page.querySelector("[data-change-place]"))).toBe(true);
   });
 
+  test("an automation stopped shows that no version runs, not the version it stopped as if it were put to run", async () => {
+    const page = await opened({ target: { kind: "automation", id: "A1" }, action: "deactivated" }, { changes: [{ label: "liveVersion", before: "3", after: null }] });
+    const row = page.querySelector('[data-change-diff-row="liveVersion"]')!;
+    expect(row.querySelector("del")?.textContent).toContain("Version 3");
+    expect(row.querySelector("ins")?.textContent).toBe("(none)");
+  });
+
+  test("text that a setting had not had is marked as added, where the thing itself is not new", async () => {
+    const page = await opened({}, { changes: [{ label: "command", before: null, after: "pnpm test:web" }] });
+    expect(page.querySelector('[data-change-diff-row="command"]')?.textContent).toContain("Added");
+  });
+
   test("files alpacawork and others changed the same day say why once, beside alpacawork's own time", async () => {
     const page = await opened({ target: { kind: "file", id: "/notes/one.md" }, actor: "deploy", writers: [{ actor: "user", task: "T1", taskTitle: "Root task", madeBy: null }] });
     expect(page.querySelector("[data-change-reason]")).toBeNull();

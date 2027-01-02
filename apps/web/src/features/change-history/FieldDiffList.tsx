@@ -45,11 +45,14 @@ export function FieldDiffList({
   changes,
   variant = "detail",
   unnamed = false,
+  stood = false,
 }: {
   changes: readonly HistoryValue[];
   variant?: "detail" | "restore";
   /** The one setting it shows is named right over it. */
   unnamed?: boolean;
+  /** The thing was there before and after, so that a value on one side alone came or went by itself. */
+  stood?: boolean;
 }) {
   const { t, i18n } = useTranslation("changes");
   const compact = variant === "restore";
@@ -64,23 +67,22 @@ export function FieldDiffList({
       }
       // The code diff below still shows such a rewrite.
       if (readsTheSame(change, t, i18n.language)) continue;
-      const before = resolveDiffValue(change, "before", t, i18n.language);
-      const after = resolveDiffValue(change, "after", t, i18n.language);
-      const model = buildTextDiff(before, after, {
-        atomic: ATOMIC_DIFF_FIELDS.has(change.label),
-      });
+      const atomic = ATOMIC_DIFF_FIELDS.has(change.label);
+      const [before, after] = (["before", "after"] as const).map((side) =>
+        resolveDiffValue(change, side, t, i18n.language) ?? (atomic && stood ? t("diff.empty") : null));
+      const model = buildTextDiff(before!, after!, { atomic });
       scalar.push({ change, model });
     }
     return { items: scalar, codeChanges: code };
-  }, [changes, t, i18n.language]);
+  }, [changes, stood, t, i18n.language]);
 
-  // A change that only creates or only deletes has nothing to compare: its frame has the side's line, without
+  // A thing that only came or only went has nothing to compare: its frame has the side's line, without
   // the fill, the added/removed badge or the current -> restored legend.
   const sides = new Set<"add" | "del" | "both">([
     ...items.flatMap(({ model }) => (model.kind === "empty" ? [] : [model.kind === "whole" ? model.side : "both" as const])),
     ...codeChanges.map((change) => (change.before === null ? "add" as const : change.after === null ? "del" as const : "both" as const)),
   ]);
-  const comparable = sides.size > 1 || sides.has("both");
+  const comparable = stood || sides.size > 1 || sides.has("both");
   const only = sides.values().next().value, side = comparable || only === "both" ? undefined : only;
 
   return (
