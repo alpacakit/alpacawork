@@ -230,6 +230,7 @@
         "received": "带日期和时间的页面"
       },
       "model": {
+        "choose": "由你决定",
         "research": "调研",
         "making": "制作",
         "fast": "快速模型",

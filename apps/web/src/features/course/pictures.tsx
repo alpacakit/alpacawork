@@ -107,7 +107,7 @@ export function ChecksPicture() {
   ]} />;
 }
 
-/** Each kind of work and the model it goes to, one under the other. */
+/** Each kind of work and the model the person has it go to, one under the other. */
 export function ModelPicture() {
   const { t } = useTranslation("chrome");
   const rows = [
@@ -115,8 +115,8 @@ export function ModelPicture() {
     { work: t("course.picture.model.making"), model: t("course.picture.model.strong") },
   ];
   return <Frame id="model">
-    <div className="mx-auto grid max-w-110 grid-cols-[minmax(0,1fr)_2.5rem_minmax(0,1.4fr)] gap-y-3">{rows.map(({ work, model }) => <Fragment key={work}>
-      <Card yours words={work} className="justify-center" /><Arrow dir="right" /><Card who="ai" words={model} />
+    <div className="mx-auto grid max-w-120 grid-cols-[minmax(0,1fr)_2.5rem_minmax(0,1fr)] gap-y-3">{rows.map(({ work, model }) => <Fragment key={work}>
+      <Card who="you" name={t("course.picture.model.choose")} words={work} /><Arrow dir="right" /><Card who="ai" words={model} />
     </Fragment>)}</div>
   </Frame>;
 }

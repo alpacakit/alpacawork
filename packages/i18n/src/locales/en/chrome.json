@@ -238,6 +238,7 @@
         "received": "Page with the date and time"
       },
       "model": {
+        "choose": "You decide",
         "research": "Research",
         "making": "Making things",
         "fast": "Fast model",

@@ -230,6 +230,7 @@
         "received": "日時の入ったページ"
       },
       "model": {
+        "choose": "あなたが決める",
         "research": "調べ物",
         "making": "ものを作る",
         "fast": "速いモデル",

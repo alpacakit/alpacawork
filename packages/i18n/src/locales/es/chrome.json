@@ -246,6 +246,7 @@
         "received": "Página con la fecha y la hora"
       },
       "model": {
+        "choose": "Tú decides",
         "research": "Investigar",
         "making": "Crear",
         "fast": "Modelo rápido",
