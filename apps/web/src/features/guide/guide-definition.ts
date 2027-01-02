@@ -325,8 +325,10 @@ export function partSelector(part: GuidePart, made: GuideFacts["made"]): string 
  */
 export const AT_INPUT = { clear: ["foot", "overInput", "panel", "detail", "choosing"], side: "top" } as const;
 
+/** The last words of a guide, beside How to use unless what they are about is elsewhere on the screen. */
+type GuideEnd = Pick<GuideStep, "say"> & Partial<Pick<GuideStep, "part" | "clear" | "side" | "align">>;
 /** A guide's last words stand beside where How to use goes on. */
-export const atEnd = (id: string, end: Pick<GuideStep, "say">) =>
+export const atEnd = (id: string, end: GuideEnd) =>
   ({ id, part: "howToUse", side: "right", align: "start", when: () => true, last: true, anywhere: true, ...end }) as const satisfies GuideStep;
 
 /** Closes what lies over the page's own screen: settings, an open Task or automation, and a face other than the list. */
@@ -409,7 +411,7 @@ export function tour({ id, offer, opens, screen, practice, beats, end }: {
   screen?: () => void;
   practice?: true;
   beats: readonly [Beat, ...Beat[]];
-  end: Pick<GuideStep, "say">;
+  end: GuideEnd;
 }): GuideDefinition {
   const gone = (of: RecordKind, f: GuideFacts) => !!f.made[of]?.gone;
   /** What the walkthrough was for. */

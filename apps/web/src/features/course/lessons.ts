@@ -1,12 +1,13 @@
 import type { TFunction } from "i18next";
+import { SNIPPET_MARK } from "@alpacawork/contract";
 import { openAutomationsList } from "@/features/automations/open";
 import { openSettings } from "@/state/dialog-store";
 import { AnalysisPicture, AutomationPicture, ChecksPicture, ConversationsPicture, ModelPicture, PolicyPicture, ReviewPicture, SnippetPicture } from "./pictures";
 
 /** Where what a page is about is set: each place with what is decided there, and a request that changes it from the input. */
 export type LessonSetting = { places: readonly { name: string; what: string; open: () => void }[]; ask?: string };
-/** The feature a page is about, by the name the app gives it, and what it is for. */
-export type LessonFeature = { name: string; what: string };
+/** The feature a page is about, by the name the app gives it, and what it is for. `plain`: the page is headed by these alone. */
+export type LessonFeature = { name: string; what: string; plain?: true };
 type LessonExtra = { feature: (t: TFunction) => LessonFeature; Picture?: () => React.ReactNode; setting?: (t: TFunction) => LessonSetting };
 
 type Tab = "snippets" | "policy" | "checks" | "models";
@@ -23,7 +24,7 @@ const tab = (t: TFunction, id: Tab, what: string) => ({
 /** What a walkthrough's page shows besides its words, by the walkthrough's ID. The first request has no picture, and one that sets nothing has no `setting`. */
 export const LESSONS: Partial<Record<string, LessonExtra>> = {
   computer: { feature: t => ({ name: t("chrome:face.use"), what: t("chrome:course.feature.task") }) },
-  snippet: { feature: t => ({ name: tabName(t, "snippets"), what: t("chrome:course.feature.snippets") }),
+  snippet: { feature: t => ({ name: tabName(t, "snippets"), what: t("chrome:course.feature.snippets", { mark: SNIPPET_MARK }), plain: true }),
     Picture: SnippetPicture, setting: t => ({ places: [tab(t, "snippets", t("chrome:course.setting.snippet"))], ask: t("chrome:course.setting.snippetAsk") }) },
   policy: { feature: t => ({ name: tabName(t, "policy"), what: t("chrome:course.feature.policy") }),
     Picture: PolicyPicture, setting: t => ({ places: [tab(t, "policy", t("chrome:course.setting.policy"))], ask: t("chrome:course.setting.policyAsk") }) },

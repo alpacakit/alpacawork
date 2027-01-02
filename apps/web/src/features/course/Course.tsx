@@ -174,10 +174,10 @@ function Lesson({ row }: { row: LearnRow }) {
     <header className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
         <h1 className="m-0 text-display font-semibold">{row.name}</h1>
-        {feature && <p data-lesson-feature className="m-0 flex flex-wrap items-baseline gap-x-3 text-md">
+        {feature && !feature.plain && <p data-lesson-feature className="m-0 flex flex-wrap items-baseline gap-x-3 text-md">
           <span className="font-semibold">{feature.name}</span><span>{feature.what}</span></p>}
       </div>
-      <p className="m-0 text-read text-muted"><Sentences words={row.title} /></p>
+      <p className="m-0 text-read text-muted"><Sentences words={feature?.plain ? feature.what : row.title} /></p>
     </header>
     {extra?.Picture && <extra.Picture />}
     <section data-lesson-try className="flex flex-col gap-3">

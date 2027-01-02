@@ -59,20 +59,17 @@ function Arrow({ dir, label }: { dir: "right" | "down" | "left"; label?: ReactNo
   </div>;
 }
 
-/** What is registered once, over what is typed each time and what the input then holds. */
+/** What is pressed and chosen in the input, and the words that come of it there. */
 export function SnippetPicture() {
-  const { t } = useTranslation(["chrome", "tree"]);
+  const { t } = useTranslation("tree");
   return <Frame id="snippet">
-    <Card who="you" name={t("course.picture.snippet.setName")} words={t("tree:guide.shortRequest")} />
-    <Arrow dir="down" label={t("course.picture.snippet.then")} />
-    <div className="grid grid-cols-[minmax(0,1fr)_2.5rem_minmax(0,2.2fr)] items-center">
-      <Card who="you" name={t("course.picture.snippet.typedName")} words={t("course.picture.snippet.typed", { mark: SNIPPET_MARK })} />
+    <div className="grid grid-cols-[auto_2.5rem_minmax(0,1fr)] items-center">
+      <span className="rounded-control bg-well px-3 py-2 font-mono font-medium">{SNIPPET_MARK}{t("guide.snippetName")}</span>
       <Arrow dir="right" />
       {/* Outlined as the app's input is; what fills it is the person's own text. */}
-      <div className={cn("flex min-w-0 flex-col gap-1 rounded-box border border-lit-line px-4 py-3", GROUND.yours)}>
-        <span className="text-xs text-muted"><Sentences words={t("course.picture.snippet.filledName")} /></span>
-        <span><Sentences words={t("tree:guide.shortRequest")} /></span>
-        <Icon name="plane" className="mt-2 size-4.5 self-end text-accent" />
+      <div className={cn("flex min-w-0 items-center gap-3 rounded-box border border-lit-line px-4 py-3", GROUND.yours)}>
+        <span className="min-w-0 flex-1"><Sentences words={t("guide.snippetText")} /></span>
+        <Icon name="plane" className="size-4.5 flex-none text-accent" />
       </div>
     </div>
   </Frame>;

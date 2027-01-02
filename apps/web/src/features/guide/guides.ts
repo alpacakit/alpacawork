@@ -111,29 +111,25 @@ const finished = (id: string, of: "task" | "delivered" = "task") => ({ id: `${id
 const reported = (id: string, say: (t: TFunction) => string) =>
   [{ id: `${id}-report`, part: "report", side: "left", align: "start", next: true, say }, finished(id)] as const;
 
-const snippetRequest = (t: TFunction) => t("tree:guide.snippetRequest", { request: t("tree:guide.shortRequest") });
-const showConversation = (shown: boolean) => useConversation.getState().setExpanded(shown);
+const snippetRequest = (t: TFunction) => t("tree:guide.snippetRequest", { name: t("tree:guide.snippetName"), request: t("tree:guide.snippetText") });
 
 /** The features' walkthroughs, in the order they are offered in: each leans on the one before it. */
 const FEATURE_GUIDES: readonly GuideDefinition[] = [
-  // The snippet is called on what the AI just said, in the conversation: nothing is made, so no practice project either.
+  // One is registered, then chosen in the input, where its words are left for the person to go on with: nothing is made.
   tour({
     id: "snippet",
     offer: { level: "rules", name: t => t("chrome:course.name.snippet"), does: does("snippet"),
       trouble: t => t("chrome:howItWorks.snippet"), gain: t => t("chrome:howItWorks.snippetLead", { mark: SNIPPET_MARK }),
-      cleared: t => t("chrome:howItWorks.snippetCleared", { mark: SNIPPET_MARK }), minutes: 2 },
+      cleared: t => t("chrome:howItWorks.snippetCleared", { mark: SNIPPET_MARK }), minutes: 1 },
     opens: snippetRequest,
-    screen: () => showConversation(true),
     beats: [
-      { request: snippetRequest, ask: { say: t => t("tree:guide.tour.snippetAsk") }, send: t => t("tree:guide.tour.snippetSend"),
-        goesOn: t => t("chrome:course.goesOn.snippet"), makes: ["snippet"] },
-      { ask: { part: "snippetMark", side: "right", align: "start", say: t => t("tree:guide.tour.snippetUse", { mark: SNIPPET_MARK }) },
-        send: t => t("tree:guide.tour.snippetSendAgain"),
-        goesOn: t => t("chrome:course.goesOn.snippetUse", { mark: SNIPPET_MARK }), makes: ["reply"],
-        looks: [{ id: "snippet-reply", part: "panel", side: "right", align: "end", next: true, nextLabel: t => t("tree:guide.next"), leave: () => showConversation(false),
-          say: t => t("tree:guide.tour.snippetReport", { mark: SNIPPET_MARK }) }] },
+      { request: snippetRequest, ask: { say: t => t("tree:guide.tour.snippetAsk", { name: t("tree:guide.snippetName") }) },
+        send: t => t("tree:guide.tour.snippetSend", { name: t("tree:guide.snippetName") }),
+        goesOn: t => t("chrome:course.goesOn.snippet"), makes: ["snippet"],
+        looks: [{ id: "snippet-use", part: "snippetMark", side: "right", align: "start", completed: f => f.drafting && !f.on("choosing"),
+          say: t => t("tree:guide.tour.snippetUse", { mark: SNIPPET_MARK, name: t("tree:guide.snippetName") }) }] },
     ],
-    end: { say: t => t("tree:guide.tour.snippetEnd") },
+    end: { ...AT_INPUT, align: "end", part: "input", say: t => t("tree:guide.tour.snippetEnd") },
   }),
   tour({
     id: "policy", practice: true,
