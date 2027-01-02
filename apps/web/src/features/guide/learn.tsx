@@ -19,7 +19,7 @@ type LearnAction = { label: string; run: () => void };
  * (`lead`), about how long it takes, its button, and `restart` and where it goes on (`goesOn`) for one left partway. `ending`: at its last words. `tips`: further things to ask for on
  * the same subject. `name` and `steps`: what How to use calls it, and what its page says is done in it.
  */
-export type LearnRow = { key: string; level: GuideLevel; name: string; title: string; lead: string; steps: readonly string[]; practice: boolean; minutes: number; done: boolean; going: boolean; ending: boolean; action: LearnAction; restart?: LearnAction; goesOn?: string; tips: readonly GuideTip[] };
+export type LearnRow = { key: string; level: GuideLevel; name: string; what: string; practice: boolean; minutes: number; done: boolean; going: boolean; ending: boolean; action: LearnAction; restart?: LearnAction; tips: readonly GuideTip[] };
 
 type Offered = GuideDefinition & { offer: GuideOffer };
 /**
@@ -32,7 +32,7 @@ export function useGuideRows(before: () => void = () => {}, guides = GUIDES): Le
   const t = useTranslation(["chrome", "tree"]).t as TFunction;
   const screen = useGuideScreen(), practice = usePracticeProject(), practised = useIsPractised(practice);
   return guides.filter((guide): guide is Offered => !!guide.offer).map(guide => {
-    const { level, name, trouble, gain, cleared, does, minutes, request, tips = [], useShown } = guide.offer;
+    const { level, name, what, minutes, request, tips = [], useShown } = guide.offer;
     // The list is fixed, so these are the same hooks every render.
     const stage = useGuideStage(guide), offered = useShown?.() !== false, here = saidOn(guide, screen);
     const done = !!stage?.read;
@@ -41,9 +41,9 @@ export function useGuideRows(before: () => void = () => {}, guides = GUIDES): Le
     const begun = here && (!guide.practice || !!practice && practised) && !!stage && stage.stage !== "done" && (stage.seen.length > 0 || !!stage.paused) && !over;
     const start = (afresh?: boolean) => () => { before(); startGuide(guide.id, guides, afresh); };
     const ask = (words: (t: TFunction) => string, of?: GuideDefinition) => () => { before(); askApartFromGuides(words(t), of); };
-    return { shown: offered && (here || !!request), key: guide.id, level, name: name(t), title: trouble(t), lead: (done ? cleared : gain)(t), steps: does(t), practice: !!guide.practice, minutes, done, going: !!going(stage) && !over, ending: !!going(stage) && over,
+    return { shown: offered && (here || !!request), key: guide.id, level, name: name(t), what: what(t), practice: !!guide.practice, minutes, done, going: !!going(stage) && !over, ending: !!going(stage) && over,
       action: { label: t(begun ? "chrome:howItWorks.resume" : done ? "chrome:howItWorks.again" : "chrome:howItWorks.try"), run: here || !request ? start(over) : ask(request, guide) },
-      ...begun && { restart: { label: t("chrome:howItWorks.restart"), run: start(true) }, goesOn: (guide.steps.find(step => step.id === stage.cursor) ?? guide.steps.find(step => step.goesOn))?.goesOn?.(t) }, tips };
+      ...begun && { restart: { label: t("chrome:howItWorks.restart"), run: start(true) } }, tips };
   }).filter(row => row.shown);
 }
 
@@ -104,8 +104,8 @@ export function NextSteps({ className }: { className?: string }) {
     </div>
     <div data-how-to-row={next.key} className="grid grid-cols-[minmax(0,1fr)_5.5rem] items-start gap-x-3 pb-2">
       <span className="flex min-w-0 flex-col items-start gap-0.5">
-        <span className="font-semibold"><Sentences words={next.title} /></span>
-        <span className="text-muted"><Sentences words={next.lead} /></span>
+        <span className="font-semibold">{next.name}</span>
+        <span className="text-muted"><Sentences words={next.what} /></span>
       </span>
       <span className="flex flex-col items-stretch gap-1 text-center">
         <Button variant="primary" data-how-to-action onClick={() => openCourse(next.key)}>{t("course.see")}</Button>

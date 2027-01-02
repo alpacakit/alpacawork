@@ -36,6 +36,8 @@ export const PARTS = {
   /** The tabs over the list (ListModeBar), each while the list shows another and the screen's own list of them is not up. */
   toReview: '[data-inbox-mode-bar] [data-seg="inbox"]:not([aria-current=true])',
   toAutomations: 'body:not(:has([data-automation-table]:not([inert] *, [aria-hidden=true] *))) [data-inbox-mode-bar] [data-seg="automations"]:not([aria-current=true])',
+  /** The automations' own tab, whether or not it is the one shown. */
+  automations: '[data-inbox-mode-bar] [data-seg="automations"]',
   /** A list row awaiting the person's answer to a question. */
   questionRow: '[data-row-turn="question"]',
   /** The In progress heading while it is folded over its rows, as it is until first pressed. */
@@ -65,20 +67,14 @@ export const PARTS = {
   /** The row of a Task its request made whose work stopped on a failure, in the list or in the automation open over it. */
   failedRow: '[data-row="{failed}"], [data-automation-window] [data-run-task="{failed}"]',
   openFailed: '[data-reader-task="{failed}"]',
-  /** The open Task's checks, and what the AI wrote with its OK or NG on the open one. */
+  /** The open Task's checks. */
   checkList: "[data-turn-check-list]",
-  evidence: "[data-verdict-note]",
-  /** The reports of the Task a walkthrough's request made, open in the detail, and Done on it. */
-  report: '[data-reader-task="{task}"] [data-report-feed]',
+  /** Done on the Task a walkthrough's request made, open in the detail. */
   finishMade: 'body:has([data-reader-task="{task}"]) [data-task-done]:not(:disabled)',
   /** The mark at the input's foot that lists the snippets; the input itself while it is folded. */
   snippetMark: '[data-composer-frame] [data-input-trigger=";"], [data-coordinator-capsule]',
-  /**
-   * That automation open, its Settings tab while another is shown, and on it its trigger, conditions and actions as read
-   * from its code.
-   */
+  /** That automation open, and on it its trigger, conditions and actions as read from its code. */
   automationWindow: '[data-automation-window="{automation}"]',
-  toAbout: '[data-automation-window="{automation}"] [data-automation-pane="about"]:not([aria-current=page])',
   flow: '[data-automation-window="{automation}"] [data-automation-flow]',
   /** What tries that automation once, while no run of it goes on; the dialog it opens says the rest itself. */
   tryOut: '[data-automation-window="{automation}"]:not(:has([data-result="active"])) [data-automation-try]',
@@ -88,7 +84,6 @@ export const PARTS = {
    */
   sentRow: '[data-row="{delivered}"], [data-automation-window="{automation}"] :is([data-automation-run], [data-run-task="{delivered}"])',
   openSent: '[data-reader-task="{delivered}"]',
-  sentReport: '[data-reader-task="{delivered}"] [data-report-feed]',
   finishSent: 'body:has([data-reader-task="{delivered}"]) [data-task-done]:not(:disabled)',
   /** The list a mark typed in that box opens, while something is chosen from it. */
   choosing: "[data-trigger-list]",
@@ -99,7 +94,10 @@ export const PARTS = {
    * project's name, whose menu opens it.
    */
   howToUse: "[data-course-place], [data-course-strip], body:not(:has([data-course-contents], [data-course-strip])) [data-project-trigger]",
-  /** In settings: the model order the request changed. */
+  /** In settings: what the request registered or changed, or the list it is in. */
+  madeSnippet: '[data-snippet="{snippet}"]',
+  madePolicy: '[data-policy-row="{policy}"]',
+  checkCatalog: "[data-check-catalog]",
   madeOrder: "[data-model-row]:has([data-model-order='{order}'])",
 } as const;
 export type GuidePart = keyof typeof PARTS;
@@ -241,8 +239,6 @@ export type GuideStep = {
    * A report open beside the automations stays until the end step is put away: the reader keeps no Done pressed there.
    */
   closes?: RecordKind;
-  /** What a guide put aside here goes on with, as its page says it. */
-  goesOn?: (t: TFunction) => string;
   /** What the screen does as the step is put away with its own button. */
   leave?: () => void;
   say: (t: TFunction, facts: GuideFacts) => string;
@@ -257,13 +253,9 @@ export type GuideStep = {
 /** How the lists (How to use, the next steps) offer a guide, and start it. */
 export type GuideOffer = {
   level: GuideLevel;
-  /** What How to use calls it: what is done in it, in a few words; `does`: that, step by step, on its page. */
+  /** The feature it is about, by the name the app gives it, and what that is for, in two sentences at most. */
   name: (t: TFunction) => string;
-  does: (t: TFunction) => readonly string[];
-  /** The trouble it takes away, what the person gets, and, once cleared, what they can do from now on. */
-  trouble: (t: TFunction) => string;
-  gain: (t: TFunction) => string;
-  cleared: (t: TFunction) => string;
+  what: (t: TFunction) => string;
   /** About how long it takes, in minutes. */
   minutes: number;
   /** What it asks for, to send from a kind of screen its steps are not said on; without it, it is not offered there. */
@@ -325,10 +317,10 @@ export function partSelector(part: GuidePart, made: GuideFacts["made"]): string 
  */
 export const AT_INPUT = { clear: ["foot", "overInput", "panel", "detail", "choosing"], side: "top" } as const;
 
-/** The last words of a guide, beside How to use unless what they are about is elsewhere on the screen. */
-type GuideEnd = Pick<GuideStep, "say"> & Partial<Pick<GuideStep, "part" | "clear" | "side" | "align">>;
-/** A guide's last words stand beside where How to use goes on. */
-export const atEnd = (id: string, end: GuideEnd) =>
+/** What is said, and where it stands. */
+type Said = Pick<GuideStep, "say"> & Partial<Pick<GuideStep, "part" | "clear" | "side" | "align">>;
+/** A guide's last words stand beside where How to use goes on, unless what they are about is elsewhere. */
+export const atEnd = (id: string, end: Said & Partial<Pick<GuideStep, "when">>) =>
   ({ id, part: "howToUse", side: "right", align: "start", when: () => true, last: true, anywhere: true, ...end }) as const satisfies GuideStep;
 
 /** Closes what lies over the page's own screen: settings, an open Task or automation, and a face other than the list. */
@@ -360,11 +352,10 @@ export const wayToPractice = (id: string): GuideStep => ({ id: `${id}-away`, par
 
 /** Where questions and results arrive, by the name of the tab a person looks for it on (ListModeBar). */
 export const reviewTab = (t: TFunction) => t("ui:inbox.reviewHeading");
-/** The tabs a step's part may stand under, the list's and the open automation's, and what points at each. */
+/** The tabs of the list a step's part may stand under, and what points at each. */
 const TABS = {
   inbox: { part: "toReview", name: reviewTab },
   automations: { part: "toAutomations", name: (t: TFunction) => t("ui:inbox.view.automations") },
-  about: { part: "toAbout", name: (t: TFunction) => t("automations:pane.about") },
 } as const satisfies Record<string, { part: GuidePart; name: (t: TFunction) => string }>;
 /** The parts a step waits for or stands clear of, looked for on the screen while its guide goes on. */
 export const partsOf = ({ part, until, clear = [], tab }: GuideStep): GuidePart[] =>
@@ -382,14 +373,12 @@ type Look = Omit<GuideStep, "when"> & { part: GuidePart; when?: GuideStep["when"
  * One round of a walkthrough: something is asked for, waited for, opened and looked at. `request` is put in the input by
  * the step's button; without it, the person writes it themselves, at the part `ask` names. `makes`: the kinds of thing
  * it makes or changes; the first is what is waited for. Without `open`, what it made is not opened: the next round (or
- * the end) shows what it does. `send`: said at the send button in place of the plain words. Without `wait`, the screen
- * itself shows the AI at work, and only a reply that brought nothing is said. `goesOn`: what is done in it.
+ * what follows) shows what it does. Without `wait`, the screen itself shows the AI at work, and only a reply that
+ * brought nothing is said.
  */
 type Beat = {
   request?: (t: TFunction) => string;
-  send?: (t: TFunction) => string;
-  goesOn?: (t: TFunction) => string;
-  ask: Pick<GuideStep, "say"> & Partial<Pick<GuideStep, "part" | "side" | "align">>;
+  ask: Said;
   wait?: (t: TFunction) => string;
   makes: readonly [RecordKind, ...RecordKind[]];
   /** `run`, where one button gets there. */
@@ -397,22 +386,26 @@ type Beat = {
   looks?: readonly Look[];
 };
 /**
- * A feature's walkthrough, the same shape for every one, started from its page in How to use, which says what it changes: its rounds
- * (`beats`), mostly one that sets something and one that asks as before, so the person sees it hold without being told;
- * and, back on the page's own screen, what has changed for them (`end`). Where a round's reply brought nothing, its wait
- * offers to finish there, uncleared, and the person may ask again instead. Where what a round made is gone since (its
- * Task finished, say), the steps looking at it are passed over. It is cleared once the last kind of thing its last
- * round makes was made.
+ * Where a walkthrough's subject stands once it was tried, mostly its tab of the settings: pointed out from `from`, got to
+ * by a button (`label`, or "Open") that opens it, and there, at `part`, the last words.
  */
-export function tour({ id, offer, opens, screen, practice, beats, end }: {
+type Place = { from: Said; label?: (t: TFunction) => string; open: (f: GuideFacts) => void; part: GuidePart } & Pick<GuideStep, "say"> & Partial<Pick<GuideStep, "clear" | "side" | "align">>;
+/**
+ * A feature's walkthrough, the same shape for every one, started from its page in How to use, which says what it is for:
+ * its first request stands in the input to be sent, what came of it is looked at (`beats`), and then where it is set
+ * (`place`). Where a round's reply brought nothing, its wait offers to finish there, uncleared, and the person may ask
+ * again instead. Where what a round made is gone since (its Task finished, say), the steps looking at it are passed over.
+ * It is cleared once the last kind of thing its last round makes was made.
+ */
+export function tour({ id, offer, screen, practice, beats, place }: {
   id: string;
   offer: GuideOffer;
-  opens?: (t: TFunction) => string;
   screen?: () => void;
   practice?: true;
   beats: readonly [Beat, ...Beat[]];
-  end: GuideEnd;
+  place: Place;
 }): GuideDefinition {
+  const opens = beats[0].request;
   const gone = (of: RecordKind, f: GuideFacts) => !!f.made[of]?.gone;
   /** What the walkthrough was for. */
   const target = beats.at(-1)!.makes.at(-1)!;
@@ -422,7 +415,7 @@ export function tour({ id, offer, opens, screen, practice, beats, end }: {
   /** Its own request is in the input. */
   const asked = (f: GuideFacts) => f.asked === id;
   const finish = (t: TFunction) => t("tree:guide.finishTour");
-  const round = ({ request, ask, send, goesOn, wait, makes, open, looks = [] }: Beat, at: number): GuideStep[] => {
+  const round = ({ request, ask, wait, makes, open, looks = [] }: Beat, at: number): GuideStep[] => {
     const [kind] = makes, name = at ? `${id}-${at + 1}` : id;
     // Finished at a wait, the steps of that round and of those after it are passed over.
     const over = cameToNothing(at), nothing = cameToNothing(at + 1);
@@ -438,21 +431,23 @@ export function tour({ id, offer, opens, screen, practice, beats, end }: {
         say: (t, f) => withDraftKept(t, ask.say(t, f), !!request && f.theirs || f.aside) },
       { id: `${name}-send`, part: "send", clear: ["words", "overInput", "panel"], side: "right", past: over,
         completed: f => f.sent, repeatWhen: f => ready(f) && !f.sent, when: ready,
-        say: (t, f) => withDraftKept(t, send?.(t) ?? t("tree:guide.tour.send"), f.aside) },
+        // What the page opened with is said here, not having been said at the input.
+        say: (t, f) => withDraftKept(t, !at && opens ? t("tree:guide.tour.sendThis", { words: ask.say(t, f) }) : t("tree:guide.tour.send"), f.aside) },
       { id: `${name}-wait`, anywhere: true, part: "coordinator", clear: ["foot", "overInput"], side: "top", past: over,
         completed: f => !!f.made[kind], repeatWhen: redoing, when: f => f.sent && !f.made[kind] && (!!wait || nothing(f)),
         next: nothing, nextLabel: finish, leave: showHome, say: (t, f) => nothing(f) || !wait ? t("tree:guide.tour.nothing") : wait(t) },
       ...open ? [opening(open)] : [],
-      // The last look, put away with its button, goes back to the page's own screen.
-      ...looks.map(({ of = kind, when = (f: GuideFacts) => f.on(look.part) || !!look.tab && f.on(TABS[look.tab].part), ...look }, index): GuideStep => ({ ...look, when: f => !redoing(f) && when(f),
-        past: f => nothing(f) || gone(of, f) || !!look.past?.(f), ...look.next && index === looks.length - 1 && { nextLabel: look.nextLabel ?? ((t: TFunction) => t("tree:guide.closeLook")), leave: look.leave ?? showHome } })),
+      ...looks.map(({ of = kind, when = (f: GuideFacts) => f.on(look.part) || !!look.tab && f.on(TABS[look.tab].part), ...look }): GuideStep => ({ ...look, when: f => !redoing(f) && when(f),
+        past: f => nothing(f) || gone(of, f) || !!look.past?.(f) })),
     ];
-    return said.map(step => ({ ...step, goesOn }));
+    return said;
     function opening({ run, ...pointed }: NonNullable<Beat["open"]>): GuideStep {
       return { id: `${name}-open`, ...pointed, past: f => nothing(f) || gone(kind, f), when: f => !!f.made[kind] && !gone(kind, f) && !redoing(f),
         ...run && { action: { label: t => t("tree:guide.open"), run: (_t, f) => { const made = f.made[kind]; if (made) run(made); } } } };
     }
   };
+  const { from, label, open, ...last } = place, none = cameToNothing(beats.length);
+  const unset = (f: GuideFacts) => f.settled && !f.made[target];
   const steps: readonly GuideStep[] = [
     // A Task the request made may ask back: its question, or its row while the question is not open.
     // A question that came back is the person's to answer before anything more happens; not while what they just sent is
@@ -463,7 +458,11 @@ export function tour({ id, offer, opens, screen, practice, beats, end }: {
     // Work that stopped waits for the person too, and goes on once they have asked for it again.
     { id: `${id}-failed`, anytime: true, say: t => t("tree:guide.tour.failed"), part: "failedRow", tab: "inbox", until: "openFailed", side: "bottom", align: "start", when: f => !f.busy && !!f.made.failed },
     ...beats.flatMap(round),
-    { ...atEnd(`${id}-end`, end), past: cameToNothing(beats.length), leave: showHome },
+    // What was to be registered may be missing though its Task came: then there is nothing to open, and it finishes here.
+    { id: `${id}-place`, anywhere: true, ...from, past: none, when: f => !!f.made[target] || f.settled, until: last.part,
+      action: { label: label ?? (t => t("tree:guide.open")), run: (_t, f) => { open(f); return f.on(last.part); } },
+      next: unset, nextLabel: finish, leave: showHome, say: (t, f) => unset(f) ? t("tree:guide.tour.nothing") : from.say(t, f) },
+    { ...atEnd(`${id}-end`, last), past: f => none(f) || unset(f), when: f => f.on(last.part), leave: showHome },
   ];
   return { id, kind: "course", offer, opens, screen, practice: practice && wayToPractice(id), achieved: f => !!f.made[target],
     makes: [...new Set([...beats.flatMap(beat => beat.makes), "question" as const, "failed" as const])], steps };

@@ -248,8 +248,8 @@ export function useMade(makes: readonly RecordKind[], stage: GoingStage, tasks: 
   });
   const all = read.every(([, records]) => records !== undefined);
   const made: GuideFacts["made"] = {};
-  /** Made and not yet kept. */
-  const found: Made = {};
+  /** Made and not yet kept; and, where nothing was, what stands as asked for already. */
+  const found: Made = {}, standing: Made = {};
   for (const [kind, records] of read) {
     const own = kept[kind];
     if (own) {
@@ -259,11 +259,13 @@ export function useMade(makes: readonly RecordKind[], stage: GoingStage, tasks: 
     const first = known && records ? records.find(each => !each.pending && !known.includes(`${kind}:${each.key}`)) ?? null : undefined;
     made[kind] = first;
     if (first && !PASSING.has(kind)) found[kind] = first;
+    const stands = first === null && records?.find(each => each.stands);
+    if (stands) standing[kind] = stands;
   }
   return {
     /** What to note as already there, once, as the guide begins. */
     noting: makes.length > 0 && all && at !== null && !known ? read.flatMap(([kind, records]) => records!.map(each => `${kind}:${each.key}`)) : undefined,
-    read: all, made, found,
+    read: all, made, found, standing,
   };
 }
 
@@ -404,7 +406,7 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   const finished = useFinishedSince(sent ? stage.at : null, guide.practice && practice);
   const pressed = closes ? [...new Set([...stage.finished ?? [], ...fresh, ...finished.ids])] : NO_TASKS;
   const doneHere = useFinishedHere(pressed, index.byId, guide.practice && practice);
-  const { noting, read, made, found } = useMade(guide.makes ?? [], stage, index.byId, guide.practice && practice, inView);
+  const { noting, read, made, found, standing } = useMade(guide.makes ?? [], stage, index.byId, guide.practice && practice, inView);
   const on = usePresent(guide, made, held);
   // A Task the guide has the person finish, finished by Done pressed on this page (GuideStep.closes).
   const closed = guide.steps.some(({ closes: kind }) => {
@@ -415,11 +417,13 @@ export function useGuide(guide: GuideDefinition, stage: GoingStage, reads: Reado
   const quiet = read && !finished.unread && !coordinator.busy;
   const settled = useHeldFor(quiet && !handedOnSince(own, stage.at), SETTLE_MS);
   const lost = useHeldFor(quiet && sent && !standingSince(own, stage.at).length, SETTLE_MS);
+  // A request that was answered and changed nothing came to what stands.
+  const come = sent && settled ? { ...found, ...standing } : found;
   // What is read now is noted on the round it was read for: a round begun by this very step leaves it behind.
   const noted: GoingStage = stage.stage !== "started" ? stage : { ...stage, ...noting && { known: noting },
-    ...Object.keys(found).length && { made: { ...stage.made, ...found } } };
+    ...Object.keys(come).length && { made: { ...stage.made, ...come } } };
   // Kept once the coordinator has it, on the round it was sent in: one begun by this very step leaves it behind.
-  const facts: GuideFacts = { made, on, settled, lost, stage: sent && !soon ? { ...noted, sent: true } : noted, away, tasks, doneHere, unknownReviews: !apart && rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, sent, soon, drafting, asked, theirs, aside, reading: selected !== null, open,
+  const facts: GuideFacts = { made: { ...made, ...come }, on, settled, lost, stage: sent && !soon ? { ...noted, sent: true } : noted, away, tasks, doneHere, unknownReviews: !apart && rows.some(row => row.section === "review" && !index.byId.has(row.taskId)), questions, results, working, ...coordinator, sent, soon, drafting, asked, theirs, aside, reading: selected !== null, open,
     pushOff: pushOffHere };
   const ready = useConversation(state => state.conversation !== null);
   const progress = ready ? advanceGuide(guide, facts, presented) : null;

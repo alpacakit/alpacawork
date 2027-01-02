@@ -248,17 +248,16 @@ test('before it has loaded, the column it will stand in is already as wide', () 
   expect([at('[data-course-contents]'), at('[data-course-strip]')!.className]).toEqual([null, expect.stringContaining('w-(--layout-strip-w)')]);
 });
 
-test('every page after the first request has a picture, and what it sets a place that opens from there or is asked in the input', () => {
+test('every page has a picture, and once tried, what it sets has a place that opens from there or is asked in the input', () => {
   const openDialog = vi.fn();
   useDialogStore.setState({ open: openDialog });
   render(<TestWorkspace data={sample()}><Open /></TestWorkspace>);
-  act(() => openCourse('computer'));
-  expect([at('[data-lesson-picture]'), at('[data-lesson-setting]')]).toEqual([null, null]);
-  for (const guide of GUIDES.filter(each => each.offer && each.id !== 'computer')) {
+  for (const guide of GUIDES) stageOf(guide.id).set({ stage: 'done', read: true });
+  for (const guide of GUIDES.filter(each => each.offer)) {
     act(() => openCourse(guide.id));
     expect(at('[data-course-page] [data-lesson-picture]')!.dataset.lessonPicture).toBe(guide.id);
-    // What the analysis page is about is read, not set.
-    expect(!!at('[data-course-page] [data-setting-open]')).toBe(guide.id !== 'analysis');
+    // A request sets nothing, and what the analysis page is about is read, not set.
+    expect(!!at('[data-course-page] [data-setting-open]'), guide.id).toBe(!['computer', 'analysis'].includes(guide.id));
   }
   act(() => openCourse('policy'));
   press('[data-setting-open]');

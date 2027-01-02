@@ -169,22 +169,18 @@ function Page({ rows, at }: { rows: readonly LearnRow[]; at: string }) {
 /** What it is for and how it works, then trying it; where it is set and what else to ask for, once it was tried. */
 function Lesson({ row }: { row: LearnRow }) {
   const { t } = useTranslation(["chrome", "tree"]), all = useTranslation(["chrome", "panels", "automations"]).t as TFunction;
-  const extra = LESSONS[row.key], feature = extra?.feature(all);
+  const extra = LESSONS[row.key];
   return <>
     <header className="flex flex-col gap-4">
-      <div className="flex flex-col gap-2">
-        <h1 className="m-0 text-display font-semibold">{row.name}</h1>
-        {feature && !feature.plain && <p data-lesson-feature className="m-0 flex flex-wrap items-baseline gap-x-3 text-md">
-          <span className="font-semibold">{feature.name}</span><span>{feature.what}</span></p>}
-      </div>
-      <p className="m-0 text-read text-muted"><Sentences words={feature?.plain ? feature.what : row.title} /></p>
+      <h1 className="m-0 text-display font-semibold">{row.name}</h1>
+      <p className="m-0 text-read text-muted"><Sentences words={row.what} /></p>
     </header>
     {extra?.Picture && <extra.Picture />}
     <section data-lesson-try className="flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
         <Button data-how-to-action onClick={row.action.run}>{row.action.label}</Button>
         {row.restart && <Button variant="outline" data-how-to-restart onClick={row.restart.run}>{row.restart.label}</Button>}
-        <span className="text-sm">{row.goesOn ? t("course.goesOnFrom", { step: row.goesOn }) : t("tree:guide.minutes", { minutes: row.minutes })}</span>
+        <span className="text-sm">{t("tree:guide.minutes", { minutes: row.minutes })}</span>
       </div>
       <p className="m-0 text-xs text-muted"><Sentences words={t(row.practice ? "howItWorks.practice" : "course.realAi", { project: SAMPLE_PROJECT_NAME })} /></p>
     </section>

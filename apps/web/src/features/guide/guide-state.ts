@@ -109,8 +109,8 @@ export function startGuide(id: string, guides = GUIDES, afresh = false) {
   const next = afresh ? fromStart(stored.get()) : goingOn(guide, stored.get());
   stored.set(next);
   const { opens, steps } = guide, first = !next.cursor || next.cursor === steps.find(step => step.fresh)?.id;
-  showHome(() => { guide.screen?.(); if (opens && first) requestAnimationFrame(() => requestInDraft(opens(i18n.t as TFunction), id)); });
-  if (guide.practice) inPractice();
+  const begin = () => { guide.screen?.(); if (opens && first) requestAnimationFrame(() => requestInDraft(opens(i18n.t as TFunction), id)); };
+  showHome(() => { if (guide.practice) inPractice(begin); else begin(); });
 }
 /** Takes back putting a guide aside by hand: it goes on from `before`, and any other walkthrough begun since is put aside. */
 export function resumeGuide(guide: GuideDefinition, before: GoingStage, guides = GUIDES) {

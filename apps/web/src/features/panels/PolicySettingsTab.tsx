@@ -111,7 +111,7 @@ export function PolicySettingsTab({ actions }: { actions: HTMLElement | null }) 
         {projects.map(project => {
           const { id, title, color, depth } = project, policy = policyOf(id);
           // Made since the policies were read: its own come with the read under way.
-          return policy && <div key={id}>
+          return policy && <div key={id} data-policy-row={id}>
             <PolicyRow title={title} length={[...textOf(policy)].length} problem={refused.includes(id) && refused}
               name={<span id={`policy-${id}-name`} className="flex min-w-0 items-center gap-3" style={depth ? { paddingInlineStart: `${depth * 1.5}rem` } : undefined}>
                 <ProjectTile name={title} color={color} size={24} />
