@@ -83,10 +83,10 @@ const taskStateFields = {
 };
 const TASK_ROW_COPIED = [...Object.keys(taskPlaceFields), ...Object.keys(taskStateFields)] as
   readonly (keyof typeof taskPlaceFields | keyof typeof taskStateFields)[];
-/** One file of a Task's folder, as its list names it. `pixels` is a picture's width and height, where the list tells them. */
+/** One file of a Task's folder, as its list names it. `pixels` is a picture's or video's width and height, `seconds` how long a video plays, where the list tells them. */
 export const taskFileSchema = z.object({ name: z.string(), size: z.number().int().nonnegative(),
   revision: z.string().min(1), at: z.iso.datetime({ offset: true }), readable: z.literal(false).optional(),
-  pixels: z.tuple([z.number().positive(), z.number().positive()]).optional() }).strict();
+  pixels: z.tuple([z.number().positive(), z.number().positive()]).optional(), seconds: z.number().positive().optional() }).strict();
 const controlTaskHeadFields = {
   ...taskPlaceFields,
   /** Whether the person asked for this Task (a project Task never is). */

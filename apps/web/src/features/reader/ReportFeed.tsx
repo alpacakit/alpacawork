@@ -40,6 +40,7 @@ import { Icon, type IconName } from "@/components/ui/icon";
 import { CapCentred, TextMark } from "@/components/ui/text-mark";
 import { CopyButton } from "@/components/ui/copy-button";
 import { taskFileUrl } from "@/data/task-file-url";
+import { taskMediaSource } from "./files/file-media";
 import { useLiveTurnStart, useTaskNames, useWorkspaceInfo, useReadState, useHistoryOnItsWay } from "@/data/queries";
 import { resources } from "@/data/resources";
 import { usePageSentinel } from "@/data/page-sentinel";
@@ -1566,7 +1567,7 @@ function RecordRow({ row, flash, unmet, open: wanted, slipsOpen, onSlip, onToggl
       "flex-none transition-opacity duration-(--motion-base) motion-reduce:transition-none", expanded && "opacity-0",
     ] : ["col-start-2 row-start-1 justify-self-end", shownMedia && FEED_THUMB])}>
     <span className={cn("flex items-center gap-1.5", shownMedia && "h-8")}>
-      {shownMedia && <MediaThumb name={shownMedia} src={taskFileUrl(home, shownMedia, held(shownMedia)?.revision)}
+      {shownMedia && <MediaThumb name={shownMedia} src={taskMediaSource(home, shownMedia, held(shownMedia)).src}
         badge="beside" className="h-full w-12 flex-none rounded-control border border-line" />}
       {fileCount > 0 && <span data-attachment-count className="flex items-center gap-0.5 text-xs text-muted">
         <Icon name="file" className="size-3.5" />{fileCount}</span>}

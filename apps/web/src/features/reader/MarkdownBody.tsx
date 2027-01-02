@@ -40,6 +40,7 @@ import { CapCentred, OpensHereMark } from "@/components/ui/text-mark";
 import { useImageViewer, useOpenUrlImage, type SliderImage } from "./ImageSlider";
 import { resolveCachedDeliverableSlides } from "./deliverable-data";
 import { fileMediaSlide, taskMediaSource, type FileMediaSource } from "./files/file-media";
+import { settledSize } from "./media-size";
 import { ShapedImage } from "./ViewportImage";
 import { deliverableFrameKey, DeliverableOverrideStore, DeliverableOverrideStoreContext, MarkdownGallery } from "./markdown-gallery";
 
@@ -743,9 +744,14 @@ const HTML_LOOK: Record<string, string> = {
 /** An HTML image as GitHub draws it, in the line; its words (alt) where it cannot be shown. */
 function HtmlImage({ src, alt, width, height, align, title }: { src: string | null; alt: string; width?: string; height?: string; align?: string; title?: string }) {
   const [broken, setBroken] = useState(false);
+  const [come, setCome] = useState(false);
   if (!src || broken) return alt ? <span className="text-sm text-muted">{alt}</span> : null;
-  return <img src={src} alt={alt} title={title} width={width} height={height} {...{ align }} loading="lazy"
-    onError={() => setBroken(true)} className="inline max-w-full align-middle" />;
+  // Its room before it has come, as it then stands: as wide as the text asks, or as it is, in its own shape,
+  // and tinted so that it does not read as a gap in the text.
+  const size = settledSize(src);
+  return <img src={src} alt={alt} title={title} width={width ?? size?.w} height={height} {...{ align }} loading="lazy"
+    style={size ? { aspectRatio: `${size.w} / ${size.h}` } : undefined}
+    onLoad={() => setCome(true)} onError={() => setBroken(true)} className={cn("inline max-w-full align-middle", !come && "bg-well")} />;
 }
 
 /** A published file cleaned away: its name, said to be removed, in the words' place. */

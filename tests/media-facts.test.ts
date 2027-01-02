@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { pictureSize } from '@alpacawork/backend/test-dist/control/picture-size.js';
+import { mediaFacts } from '@alpacawork/backend/test-dist/control/media-facts.js';
 
 /** The first 30 bytes an encoder wrote for a picture of 300 by 200. */
 const heads = [
@@ -49,9 +49,9 @@ function png(...chunks: [type: string, body: Buffer][]): Buffer {
 }
 
 function fixture(t: { after(callback: () => void): void }) {
-  const folder = mkdtempSync(join(tmpdir(), 'picture-size-'));
+  const folder = mkdtempSync(join(tmpdir(), 'media-facts-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
-  return (name: string, bytes: Uint8Array) => { writeFileSync(join(folder, name), bytes); return pictureSize(join(folder, name)); };
+  return (name: string, bytes: Uint8Array) => { writeFileSync(join(folder, name), bytes); return mediaFacts(join(folder, name)).pixels; };
 }
 
 test('a picture\'s size is read from the header of each format', t => {
@@ -109,5 +109,42 @@ test('a file cut short, of another format or gone has no size, and does not fail
   assert.equal(sizeOf('oldest-kind.bmp', old), undefined);
   assert.equal(sizeOf('really-a-gif.png', Buffer.from(heads[2][1], 'base64')), undefined);
   assert.equal(sizeOf('notes.md', Buffer.from('# Notes')), undefined);
-  assert.equal(pictureSize(join(tmpdir(), 'picture-size-absent', 'a.png')), undefined);
+  assert.deepEqual(mediaFacts(join(tmpdir(), 'media-facts-absent', 'a.png')), {});
+});
+
+const u32 = (...values: number[]) => { const bytes = Buffer.alloc(values.length * 4); values.forEach((value, i) => bytes.writeUInt32BE(value >>> 0, i * 4)); return bytes; };
+const box = (type: string, ...body: Buffer[]) => { const content = Buffer.concat(body); return Buffer.concat([u32(content.length + 8), Buffer.from(type, 'latin1'), content]); };
+const UPRIGHT = [1, 0, 0, 0, 1, 0, 0, 0, 1], TURNED = [0, 1, 0, -1, 0, 0, 0, 0, 1];
+const track = (kind: string, width: number, height: number, matrix = UPRIGHT) => box('trak',
+  box('tkhd', u32(0, 0, 0, 1, 0, 0, 0, 0, 0, 0), u32(...matrix.map(value => value * 65536)), u32(width * 65536, height * 65536)),
+  box('mdia', box('mdhd', Buffer.alloc(24)), box('hdlr', u32(0, 0), Buffer.from(kind, 'latin1'), Buffer.alloc(13))));
+const movie = (length: number, ...tracks: Buffer[]) => box('moov', box('mvhd', u32(0, 0, 0, 1000, length), Buffer.alloc(80)), ...tracks);
+const element = (id: string, ...body: Buffer[]) => { const content = Buffer.concat(body), size = Buffer.alloc(4); size.writeUInt32BE(0x10000000 + content.length); return Buffer.concat([Buffer.from(id, 'hex'), size, content]); };
+
+test('a video tells its size and length, wherever in the file it describes itself', t => {
+  const folder = mkdtempSync(join(tmpdir(), 'media-facts-'));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  const factsOf = (name: string, ...parts: Buffer[]) => { writeFileSync(join(folder, name), Buffer.concat(parts)); return mediaFacts(join(folder, name)); };
+  const type = box('ftyp', Buffer.from('isom')), pictures = box('mdat', Buffer.alloc(3_000_000));
+  const facts = { pixels: [300, 200], seconds: 12.5 };
+  assert.deepEqual(factsOf('first.mp4', type, movie(12_500, track('vide', 300, 200)), pictures), facts);
+  assert.deepEqual(factsOf('last.mov', type, pictures, movie(12_500, track('soun', 0, 0), track('vide', 300, 200))), facts);
+  assert.deepEqual(factsOf('on-its-side.mp4', type, movie(12_500, track('vide', 300, 200, TURNED))), { ...facts, pixels: [200, 300] }, 'as browsers draw it');
+  assert.deepEqual(factsOf('words-first.mp4', type, movie(0, track('sbtl', 40, 10), track('vide', 300, 200))), { pixels: [300, 200] });
+  assert.deepEqual(factsOf('live.mp4', type, movie(0xffffffff, track('vide', 300, 200))), { pixels: [300, 200] });
+  const long = Buffer.concat([u32(1), Buffer.from('mdat'), u32(0, 1016), Buffer.alloc(1000)]);
+  assert.deepEqual(factsOf('long-form.mp4', type, long, movie(12_500, track('vide', 300, 200))), facts);
+  for (const broken of [[], [type], [type, pictures], [type, movie(12_500).subarray(0, 30)], [u32(0, 0, 0, 0)], [Buffer.alloc(1_000_000)]])
+    assert.deepEqual(factsOf('broken.mp4', ...broken), {});
+
+  const length = Buffer.alloc(8); length.writeDoubleBE(12_500);
+  const head = element('1a45dfa3', element('4282', Buffer.from('webm')));
+  const info = element('1549a966', element('2ad7b1', Buffer.from([0x0f, 0x42, 0x40])), element('4489', length));
+  const size = (...more: Buffer[]) => element('1654ae6b', element('ae', element('83', Buffer.from([2]))),
+    element('ae', element('83', Buffer.from([1])), element('e0', element('b0', Buffer.from([1, 44])), element('ba', Buffer.from([200])), ...more)));
+  const live = (...parts: Buffer[]) => Buffer.concat([Buffer.from('1853806701ffffffffffffff', 'hex'), ...parts]);
+  assert.deepEqual(factsOf('a.webm', head, element('18538067', info, size())), facts);
+  assert.deepEqual(factsOf('live.webm', head, live(element('1549a966'), size(), element('1f43b675', Buffer.alloc(1000)))), { pixels: [300, 200] });
+  assert.deepEqual(factsOf('shown.webm', head, live(info, size(element('54b0', Buffer.from([2, 88]))))), { ...facts, pixels: [600, 200] });
+  for (const broken of [[], [head], [head, live()], [head, live(element('1f43b675'), size())], [Buffer.alloc(1_000_000)]]) assert.deepEqual(factsOf('broken.webm', ...broken), {});
 });

@@ -6,7 +6,8 @@ import { cn } from "@/lib/utils";
 import { mediaKind, type MediaKind } from "@/domain/task-files";
 import { durationText } from "@/lib/media-time";
 import { ESCAPE_LAYER, useEscapeLayer } from "@/lib/escape-layer";
-import { emptyPicture, mediaSize, noteMediaSize } from "./media-size";
+import { emptyPicture, mediaSeconds, mediaSize, noteMediaSize } from "./media-size";
+import { useNearView } from "./near-view";
 import { embedFrame } from "./EmbedFrame";
 import { VideoControls, mediaKey, type VideoControlsLook } from "./VideoControls";
 import { useControlsShown } from "./video-controls-shown";
@@ -116,6 +117,8 @@ type TaskVideoProps = VideoHTMLAttributes<HTMLVideoElement> & {
   src: string; viewer?: boolean;
   /** Play as soon as it stands here, from where the recording was left. */
   goOn?: boolean;
+  /** Its data is asked for at once, not as it comes near the view: a slide beside the one on show. */
+  atOnce?: boolean;
   /** The arrow keys move between this and the items beside it; with Shift they move in the video. */
   paged?: boolean;
   /** Opens the viewer from a body's player; without it, the row's last button goes to the full screen. */
@@ -148,11 +151,12 @@ export function TaskVideo(props: TaskVideoProps) {
   return <TaskVideoSource key={props.src} {...props} />;
 }
 
-function TaskVideoSource({ src, className, controls = true, viewer = false, paged = false, goOn = false, expand, poster,
+function TaskVideoSource({ src, className, controls = true, viewer = false, paged = false, goOn = false, atOnce = false, expand, poster,
   onLoadedMetadata, onPlay, onError, onClick, ...props }: TaskVideoProps) {
   const { t } = useTranslation("reader");
   const [video, setVideo] = useState<WebKitVideo | null>(null);
   const [failed, setFailed] = useState(false);
+  const near = useNearView(video, viewer || goOn || atOnce);
   // Until the video's own size is here, an empty poster of the size it is known to have keeps its room.
   const [room, setRoom] = useState(() => viewer ? undefined : mediaSize(src));
   // With no size to keep, the player would stand as a small box and then grow. It says so until it has its size.
@@ -161,7 +165,7 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
     players.forEach((player, playing) => { if (player.src === src && plays(playing)) player.keep(); });
     return places.get(src) || START;
   });
-  const [look, setLook] = useState(() => ({ ...initialLook, time: restoreAt, paused: !goOn }));
+  const [look, setLook] = useState(() => ({ ...initialLook, time: restoreAt, duration: mediaSeconds(src), paused: !goOn }));
   const frame = useRef<HTMLSpanElement>(null);
   const [busy, setBusy] = useState(false);
   const { shown, wake, left, focused, press } = useControlsShown(frame, !look.paused);
@@ -185,6 +189,12 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
     state.kept = video.currentTime;
     places.set(src, state.kept);
   };
+  /** Where it stands and how long it is: its own word once it has loaded, until then the place and length known here. */
+  const stand = (element: HTMLVideoElement) => {
+    const loaded = element.readyState >= 1, length = loaded ? element.duration : mediaSeconds(src);
+    return { loaded, time: loaded && Number.isFinite(element.currentTime) ? Math.max(0, element.currentTime) : places.get(src) ?? restoreAt,
+      duration: length !== undefined && Number.isFinite(length) && length > 0 ? length : undefined };
+  };
   const refresh = () => {
     if (!video || !life.current.alive) return;
     const full = life.current.pending || life.current.webkit || video.ownerDocument.fullscreenElement === video;
@@ -192,11 +202,10 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
     video.toggleAttribute("data-video-fullscreen", full);
     keep();
     setBusy(full);
-    // Until it has loaded, the row says what it is about to do: stand at, or go on from, `restoreAt`.
-    const loaded = video.readyState >= 1;
+    // Until it has loaded, the row says what it is about to do: stand at, or go on from, that place.
+    const { loaded, time, duration } = stand(video);
     const paused = loaded ? !plays(video) : video.paused && !goOn;
-    const next: VideoControlsLook = { paused, waiting: !paused && (video.seeking || video.readyState < video.HAVE_FUTURE_DATA), time: loaded && Number.isFinite(video.currentTime) ? Math.max(0, video.currentTime) : restoreAt,
-      duration: Number.isFinite(video.duration) && video.duration > 0 ? video.duration : undefined,
+    const next: VideoControlsLook = { paused, waiting: !paused && (video.seeking || video.readyState < video.HAVE_FUTURE_DATA), time, duration,
       muted: video.muted, volume: video.volume, volumeSettable: life.current.volumeSettable, speed: video.playbackRate };
     setLook(before => before.paused === next.paused && before.waiting === next.waiting && before.time === next.time && before.duration === next.duration &&
       before.muted === next.muted && before.volume === next.volume && before.volumeSettable === next.volumeSettable &&
@@ -314,7 +323,13 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
   // Changing the speed keeps the position: only the rate is written, never the time. The pressed video's failure is
   // said for it; the others follow from its `ratechange`.
   const act = { toggle: () => { void toggle(); },
-    seek: (time: number) => change(element => { if (Number.isFinite(element.duration) && element.duration > 0) element.currentTime = Math.max(0, Math.min(time, element.duration)); }),
+    seek: (time: number) => change(element => {
+      const { loaded, duration } = stand(element);
+      if (!Number.isFinite(time) || !duration) return;
+      const to = Math.max(0, Math.min(time, duration));
+      // A place picked before the video has come is where it starts once it has.
+      if (loaded) element.currentTime = to; else places.set(src, to);
+    }),
     toggleMute: () => change(element => { const quiet = element.muted || element.volume === 0; if (quiet && element.volume === 0 && life.current.volumeSettable) element.volume = 1; element.muted = !quiet; }),
     setVolume: (volume: number) => change(element => { if (life.current.volumeSettable) { element.volume = Math.max(0, Math.min(volume, 1)); element.muted = false; } }),
     setSpeed: (speed: number) => change(element => { element.playbackRate = speed; shareSpeed(element); }) };
@@ -327,7 +342,9 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
   // One step larger, and from the full screen back.
   const grow = () => { if (busy) void exitFullscreen(); else if (expand) open(); else void fullScreen(); };
   const onKey = (event: KeyboardEvent) => {
-    if (!video || !mediaKey(event, video, { ...act, grow }, paged && !busy)) return;
+    if (!video) return;
+    const { time, duration = NaN } = stand(video);
+    if (!mediaKey(event, { currentTime: time, duration, playbackRate: video.playbackRate }, { ...act, grow }, paged && !busy)) return;
     wake();
     event.preventDefault();
     event.stopPropagation();
@@ -354,7 +371,7 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
         <Icon name="error" className="size-5" />
       </span>;
   const player = <video ref={setVideo} data-task-video data-video-fullscreen={busy ? "" : undefined}
-    src={`${src}#t=${restoreAt}`} controls={busy} playsInline preload="metadata"
+    src={`${src}#t=${restoreAt}`} controls={busy} playsInline preload={near ? "metadata" : "none"}
     data-unsized={unsized ? "" : undefined} poster={poster ?? (room && emptyPicture(room))} className={className} {...props} onPlay={event => { if (controls) wake(); pauseTaskMedia(event.currentTarget); onPlay?.(event); }}
     onLoadedMetadata={event => {
       noteMediaSize(src, event.currentTarget.videoWidth, event.currentTarget.videoHeight);
@@ -392,17 +409,17 @@ function TaskVideoSource({ src, className, controls = true, viewer = false, page
   </span>;
 }
 
-type VideoPosterProps = { src: string; className?: string; pictureClassName?: string; badge?: false | "overlay" | "beside"; onError?: () => void };
+type VideoPosterProps = { src: string; className?: string; pictureClassName?: string; badge?: false | "overlay" | "beside"; atOnce?: boolean; onError?: () => void };
 
 /** A still first frame for the file sheet, attachment card, and neighbouring slide. */
 export function VideoPoster(props: VideoPosterProps) {
   return <VideoPosterSource key={props.src} {...props} />;
 }
 
-function VideoPosterSource({ src, className, pictureClassName = "size-full object-contain", badge = "overlay", onError }: VideoPosterProps) {
+function VideoPosterSource({ src, className, pictureClassName = "size-full object-contain", badge = "overlay", atOnce, onError }: VideoPosterProps) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const [captured, setCaptured] = useState(false);
-  const [duration, setDuration] = useState<number>();
+  const [duration, setDuration] = useState(() => mediaSeconds(src));
   const [failed, setFailed] = useState(false);
   const frameClassName = cn("pointer-events-none", pictureClassName);
   const capture = (event: { currentTarget: HTMLVideoElement }) => {
@@ -424,7 +441,7 @@ function VideoPosterSource({ src, className, pictureClassName = "size-full objec
   const time = !failed && duration !== undefined && Number.isFinite(duration) ? durationText(duration) : null;
   const beside = badge === "beside";
   const poster = <span className={cn("relative block overflow-hidden bg-black", beside ? "h-6.5 w-11.5 rounded-control border border-line" : className)}>
-    {!captured && <TaskVideo src={src} controls={false} tabIndex={-1} aria-hidden="true" className={frameClassName}
+    {!captured && <TaskVideo src={src} controls={false} atOnce={atOnce} tabIndex={-1} aria-hidden="true" className={frameClassName}
       onLoadedMetadata={event => setDuration(event.currentTarget.duration)} onLoadedData={capture} onSeeked={capture}
       onError={() => { setFailed(true); onError?.(); }} />}
     <canvas ref={canvas} hidden={!captured} aria-hidden="true" className={frameClassName} />

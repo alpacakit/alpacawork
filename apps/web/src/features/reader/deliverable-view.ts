@@ -2,7 +2,7 @@ import { deliverablePartPath, fileFormat, isDeliverableItem } from "@alpacawork/
 import type { DeliverableMode } from "@/domain/viewer-target";
 import type { MediaAnnotation } from "./AnnotatedMedia";
 import type { SliderImage } from "./ImageSlider";
-import { tellMediaSize } from "./media-size";
+import { tellMedia } from "./media-size";
 import { fileReading } from "./viewer/FilePages";
 
 export type { DeliverableMode };
@@ -22,6 +22,7 @@ export type DeliverablePartLike = {
   bound_version?: number;
   path?: string | null;
   pixels?: [number, number];
+  seconds?: number;
   source_label?: string | null;
   area_x?: number | null;
   area_y?: number | null;
@@ -29,10 +30,10 @@ export type DeliverablePartLike = {
   area_h?: number | null;
 };
 
-/** The address of a part's file in one version. A picture's size is known from then on. */
-export function deliverablePartSource(id: string, version: number, part: Pick<DeliverablePartLike, "label" | "pixels">): string {
+/** The address of a part's file in one version. A picture's or video's size is known from then on. */
+export function deliverablePartSource(id: string, version: number, part: Pick<DeliverablePartLike, "label" | "pixels" | "seconds">): string {
   const src = deliverablePartPath(id, version, part.label);
-  tellMediaSize(src, part.pixels);
+  tellMedia(src, part);
   return src;
 }
 

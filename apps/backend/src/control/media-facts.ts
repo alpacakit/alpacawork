@@ -2,9 +2,12 @@ import { closeSync, readSync } from 'node:fs';
 import { fileFormat } from '@alpacawork/contract/file-formats';
 import { platform } from '@alpacawork/core';
 import { svgSize } from './svg.js';
+import { mp4Facts, webmFacts } from './video-facts.js';
 
 /** Width and height in pixels, as a browser gives them once it has loaded the picture; an SVG that states none is `svgSize`'s to size. */
 export type PictureSize = [width: number, height: number];
+/** What a picture or video says of itself before it is decoded: its size, and how long a video plays. */
+export type MediaFacts = { pixels?: PictureSize; seconds?: number };
 /** The bytes at `offset`, or fewer where the file ends. */
 export type Read = (offset: number, length: number) => Buffer;
 
@@ -82,14 +85,16 @@ const sizeIn: Partial<Record<string, (head: Buffer, read: Read) => PictureSize |
   svg: (_head, read) => svgSize((offset, length) => read(offset, Math.min(length, Math.max(0, SVG_HEAD - offset)))),
 };
 
+const videoIn: Partial<Record<string, (head: Buffer, read: Read) => MediaFacts>> = { mp4: mp4Facts, mov: mp4Facts, webm: webmFacts };
+
 /**
- * The size a picture's own header states, read without decoding it. Undefined for a format whose header is not read
+ * What a picture's or video's own header states, read without decoding it. Empty for a format whose header is not read
  * here, and for a file that is not what its name says or cannot be read: a browser then finds out as it loads it.
  * `name` tells the format of a file stored under another name.
  */
-export function pictureSize(path: string, name = path): PictureSize | undefined {
-  const sizeOf = sizeIn[fileFormat(name)?.id ?? ''];
-  if (!sizeOf) return;
+export function mediaFacts(path: string, name = path): MediaFacts {
+  const format = fileFormat(name)?.id ?? '', sizeOf = sizeIn[format], factsOf = videoIn[format];
+  if (!sizeOf && !factsOf) return {};
   let fd = -1;
   try {
     fd = platform.files.openReadOnly(path);
@@ -97,7 +102,8 @@ export function pictureSize(path: string, name = path): PictureSize | undefined 
       const bytes = Buffer.alloc(length);
       return bytes.subarray(0, readSync(fd, bytes, 0, length, offset));
     };
-    const size = sizeOf(read(0, HEAD), read);
-    return size?.every(side => side >= 1) ? size : undefined;
-  } catch { return undefined; } finally { if (fd >= 0) closeSync(fd); }
+    const head = read(0, HEAD);
+    const { pixels, seconds }: MediaFacts = sizeOf ? { pixels: sizeOf(head, read) } : factsOf!(head, read);
+    return { ...pixels?.every(side => side >= 1) && { pixels }, ...seconds && Number.isFinite(seconds) && { seconds } };
+  } catch { return {}; } finally { if (fd >= 0) closeSync(fd); }
 }

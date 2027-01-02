@@ -13,7 +13,7 @@ import {
   type FocusComparison,
 } from "./deliverable-view";
 import type { StoredPart } from "./DeliverablePartView";
-import { ExpandableTaskVideo } from "./TaskMedia";
+import { ExpandableTaskVideo, TaskVideo } from "./TaskMedia";
 
 type GalleryProps =
   | {
@@ -199,10 +199,12 @@ export function DeliverableMediaGallery(props: GalleryProps) {
               >
                 {item.isVideo ? (
                   <>
-                    <video
+                    <TaskVideo
                       src={item.src}
+                      controls={false}
                       muted
-                      preload="metadata"
+                      tabIndex={-1}
+                      aria-hidden="true"
                       className="pointer-events-none size-full rounded-mark object-contain"
                     />
                     <span

@@ -8,7 +8,7 @@ import { TASK_ID_PATTERN, type RunId } from '@alpacawork/contract';
 import { fileFormat } from '@alpacawork/contract/file-formats';
 import { RUN_FILES } from '@alpacawork/contract/run';
 import { CONFIG_FILE } from '@alpacawork/raw';
-import { pictureSize, type PictureSize } from '../control/picture-size.js';
+import { mediaFacts, type MediaFacts } from '../control/media-facts.js';
 import { compareTaskFiles, visitTaskFiles, type TaskFile } from '../control/task-files.js';
 import { FileWriter } from '../raw/storage.js';
 import { POLL_INTERVAL_MS } from '../poll-interval.js';
@@ -122,13 +122,13 @@ function scan(task: string, value: Batch, files?: TaskFile[]): string | undefine
     return undefined;
   }
 }
-/** How many of a folder's pictures, the newest first, are opened for their size: the screen waits for the list to draw a report. */
-const SIZED_PICTURES = 2000;
-/** The list an open sends also tells the sizes of its pictures, so the screen gives each its room before it has loaded. */
-function withPictureSizes(task: string, files: TaskFile[]): (TaskFile & { pixels?: PictureSize })[] {
-  const newest = files.filter(file => fileFormat(file.name)?.kind === 'image').sort((a, b) => b.at.localeCompare(a.at)).slice(0, SIZED_PICTURES);
-  const sizes = new Map(newest.map(file => [file, pictureSize(join(root, 'tasks', task, file.name))]));
-  return files.map(file => ({ ...file, pixels: sizes.get(file) }));
+/** How many of a folder's pictures and videos, the newest first, are opened for their size: the screen waits for the list to draw a report. */
+const SIZED_MEDIA = 2000;
+/** The list an open sends also tells the sizes of its pictures and videos, so the screen gives each its room before it has loaded. */
+function withMediaFacts(task: string, files: TaskFile[]): (TaskFile & MediaFacts)[] {
+  const newest = files.filter(file => ['image', 'video'].includes(fileFormat(file.name)?.kind ?? '')).sort((a, b) => b.at.localeCompare(a.at)).slice(0, SIZED_MEDIA);
+  const facts = new Map(newest.map(file => [file, mediaFacts(join(root, 'tasks', task, file.name))]));
+  return files.map(file => ({ ...file, ...facts.get(file) }));
 }
 async function scanAll() {
   let discovered: string[];
@@ -320,7 +320,7 @@ parentPort!.on('message', (message: FileWorkerRequest) => {
       if (value.fileVersions.length || value.faults.length) emit(value);
       if (version === undefined) { post({ kind: 'reply', id: message.id, fault: value.faults[0]! }); return; }
       if (files) {
-        const listing: TaskFileListing = { version, json: new TextEncoder().encode(JSON.stringify(withPictureSizes(task, files).sort(compareTaskFiles))) };
+        const listing: TaskFileListing = { version, json: new TextEncoder().encode(JSON.stringify(withMediaFacts(task, files).sort(compareTaskFiles))) };
         post({ kind: 'reply', id: message.id, listing }, [listing.json.buffer]);
         return;
       }

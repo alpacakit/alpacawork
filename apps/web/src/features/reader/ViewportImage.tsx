@@ -1,52 +1,13 @@
-import { useEffect, useRef, useState, type ComponentProps } from "react";
-import { findScrollContainer } from "@/lib/motion";
+import { useState, type ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 import { settledSize } from "./media-size";
-
-const observers = new WeakMap<Element, IntersectionObserver>();
-const visible = new WeakMap<Element, () => void>();
-
-/** One observer per scroll area, reaching a screen past it each way: measured from the page, that reach would be cut off at the area. */
-function observerFor(image: HTMLImageElement) {
-  const document = image.ownerDocument;
-  const Observer = document.defaultView?.IntersectionObserver;
-  if (!Observer) return;
-  const area = findScrollContainer(image) ?? document.body;
-  let observer = observers.get(area);
-  if (!observer) {
-    observer = new Observer(entries => {
-      for (const { target, isIntersecting } of entries) {
-        if (!isIntersecting) continue;
-        observer?.unobserve(target);
-        visible.get(target)?.();
-        visible.delete(target);
-      }
-    }, { root: area === document.body ? null : area, rootMargin: "100% 0px" });
-    observers.set(area, observer);
-  }
-  return observer;
-}
+import { useNearView } from "./near-view";
 
 /** Request the image once it comes within a screen of being seen, so it is there by then. */
 export function ViewportImage({ src, ...props }: Pick<ComponentProps<"img">, "src" | "alt" | "className" | "style" | "onError">) {
-  const image = useRef<HTMLImageElement>(null);
-  const [seen, setSeen] = useState(false);
-  useEffect(() => {
-    const element = image.current;
-    if (!element || seen) return;
-    const observer = observerFor(element);
-    if (!observer) {
-      setSeen(true);
-      return;
-    }
-    visible.set(element, () => setSeen(true));
-    observer.observe(element);
-    return () => {
-      observer.unobserve(element);
-      visible.delete(element);
-    };
-  }, [seen]);
-  return <img ref={image} src={seen ? src : undefined} {...props} />;
+  const [image, setImage] = useState<HTMLImageElement | null>(null);
+  const near = useNearView(image);
+  return <img ref={setImage} src={near ? src : undefined} {...props} />;
 }
 
 /** The room a picture is given when its size was not known as it was first drawn. */
