@@ -56,3 +56,20 @@
     ${EndIf}
   ${EndIf}
 !macroend
+
+!macro customUnInstall
+  ; RMDir leaves a file that is still in use, and nothing says so. The app that just answered may still be closing.
+  ${IfNot} ${isUpdated}
+    SetOutPath $TEMP
+    StrCpy $R0 0
+    ${Do}
+      RMDir /r $INSTDIR
+      ${IfNot} ${FileExists} "$INSTDIR\*.*"
+        ${ExitDo}
+      ${EndIf}
+      Sleep 500
+      IntOp $R0 $R0 + 1
+    ${LoopUntil} $R0 >= 30
+    ClearErrors
+  ${EndIf}
+!macroend
