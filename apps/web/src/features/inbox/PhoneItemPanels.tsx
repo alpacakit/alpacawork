@@ -12,7 +12,7 @@ import { Icon } from "@/components/ui/icon";
 import { barsHeight } from "@/lib/panel-bar";
 import { TaskId } from "@/components/ui/task-id";
 import { setStickyHeadInset, StickyInsetContext } from "@/features/reader/sticky-heads";
-import { SCROLL_AWAY_END_ROOM, watchLayerHeight, watchScrollAway } from "@/lib/scroll-away";
+import { layoutHeight, SCROLL_AWAY_END_ROOM, watchLayerHeight, watchScrollAway } from "@/lib/scroll-away";
 import { TaskReadingLine } from "@/features/reader/TaskReadingLine";
 import { OpenTaskTabBody, useInboxTabEscape, usePresentedTab, useTabPresentation } from "./TaskTabs";
 import { useOpenTaskCore, type useSideTaskData } from "./side-shared";
@@ -59,7 +59,10 @@ function PhonePanel({ id, shown, labelledBy, head, foot, onDismiss, children }: 
     const footer = footerRef.current;
     const sheet = header?.closest<HTMLElement>("[data-viewer-dock-sheet]");
     if (!shown || !panel || !header || !sheet) return;
-    let headerHeight = header.offsetHeight;
+    // Read before anything is written on the sheet: each write here restyles all of it, and a read after one lays the
+    // opening panel out again.
+    let headerHeight = layoutHeight(header);
+    const footerHeight = footer && layoutHeight(footer);
     // The body on screen comes before the one that is still being read (OpenedPlace).
     const body = () => panel.querySelector("[data-panel-body]");
     const height = () => { const now = body(); return headerHeight + (now ? barsHeight(now) : 0); };
@@ -77,15 +80,17 @@ function PhonePanel({ id, shown, labelledBy, head, foot, onDismiss, children }: 
       if (footer) footer.inert = hidden;
       insetHeads(scroller());
     };
-    setHidden(false);
-    const stopHeaderHeight = watchLayerHeight(header, measured => {
+    const keepHeaderRoom = (measured: number) => {
       headerHeight = measured;
       sheet.style.setProperty("--phone-panel-header-h", `${measured}px`);
       insetHeads(scroller());
-    });
-    const stopFooterHeight = footer && watchLayerHeight(footer, measured => {
-      sheet.style.setProperty("--phone-panel-footer-h", `${measured}px`);
-    });
+    };
+    const keepFooterRoom = (measured: number) => sheet.style.setProperty("--phone-panel-footer-h", `${measured}px`);
+    keepHeaderRoom(headerHeight);
+    if (footerHeight !== null) keepFooterRoom(footerHeight);
+    setHidden(false);
+    const stopHeaderHeight = watchLayerHeight(header, keepHeaderRoom, headerHeight);
+    const stopFooterHeight = footer && watchLayerHeight(footer, keepFooterRoom, footerHeight!);
     const tracking = watchScrollAway({
       source: document,
       accepts: element => panel.contains(element)
