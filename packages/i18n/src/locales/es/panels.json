@@ -1315,8 +1315,8 @@
     "worksHint": "Configura solo los trabajos que necesiten otro modelo. Los demás usan los modelos predeterminados.",
     "none": {
       "title": "Usa un modelo distinto para cada tipo de trabajo",
-      "description": "Por ejemplo, si añades «{{work}}» con {{model}}, el trabajo que la IA asocie a ese tipo se hace con {{model}}. El que no encaje en ninguno se hace con los modelos predeterminados.",
-      "withoutExample": "El trabajo que la IA asocie a un tipo se hace con los modelos que añadas para él. El que no encaje en ninguno se hace con los modelos predeterminados.",
+      "description": "Por ejemplo, si añades «{{work}}» con {{model}}, la IA que reciba ese tipo de trabajo usará {{model}}. El trabajo que no encaje en ningún tipo usará los modelos predeterminados.",
+      "withoutExample": "La IA que reciba un tipo de trabajo añadido usará los modelos asignados a ese tipo. El trabajo que no encaje en ningún tipo usará los modelos predeterminados.",
       "addSamples": "Añadir ejemplos"
     },
     "saved": "Se guardaron los modelos",
