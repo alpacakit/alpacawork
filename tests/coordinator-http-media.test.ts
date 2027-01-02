@@ -227,6 +227,7 @@ test('answer links publish bounded owned snapshots, survive source removal and r
     return { file, expected };
   });
   if (image.state !== 'ready' || note.state !== 'ready') throw new Error('Expected snapshots');
+  assert.deepEqual([image.pixels, note.pixels], [[png.readUInt32BE(16), png.readUInt32BE(20)], undefined]);
   const fileUrl = (name: string) => new URL(`/api/coordinator/file?requestId=${id}&name=${encodeURIComponent(name)}&area=answers`, h.url());
   const imageFile = await fetch(fileUrl(image.name));
   assert.deepEqual(Buffer.from(await imageFile.arrayBuffer()), png);

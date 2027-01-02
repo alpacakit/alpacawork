@@ -1,7 +1,10 @@
-import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Page } from "@playwright/test";
-import { test, expect, open } from "./fixtures.ts";
+import { commandFetch } from "../tests/helpers/command-fetch.ts";
+import { test, expect, open, openCoordinator, settleMotion } from "./fixtures.ts";
+import { configureCoordinator, revealReplies } from "./coordinator-fixture.ts";
 import { seedReview, taskFolder } from "./fixture/task-state.ts";
 import { publishFixtureFiles } from "./fixture-writes.ts";
 import type { Runtime } from "./server.ts";
@@ -22,8 +25,8 @@ function seed(runtime: Runtime, description: string) {
 async function hold(page: Page) {
   let arrive = () => {};
   const arrived = new Promise<void>(resolve => { arrive = resolve; }), asked: string[] = [];
-  await page.route(/media%2F|media\//, async route => {
-    asked.push(decodeURIComponent(route.request().url()).match(/media\/([\w.]+)/)![1]!);
+  await page.route(/media%2F|media\/|area=answers/, async route => {
+    asked.push(decodeURIComponent(route.request().url()).match(/([\w.]+\.\w+)(?:&|$)/)![1]!);
     await arrived;
     await route.continue();
   });
@@ -56,6 +59,41 @@ for (const viewport of [{ width: 390, height: 844 }, { width: 1280, height: 900 
       && document.querySelector<HTMLVideoElement>("[data-video-frame] video")!.readyState >= 2)).toBe(true);
     expect(await places()).toEqual(late);
     expect(await tint()).toBe("rgba(0, 0, 0, 0)");
+  });
+
+  test("an answer's late pictures and videos move no words, in the conversation and in a Task's History", async ({ page, runtime }) => {
+    configureCoordinator(runtime.root);
+    const source = realpathSync(mkdtempSync(join(tmpdir(), "answer-media-")));
+    try {
+      copyFileSync(fixture("swipe-clip.webm"), join(source, "clip.webm"));
+      copyFileSync(fixture("tall-report.png"), join(source, "tall.png"));
+      writeFileSync(join(source, "answer.md"), `![Clip](${source}/clip.webm)\n\n![Tall](${source}/tall.png)\n\nAfter the answer's media.`);
+      const coordinator = async () => (await (await page.request.get(`${runtime.origin}/api/coordinator`)).json()).conversation;
+      const id = crypto.randomUUID();
+      expect((await page.request.post(`${runtime.origin}/api/coordinator/messages`, { data: { conversationId: (await coordinator()).id, id, text: `answer-from:${source}/answer.md`, attachments: [] } })).ok()).toBe(true);
+      await expect.poll(async () => (await coordinator()).turns.at(-1)?.status, { timeout: 20_000 }).toBe("succeeded");
+      const linked = await commandFetch(`${runtime.origin}/api/commands/coordinator/message/set`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: id, tasks: ["T112"] }) });
+      expect(linked.status, await linked.text()).toBe(200);
+      for (const place of ["conversation", "History"]) await test.step(place, async () => {
+        const { arrive } = await hold(page);
+        await open(page, runtime, place === "History" ? "?agent=1&task=T112&tab=history" : "?agent=1");
+        if (place === "conversation") { await openCoordinator(page); await revealReplies(page); }
+        const body = page.locator("[data-markdown-body]").filter({ hasText: "After the answer's media." }).filter({ visible: true }).first();
+        await expect(body).toBeVisible();
+        await settleMotion(page);
+        const places = () => body.evaluate(at => [...at.querySelectorAll("[data-report-image-trigger], [data-video-frame], img, p")].map(each => {
+          const { y, width, height } = each.getBoundingClientRect(); return [y - at.getBoundingClientRect().y, width, height].map(Math.round); }));
+        const late = await places();
+        expect(late.length).toBeGreaterThanOrEqual(4);
+        arrive();
+        await body.getByRole("img", { name: "Tall" }).first().scrollIntoViewIfNeeded();
+        await expect.poll(() => body.evaluate(at => at.querySelector<HTMLImageElement>("img[alt=Tall]")!.naturalWidth > 0
+          && [...at.querySelectorAll("video")].every(video => video.readyState >= 2))).toBe(true);
+        await settleMotion(page);
+        expect(await places()).toEqual(late);
+        await page.unrouteAll({ behavior: "wait" });
+      });
+    } finally { rmSync(source, { recursive: true, force: true }); }
   });
 
   if (viewport.width < 800) test("an HTML page opened again takes the height it had from the first", async ({ page, runtime }) => {

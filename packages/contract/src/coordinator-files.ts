@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { mediaFactsFields } from './media-facts.js';
 
 /** A turn owns snapshots of explicitly linked local files. An absent array means there were no snapshots. */
 export const answerFileSchema = z.discriminatedUnion('state', [
-  z.object({ state: z.literal('ready'), href: z.string(), name: z.string(), size: z.number() }),
+  z.object({ state: z.literal('ready'), href: z.string(), name: z.string(), size: z.number(), ...mediaFactsFields }),
   z.object({ state: z.literal('unavailable'), href: z.string(), reason: z.enum(['missing', 'unsafe', 'too_large', 'invalid', 'limit']) }),
 ]);
 export type AnswerFile = z.infer<typeof answerFileSchema>;
