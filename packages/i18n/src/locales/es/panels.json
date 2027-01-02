@@ -1315,8 +1315,8 @@
     "worksHint": "Configura solo los trabajos que necesiten otro modelo. Los demás usan los modelos predeterminados.",
     "none": {
       "title": "Usa un modelo distinto para cada tipo de trabajo",
-      "description": "Al repartir el trabajo, la IA elige el tipo que encaja. Por ejemplo, si añades «{{work}}» con {{model}}, ese tipo de trabajo se hace con {{model}}. Si nada encaja, se usan los modelos predeterminados.",
-      "withoutExample": "Al repartir el trabajo, la IA elige el tipo que encaja. Si nada encaja, se usan los modelos predeterminados.",
+      "description": "Por ejemplo, si añades «{{work}}» con {{model}}, el trabajo que la IA asocie a ese tipo se hace con {{model}}. El que no encaje en ninguno se hace con los modelos predeterminados.",
+      "withoutExample": "El trabajo que la IA asocie a un tipo se hace con los modelos que añadas para él. El que no encaje en ninguno se hace con los modelos predeterminados.",
       "addSamples": "Añadir ejemplos"
     },
     "saved": "Se guardaron los modelos",

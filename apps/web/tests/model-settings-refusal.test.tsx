@@ -10,6 +10,8 @@ import { ModelSettings } from "../src/features/panels/ModelSettings";
 import { useDirectWriteRecovery } from "../src/features/reader/recovery";
 import { Toaster } from "../src/components/ui/toaster";
 import { scopedAnswer } from "./scoped-fixture";
+import { queryClient } from "../src/data/query-client";
+import { resources } from "../src/data/resources";
 import { useDialogStore } from "../src/state/dialog-store";
 import { TestWorkspace, dto, project, screenData, serverSettingsFixture, tree, PROJECT_TASK } from "./fixtures";
 import { answer, setupForms, successToasts } from "./forms-fixture";
@@ -151,6 +153,40 @@ function mockModelsApi(options: {
     throw new Error(`Unexpected request: ${href}`);
   });
 }
+
+test.each([null, PROJECT_TASK])('with no work registered, the guide says what one does and its samples wait for Save (project %s)', async scope => {
+  const set = vi.fn((_changes: { key: ModelRuleKey; content?: unknown }[]) => answer({ rows: [], hidden: [], changeId: 'saved' }));
+  const models = mockModelsApi({ onSet: body => set(body.changes) }).getMockImplementation()!;
+  const { defaultOrder, coordinatorOrder } = makeModelRows();
+  const sonnet = { agent: 'claude', values: { model: 'sonnet', effort: 'low' } };
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (url, init) => String(url).includes('/api/commands/model/rules/list')
+    ? answer({ rows: [defaultOrder, coordinatorOrder], editor: { nextWork: 'W1', related: [], targets: [], previews: [],
+      samples: [{ name: 'Research', description: 'Look things up', prefix: [sonnet] }, { name: 'Review', description: '', prefix: [sonnet] }] } })
+    : models(url, init));
+  await act(async () => { await activateLocale('en'); });
+  const actions = document.body.appendChild(document.createElement('div'));
+  const served = tree({ tasks: [dto(), project({ id: PROJECT_TASK, title: 'Alpha' })] });
+  queryClient.setQueryData(resources.serverSettings(served.root).queryKey, serverSettings());
+  render(<TestWorkspace data={screenData(served)}>
+    <ModelSettings project={scope} actions={actions} />
+  </TestWorkspace>);
+  const guide = () => document.querySelector<HTMLElement>('[data-works-none]')!;
+  await waitFor(() => expect(guide()).not.toBeNull());
+  expect(guide().textContent).toContain('if you add "Research" with sonnet,');
+  expect(screen.queryByRole('searchbox')).toBeNull();
+  expect(screen.getAllByRole('button', { name: 'Add work' })).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Add samples' }));
+  expect(guide()).toBeNull();
+  expect(set).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  await waitFor(() => expect(guide()).not.toBeNull());
+  fireEvent.click(screen.getByRole('button', { name: 'Add samples' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(set).toHaveBeenCalledOnce());
+  expect(set.mock.calls[0]![0].map(({ key }) => [key.kind, key.project, key.work])).toEqual(
+    ['W1', 'W2'].flatMap(work => [['row', scope, work], ['order', scope, work]]));
+  actions.remove();
+});
 
 test('deleting a folded parent reveals its removed children and hands focus to undo and back', async () => {
   mockModelsApi({ child: true, onSet: () => answer({ rows: [], hidden: [], changeId: 'unused' }) });

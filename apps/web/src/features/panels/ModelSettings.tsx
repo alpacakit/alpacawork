@@ -1026,7 +1026,7 @@ export function ModelSettings({ project, actions, focus, request }: {
               disabled={row => !!restoring || drafts.has(modelRuleId(row.key))} />
           )}
           <SettingList className="mt-2">
-            {adding?.parent === null ? addRow(null) : none && <Message data-works-none tone="empty" icon="sliders" quiet className="gap-3 px-3 py-6"
+            {adding?.parent === null ? addRow(null) : none && <Message data-works-none tone="empty" size="section" icon="sliders" quiet
               title={t('models.none.title')} description={<Sentences words={noneWords} />}
               action={{ label: t('models.add'), icon: 'plus', run: () => startRow(null) }}
               secondary={samples.length ? { label: t('models.none.addSamples'), run: addSamples } : undefined} />}

@@ -1315,8 +1315,8 @@
     "worksHint": "Configure apenas os trabalhos que precisam de outro modelo. Os demais usam os modelos padrão.",
     "none": {
       "title": "Use um modelo diferente para cada tipo de trabalho",
-      "description": "Ao distribuir o trabalho, a IA escolhe o tipo que se encaixa. Por exemplo, se você adicionar “{{work}}” com {{model}}, esse tipo de trabalho é feito com {{model}}. Se nada se encaixar, são usados os modelos padrão.",
-      "withoutExample": "Ao distribuir o trabalho, a IA escolhe o tipo que se encaixa. Se nada se encaixar, são usados os modelos padrão.",
+      "description": "Por exemplo, se você adicionar “{{work}}” com {{model}}, o trabalho que a IA associar a esse tipo é feito com {{model}}. O que não se encaixar em nenhum é feito com os modelos padrão.",
+      "withoutExample": "O trabalho que a IA associar a um tipo é feito com os modelos que você adicionar para ele. O que não se encaixar em nenhum é feito com os modelos padrão.",
       "addSamples": "Adicionar exemplos"
     },
     "saved": "Modelos salvos",

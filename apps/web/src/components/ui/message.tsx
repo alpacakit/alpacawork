@@ -27,16 +27,18 @@ const LOOK: Record<MessageTone, { icon: IconName; color: string }> = {
  *   page    the whole page is this message, centred (the workspace could not be shown)
  *   region  in place of a panel's or a list's content, centred in it (nothing found, a panel that could not be read)
  *   list    in place of a list's rows, centred near their top, with its press as quiet words that lead to another list
+ *   section in place of a framed list's rows, centred in the frame, with its presses filled and outlined
  *   pane    a panel with its own gutters, with the action below the words on their leading edge
  *   line    one row among other content (the end of a list whose next page failed, what is not kept on this device)
  *   band    a note set apart in a well beside what it is about (what a final button will do, a notice over the list)
  */
-export type MessageSize = "page" | "region" | "list" | "pane" | "line" | "band";
+export type MessageSize = "page" | "region" | "list" | "section" | "pane" | "line" | "band";
 /** The centred arrangements: their box, the disc round the mark, the mark, the title, and the press that leads on. */
 const BLOCK = {
   page: { box: "max-w-md gap-4", disc: "size-14 bg-surface", mark: "size-7", title: "text-lg font-semibold", press: "primary" },
   region: { box: "max-w-sm gap-4 py-8", disc: "size-10 bg-surface", mark: "size-5", title: "text-md font-medium", press: "primary" },
   list: { box: "gap-1 px-pane pt-8 pb-6", disc: "mt-2 mb-3 size-11 border-hairline border-lit-line bg-raised", mark: "size-5", title: "text-md font-semibold text-balance", press: "quiet" },
+  section: { box: "max-w-lg gap-4 px-4 pt-5 pb-6", disc: "-mb-1 size-11 border-hairline border-lit-line bg-raised", mark: "size-5", title: "text-md font-semibold text-balance", press: "primary" },
 } as const;
 /** A press; what it returns, if a promise, keeps the button turning until it settles (else a moment, so the press is felt). */
 export type MessageAction = { label: string; run: () => unknown; icon?: IconName; disabled?: boolean;
@@ -90,7 +92,7 @@ export function Message({ tone, size = "region", title, description, action, sec
 } & { [key: `data-${string}`]: string | boolean | undefined }) {
   const look = LOOK[tone];
   const role = quiet ? undefined : live ? "status" : tone === "error" ? "alert" : size === "page" || size === "region" ? "status" : undefined;
-  const block = size === "page" || size === "region" || size === "list" ? BLOCK[size] : undefined;
+  const block = size === "page" || size === "region" || size === "list" || size === "section" ? BLOCK[size] : undefined;
   const mark = <Icon name={icon ?? look.icon} aria-hidden="true"
     className={cn("flex-none", look.color, tone === "waiting" && "animate-spin-slow", block?.mark ?? "size-4")} />;
   // Narrow band actions stack below the text, indented by the icon (size-4) and the gap beside it (gap-x-2), 6 in all, to align with the text column.

@@ -184,6 +184,8 @@ test('a project Run can read the ancestor rule version listed by the CLI and is 
   const held = w.heldRun({ task: task.id, placementId: placement.id });
   const parent = ruleKey('P1', { ...workKey, work: 'W3' });
   const sibling = { ...parent, project: other };
+  const rows = new ControlStore(w.root);
+  try { seedFixtureWorkRows(rows); } finally { rows.close(); }
   const url = await w.start();
   const batch = [parent, sibling].map(key => ({
     ...edit(key, { prefix: [spare], preferTo: [] }), reason: undefined,
@@ -490,8 +492,10 @@ test('the CLI creates a work row and order together, renames the row, and restor
   const w = callerWorkspace(t);
   const task = seedFixtureTask(w.root, w.project, 'Build the feature');
   const store = new ControlStore(w.root);
-  try { store.write(db => addCatalogItem(db, task.id, 'Quality/Code')); }
-  finally { store.close(); }
+  try {
+    seedFixtureWorkRows(store);
+    store.write(db => addCatalogItem(db, task.id, 'Quality/Code'));
+  } finally { store.close(); }
   const url = await w.start();
   const cli = (verb: string, ...args: string[]) => call(url, ['model', 'rules', verb, ...args]);
   const flags = ['--project', w.project];
