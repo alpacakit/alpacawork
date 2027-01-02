@@ -20,7 +20,7 @@ function roomOverButtons(buttons: HTMLElement | null) {
 /** What the panel holds over its buttons, and with room beside the description (`setup-beside`) the one part of the setup
  * that scrolls, as a dialog's body does. */
 export function PanelBody({ children }: { children: ReactNode }) {
-  return <div ref={measureScrollGutter} data-setup-body className="min-h-0 px-pane pt-pane pb-6 setup-beside:scroll-body setup-beside:pb-3.5">{children}</div>;
+  return <div ref={measureScrollGutter} data-setup-body className="min-h-0 px-pane pt-pane pb-6 setup-beside:scroll-body setup-beside:pb-3">{children}</div>;
 }
 
 /** A step: its settings, and under them its buttons: Back on the left, then the other way on, then the step's own (`action`).
