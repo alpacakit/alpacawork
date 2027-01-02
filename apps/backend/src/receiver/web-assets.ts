@@ -24,7 +24,7 @@ const MERMAID_CSP = "default-src 'none'; script-src 'self'; style-src 'unsafe-in
 /** The images every notification shows; serve inlines them into sw.js so showing one needs no network.
  * Chrome on Android shrinks an icon wider than 64dp (128px on a 2x screen) without smoothing, so this one stays
  * below that. */
-const NOTIFICATION_IMAGES = { icon: "/icons/notification-120-x3.png", badge: "/icons/badge-96-x3.png" };
+const NOTIFICATION_IMAGES = { icon: "/icons/notification-120-x4.png", badge: "/icons/badge-96-x4.png" };
 /** Placeholder in sw.js that serve replaces with `{ version, files, precache, images }` for the Service Worker. */
 const BUILD_PLACEHOLDER = `/*__PWA_BUILD__*/{ version: "dev", files: [], precache: [], images: ${JSON.stringify(NOTIFICATION_IMAGES)} }`;
 /** Vite names `/assets/` files by their content, so a browser may keep them for good. */
