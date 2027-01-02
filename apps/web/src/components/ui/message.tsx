@@ -3,6 +3,7 @@ import { Button } from "./button";
 import { Icon, type IconName } from "./icon";
 import { cn } from "@/lib/utils";
 import { TextMark } from "./text-mark";
+import { Words } from "./words";
 
 /**
  * What a message is about, said by one icon and colour everywhere:
@@ -31,11 +32,11 @@ const LOOK: Record<MessageTone, { icon: IconName; color: string }> = {
  *   band    a note set apart in a well beside what it is about (what a final button will do, a notice over the list)
  */
 export type MessageSize = "page" | "region" | "list" | "pane" | "line" | "band";
-/** The centred arrangements: their box, the disc round the mark, the mark, and the press that leads on. */
+/** The centred arrangements: their box, the disc round the mark, the mark, the title, and the press that leads on. */
 const BLOCK = {
-  page: { box: "max-w-md gap-4", disc: "size-14 bg-surface", mark: "size-7", press: "primary" },
-  region: { box: "max-w-sm gap-4 py-8", disc: "size-10 bg-surface", mark: "size-5", press: "primary" },
-  list: { box: "gap-1 px-pane pt-8 pb-6", disc: "mb-3 size-11 border-hairline border-lit-line bg-raised", mark: "size-5", press: "quiet" },
+  page: { box: "max-w-md gap-4", disc: "size-14 bg-surface", mark: "size-7", title: "text-lg font-semibold", press: "primary" },
+  region: { box: "max-w-sm gap-4 py-8", disc: "size-10 bg-surface", mark: "size-5", title: "text-md font-medium", press: "primary" },
+  list: { box: "gap-1 px-pane pt-8 pb-6", disc: "mt-2 mb-3 size-11 border-hairline border-lit-line bg-raised", mark: "size-5", title: "text-md font-semibold text-balance", press: "quiet" },
 } as const;
 /** A press; what it returns, if a promise, keeps the button turning until it settles (else a moment, so the press is felt). */
 export type MessageAction = { label: string; run: () => unknown; icon?: IconName; disabled?: boolean;
@@ -43,6 +44,11 @@ export type MessageAction = { label: string; run: () => unknown; icon?: IconName
   busy?: boolean;
   /** The press's own marks, for what finds it (`data-archive-restore`). */
   data?: { [key: `data-${string}`]: string } };
+
+/** Words that lead on, with their chevron: folded, the lines are of even length, no line breaks at a hyphen, and the chevron stays with the last word (U+2060 holds both). */
+function LeadingOn({ words }: { words: string }) {
+  return <Words said={words} className="text-balance">{words.replaceAll("-", "-\u2060")}{"\u2060"}<TextMark className="ms-1.5"><Icon name="right" className="size-3.5" /></TextMark></Words>;
+}
 
 const FELT_MS = 800;
 /** A press, turning while what it started runs, and not pressed again meanwhile. */
@@ -63,8 +69,7 @@ function ActionButton({ action, size, variant }: { action: MessageAction; size: 
   return <Button type="button" {...action.data} data-message-action={variant === "primary" ? "main" : "second"} variant={variant} disabled={action.disabled}
     aria-disabled={busy || action.busy || undefined} onClick={press}
     className={cn("max-w-full whitespace-normal text-center [overflow-wrap:anywhere] aria-disabled:cursor-default", (size === "page" || size === "region") && "px-4 text-base")}>
-    {busy || action.busy ? <Icon name="pending" className="size-3.5 animate-spin" /> : action.icon && <Icon name={action.icon} className="size-3.5" />}{action.label}
-    {variant === "quiet" && <Icon name="right" className="size-3.5 flex-none" />}
+    {busy || action.busy ? <Icon name="pending" className="size-3.5 animate-spin" /> : action.icon && <Icon name={action.icon} className="size-3.5" />}{variant === "quiet" ? <LeadingOn words={action.label} /> : action.label}
   </Button>;
 }
 
@@ -114,11 +119,12 @@ export function Message({ tone, size = "region", title, description, action, sec
     </div>
     {buttons}
   </div>;
+  const words = cn("m-0 text-ink [overflow-wrap:anywhere] [word-break:auto-phrase]", block.title);
   return <div {...common} className={cn("mx-auto flex w-full min-w-0 flex-col items-center text-center", block.box, className)}>
     <span className={cn("grid place-items-center rounded-full", block.disc)}>{mark}</span>
     <div className="flex min-w-0 flex-col gap-1">
-      {size === "page" ? <h2 className="m-0 text-lg font-semibold text-ink [overflow-wrap:anywhere] [word-break:auto-phrase]">{title}</h2>
-        : <p className={cn("m-0 text-md text-ink [overflow-wrap:anywhere] [word-break:auto-phrase]", size === "list" ? "font-semibold text-balance" : "font-medium")}>{title}</p>}
+      {size === "page" ? <h2 className={words}>{title}</h2>
+        : <p className={words}>{title}</p>}
       {description && <div className={cn("m-0 text-muted [overflow-wrap:anywhere] [word-break:auto-phrase]", size === "page" ? "text-base" : "text-sm")}>{description}</div>}
     </div>
     {buttons}
