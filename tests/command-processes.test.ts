@@ -6,13 +6,13 @@ import { platform } from '@alpacawork/core';
 import { CommandWatch } from '@alpacawork/backend/test-dist/runs/command-watch.js';
 
 test('no-scope collector finds root descendants and their native PID incarnations; the watch signals only the command', { timeout: 10000 }, async () => {
-  // bash's job control starts the helper in a group of its own, without a session: as Codex starts its tool host.
+  // The helper leads a group of its own but no session, as Codex starts its tool host.
   const { child } = platform.run.spawnGroup(process.execPath, ['-e', `
     const {spawn}=require('node:child_process');
     const resident=spawn(process.execPath,['-e','setInterval(()=>{},1000)'],{stdio:'ignore'});
-    const shell=spawn('/bin/bash',['-mc','sleep 30 & echo $!; wait'],{stdio:['ignore','pipe','ignore']});
+    const helper=spawn('perl',['-e','$|=1; setpgrp(0,0); print 1; exec "sleep","30"'],{stdio:['ignore','pipe','inherit']});
     const command=spawn('/bin/bash',['-c','sleep 30'],{detached:true,stdio:'ignore'});
-    shell.stdout.once('data',helper=>console.log(JSON.stringify({root:process.pid,resident:resident.pid,helper:Number(helper),command:command.pid})));
+    helper.stdout.once('data',()=>console.log(JSON.stringify({root:process.pid,resident:resident.pid,helper:helper.pid,command:command.pid})));
     setTimeout(()=>process.exit(),8000);
   `], { stdio: ['ignore', 'pipe', 'inherit'] }, { kind: 'owned' });
   let pids: {root:number;resident:number;helper:number;command:number}|undefined;
