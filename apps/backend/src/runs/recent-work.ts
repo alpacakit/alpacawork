@@ -1,19 +1,11 @@
 /** One bounded display projection of stdout work. Names describe recent work, never tool liveness. */
-import { RUN_FILES, workLabelSchema, type WorkLabel, type WorkName, type WorkCommand, type RunStepKind } from '@alpacawork/contract/run';
+import { RUN_FILES, toolKind, workLabelSchema, type WorkLabel, type WorkName, type WorkCommand, type RunStepKind } from '@alpacawork/contract/run';
 import { optionalRunFile, readRunFile } from './files.js';
 
 const PAUSE_MS = 6_000;
-const tools = new Map<string, RunStepKind>(Object.entries({
-  bash: 'command', powershell: 'command', shell: 'command', command_execution: 'command',
-  read: 'file', read_file: 'file', view: 'file', image_view: 'file',
-  grep: 'search', glob: 'search', find: 'search', ls: 'search', grep_search: 'search', list_files: 'search',
-  edit: 'edit', write: 'edit', notebookedit: 'edit', apply_patch: 'edit', create: 'edit',
-  edit_file: 'edit', write_file: 'edit', file_change: 'edit',
-  websearch: 'web', webfetch: 'web', web_search: 'web', web_fetch: 'web', x_search: 'web',
-} satisfies Record<string, RunStepKind>));
 
 export function runStepKind(tool: string, fallback: string, command: WorkCommand | null): RunStepKind {
-  return command ? 'command' : tools.get(tool.toLowerCase()) ?? tools.get(fallback.toLowerCase()) ?? 'tool';
+  return command ? 'command' : toolKind(tool) ?? toolKind(fallback) ?? 'tool';
 }
 
 export function recentWorkName(kind: RunStepKind, command: WorkCommand | null): WorkName {

@@ -3,7 +3,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { AnalysisWorkSize } from '@alpacawork/contract/analysis-place';
 import { runUsageTokens } from '@alpacawork/contract';
 import { runIdOf } from '@alpacawork/contract/run';
-import { talliesSkillReads } from '../agents/adapters/tally.js';
+import { supportsTally } from '../agents/adapters/tally.js';
 import { acceptedLaunches, type AcceptedUnit } from './accepted-selection.js';
 import { judgmentPattern, type CheckRecord, type Judgment } from './check-metrics.js';
 import { workSize } from './comparison.js';
@@ -96,7 +96,7 @@ export class RunFigures {
   }
   private skillsOf(run: FactLaunch) {
     let read = this.skillsRead.get(run.id);
-    if (read === undefined) this.skillsRead.set(run.id, read = talliesSkillReads(run.provider) ? this.reading.skillsOf(run.id) : null);
+    if (read === undefined) this.skillsRead.set(run.id, read = supportsTally(run.provider) ? this.reading.skillsOf(run.id) : null);
     return read;
   }
   skills(runs: readonly FactLaunch[]) {

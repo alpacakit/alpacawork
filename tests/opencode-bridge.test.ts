@@ -9,14 +9,18 @@ import { compileAgentSetting, prepareAgentLaunch, resolveAgentLaunchArgv } from 
 import { defaultAgentSetting } from './helpers/agent-settings.ts';
 import { RUN_FILES, runOutputSpeed } from '@alpacawork/contract/run';
 import { OutputActivityReader, readRunActivity } from '@alpacawork/backend/test-dist/runs/activity.js';
+import { readEnd } from '@alpacawork/backend/test-dist/runs/result-observation.js';
+import { openCodeAvailability } from '../apps/agent-cli/test-dist/opencode.js';
 import { assertInputOutcomes } from './fixtures/input-outcomes.ts';
 import { spawnBridge } from './helpers/bridge-process.ts';
 
 const entry = join(import.meta.dirname, '../apps/agent-cli/dist/cli.js');
 const peer = new URL('./fixtures/fake-opencode.mjs', import.meta.url).href;
 const sessionId = 'ses_alpacawork_fixture';
+/** The configuration of a launch with the default options. */
+const noSubagents = { permissions: [{ action: 'subagent', resource: '*', effect: 'deny' }] };
 
-function launch(t: TestContext, session?: string, instructions?: string) {
+function launch(t: TestContext, session?: string, options: string[] = [], config?: string) {
   const root = mkdtempSync(join(tmpdir(), 'alpacawork-opencode-'));
   const binary = join(root, 'opencode');
   const result = join(root, RUN_FILES.resultTemp);
@@ -29,21 +33,70 @@ function launch(t: TestContext, session?: string, instructions?: string) {
     previous: { adapter: 'opencode', values: { model: 'local/model#review' } } }
     : { mode: 'start', path: process.env.PATH! });
   const [, kind, ...args] = resolveAgentLaunchArgv(planned.launch, { result, ...(session ? { session } : {}) });
-  const bridge = spawnBridge(t, [entry, kind!, '--command', binary, ...args, ...instructions ? ['--instructions', instructions] : []], { cwd: root,
-    // OpenCode reads its inline configuration as JSONC.
-    ...instructions ? { env: { ...process.env, OPENCODE_CONFIG_CONTENT: '{ // the user\'s own\n "instructions": ["CONTRIBUTING.md"],\n}' } } : {} });
+  const bridge = spawnBridge(t, [entry, kind!, '--command', binary, ...args, ...options], { cwd: root,
+    ...config === undefined ? {} : { env: { ...process.env, OPENCODE_CONFIG_CONTENT: config } } });
   t.after(() => rmSync(root, { recursive: true, force: true }));
   return { ...bridge, root, result, log };
 }
 
-test('OpenCode reads alpacawork\'s system instructions file after the instructions it already has', { timeout: 15_000 }, async t => {
-  const h = launch(t, undefined, '/run/instructions/AGENTS.md');
+test('OpenCode gets what alpacawork sets for a launch beside the configuration it already has', { timeout: 15_000 }, async t => {
+  // OpenCode reads its inline configuration as JSONC.
+  const h = launch(t, undefined, ['--instructions', '/run/instructions/AGENTS.md', '--compaction-buffer', '20000'], `{ // the user's own
+    "instructions": ["CONTRIBUTING.md"], "compaction": { "auto": true, "buffer": 5 },
+    "permissions": [{ "action": "subagent", "resource": "*", "effect": "allow" }],\n}`);
   h.send('first', 'first');
   await h.until(rows => rows.some(row => row.type === 'turn.completed'));
   h.child.stdin.end();
   assert.equal(await h.exited, 0, h.stderr());
-  const [call] = readFileSync(h.log, 'utf8').trim().split('\n').map(line => JSON.parse(line));
-  assert.deepEqual(call.instructions, ['CONTRIBUTING.md', '/run/instructions/AGENTS.md']);
+  // The last rule that matches decides, so the one that turns subagents off comes after the user's.
+  assert.deepEqual(JSON.parse(readFileSync(h.log, 'utf8')).config, {
+    instructions: ['CONTRIBUTING.md', '/run/instructions/AGENTS.md'], compaction: { auto: true, buffer: 20_000 },
+    permissions: [{ action: 'subagent', resource: '*', effect: 'allow' }, { action: 'subagent', resource: '*', effect: 'deny' }] });
+});
+
+test('OpenCode hands a request over after a spent allowance, and keeps what it had said', { timeout: 30_000 }, async t => {
+  // As with every AI, one that has already said something keeps the request.
+  for (const [prompt, said, tools, handoff] of [['spent-first', null, 0, true], ['spent-later', null, 1, true],
+    ['spent-after-words', 'Half done', 1, undefined]] as const) {
+    const h = launch(t);
+    h.send('one', prompt);
+    h.child.stdin.end();
+    assert.equal(await h.exited, 1, h.stderr());
+    assertInputOutcomes(h.events(), { one: 'taken' });
+    assert.equal(existsSync(h.result) ? readFileSync(h.result, 'utf8') : null, said);
+    writeFileSync(join(h.root, RUN_FILES.stdout), h.events().map(event => JSON.stringify(event)).join('\n') + '\n');
+    const exit = { code: 1, signal: null };
+    const observed = AGENT_RUNTIME_ADAPTERS.opencode.read({ mode: 'start', session: null }, h.root, exit);
+    assert.equal(observed.session, sessionId, prompt);
+    const end = readEnd({ observed, outcome: observed.outcome, exit, measured: true });
+    assert.deepEqual([end.availability?.cause, end.handoffSafe], ['weekly_limit', handoff], prompt);
+    assert.equal(h.events().filter(event => event.type === 'tool.completed').length, tools);
+  }
+});
+
+test('OpenCode leaves a failure whose tools are unknown with the AI it happened in', { timeout: 15_000 }, async t => {
+  const h = launch(t, sessionId);
+  h.send('one', 'failed');
+  h.child.stdin.end();
+  assert.equal(await h.exited, 1, h.stderr());
+  writeFileSync(join(h.root, RUN_FILES.stdout), h.events().map(event => JSON.stringify(event)).join('\n') + '\n');
+  const exit = { code: 1, signal: null };
+  const observed = AGENT_RUNTIME_ADAPTERS.opencode.read({ mode: 'resume', session: sessionId }, h.root, exit);
+  const end = readEnd({ observed, outcome: observed.outcome, exit, measured: true });
+  assert.deepEqual([end.availability, end.handoffSafe], [undefined, undefined]);
+});
+
+test('OpenCode names the cause of a failure by the type OpenCode gives it', () => {
+  const go = (message: string, body?: string) => ({ type: 'provider.go-limit', message, ...body ? { response: { status: 429, body } } : {} });
+  for (const [error, cause] of [
+    [go('Synthetic', '{"limitName":"5 hour"}'), 'session_limit'],
+    [go('Weekly usage limit reached.'), 'weekly_limit'],
+    [{ type: 'provider.model-budget-limit', message: 'Synthetic' }, 'model_limit'],
+    [{ type: 'provider.quota', message: 'Synthetic' }, 'usage_limit'],
+    [{ type: 'provider.auth', message: 'Synthetic' }, 'signed_out'],
+    [{ type: 'provider.rate-limit', message: 'Synthetic' }, undefined],
+    [{ type: 'provider', message: 'Weekly usage limit reached.' }, undefined],
+  ] as const) assert.equal(openCodeAvailability(error)?.cause, cause, JSON.stringify(error));
 });
 
 test('OpenCode takes queued instructions in order and records the final answer and tool result', { timeout: 15_000 }, async t => {
@@ -58,13 +111,15 @@ test('OpenCode takes queued instructions in order and records the final answer a
   assert.ok(events.findIndex(event => event.type === 'input.taken' && event.id === 'next') >
     events.findIndex(event => event.type === 'turn.completed'));
   assert.deepEqual(readFileSync(h.log, 'utf8').trimEnd().split('\n').map(line => JSON.parse(line)), ['first', followup]
-    .map((text, index) => ({ text, resumed: index > 0 })));
+    .map((text, index) => ({ text, resumed: index > 0, config: noSubagents })));
   assert.deepEqual(events.filter(event => event.type === 'thread.started').map(event => event.thread_id), [sessionId]);
   writeFileSync(join(h.root, RUN_FILES.stdout), events.map(event => JSON.stringify(event)).join('\n') + '\n');
   const adapter = AGENT_RUNTIME_ADAPTERS.opencode;
   const outcome = adapter.read({ mode: 'start', session: null, compaction: null }, h.root, { code: 0, signal: null });
   assert.deepEqual(outcome.outcome, { state: 'succeeded', session: sessionId, result: `reply ${followup}` });
   assert.deepEqual(outcome.usage, { scope: 'run', counters: { input: 30, cacheRead: 27, cacheWrite: 0, output: 21 } });
+  const observed = adapter.read({ mode: 'start', session: null }, h.root, { code: 0, signal: null }, true).usageEvidence;
+  assert.deepEqual(observed?.observations.map(row => [row.id, row.counters.input, row.counters.output]), [['progress', 10, 7], ['answer', 10, 7]]);
   const activity = events.flatMap(event => adapter.activity(event, '2026-01-01T00:00:00Z'));
   assert.equal(activity.find(event => event.kind === 'tool_end')?.outcome?.failed, true);
   assert.match(activity.find(event => event.kind === 'tool_end')?.outcome?.output?.text ?? '', /Review the tool permission in OpenCode/);
@@ -92,7 +147,7 @@ test('OpenCode saves the response after background work ends', { timeout: 15_000
   assert.equal(await h.exited, 0, h.stderr());
   assert.equal(readFileSync(h.result, 'utf8'), 'reply first');
   assertInputOutcomes(h.events(), { one: 'taken' });
-  assert.deepEqual(JSON.parse(readFileSync(h.log, 'utf8')), { text: 'first', resumed: true });
+  assert.deepEqual(JSON.parse(readFileSync(h.log, 'utf8')), { text: 'first', resumed: true, config: noSubagents });
 });
 
 test('OpenCode stops before transfer for a missing session and records failures after transfer', { timeout: 15_000 }, async t => {

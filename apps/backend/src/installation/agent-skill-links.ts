@@ -8,20 +8,28 @@ import { hasCode, platform } from '@alpacawork/core';
 import { managedSkillsRoot } from '@alpacawork/core/installed-skills';
 import type { BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
 
-/** Personal skill locations that differ from the shared folder. Link only where discovery follows links. */
-const PERSONAL_SKILLS: Readonly<Partial<Record<BuiltinAdapterId, { folder: string; link: boolean }>>> = {
-  claude: { folder: '.claude/skills', link: true }, // https://code.claude.com/docs/en/skills
-  agy: { folder: '.gemini/config/skills', link: false }, // https://antigravity.google/docs/customization-discovery?tab=cli
+const SHARED = '.agents/skills';
+/** The personal skills folders each agent reads, relative to HOME. */
+const PERSONAL_SKILLS: Readonly<Record<BuiltinAdapterId, readonly string[]>> = {
+  claude: ['.claude/skills'], // https://code.claude.com/docs/en/skills
+  codex: [SHARED, '.codex/skills'],
+  agy: [SHARED, '.gemini/config/skills', '.gemini/antigravity-cli/skills', '.gemini/skills'], // https://antigravity.google/docs/customization-discovery?tab=cli
+  grok: [SHARED, '.grok/skills', '.claude/skills'],
+  copilot: [SHARED, '.copilot/skills'],
+  pi: [SHARED, '.pi/agent/skills'],
+  opencode: [SHARED, '.config/opencode/skills', '.claude/skills'], // https://opencode.ai/docs/skills
 };
+/** Where a link stands for each managed skill: the folder of an agent that does not read the shared one and follows links. */
+const LINKED_SKILLS: Readonly<Partial<Record<BuiltinAdapterId, string>>> = { claude: '.claude/skills' };
 
 /** Every personal skills folder an agent reads, relative to HOME. */
-export const PERSONAL_SKILL_FOLDERS: readonly string[] = ['.agents/skills', ...Object.values(PERSONAL_SKILLS).map(skills => skills.folder)];
+export const PERSONAL_SKILL_FOLDERS: readonly string[] = [...new Set(Object.values(PERSONAL_SKILLS).flat())];
+/** Where a project keeps skills of its own for any agent, relative to its code location. */
+export const PROJECT_SKILL_FOLDERS = ['.claude/skills', '.agents/skills', '.agent/skills', '.grok/skills', '.github/skills', '.pi/skills', '.opencode/skills'] as const;
 
-/** The primary personal skills folder an agent reads, else the shared ~/.agents/skills. */
-export const personalSkillsFolder = (kind: string, home: string): string => {
-  const own = Object.hasOwn(PERSONAL_SKILLS, kind) ? PERSONAL_SKILLS[kind as BuiltinAdapterId] : undefined;
-  return own ? join(home, own.folder) : managedSkillsRoot(home);
-};
+/** The personal skills folders an agent of `kind` reads; the shared one for a kind alpacawork does not know. */
+export const personalSkillFolders = (kind: string, home: string): string[] =>
+  (Object.hasOwn(PERSONAL_SKILLS, kind) ? PERSONAL_SKILLS[kind as BuiltinAdapterId] : [SHARED]).map(folder => join(home, folder));
 
 export type AgentSkillLink = { path: string; target: string; action: 'create-folder' | 'create' | 'keep' | 'conflict' };
 
@@ -29,8 +37,8 @@ export type AgentSkillLink = { path: string; target: string; action: 'create-fol
 function linkFolders(root: string, detected: readonly string[]): string[] {
   const home = dirname(dirname(root));
   if (!platform.paths.same(managedSkillsRoot(home), root)) return [];
-  return Object.entries(PERSONAL_SKILLS).flatMap(([kind, { folder, link }]) => link
-    && (detected.includes(kind) || statSync(join(home, dirname(folder)), { throwIfNoEntry: false })?.isDirectory()) ? [join(home, folder)] : []);
+  return Object.entries(LINKED_SKILLS).flatMap(([kind, folder]) =>
+    (detected.includes(kind) || statSync(join(home, dirname(folder)), { throwIfNoEntry: false })?.isDirectory()) ? [join(home, folder)] : []);
 }
 const ours = (path: string, target: string) =>
   !!lstatSync(path, { throwIfNoEntry: false })?.isSymbolicLink() && platform.paths.same(resolve(dirname(path), readlinkSync(path)), target);

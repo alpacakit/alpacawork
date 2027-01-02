@@ -279,6 +279,18 @@ test('a skill changes when its readable content does, and only its own folder\'s
   assert.equal(skills.records[0]!.points[0]!.previousSeenAt, Date.parse(day(17)));
 });
 
+test('a skill an agent reads from its own folder is told apart from the shared folder\'s', t => {
+  const { db } = workspace(t);
+  const launches = ['first', 'second'].map((digest, index) => ({ id: `R${index + 1}`, task: 'T1', agent: 'grok', model: null, effort: null,
+    started: Date.parse(day(index + 1)), live: false, digest })) as unknown as (SettingRead['launches'][number] & { digest: string })[];
+  const conditions = (id: string) => ({ skills: [
+    { scope: 'personal', folder: '/home/someone/.agents/skills', items: [{ name: 'shared', digest: 'same' }] },
+    { scope: 'personal', folder: '/home/someone/.grok/skills', items: [{ name: 'ask', digest: launches.find(run => run.id === id)!.digest }] },
+  ], instructions: [], version: '1' }) as unknown as RunConditions;
+  const skills = counts(reading(db, { launches, conditions }), 'skill');
+  assert.deepEqual(skills.records.map(record => record.id), [`skill:.grok/skills:ask@${Date.parse(day(2))}`]);
+});
+
 test('a skill that returns after it was gone is seen again once it can be read', t => {
   const { db } = workspace(t);
   const conditions = new Map<string, RunConditions>();

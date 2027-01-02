@@ -88,7 +88,7 @@ createInterface({ input: process.stdin }).on('line', line => {
   else if (method === 'thread/start') { thread = 'thread-new'; reply({ thread: { id: thread } }); }
   else if (method === 'thread/resume') {
     thread = params.threadId;
-    reply({ thread: { id: thread } });
+    reply({ thread: { id: thread }, ...process.env.FAKE_CODEX_MODEL ? { model: process.env.FAKE_CODEX_MODEL } : {} });
     if (process.env.FAKE_CODEX_RESTORED_OUTPUT)
       notify('thread/tokenUsage/updated', { tokenUsage: { total: { outputTokens: Number(process.env.FAKE_CODEX_RESTORED_OUTPUT) } } });
   }

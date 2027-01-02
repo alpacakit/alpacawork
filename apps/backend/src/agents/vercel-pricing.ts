@@ -7,7 +7,7 @@ import {
   type ResolvedModelPricing, type VercelPricingSnapshot,
 } from '@alpacawork/contract';
 import { settingAdapter } from '@alpacawork/contract/agent-settings';
-import { AGENT_ADAPTERS, type BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
+import { AGENT_ADAPTERS, launchModelAndEffort, type BuiltinAdapterId } from '@alpacawork/contract/agent-adapters';
 import { hasCode } from '@alpacawork/core';
 import { META_DIRECTORY } from '@alpacawork/raw';
 import { writeCatalogCache } from './catalog-cache.js';
@@ -151,6 +151,26 @@ function gatewayId(adapter: BuiltinAdapterId, model: string, resolved: string | 
   return `${provider}/${id}`;
 }
 
+const suffixes = new WeakMap<VercelPricingSnapshot, ReadonlyMap<string, string | null>>();
+/** Published IDs by their part after the provider; null for a part that several providers publish. */
+function publishedSuffixes(snapshot: VercelPricingSnapshot): ReadonlyMap<string, string | null> {
+  const known = suffixes.get(snapshot);
+  if (known) return known;
+  const bySuffix = new Map<string, string | null>();
+  for (const id of Object.keys(snapshot.models)) {
+    const suffix = id.slice(id.lastIndexOf('/') + 1);
+    bySuffix.set(suffix, bySuffix.has(suffix) ? null : id);
+  }
+  suffixes.set(snapshot, bySuffix);
+  return bySuffix;
+}
+/** The ID a model's price is published under. A router lists another provider's models under its own prefix, so the
+ * published ID differs only there. `resolved`: the model an alias stands for. */
+function publishedId(snapshot: VercelPricingSnapshot | undefined, adapter: BuiltinAdapterId | null, model: string, resolved?: string): string | undefined {
+  const id = adapter ? gatewayId(adapter, model, resolved) : undefined;
+  return id ?? (snapshot && publishedSuffixes(snapshot).get(model.slice(model.lastIndexOf('/') + 1))) ?? undefined;
+}
+
 export function pricingForAgents(root: string, agents: Record<string, AgentSetting>, lists: AgentModelLists):
   Record<string, Record<string, ResolvedModelPricing>> {
   const snapshot = caches.get(root)?.snapshot;
@@ -164,7 +184,8 @@ export function pricingForAgents(root: string, agents: Record<string, AgentSetti
       ...Object.keys(setting.pricing ?? {}),
     ]);
     const priced = [...modelIds].flatMap(id => {
-      const pricing = resolveModelPricing(setting.pricing?.[id], snapshot, gatewayId(adapter, id, listed.get(id)));
+      const pricing = resolveModelPricing(setting.pricing?.[id], snapshot,
+        publishedId(snapshot, adapter, launchModelAndEffort({ adapter, values: { model: id } }).modelId ?? id, listed.get(id)));
       return Object.keys(pricing).length ? [[id, pricing] as const] : [];
     });
     return priced.length ? [[profile, Object.fromEntries(priced)]] : [];
@@ -183,20 +204,13 @@ export async function recordedModelRates(root: string, agents: Record<string, Ag
   const cache = cacheFor(root);
   await cache.ready;
   const { snapshot } = cache;
-  // A router lists another provider's models under its own prefix; the published ID differs only there.
-  const bySuffix = new Map<string, string | null>();
-  for (const id of Object.keys(snapshot?.models ?? {})) {
-    const suffix = id.slice(id.lastIndexOf('/') + 1);
-    bySuffix.set(suffix, bySuffix.has(suffix) ? null : id);
-  }
   const found = new Map<string, TokenRates | null>();
   return (run: { agent: string; provider: string }, model: string): TokenRates | null => {
     const key = JSON.stringify([run.agent, run.provider, model]), known = found.get(key);
     if (known !== undefined) return known;
     const setting = agents[run.agent];
     const adapter = (setting ? settingAdapter(run.agent, setting) : null) ?? (isAdapter(run.provider) ? run.provider : null);
-    const id = (adapter && gatewayId(adapter, model, undefined)) ?? bySuffix.get(model.slice(model.lastIndexOf('/') + 1)) ?? undefined;
-    const rates = standardRates(resolveModelPricing(setting?.pricing?.[model], snapshot, id), adapter);
+    const rates = standardRates(resolveModelPricing(setting?.pricing?.[model], snapshot, publishedId(snapshot, adapter, model)), adapter);
     found.set(key, rates);
     return rates;
   };

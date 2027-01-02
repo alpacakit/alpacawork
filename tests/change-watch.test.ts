@@ -119,6 +119,16 @@ test('a skill the server writes for a person who pressed is theirs, not an updat
   assert.equal(makers().pressed, 'human', 'found once it is over');
 });
 
+test('a skill in the folder only one agent reads is in the history', async t => {
+  const { look, rows, write, home } = watched(t);
+  mkdirSync(join(home, '.grok/skills/own'), { recursive: true });
+  write('home/.grok/skills/own/SKILL.md', 'one\n');
+  await look();
+  write('home/.grok/skills/own/SKILL.md', 'two\n');
+  await look();
+  assert.deepEqual(rows().map(({ target }) => target), [{ kind: 'skill', id: join(home, '.grok/skills/own') }]);
+});
+
 test('the instruction files of a project are in the history, in a repository and outside one', async t => {
   const { base, look, rows, store, write } = watched(t, ({ base, repo }) => [{ id: 'P1', path: repo }, { id: 'P2', path: join(base, 'plain') }]);
   mkdirSync(join(base, 'plain'));

@@ -279,6 +279,8 @@ function mergeTurnFailure(previous: RunFailure | undefined, next: RunFailure | u
 }
 
 export const claudeAdapter: AgentAdapter = {
+  // Claude applies its own minimum window and response headroom to this per-process override.
+  launch: { instructions: '--append-system-prompt-file', compactionEnv: ({ tokens }) => ({ CLAUDE_CODE_AUTO_COMPACT_WINDOW: String(tokens) }) },
   input: claudeInput, acceptsLiveInput: true, activity: claudeActivity, modelOutputReader: claudeModelOutputReader,
   skipOutputLine: skipClaudeOutputLine, skipActivityLine: skipClaudeActivityLine, contextReader: claudeContextReader, limits: claudeLimits,
   earlySession: invocation => invocation.session,

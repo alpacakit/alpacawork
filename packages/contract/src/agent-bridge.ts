@@ -18,16 +18,17 @@ export type AgentUsage = z.infer<typeof agentUsageSchema>;
 export type CompactionRequest = { instructions: string | null };
 export type BridgeInstruction = { id: string; text: string; compact?: CompactionRequest; resumeIdentity?: ResumeIdentity };
 export type BridgeItem = { type: string; [key: string]: unknown };
-const bridgeTool = {
-  id: z.string().min(1).max(RUN_TOOL_ID_LIMIT),
-  tool: z.enum(['command_execution', 'mcp_tool_call']),
-  name: z.string().max(RUN_TOOL_NAME_LIMIT).nullable(),
-};
+const bridgeToolId = z.string().min(1).max(RUN_TOOL_ID_LIMIT);
 export const bridgeToolEventSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('tool.started'), ...bridgeTool, detail: runStepLineSchema,
-    about: z.string().max(RUN_STEP_TEXT_LIMIT).nullable(), input: runStepTextSchema.optional() }).strict(),
-  z.object({ type: z.literal('tool.completed'), ...bridgeTool, result: runStepLineSchema, failed: z.boolean(),
-    output: runStepTextSchema.optional() }).strict(),
+  /** An MCP server's tool is named `mcp__<server>__<tool>`; any other keeps the name its agent gives it.
+   * `arguments` are the call's own, for what the work did; those too long to carry are left out, their lengths in `omitted`. */
+  z.object({ type: z.literal('tool.started'), id: bridgeToolId,
+    tool: z.enum(['command_execution', 'mcp_tool_call', 'dynamic_tool_call']), name: z.string().max(RUN_TOOL_NAME_LIMIT).nullable(),
+    detail: runStepLineSchema, about: z.string().max(RUN_STEP_TEXT_LIMIT).nullable(), input: runStepTextSchema.optional(),
+    arguments: z.unknown().optional(), omitted: z.record(z.string(), z.int().positive()).optional() }).strict(),
+  /** The end is its start's, by ID: what was called is said once. */
+  z.object({ type: z.literal('tool.completed'), id: bridgeToolId, result: runStepLineSchema, failed: z.boolean(),
+    output: runStepTextSchema.optional() }),
 ]);
 export type BridgeToolEvent = z.infer<typeof bridgeToolEventSchema>;
 export const bridgeModelOutputSchema = z.object({ type: z.literal('model.output'), tokens: z.int().nonnegative(),
@@ -54,9 +55,9 @@ export type BridgeEvent =
    * Include any known usage-limit cause and reset time on this event, which owns the turn's failure.
    * `answered`: the agent said it finished the turn before the failure (such as an error exit after its reply), so the
    * work may be done and the request must not go to another AI.
-   * `unsettled`: the agent's output broke, so whether a tool call was left running is unknown and the request must not go
-   * to another AI either. */
-  | { type: 'turn.failed'; error: RunFailure; answered?: true; unsettled?: true; timedLimit?: TimedLimit }
+   * `unsettled`: true when the agent's output broke, so whether a tool call was left running is unknown and the request
+   * must not go to another AI either; false when the failure itself proves that none was left. */
+  | { type: 'turn.failed'; error: RunFailure; answered?: true; unsettled?: boolean; timedLimit?: TimedLimit }
   /** The Run's own fact: reading the agent's output stopped, whatever its conversation or whether a turn had begun.
    * A conversation's own failure, when it has one, stays the Run's explanation; this explains the Run when none does. */
   | { type: 'run.cut_off'; message: string }

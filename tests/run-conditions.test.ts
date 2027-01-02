@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { observeConditions, readConditions, recordConditions } from '@alpacawork/backend/test-dist/runs/conditions.js';
 
 test('a Run keeps once what it could read: each skill folder apart, the person\'s instruction files, and a digest that moves with each', t => {
@@ -28,4 +28,32 @@ test('a Run keeps once what it could read: each skill folder apart, the person\'
   assert.deepEqual(first.instructions.map(item => item.path.slice(home.length)), ['/.agents/AGENTS.md']);
   assert.notEqual(first.instructions[0]!.digest, later.instructions[0]!.digest);
   assert.equal(first.cwd.commit, null);
+});
+
+test('the personal instruction file of every agent is among what a Run ran under', () => {
+  const home = mkdtempSync(join(tmpdir(), 'aw-conditions-'));
+  try {
+    const files = ['.claude/CLAUDE.md', '.codex/AGENTS.md', '.gemini/GEMINI.md', '.grok/AGENTS.md', '.copilot/copilot-instructions.md',
+      '.pi/agent/AGENTS.md', '.config/opencode/AGENTS.md'];
+    for (const file of files) { mkdirSync(dirname(join(home, file)), { recursive: true }); writeFileSync(join(home, file), file); }
+    const { instructions } = observeConditions({ adapter: 'codex', cwd: home, version: '0.1.7', release: null, home });
+    assert.deepEqual(instructions.map(item => item.path).sort(), files.map(file => join(home, file)).sort());
+  } finally { rmSync(home, { recursive: true, force: true }); }
+});
+
+test('a Run records the skills of each folder its agent reads, and of a project\'s folders for any agent', () => {
+  const home = mkdtempSync(join(tmpdir(), 'aw-conditions-')), work = join(home, 'work');
+  try {
+    const personal = ['.agents/skills', '.claude/skills', '.codex/skills', '.gemini/config/skills', '.grok/skills', '.copilot/skills', '.pi/agent/skills', '.config/opencode/skills'];
+    const project = ['.agents/skills', '.claude/skills', '.github/skills', '.grok/skills', '.opencode/skills', '.pi/skills'];
+    for (const folder of [...personal.map(each => join(home, each)), ...project.map(each => join(work, each))]) mkdirSync(join(folder, 'example'), { recursive: true });
+    const read = (adapter: string, scope: string) => observeConditions({ adapter, cwd: work, version: '0.1.7', release: null, home }).skills
+      .filter(folder => folder.scope === scope).map(({ folder }) => folder.slice((scope === 'personal' ? home : work).length + 1)).sort();
+    assert.deepEqual(Object.fromEntries(['claude', 'codex', 'agy', 'grok', 'copilot', 'pi', 'opencode', 'custom'].map(adapter => [adapter, read(adapter, 'personal')])), {
+      claude: ['.claude/skills'], codex: ['.agents/skills', '.codex/skills'], agy: ['.agents/skills', '.gemini/config/skills'],
+      grok: ['.agents/skills', '.claude/skills', '.grok/skills'], copilot: ['.agents/skills', '.copilot/skills'],
+      pi: ['.agents/skills', '.pi/agent/skills'], opencode: ['.agents/skills', '.claude/skills', '.config/opencode/skills'], custom: ['.agents/skills'],
+    });
+    assert.deepEqual(read('grok', 'project'), project);
+  } finally { rmSync(home, { recursive: true, force: true }); }
 });

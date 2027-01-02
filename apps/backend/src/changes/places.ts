@@ -8,8 +8,7 @@ import { opendir } from 'node:fs/promises';
 import { basename, dirname, join, relative, resolve } from 'node:path';
 import { hasCode } from '@alpacawork/core';
 import { PERSONAL_INSTRUCTIONS, PROJECT_INSTRUCTIONS, type ChangeGroupRecord } from '@alpacawork/contract';
-import { PERSONAL_SKILL_FOLDERS } from '../installation/agent-skill-links.js';
-import { PROJECT_SKILL_FOLDERS } from '../runs/conditions.js';
+import { PERSONAL_SKILL_FOLDERS, PROJECT_SKILL_FOLDERS } from '../installation/agent-skill-links.js';
 
 export const slashed = (path: string) => process.platform === 'win32' ? path.replaceAll('\\', '/') : path;
 /** Whether `path` is `place` or lies in it. */
@@ -87,7 +86,7 @@ const skillFolders = ({ home, projects }: PlaceEnvironment) => [
   ...projects.flatMap(project => PROJECT_SKILL_FOLDERS.map(folder => join(project, folder))),
 ];
 
-/** Every one of them is called CLAUDE.md or AGENTS.md, so its title says whose it is. */
+/** Most of them share a few names, so a title says whose it is. */
 const instructionPlaces = ({ home, projects }: PlaceEnvironment) => [
   ...PERSONAL_INSTRUCTIONS.map((path): Place => ({ path: canonicalPath(join(home, path)), holds: 'files', title: `~/${path}` })),
   ...projects.flatMap(project => PROJECT_INSTRUCTIONS.map((path): Place => ({ path: canonicalPath(join(project, path)), holds: 'files', title: `${basename(project)}/${path}` }))),

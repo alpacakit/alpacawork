@@ -303,7 +303,7 @@ const providers = {
   },
   grok: {
     invocation: '/', leadingCommand: true,
-    launch: { offset: 2, values: [...commonBridgeValues, '--effort', '--session'],
+    launch: { offset: 2, values: [...commonBridgeValues, '--effort', '--session'], flags: ['--no-subagents'],
       unsupportedEnv: /^GROK_(?:SKILL|PLUGIN|AGENT|CONFIG|TRUST)/ },
     discover: grok,
   },
@@ -315,7 +315,7 @@ const providers = {
   },
   opencode: {
     invocation: '@',
-    launch: { offset: 2, values: [...commonBridgeValues, '--session', '--instructions'],
+    launch: { offset: 2, values: [...commonBridgeValues, '--session', '--instructions'], flags: ['--no-subagents'],
       unsupportedEnv: /^OPENCODE_(?:CONFIG$|CONFIG_DIR|CONFIG_PROJECT_DISABLE|DISABLE_(?:CLAUDE_CODE$|.*(?:CONFIG|SKILLS))|PERMISSION)/ },
     discover: opencode,
   },
